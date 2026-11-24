@@ -3,7 +3,8 @@
 Static HTML prototypes for the app's screens, built on the shared tokens. Open `home.html` in a browser. A small toolbar in the bottom-right corner switches between states (Off, Connecting, Connected, Failed, Other VPN, No servers) and between light and dark.
 
 - `tokens.css`: colour (light and dark), type scale, spacing, radii, control heights and motion timings. The Tauri front end will import this same file.
-- `home.html`: the Home screen.
+- `home.html`: the first Home screen. It was rejected because it looked like a consumer VPN, not a proxy client people already know, and it offered nothing to customise.
+- `home-options.html`: three layouts that follow familiar proxy-client patterns, with live accent, theme and row-size settings. Layout C ("Your own dashboard": cards you can move, hide and add, in the Clash Verge Rev / FlClash style) was chosen on 2026-11-24.
 
 ## Decisions
 
