@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Activity, ChevronsUpDown, House, Link2, ListTree, Moon, Palette, Plus, Route, RotateCcw, Search, Server, Settings, Sun, Waypoints, Check, PencilRuler, Power } from 'lucide-react'
+import { Activity, ChevronsUpDown, House, Link2, ListTree, Moon, Palette, Plus, Route, RotateCcw, Search, Server, Settings, Sun, Waypoints, Check, PencilRuler, Power, Play } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage } from '@/components/ui/breadcrumb'
@@ -26,8 +26,9 @@ import {
 } from '@/components/ui/sidebar'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Dashboard } from '@/components/Dashboard'
-import type { ConnState } from '@/components/home'
-import { SERVERS } from '@/data'
+import { ImportDialog, type ConnState } from '@/components/connection'
+import { GROUPS } from '@/data'
+import { useServers } from '@/lib/useServers'
 import { ACCENTS, applyAppearance, readPref, writePref, type Mode } from '@/lib/appearance'
 import { cn } from '@/lib/utils'
 
@@ -39,37 +40,39 @@ const NAV = [
   { label: 'Logs', icon: ListTree },
 ]
 
-const SUBS = [
-  { label: 'Main subscription', count: 6 },
-  { label: 'Backup provider', count: 4 },
-  { label: 'Added by hand', count: 2 },
-]
 
 export default function App() {
   const [accentName, setAccentName] = useState(() => readPref('accent3', 'Emerald'))
   const accent = ACCENTS.find((a) => a.name === accentName) ?? ACCENTS[0]
   const [mode, setMode] = useState<Mode>(() => (readPref('mode3', 'dark') === 'light' ? 'light' : 'dark'))
   const [conn, setConn] = useState<ConnState>('on')
-  const [server, setServer] = useState('de-fra-01')
+  const store = useServers()
+  const { servers } = store
+  const [selected, setSelected] = useState('de-fra-01')
+  const [connectedId, setConnectedId] = useState<string | null>('de-fra-01')
+  const [importOpen, setImportOpen] = useState(false)
   const [editing, setEditing] = useState(false)
   const [palette, setPalette] = useState(false)
   const [reset, setReset] = useState(0)
 
   useEffect(() => applyAppearance(accent, mode), [accent, mode])
 
+  const connect = (id: string) => {
+    if (conn === 'on' && connectedId === id) {
+      setConn('off')
+      return
+    }
+    setSelected(id)
+    setConnectedId(id)
+    setConn('connecting')
+    setTimeout(() => setConn('on'), 1300)
+  }
   const toggle = () => {
     if (conn === 'connecting') return
     if (conn === 'on') return setConn('off')
-    setConn('connecting')
-    setTimeout(() => setConn('on'), 1600)
+    if (servers.some((s) => s.id === selected)) connect(selected)
   }
-  const select = (id: string) => {
-    setServer(id)
-    if (conn === 'on') {
-      setConn('connecting')
-      setTimeout(() => setConn('on'), 1100)
-    }
-  }
+  const select = (id: string) => setSelected(id)
   const setTheme = (m: Mode) => {
     setMode(m)
     writePref('mode3', m)
@@ -82,12 +85,14 @@ export default function App() {
         setPalette((p) => !p)
       }
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') toggle()
+      const tag = (e.target as HTMLElement)?.tagName
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && tag !== 'INPUT' && tag !== 'TEXTAREA') setImportOpen(true)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  const current = SERVERS.find((s) => s.id === server)!
+  const current = servers.find((s) => s.id === connectedId) ?? servers.find((s) => s.id === selected)
   const run = (fn: () => void) => {
     fn()
     setPalette(false)
@@ -132,7 +137,7 @@ export default function App() {
                         <n.icon />
                         <span>{n.label}</span>
                       </SidebarMenuButton>
-                      {n.badge && <SidebarMenuBadge>{n.badge}</SidebarMenuBadge>}
+                      {n.label === 'Servers' ? <SidebarMenuBadge>{servers.length}</SidebarMenuBadge> : n.badge && <SidebarMenuBadge>{n.badge}</SidebarMenuBadge>}
                     </SidebarMenuItem>
                   ))}
                 </SidebarMenu>
@@ -140,18 +145,18 @@ export default function App() {
             </SidebarGroup>
             <SidebarGroup>
               <SidebarGroupLabel>Subscriptions</SidebarGroupLabel>
-              <SidebarGroupAction title="Add subscription">
+              <SidebarGroupAction title="Add subscription" onClick={() => setImportOpen(true)}>
                 <Plus />
               </SidebarGroupAction>
               <SidebarGroupContent>
                 <SidebarMenu>
-                  {SUBS.map((s) => (
-                    <SidebarMenuItem key={s.label}>
-                      <SidebarMenuButton tooltip={s.label}>
+                  {GROUPS.map((g) => (
+                    <SidebarMenuItem key={g}>
+                      <SidebarMenuButton tooltip={g}>
                         <Link2 />
-                        <span>{s.label}</span>
+                        <span>{g}</span>
                       </SidebarMenuButton>
-                      <SidebarMenuBadge>{s.count}</SidebarMenuBadge>
+                      <SidebarMenuBadge>{servers.filter((s) => s.group === g).length}</SidebarMenuBadge>
                     </SidebarMenuItem>
                   ))}
                 </SidebarMenu>
@@ -174,19 +179,19 @@ export default function App() {
                       <span className={cn('absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-sidebar', conn === 'on' ? 'bg-[var(--protected)]' : conn === 'connecting' ? 'bg-[var(--warn)]' : 'bg-muted-foreground')} />
                     </span>
                     <span className="grid flex-1 text-left leading-tight">
-                      <span className="truncate text-sm font-medium">{conn === 'on' ? current.city : conn === 'connecting' ? 'Connecting' : 'Disconnected'}</span>
-                      <span className="truncate text-xs text-muted-foreground">{conn === 'on' ? `${current.name}, ${current.delay} ms` : 'Ctrl + Enter to connect'}</span>
+                      <span className="truncate text-sm font-medium">{conn === 'on' && current ? current.city : conn === 'connecting' ? 'Connecting' : 'Disconnected'}</span>
+                      <span className="truncate text-xs text-muted-foreground">{conn === 'on' && current ? `${current.name}, ${current.real ?? '–'} ms` : 'Ctrl + Enter to connect'}</span>
                     </span>
                     <ChevronsUpDown className="ml-auto size-4" />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent side="top" align="start" className="w-60">
                     <DropdownMenuGroup>
                       <DropdownMenuLabel>Quick connect</DropdownMenuLabel>
-                      {SERVERS.slice(0, 4).map((s) => (
-                        <DropdownMenuItem key={s.id} onClick={() => select(s.id)}>
+                      {servers.filter((s) => s.result === 'ok').slice(0, 4).map((s) => (
+                        <DropdownMenuItem key={s.id} onClick={() => connect(s.id)}>
                           {s.city}
-                          <span className="ml-auto font-mono text-xs text-muted-foreground">{s.delay ?? '–'} ms</span>
-                          {s.id === server && <Check className="size-3.5" />}
+                          <span className="ml-auto font-mono text-xs text-muted-foreground">{s.real ?? '–'} ms</span>
+                          {s.id === connectedId && conn === 'on' && <Check className="size-3.5" />}
                         </DropdownMenuItem>
                       ))}
                     </DropdownMenuGroup>
@@ -271,7 +276,26 @@ export default function App() {
             </div>
           </header>
           <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto py-4" style={{ scrollbarGutter: 'stable' }}>
-            <Dashboard conn={conn} server={server} onToggle={toggle} onSelect={select} editing={editing} setEditing={setEditing} resetSignal={reset} dark={mode === 'dark'} accent={accent.rgb} />
+            <Dashboard
+              conn={conn}
+              selected={selected}
+              connectedId={connectedId}
+              servers={servers}
+              testing={store.testing}
+              progress={store.progress}
+              onToggle={toggle}
+              onSelect={select}
+              onConnect={connect}
+              onTestAll={store.testAll}
+              onTestOne={store.testOne}
+              onRemove={store.remove}
+              onImport={() => setImportOpen(true)}
+              editing={editing}
+              setEditing={setEditing}
+              resetSignal={reset}
+              dark={mode === 'dark'}
+              accent={accent.rgb}
+            />
           </div>
         </SidebarInset>
 
@@ -286,6 +310,19 @@ export default function App() {
                   {conn === 'on' ? 'Disconnect' : 'Connect'}
                   <CommandShortcut>Ctrl ⏎</CommandShortcut>
                 </CommandItem>
+                <CommandItem onSelect={() => run(() => store.testAll('real'))}>
+                  <Play />
+                  Test all servers
+                </CommandItem>
+                <CommandItem onSelect={() => run(() => setImportOpen(true))}>
+                  <Plus />
+                  Add servers
+                  <CommandShortcut>Ctrl V</CommandShortcut>
+                </CommandItem>
+                <CommandItem onSelect={() => run(() => { store.clear(); setConn('off') })}>
+                  <RotateCcw />
+                  Preview first run (empty list)
+                </CommandItem>
                 <CommandItem onSelect={() => run(() => setEditing(true))}>
                   <PencilRuler />
                   Customise Home
@@ -297,18 +334,19 @@ export default function App() {
               </CommandGroup>
               <CommandSeparator />
               <CommandGroup heading="Servers">
-                {SERVERS.map((s) => (
-                  <CommandItem key={s.id} value={`${s.name} ${s.city} ${s.country} ${s.protocol} ${s.transport}`} onSelect={() => run(() => select(s.id))}>
+                {servers.map((s) => (
+                  <CommandItem key={s.id} value={`${s.name} ${s.city} ${s.country} ${s.protocol} ${s.transport}`} onSelect={() => run(() => connect(s.id))}>
                     <Server />
                     <span>{s.city}</span>
                     <span className="text-muted-foreground">{s.name}</span>
-                    <CommandShortcut className="font-mono">{s.delay == null ? 'timeout' : `${s.delay} ms`}</CommandShortcut>
+                    <CommandShortcut className="font-mono">{s.real == null ? s.result : `${s.real} ms`}</CommandShortcut>
                   </CommandItem>
                 ))}
               </CommandGroup>
             </CommandList>
           </Command>
         </CommandDialog>
+        <ImportDialog open={importOpen} onOpenChange={setImportOpen} onImport={(g) => { if (servers.length === 0) { store.importServers('all'); setSelected('de-fra-01'); setConnectedId(null) } else store.importServers(g) }} />
       </SidebarProvider>
     </TooltipProvider>
   )

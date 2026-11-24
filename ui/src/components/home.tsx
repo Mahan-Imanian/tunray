@@ -1,115 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import NumberFlow from '@number-flow/react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { Activity, ArrowDown, ArrowUp, Check, Gauge, Power, RefreshCw, ShieldCheck, TriangleAlert, Wifi } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, TriangleAlert } from 'lucide-react'
 import { PolarAngleAxis, RadialBar, RadialBarChart } from 'recharts'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { ChartContainer, type ChartConfig } from '@/components/ui/chart'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { ConnectionGlobe } from './ConnectionGlobe'
-import { SERVERS, YOU, delayTone, type Server } from '@/data'
-import { cn } from '@/lib/utils'
-
-export type ConnState = 'off' | 'connecting' | 'on'
-
-const tone = { ok: 'text-[var(--ok)]', warn: 'text-[var(--warn)]', bad: 'text-[var(--bad)]', none: 'text-muted-foreground' }
-
-export function Delay({ ms }: { ms: number | null }) {
-  return <span className={cn('num font-mono text-[13px]', tone[delayTone(ms)])}>{ms == null ? 'timeout' : `${ms} ms`}</span>
-}
-
-function useSeconds(running: boolean) {
-  const [s, setS] = useState(0)
-  useEffect(() => {
-    if (!running) return
-    const id = setInterval(() => setS((v) => v + 1), 1000)
-    return () => {
-      clearInterval(id)
-      setS(0)
-    }
-  }, [running])
-  return s
-}
-
-export function HeroCard({ state, server, onToggle, dark, accent }: { state: ConnState; server: Server; onToggle: () => void; dark: boolean; accent: readonly number[] }) {
-  const on = state === 'on'
-  const busy = state === 'connecting'
-  const secs = useSeconds(on)
-  const reduce = useReducedMotion()
-  const [capture, setCapture] = useState('all')
-  const others = SERVERS.filter((s) => s.id !== server.id).map((s) => s.loc)
-
-  return (
-    <Card className="relative h-full gap-0 overflow-hidden py-0">
-      <div className="pointer-events-none absolute -top-[18%] -right-[12%] h-[136%] aspect-square">
-        <ConnectionGlobe target={server.loc} you={YOU} others={others} active={on} dark={dark} accent={accent} />
-      </div>
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-card via-card/85 to-transparent" />
-      <div className="relative flex h-full flex-col justify-between p-6">
-        <div className="flex flex-col gap-2">
-          <Badge variant="outline" className={cn('w-fit gap-1.5', on && 'border-[var(--protected)]/40 text-[var(--protected)]')}>
-            {on ? <ShieldCheck /> : busy ? <Activity /> : <TriangleAlert />}
-            {on ? 'Protected' : busy ? 'Connecting' : 'Not protected'}
-          </Badge>
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.h2
-              key={state + server.id}
-              initial={{ opacity: 0, filter: reduce ? 'none' : 'blur(4px)' }}
-              animate={{ opacity: 1, filter: 'blur(0px)' }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.25 }}
-              className="font-heading text-3xl font-semibold tracking-tight"
-            >
-              {on ? server.country : busy ? `Reaching ${server.city}` : 'Not connected'}
-            </motion.h2>
-          </AnimatePresence>
-          <p className="text-sm text-muted-foreground">
-            {on || busy ? `${server.city} · ${server.name} · ${server.protocol} ${server.transport}` : 'Connect picks the fastest working server and falls back on its own.'}
-          </p>
-        </div>
-
-        <div className="flex flex-col gap-5">
-          <div className="flex gap-8">
-            {[
-              ['Session', on ? <NumberFlow key="t" value={Math.floor(secs / 60)} format={{ minimumIntegerDigits: 2 }} suffix={`:${String(secs % 60).padStart(2, '0')}`} /> : '—'],
-              ['Delay', on && server.delay != null ? <NumberFlow key="d" value={server.delay} suffix=" ms" /> : '—'],
-              ['Exit IP', on ? '203.0.113.24' : '—'],
-            ].map(([label, value]) => (
-              <div key={label as string} className="flex flex-col gap-0.5">
-                <span className="text-xs text-muted-foreground">{label}</span>
-                <span className="num font-mono text-lg font-medium">{value}</span>
-              </div>
-            ))}
-          </div>
-          <div className="flex items-center gap-3">
-            <motion.div whileTap={{ scale: 0.97 }} transition={{ type: 'spring', stiffness: 500, damping: 30 }}>
-              <Button
-                size="lg"
-                onClick={onToggle}
-                disabled={busy}
-                variant={on ? 'outline' : 'default'}
-                className={cn('relative h-10 min-w-36 overflow-hidden px-5', !on && 'bg-[var(--protected)] text-black hover:bg-[var(--protected)]/90')}
-              >
-                {busy && <span className="shimmer absolute inset-0" aria-hidden />}
-                <Power />
-                {on ? 'Disconnect' : busy ? 'Connecting' : 'Connect'}
-              </Button>
-            </motion.div>
-            <Tabs value={capture} onValueChange={(v) => setCapture(String(v))}>
-              <TabsList>
-                <TabsTrigger value="all">All apps</TabsTrigger>
-                <TabsTrigger value="proxy">Browsers only</TabsTrigger>
-              </TabsList>
-            </Tabs>
-          </div>
-        </div>
-      </div>
-    </Card>
-  )
-}
+import type { ConnState } from './connection'
 
 export function StatCard({ label, value, suffix, badge, badgeIcon, foot, sub, decimals = 0 }: { label: string; value: number | null; suffix?: string; badge: string; badgeIcon: React.ReactNode; foot: string; sub: string; decimals?: number }) {
   return (
@@ -177,66 +73,6 @@ export function HealthCard({ state }: { state: ConnState }) {
             </div>
           ))}
         </div>
-      </CardContent>
-    </Card>
-  )
-}
-
-export function ServersCard({ selected, onSelect }: { selected: string; onSelect: (id: string) => void }) {
-  const [testing, setTesting] = useState(false)
-  const [delays, setDelays] = useState(() => Object.fromEntries(SERVERS.map((s) => [s.id, s.delay])))
-  const test = () => {
-    setTesting(true)
-    setTimeout(() => {
-      setDelays(Object.fromEntries(SERVERS.map((s) => [s.id, s.delay == null ? null : s.delay + Math.round(Math.random() * 30 - 15)])))
-      setTesting(false)
-    }, 900)
-  }
-  return (
-    <Card className="h-full gap-2 pb-0">
-      <CardHeader>
-        <CardTitle>Servers</CardTitle>
-        <CardDescription>Main subscription · 14 servers</CardDescription>
-        <CardAction>
-          <Button variant="outline" size="sm" onClick={test} disabled={testing}>
-            <RefreshCw className={cn(testing && 'animate-spin')} />
-            Test all
-          </Button>
-        </CardAction>
-      </CardHeader>
-      <CardContent className="min-h-0 flex-1 overflow-auto px-0">
-        <Table>
-          <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              <TableHead className="pl-6">Server</TableHead>
-              <TableHead>Location</TableHead>
-              <TableHead>Protocol</TableHead>
-              <TableHead className="pr-6 text-right">Delay</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {SERVERS.map((s) => {
-              const sel = s.id === selected
-              return (
-                <TableRow key={s.id} data-state={sel ? 'selected' : undefined} onClick={() => onSelect(s.id)} className="cursor-pointer">
-                  <TableCell className="pl-6 font-medium">
-                    <span className="flex items-center gap-2">
-                      <span className={cn('size-1.5 rounded-full', sel ? 'bg-[var(--protected)]' : 'bg-transparent')} />
-                      {s.name}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">{s.city}</TableCell>
-                  <TableCell>
-                    <Badge variant="secondary" className="font-normal">
-                      {s.protocol} {s.transport.split(' · ')[0]}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="pr-6 text-right">{testing ? <span className="text-muted-foreground">…</span> : <Delay ms={delays[s.id]} />}</TableCell>
-                </TableRow>
-              )
-            })}
-          </TableBody>
-        </Table>
       </CardContent>
     </Card>
   )
@@ -320,30 +156,3 @@ export function TrafficCard({ active }: { active: boolean }) {
   )
 }
 
-export function RoutingCard() {
-  const [mode, setMode] = useState('rule')
-  const text: Record<string, string> = {
-    rule: 'Local and allowed sites go direct, everything else through the server.',
-    global: 'Every connection goes through the selected server.',
-    direct: 'Nothing goes through the server. Handy for a quick comparison.',
-  }
-  return (
-    <Card className="h-full gap-3">
-      <CardHeader>
-        <CardTitle>Routing</CardTitle>
-        <CardDescription>{text[mode]}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <Tabs value={mode} onValueChange={(v) => setMode(String(v))}>
-          <TabsList className="w-full">
-            <TabsTrigger value="rule">Smart</TabsTrigger>
-            <TabsTrigger value="global">Global</TabsTrigger>
-            <TabsTrigger value="direct">Direct</TabsTrigger>
-          </TabsList>
-        </Tabs>
-      </CardContent>
-    </Card>
-  )
-}
-
-export const statIcons = { gauge: <Gauge />, wifi: <Wifi />, up: <ArrowUp />, shield: <ShieldCheck /> }

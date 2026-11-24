@@ -69,3 +69,14 @@ Feedback on the premium pass: the sidebar was clean except the status chip and t
 - **Numbers:** NumberFlow animates the delay, session time and stats.
 - **Fluent UI v9 removed:** two design systems side by side looked inconsistent. Lucide icons now come with shadcn.
 - **Accent:** chosen from the Tailwind palette (emerald by default).
+
+## Revision 2026-11-25 (c): servers first
+
+Feedback: this is not a VPN with built-in locations like ExpressVPN or Hotspot Shield. People bring their own configs, and first-time users want to see their server list and test it before anything else. So Home now leads with servers:
+
+- **Servers card (main area):** a table of servers with group tabs, a filter, and Ping all (quick TCP check) next to Test all (a full test through Xray, the default action). Columns show ping, real delay and the result: Works, Slow, Failed or Untested, with the reason as a tooltip, for example "Handshake rejected: the server may have new keys". It also has a live test progress bar, sorting by real delay, per-row actions (connect, test, copy link, QR, edit, remove) and double-click to connect.
+- **Add servers:** a dialog with Links, Subscription and File tabs. It counts the links it finds, and everything is tested straight after import. Ctrl+V anywhere opens it.
+- **First run:** an empty state that offers Paste links, Add subscription and Import file.
+- **Connection bar:** connecting is now a compact bar at the top, with status, session time, speeds, Smart/Global/Direct, All apps/Browsers and Connect.
+- **Selected server panel:** a small globe, ping, real delay and result, the full config (protocol, transport, security, flow, SNI, fingerprint, port), and Test and Connect buttons.
+- **Other cards:** Traffic and Health stay below. The stat cards can be added from Customise.

@@ -6,37 +6,36 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Calendar, EllipsisVertical, Gauge, HardDriveDownload, Plus, Users, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { HealthCard, HeroCard, RoutingCard, ServersCard, StatCard, TrafficCard, type ConnState } from './home'
-import { SERVERS } from '@/data'
+import { HealthCard, StatCard, TrafficCard } from './home'
+import { ConnectionBar, ServerDetail, type ConnState } from './connection'
+import { ServersPanel } from './servers'
+import type { Server } from '@/data'
+import type { TestKind } from '@/lib/useServers'
 import { cn } from '@/lib/utils'
 
-export type CardId = 'hero' | 'health' | 'delay' | 'data' | 'plan' | 'conns' | 'servers' | 'traffic' | 'routing'
+export type CardId = 'conn' | 'servers' | 'detail' | 'health' | 'traffic' | 'delay' | 'data' | 'plan' | 'conns'
 
 const META: Record<CardId, { title: string; minW: number; minH: number; removable: boolean }> = {
-  hero: { title: 'Connection', minW: 6, minH: 6, removable: false },
+  conn: { title: 'Connection', minW: 8, minH: 2, removable: false },
+  servers: { title: 'Servers', minW: 6, minH: 7, removable: false },
+  detail: { title: 'Selected server', minW: 3, minH: 8, removable: true },
   health: { title: 'Health', minW: 3, minH: 7, removable: true },
+  traffic: { title: 'Traffic', minW: 4, minH: 4, removable: true },
   delay: { title: 'Delay', minW: 2, minH: 3, removable: true },
   data: { title: 'Data today', minW: 2, minH: 3, removable: true },
   plan: { title: 'Plan', minW: 2, minH: 3, removable: true },
   conns: { title: 'Connections', minW: 2, minH: 3, removable: true },
-  servers: { title: 'Servers', minW: 5, minH: 5, removable: true },
-  traffic: { title: 'Traffic', minW: 4, minH: 4, removable: true },
-  routing: { title: 'Routing', minW: 3, minH: 3, removable: true },
 }
 
 const DEFAULT_LAYOUT: LayoutItem[] = [
-  { i: 'hero', x: 0, y: 0, w: 8, h: 7 },
-  { i: 'health', x: 8, y: 0, w: 4, h: 7 },
-  { i: 'delay', x: 0, y: 7, w: 3, h: 3 },
-  { i: 'data', x: 3, y: 7, w: 3, h: 3 },
-  { i: 'plan', x: 6, y: 7, w: 3, h: 3 },
-  { i: 'conns', x: 9, y: 7, w: 3, h: 3 },
-  { i: 'servers', x: 0, y: 10, w: 7, h: 7 },
-  { i: 'traffic', x: 7, y: 10, w: 5, h: 4 },
-  { i: 'routing', x: 7, y: 14, w: 5, h: 3 },
+  { i: 'conn', x: 0, y: 0, w: 12, h: 2 },
+  { i: 'servers', x: 0, y: 2, w: 8, h: 12 },
+  { i: 'detail', x: 8, y: 2, w: 4, h: 12 },
+  { i: 'traffic', x: 0, y: 14, w: 8, h: 5 },
+  { i: 'health', x: 8, y: 14, w: 4, h: 7 },
 ]
 
-const STORE = 'home-layout-v4'
+const STORE = 'home-layout-v5'
 const COLS = 12
 
 function load(): LayoutItem[] {
@@ -59,9 +58,18 @@ function save(l: readonly LayoutItem[]) {
 
 type Props = {
   conn: ConnState
-  server: string
+  selected: string
+  connectedId: string | null
+  servers: Server[]
+  testing: Set<string>
+  progress: { done: number; total: number; kind: TestKind } | null
   onToggle: () => void
   onSelect: (id: string) => void
+  onConnect: (id: string) => void
+  onTestAll: (k: TestKind) => void
+  onTestOne: (id: string) => void
+  onRemove: (id: string) => void
+  onImport: () => void
   editing: boolean
   setEditing: (v: boolean) => void
   resetSignal: number
@@ -69,7 +77,8 @@ type Props = {
   accent: readonly number[]
 }
 
-export function Dashboard({ conn, server, onToggle, onSelect, editing, resetSignal, dark, accent }: Props) {
+export function Dashboard(p: Props) {
+  const { conn, editing, resetSignal, dark, accent } = p
   const { width, containerRef, mounted } = useContainerWidth()
   const [layout, setLayout] = useState<LayoutItem[]>(load)
   const [lastReset, setLastReset] = useState(resetSignal)
@@ -90,29 +99,31 @@ export function Dashboard({ conn, server, onToggle, onSelect, editing, resetSign
   const shift = (id: CardId, f: (l: LayoutItem) => LayoutItem) => commit(layout.map((l) => (l.i === id ? f(l) : l)))
   const add = (id: CardId) => commit([...layout, { i: id, x: 0, y: layout.reduce((m, l) => Math.max(m, l.y + l.h), 0), w: Math.max(4, META[id].minW), h: META[id].minH }])
 
-  const s = SERVERS.find((x) => x.id === server)!
+  const sel = p.servers.find((x) => x.id === p.selected)
+  const live = p.servers.find((x) => x.id === p.connectedId)
   const on = conn === 'on'
+  const others = p.servers.filter((x) => x.id !== p.selected).map((x) => x.loc)
 
   const body = (id: CardId): ReactNode => {
     switch (id) {
-      case 'hero':
-        return <HeroCard state={conn} server={s} onToggle={onToggle} dark={dark} accent={accent} />
+      case 'conn':
+        return <ConnectionBar state={conn} server={on || conn === 'connecting' ? live : sel} onToggle={p.onToggle} />
+      case 'servers':
+        return <ServersPanel servers={p.servers} selected={p.selected} connectedId={on ? p.connectedId : null} testing={p.testing} progress={p.progress} onSelect={p.onSelect} onConnect={p.onConnect} onTestAll={p.onTestAll} onTestOne={p.onTestOne} onRemove={p.onRemove} onImport={p.onImport} />
+      case 'detail':
+        return <ServerDetail server={sel} state={conn} connectedId={p.connectedId} testing={!!sel && p.testing.has(sel.id)} onTest={() => sel && p.onTestOne(sel.id)} onConnect={() => sel && p.onConnect(sel.id)} dark={dark} accent={accent} others={others} />
       case 'health':
         return <HealthCard state={conn} />
+      case 'traffic':
+        return <TrafficCard active={on} />
       case 'delay':
-        return <StatCard label="Delay" value={on ? s.delay : null} suffix=" ms" badge={on ? 'Fast' : 'Idle'} badgeIcon={<Gauge />} foot={on ? 'Lower than 9 of 14 servers' : 'Not connected'} sub="Measured every 30 seconds" />
+        return <StatCard label="Delay" value={on && live ? live.real : null} suffix=" ms" badge={on ? 'Live' : 'Idle'} badgeIcon={<Gauge />} foot={on ? 'Real delay through Xray' : 'Not connected'} sub="Measured every 30 seconds" />
       case 'data':
         return <StatCard label="Data today" value={1.4} decimals={1} suffix=" GB" badge="+12%" badgeIcon={<HardDriveDownload />} foot="Up from yesterday" sub="1.3 GB down, 0.1 GB up" />
       case 'plan':
         return <StatCard label="Plan left" value={38} suffix=" GB" badge="12 days" badgeIcon={<Calendar />} foot="Main subscription" sub="Renews 7 December" />
       case 'conns':
         return <StatCard label="Connections" value={on ? 38 : 0} badge="12 apps" badgeIcon={<Users />} foot="Telegram uses the most" sub="Updated live" />
-      case 'servers':
-        return <ServersCard selected={server} onSelect={onSelect} />
-      case 'traffic':
-        return <TrafficCard active={on} />
-      case 'routing':
-        return <RoutingCard />
     }
   }
 
@@ -139,7 +150,7 @@ export function Dashboard({ conn, server, onToggle, onSelect, editing, resetSign
             layout={withLimits}
             width={width}
             gridConfig={{ cols: COLS, rowHeight: 40, margin: [14, 14], containerPadding: [8, 0] }}
-            dragConfig={{ enabled: editing, cancel: 'button, [role=tab], tr, canvas, [data-no-drag]' }}
+            dragConfig={{ enabled: editing, cancel: 'button, [role=tab], tr, canvas, input, textarea, [data-no-drag]' }}
             resizeConfig={{ enabled: editing, handles: ['se'] }}
             compactor={verticalCompactor}
             onLayoutChange={(l: Layout) => editing && commit(l.map(({ i, x, y, w, h }) => ({ i, x, y, w, h })))}
