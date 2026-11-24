@@ -26,6 +26,8 @@ import {
 } from '@/components/ui/sidebar'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Dashboard } from '@/components/Dashboard'
+import { Workspace } from '@/components/workspace/Workspace'
+import { Toaster } from 'sonner'
 import { ImportDialog, type ConnState } from '@/components/connection'
 import { GROUPS } from '@/data'
 import { useServers } from '@/lib/useServers'
@@ -33,11 +35,11 @@ import { ACCENTS, applyAppearance, readPref, writePref, type Mode } from '@/lib/
 import { cn } from '@/lib/utils'
 
 const NAV = [
-  { label: 'Home', icon: House, active: true },
-  { label: 'Servers', icon: Server, badge: '14' },
-  { label: 'Rules', icon: Route },
-  { label: 'Connections', icon: Waypoints, badge: '38' },
-  { label: 'Logs', icon: ListTree },
+  { id: 'servers', label: 'Servers', icon: Server },
+  { id: 'overview', label: 'Overview', icon: House },
+  { id: 'rules', label: 'Rules', icon: Route },
+  { id: 'connections', label: 'Connections', icon: Waypoints, badge: '38' },
+  { id: 'logs', label: 'Logs', icon: ListTree },
 ]
 
 
@@ -51,6 +53,7 @@ export default function App() {
   const [selected, setSelected] = useState('de-fra-01')
   const [connectedId, setConnectedId] = useState<string | null>('de-fra-01')
   const [importOpen, setImportOpen] = useState(false)
+  const [view, setView] = useState('servers')
   const [editing, setEditing] = useState(false)
   const [palette, setPalette] = useState(false)
   const [reset, setReset] = useState(0)
@@ -84,7 +87,7 @@ export default function App() {
         e.preventDefault()
         setPalette((p) => !p)
       }
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') toggle()
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key === 'Enter') toggle()
       const tag = (e.target as HTMLElement)?.tagName
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && tag !== 'INPUT' && tag !== 'TEXTAREA') setImportOpen(true)
     }
@@ -133,11 +136,11 @@ export default function App() {
                   </SidebarMenuItem>
                   {NAV.map((n) => (
                     <SidebarMenuItem key={n.label}>
-                      <SidebarMenuButton isActive={n.active} tooltip={n.label}>
+                      <SidebarMenuButton isActive={view === n.id} tooltip={n.label} onClick={() => (n.id === 'servers' || n.id === 'overview') && setView(n.id)}>
                         <n.icon />
                         <span>{n.label}</span>
                       </SidebarMenuButton>
-                      {n.label === 'Servers' ? <SidebarMenuBadge>{servers.length}</SidebarMenuBadge> : n.badge && <SidebarMenuBadge>{n.badge}</SidebarMenuBadge>}
+                      {n.id === 'servers' ? <SidebarMenuBadge>{servers.length}</SidebarMenuBadge> : n.badge && <SidebarMenuBadge>{n.badge}</SidebarMenuBadge>}
                     </SidebarMenuItem>
                   ))}
                 </SidebarMenu>
@@ -208,7 +211,7 @@ export default function App() {
         </Sidebar>
 
         <SidebarInset className="min-h-0 overflow-hidden">
-          <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4 lg:px-6">
+          {view === 'overview' && <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4 lg:px-6">
             <SidebarTrigger className="-ml-1" />
             <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-4" />
             <Breadcrumb>
@@ -274,7 +277,10 @@ export default function App() {
                 {conn === 'on' ? 'Protected' : 'Off'}
               </Badge>
             </div>
-          </header>
+          </header>}
+          {view === 'servers' ? (
+            <Workspace store={store} conn={conn} selected={selected} setSelected={setSelected} connectedId={connectedId} onConnect={connect} onToggle={toggle} onImport={() => setImportOpen(true)} dark={mode === 'dark'} accent={accent.rgb} />
+          ) : (
           <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto py-4" style={{ scrollbarGutter: 'stable' }}>
             <Dashboard
               conn={conn}
@@ -286,9 +292,9 @@ export default function App() {
               onToggle={toggle}
               onSelect={select}
               onConnect={connect}
-              onTestAll={store.testAll}
-              onTestOne={store.testOne}
-              onRemove={store.remove}
+              onTestAll={(k) => store.test(servers.map((s) => s.id), k)}
+              onTestOne={(id) => store.test([id], 'real')}
+              onRemove={(id) => store.removeMany([id])}
               onImport={() => setImportOpen(true)}
               editing={editing}
               setEditing={setEditing}
@@ -297,6 +303,7 @@ export default function App() {
               accent={accent.rgb}
             />
           </div>
+          )}
         </SidebarInset>
 
         <CommandDialog open={palette} onOpenChange={setPalette}>
@@ -310,7 +317,7 @@ export default function App() {
                   {conn === 'on' ? 'Disconnect' : 'Connect'}
                   <CommandShortcut>Ctrl ⏎</CommandShortcut>
                 </CommandItem>
-                <CommandItem onSelect={() => run(() => store.testAll('real'))}>
+                <CommandItem onSelect={() => run(() => store.test(servers.map((s) => s.id), 'real'))}>
                   <Play />
                   Test all servers
                 </CommandItem>
@@ -318,6 +325,10 @@ export default function App() {
                   <Plus />
                   Add servers
                   <CommandShortcut>Ctrl V</CommandShortcut>
+                </CommandItem>
+                <CommandItem onSelect={() => run(() => store.generateMany(5000))}>
+                  <Server />
+                  Load 5,000 test servers (performance check)
                 </CommandItem>
                 <CommandItem onSelect={() => run(() => { store.clear(); setConn('off') })}>
                   <RotateCcw />
@@ -346,6 +357,7 @@ export default function App() {
             </CommandList>
           </Command>
         </CommandDialog>
+        <Toaster theme={mode} position="bottom-right" richColors closeButton offset={44} />
         <ImportDialog open={importOpen} onOpenChange={setImportOpen} onImport={(g) => { if (servers.length === 0) { store.importServers('all'); setSelected('de-fra-01'); setConnectedId(null) } else store.importServers(g) }} />
       </SidebarProvider>
     </TooltipProvider>

@@ -80,3 +80,47 @@ Feedback: this is not a VPN with built-in locations like ExpressVPN or Hotspot S
 - **Connection bar:** connecting is now a compact bar at the top, with status, session time, speeds, Smart/Global/Direct, All apps/Browsers and Connect.
 - **Selected server panel:** a small globe, ping, real delay and result, the full config (protocol, transport, security, flow, SNI, fingerprint, port), and Test and Connect buttons.
 - **Other cards:** Traffic and Health stay below. The stat cards can be added from Customise.
+
+## Revision 2026-11-25 (d): pro workspace
+
+Feedback: closer, but the layout and components still looked generic. The app needed enough controls, with easy and fast access, to clearly beat NekoRay and similar clients on UI, UX and performance. The competitor control inventory is in `research/competitor-controls.md`.
+
+The Servers view is now the main screen, laid out as a pro desktop workspace:
+
+- **Toolbar:**
+  - a split Connect button with "Test and connect to fastest";
+  - a split Test button: delay test (the default), TCP ping and download speed test;
+  - Stop with Esc;
+  - Add (paste, subscription, file, QR), Update subscriptions (F5) and Clean up (failed, duplicates);
+  - Find (Ctrl+F), a column picker, panel toggles and a shortcuts sheet.
+- **Filter row:**
+  - a group selector;
+  - filter chips for Works, Under 150 ms, REALITY, XHTTP and Untested;
+  - live counts.
+- **Bulk bar:** appears when servers are selected, with test, ping, speed, move to group, copy links and remove. A progress bar with an ETA appears while tests run.
+- **Server table:** TanStack Table plus TanStack Virtual.
+  - sortable columns, which you can show or hide (saved);
+  - Ctrl/Shift multi-select, a select-all checkbox;
+  - arrow keys, Enter to connect, Space to select;
+  - one shared right-click menu: connect, three test types, copy link, QR, export, move, pin and remove.
+- **Panels:** resizable panels. The Inspector shows the selected server's results, failure reason and full config. A bottom drawer holds Logs (level chips with counts, regex filter, pause, clear, capped at 2000 lines), Connections and Traffic.
+- **Status bar:** the effective state in one strip:
+  - core state;
+  - the inbound address (click to copy);
+  - VPN mode (TUN) and System proxy switches;
+  - routing;
+  - speeds;
+  - the live server and its delay (click to retest).
+- **Toasts:** test results and actions show as sonner toasts.
+- **Shortcuts:** 16 shortcuts with no clashes, listed in a "?" sheet.
+
+Gaps in competitors that this closes: no test progress or ETA, no single action to test and connect to the fastest server, no filter chips, no shortcut clash check, and no single strip showing the effective mode.
+
+Performance check (production build, 5,012 servers, preview pane in the background):
+- 37 rows in the DOM;
+- about 36 MB of JS heap;
+- about 16 ms median and 25 ms p95 per scroll step.
+
+These are approximate. Repeat them in the Tauri window.
+
+The earlier card dashboard is now the Overview page.
