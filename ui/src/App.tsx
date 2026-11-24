@@ -1,70 +1,65 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { FluentProvider, Popover, PopoverSurface, PopoverTrigger } from '@fluentui/react-components'
+import { useEffect, useState } from 'react'
+import { Activity, ChevronsUpDown, House, Link2, ListTree, Moon, Palette, Plus, Route, RotateCcw, Search, Server, Settings, Sun, Waypoints, Check, PencilRuler, Power } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage } from '@/components/ui/breadcrumb'
+import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator, CommandShortcut, Command } from '@/components/ui/command'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Kbd, KbdGroup } from '@/components/ui/kbd'
+import { Separator } from '@/components/ui/separator'
 import {
-  ArrowRoutingRegular,
-  Color16Regular,
-  DocumentBulletList16Regular,
-  Home16Filled,
-  PlugConnected16Regular,
-  Server16Regular,
-  Settings16Regular,
-  WeatherMoon16Regular,
-  WeatherSunny16Regular,
-} from '@fluentui/react-icons'
-import { CommandPalette } from '@/components/CommandPalette'
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupAction,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuBadge,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarTrigger,
+} from '@/components/ui/sidebar'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { Dashboard } from '@/components/Dashboard'
-import type { ConnState } from '@/components/cards'
+import type { ConnState } from '@/components/home'
 import { SERVERS } from '@/data'
-import { ACCENTS, applyTheme, makeFluentTheme, type Accent, type Mode } from '@/theme'
+import { ACCENTS, applyAppearance, readPref, writePref, type Mode } from '@/lib/appearance'
 import { cn } from '@/lib/utils'
 
-function read(key: string, fallback: string) {
-  try {
-    return localStorage.getItem(key) ?? fallback
-  } catch {
-    return fallback
-  }
-}
+const NAV = [
+  { label: 'Home', icon: House, active: true },
+  { label: 'Servers', icon: Server, badge: '14' },
+  { label: 'Rules', icon: Route },
+  { label: 'Connections', icon: Waypoints, badge: '38' },
+  { label: 'Logs', icon: ListTree },
+]
 
-function write(key: string, v: string) {
-  try {
-    localStorage.setItem(key, v)
-  } catch {
-    return
-  }
-}
-
-function NavRow({ icon, label, active, count }: { icon: ReactNode; label: string; active?: boolean; count?: number }) {
-  return (
-    <button
-      type="button"
-      aria-current={active ? 'page' : undefined}
-      className={cn(
-        'flex h-[30px] w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-[13px] font-medium transition-colors duration-150',
-        active ? 'bg-[var(--selected)] text-[var(--text-1)]' : 'text-[var(--text-2)] hover:bg-[var(--hover)] hover:text-[var(--text-1)]',
-      )}
-    >
-      <span className={cn('grid size-4 place-items-center', active ? 'text-[var(--text-1)]' : 'text-[var(--text-3)]')}>{icon}</span>
-      {label}
-      {count != null && <span className="num ml-auto text-[12px] text-[var(--text-4)]">{count}</span>}
-    </button>
-  )
-}
+const SUBS = [
+  { label: 'Main subscription', count: 6 },
+  { label: 'Backup provider', count: 4 },
+  { label: 'Added by hand', count: 2 },
+]
 
 export default function App() {
-  const [accentName, setAccentName] = useState(() => read('accent2', ACCENTS[0].name))
-  const accent: Accent = ACCENTS.find((a) => a.name === accentName) ?? ACCENTS[0]
-  const [mode, setMode] = useState<Mode>(() => (read('mode2', 'dark') === 'light' ? 'light' : 'dark'))
-  const fluent = useMemo(() => makeFluentTheme(accent, mode), [accent, mode])
+  const [accentName, setAccentName] = useState(() => readPref('accent3', 'Emerald'))
+  const accent = ACCENTS.find((a) => a.name === accentName) ?? ACCENTS[0]
+  const [mode, setMode] = useState<Mode>(() => (readPref('mode3', 'dark') === 'light' ? 'light' : 'dark'))
   const [conn, setConn] = useState<ConnState>('on')
   const [server, setServer] = useState('de-fra-01')
   const [editing, setEditing] = useState(false)
+  const [palette, setPalette] = useState(false)
+  const [reset, setReset] = useState(0)
 
-  useEffect(() => applyTheme(accent, mode), [accent, mode])
+  useEffect(() => applyAppearance(accent, mode), [accent, mode])
 
   const toggle = () => {
-    if (conn === 'on') return setConn('off')
     if (conn === 'connecting') return
+    if (conn === 'on') return setConn('off')
     setConn('connecting')
     setTimeout(() => setConn('on'), 1600)
   }
@@ -75,14 +70,17 @@ export default function App() {
       setTimeout(() => setConn('on'), 1100)
     }
   }
-  const flipMode = () => {
-    const m = mode === 'dark' ? 'light' : 'dark'
+  const setTheme = (m: Mode) => {
     setMode(m)
-    write('mode2', m)
+    writePref('mode3', m)
   }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setPalette((p) => !p)
+      }
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') toggle()
     }
     window.addEventListener('keydown', onKey)
@@ -90,98 +88,228 @@ export default function App() {
   })
 
   const current = SERVERS.find((s) => s.id === server)!
+  const run = (fn: () => void) => {
+    fn()
+    setPalette(false)
+  }
 
   return (
-    <FluentProvider theme={fluent} className="h-full !bg-transparent">
-      <div className="flex h-full bg-[var(--surface-0)] text-[var(--text-1)]">
-        <aside className="flex w-[232px] shrink-0 flex-col gap-0.5 px-3 pt-3 pb-3">
-          <div className="mb-3 flex h-8 items-center gap-2.5 px-1.5">
-            <span className="grid size-6 place-items-center rounded-[7px] bg-[var(--accent-a)] text-[var(--accent-ink)]">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <path d="M4 12h6l3-7 3 14 3-7h1" />
-              </svg>
-            </span>
-            <span className="text-[14px] font-semibold tracking-[-0.011em]">vpn-app</span>
-          </div>
-          <NavRow icon={<Home16Filled />} label="Home" active />
-          <NavRow icon={<Server16Regular />} label="Servers" count={14} />
-          <NavRow icon={<ArrowRoutingRegular />} label="Rules" />
-          <NavRow icon={<PlugConnected16Regular />} label="Connections" count={38} />
-          <NavRow icon={<DocumentBulletList16Regular />} label="Logs" />
+    <TooltipProvider>
+      <SidebarProvider className="h-full">
+        <Sidebar variant="inset" collapsible="icon">
+          <SidebarHeader>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton size="lg">
+                  <span className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
+                    <Activity className="size-4" />
+                  </span>
+                  <span className="grid flex-1 text-left leading-tight">
+                    <span className="truncate text-sm font-semibold">vpn-app</span>
+                    <span className="truncate text-xs text-muted-foreground">Xray-core 26.11.9</span>
+                  </span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarHeader>
+          <SidebarContent>
+            <SidebarGroup>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton tooltip="Search" onClick={() => setPalette(true)} className="text-muted-foreground">
+                      <Search />
+                      <span>Search</span>
+                      <KbdGroup className="ml-auto">
+                        <Kbd>Ctrl</Kbd>
+                        <Kbd>K</Kbd>
+                      </KbdGroup>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  {NAV.map((n) => (
+                    <SidebarMenuItem key={n.label}>
+                      <SidebarMenuButton isActive={n.active} tooltip={n.label}>
+                        <n.icon />
+                        <span>{n.label}</span>
+                      </SidebarMenuButton>
+                      {n.badge && <SidebarMenuBadge>{n.badge}</SidebarMenuBadge>}
+                    </SidebarMenuItem>
+                  ))}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+            <SidebarGroup>
+              <SidebarGroupLabel>Subscriptions</SidebarGroupLabel>
+              <SidebarGroupAction title="Add subscription">
+                <Plus />
+              </SidebarGroupAction>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {SUBS.map((s) => (
+                    <SidebarMenuItem key={s.label}>
+                      <SidebarMenuButton tooltip={s.label}>
+                        <Link2 />
+                        <span>{s.label}</span>
+                      </SidebarMenuButton>
+                      <SidebarMenuBadge>{s.count}</SidebarMenuBadge>
+                    </SidebarMenuItem>
+                  ))}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          </SidebarContent>
+          <SidebarFooter>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton tooltip="Settings">
+                  <Settings />
+                  <span>Settings</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <DropdownMenu>
+                  <DropdownMenuTrigger render={<SidebarMenuButton size="lg" className="data-popup-open:bg-sidebar-accent" />}>
+                    <span className="relative flex aspect-square size-8 items-center justify-center rounded-lg border bg-background">
+                      <Power className="size-4" />
+                      <span className={cn('absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-sidebar', conn === 'on' ? 'bg-[var(--protected)]' : conn === 'connecting' ? 'bg-[var(--warn)]' : 'bg-muted-foreground')} />
+                    </span>
+                    <span className="grid flex-1 text-left leading-tight">
+                      <span className="truncate text-sm font-medium">{conn === 'on' ? current.city : conn === 'connecting' ? 'Connecting' : 'Disconnected'}</span>
+                      <span className="truncate text-xs text-muted-foreground">{conn === 'on' ? `${current.name}, ${current.delay} ms` : 'Ctrl + Enter to connect'}</span>
+                    </span>
+                    <ChevronsUpDown className="ml-auto size-4" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent side="top" align="start" className="w-60">
+                    <DropdownMenuGroup>
+                      <DropdownMenuLabel>Quick connect</DropdownMenuLabel>
+                      {SERVERS.slice(0, 4).map((s) => (
+                        <DropdownMenuItem key={s.id} onClick={() => select(s.id)}>
+                          {s.city}
+                          <span className="ml-auto font-mono text-xs text-muted-foreground">{s.delay ?? '–'} ms</span>
+                          {s.id === server && <Check className="size-3.5" />}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuGroup>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={toggle}>
+                      <Power />
+                      {conn === 'on' ? 'Disconnect' : 'Connect'}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarFooter>
+        </Sidebar>
 
-          <div className="mt-5 mb-1 px-2.5 text-[12px] font-medium text-[var(--text-4)]">Subscriptions</div>
-          <NavRow icon={<span className="size-2 rounded-full bg-[var(--accent-a)]" />} label="Main subscription" count={6} />
-          <NavRow icon={<span className="size-2 rounded-full bg-[var(--text-4)]" />} label="Backup provider" count={4} />
-          <NavRow icon={<span className="size-2 rounded-full bg-[var(--text-4)]" />} label="Added by hand" count={2} />
-
-          <div className="mt-auto flex flex-col gap-0.5">
-            <div className="mb-2 flex items-center gap-2.5 rounded-lg px-2.5 py-2 shadow-[inset_0_0_0_1px_var(--border-1)]">
-              <span className={cn('size-2 rounded-full', conn === 'on' ? 'bg-[var(--accent-a)]' : conn === 'connecting' ? 'bg-[var(--warn)]' : 'bg-[var(--text-4)]')} />
-              <span className="flex min-w-0 flex-col">
-                <span className="truncate text-[12.5px] font-medium">{conn === 'on' ? current.name : conn === 'connecting' ? 'Connecting…' : 'Disconnected'}</span>
-                <span className="num truncate text-[11.5px] text-[var(--text-4)]">{conn === 'on' ? `${current.delay} ms · All apps` : 'Ctrl + Enter to connect'}</span>
-              </span>
-            </div>
-            <Popover positioning="above-start" withArrow={false}>
-              <PopoverTrigger disableButtonEnhancement>
-                <button type="button" className="flex h-[30px] w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-[13px] font-medium text-[var(--text-2)] hover:bg-[var(--hover)] hover:text-[var(--text-1)]">
-                  <Color16Regular className="text-[var(--text-3)]" /> Appearance
-                </button>
-              </PopoverTrigger>
-              <PopoverSurface className="!rounded-xl !border !border-[var(--border-2)] !bg-[var(--surface-pop)] !p-3 !shadow-[var(--shadow-pop)]">
-                <div className="flex w-56 flex-col gap-3">
-                  <span className="text-[12px] font-medium text-[var(--text-3)]">Accent</span>
-                  <div className="flex gap-2">
+        <SidebarInset className="min-h-0 overflow-hidden">
+          <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4 lg:px-6">
+            <SidebarTrigger className="-ml-1" />
+            <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-4" />
+            <Breadcrumb>
+              <BreadcrumbList>
+                <BreadcrumbItem>
+                  <BreadcrumbPage>Home</BreadcrumbPage>
+                </BreadcrumbItem>
+              </BreadcrumbList>
+            </Breadcrumb>
+            <div className="ml-auto flex items-center gap-2">
+              {editing ? (
+                <>
+                  <Button variant="ghost" size="sm" onClick={() => setReset((r) => r + 1)}>
+                    <RotateCcw />
+                    Reset
+                  </Button>
+                  <Button size="sm" onClick={() => setEditing(false)}>
+                    <Check />
+                    Done
+                  </Button>
+                </>
+              ) : (
+                <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
+                  <PencilRuler />
+                  Customise
+                </Button>
+              )}
+              <DropdownMenu>
+                <DropdownMenuTrigger render={<Button variant="outline" size="icon-sm" aria-label="Appearance" />}>
+                  <Palette />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-52">
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel>Theme</DropdownMenuLabel>
+                    <DropdownMenuItem onClick={() => setTheme('dark')}>
+                      <Moon /> Dark {mode === 'dark' && <Check className="ml-auto size-3.5" />}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setTheme('light')}>
+                      <Sun /> Light {mode === 'light' && <Check className="ml-auto size-3.5" />}
+                    </DropdownMenuItem>
+                  </DropdownMenuGroup>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel>Accent</DropdownMenuLabel>
                     {ACCENTS.map((a) => (
-                      <button
+                      <DropdownMenuItem
                         key={a.name}
-                        type="button"
-                        title={a.name}
-                        aria-label={a.name}
-                        aria-pressed={a.name === accent.name}
                         onClick={() => {
                           setAccentName(a.name)
-                          write('accent2', a.name)
+                          writePref('accent3', a.name)
                         }}
-                        className="size-6 cursor-pointer rounded-full ring-offset-2 ring-offset-[var(--surface-pop)] aria-pressed:ring-2 aria-pressed:ring-[var(--text-1)]"
-                        style={{ background: mode === 'dark' ? a.dark : a.light }}
-                      />
-                    ))}
-                  </div>
-                  <span className="text-[12px] font-medium text-[var(--text-3)]">Theme</span>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {(['dark', 'light'] as const).map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        aria-pressed={mode === m}
-                        onClick={() => {
-                          setMode(m)
-                          write('mode2', m)
-                        }}
-                        className="flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-[12.5px] font-medium text-[var(--text-2)] shadow-[inset_0_0_0_1px_var(--border-1)] aria-pressed:bg-[var(--selected)] aria-pressed:text-[var(--text-1)]"
                       >
-                        {m === 'dark' ? <WeatherMoon16Regular /> : <WeatherSunny16Regular />}
-                        {m === 'dark' ? 'Dark' : 'Light'}
-                      </button>
+                        <span className="size-3 rounded-full" style={{ background: mode === 'dark' ? a.dark : a.light }} />
+                        {a.name}
+                        {a.name === accent.name && <Check className="ml-auto size-3.5" />}
+                      </DropdownMenuItem>
                     ))}
-                  </div>
-                </div>
-              </PopoverSurface>
-            </Popover>
-            <NavRow icon={<Settings16Regular />} label="Settings" />
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <Badge variant="outline" className="hidden gap-1.5 font-mono lg:flex">
+                <span className={cn('size-1.5 rounded-full', conn === 'on' ? 'bg-[var(--protected)]' : 'bg-muted-foreground')} />
+                {conn === 'on' ? 'Protected' : 'Off'}
+              </Badge>
+            </div>
+          </header>
+          <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto py-4" style={{ scrollbarGutter: 'stable' }}>
+            <Dashboard conn={conn} server={server} onToggle={toggle} onSelect={select} editing={editing} setEditing={setEditing} resetSignal={reset} dark={mode === 'dark'} accent={accent.rgb} />
           </div>
-        </aside>
+        </SidebarInset>
 
-        <main className="m-2 ml-0 flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-[var(--border-1)] bg-[color-mix(in_oklab,var(--surface-1)_55%,var(--surface-0))]">
-          <div className="flex h-12 shrink-0 items-center justify-center border-b border-[var(--border-1)] px-4">
-            <CommandPalette connected={conn === 'on'} onToggle={toggle} onSelect={select} onEdit={() => setEditing(true)} onTheme={flipMode} />
-          </div>
-          <div className="min-h-0 flex-1">
-            <Dashboard conn={conn} server={server} onToggle={toggle} onSelect={select} editing={editing} setEditing={setEditing} />
-          </div>
-        </main>
-      </div>
-    </FluentProvider>
+        <CommandDialog open={palette} onOpenChange={setPalette}>
+          <Command>
+            <CommandInput placeholder="Search servers, countries and actions" />
+            <CommandList>
+              <CommandEmpty>Nothing matches.</CommandEmpty>
+              <CommandGroup heading="Actions">
+                <CommandItem onSelect={() => run(toggle)}>
+                  <Power />
+                  {conn === 'on' ? 'Disconnect' : 'Connect'}
+                  <CommandShortcut>Ctrl ⏎</CommandShortcut>
+                </CommandItem>
+                <CommandItem onSelect={() => run(() => setEditing(true))}>
+                  <PencilRuler />
+                  Customise Home
+                </CommandItem>
+                <CommandItem onSelect={() => run(() => setTheme(mode === 'dark' ? 'light' : 'dark'))}>
+                  {mode === 'dark' ? <Sun /> : <Moon />}
+                  Switch to {mode === 'dark' ? 'light' : 'dark'} theme
+                </CommandItem>
+              </CommandGroup>
+              <CommandSeparator />
+              <CommandGroup heading="Servers">
+                {SERVERS.map((s) => (
+                  <CommandItem key={s.id} value={`${s.name} ${s.city} ${s.country} ${s.protocol} ${s.transport}`} onSelect={() => run(() => select(s.id))}>
+                    <Server />
+                    <span>{s.city}</span>
+                    <span className="text-muted-foreground">{s.name}</span>
+                    <CommandShortcut className="font-mono">{s.delay == null ? 'timeout' : `${s.delay} ms`}</CommandShortcut>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        </CommandDialog>
+      </SidebarProvider>
+    </TooltipProvider>
   )
 }

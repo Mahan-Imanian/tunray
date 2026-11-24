@@ -59,3 +59,13 @@ The Fluent-styled version was rejected as generic. The bar is now Linear, Raycas
 - **Premium motion and depth:** layered surfaces, a shimmer on the connect button while connecting, spring presses, animated status text, and a Ctrl+K command palette (cmdk).
 
 Both libraries stay, with a narrower role for Fluent UI v9: icons, menus and popovers. The surfaces use Linear-measured tokens, with dark as the default. The accent is our own (Aurora mint), not Linear's violet.
+
+## Revision 2026-11-25 (b): library-first
+
+Feedback on the premium pass: the sidebar was clean except the status chip and the subscription dots, and only the Traffic card looked right. Everything else looked hand-made. Changes:
+
+- **Components:** every surface now uses official shadcn/ui components, following their dashboard block patterns: Sidebar (inset), section cards with CardAction badges, Table, Tabs, Chart and Command. The theme is shadcn's own neutral one with Geist type.
+- **Globe:** the hero uses the Magic UI globe (cobe). It turns to face the selected server and marks you, the server and the fallbacks.
+- **Numbers:** NumberFlow animates the delay, session time and stats.
+- **Fluent UI v9 removed:** two design systems side by side looked inconsistent. Lucide icons now come with shadcn.
+- **Accent:** chosen from the Tailwind palette (emerald by default).

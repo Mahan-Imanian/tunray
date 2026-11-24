@@ -1,6 +1,6 @@
 # ui
 
-The desktop front end: React 19, Fluent UI v9 for Windows controls and theme tokens, shadcn/ui on Tailwind 4 for dashboard surfaces, and react-grid-layout for the Home dashboard. It is not wired to Tauri or the cores yet, and all data is example data.
+The desktop front end: React 19 with shadcn/ui (Base UI + Tailwind 4) for every component, including Sidebar, Card, Table, Tabs, Chart (Recharts) and Command (cmdk). It also uses the Magic UI globe (cobe), NumberFlow for animated numbers, Geist type, and react-grid-layout for the customisable Home. It is not wired to Tauri or the cores yet, and all data is example data.
 
 ```
 npm install
@@ -9,6 +9,6 @@ npm run build
 npm run lint
 ```
 
-- `src/theme.ts`: builds the Fluent theme from one accent colour and copies its tokens into the shadcn CSS variables, so both libraries follow the same accent and light/dark mode.
+- `src/lib/appearance.ts`: theme (dark/light) and accent, picked from the Tailwind palette.
 - `src/components/Dashboard.tsx`: the Home grid, edit mode, add/hide cards, and the saved layout.
-- `src/components/cards.tsx`: the Home cards.
+- `src/components/home.tsx`: the Home cards. `ConnectionGlobe.tsx` turns the globe to face the server.
