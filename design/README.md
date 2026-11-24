@@ -12,6 +12,16 @@ Static HTML prototypes for the app's screens, built on the shared tokens. Open `
 - **Layout:** the status headline and its one main action come first. Below them sit the route from this PC through the server to the internet, live reachability checks, the fallback list and the subscription. The window works down to 400px wide, where the sidebar becomes an icon row.
 - **Motion:** only on state changes. The route line fills when connected and animates while connecting, and controls ease on hover and press. Durations drop to near zero when Windows asks for reduced motion.
 
+## Compared with Mullvad and Proton VPN
+
+The measured values are in `../docs/research/vpn-ui-measurements.md`.
+
+- **Window:** close to Proton's (default 1016 x 659, home content capped at 856 px). Mullvad is a fixed 320 x 568 tray popover.
+- **Headline:** 36 px, larger than Proton's 28 px card title or Mullvad's 18 px status line. That's deliberate, since the status sentence is the one bold element.
+- **Connect button:** 52 px tall, against about 38 px at Proton and 32 px at Mullvad. That suits a one-button home, but drop it to 48 px if it feels heavy.
+- **Wording:** "Protected" and "Not protected" match the words both apps use.
+- **Timings:** in the same range as Mullvad's 0.1–0.4 s.
+
 ## Known gaps
 
 - The VPN mode / Proxy only switch is hidden at compact widths. It needs a place there.
