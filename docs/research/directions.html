@@ -1,0 +1,357 @@
+<title>Proxy Client Directions</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: a decision sheet. Shared foundations first, then four direction panels with a schematic home screen each, then a side-by-side matrix. */
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --ink: #161b26;
+  --muted: #5a6478;
+  --line: #dde1e8;
+  --accent: #1f5fd1;
+  --accent-soft: #e6eefc;
+  --ok: #1d8a5a;
+  --warn: #b46a00;
+  --bad: #c23b3b;
+  --wire: #eef0f4;
+  --wire-ink: #9aa3b4;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f131a; --surface: #161b24; --ink: #e7eaf0; --muted: #98a2b5; --line: #273041;
+    --accent: #6f9cf0; --accent-soft: #1b2a45; --ok: #4fc08d; --warn: #e0a347; --bad: #ec7272;
+    --wire: #1e2533; --wire-ink: #5f6b80; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f131a; --surface: #161b24; --ink: #e7eaf0; --muted: #98a2b5; --line: #273041;
+  --accent: #6f9cf0; --accent-soft: #1b2a45; --ok: #4fc08d; --warn: #e0a347; --bad: #ec7272;
+  --wire: #1e2533; --wire-ink: #5f6b80; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 32px 64px;
+}
+.wrap { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 40px; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; letter-spacing: -0.01em; }
+h1 { font-size: 2rem; line-height: 1.15; }
+h2 { font-size: 1.35rem; }
+h3 { font-size: 1.1rem; }
+p { margin: 0; max-width: 68ch; }
+.lede { color: var(--muted); font-size: 1.02rem; }
+.eyebrow { font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+header { display: flex; flex-direction: column; gap: 12px; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.fact { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.fact b { font-weight: 600; }
+.fact span { color: var(--muted); font-size: 0.9rem; }
+code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
+section { display: flex; flex-direction: column; gap: 16px; }
+.found { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 8px 24px; padding: 0; margin: 0; list-style: none; }
+.found li { padding: 10px 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.found li b { font-weight: 600; }
+.found li span { color: var(--muted); font-size: 0.92rem; }
+
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.tab { font: inherit; font-weight: 500; border: 1px solid var(--line); background: var(--surface); color: var(--ink); padding: 8px 14px; border-radius: 999px; cursor: pointer; }
+.tab[aria-selected="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.tab:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tab small { font-family: var(--font-mono); opacity: 0.7; margin-right: 6px; }
+
+.dir { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 24px; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 28px; }
+.dir.rec { border-color: var(--accent); }
+.dir-head { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; }
+.badge { font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.05em; text-transform: uppercase; padding: 3px 8px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); }
+.tagline { color: var(--muted); flex-basis: 100%; }
+.spec { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+dl { margin: 0; display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 10px 14px; }
+dt { font-family: var(--font-mono); font-size: 0.78rem; color: var(--muted); padding-top: 2px; }
+dd { margin: 0; min-width: 0; }
+.tradeoffs { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.tradeoffs h4 { margin: 0 0 6px; font-size: 0.85rem; font-family: var(--font-mono); font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; }
+.tradeoffs ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 0.93rem; }
+.pro h4 { color: var(--ok); }
+.con h4 { color: var(--bad); }
+.style-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 0.9rem; color: var(--muted); }
+.sw { width: 22px; height: 22px; border-radius: 5px; border: 1px solid var(--line); flex: none; }
+
+/* Schematic screens: deliberately greyscale wireframes, not visual design. */
+.screen-wrap { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.screen-cap { font-size: 0.82rem; color: var(--muted); }
+.screen { background: var(--wire); border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-family: var(--font-mono); font-size: 11.5px; color: var(--wire-ink); line-height: 1.35; aspect-ratio: 4 / 3; max-width: 100%; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+.bar { display: flex; justify-content: space-between; gap: 8px; }
+.blk { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.blk.hi { border-color: var(--accent); color: var(--accent); }
+.grow { flex: 1; min-height: 0; }
+.row { display: flex; gap: 8px; min-width: 0; }
+.row > * { flex: 1; }
+.big { display: grid; place-items: center; }
+.big .ring { width: 92px; height: 92px; border-radius: 50%; border: 3px solid var(--accent); display: grid; place-items: center; color: var(--accent); font-weight: 500; }
+.tbl { display: grid; grid-template-columns: 14px 1.6fr 0.9fr 0.6fr 0.6fr; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.tbl > div { background: var(--surface); padding: 3px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tbl .h { color: var(--muted); }
+.tbl .sel { color: var(--accent); }
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); margin-right: 5px; vertical-align: middle; }
+.dot.w { background: var(--warn); }
+.dot.b { background: var(--bad); }
+
+.matrix-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 760px; font-size: 0.92rem; }
+th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+th { font-family: var(--font-mono); font-weight: 500; font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+tbody th { text-transform: none; letter-spacing: 0; font-size: 0.85rem; white-space: nowrap; }
+tr:last-child td, tr:last-child th { border-bottom: 0; }
+td.recc { background: var(--accent-soft); }
+.note { font-size: 0.88rem; color: var(--muted); }
+.next { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; display: flex; flex-direction: column; gap: 8px; }
+.next ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+
+@media (max-width: 820px) {
+  .dir { grid-template-columns: minmax(0, 1fr); padding: 18px; }
+  .tradeoffs { grid-template-columns: 1fr; }
+  dl { grid-template-columns: minmax(0, 1fr); gap: 2px 0; }
+  dd { margin-bottom: 8px; }
+  h1 { font-size: 1.6rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tab { transition: background-color 120ms ease, color 120ms ease; }
+}
+</style>
+
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Phase 3 · design direction · pick one</span>
+    <h1>Four ways to build a Windows proxy client that stays connected</h1>
+    <p class="lede">Each direction below is a full bet: who it is for, which engine runs the traffic, how the app is shaped, and how it looks. The screens are greyscale schematics to show structure only. Real visual design starts after you approve one.</p>
+    <div class="facts">
+      <div class="fact"><b>Xray-core is not optional</b><span>Since Xray 26.9.8, REALITY servers require an X25519MLKEM768 key share. sing-box strips it (sing-box #4520, no fix upstream), and sing-box has no XHTTP.</span></div>
+      <div class="fact"><b>Most breakage is Windows plumbing</b><span>Routing loops, Hyper-V subnet clashes, orphaned Wintun adapters, DNS stalls and proxies left on after a crash fill every competitor's tracker.</span></div>
+      <div class="fact"><b>VPN vendors already solved it</b><span>WireGuard, Tailscale and Mullvad use a system service, self-removing firewall filters and a cleanup pass on start. Proxy GUIs mostly don't.</span></div>
+    </div>
+  </header>
+
+  <section aria-labelledby="found-h">
+    <h2 id="found-h">Shared foundations, whichever direction wins</h2>
+    <p class="note">These come straight from the research and apply to all four directions, so they are not trade-offs.</p>
+    <ul class="found">
+      <li><b>Pinned, staged Xray-core</b><span>Ship a tested version, update through a staged channel, keep one-click rollback.</span></li>
+      <li><b>Loop prevention by socket binding</b><span>Bind the core's outbound sockets to the physical adapter. Never rely on process-path matching (the NekoBox PR #361 bug).</span></li>
+      <li><b>Journaled OS changes</b><span>Every route, adapter, DNS setting, NRPT rule and system proxy change is logged and reverted on the next start after a crash.</span></li>
+      <li><b>Crash-safe kill switch</b><span>Windows Filtering Platform filters in a dynamic session, so they vanish if the process dies and never strand the Wi-Fi.</span></li>
+      <li><b>Privileged service, unprivileged UI</b><span>A small Windows service owns TUN and DNS. The UI talks to it over a locked-down named pipe that accepts profile IDs, not file paths.</span></li>
+      <li><b>No open local ports</b><span>Local SOCKS/HTTP inbounds use auth or random ports. The core API never listens without a secret.</span></li>
+      <li><b>Conflict check before TUN</b><span>Detect another active TUN/VPN adapter (v2rayN, NekoBox, WireGuard) and refuse to stack on top of it.</span></li>
+      <li><b>Paste anything</b><span>One importer for subscriptions, share links, Clash and sing-box files, with a visible "Paste link" button and empty-state hint.</span></li>
+      <li><b>Errors in plain words</b><span>Known core errors map to a cause and a fix: "handshake rejected by server", "DNS failing in VPN mode". One button exports a sanitised diagnostics bundle.</span></li>
+      <li><b>Signed, transport-agnostic updates</b><span>An Ed25519-signed manifest, so updates can arrive through the proxy itself or a mirror on a filtered network.</span></li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="dirs-h">
+    <h2 id="dirs-h">The four directions</h2>
+    <div class="tabs" role="tablist" aria-label="Directions">
+      <button class="tab" role="tab" id="t-a" aria-controls="d-a" aria-selected="false"><small>A</small>Single Switch</button>
+      <button class="tab" role="tab" id="t-b" aria-controls="d-b" aria-selected="false"><small>B</small>Control Room</button>
+      <button class="tab" role="tab" id="t-c" aria-controls="d-c" aria-selected="true"><small>C</small>Layered</button>
+      <button class="tab" role="tab" id="t-d" aria-controls="d-d" aria-selected="false"><small>D</small>Everywhere</button>
+    </div>
+
+    <!-- A -->
+    <article class="dir" id="d-a" role="tabpanel" aria-labelledby="t-a" hidden>
+      <div class="dir-head">
+        <h3>A · Single Switch</h3>
+        <span class="badge">Lowest risk to build</span>
+        <p class="tagline">Mullvad-grade reliability for Xray users. One button, the app picks and heals the connection, almost no settings.</p>
+      </div>
+      <div class="spec">
+        <dl>
+          <dt>For</dt><dd>You, plus friends and family who should never see the word "outbound". Replaces v2rayN for daily use, not for tinkering.</dd>
+          <dt>Engine</dt><dd>Xray-core only. Its native Windows TUN (Wintun + gVisor) with <code>autoOutboundsInterface</code> and WFP leak blocking. One process, MPL-2.0.</dd>
+          <dt>UX model</dt><dd>Status-first home with one connect control. Auto-select fastest node, automatic fallback to the next node or transport, plain status line. Server list and subscriptions sit one level down.</dd>
+          <dt>Stack</dt><dd>Tauri 2 UI (web front end, small install) plus a Rust Windows service that owns Xray, TUN, DNS and the journal.</dd>
+        </dl>
+        <div class="style-row"><span class="sw" style="background:#f4f5f7"></span><span class="sw" style="background:#2b6be0"></span><span class="sw" style="background:#1f8f5c"></span>Calm and quiet: generous space, one accent, status colour does the talking. Fluent-adjacent so it feels native on Windows 11.</div>
+        <div class="tradeoffs">
+          <div class="pro"><h4>Gains</h4><ul><li>Smallest codebase and fastest path to a daily driver</li><li>No sing-box, so no naming clause and one licence story</li><li>Hardest to misconfigure</li></ul></div>
+          <div class="con"><h4>Costs</h4><ul><li>Xray's TUN is young: open issues on load stability (#5599) and interface binding loops (#7160)</li><li>Power features (rules, per-app routing) feel bolted on later</li><li>No escape hatch if Xray itself breaks a server</li></ul></div>
+        </div>
+      </div>
+      <div class="screen-wrap">
+        <div class="screen" aria-label="Schematic of the Single Switch home screen">
+          <div class="bar"><span>Proxy client</span><span>— ▢ ✕</span></div>
+          <div class="grow big"><div class="ring">Connected</div></div>
+          <div class="blk">Germany · fastest of 14 · 82 ms · VLESS · REALITY</div>
+          <div class="row"><div class="blk">Exit IP checked</div><div class="blk">↓ 3.1 MB/s ↑ 210 KB/s</div></div>
+          <div class="row"><div class="blk">Change location</div><div class="blk">Subscriptions</div></div>
+        </div>
+        <span class="screen-cap">Home: one ring, one line of truth about the active node, two ways down.</span>
+      </div>
+    </article>
+
+    <!-- B -->
+    <article class="dir" id="d-b" role="tabpanel" aria-labelledby="t-b" hidden>
+      <div class="dir-head">
+        <h3>B · Control Room</h3>
+        <span class="badge">For power users</span>
+        <p class="tagline">A faster, saner v2rayN. Dense node table, keyboard-first, everything visible, nothing hidden behind wizards.</p>
+      </div>
+      <div class="spec">
+        <dl>
+          <dt>For</dt><dd>People who manage dozens of nodes and several subscriptions and want full control: v2rayN, Throne and NekoBox refugees.</dd>
+          <dt>Engine</dt><dd>Xray-core primary, mihomo as a per-profile second core. TUN selectable: Xray native, or sing-box TUN in front of Xray over an authenticated local SOCKS port.</dd>
+          <dt>UX model</dt><dd>Single window: sortable node grid with bulk real-delay tests, a rules editor, a live log and connections pane, the generated core config always one click away.</dd>
+          <dt>Stack</dt><dd>Avalonia/.NET (native-feeling dense grids, v2rayN precedent) or Tauri 2, plus the same Windows service.</dd>
+        </dl>
+        <div class="style-row"><span class="sw" style="background:#12161e"></span><span class="sw" style="background:#5d8ff0"></span><span class="sw" style="background:#e0a347"></span>Dark-first instrument panel: tight rows, monospaced numbers, colour only for state. Built for long sessions.</div>
+        <div class="tradeoffs">
+          <div class="pro"><h4>Gains</h4><ul><li>Covers every workflow you use today on day one</li><li>Second core is a real escape hatch (v2rayN #9560 shows breaks go both ways)</li><li>Great for diagnosing your own servers</li></ul></div>
+          <div class="con"><h4>Costs</h4><ul><li>Competes head-on with v2rayN's 121k-star feature list</li><li>Hard for non-technical users; onboarding is the known weak spot of this category</li><li>Hybrid TUN means two processes and a class of hybrid regressions</li></ul></div>
+        </div>
+      </div>
+      <div class="screen-wrap">
+        <div class="screen" aria-label="Schematic of the Control Room main window">
+          <div class="bar"><span>File  Profiles  Test  Routing  Core</span><span>Xray 26.11.9 · TUN</span></div>
+          <div class="tbl">
+            <div class="h"></div><div class="h">Name</div><div class="h">Transport</div><div class="h">Delay</div><div class="h">Core</div>
+            <div class="sel">▸</div><div class="sel">de-fra-01</div><div class="sel">REALITY</div><div class="sel">82</div><div class="sel">xray</div>
+            <div></div><div>nl-ams-02</div><div>XHTTP</div><div>95</div><div>xray</div>
+            <div></div><div>fi-hel-01</div><div>REALITY</div><div>140</div><div>xray</div>
+            <div></div><div>tr-ist-03</div><div>HY2</div><div>timeout</div><div>mihomo</div>
+          </div>
+          <div class="blk grow">[core] dial tcp → de-fra-01:443 ok · 82 ms<br>[dns] 1.1.1.1 via proxy ok<br>[tun] routes applied, journal #418</div>
+          <div class="row"><div class="blk">Test all (T)</div><div class="blk">View config (C)</div><div class="blk">Rules (R)</div></div>
+        </div>
+        <span class="screen-cap">One window: node grid, live log and shortcuts. Status bar names the core and mode.</span>
+      </div>
+    </article>
+
+    <!-- C -->
+    <article class="dir rec" id="d-c" role="tabpanel" aria-labelledby="t-c">
+      <div class="dir-head">
+        <h3>C · Layered</h3>
+        <span class="badge">Recommended</span>
+        <p class="tagline">Simple on the surface, inspectable underneath. One connect control and a status card that proves the connection works, with expert depth one click away instead of on the front page.</p>
+      </div>
+      <div class="spec">
+        <dl>
+          <dt>For</dt><dd>You first, and anyone you hand it to second. Beginners see a VPN; you can open any node and see its transport, the generated Xray config and why it failed.</dd>
+          <dt>Engine</dt><dd>Xray-core primary with its native TUN. mihomo available per profile as a fallback core. A sing-box-front TUN mode kept behind a setting until Xray TUN passes a Windows soak test.</dd>
+          <dt>UX model</dt><dd>Home is a health card (exit IP, country, ping to known sites, active node with "VLESS · XHTTP · REALITY" summary) plus a visible fallback ladder. Server list with bulk delay tests. Every node has an Inspect drawer: config, recent errors, one-click diagnostics.</dd>
+          <dt>Stack</dt><dd>Tauri 2 UI plus a Rust Windows service that owns Xray, mihomo, TUN, DNS, the WFP filters and the change journal. Web UI keeps the door open to a later mobile or tray-only front end.</dd>
+        </dl>
+        <div class="style-row"><span class="sw" style="background:#f3f5f8"></span><span class="sw" style="background:#1f5fd1"></span><span class="sw" style="background:#1d8a5a"></span><span class="sw" style="background:#b46a00"></span>Its own identity, not a Fluent clone: clear type, state shown by form as well as colour, quiet motion only where the connection changes.</div>
+        <div class="tradeoffs">
+          <div class="pro"><h4>Gains</h4><ul><li>Covers both your daily use and handing it to someone else</li><li>Turns the category's top complaint ("stopped working, no idea why") into a designed screen</li><li>Escape hatch via mihomo without making it the default</li></ul></div>
+          <div class="con"><h4>Costs</h4><ul><li>Two UI depths to design and keep consistent</li><li>Still depends on Xray TUN maturing; the sing-box fallback adds a mode to test</li><li>More work than A before the first daily-driver build</li></ul></div>
+        </div>
+      </div>
+      <div class="screen-wrap">
+        <div class="screen" aria-label="Schematic of the Layered home screen">
+          <div class="bar"><span>Home  Servers  Rules  Logs</span><span>VPN mode ▾</span></div>
+          <div class="row grow">
+            <div class="blk hi" style="white-space:normal">● Connected · 12 min<br><br>Exit 185.x.x.x · Germany<br>google ✓ 74 ms · github ✓ 91 ms</div>
+            <div class="blk" style="white-space:normal">de-fra-01<br>VLESS · REALITY · vision<br>82 ms · xray<br><br>Inspect ›</div>
+          </div>
+          <div class="blk" style="white-space:normal">Fallback: <span class="dot"></span>de-fra-01 › <span class="dot w"></span>nl-ams-02 (XHTTP) › <span class="dot b"></span>tr-ist-03</div>
+          <div class="row"><div class="blk">Disconnect</div><div class="blk">Paste link</div><div class="blk">Test all</div></div>
+        </div>
+        <span class="screen-cap">Home: proof it works on the left, the active node and its Inspect drawer on the right, the fallback ladder underneath.</span>
+      </div>
+    </article>
+
+    <!-- D -->
+    <article class="dir" id="d-d" role="tabpanel" aria-labelledby="t-d" hidden>
+      <div class="dir-head">
+        <h3>D · Everywhere</h3>
+        <span class="badge">Biggest scope</span>
+        <p class="tagline">One app for Windows and Android from the start, sharing UI and logic, in the Hiddify / FlClash / Karing mould done properly.</p>
+      </div>
+      <div class="spec">
+        <dl>
+          <dt>For</dt><dd>You plus people who mainly use phones. Worth it only if Android is a near-term goal, not a someday.</dd>
+          <dt>Engine</dt><dd>Xray-core via a Go host (libXray-style). Out of process on Windows, so a core panic can't take the UI down (Hiddify's 5.9.15 lesson). Android uses VpnService with the same core.</dd>
+          <dt>UX model</dt><dd>Card-based home with a big connect control, bottom or side navigation that adapts per platform, shared subscription and server screens.</dd>
+          <dt>Stack</dt><dd>Flutter for both platforms, the same Rust or Go Windows service on desktop.</dd>
+        </dl>
+        <div class="style-row"><span class="sw" style="background:#f2f4f7"></span><span class="sw" style="background:#3a63d8"></span><span class="sw" style="background:#24966a"></span>Touch-friendly, rounded, larger hit targets. Has to fight the "phone layout stretched on desktop" problem that Karing shows.</div>
+        <div class="tradeoffs">
+          <div class="pro"><h4>Gains</h4><ul><li>Android comes along instead of being a rewrite</li><li>One design system for both platforms</li></ul></div>
+          <div class="con"><h4>Costs</h4><ul><li>Slowest path to a solid Windows build, which is the actual problem today</li><li>Flutter desktop rarely feels native; dense lists and tray menus take extra work</li><li>Two platforms' VPN plumbing to get right at once</li></ul></div>
+        </div>
+      </div>
+      <div class="screen-wrap">
+        <div class="screen" aria-label="Schematic of the Everywhere home screen">
+          <div class="bar"><span>☰  Proxy client</span><span>⚙</span></div>
+          <div class="blk" style="white-space:normal">Profile: Main subscription · 14 nodes · 38 GB left · renews in 12 d</div>
+          <div class="grow big"><div class="ring">Tap to connect</div></div>
+          <div class="row"><div class="blk">Auto · fastest</div><div class="blk">VPN mode</div></div>
+          <div class="row"><div class="blk">Home</div><div class="blk">Servers</div><div class="blk">Settings</div></div>
+        </div>
+        <span class="screen-cap">Home: mobile-first card layout, bottom navigation that turns into a side rail on desktop.</span>
+      </div>
+    </article>
+  </section>
+
+  <section aria-labelledby="mx-h">
+    <h2 id="mx-h">Side by side</h2>
+    <div class="matrix-wrap">
+      <table>
+        <thead><tr><th scope="col"></th><th scope="col">A · Single Switch</th><th scope="col">B · Control Room</th><th scope="col">C · Layered</th><th scope="col">D · Everywhere</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Main user</th><td>Non-technical</td><td>Power user</td><td class="recc">Both, at two depths</td><td>Phone-first users</td></tr>
+          <tr><th scope="row">Cores</th><td>Xray only</td><td>Xray + mihomo</td><td class="recc">Xray, mihomo fallback</td><td>Xray</td></tr>
+          <tr><th scope="row">TUN</th><td>Xray native</td><td>Xray native or sing-box front</td><td class="recc">Xray native, sing-box front behind a setting</td><td>Xray native / Android VpnService</td></tr>
+          <tr><th scope="row">UI stack</th><td>Tauri 2</td><td>Avalonia or Tauri 2</td><td class="recc">Tauri 2</td><td>Flutter</td></tr>
+          <tr><th scope="row">Privileged part</th><td colspan="4">Rust (or Go) Windows service with journal, WFP and named-pipe IPC in every direction</td></tr>
+          <tr><th scope="row">Effort to a daily driver</th><td>Lowest</td><td>High</td><td class="recc">Medium</td><td>Highest</td></tr>
+          <tr><th scope="row">Biggest risk</th><td>Xray TUN maturity, no fallback</td><td>Scope creep, onboarding</td><td class="recc">Two UI depths to keep coherent</td><td>Windows quality slips behind Android</td></tr>
+          <tr><th scope="row">Licence freedom</th><td>Full (MPL core as subprocess)</td><td>Full; sing-box binary needs source offer</td><td class="recc">Full; same note for sing-box mode</td><td>Full</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">Effort is relative, not an estimate in weeks. Licence notes assume a fresh GUI with unmodified cores run as separate processes; this is not legal advice.</p>
+  </section>
+
+  <section class="next" aria-labelledby="next-h">
+    <h2 id="next-h">What happens after you pick</h2>
+    <ol>
+      <li>Soak-test Xray's native TUN on this laptop against your real profiles (load, sleep and resume, crash cleanup). The result decides whether the sing-box-front mode is needed at all.</li>
+      <li>Set up the project folder as its own git repo on <code>main</code> (suggested <code>D:\vpn-app</code>).</li>
+      <li>Start visual design for the chosen direction: tokens, type, the home and server screens, then motion.</li>
+    </ol>
+  </section>
+</div>
+
+<script>
+(function () {
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.tab'));
+  function show(tab) {
+    tabs.forEach(function (t) {
+      var on = t === tab;
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+    });
+    try { localStorage.setItem('dir-tab', tab.id); } catch (e) {}
+  }
+  tabs.forEach(function (t, i) {
+    t.addEventListener('click', function () { show(t); });
+    t.addEventListener('keydown', function (e) {
+      var n = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (!n) return;
+      var next = tabs[(i + n + tabs.length) % tabs.length];
+      show(next); next.focus();
+    });
+  });
+  var saved = null;
+  try { saved = localStorage.getItem('dir-tab'); } catch (e) {}
+  show(document.getElementById(saved) || document.getElementById('t-c'));
+})();
+</script>
