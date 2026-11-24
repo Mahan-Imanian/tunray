@@ -4,7 +4,9 @@ Approved 2026-11-24. Background research is in `research/landscape-2026-11.md`, 
 
 ## Product
 
-A Windows-first proxy client that is simple by default and can be inspected underneath.
+A desktop proxy client, starting with Windows. It is simple by default and can be inspected underneath. Mobile is out of scope for now, so the UI is designed for desktop windows only.
+
+UI rule (2026-11-24): screens follow the patterns the top competitors ship, measured from their source, and then improve on them. They are not invented from scratch. Home uses the customisable dashboard style of Clash Verge Rev, FlClash and Clash Party.
 
 - **Home:** a health card showing the exit IP, country and reachability pings, plus the active node with a transport summary (for example "VLESS · REALITY · vision"), one connect control and a visible fallback ladder.
 - **Servers:** a list with bulk real-delay tests and auto-select fastest.

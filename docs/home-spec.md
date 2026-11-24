@@ -1,0 +1,51 @@
+# Home: adopt and improve
+
+Desktop only. Built from measured competitor source, not invented. The measurements are in `research/competitor-clash-verge-rev.md`, `research/competitor-flclash-clashparty.md` and `research/ui-library-choice.md`.
+
+## What the leaders ship
+
+| | Clash Verge Rev 2.6 | FlClash | Clash Party |
+|---|---|---|---|
+| Home model | 9 fixed cards, 12-col grid, 2 per row ≥ 900px | 11 widgets, 4-col grid ≥ 860px | 15 cards in a 2-col sidebar grid |
+| Customise | Show/hide checkboxes only; reorder requested (#8667) | Add/remove/drag, **mobile layout only** | Drag reorder, size Large/Small/Hidden, lock switch |
+| Connect control | None on Home; System Proxy / TUN share one tabbed card | Status widget (can't remove) | Switch cards |
+| Mode control | Rule/Global/Direct segmented, with a one-line description of the active mode | Outbound mode widget | Small switch card |
+| Theme | Primary `#007AFF`, shadows and focus outlines forced off | Seed colour or OS accent, 4 colour styles, text scale | HeroUI defaults, CSS theme files |
+| Window | 940×700, min 520×520 | 1280×880, min 380×400 | 800×600 |
+| Known pain | Scroll to turn proxy on (#6848); long names overflow (#8589); graph costs about 20% CPU (#5361); IP check polls 6 services every 5 min (#8299) | No desktop editing | Cards live in the sidebar, Home is separate |
+
+## What we adopt
+
+- A card dashboard in the CVR / FlClash style, with that kind of card set: profile/subscription, current server, network (system proxy, TUN), proxy mode, traffic, site tests, IP info, core/system info.
+- CVR's mode control: a segmented control plus a description line for the active mode.
+- FlClash's editing model: an edit mode, a remove badge on each card, an "add cards" tray of hidden cards, and instant save. FlClash's seed accent with an OS-accent option.
+- Clash Party's per-card size (Large / Small / Hidden) and a lock switch.
+
+## Where we beat them
+
+1. **One Connect card, first and always visible** at the minimum window size. This fixes CVR #6848. It can be resized but not removed (as in FlClash), and it holds the status, the server, the delay and the main switch.
+2. **Full layout editing on desktop:** drag to reorder and resize from a corner on a 12-column grid, saved as JSON. This covers CVR #8667 and the editing FlClash only has on mobile. Every card's ⋯ menu also offers move and resize, so the keyboard works too.
+3. **Proxy and TUN shown together** as a VPN mode / Proxy only control with one explanation line, not hidden behind tabs.
+4. **Visible keyboard focus and real elevation tokens.** CVR forces both off.
+5. **Cheap traffic graph:** one small canvas sparkline updated once a second, which pauses while the window is hidden.
+6. **IP check only when asked,** with one service and a manual refresh. CVR polls 6 every 5 minutes.
+7. **Long server names truncate with a tooltip** instead of overflowing.
+8. **Native Windows 11 look:** Fluent 2 controls, Segoe UI Variable, a Mica window and the native title bar (which keeps Snap Layouts). Every competitor uses an Android, iOS or web look.
+
+## Window
+
+Default 1120×740, minimum 760×560. Sidebar 220px, collapsing to a 48px rail (the FlClash values).
+
+## Default layout (12 columns)
+
+| Card | Size | Default |
+|---|---|---|
+| Connection | 8 | shown, can't be removed |
+| Proxy mode | 4 | shown |
+| Current server + quick switch | 6 | shown |
+| Traffic | 6 | shown |
+| Subscription | 4 | shown |
+| Site tests | 4 | shown |
+| Network (VPN mode / Proxy only) | 4 | shown |
+| IP info | 4 | hidden (opt-in) |
+| Core and system | 4 | hidden |
