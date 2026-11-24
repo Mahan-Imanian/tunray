@@ -3,16 +3,16 @@ import { createDarkTheme, createLightTheme, type BrandVariants, type Theme } fro
 export type Mode = 'light' | 'dark'
 
 export const ACCENTS = [
-  { name: 'Windows blue', hex: '#0067c0' },
-  { name: 'Teal', hex: '#0e7a72' },
-  { name: 'Violet', hex: '#6b4bd6' },
-  { name: 'Rose', hex: '#c0325e' },
-  { name: 'Amber', hex: '#b35c00' },
-  { name: 'Graphite', hex: '#4a5160' },
+  { name: 'Aurora', dark: '#3ddbb0', light: '#0d9b78', ink: '#04140f' },
+  { name: 'Signal blue', dark: '#5b9dff', light: '#2563eb', ink: '#06122a' },
+  { name: 'Iris', dark: '#9b8cff', light: '#6a52e8', ink: '#120b2e' },
+  { name: 'Coral', dark: '#ff7a6b', light: '#d9483b', ink: '#2a0905' },
+  { name: 'Amber', dark: '#f5b94a', light: '#b7791f', ink: '#2a1a02' },
 ] as const
 
-const FONT = "'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif"
-const FONT_DISPLAY = "'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif"
+export type Accent = (typeof ACCENTS)[number]
+
+const FONT = "'Inter Variable', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif"
 
 function hexToRgb(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1), 16)
@@ -20,65 +20,46 @@ function hexToRgb(hex: string): [number, number, number] {
 }
 
 function mix(a: [number, number, number], b: [number, number, number], t: number) {
-  const c = a.map((v, i) => Math.round(v + (b[i] - v) * t))
-  return '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('')
+  return '#' + a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, '0')).join('')
 }
 
-export function brandRamp(hex: string): BrandVariants {
+function ramp(hex: string): BrandVariants {
   const base = hexToRgb(hex)
-  const ramp: Record<number, string> = {}
+  const r: Record<number, string> = {}
   for (let k = 10; k <= 160; k += 10) {
-    if (k < 80) ramp[k] = mix(base, [8, 8, 12], ((80 - k) / 70) * 0.82)
-    else if (k === 80) ramp[k] = hex
-    else ramp[k] = mix(base, [255, 255, 255], ((k - 80) / 80) * 0.9)
+    r[k] = k < 80 ? mix(base, [8, 9, 10], ((80 - k) / 70) * 0.85) : k === 80 ? hex : mix(base, [255, 255, 255], ((k - 80) / 80) * 0.9)
   }
-  return ramp as unknown as BrandVariants
+  return r as unknown as BrandVariants
 }
 
-export function makeTheme(accent: string, mode: Mode): Theme {
-  const brand = brandRamp(accent)
-  const t = mode === 'light' ? createLightTheme(brand) : createDarkTheme(brand)
-  if (mode === 'dark') {
-    t.colorBrandForeground1 = brand[110]
-    t.colorBrandForeground2 = brand[120]
-    t.colorBrandForegroundLink = brand[120]
-    t.colorCompoundBrandForeground1 = brand[110]
-    t.colorCompoundBrandBackground = brand[110]
-    t.colorCompoundBrandStroke = brand[110]
-    t.colorNeutralForeground2BrandSelected = brand[110]
-  }
+export function makeFluentTheme(accent: Accent, mode: Mode): Theme {
+  const hex = mode === 'dark' ? accent.dark : accent.light
+  const t = mode === 'dark' ? createDarkTheme(ramp(hex)) : createLightTheme(ramp(hex))
   t.fontFamilyBase = FONT
+  if (mode === 'dark') {
+    t.colorNeutralBackground1 = '#161718'
+    t.colorNeutralBackground1Hover = '#1f2022'
+    t.colorNeutralBackground1Pressed = '#232426'
+    t.colorNeutralStroke1 = '#ffffff1f'
+    t.colorNeutralStroke2 = '#ffffff12'
+    t.colorNeutralForeground1 = '#f7f8f8'
+    t.colorNeutralForeground2 = '#c9ced8'
+    t.colorNeutralForeground3 = '#8a8f98'
+    t.colorBrandForeground1 = hex
+    t.colorCompoundBrandStroke = hex
+  }
+  t.borderRadiusMedium = '6px'
+  t.borderRadiusLarge = '10px'
+  t.borderRadiusXLarge = '14px'
   return t
 }
 
-export function bridgeToShadcn(t: Theme, mode: Mode) {
+export function applyTheme(accent: Accent, mode: Mode) {
   const r = document.documentElement
-  const set = (k: string, v: string) => r.style.setProperty(k, v)
-  set('--background', t.colorNeutralBackground2)
-  set('--foreground', t.colorNeutralForeground1)
-  set('--card', t.colorNeutralBackground1)
-  set('--card-foreground', t.colorNeutralForeground1)
-  set('--popover', t.colorNeutralBackground1)
-  set('--popover-foreground', t.colorNeutralForeground1)
-  set('--primary', t.colorBrandBackground)
-  set('--primary-foreground', t.colorNeutralForegroundOnBrand)
-  set('--secondary', t.colorNeutralBackground3)
-  set('--secondary-foreground', t.colorNeutralForeground1)
-  set('--muted', t.colorNeutralBackground3)
-  set('--muted-foreground', t.colorNeutralForeground3)
-  set('--accent', t.colorNeutralBackground1Hover)
-  set('--accent-foreground', t.colorNeutralForeground1)
-  set('--border', t.colorNeutralStroke2)
-  set('--input', t.colorNeutralStroke1)
-  set('--ring', t.colorStrokeFocus2)
-  set('--brand-soft', t.colorBrandBackground2)
-  set('--brand-fg', t.colorBrandForeground1)
-  set('--ok', t.colorStatusSuccessForeground1)
-  set('--warn', t.colorStatusWarningForeground1)
-  set('--bad', t.colorStatusDangerForeground1)
-  set('--radius', '0.5rem')
-  set('--font-sans', FONT)
-  set('--font-display', FONT_DISPLAY)
+  r.dataset.theme = mode
   r.classList.toggle('dark', mode === 'dark')
-  r.style.colorScheme = mode
+  const hex = mode === 'dark' ? accent.dark : accent.light
+  r.style.setProperty('--accent-a', hex)
+  r.style.setProperty('--accent-ink', mode === 'dark' ? accent.ink : '#ffffff')
+  r.style.setProperty('--accent-soft', `color-mix(in oklab, ${hex} ${mode === 'dark' ? 16 : 12}%, transparent)`)
 }

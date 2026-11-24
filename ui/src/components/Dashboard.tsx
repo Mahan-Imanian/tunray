@@ -1,51 +1,39 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState } from 'react'
 import ReactGridLayout, { useContainerWidth, verticalCompactor, type Layout, type LayoutItem } from 'react-grid-layout'
 import 'react-grid-layout/css/styles.css'
 import 'react-resizable/css/styles.css'
-import { Button, MessageBar, MessageBarBody } from '@fluentui/react-components'
-import {
-  Add20Regular,
-  ArrowReset20Regular,
-  ArrowRouting20Regular,
-  Checkmark20Regular,
-  DataUsage20Regular,
-  Desktop20Regular,
-  Edit20Regular,
-  Globe20Regular,
-  Gauge20Regular,
-  Server20Regular,
-  Router20Regular,
-} from '@fluentui/react-icons'
+import { AnimatePresence, motion } from 'motion/react'
+import { Add16Regular, ArrowResetRegular, Checkmark16Regular, Edit16Regular } from '@fluentui/react-icons'
 import { CardShell } from './CardShell'
-import { ConnectionCard, CoreCard, IpCard, ModeCard, NetworkCard, ServerCard, SiteTestsCard, SubscriptionCard, TrafficCard, type ConnState } from './cards'
+import { CoreCard, HealthCard, HeroCard, IpCard, ModeCard, ServerCard, SiteTestsCard, SubscriptionCard, TrafficCard, type ConnState } from './cards'
+import { Btn } from './ui-kit'
 import { SERVERS } from '@/data'
 import { cn } from '@/lib/utils'
 
-type CardId = 'connection' | 'mode' | 'server' | 'traffic' | 'network' | 'subscription' | 'sites' | 'ip' | 'core'
+export type CardId = 'hero' | 'health' | 'server' | 'traffic' | 'mode' | 'subscription' | 'sites' | 'ip' | 'core'
 
-const META: Record<CardId, { title?: string; icon?: ReactNode; minW: number; minH: number; removable: boolean }> = {
-  connection: { minW: 6, minH: 3, removable: false },
-  mode: { title: 'Proxy mode', icon: <ArrowRouting20Regular />, minW: 3, minH: 3, removable: true },
-  server: { title: 'Servers', icon: <Server20Regular />, minW: 4, minH: 5, removable: true },
-  traffic: { title: 'Traffic', icon: <Gauge20Regular />, minW: 3, minH: 3, removable: true },
-  network: { title: 'How traffic is captured', icon: <Router20Regular />, minW: 3, minH: 3, removable: true },
-  subscription: { title: 'Subscription', icon: <DataUsage20Regular />, minW: 3, minH: 3, removable: true },
-  sites: { title: 'Site tests', icon: <Globe20Regular />, minW: 3, minH: 3, removable: true },
-  ip: { title: 'IP address', icon: <Globe20Regular />, minW: 3, minH: 3, removable: true },
-  core: { title: 'Engine', icon: <Desktop20Regular />, minW: 3, minH: 3, removable: true },
+const META: Record<CardId, { title?: string; minW: number; minH: number; removable: boolean; bleed?: boolean }> = {
+  hero: { minW: 6, minH: 6, removable: false, bleed: true },
+  health: { title: 'Health', minW: 3, minH: 6, removable: true },
+  server: { title: 'Servers', minW: 4, minH: 5, removable: true },
+  traffic: { title: 'Traffic', minW: 4, minH: 3, removable: true },
+  mode: { title: 'Routing', minW: 3, minH: 3, removable: true },
+  subscription: { title: 'Subscription', minW: 3, minH: 3, removable: true },
+  sites: { title: 'Site tests', minW: 3, minH: 3, removable: true },
+  ip: { title: 'IP address', minW: 3, minH: 3, removable: true },
+  core: { title: 'Engine', minW: 3, minH: 3, removable: true },
 }
 
 const DEFAULT_LAYOUT: LayoutItem[] = [
-  { i: 'connection', x: 0, y: 0, w: 8, h: 3 },
-  { i: 'mode', x: 8, y: 0, w: 4, h: 3 },
-  { i: 'server', x: 0, y: 3, w: 6, h: 8 },
-  { i: 'traffic', x: 6, y: 3, w: 6, h: 4 },
-  { i: 'network', x: 6, y: 7, w: 6, h: 4 },
-  { i: 'subscription', x: 0, y: 11, w: 6, h: 4 },
-  { i: 'sites', x: 6, y: 11, w: 6, h: 4 },
+  { i: 'hero', x: 0, y: 0, w: 8, h: 7 },
+  { i: 'health', x: 8, y: 0, w: 4, h: 7 },
+  { i: 'server', x: 0, y: 7, w: 5, h: 7 },
+  { i: 'traffic', x: 5, y: 7, w: 7, h: 4 },
+  { i: 'mode', x: 5, y: 11, w: 4, h: 3 },
+  { i: 'subscription', x: 9, y: 11, w: 3, h: 3 },
 ]
 
-const STORE = 'home-layout-v2'
+const STORE = 'home-layout-v3'
 const COLS = 12
 
 function load(): LayoutItem[] {
@@ -66,12 +54,18 @@ function save(l: readonly LayoutItem[]) {
   }
 }
 
-export function Dashboard() {
+type Props = {
+  conn: ConnState
+  server: string
+  onToggle: () => void
+  onSelect: (id: string) => void
+  editing: boolean
+  setEditing: (v: boolean) => void
+}
+
+export function Dashboard({ conn, server, onToggle, onSelect, editing, setEditing }: Props) {
   const { width, containerRef, mounted } = useContainerWidth()
   const [layout, setLayout] = useState<LayoutItem[]>(load)
-  const [editing, setEditing] = useState(false)
-  const [conn, setConn] = useState<ConnState>('on')
-  const [server, setServer] = useState('de-fra-01')
 
   const visible = new Set(layout.map((l) => l.i as CardId))
   const hidden = (Object.keys(META) as CardId[]).filter((id) => !visible.has(id))
@@ -81,21 +75,12 @@ export function Dashboard() {
     save(next)
   }
 
-  const withLimits: Layout = useMemo(
-    () => layout.map((l) => ({ ...l, minW: META[l.i as CardId].minW, minH: META[l.i as CardId].minH })),
-    [layout],
-  )
-
-  const toggleConn = () => {
-    if (conn === 'on') return setConn('off')
-    setConn('connecting')
-    setTimeout(() => setConn('on'), 1200)
-  }
+  const withLimits: Layout = useMemo(() => layout.map((l) => ({ ...l, minW: META[l.i as CardId].minW, minH: META[l.i as CardId].minH })), [layout])
 
   const remove = (id: CardId) => commit(layout.filter((l) => l.i !== id))
   const add = (id: CardId) => {
     const bottom = layout.reduce((m, l) => Math.max(m, l.y + l.h), 0)
-    commit([...layout, { i: id, x: 0, y: bottom, w: 6, h: 3 }])
+    commit([...layout, { i: id, x: 0, y: bottom, w: 4, h: META[id].minH }])
   }
   const move = (id: CardId, dir: 'left' | 'right' | 'up' | 'down') =>
     commit(
@@ -107,12 +92,14 @@ export function Dashboard() {
         return { ...l, y: l.y + 1 }
       }),
     )
-  const resize = (id: CardId, dir: 'wider' | 'narrower') =>
+  const resize = (id: CardId, dir: 'wider' | 'narrower' | 'taller' | 'shorter') =>
     commit(
       layout.map((l) => {
         if (l.i !== id) return l
-        const w = dir === 'wider' ? Math.min(COLS - l.x, l.w + 1) : Math.max(META[id].minW, l.w - 1)
-        return { ...l, w }
+        if (dir === 'wider') return { ...l, w: Math.min(COLS - l.x, l.w + 1) }
+        if (dir === 'narrower') return { ...l, w: Math.max(META[id].minW, l.w - 1) }
+        if (dir === 'taller') return { ...l, h: l.h + 1 }
+        return { ...l, h: Math.max(META[id].minH, l.h - 1) }
       }),
     )
 
@@ -120,16 +107,16 @@ export function Dashboard() {
 
   const body = (id: CardId) => {
     switch (id) {
-      case 'connection':
-        return <ConnectionCard state={conn} server={selected} onToggle={toggleConn} />
-      case 'mode':
-        return <ModeCard />
+      case 'hero':
+        return <HeroCard state={conn} server={selected} onToggle={onToggle} />
+      case 'health':
+        return <HealthCard state={conn} />
       case 'server':
-        return <ServerCard selected={server} onSelect={setServer} />
+        return <ServerCard selected={server} onSelect={onSelect} />
       case 'traffic':
         return <TrafficCard active={conn === 'on'} />
-      case 'network':
-        return <NetworkCard />
+      case 'mode':
+        return <ModeCard />
       case 'subscription':
         return <SubscriptionCard />
       case 'sites':
@@ -143,45 +130,47 @@ export function Dashboard() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-3 px-6">
-        <h1 className="text-[20px] font-semibold tracking-[-0.01em]" style={{ fontFamily: 'var(--font-display)' }}>
-          Home
-        </h1>
-        <div className="ml-auto flex items-center gap-2">
+      <div className="flex h-12 shrink-0 items-center gap-2 px-6">
+        <h1 className="text-[15px] font-semibold tracking-[-0.011em] text-[var(--text-1)]">Home</h1>
+        <div className="ml-auto flex items-center gap-1.5">
           {editing ? (
             <>
-              <Button appearance="subtle" icon={<ArrowReset20Regular />} onClick={() => commit(DEFAULT_LAYOUT)}>
-                Reset layout
-              </Button>
-              <Button appearance="primary" icon={<Checkmark20Regular />} onClick={() => setEditing(false)}>
+              <Btn size="sm" variant="ghost" icon={<ArrowResetRegular />} onClick={() => commit(DEFAULT_LAYOUT)}>
+                Reset
+              </Btn>
+              <Btn size="sm" variant="primary" icon={<Checkmark16Regular />} onClick={() => setEditing(false)}>
                 Done
-              </Button>
+              </Btn>
             </>
           ) : (
-            <Button appearance="subtle" icon={<Edit20Regular />} onClick={() => setEditing(true)}>
-              Edit layout
-            </Button>
+            <Btn size="sm" variant="ghost" icon={<Edit16Regular />} onClick={() => setEditing(true)}>
+              Customise
+            </Btn>
           )}
         </div>
-      </header>
+      </div>
 
-      {editing && (
-        <div className="mx-6 mb-2 flex flex-col gap-2">
-          <MessageBar intent="info">
-            <MessageBarBody>Drag cards to move them, drag a corner to resize. Changes save as you go.</MessageBarBody>
-          </MessageBar>
-          {hidden.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
-              <span>Add a card:</span>
+      <AnimatePresence initial={false}>
+        {editing && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.18, ease: [0.25, 0.46, 0.45, 0.94] }}
+            className="overflow-hidden"
+          >
+            <div className="mx-6 mb-2 flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-[var(--border-2)] px-3 py-2 text-[12.5px] text-[var(--text-3)]">
+              <span>Drag to move, pull a corner to resize.</span>
+              {hidden.length > 0 && <span className="text-[var(--text-4)]">·</span>}
               {hidden.map((id) => (
-                <Button key={id} size="small" icon={<Add20Regular />} onClick={() => add(id)}>
+                <Btn key={id} size="sm" variant="outline" icon={<Add16Regular />} onClick={() => add(id)}>
                   {META[id].title}
-                </Button>
+                </Btn>
               ))}
             </div>
-          )}
-        </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 pb-6" style={{ scrollbarGutter: 'stable' }}>
         <div ref={containerRef} className={cn(editing && 'editing')}>
@@ -189,8 +178,8 @@ export function Dashboard() {
             <ReactGridLayout
               layout={withLimits}
               width={width}
-              gridConfig={{ cols: COLS, rowHeight: 44, margin: [12, 12], containerPadding: [12, 4] }}
-              dragConfig={{ enabled: editing, cancel: 'button, [role=radio], [role=switch], input' }}
+              gridConfig={{ cols: COLS, rowHeight: 40, margin: [12, 12], containerPadding: [12, 2] }}
+              dragConfig={{ enabled: editing, cancel: 'button, [role=radio], input, canvas' }}
               resizeConfig={{ enabled: editing, handles: ['se'] }}
               compactor={verticalCompactor}
               onLayoutChange={(l: Layout) => editing && commit(l.map(({ i, x, y, w, h }) => ({ i, x, y, w, h })))}
@@ -200,15 +189,7 @@ export function Dashboard() {
                 const m = META[id]
                 return (
                   <div key={id}>
-                    <CardShell
-                      title={m.title}
-                      icon={m.icon}
-                      editing={editing}
-                      removable={m.removable}
-                      onRemove={() => remove(id)}
-                      onMove={(d) => move(id, d)}
-                      onResize={(d) => resize(id, d)}
-                    >
+                    <CardShell title={m.title} editing={editing} removable={m.removable} bleed={m.bleed} onRemove={() => remove(id)} onMove={(d) => move(id, d)} onResize={(d) => resize(id, d)}>
                       {body(id)}
                     </CardShell>
                   </div>

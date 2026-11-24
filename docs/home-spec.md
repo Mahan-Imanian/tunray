@@ -49,3 +49,13 @@ Default 1120×740, minimum 760×560. Sidebar 220px, collapsing to a 48px rail (t
 | Network (VPN mode / Proxy only) | 4 | shown |
 | IP info | 4 | hidden (opt-in) |
 | Core and system | 4 | hidden |
+
+## Revision 2026-11-25: premium pass
+
+The Fluent-styled version was rejected as generic. The bar is now Linear, Raycast and Arc, applied to the patterns proxy clients use (measured in `research/premium-reference-linear-raycast.md`). Three hooks make the app stand out from v2rayN, Hiddify and Clash Verge Rev at first glance:
+
+- **Live route map:** a dot-matrix world map in the hero card, with an arc from you to the server. It draws while connecting, and a packet dot travels along it once connected.
+- **Health at a glance:** a score ring plus checks for DNS leaks, IPv6, reachability and the kill switch.
+- **Premium motion and depth:** layered surfaces, a shimmer on the connect button while connecting, spring presses, animated status text, and a Ctrl+K command palette (cmdk).
+
+Both libraries stay, with a narrower role for Fluent UI v9: icons, menus and popovers. The surfaces use Linear-measured tokens, with dark as the default. The accent is our own (Aurora mint), not Linear's violet.
