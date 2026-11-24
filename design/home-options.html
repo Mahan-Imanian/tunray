@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home layout options</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="tokens.css">
+<style>
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--surface-sunk); color: var(--ink); font-family: var(--font-ui); font-size: 14px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.num { font-variant-numeric: tabular-nums; }
+
+:root[data-accent="blue"] { --accent: #2459c7; --accent-hover: #1d4aa8; --accent-soft: #e2eafb; --surface-tint: #e2eafb; --state-on: #2459c7; --state-on-soft: #e2eafb; --focus: #2459c7; }
+:root[data-accent="violet"] { --accent: #6a3fc4; --accent-hover: #5a33a8; --accent-soft: #ece4fb; --surface-tint: #ece4fb; --state-on: #6a3fc4; --state-on-soft: #ece4fb; --focus: #6a3fc4; }
+:root[data-accent="rose"] { --accent: #b8325d; --accent-hover: #9c2a4f; --accent-soft: #f9e1e9; --surface-tint: #f9e1e9; --state-on: #b8325d; --state-on-soft: #f9e1e9; --focus: #b8325d; }
+:root[data-theme="dark"][data-accent="blue"] { --accent: #7aa2f7; --accent-hover: #93b4fa; --accent-ink: #0d1730; --accent-soft: #1c2843; --surface-tint: #1c2843; --state-on: #7aa2f7; --state-on-soft: #1c2843; --focus: #7aa2f7; }
+:root[data-theme="dark"][data-accent="violet"] { --accent: #b39bff; --accent-hover: #c4b1ff; --accent-ink: #1a1033; --accent-soft: #2a2145; --surface-tint: #2a2145; --state-on: #b39bff; --state-on-soft: #2a2145; --focus: #b39bff; }
+:root[data-theme="dark"][data-accent="rose"] { --accent: #f28bab; --accent-hover: #f6a3bd; --accent-ink: #330d19; --accent-soft: #42202b; --surface-tint: #42202b; --state-on: #f28bab; --state-on-soft: #42202b; --focus: #f28bab; }
+
+.shell { min-height: 100%; display: flex; flex-direction: column; gap: 16px; padding: 20px max(16px, env(safe-area-inset-left, 0px)) 32px; }
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; max-width: 1180px; width: 100%; margin: 0 auto; }
+.top h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+.top p { margin: 2px 0 0; color: var(--graphite); }
+.tabs { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.tabs button { border: 0; background: transparent; padding: 8px 14px; border-radius: 9px; cursor: pointer; font-weight: 600; color: var(--graphite); }
+.tabs button[aria-selected="true"] { background: var(--ink); color: var(--paper); }
+.custom { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; max-width: 1180px; width: 100%; margin: 0 auto; font-size: 13px; color: var(--graphite); }
+.custom .grp { display: flex; align-items: center; gap: 8px; }
+.sw { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line-strong); cursor: pointer; padding: 0; }
+.sw[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ink); }
+.pillset { display: flex; padding: 2px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); }
+.pillset button { border: 0; background: transparent; padding: 3px 10px; border-radius: 6px; cursor: pointer; color: var(--graphite); }
+.pillset button[aria-pressed="true"] { background: var(--surface-sunk); color: var(--ink); font-weight: 600; }
+.why { max-width: 1180px; width: 100%; margin: 0 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; font-size: 13px; }
+.why div { display: flex; flex-direction: column; gap: 4px; }
+.why b { font-size: 13.5px; }
+.why span { color: var(--graphite); }
+
+.win { width: 100%; max-width: 1180px; margin: 0 auto; height: 720px; border-radius: 12px; overflow: hidden; background: var(--paper); border: 1px solid var(--line-strong); box-shadow: var(--shadow-float); display: flex; flex-direction: column; }
+.tbar { height: 34px; flex: none; display: flex; align-items: center; justify-content: space-between; padding-left: 14px; font-size: 12.5px; color: var(--graphite); border-bottom: 1px solid var(--line); background: var(--paper); }
+.tbar .w { display: flex; height: 100%; }
+.tbar .w span { width: 44px; display: grid; place-items: center; color: var(--steel); }
+.body { flex: 1; min-height: 0; display: flex; }
+
+:root[data-density="compact"] { --row: 34px; --rowpad: 6px; }
+:root, :root[data-density="comfy"] { --row: 46px; --rowpad: 10px; }
+
+.cc { display: inline-grid; place-items: center; min-width: 26px; height: 18px; padding: 0 5px; border-radius: 5px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.02em; background: var(--surface-sunk); color: var(--graphite); border: 1px solid var(--line); }
+.lat { font-weight: 600; white-space: nowrap; }
+.lat.g { color: var(--state-on); }
+.lat.m { color: var(--state-trying); }
+.lat.b { color: var(--state-failed); }
+.lat.n { color: var(--steel); font-weight: 500; }
+.bars { display: inline-flex; gap: 2px; align-items: flex-end; height: 12px; margin-right: 6px; vertical-align: -1px; }
+.bars i { width: 3px; border-radius: 1px; background: var(--line-strong); }
+.bars i:nth-child(1) { height: 5px; } .bars i:nth-child(2) { height: 8px; } .bars i:nth-child(3) { height: 12px; }
+.lat.g .bars i { background: var(--state-on); }
+.lat.m .bars i:nth-child(-n+2) { background: var(--state-trying); }
+.lat.b .bars i:nth-child(1) { background: var(--state-failed); }
+.proto-tag { font-size: 12.5px; color: var(--graphite); white-space: nowrap; }
+
+.btn { height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid transparent; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; transition: background-color var(--dur-quick) var(--ease-out), transform var(--dur-quick) var(--ease-out); }
+.btn:active { transform: scale(0.98); }
+.btn-p { background: var(--accent); color: var(--accent-ink); }
+.btn-p:hover { background: var(--accent-hover); }
+.btn-q { background: var(--surface); border-color: var(--line-strong); }
+.btn-q:hover { background: var(--surface-sunk); }
+.ibtn { width: 32px; height: 32px; border-radius: 8px; border: 0; background: transparent; display: grid; place-items: center; cursor: pointer; color: var(--graphite); }
+.ibtn:hover { background: var(--surface-sunk); color: var(--ink); }
+.search { height: 34px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); padding: 0 12px 0 32px; min-width: 0; width: 220px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238a847b' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: 11px center; }
+.search::placeholder { color: var(--steel); }
+
+.toggle { position: relative; width: 52px; height: 30px; border-radius: 999px; background: var(--line-strong); border: 0; cursor: pointer; flex: none; transition: background-color var(--dur-base) var(--ease-out); }
+.toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 3px rgba(0,0,0,.2); transition: transform var(--dur-base) var(--ease-out); }
+.toggle[aria-checked="true"] { background: var(--accent); }
+.toggle[aria-checked="true"]::after { transform: translateX(22px); }
+
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--state-off); flex: none; }
+.on .dot { background: var(--state-on); }
+
+.A .groups { width: 220px; flex: none; border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 12px 10px; gap: 2px; }
+.A .groups h3 { margin: 10px 10px 6px; font-size: 12px; font-weight: 600; color: var(--steel); }
+.A .groups button { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; text-align: left; color: var(--graphite); font-weight: 500; }
+.A .groups button:hover { background: var(--surface-sunk); }
+.A .groups button[aria-current="true"] { background: var(--accent-soft); color: var(--ink); }
+.A .groups button .c { margin-left: auto; font-size: 12px; color: var(--steel); }
+.A .groups .addsub { margin-top: auto; color: var(--accent); font-weight: 600; }
+.A .center { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.A .tools { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.A .tools .sp { flex: 1; }
+.tbl { flex: 1; overflow: auto; }
+.tbl table { width: 100%; border-collapse: collapse; }
+.tbl th { position: sticky; top: 0; background: var(--paper); text-align: left; font-size: 12px; font-weight: 600; color: var(--steel); padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; z-index: 1; }
+.tbl th.r, .tbl td.r { text-align: right; }
+.tbl td { height: var(--row); padding: 0 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tbl tr { cursor: pointer; transition: background-color var(--dur-quick) var(--ease-out); }
+.tbl tbody tr:hover { background: var(--surface-sunk); }
+.tbl tr.sel { background: var(--accent-soft); }
+.tbl tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.tbl .nm { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.tbl .nm small { font-weight: 400; color: var(--graphite); font-size: 12.5px; }
+.tbl .use { font-size: 11.5px; font-weight: 700; color: var(--accent); }
+.A .connbar { display: flex; align-items: center; gap: 16px; padding: 12px 16px; border-top: 1px solid var(--line); background: var(--surface); }
+.A .connbar .st { display: flex; flex-direction: column; min-width: 0; }
+.A .connbar .st b { font-size: 15px; }
+.A .connbar .st span { font-size: 12.5px; color: var(--graphite); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.A .connbar .sp { flex: 1; }
+.A .connbar .meter { display: flex; gap: 18px; font-size: 12.5px; color: var(--graphite); }
+.A .connbar .meter b { color: var(--ink); }
+
+.B .rail { width: 64px; flex: none; border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 0; }
+.B .rail .ibtn { width: 40px; height: 40px; border-radius: 10px; }
+.B .rail .ibtn[aria-current="true"] { background: var(--accent-soft); color: var(--accent); }
+.B .left { width: 340px; flex: none; border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 24px; gap: 20px; background: var(--surface); }
+.B .hero { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 18px 0 8px; text-align: center; }
+.B .ring { width: 148px; height: 148px; border-radius: 50%; border: 0; cursor: pointer; display: grid; place-items: center; background: var(--surface-sunk); color: var(--graphite); position: relative; transition: background-color var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out), transform var(--dur-quick) var(--ease-out); }
+.B .ring::before { content: ""; position: absolute; inset: -8px; border-radius: 50%; border: 2px solid var(--line); transition: border-color var(--dur-base) var(--ease-out); }
+.B .ring:active { transform: scale(0.98); }
+.B .on .ring { background: var(--accent); color: var(--accent-ink); }
+.B .on .ring::before { border-color: var(--accent-soft); }
+.B .hero b { font-size: 22px; letter-spacing: -0.01em; }
+.B .hero span { color: var(--graphite); }
+.B .kv { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; font-size: 13px; padding-top: 16px; border-top: 1px solid var(--line); }
+.B .kv dt { color: var(--graphite); }
+.B .kv dd { margin: 0; text-align: right; font-weight: 600; }
+.B .seg2 { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 10px; background: var(--surface-sunk); }
+.B .seg2 button { border: 0; background: transparent; height: 32px; border-radius: 8px; cursor: pointer; font-weight: 600; color: var(--graphite); }
+.B .seg2 button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.B .right { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.B .rtools { display: flex; align-items: center; gap: 8px; padding: 14px 16px 10px; }
+.B .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 10px; border-bottom: 1px solid var(--line); }
+.B .chips button { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 12px; cursor: pointer; white-space: nowrap; color: var(--graphite); }
+.B .chips button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.B .list { flex: 1; overflow: auto; padding: 6px 8px; }
+.B .item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 12px; min-height: var(--row); padding: var(--rowpad) 10px; border-radius: 10px; cursor: pointer; transition: background-color var(--dur-quick) var(--ease-out); }
+.B .item:hover { background: var(--surface-sunk); }
+.B .item.sel { background: var(--accent-soft); }
+.B .item .t { display: flex; flex-direction: column; min-width: 0; }
+.B .item .t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.B .item .t span { font-size: 12.5px; color: var(--graphite); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.B .radio { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line-strong); }
+.B .item.sel .radio { border: 5px solid var(--accent); }
+
+.C .side { width: 200px; flex: none; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; padding: 14px 10px; }
+.C .side a { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 10px; border-radius: 8px; color: var(--graphite); text-decoration: none; font-weight: 500; }
+.C .side a:hover { background: var(--surface-sunk); color: var(--ink); }
+.C .side a[aria-current="page"] { background: var(--accent-soft); color: var(--ink); }
+.C .side a[aria-current="page"] svg { color: var(--accent); }
+.C .main { flex: 1; min-width: 0; overflow: auto; padding: 20px 24px; display: flex; flex-direction: column; gap: 16px; }
+.C .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.C .head h2 { margin: 0; font-size: 20px; }
+.C .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px; }
+.C .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; position: relative; }
+.C .card h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--graphite); display: flex; align-items: center; justify-content: space-between; }
+.C .card .grip { color: var(--steel); cursor: grab; opacity: 0; transition: opacity var(--dur-quick) var(--ease-out); }
+.C .card:hover .grip { opacity: 1; }
+.C .s7 { grid-column: span 7; } .C .s5 { grid-column: span 5; } .C .s6 { grid-column: span 6; } .C .s12 { grid-column: span 12; }
+.C .conn { flex-direction: row; align-items: center; gap: 18px; }
+.C .conn .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.C .conn .t b { font-size: 22px; letter-spacing: -0.01em; }
+.C .conn .t span { color: var(--graphite); }
+.C .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.C .modes button { border: 1px solid var(--line); background: var(--paper); border-radius: 10px; padding: 8px; cursor: pointer; text-align: left; display: flex; flex-direction: column; gap: 2px; }
+.C .modes button b { font-size: 13px; }
+.C .modes button span { font-size: 11.5px; color: var(--graphite); }
+.C .modes button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.C .spark { width: 100%; height: 70px; }
+.C .tr { display: flex; gap: 24px; font-size: 12.5px; color: var(--graphite); }
+.C .tr b { display: block; font-size: 18px; color: var(--ink); }
+.C .mini { display: flex; flex-direction: column; }
+.C .mini .r { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: var(--row); border-bottom: 1px solid var(--line); cursor: pointer; }
+.C .mini .r:last-child { border-bottom: 0; }
+.C .mini .r.sel b { color: var(--accent); }
+.C .mini .r b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.C .meterbar { height: 8px; border-radius: 4px; background: var(--line-strong); overflow: hidden; }
+.C .meterbar i { display: block; height: 100%; width: 38%; background: var(--accent); }
+.C .kv2 { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; font-size: 12.5px; }
+.C .kv2 dt { color: var(--graphite); } .C .kv2 dd { margin: 0; text-align: right; }
+.C .addw { border: 1.5px dashed var(--line-strong); background: transparent; border-radius: 14px; color: var(--graphite); cursor: pointer; padding: 14px; font-weight: 600; }
+
+@media (max-width: 900px) {
+  .why { grid-template-columns: minmax(0, 1fr); }
+  .win { height: auto; min-height: 640px; }
+  .body { flex-direction: column; }
+  .A .groups, .B .rail, .C .side { width: auto; flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); align-items: center; }
+  .A .groups h3, .A .groups .addsub { display: none; }
+  .B .left { width: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+  .tbl { overflow-x: auto; }
+  .C .s7, .C .s5, .C .s6 { grid-column: span 12; }
+  .search { width: 100%; }
+}
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="top">
+    <div>
+      <h1>Three ways to lay out Home</h1>
+      <p>All three run the same app underneath. The difference is what you see first and how much you can rearrange. Click around: rows select, the switch connects.</p>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Layout">
+      <button role="tab" aria-selected="true" data-v="A">A · Server list first</button>
+      <button role="tab" aria-selected="false" data-v="B">B · Switch and list</button>
+      <button role="tab" aria-selected="false" data-v="C">C · Your own dashboard</button>
+    </div>
+  </div>
+
+  <div class="custom" aria-label="Customise">
+    <span class="grp">Accent
+      <button class="sw" style="background:#0e6e6a" data-accent="teal" aria-pressed="true" aria-label="Teal"></button>
+      <button class="sw" style="background:#2459c7" data-accent="blue" aria-pressed="false" aria-label="Blue"></button>
+      <button class="sw" style="background:#6a3fc4" data-accent="violet" aria-pressed="false" aria-label="Violet"></button>
+      <button class="sw" style="background:#b8325d" data-accent="rose" aria-pressed="false" aria-label="Rose"></button>
+    </span>
+    <span class="grp">Theme <span class="pillset" id="theme"><button data-t="light" aria-pressed="true">Light</button><button data-t="dark" aria-pressed="false">Dark</button></span></span>
+    <span class="grp">Rows <span class="pillset" id="density"><button data-d="comfy" aria-pressed="true">Comfortable</button><button data-d="compact" aria-pressed="false">Compact</button></span></span>
+    <span>These are real settings in the app, not just for this preview.</span>
+  </div>
+
+  <div class="why" id="why"></div>
+
+  <div class="win">
+    <div class="tbar"><span>vpn-app</span><div class="w" aria-hidden="true"><span>&#x2013;</span><span>&#x25A1;</span><span>&#x2715;</span></div></div>
+
+    <div class="body A" id="vA">
+      <nav class="groups" aria-label="Server groups">
+        <h3>Groups</h3>
+        <button aria-current="true" data-g="all">All servers<span class="c num">12</span></button>
+        <button data-g="Main">Main subscription<span class="c num">6</span></button>
+        <button data-g="Backup">Backup provider<span class="c num">4</span></button>
+        <button data-g="Manual">Added by hand<span class="c num">2</span></button>
+        <h3>Smart groups</h3>
+        <button data-g="fast">Fastest 3<span class="c num">3</span></button>
+        <button data-g="xhttp">XHTTP only<span class="c num">2</span></button>
+        <button class="addsub">+ Add subscription</button>
+      </nav>
+      <div class="center">
+        <div class="tools">
+          <input class="search" type="search" placeholder="Search servers" aria-label="Search servers">
+          <span class="sp"></span>
+          <button class="btn btn-q">Test all</button>
+          <button class="btn btn-q">Paste link</button>
+          <button class="ibtn" aria-label="Choose columns"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+        </div>
+        <div class="tbl"><table><thead><tr><th>Server</th><th>Type</th><th>Group</th><th class="r">Delay</th><th class="r">Used today</th></tr></thead><tbody id="tA"></tbody></table></div>
+        <div class="connbar on" id="cbA">
+          <button class="toggle" role="switch" aria-checked="true" aria-label="Connection" data-conn></button>
+          <div class="st"><b data-st>Connected</b><span data-sub>de-fra-01 in Frankfurt, sites see 203.0.113.24</span></div>
+          <span class="sp"></span>
+          <div class="meter"><span>Down <b class="num">3.1 MB/s</b></span><span>Up <b class="num">210 KB/s</b></span></div>
+          <span class="pillset"><button aria-pressed="true">VPN mode</button><button aria-pressed="false">Proxy only</button></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="body B" id="vB" hidden>
+      <nav class="rail" aria-label="Main">
+        <button class="ibtn" aria-current="true" aria-label="Home"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/></svg></button>
+        <button class="ibtn" aria-label="Rules"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v6a6 6 0 0 0 6 6h6"/><path d="M15 12l3 3-3 3"/><path d="M6 21v-6"/></svg></button>
+        <button class="ibtn" aria-label="Activity"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 4h14v16H5z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg></button>
+        <button class="ibtn" aria-label="Settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg></button>
+      </nav>
+      <section class="left on" id="cbB">
+        <div class="hero">
+          <button class="ring" data-conn aria-label="Connect or disconnect"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></button>
+          <b data-st>Connected</b>
+          <span data-sub>de-fra-01 in Frankfurt</span>
+        </div>
+        <div class="seg2"><button aria-pressed="true">VPN mode</button><button aria-pressed="false">Proxy only</button></div>
+        <dl class="kv">
+          <dt>Sites see</dt><dd class="num">203.0.113.24</dd>
+          <dt>Connected for</dt><dd class="num">12 min</dd>
+          <dt>Down / up</dt><dd class="num">3.1 MB/s · 210 KB/s</dd>
+          <dt>If it fails</dt><dd>Next: nl-ams-02</dd>
+        </dl>
+      </section>
+      <section class="right">
+        <div class="rtools">
+          <input class="search" type="search" placeholder="Search servers" aria-label="Search servers" style="flex:1">
+          <button class="btn btn-q">Test all</button>
+          <button class="btn btn-p">Paste link</button>
+        </div>
+        <div class="chips"><button aria-pressed="true">All 12</button><button aria-pressed="false">Main subscription</button><button aria-pressed="false">Backup provider</button><button aria-pressed="false">Added by hand</button><button aria-pressed="false">Fastest</button></div>
+        <div class="list" id="tB"></div>
+      </section>
+    </div>
+
+    <div class="body C" id="vC" hidden>
+      <nav class="side" aria-label="Main">
+        <a href="#" aria-current="page"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/></svg>Home</a>
+        <a href="#"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Servers</a>
+        <a href="#"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v6a6 6 0 0 0 6 6h6"/><path d="M15 12l3 3-3 3"/><path d="M6 21v-6"/></svg>Rules</a>
+        <a href="#"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 4h14v16H5z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg>Activity</a>
+        <a href="#"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg>Settings</a>
+      </nav>
+      <div class="main">
+        <div class="head"><h2>Home</h2><button class="btn btn-q">Edit layout</button></div>
+        <div class="grid">
+          <div class="card conn s7 on" id="cbC">
+            <button class="toggle" role="switch" aria-checked="true" aria-label="Connection" data-conn style="transform:scale(1.25);transform-origin:left center;margin-right:10px"></button>
+            <div class="t"><b data-st>Connected</b><span data-sub>de-fra-01 in Frankfurt, sites see 203.0.113.24</span></div>
+            <span class="lat g num"><span class="bars"><i></i><i></i><i></i></span>82 ms</span>
+          </div>
+          <div class="card s5">
+            <h3>Routing<span class="grip">⠿</span></h3>
+            <div class="modes"><button aria-pressed="true"><b>Smart</b><span>Local sites direct</span></button><button aria-pressed="false"><b>All</b><span>Everything</span></button><button aria-pressed="false"><b>Off</b><span>Direct</span></button></div>
+          </div>
+          <div class="card s6">
+            <h3>Traffic<span class="grip">⠿</span></h3>
+            <svg class="spark" viewBox="0 0 300 70" preserveAspectRatio="none" aria-hidden="true"><path d="M0 60 L20 55 L40 58 L60 40 L80 44 L100 30 L120 36 L140 22 L160 28 L180 18 L200 26 L220 14 L240 20 L260 12 L280 18 L300 10 L300 70 L0 70Z" fill="var(--accent-soft)"/><path d="M0 60 L20 55 L40 58 L60 40 L80 44 L100 30 L120 36 L140 22 L160 28 L180 18 L200 26 L220 14 L240 20 L260 12 L280 18 L300 10" fill="none" stroke="var(--accent)" stroke-width="2"/></svg>
+            <div class="tr"><span>Down<b class="num">3.1 MB/s</b></span><span>Up<b class="num">210 KB/s</b></span><span>Today<b class="num">1.4 GB</b></span></div>
+          </div>
+          <div class="card s6">
+            <h3>Quick switch<span class="grip">⠿</span></h3>
+            <div class="mini" id="tC"></div>
+          </div>
+          <div class="card s6">
+            <h3>Main subscription<span class="grip">⠿</span></h3>
+            <div class="meterbar"><i></i></div>
+            <dl class="kv2"><dt>Data left</dt><dd class="num">38 GB of 100 GB</dd><dt>Renews</dt><dd>7 December</dd><dt>Updated</dt><dd>2 hours ago</dd></dl>
+          </div>
+          <div class="card s6">
+            <h3>Reachability<span class="grip">⠿</span></h3>
+            <dl class="kv2"><dt>Google</dt><dd class="lat g num">74 ms</dd><dt>GitHub</dt><dd class="lat g num">91 ms</dd><dt>Telegram</dt><dd class="lat m num">218 ms</dd></dl>
+          </div>
+          <button class="addw s12">+ Add a card: rules hit count, connection log, speed test, IP details</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var S = [
+    ['de-fra-01', 'DE', 'Frankfurt', 'VLESS REALITY', 'Main', 82, '1.4 GB'],
+    ['nl-ams-02', 'NL', 'Amsterdam', 'VLESS XHTTP', 'Main', 95, '210 MB'],
+    ['fi-hel-01', 'FI', 'Helsinki', 'VLESS REALITY', 'Main', 140, '—'],
+    ['tr-ist-03', 'TR', 'Istanbul', 'Hysteria2', 'Main', 188, '45 MB'],
+    ['ae-dxb-01', 'AE', 'Dubai', 'VLESS REALITY', 'Main', 230, '—'],
+    ['us-nyc-04', 'US', 'New York', 'Trojan', 'Main', null, '—'],
+    ['de-ber-02', 'DE', 'Berlin', 'VLESS REALITY', 'Backup', 101, '—'],
+    ['pl-waw-01', 'PL', 'Warsaw', 'VLESS XHTTP', 'Backup', 124, '—'],
+    ['se-sto-01', 'SE', 'Stockholm', 'Shadowsocks', 'Backup', 156, '—'],
+    ['gb-lon-01', 'GB', 'London', 'VMess', 'Backup', 312, '—'],
+    ['home-vps', 'NL', 'My VPS', 'VLESS REALITY', 'Manual', 88, '600 MB'],
+    ['office', 'DE', 'Office', 'WireGuard', 'Manual', null, '—']
+  ];
+  var sel = 0, on = true;
+  function lat(v) {
+    if (v == null) return '<span class="lat n num">Timeout</span>';
+    var c = v < 120 ? 'g' : v < 250 ? 'm' : 'b';
+    return '<span class="lat ' + c + ' num"><span class="bars"><i></i><i></i><i></i></span>' + v + '&nbsp;ms</span>';
+  }
+  function render() {
+    document.getElementById('tA').innerHTML = S.map(function (s, i) {
+      return '<tr data-i="' + i + '" class="' + (i === sel ? 'sel' : '') + '"><td><span class="nm"><span class="cc">' + s[1] + '</span>' + s[0] + ' <small>' + s[2] + '</small>' + (i === sel && on ? ' <span class="use">In use</span>' : '') + '</span></td><td class="proto-tag">' + s[3] + '</td><td class="proto-tag">' + (s[4] === 'Manual' ? 'Added by hand' : s[4] === 'Main' ? 'Main subscription' : 'Backup provider') + '</td><td class="r">' + lat(s[5]) + '</td><td class="r num proto-tag">' + s[6] + '</td></tr>';
+    }).join('');
+    document.getElementById('tB').innerHTML = S.map(function (s, i) {
+      return '<div class="item' + (i === sel ? ' sel' : '') + '" data-i="' + i + '" role="radio" aria-checked="' + (i === sel) + '" tabindex="0"><span class="radio"></span><span class="t"><b>' + s[0] + '</b><span>' + s[2] + ', ' + s[3] + '</span></span><span class="cc">' + s[1] + '</span>' + lat(s[5]) + '</div>';
+    }).join('');
+    document.getElementById('tC').innerHTML = S.slice(0, 5).map(function (s, i) {
+      return '<div class="r' + (i === sel ? ' sel' : '') + '" data-i="' + i + '"><span class="cc">' + s[1] + '</span><b>' + s[0] + '</b>' + lat(s[5]) + '</div>';
+    }).join('');
+    var s = S[sel];
+    ['cbA', 'cbB', 'cbC'].forEach(function (id) {
+      var el = document.getElementById(id);
+      el.classList.toggle('on', on);
+      el.querySelectorAll('[data-st]').forEach(function (x) { x.textContent = on ? 'Connected' : 'Not connected'; });
+      el.querySelectorAll('[data-sub]').forEach(function (x) { x.textContent = on ? s[0] + ' in ' + s[2] + (id === 'cbB' ? '' : ', sites see 203.0.113.24') : 'Your traffic goes out directly'; });
+      el.querySelectorAll('.toggle').forEach(function (x) { x.setAttribute('aria-checked', on); });
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var r = e.target.closest('[data-i]');
+    if (r) { sel = +r.dataset.i; render(); return; }
+    if (e.target.closest('[data-conn]')) { on = !on; render(); }
+  });
+  var why = {
+    A: [['Feels like', 'v2rayN, Throne and NekoBox, done properly: groups on the left, a sortable server table, connection bar at the bottom.'], ['Best for', 'People with many servers and several subscriptions who switch often and want to see everything.'], ['Trade-off', 'Busier first screen. New users see a table before they see whether they are connected.']],
+    B: [['Feels like', 'Hiddify and Karing on desktop: a big connect button on the left, the server list always open on the right.'], ['Best for', 'Most people. One click to connect, one click to switch, nothing hidden behind another page.'], ['Trade-off', 'Fewer columns in the list. Detailed stats and rules live on their own pages.']],
+    C: [['Feels like', 'Clash Verge Rev and FlClash: a dashboard of cards you can move, hide and add.'], ['Best for', 'People who like to set things up their way: traffic graph, quick switch, routing mode, subscription.'], ['Trade-off', 'The full server list is one click away on its own page. Needs a good default layout so it is not empty on day one.']]
+  };
+  function show(v) {
+    document.querySelectorAll('.tabs [data-v]').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.v === v); });
+    ['A', 'B', 'C'].forEach(function (k) { document.getElementById('v' + k).hidden = k !== v; });
+    document.getElementById('why').innerHTML = why[v].map(function (w) { return '<div><b>' + w[0] + '</b><span>' + w[1] + '</span></div>'; }).join('');
+  }
+  document.querySelectorAll('.tabs [data-v]').forEach(function (b) { b.addEventListener('click', function () { show(b.dataset.v); }); });
+  document.querySelectorAll('[data-accent]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.documentElement.dataset.accent = b.dataset.accent;
+      document.querySelectorAll('[data-accent]').forEach(function (x) { x.setAttribute('aria-pressed', x === b); });
+    });
+  });
+  function pills(id, attr, key) {
+    document.querySelectorAll('#' + id + ' button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        document.documentElement.dataset[attr] = b.dataset[key];
+        document.querySelectorAll('#' + id + ' button').forEach(function (x) { x.setAttribute('aria-pressed', x === b); });
+      });
+    });
+  }
+  pills('theme', 'theme', 't');
+  pills('density', 'density', 'd');
+  document.documentElement.dataset.theme = 'light';
+  var q = new URLSearchParams(location.search);
+  show(q.get('v') || 'A');
+  render();
+})();
+</script>
+</body>
+</html>
