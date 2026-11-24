@@ -124,3 +124,14 @@ Performance check (production build, 5,012 servers, preview pane in the backgrou
 These are approximate. Repeat them in the Tauri window.
 
 The earlier card dashboard is now the Overview page.
+
+## Revision 2026-11-25 (e): polishing the generic sections
+
+The user flagged six sections as still generic. Each now follows a pattern that polished pro apps ship:
+
+- **Filters:** view tabs with counts (All, Working, Fastest, Failed, Untested) and a Linear-style "+ Filter" builder using cmdk. It covers result, delay, protocol, transport, security, country and group, each with live counts, and active filters show as removable "Field is value" pills.
+- **Inspector:** a header with a status badge, a metric strip (delay, ping, speed, uptime), a 24-minute delay history chart (Recharts through shadcn Chart), and a failure alert with "Update subscription" and "Test again". The config is grouped into Connection and REALITY/Security fields with copy-on-hover, and an action footer has test, copy link, QR and Connect.
+- **Status bar:** clickable items in the VS Code style. They show the protection state, the core, the inbound address (click to copy), TUN and System proxy (click to toggle), a routing menu with an explanation for each mode, live speeds, and the live server with its delay (click to retest).
+- **Traffic:** a two-series area chart with axes, tooltip and legend, plus download, upload, peak and last-minute totals.
+- **Sidebar connection card:** a one-click power toggle, the state and city, the server and delay, and a Quick connect menu below it.
+- **Drawer tabs:** editor-style tabs with icons, an error count on Logs, a connection count, and maximise and close buttons.

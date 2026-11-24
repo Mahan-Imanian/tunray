@@ -175,17 +175,36 @@ export default function App() {
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
+                <div
+                  className={cn(
+                    'relative overflow-hidden rounded-xl border p-2.5 transition-colors group-data-[collapsible=icon]:hidden',
+                    conn === 'on' ? 'border-[var(--protected)]/30 bg-[var(--protected)]/[0.06]' : 'bg-background/50',
+                  )}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={toggle}
+                      disabled={conn === 'connecting' || !current}
+                      aria-label={conn === 'on' ? 'Disconnect' : 'Connect'}
+                      className={cn(
+                        'relative grid size-9 shrink-0 cursor-pointer place-items-center rounded-full transition-all active:scale-95 disabled:opacity-60',
+                        conn === 'on' ? 'bg-[var(--protected)] text-black shadow-[0_0_0_4px_color-mix(in_oklab,var(--protected)_18%,transparent)]' : 'border bg-muted text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      <Power className={cn('size-4', conn === 'connecting' && 'animate-pulse')} />
+                    </button>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[13px] leading-tight font-semibold">{conn === 'on' && current ? `Connected · ${current.city}` : conn === 'connecting' ? 'Connecting…' : 'Not connected'}</div>
+                      <div className="num truncate font-mono text-[11px] text-muted-foreground">{conn === 'on' && current ? `${current.name} · ${current.real ?? '–'} ms` : current ? `Next: ${current.name}` : 'Add a server first'}</div>
+                    </div>
+                  </div>
+                </div>
                 <DropdownMenu>
-                  <DropdownMenuTrigger render={<SidebarMenuButton size="lg" className="data-popup-open:bg-sidebar-accent" />}>
-                    <span className="relative flex aspect-square size-8 items-center justify-center rounded-lg border bg-background">
-                      <Power className="size-4" />
-                      <span className={cn('absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-sidebar', conn === 'on' ? 'bg-[var(--protected)]' : conn === 'connecting' ? 'bg-[var(--warn)]' : 'bg-muted-foreground')} />
-                    </span>
-                    <span className="grid flex-1 text-left leading-tight">
-                      <span className="truncate text-sm font-medium">{conn === 'on' && current ? current.city : conn === 'connecting' ? 'Connecting' : 'Disconnected'}</span>
-                      <span className="truncate text-xs text-muted-foreground">{conn === 'on' && current ? `${current.name}, ${current.real ?? '–'} ms` : 'Ctrl + Enter to connect'}</span>
-                    </span>
-                    <ChevronsUpDown className="ml-auto size-4" />
+                  <DropdownMenuTrigger render={<SidebarMenuButton size="sm" className="mt-1 text-muted-foreground data-popup-open:bg-sidebar-accent" tooltip="Quick connect" />}>
+                    <Power className="group-data-[collapsible=icon]:block hidden" />
+                    <span>Quick connect</span>
+                    <ChevronsUpDown className="ml-auto size-3.5" />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent side="top" align="start" className="w-60">
                     <DropdownMenuGroup>

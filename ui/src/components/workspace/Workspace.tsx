@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 import { usePanelRef } from 'react-resizable-panels'
 import { toast } from 'sonner'
-import { ArrowDown, ArrowUp, Broom, ChevronDown, ClipboardPaste, Copy, FileUp, FolderInput, Gauge, Keyboard, Link2, ListFilter, Loader2, PanelBottom, PanelRight, Play, Plus, Power, QrCode, RefreshCw, Rocket, Search, Square, Trash2, X, Zap } from 'lucide-react'
+import { Broom, ChevronDown, ClipboardPaste, Copy, FileUp, FolderInput, Gauge, Keyboard, Link2, Loader2, PanelBottom, PanelRight, Play, Plus, Power, QrCode, RefreshCw, Rocket, Search, Square, Trash2, X, Zap } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -11,25 +11,18 @@ import { Input } from '@/components/ui/input'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { Progress } from '@/components/ui/progress'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
-import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { ServerDetail, type ConnState } from '@/components/connection'
+import type { ConnState } from '@/components/connection'
+import { FilterBar, matchServer, type Filters, type View } from './FilterBar'
+import { Inspector } from './Inspector'
+import { StatusBar } from './StatusBar'
 import { ColumnsMenu, ServerTable, loadCols, COLS_KEY } from './ServerTable'
 import { BottomPanel } from './BottomPanel'
 import { GROUPS, type Server } from '@/data'
 import type { ServerStore, TestKind } from '@/lib/useServers'
 import { cn } from '@/lib/utils'
 
-type Chip = 'works' | 'fast' | 'reality' | 'xhttp' | 'untested'
-const CHIPS: [Chip, string][] = [
-  ['works', 'Works'],
-  ['fast', 'Under 150 ms'],
-  ['reality', 'REALITY'],
-  ['xhttp', 'XHTTP'],
-  ['untested', 'Untested'],
-]
 
 export const SHORTCUTS: [string, string[]][] = [
   ['Command palette', ['Ctrl', 'K']],
@@ -70,18 +63,16 @@ function eta(p: { done: number; total: number; startedAt: number }) {
   return s < 60 ? `about ${s} s left` : `about ${Math.round(s / 60)} min left`
 }
 
-export function Workspace({ store, conn, selected, setSelected, connectedId, onConnect, onToggle, onImport, dark, accent }: Props) {
+export function Workspace({ store, conn, selected, setSelected, connectedId, onConnect, onToggle, onImport }: Props) {
   const { servers, testing, progress, selection, setSelection } = store
   const [query, setQuery] = useState('')
-  const [group, setGroup] = useState<string>('all')
-  const [chips, setChips] = useState<Set<Chip>>(new Set())
+  const [filters, setFilters] = useState<Filters>({})
+  const [view, setView] = useState<View>('all')
+  const [maxBottom, setMaxBottom] = useState(false)
   const [visibility, setVisibility] = useState(loadCols)
   const [shortcuts, setShortcuts] = useState(false)
   const [qr, setQr] = useState<Server | null>(null)
   const [bottomTab, setBottomTab] = useState('logs')
-  const [sysProxy, setSysProxy] = useState(false)
-  const [tun, setTun] = useState(true)
-  const [routing, setRouting] = useState('smart')
   const [updating, setUpdating] = useState(false)
   const search = useRef<HTMLInputElement>(null)
   const bottom = usePanelRef()
@@ -98,16 +89,10 @@ export function Workspace({ store, conn, selected, setSelected, connectedId, onC
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase()
     return servers.filter((s) => {
-      if (group !== 'all' && s.group !== group) return false
       if (q && !`${s.name} ${s.city} ${s.country} ${s.protocol} ${s.transport} ${s.security} ${s.group}`.toLowerCase().includes(q)) return false
-      if (chips.has('works') && s.result !== 'ok') return false
-      if (chips.has('fast') && !(s.real != null && s.real < 150)) return false
-      if (chips.has('reality') && s.security !== 'REALITY') return false
-      if (chips.has('xhttp') && s.transport !== 'XHTTP') return false
-      if (chips.has('untested') && s.result !== 'untested') return false
-      return true
+      return matchServer(s, filters, view)
     })
-  }, [servers, query, group, chips])
+  }, [servers, query, filters, view])
 
   const on = conn === 'on'
   const live = servers.find((s) => s.id === connectedId)
@@ -179,7 +164,6 @@ export function Workspace({ store, conn, selected, setSelected, connectedId, onC
   useHotkeys('mod+i', () => togglePanel(side), opts)
   useHotkeys('shift+slash', () => setShortcuts(true), opts)
 
-  const counts = useMemo(() => ({ ok: servers.filter((s) => s.result === 'ok').length, failed: servers.filter((s) => s.result === 'failed').length }), [servers])
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -299,49 +283,7 @@ export function Workspace({ store, conn, selected, setSelected, connectedId, onC
         </div>
       </div>
 
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b px-3">
-        <Select value={group} onValueChange={(v) => setGroup(String(v))}>
-          <SelectTrigger size="sm" className="h-7 w-48 text-xs">
-            <span className="truncate">{group === 'all' ? `All groups (${servers.length})` : group}</span>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All groups ({servers.length})</SelectItem>
-            {GROUPS.map((g) => (
-              <SelectItem key={g} value={g}>
-                {g} ({servers.filter((s) => s.group === g).length})
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <ListFilter className="ml-1 size-3.5 text-muted-foreground" />
-        {CHIPS.map(([id, label]) => {
-          const active = chips.has(id)
-          return (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={active}
-              onClick={() => {
-                const n = new Set(chips)
-                if (active) n.delete(id)
-                else n.add(id)
-                setChips(n)
-              }}
-              className={cn('h-6 cursor-pointer rounded-full border px-2.5 text-xs transition-colors', active ? 'border-[var(--protected)]/40 bg-[var(--protected)]/10 text-[var(--protected)]' : 'text-muted-foreground hover:bg-muted hover:text-foreground')}
-            >
-              {label}
-            </button>
-          )
-        })}
-        {chips.size > 0 && (
-          <Button variant="ghost" size="xs" onClick={() => setChips(new Set())}>
-            Clear
-          </Button>
-        )}
-        <span className="num ml-auto text-xs text-muted-foreground">
-          {rows.length === servers.length ? `${servers.length} servers` : `${rows.length} of ${servers.length}`} · <span className="text-[var(--ok)]">{counts.ok} work</span> · <span className="text-[var(--bad)]">{counts.failed} failed</span>
-        </span>
-      </div>
+      <FilterBar servers={servers} filters={filters} setFilters={setFilters} view={view} setView={setView} shown={rows.length} />
 
       {(progress || selection.size > 0) && (
         <div className="flex h-9 shrink-0 items-center gap-3 border-b bg-muted/40 px-3 text-xs">
@@ -405,76 +347,38 @@ export function Workspace({ store, conn, selected, setSelected, connectedId, onC
               />
             </ResizablePanel>
             <ResizableHandle />
-            <ResizablePanel panelRef={side} defaultSize="30" minSize="22" collapsible collapsedSize="0">
-              <div className="h-full p-2">
-                <ServerDetail
-                  server={sel}
-                  state={conn}
-                  connectedId={connectedId}
-                  testing={!!sel && testing.has(sel.id)}
-                  onTest={() => sel && runTest([sel.id], 'real')}
-                  onConnect={() => sel && onConnect(sel.id)}
-                  dark={dark}
-                  accent={accent}
-                  others={servers.filter((s) => s.id !== selected).slice(0, 40).map((s) => s.loc)}
-                />
-              </div>
+            <ResizablePanel panelRef={side} defaultSize="30" minSize="24" collapsible collapsedSize="0" className="bg-card/40">
+              <Inspector
+                server={sel}
+                conn={conn}
+                connectedId={connectedId}
+                testing={!!sel && testing.has(sel.id)}
+                onTest={() => sel && runTest([sel.id], 'real')}
+                onConnect={() => sel && onConnect(sel.id)}
+                onCopy={() => sel && copy([sel.id])}
+                onQr={() => sel && setQr(sel)}
+                onUpdate={updateSubs}
+              />
             </ResizablePanel>
           </ResizablePanelGroup>
         </ResizablePanel>
         <ResizableHandle />
         <ResizablePanel panelRef={bottom} defaultSize="28" minSize="14" collapsible collapsedSize="0">
-          <BottomPanel active={on} tab={bottomTab} setTab={setBottomTab} />
+          <BottomPanel
+            active={on}
+            tab={bottomTab}
+            setTab={setBottomTab}
+            maximized={maxBottom}
+            onMaximize={() => {
+              bottom.current?.resize(maxBottom ? '28' : '70')
+              setMaxBottom(!maxBottom)
+            }}
+            onClose={() => bottom.current?.collapse()}
+          />
         </ResizablePanel>
       </ResizablePanelGroup>
 
-      <footer className="flex h-8 shrink-0 items-center gap-3 border-t bg-sidebar px-3 text-xs text-muted-foreground">
-        <span className="flex items-center gap-1.5">
-          <span className={cn('size-1.5 rounded-full', on ? 'bg-[var(--protected)]' : conn === 'connecting' ? 'bg-[var(--warn)]' : 'bg-muted-foreground')} />
-          Xray 26.11.9 {on ? 'running' : conn === 'connecting' ? 'starting' : 'stopped'}
-        </span>
-        <Separator orientation="vertical" className="data-[orientation=vertical]:h-3.5" />
-        <button type="button" className="num cursor-pointer font-mono hover:text-foreground" onClick={() => { navigator.clipboard?.writeText('127.0.0.1:10808').catch(() => undefined); toast.success('Copied 127.0.0.1:10808') }}>
-          SOCKS/HTTP 127.0.0.1:10808
-        </button>
-        <Separator orientation="vertical" className="data-[orientation=vertical]:h-3.5" />
-        <label className="flex cursor-pointer items-center gap-1.5">
-          <Switch size="sm" checked={tun} onCheckedChange={(v) => { setTun(!!v); toast(v ? 'VPN mode on: every app goes through the server' : 'VPN mode off') }} />
-          VPN mode (TUN)
-        </label>
-        <label className="flex cursor-pointer items-center gap-1.5">
-          <Switch size="sm" checked={sysProxy} onCheckedChange={(v) => setSysProxy(!!v)} />
-          System proxy
-        </label>
-        <Select value={routing} onValueChange={(v) => setRouting(String(v))}>
-          <SelectTrigger size="sm" className="h-6 gap-1 border-0 bg-transparent px-1.5 text-xs shadow-none">
-            <SelectValue>Routing: {routing === 'smart' ? 'Smart' : routing === 'global' ? 'Global' : 'Direct'}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="smart">Smart: local sites direct</SelectItem>
-            <SelectItem value="global">Global: everything proxied</SelectItem>
-            <SelectItem value="direct">Direct: nothing proxied</SelectItem>
-          </SelectContent>
-        </Select>
-        <div className="ml-auto flex items-center gap-3">
-          {on && (
-            <>
-              <span className="num flex items-center gap-1 font-mono"><ArrowDown className="size-3" />2.4 MB/s</span>
-              <span className="num flex items-center gap-1 font-mono"><ArrowUp className="size-3" />168 KB/s</span>
-              <Separator orientation="vertical" className="data-[orientation=vertical]:h-3.5" />
-            </>
-          )}
-          <button type="button" className="cursor-pointer hover:text-foreground" onClick={() => live && runTest([live.id], 'real')}>
-            {on && live ? (
-              <span>
-                <span className="text-foreground">{live.name}</span> · <span className="num font-mono">{live.real ?? '—'} ms</span>
-              </span>
-            ) : (
-              'Not connected'
-            )}
-          </button>
-        </div>
-      </footer>
+      <StatusBar conn={conn} live={live} onRetest={() => live && runTest([live.id], 'real')} />
 
       <Dialog open={shortcuts} onOpenChange={setShortcuts}>
         <DialogContent className="sm:max-w-md">

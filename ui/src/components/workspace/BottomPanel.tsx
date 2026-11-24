@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Eraser, Pause, Play, Search } from 'lucide-react'
+import { Activity, Cable, Eraser, Maximize2, Minimize2, Pause, Play, ScrollText, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { TrafficCard } from '@/components/home'
+import { Tabs, TabsContent } from '@/components/ui/tabs'
+import { TrafficChart } from './TrafficChart'
 import { cn } from '@/lib/utils'
 
 type Level = 'info' | 'warn' | 'error' | 'debug'
@@ -34,7 +34,7 @@ function now() {
   return d.toTimeString().slice(0, 8)
 }
 
-export function BottomPanel({ active, tab, setTab }: { active: boolean; tab: string; setTab: (t: string) => void }) {
+export function BottomPanel({ active, tab, setTab, maximized, onMaximize, onClose }: { active: boolean; tab: string; setTab: (t: string) => void; maximized: boolean; onMaximize: () => void; onClose: () => void }) {
   const [lines, setLines] = useState<Line[]>(() => SAMPLES.map(([level, text], i) => ({ id: i, t: now(), level, text })))
   const [paused, setPaused] = useState(false)
   const [filter, setFilter] = useState('')
@@ -72,14 +72,38 @@ export function BottomPanel({ active, tab, setTab }: { active: boolean; tab: str
 
   return (
     <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="flex h-full min-h-0 flex-col gap-0">
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b px-3">
-        <TabsList className="h-7">
-          <TabsTrigger value="logs" className="text-xs">Logs</TabsTrigger>
-          <TabsTrigger value="conns" className="text-xs">Connections <span className="num text-muted-foreground">{active ? CONNS.length : 0}</span></TabsTrigger>
-          <TabsTrigger value="traffic" className="text-xs">Traffic</TabsTrigger>
-        </TabsList>
+      <div className="flex h-9 shrink-0 items-stretch gap-2 border-b pr-2 pl-1">
+        <div className="flex items-stretch" role="tablist" aria-label="Panel">
+          {[
+            ['logs', 'Logs', ScrollText, lines.filter((l) => l.level === 'error').length, 'error'],
+            ['conns', 'Connections', Cable, active ? CONNS.length : 0, 'count'],
+            ['traffic', 'Traffic', Activity, 0, 'none'],
+          ].map(([id, text, Icon, n, kind]) => {
+            const I = Icon as typeof ScrollText
+            const on = tab === id
+            return (
+              <button
+                key={id as string}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                onClick={() => setTab(id as string)}
+                className={cn(
+                  'relative flex cursor-pointer items-center gap-1.5 px-3 text-xs font-medium transition-colors',
+                  on ? 'text-foreground after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-[var(--protected)]' : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <I className="size-3.5" />
+                {text as string}
+                {(n as number) > 0 && (
+                  <span className={cn('num rounded-full px-1.5 font-mono text-[10px] leading-4', kind === 'error' ? 'bg-[var(--bad)]/15 text-[var(--bad)]' : 'bg-muted text-muted-foreground')}>{n as number}</span>
+                )}
+              </button>
+            )
+          })}
+        </div>
         {tab === 'logs' && (
-          <div className="ml-auto flex items-center gap-1.5">
+          <div className="ml-auto flex items-center gap-1.5 py-1.5">
             {(['error', 'warn', 'info', 'debug'] as Level[]).map((lv) => (
               <button
                 key={lv}
@@ -107,6 +131,15 @@ export function BottomPanel({ active, tab, setTab }: { active: boolean; tab: str
             </Button>
           </div>
         )}
+        <div className={cn('flex items-center gap-0.5 py-1.5', tab !== 'logs' && 'ml-auto')}>
+          <div className="mx-1 h-4 w-px bg-border" />
+          <Button variant="ghost" size="icon-xs" onClick={onMaximize} aria-label={maximized ? 'Restore panel' : 'Maximise panel'}>
+            {maximized ? <Minimize2 /> : <Maximize2 />}
+          </Button>
+          <Button variant="ghost" size="icon-xs" onClick={onClose} aria-label="Close panel">
+            <X />
+          </Button>
+        </div>
       </div>
       <TabsContent value="logs" className="min-h-0 flex-1">
         <div ref={box} className="h-full overflow-auto px-3 py-1.5 font-mono text-[11.5px] leading-[1.7]">
@@ -133,8 +166,8 @@ export function BottomPanel({ active, tab, setTab }: { active: boolean; tab: str
             )))}
         </div>
       </TabsContent>
-      <TabsContent value="traffic" className="min-h-0 flex-1 p-2">
-        <TrafficCard active={active} />
+      <TabsContent value="traffic" className="min-h-0 flex-1">
+        <TrafficChart active={active} />
       </TabsContent>
     </Tabs>
   )
