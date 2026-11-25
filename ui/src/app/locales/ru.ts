@@ -1,10 +1,10 @@
 // Filled from the English keys; anything missing shows in English.
 const dict: Record<string, string> = {
-  'Another VPN is on': 'Включён другой VPN',
+  'Another VPN is on': 'Есть другой VPN',
   '{name} is also running': 'Также запущен {name}',
   'Another app set a Windows proxy': 'Другое приложение задало прокси Windows',
   'Hide': 'Скрыть',
-  'Details': 'Подробнее',
+  'Details': 'Детали',
   'Switching…': 'Переключение…',
   'Connecting…': 'Подключение…',
   'Protected': 'Защищено',
@@ -67,7 +67,7 @@ const dict: Record<string, string> = {
   'any site containing this': 'любой сайт, где это встречается',
   'this address': 'этот адрес',
   'this address range': 'этот диапазон адресов',
-  'App ports': 'Порты приложения',
+  'App ports': 'Приложения',
   'Whole PC': 'Весь ПК',
   '{h} h {m} min': '{h} ч {m} мин',
   '{m} min': '{m} мин',
@@ -369,6 +369,16 @@ const dict: Record<string, string> = {
   'Works in the desktop app': 'Работает в настольном приложении',
   'Add subscription': 'Добавить подписку',
   'Add': 'Добавить',
+  "This app connects through servers you bring. Paste share links or a subscription URL, or bring over what you already use in another app.": "Приложение подключается через ваши серверы. Вставьте ссылки или адрес подписки либо перенесите то, чем уже пользуетесь в другом приложении.",
+  "Import from another app": "Импорт из другого приложения",
+  "v2rayN, NekoRay, Throne, Clash Verge, FlClash, Clash Party and Hiddify. The other app is only read, never changed.": "v2rayN, NekoRay, Throne, Clash Verge, FlClash, Clash Party и Hiddify. Другое приложение только читается и не меняется.",
+  "A whole Clash or sing-box config also works.": "Подойдёт и целый конфиг Clash или sing-box.",
+  "From another app on this PC": "Из другого приложения на этом ПК",
+  "Looking for other apps…": "Ищем другие приложения…",
+  "No other VPN apps found on this PC.": "Других VPN-приложений на этом ПК не найдено.",
+  "Nothing to import": "Нечего импортировать",
+  "Import {n}": "Импортировать: {n}",
+  "Reading the other app…": "Читаем другое приложение…",
 }
 
 export default dict

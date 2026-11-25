@@ -55,7 +55,8 @@ export type Settings = {
 
 export type Conflict = { kind: 'vpn_adapter' | 'proxy_app' | 'system_proxy'; name: string; detail: string; blocks_tun: boolean }
 
-export type ImportSource = { from: 'text'; text: string } | { from: 'url'; url: string } | { from: 'v2rayn'; path: string | null }
+export type ImportSource = { from: 'text'; text: string } | { from: 'url'; url: string } | { from: 'v2rayn'; path: string | null } | { from: 'app'; app: string; path: string | null }
+export type DetectedApp = { app: string; name: string; path: string; profiles: number; skipped: number; note?: string | null }
 export type ImportSummary = { added: number; duplicates: number; skipped: string[] }
 
 export type EngineEvent =
@@ -84,6 +85,7 @@ export type Request =
   | { type: 'get_logs' }
   | { type: 'clear_logs' }
   | { type: 'save_diagnostics' }
+  | { type: 'detect_apps' }
 
 export type LinkStatus = { connected: boolean; error?: string; reconnected?: boolean }
 

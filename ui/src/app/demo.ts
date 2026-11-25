@@ -167,7 +167,7 @@ export function createDemoBackend(): Backend {
   }
 
   async function importServers(r: Req<'import'>): Promise<ImportSummary> {
-    if (r.source.from === 'v2rayn') throw new Error('Importing from v2rayN works in the desktop app')
+    if (r.source.from === 'v2rayn' || r.source.from === 'app') throw new Error('Importing from v2rayN works in the desktop app')
     if (r.source.from === 'url') throw new Error('Subscriptions are fetched by the engine in the desktop app')
     let added = 0
     const skipped: string[] = []
@@ -231,6 +231,8 @@ export function createDemoBackend(): Backend {
         return null
       case 'get_logs':
         return [...logs]
+      case 'detect_apps':
+        return []
       case 'save_diagnostics':
         throw new Error('Diagnostics are saved by the desktop app')
       case 'clear_logs':

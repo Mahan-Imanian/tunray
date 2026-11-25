@@ -369,6 +369,16 @@ const dict: Record<string, string> = {
   'Works in the desktop app': '仅在桌面版中可用',
   'Add subscription': '添加订阅',
   'Add': '添加',
+  "This app connects through servers you bring. Paste share links or a subscription URL, or bring over what you already use in another app.": "本应用通过你自己的服务器连接。粘贴分享链接或订阅地址，或从你正在使用的其他应用导入。",
+  "Import from another app": "从其他应用导入",
+  "v2rayN, NekoRay, Throne, Clash Verge, FlClash, Clash Party and Hiddify. The other app is only read, never changed.": "v2rayN、NekoRay、Throne、Clash Verge、FlClash、Clash Party 和 Hiddify。只读取，不会修改其他应用。",
+  "A whole Clash or sing-box config also works.": "也可以粘贴完整的 Clash 或 sing-box 配置。",
+  "From another app on this PC": "从本机的其他应用",
+  "Looking for other apps…": "正在查找其他应用…",
+  "No other VPN apps found on this PC.": "本机未找到其他 VPN 应用。",
+  "Nothing to import": "没有可导入的内容",
+  "Import {n}": "导入 {n} 个",
+  "Reading the other app…": "正在读取其他应用…",
 }
 
 export default dict

@@ -1,6 +1,6 @@
 // Filled from the English keys; anything missing shows in English.
 const dict: Record<string, string> = {
-  'Another VPN is on': 'یک VPN دیگر روشن است',
+  'Another VPN is on': 'VPN دیگری روشن است',
   '{name} is also running': '{name} هم در حال اجراست',
   'Another app set a Windows proxy': 'برنامهٔ دیگری پروکسی ویندوز را تنظیم کرده است',
   'Hide': 'بستن',
@@ -369,6 +369,16 @@ const dict: Record<string, string> = {
   'Works in the desktop app': 'در نسخهٔ دسکتاپ کار می‌کند',
   'Add subscription': 'افزودن اشتراک',
   'Add': 'افزودن',
+  "This app connects through servers you bring. Paste share links or a subscription URL, or bring over what you already use in another app.": "این برنامه با سرورهایی که خودتان می‌آورید وصل می‌شود. لینک‌های اشتراک‌گذاری یا آدرس اشتراک را جای‌گذاری کنید، یا سرورهایی را که در برنامهٔ دیگری دارید بیاورید.",
+  "Import from another app": "وارد کردن از برنامهٔ دیگر",
+  "v2rayN, NekoRay, Throne, Clash Verge, FlClash, Clash Party and Hiddify. The other app is only read, never changed.": "v2rayN، NekoRay، Throne، Clash Verge، FlClash، Clash Party و Hiddify. برنامهٔ دیگر فقط خوانده می‌شود و هیچ تغییری نمی‌کند.",
+  "A whole Clash or sing-box config also works.": "کل پیکربندی Clash یا sing-box هم کار می‌کند.",
+  "From another app on this PC": "از برنامهٔ دیگری روی این رایانه",
+  "Looking for other apps…": "در حال جست‌وجوی برنامه‌های دیگر…",
+  "No other VPN apps found on this PC.": "برنامهٔ VPN دیگری روی این رایانه پیدا نشد.",
+  "Nothing to import": "چیزی برای وارد کردن نیست",
+  "Import {n}": "وارد کردن {n}",
+  "Reading the other app…": "در حال خواندن برنامهٔ دیگر…",
 }
 
 export default dict

@@ -331,6 +331,8 @@ export const CSS = `
 .hy [data-slot=switch], .hy-dlg [data-slot=switch] { width:40px !important; height:20px !important; }
 .hy [data-slot=switch-thumb] { width:16px !important; height:16px !important; translate:1px 0 !important; }
 .hy [data-slot=switch][data-checked] [data-slot=switch-thumb] { translate:21px 0 !important; }
+:root[dir=rtl] .hy [data-slot=switch-thumb] { translate:-1px 0 !important; }
+:root[dir=rtl] .hy [data-slot=switch][data-checked] [data-slot=switch-thumb] { translate:-21px 0 !important; }
 
 /* critic round 2 */
 .hy .cm.compact { gap:8px; padding-bottom:6px; }
@@ -642,4 +644,21 @@ export const CSS = `
 /* Addresses, ports and code stay left-to-right inside right-to-left text. */
 :root[dir=rtl] .hy code, :root[dir=rtl] .hy .mono, :root[dir=rtl] .hy .field input[spellcheck=false], :root[dir=rtl] .hy .lx, :root[dir=rtl] .hy .sig .ms, :root[dir=rtl] .hy .tags i, :root[dir=rtl] .hy kbd, :root[dir=rtl] .hy .cm-time, :root[dir=rtl] .hy .hero-time { direction:ltr; unicode-bidi:isolate; }
 :root[dir=rtl] .hy .logs .tbody { direction:ltr; }
+
+/* ===== Add servers: other apps ===== */
+.hy-dlg .dlg-hint { font-size:12px; color:#8a8f98; }
+.hy-dlg .apps { border-top:1px solid rgba(255,255,255,.08); padding-top:12px; display:flex; flex-direction:column; gap:8px; }
+.hy-dlg .apps-h { font-size:13px; font-weight:600; }
+.hy-dlg .apps-empty { display:flex; align-items:center; gap:8px; font-size:12px; color:#8a8f98; padding:4px 0; }
+.hy-dlg .apps-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; }
+.hy-dlg .apps-list li { display:flex; align-items:center; gap:10px; min-height:44px; }
+.hy-dlg .apps-list li + li { border-top:1px solid rgba(255,255,255,.05); }
+.hy-dlg .apps-list li > svg { color:#8cc0ff; flex:none; }
+.hy-dlg .apps-who { display:flex; flex-direction:column; min-width:0; flex:1; }
+.hy-dlg .apps-who b { font-weight:500; }
+.hy-dlg .apps-who small { font-size:12px; color:#8a8f98; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.hy-dlg > * { min-width:0; }
+.hy-dlg .apps-who small.note { white-space:normal; line-height:16px; }
+.hy-dlg .apps-none { font-size:12px; color:#8a8f98; white-space:nowrap; }
+.hy-dlg .btn.small { height:28px; padding:0 12px; font-size:12px; }
 `

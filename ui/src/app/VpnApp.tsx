@@ -12,7 +12,7 @@ import { mark } from './backend'
 import { ConnModule } from './ConnModule'
 import { Palette } from './Palette'
 import { Signal, Tabs } from './controls'
-import { t, useLang } from './i18n'
+import { getLang, ms, t, useLang } from './i18n'
 import type { Page, PageCtx } from './pages/common'
 
 const Overview = lazy(() => import('./pages/Overview'))
@@ -21,7 +21,7 @@ const ActivityPage = lazy(() => import('./pages/Activity'))
 const LogsPage = lazy(() => import('./pages/Logs'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
 const PAGES: Page[] = ['overview', 'servers', 'rules', 'activity', 'logs', 'settings']
-import type { ImportSource, ImportSummary } from './types'
+import type { DetectedApp, ImportSource, ImportSummary, Request } from './types'
 
 type Filter = 'all' | 'working' | 'untested' | 'failed'
 const SPRING = { type: 'spring' as const, visualDuration: 0.35, bounce: 0.12 }
@@ -146,7 +146,7 @@ export default function VpnApp() {
   }, [onFinishRef, single, snap?.servers])
 
   const runImport = async (source: ImportSource) => {
-    const id = toast.loading(source.from === 'url' ? t('Updating subscription…') : source.from === 'v2rayn' ? t('Reading v2rayN…') : t('Adding servers…'))
+    const id = toast.loading(source.from === 'url' ? t('Updating subscription…') : source.from === 'v2rayn' || source.from === 'app' ? t('Reading the other app…') : t('Adding servers…'))
     try {
       const r = await call<ImportSummary>({ type: 'import', source }, { quiet: true })
       const bits = [r.duplicates ? t('{n} already in the list', { n: r.duplicates }) : '', r.skipped.length ? t('{n} skipped', { n: r.skipped.length }) : ''].filter(Boolean).join(t(', '))
@@ -308,7 +308,7 @@ export default function VpnApp() {
         {isSel && (big ? <span className="sel" /> : <motion.span layoutId="hy-sel" className="sel" transition={sp} />)}
         <span className="sig" aria-hidden>
           <Signal delay={s.delay} result={tst ? 'testing' : s.result} />
-          <span className={`ms ${s.result}`}>{tst ? t('testing') : s.delay != null ? `${s.delay} ms` : s.result === 'failed' ? t('failed') : s.result === 'unsupported' ? t('n/a') : t('not tested')}</span>
+          <span className={`ms ${s.result}`}>{tst ? t('testing') : s.delay != null ? ms(s.delay) : s.result === 'failed' ? t('failed') : s.result === 'unsupported' ? t('n/a') : t('not tested')}</span>
         </span>
         <span className="who" aria-hidden>
           <b>
@@ -364,7 +364,7 @@ export default function VpnApp() {
   return (
     <div className="hy dark">
       <style>{CSS}</style>
-      <Toaster theme="dark" position="bottom-right" />
+      <Toaster theme="dark" position={getLang() === 'fa' ? 'bottom-left' : 'bottom-right'} dir={getLang() === 'fa' ? 'rtl' : 'ltr'} />
       <aside className="side" aria-label={t('Sidebar')}>
         <div className="brand" aria-hidden="true">
           <i>
@@ -508,7 +508,7 @@ export default function VpnApp() {
         </header>
 
         {servers.length === 0 && snap ? (
-          <Onboarding onPick={() => setAddOpen(true)} onV2rayn={() => void runImport({ from: 'v2rayn', path: null })} />
+          <Onboarding onPick={() => setAddOpen(true)} />
         ) : (
           <>
             <div className="row2">
@@ -621,8 +621,8 @@ export default function VpnApp() {
                       <div>
                         <div className="gh">{t('Performance')}</div>
                         <div className="grp">
-                          <div className="kv"><span>{t('Delay')}</span><span>{cur.delay != null ? `${cur.delay} ms` : '—'}</span></div>
-                          <div className="kv"><span>{t('TCP ping')}</span><span>{cur.pingMs != null ? `${cur.pingMs} ms` : '—'}</span></div>
+                          <div className="kv"><span>{t('Delay')}</span><span>{cur.delay != null ? ms(cur.delay) : '—'}</span></div>
+                          <div className="kv"><span>{t('TCP ping')}</span><span>{cur.pingMs != null ? ms(cur.pingMs) : '—'}</span></div>
                           <div className="kv"><span>{t('Last tested')}</span><span>{ago(cur.tested_at)}</span></div>
                         </div>
                       </div>
@@ -671,16 +671,16 @@ export default function VpnApp() {
         addServers={() => setAddOpen(true)}
         setMode={(system) => void call({ type: 'set_system_proxy', enabled: system }).catch(() => {})}
       />
-      <AddDialog open={addOpen} onOpenChange={setAddOpen} onImport={runImport} demo={kind === 'demo'} />
+      <AddDialog open={addOpen} onOpenChange={setAddOpen} onImport={runImport} demo={kind === 'demo'} call={call} />
     </div>
   )
 }
 
-function Onboarding({ onPick, onV2rayn }: { onPick: () => void; onV2rayn: () => void }) {
+function Onboarding({ onPick }: { onPick: () => void }) {
   return (
     <div className="onb">
       <h2>{t('Add your servers')}</h2>
-      <p>{t('This app connects through servers you bring. Paste share links or a subscription URL, or bring over what you already use in v2rayN.')}</p>
+      <p>{t('This app connects through servers you bring. Paste share links or a subscription URL, or bring over what you already use in another app.')}</p>
       <div className="onb-grid">
         <button className="onb-card" onClick={onPick}>
           <ClipboardPaste size={20} aria-hidden />
@@ -692,19 +692,24 @@ function Onboarding({ onPick, onV2rayn }: { onPick: () => void; onV2rayn: () => 
           <span className="t">{t('Subscription URL')}</span>
           <span className="d">{t('An https:// link from your provider. Updates keep your test results.')}</span>
         </button>
-        <button className="onb-card" onClick={onV2rayn}>
+        <button className="onb-card" onClick={onPick}>
           <Database size={20} aria-hidden />
-          <span className="t">{t('Import from v2rayN')}</span>
-          <span className="d">{t('Reads your v2rayN servers and groups. v2rayN itself is left untouched.')}</span>
+          <span className="t">{t('Import from another app')}</span>
+          <span className="d">{t('v2rayN, NekoRay, Throne, Clash Verge, FlClash, Clash Party and Hiddify. The other app is only read, never changed.')}</span>
         </button>
       </div>
     </div>
   )
 }
 
-function AddDialog({ open, onOpenChange, onImport, demo }: { open: boolean; onOpenChange: (v: boolean) => void; onImport: (s: ImportSource) => Promise<boolean>; demo: boolean }) {
+function AddDialog({ open, onOpenChange, onImport, demo, call }: { open: boolean; onOpenChange: (v: boolean) => void; onImport: (s: ImportSource) => Promise<boolean>; demo: boolean; call: <T>(req: Request, opts?: { quiet?: boolean }) => Promise<T> }) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
+  const [apps, setApps] = useState<DetectedApp[] | null>(null)
+  useEffect(() => {
+    if (!open) return
+    call<DetectedApp[]>({ type: 'detect_apps' }, { quiet: true }).then(setApps).catch(() => setApps([]))
+  }, [open, call])
   const src = text.trim() ? sourceFor(text) : null
   const submit = async (s: ImportSource) => {
     setBusy(true)
@@ -716,7 +721,7 @@ function AddDialog({ open, onOpenChange, onImport, demo }: { open: boolean; onOp
     }
   }
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(o) => (o || setApps(null), onOpenChange(o))}>
       <DialogContent className="hy-dlg dark sm:max-w-[520px]">
         <DialogTitle>{t('Add servers')}</DialogTitle>
         <DialogDescription>{t('Paste one or more share links, a base64 subscription, or a subscription URL.')}</DialogDescription>
@@ -733,16 +738,42 @@ function AddDialog({ open, onOpenChange, onImport, demo }: { open: boolean; onOp
           spellCheck={false}
         />
         <div className="dlg-foot">
-          <button className="btn ghost" onClick={() => void submit({ from: 'v2rayn', path: null })} aria-disabled={busy} title={demo ? t('Works in the desktop app') : undefined}>
-            <Database size={14} aria-hidden />
-            {t('Import from v2rayN')}
-          </button>
+          <span className="dlg-hint">{t('A whole Clash or sing-box config also works.')}</span>
           <div style={{ flex: 1 }} />
           <button className="btn primary" disabled={!src || busy} onClick={() => src && void submit(src)}>
             {busy && <Loader2 size={14} className="animate-spin" aria-hidden />}
             {src?.from === 'url' ? t('Add subscription') : t('Add')}
             <kbd>Ctrl Enter</kbd>
           </button>
+        </div>
+        <div className="apps">
+          <div className="apps-h">{t('From another app on this PC')}</div>
+          {apps == null ? (
+            <div className="apps-empty">
+              <Loader2 size={14} className="animate-spin" aria-hidden /> {t('Looking for other apps…')}
+            </div>
+          ) : apps.length === 0 ? (
+            <div className="apps-empty">{demo ? t('Works in the desktop app') : t('No other VPN apps found on this PC.')}</div>
+          ) : (
+            <ul className="apps-list">
+              {apps.map((a) => (
+                <li key={a.app + a.path}>
+                  <Database size={15} aria-hidden />
+                  <span className="apps-who">
+                    <b>{a.name}</b>
+                    <small className={a.note ? 'note' : undefined} title={a.path}>{a.note ? a.note : a.path}</small>
+                  </span>
+                  {a.note || a.profiles === 0 ? (
+                    <span className="apps-none">{t('Nothing to import')}</span>
+                  ) : (
+                    <button className="btn ghost small" disabled={busy} onClick={() => void submit({ from: 'app', app: a.app, path: a.path })}>
+                      {t('Import {n}', { n: a.profiles })}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </DialogContent>
     </Dialog>
