@@ -47,7 +47,7 @@ Pushing a `v*` tag runs `.github/workflows/release.yml`, which fetches Xray and 
 - Hysteria2 servers are listed but can't be tested or used yet.
 - Groups imported from a subscription address before subscriptions were saved can't be updated until you paste that address once more.
 - Newer NekoBox builds keep profiles in a database that can't be read; the app says so and asks for share links instead.
-- The installer is not signed yet, so Windows SmartScreen will warn about it. The app icon is a placeholder.
+- The installer is not signed yet, so Windows SmartScreen will warn about it.
 - Server names and engine messages are not translated.
 
 ## Licence
