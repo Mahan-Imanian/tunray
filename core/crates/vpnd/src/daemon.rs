@@ -10,6 +10,7 @@ use vpn_core::Profile;
 use vpn_core::connect::{self, Session, SwitchOutcome};
 use vpn_core::parse::{ImportReport, fetch_subscription, import_text};
 use vpn_core::sysproxy::SystemProxy;
+use vpn_core::routing::Routing;
 use vpn_core::tester::{self, Outcome, TestOptions};
 use vpn_core::xray::core::CoreStore;
 use vpn_core::xray::process::CoreEvent;
@@ -30,10 +31,53 @@ struct Testing {
     cancel: CancellationToken,
 }
 
-#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
-struct Settings {
-    system_proxy: bool,
+pub struct Settings {
+    pub system_proxy: bool,
+    pub routing: Routing,
+    pub test_concurrency: usize,
+    pub test_timeout_secs: u64,
+    pub probe_url: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self { system_proxy: false, routing: Routing::default(), test_concurrency: 16, test_timeout_secs: 6, probe_url: tester::DEFAULT_PROBE.into() }
+    }
+}
+
+const MAX_LOGS: usize = 2000;
+const MAX_HOSTS: usize = 1000;
+const MAX_HEALTH: usize = 60;
+const HEALTH_EVERY: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Reads Xray's access log line: "... from 127.0.0.1:5000 accepted tcp:example.com:443 [in-system >> proxy]".
+fn parse_access(line: &str) -> Option<(String, String, u16, String, String)> {
+    let rest = line.split(" accepted ").nth(1)?;
+    let (dest, rest) = rest.split_once(' ')?;
+    // HTTP proxy lines read "//host:port"; SOCKS and TUN lines read "tcp:host:port".
+    let (network, hostport) = match dest.strip_prefix("//") {
+        Some(hp) => ("tcp", hp),
+        None => dest.split_once(':')?,
+    };
+    let (host, port) = hostport.rsplit_once(':')?;
+    let route = rest.split('[').nth(1)?.split(']').next()?;
+    let (inbound, outbound) = route.split_once(" >> ").or_else(|| route.split_once(" -> "))?;
+    Some((network.into(), host.trim_matches(['[', ']']).to_lowercase(), port.parse().ok()?, inbound.trim().into(), outbound.trim().into()))
+}
+
+fn log_level(line: &str) -> &'static str {
+    let l = line.to_ascii_lowercase();
+    if l.contains("[error]") || l.contains("failed") {
+        "error"
+    } else if l.contains("[warning]") {
+        "warning"
+    } else if l.contains("[debug]") {
+        "debug"
+    } else {
+        "info"
+    }
 }
 
 struct Inner {
@@ -47,6 +91,7 @@ struct Inner {
     want_system_proxy: bool,
     testing: Option<Testing>,
     conflicts: Vec<ConflictView>,
+    settings: Settings,
 }
 
 pub struct Daemon {
@@ -56,6 +101,10 @@ pub struct Daemon {
     cores: CoreStore,
     sysproxy: SystemProxy,
     pub shutdown: CancellationToken,
+    // Plain mutexes: these are touched from sync code (notices) and never held across an await.
+    logs: std::sync::Mutex<std::collections::VecDeque<LogLine>>,
+    activity: std::sync::Mutex<(HashMap<String, ActivityEntry>, std::collections::HashSet<String>)>,
+    health: std::sync::Mutex<std::collections::VecDeque<HealthPoint>>,
 }
 
 fn to_last(o: &Outcome) -> Option<LastResult> {
@@ -74,12 +123,15 @@ impl Daemon {
         let settings: Settings = std::fs::read(data.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let (events, _) = broadcast::channel(1024);
         Arc::new(Self {
-            inner: Mutex::new(Inner { profiles, results, session: None, phase: ConnPhase::Off, target: None, since: None, switching_from: None, want_system_proxy: settings.system_proxy, testing: None, conflicts: Vec::new() }),
+            inner: Mutex::new(Inner { profiles, results, session: None, phase: ConnPhase::Off, target: None, since: None, switching_from: None, want_system_proxy: settings.system_proxy, testing: None, conflicts: Vec::new(), settings }),
             events,
             sysproxy: SystemProxy::new(data.join("sysproxy.journal.json")),
             data,
             cores,
             shutdown: CancellationToken::new(),
+            logs: Default::default(),
+            activity: Default::default(),
+            health: Default::default(),
         })
     }
 
@@ -102,8 +154,29 @@ impl Daemon {
         }
     }
 
+    fn push_log(&self, level: &str, source: &str, line: String) {
+        let entry = LogLine { at: now_ms(), level: level.into(), source: source.into(), line };
+        if let Ok(mut logs) = self.logs.lock() {
+            if logs.len() >= MAX_LOGS {
+                logs.pop_front();
+            }
+            logs.push_back(entry.clone());
+        }
+        let _ = self.events.send(Event::Log { entry });
+    }
+
     fn notice(&self, level: &str, title: impl Into<String>, detail: Option<String>) {
-        let _ = self.events.send(Event::Notice { level: level.into(), title: title.into(), detail });
+        let title = title.into();
+        let lvl = match level {
+            "error" => "error",
+            "warning" | "warn" => "warning",
+            _ => "info",
+        };
+        self.push_log(lvl, "app", match &detail {
+            Some(d) => format!("{title}: {d}"),
+            None => title.clone(),
+        });
+        let _ = self.events.send(Event::Notice { level: level.into(), title, detail });
     }
 
     fn persist(&self, inner: &Inner) {
@@ -117,7 +190,7 @@ impl Daemon {
         };
         write("profiles.json", serde_json::to_vec_pretty(&inner.profiles).unwrap_or_default());
         write("results.json", serde_json::to_vec(&inner.results).unwrap_or_default());
-        write("settings.json", serde_json::to_vec_pretty(&Settings { system_proxy: inner.want_system_proxy }).unwrap_or_default());
+        write("settings.json", serde_json::to_vec_pretty(&Settings { system_proxy: inner.want_system_proxy, ..inner.settings.clone() }).unwrap_or_default());
     }
 
     fn core_view(&self) -> CoreView {
@@ -159,10 +232,17 @@ impl Daemon {
                 socks: s.map(|s| format!("127.0.0.1:{}", s.local.socks_port)),
                 http: s.map(|s| format!("127.0.0.1:{}", s.local.http_port)),
                 system_proxy: inner.want_system_proxy,
+                auth: s.map(|s| format!("{}:{}", s.local.creds.user, s.local.creds.pass)),
             },
             testing: inner.testing.as_ref().map(|t| TestingView { kind: t.kind.clone(), done: t.done, total: t.total, started_at: t.started_at }),
             core: self.core_view(),
             conflicts: inner.conflicts.clone(),
+            health: self.health.lock().map(|h| h.iter().cloned().collect()).unwrap_or_default(),
+            routing_mode: match inner.settings.routing.mode {
+                vpn_core::routing::Mode::Rules => "rules".into(),
+                vpn_core::routing::Mode::Global => "global".into(),
+            },
+            rule_count: inner.settings.routing.rules.iter().filter(|r| r.enabled).count(),
         }
     }
 
@@ -184,7 +264,7 @@ impl Daemon {
 
     async fn broadcast_state(&self) {
         let snap = self.snapshot().await;
-        let _ = self.events.send(Event::State { snapshot: snap });
+        let _ = self.events.send(Event::State { snapshot: Box::new(snap) });
     }
 
     pub async fn import(self: &Arc<Self>, source: ImportSource) -> Result<ImportSummary> {
@@ -237,6 +317,7 @@ impl Daemon {
     }
 
     pub async fn test(self: &Arc<Self>, ids: Option<Vec<String>>, kind: TestKind, concurrency: Option<usize>) -> Result<()> {
+        let test_cfg: (usize, u64, String);
         let (profiles, cancel) = {
             let mut inner = self.inner.lock().await;
             if inner.testing.is_some() {
@@ -247,6 +328,7 @@ impl Daemon {
                 bail!("There are no servers to test");
             }
             let cancel = CancellationToken::new();
+            test_cfg = (inner.settings.test_concurrency, inner.settings.test_timeout_secs, inner.settings.probe_url.clone());
             inner.testing = Some(Testing { kind: kind.clone(), done: 0, total: profiles.len(), started_at: now_ms(), cancel: cancel.clone() });
             (profiles, cancel)
         };
@@ -284,7 +366,7 @@ impl Daemon {
                     ok
                 })
             };
-            let opts = TestOptions { concurrency: concurrency.unwrap_or(16), ..Default::default() };
+            let opts = TestOptions { concurrency: concurrency.unwrap_or(test_cfg.0), timeout: std::time::Duration::from_secs(test_cfg.1), probe_url: test_cfg.2 };
             let send = |r: &tester::TestResult| {
                 let _ = tx.send(r.clone());
             };
@@ -343,9 +425,7 @@ impl Daemon {
                         return;
                     }
                     CoreEvent::Exited { restarting: true, attempt, .. } => me.notice("warning", "The engine stopped and is restarting", Some(format!("Attempt {attempt}"))),
-                    CoreEvent::Log(line) => {
-                        let _ = me.events.send(Event::Log { line });
-                    }
+                    CoreEvent::Log(line) => me.on_core_line(line).await,
                     _ => {}
                 }
             }
@@ -367,7 +447,7 @@ impl Daemon {
     }
 
     pub async fn connect(self: &Arc<Self>, id: String, reopen: bool) -> Result<()> {
-        let (profile, current, sys) = {
+        let (profile, current, sys, routing, probe) = {
             let mut inner = self.inner.lock().await;
             if inner.phase == ConnPhase::Connecting {
                 bail!("Already connecting");
@@ -379,7 +459,7 @@ impl Daemon {
             inner.phase = ConnPhase::Connecting;
             inner.target = Some(id.clone());
             inner.switching_from = inner.session.as_ref().map(|s| s.profile.id.clone());
-            (profile, inner.session.take(), inner.want_system_proxy)
+            (profile, inner.session.take(), inner.want_system_proxy, inner.settings.routing.clone(), inner.settings.probe_url.clone())
         };
         self.broadcast_state().await;
         let bin = match self.cores.active_binary() {
@@ -395,20 +475,19 @@ impl Daemon {
                 bail!("The engine failed its integrity check: {e:#}");
             }
         };
-        let probe = tester::DEFAULT_PROBE;
         let me = self.clone();
         tokio::spawn(async move {
             let had_session = current.is_some();
             let outcome = match current {
-                Some(cur) if cur.local.system_port.is_some() == sys => connect::switch(&bin, cur, &profile, probe).await,
-                Some(cur) => match connect::open_with(&bin, &profile, probe, None, sys).await {
+                Some(cur) if cur.local.system_port.is_some() == sys => connect::switch_routed(&bin, cur, &profile, &probe, &routing).await,
+                Some(cur) => match connect::open_routed(&bin, &profile, &probe, None, sys, &routing).await {
                     Ok(s) => {
                         cur.stop().await;
                         SwitchOutcome::Switched(s)
                     }
                     Err(error) => SwitchOutcome::KeptCurrent { current: cur, error },
                 },
-                None => match connect::open_with(&bin, &profile, probe, None, sys).await {
+                None => match connect::open_routed(&bin, &profile, &probe, None, sys, &routing).await {
                     Ok(s) => SwitchOutcome::Switched(s),
                     Err(error) => {
                         let mut inner = me.inner.lock().await;
@@ -463,6 +542,9 @@ impl Daemon {
     }
 
     pub async fn disconnect(self: &Arc<Self>) -> Result<()> {
+        if let Ok(mut h) = self.health.lock() {
+            h.clear();
+        }
         let _ = self.sysproxy.restore();
         let session = {
             let mut inner = self.inner.lock().await;
@@ -493,6 +575,151 @@ impl Daemon {
         }
         self.broadcast_state().await;
         Ok(())
+    }
+
+    async fn on_core_line(self: &Arc<Self>, line: String) {
+        let Some((network, host, port, inbound, outbound)) = parse_access(&line) else {
+            self.push_log(log_level(&line), "xray", line);
+            return;
+        };
+        let (rule, probe_host) = {
+            let inner = self.inner.lock().await;
+            let probe_host = url::Url::parse(&inner.settings.probe_url).ok().and_then(|u| u.host_str().map(str::to_lowercase));
+            (inner.settings.routing.matching(&host).map(|r| r.matcher.clone()), probe_host)
+        };
+        // The engine's own reachability checks go through the SOCKS port; they aren't the user's traffic.
+        if inbound == "in-socks" && probe_host.as_deref() == Some(host.as_str()) {
+            return;
+        }
+        let now = now_ms();
+        if let Ok(mut guard) = self.activity.lock() {
+            let (map, dirty) = &mut *guard;
+            let e = map.entry(host.clone()).or_insert_with(|| ActivityEntry { host: host.clone(), port, network: network.clone(), inbound: inbound.clone(), outbound: outbound.clone(), count: 0, first: now, last: now, rule: None });
+            e.count += 1;
+            e.last = now;
+            e.port = port;
+            e.network = network;
+            e.inbound = inbound;
+            e.outbound = outbound;
+            e.rule = rule;
+            dirty.insert(host);
+            if map.len() > MAX_HOSTS
+                && let Some(oldest) = map.values().min_by_key(|e| e.last).map(|e| e.host.clone())
+            {
+                map.remove(&oldest);
+            }
+        }
+    }
+
+    /// Activity is pushed at most once a second, and the connection is checked every 30 s.
+    pub fn start_background(self: &Arc<Self>) {
+        let me = self.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(std::time::Duration::from_secs(1));
+            let mut last_health = std::time::Instant::now();
+            loop {
+                tick.tick().await;
+                let changed: Vec<ActivityEntry> = match me.activity.lock() {
+                    Ok(mut g) => {
+                        let (map, dirty) = &mut *g;
+                        dirty.drain().filter_map(|h| map.get(&h).cloned()).collect()
+                    }
+                    Err(_) => Vec::new(),
+                };
+                if !changed.is_empty() {
+                    let _ = me.events.send(Event::Activity { entries: changed });
+                }
+                if last_health.elapsed() >= HEALTH_EVERY {
+                    last_health = std::time::Instant::now();
+                    let (url, probe) = {
+                        let inner = me.inner.lock().await;
+                        (inner.session.as_ref().filter(|_| inner.phase == ConnPhase::On).map(|s| s.socks_url()), inner.settings.probe_url.clone())
+                    };
+                    if let Some(url) = url {
+                        let ms = connect::verify_through(&url, &probe, std::time::Duration::from_secs(6)).await.ok();
+                        let point = HealthPoint { at: now_ms(), ms };
+                        if let Ok(mut h) = me.health.lock() {
+                            if h.len() >= MAX_HEALTH {
+                                h.pop_front();
+                            }
+                            h.push_back(point.clone());
+                        }
+                        let _ = me.events.send(Event::Health { point });
+                    }
+                }
+            }
+        });
+    }
+
+    pub fn activity(&self) -> Vec<ActivityEntry> {
+        let mut v: Vec<ActivityEntry> = self.activity.lock().map(|g| g.0.values().cloned().collect()).unwrap_or_default();
+        v.sort_by_key(|e| std::cmp::Reverse(e.last));
+        v
+    }
+
+    pub fn clear_activity(&self) {
+        if let Ok(mut g) = self.activity.lock() {
+            g.0.clear();
+            g.1.clear();
+        }
+    }
+
+    pub fn logs(&self) -> Vec<LogLine> {
+        self.logs.lock().map(|l| l.iter().cloned().collect()).unwrap_or_default()
+    }
+
+    pub fn clear_logs(&self) {
+        if let Ok(mut l) = self.logs.lock() {
+            l.clear();
+        }
+    }
+
+    pub async fn settings(&self) -> serde_json::Value {
+        let inner = self.inner.lock().await;
+        let mut s = inner.settings.clone();
+        s.system_proxy = inner.want_system_proxy;
+        let mut v = serde_json::to_value(&s).unwrap_or_default();
+        v["presets"] = serde_json::to_value(vpn_core::routing::PRESETS).unwrap_or_default();
+        v
+    }
+
+    /// Checks and stores new settings. Rule changes reconnect a live session so they apply at once.
+    pub async fn set_settings(self: &Arc<Self>, value: serde_json::Value) -> Result<serde_json::Value> {
+        let mut next: Settings = serde_json::from_value(value).context("those settings are not in a shape the engine understands")?;
+        for r in &mut next.routing.rules {
+            r.matcher = vpn_core::routing::normalize(&r.matcher).map_err(|e| anyhow::anyhow!("{e}"))?;
+            if r.id.is_empty() {
+                r.id = format!("r{:x}", now_ms() ^ (r.matcher.len() as u64) << 40);
+            }
+        }
+        next.test_concurrency = next.test_concurrency.clamp(1, 64);
+        next.test_timeout_secs = next.test_timeout_secs.clamp(2, 30);
+        if !(next.probe_url.starts_with("https://") || next.probe_url.starts_with("http://")) {
+            bail!("The test address has to start with https:// or http://");
+        }
+        let (routing_changed, live) = {
+            let mut inner = self.inner.lock().await;
+            let routing_changed = inner.settings.routing != next.routing;
+            // The system proxy has its own switch; a settings object fetched earlier must not undo it.
+            next.system_proxy = inner.want_system_proxy;
+            inner.settings = next.clone();
+            self.persist(&inner);
+            (routing_changed, inner.session.as_ref().map(|s| s.profile.id.clone()))
+        };
+        if routing_changed && let Some(id) = live {
+            self.connect(id, true).await?;
+            self.notice("info", "Rules applied", Some("The connection was refreshed so the new rules take effect".into()));
+        }
+        if routing_changed && let Ok(mut g) = self.activity.lock() {
+            let routing = next.routing.clone();
+            let (map, dirty) = &mut *g;
+            for e in map.values_mut() {
+                e.rule = routing.matching(&e.host).map(|r| r.matcher.clone());
+                dirty.insert(e.host.clone());
+            }
+        }
+        self.broadcast_state().await;
+        Ok(self.settings().await)
     }
 
     pub async fn cleanup(&self) {

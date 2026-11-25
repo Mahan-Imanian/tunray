@@ -62,6 +62,18 @@ async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Value) 
                 daemon.set_system_proxy(enabled).await?;
                 serde_json::Value::Null
             }
+            Request::GetSettings => daemon.settings().await,
+            Request::SetSettings { settings } => daemon.set_settings(settings).await?,
+            Request::GetActivity => serde_json::to_value(daemon.activity())?,
+            Request::ClearActivity => {
+                daemon.clear_activity();
+                serde_json::Value::Null
+            }
+            Request::GetLogs => serde_json::to_value(daemon.logs())?,
+            Request::ClearLogs => {
+                daemon.clear_logs();
+                serde_json::Value::Null
+            }
             Request::Shutdown => {
                 daemon.shutdown.cancel();
                 serde_json::Value::Null
@@ -133,6 +145,7 @@ async fn main() -> Result<()> {
         }
     };
     let daemon = Daemon::new(data, CoreStore::new(cores_dir()));
+    daemon.start_background();
     if let Some(msg) = daemon.recover() {
         tracing::warn!("{msg}");
     }

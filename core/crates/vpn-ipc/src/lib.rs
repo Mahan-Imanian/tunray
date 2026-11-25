@@ -34,6 +34,13 @@ pub enum Request {
     Connect { id: String },
     Disconnect,
     SetSystemProxy { enabled: bool },
+    GetSettings,
+    /// The whole settings object, as returned by GetSettings with changes applied.
+    SetSettings { settings: serde_json::Value },
+    GetActivity,
+    ClearActivity,
+    GetLogs,
+    ClearLogs,
     Shutdown,
 }
 
@@ -77,6 +84,9 @@ pub struct ConnView {
     pub socks: Option<String>,
     pub http: Option<String>,
     pub system_proxy: bool,
+    /// user:pass for the local ports, so the app can hand a ready proxy URL to the user.
+    #[serde(default)]
+    pub auth: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -92,6 +102,36 @@ pub struct CoreView {
     pub version: String,
     pub verified: bool,
     pub error: Option<String>,
+}
+
+/// One site the app has sent traffic to during this run, built from Xray's access log.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ActivityEntry {
+    pub host: String,
+    pub port: u16,
+    pub network: String,
+    pub inbound: String,
+    /// "proxy", "direct", "block" or "dns-out".
+    pub outbound: String,
+    pub count: u64,
+    pub first: u64,
+    pub last: u64,
+    /// The user rule that matched, if any.
+    pub rule: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LogLine {
+    pub at: u64,
+    pub level: String,
+    pub source: String,
+    pub line: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HealthPoint {
+    pub at: u64,
+    pub ms: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -110,6 +150,12 @@ pub struct Snapshot {
     pub core: CoreView,
     #[serde(default)]
     pub conflicts: Vec<ConflictView>,
+    #[serde(default)]
+    pub health: Vec<HealthPoint>,
+    #[serde(default)]
+    pub routing_mode: String,
+    #[serde(default)]
+    pub rule_count: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -122,11 +168,13 @@ pub struct ImportSummary {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Event {
-    State { snapshot: Snapshot },
+    State { snapshot: Box<Snapshot> },
     TestResult { id: String, kind: TestKind, result: LastResult, done: usize, total: usize },
     TestFinished { kind: TestKind, ok: usize, total: usize, cancelled: bool },
     Notice { level: String, title: String, detail: Option<String> },
-    Log { line: String },
+    Log { entry: LogLine },
+    Activity { entries: Vec<ActivityEntry> },
+    Health { point: HealthPoint },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
