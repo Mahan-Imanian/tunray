@@ -1,0 +1,154 @@
+mod daemon;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use anyhow::Result;
+use daemon::Daemon;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
+use tokio::sync::mpsc;
+use vpn_core::xray::core::CoreStore;
+use vpn_ipc::*;
+
+fn data_dir() -> PathBuf {
+    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(".")).join("vpn-app")
+}
+
+fn cores_dir() -> PathBuf {
+    if let Some(p) = std::env::var_os("VPN_CORES") {
+        return PathBuf::from(p);
+    }
+    let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_default();
+    [exe_dir.join("cores"), exe_dir.join("../../cores"), PathBuf::from("cores")].into_iter().find(|p| p.exists()).unwrap_or_else(|| exe_dir.join("cores"))
+}
+
+async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Value) {
+    let r: Result<serde_json::Value> = async {
+        Ok(match req {
+            Request::Hello { version } => {
+                if version != PROTOCOL_VERSION {
+                    anyhow::bail!("The app and the engine are different versions ({version} vs {PROTOCOL_VERSION})");
+                }
+                serde_json::to_value(daemon.snapshot().await)?
+            }
+            Request::GetState => serde_json::to_value(daemon.snapshot().await)?,
+            Request::Import { source } => serde_json::to_value(daemon.import(source).await?)?,
+            Request::Remove { ids } => {
+                daemon.remove(ids).await?;
+                serde_json::Value::Null
+            }
+            Request::Test { ids, kind, concurrency } => {
+                daemon.test(ids, kind, concurrency).await?;
+                serde_json::Value::Null
+            }
+            Request::CancelTest => {
+                daemon.cancel_test().await;
+                serde_json::Value::Null
+            }
+            Request::Connect { id } => {
+                daemon.connect(id, false).await?;
+                serde_json::Value::Null
+            }
+            Request::Disconnect => {
+                daemon.disconnect().await?;
+                serde_json::Value::Null
+            }
+            Request::SetSystemProxy { enabled } => {
+                daemon.set_system_proxy(enabled).await?;
+                serde_json::Value::Null
+            }
+            Request::Shutdown => {
+                daemon.shutdown.cancel();
+                serde_json::Value::Null
+            }
+        })
+    }
+    .await;
+    match r {
+        Ok(v) => (true, v),
+        Err(e) => (false, serde_json::json!({ "message": format!("{e:#}") })),
+    }
+}
+
+async fn serve_client(daemon: Arc<Daemon>, pipe: NamedPipeServer) {
+    let (read, mut write) = tokio::io::split(pipe);
+    let (tx, mut rx) = mpsc::unbounded_channel::<String>();
+    let writer = tokio::spawn(async move {
+        while let Some(line) = rx.recv().await {
+            if write.write_all(line.as_bytes()).await.is_err() || write.write_all(b"\n").await.is_err() {
+                break;
+            }
+        }
+    });
+    let mut events = daemon.events.subscribe();
+    let ev_tx = tx.clone();
+    let forward = tokio::spawn(async move {
+        loop {
+            match events.recv().await {
+                Ok(event) => {
+                    if let Ok(s) = serde_json::to_string(&ServerMessage::Push { event })
+                        && ev_tx.send(s).is_err()
+                    {
+                        break;
+                    }
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(_) => break,
+            }
+        }
+    });
+    let mut lines = BufReader::new(read).lines();
+    while let Ok(Some(line)) = lines.next_line().await {
+        let Ok(msg) = serde_json::from_str::<ClientMessage>(&line) else { continue };
+        let d = daemon.clone();
+        let tx = tx.clone();
+        tokio::spawn(async move {
+            let (ok, data) = handle(d, msg.req).await;
+            if let Ok(s) = serde_json::to_string(&ServerMessage::Reply { id: msg.id, ok, data }) {
+                let _ = tx.send(s);
+            }
+        });
+    }
+    forward.abort();
+    drop(tx);
+    let _ = writer.await;
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let data = data_dir();
+    std::fs::create_dir_all(&data)?;
+    tracing_subscriber::fmt().with_env_filter(std::env::var("VPN_LOG").unwrap_or_else(|_| "info".into())).with_ansi(false).with_writer(std::io::stderr).init();
+    let name = pipe_name();
+    let first = match ServerOptions::new().first_pipe_instance(true).reject_remote_clients(true).create(&name) {
+        Ok(p) => p,
+        Err(e) => {
+            tracing::info!("another vpnd already owns {name}: {e}");
+            return Ok(());
+        }
+    };
+    let daemon = Daemon::new(data, CoreStore::new(cores_dir()));
+    if let Some(msg) = daemon.recover() {
+        tracing::warn!("{msg}");
+    }
+    tracing::info!("vpnd listening on {name}");
+    let mut server = first;
+    loop {
+        tokio::select! {
+            _ = daemon.shutdown.cancelled() => break,
+            _ = tokio::signal::ctrl_c() => break,
+            r = server.connect() => {
+                if r.is_err() {
+                    continue;
+                }
+                let connected = server;
+                server = ServerOptions::new().reject_remote_clients(true).create(&name)?;
+                tokio::spawn(serve_client(daemon.clone(), connected));
+            }
+        }
+    }
+    tracing::info!("vpnd stopping, restoring system settings");
+    daemon.cleanup().await;
+    Ok(())
+}

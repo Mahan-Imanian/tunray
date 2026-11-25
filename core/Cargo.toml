@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/vpn-core", "crates/vpnctl"]
+members = ["crates/vpn-core", "crates/vpn-ipc", "crates/vpnd", "crates/vpnctl"]
 
 [workspace.package]
 edition = "2024"
@@ -24,6 +24,9 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 clap = { version = "4", features = ["derive"] }
 futures = "0.3"
+rusqlite = { version = "0.37", features = ["bundled"] }
+winreg = "0.55"
+windows-sys = { version = "0.60", features = ["Win32_Networking_WinInet", "Win32_Foundation"] }
 
 [profile.release]
 lto = "thin"
