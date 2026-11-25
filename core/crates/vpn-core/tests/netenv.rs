@@ -13,7 +13,7 @@ fn register_5_another_vpn_adapter_blocks_tun() {
             adapter("Wi-Fi", "Intel Wireless-AC 9560", 71, [192, 168, 1, 20], 24),
             adapter("Local Area Connection", "Hotspot Shield WinTun Adapter", 53, [100, 127, 255, 253], 32),
             adapter("vEthernet (WSL)", "Hyper-V Virtual Ethernet Adapter", 6, [172, 22, 16, 1], 20),
-            adapter("vpn-app", "Wintun Userspace Tunnel", 53, [172, 19, 0, 1], 30),
+            adapter("TunRay", "Wintun Userspace Tunnel", 53, [172, 19, 0, 1], 30),
         ],
         &["explorer.exe".into(), "v2rayN.exe".into(), "v2rayN.exe".into()],
         Some("127.0.0.1:10808"),
@@ -59,7 +59,7 @@ async fn registers_1_to_3_vpn_mode_config_is_valid_xray() {
     cores.verify_wintun(&version).unwrap();
     let link = "vless://1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10@203.0.113.10:443?security=reality&type=xhttp&path=%2Fapi&mode=packet-up&sni=cdn.example.net&pbk=q3Jt0JcVbH5mSx2b8tQe3n1ZgKp7rLw9yUa6dFh4XcM&sid=ab12&fp=chrome#t";
     let p = vpn_core::parse::parse_link(link).unwrap();
-    let local = LocalInbound { socks_port: 20900, http_port: 20901, creds: Credentials::random(), system_port: None };
+    let local = LocalInbound { socks_port: 20900, http_port: 20901, creds: Credentials::random(), system_port: None, allow_lan: false, auth: true };
     let cfg = tun_config(&p, &local, &TunOptions::default()).unwrap();
     let tun = &cfg["inbounds"].as_array().unwrap().iter().find(|i| i["tag"] == "in-tun").unwrap()["settings"];
     assert_eq!(tun["autoOutboundsInterface"], "auto", "register 1: Xray's own sockets must bind to the physical adapter");
@@ -84,10 +84,19 @@ async fn chaining_through_another_vpn_is_valid_xray() {
     let cores = vpn_core::xray::core::CoreStore::new(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../cores"));
     let (_, bin) = cores.active_binary().unwrap();
     let p = vpn_core::parse::parse_link("vless://1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10@203.0.113.10:443?security=tls&type=ws&path=%2Fws&sni=cdn.example.net#t").unwrap();
-    let local = LocalInbound { socks_port: 20910, http_port: 20911, creds: Credentials::random(), system_port: None };
+    let local = LocalInbound { socks_port: 20910, http_port: 20911, creds: Credentials::random(), system_port: None, allow_lan: false, auth: true };
     let cfg = tun_config(&p, &local, &TunOptions { block_leaks: false, outbound_interface: Some(chain.name.clone()), ..Default::default() }).unwrap();
     let tun = &cfg["inbounds"].as_array().unwrap().iter().find(|i| i["tag"] == "in-tun").unwrap()["settings"];
     assert_eq!(tun["autoOutboundsInterface"], "HotspotShield WinTun");
     assert_eq!(tun["autoSystemWfpBlockLeak"], serde_json::json!(["misconfigtun"]));
     vpn_core::xray::core::config_check(&bin, &cfg).await.expect("Xray rejected the chained config");
+}
+
+#[test]
+fn a_bundled_core_is_not_listed_twice() {
+    let procs: Vec<String> = ["v2rayN.exe", "sing-box.exe", "explorer.exe"].iter().map(|s| s.to_string()).collect();
+    let c = vpn_core::netenv::conflicts(&[], &procs, None);
+    assert_eq!(c.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["v2rayN"]);
+    let alone: Vec<String> = vec!["sing-box.exe".into()];
+    assert_eq!(vpn_core::netenv::conflicts(&[], &alone, None).len(), 1);
 }

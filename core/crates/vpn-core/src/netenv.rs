@@ -35,7 +35,7 @@ pub struct Conflict {
 const IF_TYPE_TUNNEL: u32 = 131;
 
 /// Our own adapter, once TUN exists, must not count as a conflict.
-pub const OWN_ADAPTER: &str = "vpn-app";
+pub const OWN_ADAPTER: &str = "TunRay";
 
 const TUNNEL_WORDS: &[&str] = &["wintun", "wireguard", "tap-windows", "tap adapter", "openvpn", "tun ", "hotspot shield", "nordlynx", "proton", "expressvpn", "mullvad", "cloudflare warp", "zerotier", "tailscale", "sing-box", "clash", "mihomo"];
 const VIRTUAL_OK: &[&str] = &["hyper-v", "vethernet", "loopback", "virtualbox host-only", "vmware", "bluetooth", "wi-fi direct", "kernel debug"];
@@ -57,6 +57,10 @@ const PROXY_APPS: &[(&str, &str)] = &[
     ("openvpn.exe", "OpenVPN"),
     ("wireguard.exe", "WireGuard"),
 ];
+
+/// Cores that clients such as v2rayN, NekoRay or Clash Verge start for themselves.
+const BARE_CORES: &[&str] = &["sing-box", "mihomo", "Clash Verge (mihomo)"];
+const BUNDLERS: &[&str] = &["v2rayN", "NekoBox", "NekoRay", "Throne", "Clash Verge", "FlClash", "Hiddify"];
 
 pub fn is_tunnel(a: &Adapter) -> bool {
     let text = format!("{} {}", a.name, a.description).to_lowercase();
@@ -80,12 +84,15 @@ pub fn conflicts(adapters: &[Adapter], processes: &[String], foreign_proxy: Opti
         });
     }
     let mut seen = Vec::new();
-    for p in processes {
-        let lower = p.to_lowercase();
-        if let Some((_, label)) = PROXY_APPS.iter().find(|(exe, _)| *exe == lower)
-            && !seen.contains(label)
-        {
-            seen.push(*label);
+    let found: Vec<&str> = processes.iter().filter_map(|p| PROXY_APPS.iter().find(|(exe, _)| exe.eq_ignore_ascii_case(p)).map(|(_, l)| *l)).collect();
+    // A bare core next to a client that bundles it is that client's engine, not a second app.
+    let has_client = found.iter().any(|l| BUNDLERS.contains(l));
+    for label in found {
+        if has_client && BARE_CORES.contains(&label) {
+            continue;
+        }
+        if !seen.contains(&label) {
+            seen.push(label);
             out.push(Conflict {
                 kind: ConflictKind::ProxyApp,
                 name: label.to_string(),
