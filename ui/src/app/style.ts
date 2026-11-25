@@ -796,4 +796,46 @@ export const CSS = `
 :root[dir=rtl] .hy-dlg [data-slot=dialog-header], :root[dir=rtl] .hy-dlg [data-slot=dialog-title] { padding-left:28px; }
 .hy-dlg textarea { direction:ltr; text-align:left; }
 .hy-dlg .apps-who small { unicode-bidi:plaintext; }
+
+/* ===== Test all: sized to its label; while testing it shows the count and a hairline progress edge ===== */
+.hy .btn.test { width:auto; min-width:112px; justify-content:center; position:relative; overflow:hidden; }
+.hy .btn.test.busy { background:rgba(62,201,190,.12); color:#d3f5f1; }
+.hy .btn.test.busy:hover { background:rgba(62,201,190,.18); }
+.hy .btn.test .num { font-variant-numeric:tabular-nums; }
+.hy .btn.test .track { position:absolute; inset-inline:0; bottom:0; width:auto; height:2px; border-radius:0; background:rgba(255,255,255,.06); }
+.hy .btn.test .track i { border-radius:0; }
+
+/* ===== Choices: a quiet track with a raised neutral thumb; teal marks only the chosen icon ===== */
+.hy .choice { background:#111113; box-shadow:inset 0 1px 2px rgba(0,0,0,.4), inset 0 0 0 1px rgba(255,255,255,.05); }
+.hy .choice .th { background:#2e2e33; box-shadow:0 1px 2px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.07), inset 0 1px 0 rgba(255,255,255,.06); }
+.hy .choice button { color:#b4b4bb; }
+.hy .choice button[aria-checked="true"] { color:#fff; }
+.hy .cm .choice.full { padding:3px; gap:3px; border-radius:11px; }
+.hy .cm .choice button { height:46px; border-radius:8px; font-size:12px; font-weight:500; }
+.hy .cm .choice button[aria-checked="true"] { font-weight:600; }
+.hy .cm .choice .th { border-radius:8px; }
+.hy .cm .choice .seg { gap:5px; }
+.hy .cm .choice button svg { opacity:1; color:#8e8e95; }
+.hy .cm .choice button:hover:not(:disabled) svg { color:#c7c7cc; }
+.hy .cm .choice button[aria-checked="true"] svg { color:var(--accent-ink); }
+
+/* ===== Menus: the app's own surface, a server header, shortcuts on the end ===== */
+.hy-menu { min-width:240px; padding:5px !important; border-radius:11px !important; background:#242428 !important; box-shadow:0 18px 44px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.09) !important; }
+.hy-menu [data-slot=context-menu-item], .hy-menu [data-slot=dropdown-menu-item] { height:32px; gap:10px; padding:0 10px; border-radius:7px; font-size:13px; color:#e9e9ee; cursor:default; }
+.hy-menu [data-slot=context-menu-item] svg, .hy-menu [data-slot=dropdown-menu-item] svg { width:15px; height:15px; color:#9a9aa2; flex:none; }
+.hy-menu [data-slot=context-menu-item][data-highlighted], .hy-menu [data-slot=dropdown-menu-item][data-highlighted] { background:rgba(255,255,255,.08); color:#fff; }
+.hy-menu [data-slot=context-menu-item][data-highlighted] svg { color:#e9e9ee; }
+.hy-menu [data-slot=context-menu-item][data-disabled] { opacity:.45; }
+.hy-menu [data-slot=context-menu-separator], .hy-menu [data-slot=dropdown-menu-separator] { margin:5px 6px; height:1px; background:rgba(255,255,255,.08); }
+.hy-menu .mi-primary { color:#fff; font-weight:600; }
+.hy-menu .mi-primary svg { color:var(--accent-ink) !important; }
+.hy-menu .mi-danger, .hy-menu .mi-danger svg { color:#ff8a84 !important; }
+.hy-menu .mi-danger[data-highlighted] { background:rgba(255,95,87,.14) !important; }
+.hy-menu .mi-key { margin-inline-start:auto; padding-inline-start:16px; font-size:11px; color:#7c7c84; font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; letter-spacing:.02em; }
+.hy-menu .mi-head { display:flex; align-items:center; gap:10px; padding:8px 10px 9px; }
+.hy-menu .mi-head .sigtile { width:30px; height:30px; border-radius:8px; display:grid; place-items:center; background:rgba(255,255,255,.06); flex:none; }
+.hy-menu .mi-head b { display:block; font-weight:600; font-size:13px; color:#fff; max-width:200px; }
+.hy-menu .mi-head small { display:block; font-size:11.5px; color:#9a9aa2; }
+.hy-menu .mi-head small .ok { color:#5fe07a; }
+.hy-menu .mi-head small .bad { color:#ff8a84; }
 `

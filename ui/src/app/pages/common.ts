@@ -35,7 +35,7 @@ export const ACTION_LABEL: Record<RuleAction, string> = {
 
 /** Colours for a route, shared by Rules and Activity so a route always looks the same. */
 export const ROUTE: Record<string, { label: string; bg: string; fg: string }> = {
-  proxy: { get label() { return t('Proxy') }, bg: 'rgba(76,157,255,.14)', fg: '#8cc0ff' },
+  proxy: { get label() { return t('Proxy') }, bg: 'rgba(62,201,190,.14)', fg: '#8fe3da' },
   direct: { get label() { return t('Direct') }, bg: 'rgba(50,215,75,.14)', fg: '#5fe07a' },
   block: { get label() { return t('Blocked') }, bg: 'rgba(255,105,97,.14)', fg: '#ff8a84' },
   'dns-out': { label: 'DNS', bg: 'rgba(255,255,255,.08)', fg: '#a1a1a8' },

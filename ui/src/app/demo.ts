@@ -162,7 +162,7 @@ export function createDemoBackend(): Backend {
       }
     } else {
       s.real = res
-      Object.assign(conn, { phase: 'on', live_id: s.id, since: Date.now(), verified_ms: res.ms, socks: '127.0.0.1:10808', http: '127.0.0.1:10809', auth: 'demo:demo' })
+      Object.assign(conn, { phase: 'on', live_id: s.id, since: Date.now(), verified_ms: res.ms, socks: '127.0.0.1:10880', http: '127.0.0.1:10881', auth: 'demo:demo' })
       log('info', 'app', `Connected to ${s.name}: verified in ${res.ms} ms`)
     }
     pushState()

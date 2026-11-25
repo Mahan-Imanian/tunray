@@ -15,6 +15,8 @@ import { Signal, Tabs } from './controls'
 import { getLang, ms, t, useLang } from './i18n'
 import { updateSubs } from './subsActions'
 import { Fit } from './Fit'
+import { ServerMenu } from './ServerMenu'
+import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import logo from '../assets/tunray.png'
 import { modeOf, type Page, type PageCtx } from './pages/common'
 
@@ -87,6 +89,7 @@ export default function VpnApp() {
   const [addOpen, setAddOpen] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
   const queued = useRef<string | null>(null)
+  const [menuFor, setMenuFor] = useState<string | null>(null)
   const subs = snap?.subs ?? []
   const [renaming, setRenaming] = useState<string | null>(null)
   const [nameDraft, setNameDraft] = useState('')
@@ -267,6 +270,11 @@ export default function VpnApp() {
     else if (e.key === 'Home') n = 0
     else if (e.key === 'End') n = ids.length - 1
     else if (e.key === 'Enter' && sel) connect(sel, { fromList: true })
+    else if (e.key === 'F2' && cur) {
+      e.preventDefault()
+      setNameDraft(cur.name)
+      setRenaming(cur.id)
+    } else if (e.key === 'Delete' && sel) remove(sel)
     else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && /\S/.test(e.key)) {
       // Type the start of a name to jump to it, like a file list.
       const now = Date.now()
@@ -513,14 +521,12 @@ export default function VpnApp() {
           </label>
           <Tooltip>
             <TooltipTrigger
-              render={<button className="btn ghost test" onClick={() => (busy ? stopTest() : testIds(null))} aria-disabled={engineDown || inGroup.length === 0} aria-describedby="hy-test-status" />}
+              render={<button className={`btn ghost test${busy ? ' busy' : ''}`} onClick={() => (busy ? stopTest() : testIds(null))} aria-disabled={engineDown || inGroup.length === 0} aria-describedby="hy-test-status" />}
             >
               {busy ? <Square size={13} aria-hidden /> : <Play size={15} aria-hidden />}
               {busy && testingNow ? (
                 <>
-                  <span className="num" style={{ flex: 'none' }}>
-                    {t('{done} of {total}', { done: testingNow.done, total: testingNow.total })}
-                  </span>
+                  <span className="num">{t('{done} of {total}', { done: testingNow.done, total: testingNow.total })}</span>
                   <span className="track" aria-hidden>
                     <i style={{ width: `${testingNow.total ? (testingNow.done / testingNow.total) * 100 : 0}%` }} />
                   </span>
@@ -609,15 +615,58 @@ export default function VpnApp() {
                     </button>
                   </div>
                 ) : (
-                  <div ref={listRef} className="list" role="listbox" aria-label={t('Server list')} tabIndex={0} aria-activedescendant={cur ? `hy-${cur.id}` : undefined} onKeyDown={onKey}>
-                    {big ? (
-                      <div style={{ height: virtual.getTotalSize(), position: 'relative' }}>
-                        {virtual.getVirtualItems().map((v) => renderRow(rows[v.index], { position: 'absolute', top: 0, left: 0, right: 0, transform: `translateY(${v.start}px)` }))}
-                      </div>
-                    ) : (
-                      rows.map((s) => renderRow(s))
-                    )}
-                  </div>
+                  <ContextMenu
+                    onOpenChange={(open) => {
+                      if (!open) setMenuFor(null)
+                    }}
+                  >
+                    <ContextMenuTrigger
+                      render={
+                        <div
+                          ref={listRef}
+                          className="list"
+                          role="listbox"
+                          aria-label={t('Server list')}
+                          tabIndex={0}
+                          aria-activedescendant={cur ? `hy-${cur.id}` : undefined}
+                          onKeyDown={onKey}
+                          onContextMenu={(e) => {
+                            const id = (e.target as HTMLElement).closest<HTMLElement>('[data-id]')?.dataset.id ?? null
+                            setMenuFor(id)
+                            if (id) setSel(id)
+                          }}
+                        />
+                      }
+                    >
+                      {big ? (
+                        <div style={{ height: virtual.getTotalSize(), position: 'relative' }}>
+                          {virtual.getVirtualItems().map((v) => renderRow(rows[v.index], { position: 'absolute', top: 0, left: 0, right: 0, transform: `translateY(${v.start}px)` }))}
+                        </div>
+                      ) : (
+                        rows.map((s) => renderRow(s))
+                      )}
+                    </ContextMenuTrigger>
+                    <ServerMenu
+                      server={servers.find((s) => s.id === menuFor)}
+                      live={protectedNow && liveId === menuFor}
+                      connected={protectedNow}
+                      busy={isTesting(menuFor ?? '')}
+                      onConnect={(id) => connect(id)}
+                      onDisconnect={() => void call({ type: 'disconnect' }).catch(() => {})}
+                      onTest={(id) => testIds([id])}
+                      onRename={(s) => {
+                        setNameDraft(s.name)
+                        setRenaming(s.id)
+                      }}
+                      onShowGroup={(g) => setGroup(g)}
+                      onRemove={(id) => {
+                        const name = servers.find((x) => x.id === id)?.name
+                        void call({ type: 'remove', ids: [id] }).then(() => toast(name ? t('Removed {name}', { name }) : t('Removed the server')))
+                      }}
+                      onTestAll={() => testIds(null)}
+                      onAdd={() => setAddOpen(true)}
+                    />
+                  </ContextMenu>
                 )}
               </div>
 

@@ -1,0 +1,90 @@
+import { Copy, Filter, Gauge, Pencil, Play, Plus, Power, Repeat, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
+import { Signal } from './controls'
+import { Fit } from './Fit'
+import { ms, t } from './i18n'
+import type { Row } from './rows'
+
+type Props = {
+  server: Row | undefined
+  live: boolean
+  connected: boolean
+  busy: boolean
+  onConnect: (id: string) => void
+  onDisconnect: () => void
+  onTest: (id: string) => void
+  onRename: (s: Row) => void
+  onShowGroup: (group: string) => void
+  onRemove: (id: string) => void
+  onTestAll: () => void
+  onAdd: () => void
+}
+
+const Key = ({ k }: { k: string }) => <span className="mi-key">{k}</span>
+
+/** Right-click menu for the server list: everything you can do to one server, with its shortcut. */
+export function ServerMenu(p: Props) {
+  const s = p.server
+  if (!s) {
+    return (
+      <ContextMenuContent className="hy-menu dark">
+        <ContextMenuItem onClick={p.onTestAll}>
+          <Play /> {t('Test all servers')}
+        </ContextMenuItem>
+        <ContextMenuItem onClick={p.onAdd}>
+          <Plus /> {t('Add servers')}
+          <Key k="Ctrl V" />
+        </ContextMenuItem>
+      </ContextMenuContent>
+    )
+  }
+  const status = s.result === 'ok' || s.result === 'slow' ? <span className="ok">{ms(s.delay ?? '–')}</span> : s.result === 'failed' ? <span className="bad">{t('failed')}</span> : t('not tested')
+  return (
+    <ContextMenuContent className="hy-menu dark">
+      <div className="mi-head">
+        <span className="sigtile" aria-hidden>
+          <Signal delay={s.delay} result={p.busy ? 'testing' : s.result} />
+        </span>
+        <span style={{ minWidth: 0 }}>
+          <b>
+            <Fit text={s.name} />
+          </b>
+          <small>
+            {s.protocol} · {s.transport} · {status}
+          </small>
+        </span>
+      </div>
+      <ContextMenuSeparator />
+      {p.live ? (
+        <ContextMenuItem className="mi-primary" onClick={p.onDisconnect}>
+          <Power /> {t('Disconnect')}
+        </ContextMenuItem>
+      ) : (
+        <ContextMenuItem className="mi-primary" disabled={s.result === 'unsupported'} onClick={() => p.onConnect(s.id)}>
+          {p.connected ? <Repeat /> : <Power />} {p.connected ? t('Switch to this server') : t('Connect')}
+          <Key k="Enter" />
+        </ContextMenuItem>
+      )}
+      <ContextMenuItem disabled={p.busy || s.result === 'unsupported'} onClick={() => p.onTest(s.id)}>
+        <Gauge /> {p.busy ? t('Testing…') : t('Test delay')}
+      </ContextMenuItem>
+      <ContextMenuSeparator />
+      <ContextMenuItem onClick={() => p.onRename(s)}>
+        <Pencil /> {t('Rename')}
+        <Key k="F2" />
+      </ContextMenuItem>
+      <ContextMenuItem onClick={() => void navigator.clipboard.writeText(s.name).then(() => toast.success(t('Copied')))}>
+        <Copy /> {t('Copy name')}
+      </ContextMenuItem>
+      <ContextMenuItem onClick={() => p.onShowGroup(s.group)}>
+        <Filter /> {t('Show only {group}', { group: s.group })}
+      </ContextMenuItem>
+      <ContextMenuSeparator />
+      <ContextMenuItem className="mi-danger" onClick={() => p.onRemove(s.id)}>
+        <Trash2 /> {t('Remove server')}
+        <Key k="Del" />
+      </ContextMenuItem>
+    </ContextMenuContent>
+  )
+}

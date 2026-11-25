@@ -466,6 +466,10 @@ const dict: Record<string, string> = {
   "Add a subscription to keep servers up to date": "Добавьте подписку, чтобы серверы оставались актуальными",
   "Version {v}": "Версия {v}",
   "No servers to bring over from v2rayN or NekoRay on this PC.": "На этом ПК нет серверов для переноса из v2rayN или NekoRay.",
+  "Switch to this server": "Переключиться на этот сервер",
+  "Test delay": "Проверить задержку",
+  "Copy name": "Копировать имя",
+  "Show only {group}": "Только {group}",
 }
 
 export default dict
