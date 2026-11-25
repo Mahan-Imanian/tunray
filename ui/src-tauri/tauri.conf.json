@@ -4,20 +4,49 @@
   "version": "0.1.0",
   "identifier": "app.vpn-app.desktop",
   "build": {
-    "beforeDevCommand": "npm run dev",
+    "beforeDevCommand": "node scripts/stage-engine.cjs && npm run dev",
     "devUrl": "http://127.0.0.1:5190",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "npm run build && node scripts/stage-engine.cjs",
     "frontendDist": "../dist"
   },
   "app": {
     "windows": [
-      { "label": "main", "title": "vpn-app", "width": 1280, "height": 800, "minWidth": 960, "minHeight": 600, "backgroundColor": "#141210" }
+      {
+        "label": "main",
+        "title": "vpn-app",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 960,
+        "minHeight": 600,
+        "backgroundColor": "#141416",
+        "visible": true,
+        "additionalBrowserArgs": "--in-process-gpu --disable-background-networking --disable-component-update --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection"
+      }
     ],
-    "security": { "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src ipc: http://ipc.localhost" }
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src ipc: http://ipc.localhost"
+    }
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
-    "icon": ["icons/icon.ico", "icons/icon.png"]
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "externalBin": [
+      "binaries/vpnd"
+    ],
+    "resources": {
+      "../../core/cores/26.11.9/xray.exe": "cores/26.11.9/xray.exe"
+    },
+    "windows": {
+      "nsis": {
+        "compression": "lzma",
+        "installMode": "currentUser"
+      }
+    }
   }
 }

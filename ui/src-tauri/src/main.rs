@@ -7,10 +7,14 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::windows::named_pipe::ClientOptions;
 use tokio::sync::{Mutex, mpsc, oneshot};
+
+static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
 type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Value>>>>;
 
@@ -110,6 +114,18 @@ async fn run(app: AppHandle) {
     }
 }
 
+/// Start-up stages from the page. Set VPN_TRACE to a file path to log how long each stage took.
+#[tauri::command]
+fn app_ready(stage: String, origin: Option<f64>) {
+    if let Some(path) = std::env::var_os("VPN_TRACE") {
+        use std::io::Write;
+        let ms = START.get().map(|t| t.elapsed().as_millis()).unwrap_or(0);
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let _ = writeln!(f, "{stage} {ms} {} {}", vpn_ipc::now_ms(), origin.unwrap_or(0.0) as u64);
+        }
+    }
+}
+
 #[tauri::command]
 fn link_status(engine: State<'_, Engine>) -> Value {
     json!({ "connected": engine.connected.load(Ordering::Relaxed) })
@@ -134,14 +150,126 @@ async fn rpc(engine: State<'_, Engine>, req: Value) -> Result<Value, String> {
     }
 }
 
+/// While the window is hidden in the tray, ask WebView2 to give memory back and suspend the page.
+fn set_background(w: &WebviewWindow, background: bool) {
+    let _ = w.with_webview(move |wv| unsafe {
+        use webview2_com::Microsoft::Web::WebView2::Win32::*;
+        use windows::core::Interface;
+        let controller = wv.controller();
+        let _ = controller.SetIsVisible(!background);
+        let Ok(core) = controller.CoreWebView2() else { return };
+        if let Ok(c) = core.cast::<ICoreWebView2_19>() {
+            let level = if background { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
+            let _ = c.SetMemoryUsageTargetLevel(level);
+        }
+        if background && let Ok(c) = core.cast::<ICoreWebView2_3>() {
+            let _ = c.TrySuspend(None);
+        }
+    });
+}
+
+/// Bumped whenever the window is shown or hidden, so a stale unload timer does nothing.
+static HIDE_GEN: AtomicU64 = AtomicU64::new(0);
+
+/// How long a window closed to the tray keeps its web view before it is unloaded to free memory.
+fn unload_after() -> Duration {
+    let secs = std::env::var("VPN_TRAY_UNLOAD_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(300);
+    Duration::from_secs(secs)
+}
+
+fn show_main(app: &AppHandle) {
+    HIDE_GEN.fetch_add(1, Ordering::Relaxed);
+    let w = match app.get_webview_window("main") {
+        Some(w) => w,
+        None => match app.config().app.windows.first().map(|c| WebviewWindowBuilder::from_config(app, c).and_then(|b| b.build())) {
+            Some(Ok(w)) => w,
+            _ => return,
+        },
+    };
+    set_background(&w, false);
+    let _ = w.unminimize();
+    let _ = w.show();
+    let _ = w.set_focus();
+}
+
+fn hide_main(w: &WebviewWindow) {
+    let mine = HIDE_GEN.fetch_add(1, Ordering::Relaxed) + 1;
+    let _ = w.hide();
+    set_background(w, true);
+    let app = w.app_handle().clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(unload_after()).await;
+        if HIDE_GEN.load(Ordering::Relaxed) == mine
+            && let Some(w) = app.get_webview_window("main")
+        {
+            let _ = w.destroy();
+        }
+    });
+}
+
+/// Quitting from the tray disconnects and stops the engine, so nothing keeps running unseen.
+async fn quit(app: AppHandle) {
+    let engine = app.state::<Engine>();
+    let (tx, rx) = oneshot::channel();
+    let id = engine.next.fetch_add(1, Ordering::Relaxed);
+    engine.pending.lock().await.insert(id, tx);
+    let line = json!({ "id": id, "req": { "type": "shutdown" } }).to_string();
+    if engine.tx.lock().await.as_ref().is_some_and(|t| t.send(line).is_ok()) {
+        let _ = tokio::time::timeout(Duration::from_secs(5), rx).await;
+    }
+    app.exit(0);
+}
+
 fn main() {
+    START.get_or_init(std::time::Instant::now);
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))
+        .on_window_event(|w, e| {
+            if let WindowEvent::CloseRequested { api, .. } = e
+                && let Some(wv) = w.app_handle().get_webview_window(w.label())
+            {
+                api.prevent_close();
+                hide_main(&wv);
+            }
+        })
         .manage(Engine { next: AtomicU64::new(1), tx: Mutex::new(None), pending: Arc::default(), connected: AtomicBool::new(false) })
-        .invoke_handler(tauri::generate_handler![rpc, link_status])
+        .invoke_handler(tauri::generate_handler![rpc, link_status, app_ready])
         .setup(|app| {
+            if let Some(path) = std::env::var_os("VPN_TRACE") {
+                use std::io::Write;
+                if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+                    let _ = writeln!(f, "setup {} {} 0", START.get().map(|t| t.elapsed().as_millis()).unwrap_or(0), vpn_ipc::now_ms());
+                }
+            }
             tauri::async_runtime::spawn(run(app.handle().clone()));
+            let open = MenuItem::with_id(app, "open", "Open vpn-app", true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(app, "quit", "Quit (disconnects)", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&open, &quit_item])?;
+            let mut tray = TrayIconBuilder::with_id("main").tooltip("vpn-app").menu(&menu).show_menu_on_left_click(false);
+            if let Some(icon) = app.default_window_icon() {
+                tray = tray.icon(icon.clone());
+            }
+            tray.on_menu_event(|app, e| match e.id.as_ref() {
+                "open" => show_main(app),
+                "quit" => {
+                    tauri::async_runtime::spawn(quit(app.clone()));
+                }
+                _ => {}
+            })
+            .on_tray_icon_event(|tray, e| {
+                if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
+                    show_main(tray.app_handle());
+                }
+            })
+            .build(app)?;
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("failed to start the app");
+        .build(tauri::generate_context!())
+        .expect("failed to start the app")
+        .run(|_, e| {
+            // Unloading the window must not end the app; only Quit in the tray does.
+            if let RunEvent::ExitRequested { api, code: None, .. } = e {
+                api.prevent_exit();
+            }
+        });
 }

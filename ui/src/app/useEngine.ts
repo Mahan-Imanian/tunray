@@ -45,9 +45,16 @@ export function useEngine() {
         })
         .catch((e) => setError(String(e)))
     })
+    // The page is suspended while the window sits in the tray, so catch up when it comes back.
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return
+      backend.rpc<Snapshot>({ type: 'get_state' }).then(setSnap).catch(() => {})
+    }
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
       offEv()
       offSt()
+      document.removeEventListener('visibilitychange', onVisible)
     }
   }, [])
 
