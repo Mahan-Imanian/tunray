@@ -146,7 +146,9 @@ async fn rpc(engine: State<'_, Engine>, req: Value) -> Result<Value, String> {
     if reply.get("ok").and_then(Value::as_bool) == Some(true) {
         Ok(reply.get("data").cloned().unwrap_or(Value::Null))
     } else {
-        Err(reply.get("data").and_then(Value::as_str).unwrap_or("Request failed").to_string())
+        let data = reply.get("data");
+        let msg = data.and_then(|d| d.get("message")).and_then(Value::as_str).or_else(|| data.and_then(Value::as_str));
+        Err(msg.unwrap_or("The engine refused the request").to_string())
     }
 }
 
