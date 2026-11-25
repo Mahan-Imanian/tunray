@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { toast } from 'sonner'
-import { ArrowDown, Copy, FileText, Search, Trash2 } from 'lucide-react'
+import { ArrowDown, Copy, Search, Trash2 } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import type { LogLine } from '../types'
+import { Tabs } from '../controls'
 import { fmtTime, type PageCtx } from './common'
 import { PageHead } from './ui'
 
@@ -83,19 +84,12 @@ export default function Logs({ ctx }: { ctx: PageCtx }) {
         </button>
       </PageHead>
       <div className="row2">
-        <div className="seg" role="radiogroup" aria-label="Show levels">
-          {(['all', 'error', 'warning', 'info'] as Level[]).map((f) => (
-            <button key={f} role="radio" aria-checked={level === f} className={level === f ? 'on' : ''} onClick={() => setLevel(f)}>
-              {level === f && <span className="thumb static" />}
-              <span className="lab">
-                {{ all: 'All', error: 'Errors', warning: 'Warnings', info: 'Info' }[f]}
-                <span className="n" style={f === 'error' && counts.error ? { color: '#ff8a84' } : undefined}>
-                  {counts[f]}
-                </span>
-              </span>
-            </button>
-          ))}
-        </div>
+        <Tabs
+          label="Show levels"
+          value={level}
+          onChange={setLevel}
+          items={(['all', 'error', 'warning', 'info'] as Level[]).map((f) => ({ value: f, label: { all: 'All', error: 'Errors', warning: 'Warnings', info: 'Info' }[f], count: counts[f], tone: f === 'error' ? ('error' as const) : undefined }))}
+        />
         <div style={{ flex: 1 }} />
         <label className="inline-switch">
           <Switch checked={hideAddr} onCheckedChange={setHideAddr} aria-label="Hide addresses when copying" className="data-checked:bg-[#0b63ce] data-unchecked:bg-[#6b6b72] dark:data-unchecked:bg-[#6b6b72]" />
@@ -104,8 +98,7 @@ export default function Logs({ ctx }: { ctx: PageCtx }) {
       </div>
       <div className="table logs">
         {rows.length === 0 ? (
-          <div className="empty">
-            <FileText size={28} aria-hidden />
+          <div className="empty left">
             <div>{ctx.logs.length ? 'No lines match.' : 'Quiet so far. Messages from the engine appear here as they happen.'}</div>
           </div>
         ) : (

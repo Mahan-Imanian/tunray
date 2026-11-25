@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Info, Plus, Search, Trash2 } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import type { Rule, RuleAction } from '../types'
 import { useSettings } from './useSettings'
+import { Choice } from '../controls'
 import { ACTION_LABEL, describeMatcher, matches, type PageCtx } from './common'
 import { PageHead, RoutePill } from './ui'
 
@@ -62,14 +63,16 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
   return (
     <div className="pg">
       <PageHead title="Rules" sub={mode === 'global' ? 'Everything goes through the proxy' : `${rules.filter((r) => r.enabled).length} active · first match wins · anything else goes through the proxy`}>
-        <div className="seg" role="radiogroup" aria-label="Routing mode">
-          {(['rules', 'global'] as const).map((m) => (
-            <button key={m} role="radio" aria-checked={mode === m} className={mode === m ? 'on' : ''} disabled={!settings || saving} onClick={() => settings && mode !== m && save({ ...settings, routing: { ...settings.routing, mode: m } }, m === 'global' ? 'Everything now goes through the proxy' : 'Rules are on')}>
-              {mode === m && <span className="thumb static" />}
-              <span className="lab">{m === 'rules' ? 'Use rules' : 'Global'}</span>
-            </button>
-          ))}
-        </div>
+        <Choice
+          label="Routing mode"
+          value={mode}
+          disabled={!settings || saving}
+          onChange={(m) => settings && save({ ...settings, routing: { ...settings.routing, mode: m } }, m === 'global' ? 'Everything now goes through the proxy' : 'Rules are on')}
+          items={[
+            { value: 'rules', label: 'Use rules' },
+            { value: 'global', label: 'Global' },
+          ]}
+        />
       </PageHead>
 
       <div className="stack">
@@ -84,14 +87,7 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
             <span className="sr-only">Site or address</span>
             <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Site or address: example.com, *.example.org, 10.0.0.0/8" disabled={!settings} />
           </label>
-          <div className="seg small" role="radiogroup" aria-label="What to do">
-            {ACTIONS.map((a) => (
-              <button type="button" key={a} role="radio" aria-checked={action === a} className={action === a ? 'on' : ''} onClick={() => setAction(a)}>
-                {action === a && <span className="thumb static" />}
-                <span className="lab">{ACTION_LABEL[a]}</span>
-              </button>
-            ))}
-          </div>
+          <Choice label="What to do" value={action} onChange={setAction} items={ACTIONS.map((a) => ({ value: a, label: ACTION_LABEL[a] }))} />
           <button className="btn primary" type="submit" disabled={!draft.trim() || saving || !settings}>
             <Plus size={15} aria-hidden />
             Add rule

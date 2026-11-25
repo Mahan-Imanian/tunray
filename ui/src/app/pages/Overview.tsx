@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Area, AreaChart, ResponsiveContainer, Tooltip, YAxis } from 'recharts'
 import { toast } from 'sonner'
-import { Activity as ActivityIcon, ArrowRight, Copy, Gauge, Play, Power, Server as ServerIcon, ShieldCheck, Zap } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Copy, Play, Power, Zap } from 'lucide-react'
 import { RES, SLOW_MS } from '../rows'
-import { fmtDuration, fmtTime, type PageCtx } from './common'
+import { MODE_LABEL, fmtClock, fmtTime, type PageCtx } from './common'
 import { PageHead, RoutePill } from './ui'
+import { useClock } from '../useClock'
+import { StateGlyph } from '../controls'
 
 export default function Overview({ ctx }: { ctx: PageCtx }) {
   const { snap, servers } = ctx
@@ -12,12 +14,8 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
   const phase = conn?.phase ?? 'off'
   const on = phase === 'on'
   const live = servers.find((s) => s.id === conn?.live_id)
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!on) return
-    const t = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(t)
-  }, [on])
+  const target = servers.find((s) => s.id === conn?.target_id)
+  const now = useClock(on)
 
   const working = servers.filter((s) => s.result === 'ok' || s.result === 'slow')
   const fastest = [...working].sort((a, b) => (a.delay ?? 1e9) - (b.delay ?? 1e9))[0]
@@ -36,7 +34,7 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
   const busy = snap?.testing != null
 
   const mode = [
-    { k: 'Mode', v: conn?.system_proxy ? 'System proxy' : 'Proxy ports only' },
+    { k: 'Mode', v: conn?.system_proxy ? MODE_LABEL.system : MODE_LABEL.ports },
     { k: 'Routing', v: snap?.routing_mode === 'global' ? 'Everything through the proxy' : snap?.rule_count ? `${snap.rule_count} rule${snap.rule_count === 1 ? '' : 's'}, the rest through the proxy` : 'No rules, everything through the proxy' },
     { k: 'Engine', v: snap?.core.verified ? `Xray ${snap.core.version}` : 'Not verified' },
   ]
@@ -47,28 +45,39 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
 
   return (
     <div className="pg">
-      <PageHead title="Overview" sub={on && live ? `Connected for ${fmtDuration(now - (conn?.since ?? now))}` : 'Connection, health and what your apps reach'} />
+      <PageHead title="Overview" sub="Connection, health and what your apps reach" />
       <div className="ov">
         <section className={`card hero ${on ? 'on' : ''}`} aria-label="Connection">
           <div className="hero-top">
-            <span className="hero-icon" aria-hidden>
-              {on ? <ShieldCheck size={22} /> : <Power size={22} />}
-            </span>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div className="hero-title">{on ? 'Protected' : phase === 'connecting' ? 'Connecting…' : 'Not protected'}</div>
-              <div className="hero-sub">{on && live ? `${live.name} · verified in ${conn?.verified_ms ?? '–'} ms` : 'Pick a server, or let the app choose the fastest one'}</div>
-            </div>
+            <StateGlyph state={phase === 'connecting' ? 'connecting' : on ? 'on' : 'off'} size={16} />
+            <div className="hero-title">{on ? 'Protected' : phase === 'connecting' ? 'Connecting…' : 'Not protected'}</div>
+            {on && conn?.since && <time className="hero-time" aria-label="Connected for">{fmtClock(now - conn.since)}</time>}
+            <div style={{ flex: 1 }} />
             {on ? (
               <button className="btn ghost" onClick={ctx.disconnect}>
+                <Power size={15} aria-hidden />
                 Disconnect
               </button>
             ) : (
               <button className="btn primary" disabled={!fastest || phase === 'connecting' || ctx.engineDown} onClick={() => fastest && ctx.connect(fastest.id)} title={fastest ? undefined : 'Test your servers first'}>
                 <Zap size={15} aria-hidden />
-                {fastest ? `Connect to fastest (${fastest.delay} ms)` : 'Connect to fastest'}
+                {fastest ? `Connect · fastest, ${fastest.delay} ms` : 'Connect · test servers first'}
               </button>
             )}
           </div>
+          <ol className={`hroute ${phase}`} aria-label="Traffic path">
+            <li>
+              <b>This PC</b>
+            </li>
+            <li>
+              <b>{(phase === 'connecting' ? target : undefined)?.name ?? live?.name ?? fastest?.name ?? 'No server'}</b>
+              <small>{on ? `verified in ${conn?.verified_ms ?? '–'} ms` : phase === 'connecting' ? 'checking it answers…' : 'not connected'}</small>
+            </li>
+            <li>
+              <b>Internet</b>
+              <small>{on && live ? `through ${live.name}` : 'directly from this PC'}</small>
+            </li>
+          </ol>
           <dl className="modes" aria-label="Effective mode">
             {mode.map((m) => (
               <div key={m.k}>
@@ -81,7 +90,6 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
 
         <section className="card" aria-label="Connection health">
           <div className="card-h">
-            <Gauge size={15} aria-hidden />
             <h2>Health</h2>
             <span className="card-note">Checked every 30 s through your server</span>
           </div>
@@ -118,33 +126,29 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
               </div>
             </>
           ) : (
-            <>
-              <div className="card-empty">{on ? 'The first checks arrive within a minute of connecting.' : 'Connect to see how your server holds up over time.'}</div>
-              <div className="spark empty" aria-hidden>
-                <i />
-              </div>
-            </>
+            <div className="card-empty">{on ? 'The first checks arrive within a minute of connecting.' : 'Connect to see how your server holds up over time.'}</div>
           )}
         </section>
 
         <section className="card" aria-label="Servers">
           <div className="card-h">
-            <ServerIcon size={15} aria-hidden />
             <h2>Servers</h2>
             <span className="card-note">{lastTest ? `Tested ${fmtTime(lastTest)}` : 'Not tested yet'}</span>
           </div>
-          <div className="meter" role="img" aria-label={`${counts.ok} work, ${counts.slow} slow, ${counts.failed} failed, ${counts.untested} not tested`}>
-            {(['ok', 'slow', 'failed', 'untested'] as const).map((k) => (counts[k] ? <i key={k} style={{ flex: counts[k], background: RES[k].fg }} /> : null))}
-          </div>
-          <ul className="legend">
+          <div className="bignums">
             {(['ok', 'slow', 'failed', 'untested'] as const).map((k) => (
-              <li key={k}>
-                <i style={{ background: RES[k].fg }} aria-hidden />
-                {RES[k].t}
-                <b>{counts[k]}</b>
-              </li>
+              <div key={k}>
+                <b style={{ color: k === 'ok' && counts.ok ? RES.ok.fg : k === 'slow' && counts.slow ? RES.slow.fg : k === 'failed' && counts.failed ? RES.failed.fg : undefined }}>
+                  {k === 'failed' && counts.failed > 0 && <AlertTriangle size={16} aria-hidden style={{ marginRight: 4, verticalAlign: -1 }} />}
+                  {counts[k]}
+                </b>
+                <span>{RES[k].t}</span>
+              </div>
             ))}
-          </ul>
+          </div>
+          <div className="meter" role="img" aria-label={`${counts.ok} work, ${counts.slow} slow, ${counts.failed} failed, ${counts.untested} not tested`}>
+            {(['ok', 'slow', 'failed', 'untested'] as const).map((k) => (counts[k] ? <i key={k} style={{ flex: counts[k], background: k === 'untested' ? 'rgba(255,255,255,.18)' : RES[k].fg }} /> : null))}
+          </div>
           <div className="card-actions">
             <button className="btn ghost" onClick={ctx.testAll} disabled={busy || ctx.engineDown || servers.length === 0}>
               <Play size={14} aria-hidden />
@@ -163,7 +167,6 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
 
         <section className="card wide" aria-label="Top sites">
           <div className="card-h">
-            <ActivityIcon size={15} aria-hidden />
             <h2>Top sites this session</h2>
             <button className="btn link" style={{ marginLeft: 'auto' }} onClick={() => ctx.go('activity')}>
               Open activity <ArrowRight size={14} aria-hidden />

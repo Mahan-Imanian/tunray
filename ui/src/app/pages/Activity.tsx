@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Ban, ChevronDown, Copy, Globe, Search, Shield, Trash2 } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ago } from '../rows'
+import { Tabs } from '../controls'
 import type { ActivityEntry, RuleAction } from '../types'
 import { ACTION_LABEL, describeMatcher, type PageCtx } from './common'
 import { PageHead, RoutePill } from './ui'
@@ -52,17 +53,12 @@ export default function Activity({ ctx }: { ctx: PageCtx }) {
         </button>
       </PageHead>
       <div className="row2">
-        <div className="seg" role="radiogroup" aria-label="Show sites">
-          {(['all', 'proxy', 'direct', 'block'] as RouteFilter[]).map((f) => (
-            <button key={f} role="radio" aria-checked={route === f} className={route === f ? 'on' : ''} onClick={() => setRoute(f)}>
-              {route === f && <span className="thumb static" />}
-              <span className="lab">
-                {{ all: 'All', proxy: 'Proxy', direct: 'Direct', block: 'Blocked' }[f]}
-                <span className="n">{counts[f]}</span>
-              </span>
-            </button>
-          ))}
-        </div>
+        <Tabs
+          label="Show sites"
+          value={route}
+          onChange={setRoute}
+          items={(['all', 'proxy', 'direct', 'block'] as RouteFilter[]).map((f) => ({ value: f, label: { all: 'All', proxy: 'Proxy', direct: 'Direct', block: 'Blocked' }[f], count: counts[f] }))}
+        />
       </div>
       <div className="table">
         <div className="thead acols">
@@ -74,8 +70,7 @@ export default function Activity({ ctx }: { ctx: PageCtx }) {
           <span />
         </div>
         {rows.length === 0 ? (
-          <div className="empty">
-            <Globe size={28} aria-hidden />
+          <div className="empty left">
             <div>{all.length ? 'No sites match this filter.' : ctx.snap?.conn.phase === 'on' ? 'Nothing yet. Open a site in an app that uses the proxy.' : 'Connect, then the sites your apps reach appear here.'}</div>
           </div>
         ) : (

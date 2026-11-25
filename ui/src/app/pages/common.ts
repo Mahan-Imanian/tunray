@@ -57,6 +57,16 @@ export function describeMatcher(m: string): { main: string; sub: string } {
   return { main: m, sub: m.endsWith('/32') || m.endsWith('/128') ? 'this address' : 'this address range' }
 }
 
+/** The two connection modes, named the same everywhere. */
+export const MODE_LABEL = { ports: 'App ports', system: 'Whole PC' } as const
+
+/** Session clock, 02:14:09, used in the sidebar and on Overview. */
+export function fmtClock(ms: number) {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${p(Math.floor(s / 3600))}:${p(Math.floor((s % 3600) / 60))}:${p(s % 60)}`
+}
+
 export function fmtTime(t: number) {
   return new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
 }

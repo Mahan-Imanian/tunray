@@ -32,6 +32,7 @@ export function useEngine() {
           onFinishRef.current?.(e)
           break
         case 'notice': {
+          if (e.level === 'success' || e.title === 'Disconnected') break
           const f = e.level === 'error' ? toast.error : e.level === 'warning' || e.level === 'warn' ? toast.warning : e.level === 'success' ? toast.success : toast
           f(e.title, { description: e.detail ?? undefined })
           break

@@ -2,7 +2,6 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react'
 import { Toaster, toast } from 'sonner'
 import { Activity as ActivityIcon, AlertTriangle, ArrowDown, ArrowUp, ChevronsUpDown, ClipboardPaste, Database, Globe, LayoutDashboard, Link2, Loader2, Play, Plus, Power, Route, ScrollText, Search, SearchX, Server as ServerIcon, Settings2, Square, Trash2 } from 'lucide-react'
-import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { CSS } from './style'
@@ -10,6 +9,8 @@ import { RES, SLOW_MS, ago, toRow, type Row } from './rows'
 import { useEngine } from './useEngine'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { mark } from './backend'
+import { ConnModule } from './ConnModule'
+import { Tabs } from './controls'
 import type { Page, PageCtx } from './pages/common'
 
 const Overview = lazy(() => import('./pages/Overview'))
@@ -18,7 +19,7 @@ const ActivityPage = lazy(() => import('./pages/Activity'))
 const LogsPage = lazy(() => import('./pages/Logs'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
 const PAGES: Page[] = ['overview', 'servers', 'rules', 'activity', 'logs', 'settings']
-import type { Conflict, ImportSource, ImportSummary } from './types'
+import type { ImportSource, ImportSummary } from './types'
 
 type Filter = 'all' | 'working' | 'untested' | 'failed'
 const SPRING = { type: 'spring' as const, visualDuration: 0.35, bounce: 0.12 }
@@ -97,7 +98,9 @@ export default function VpnApp() {
     return r
   }, [inGroup, filter, q, sortDelay])
 
-  const sel = rows.some((r) => r.id === selPick) ? selPick : (rows[0]?.id ?? null)
+  // Until you pick a server, the list highlights the fastest working one, the same server the sidebar would connect to.
+  const bestRow = rows.filter((r) => r.result === 'ok' || r.result === 'slow').sort((x, y) => (x.delay ?? 1e9) - (y.delay ?? 1e9))[0]
+  const sel = rows.some((r) => r.id === selPick) ? selPick : (bestRow?.id ?? rows[0]?.id ?? null)
   const shownMsg = rows.length === 0 ? 'No servers match' : `${rows.length} servers shown`
 
   useEffect(() => {
@@ -228,17 +231,6 @@ export default function VpnApp() {
     failed: inGroup.filter((s) => s.result === 'failed' || s.result === 'unsupported').length,
   }
 
-  const segKey = (e: React.KeyboardEvent, f: Filter) => {
-    const order: Filter[] = ['all', 'working', 'untested', 'failed']
-    const i = order.indexOf(f)
-    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-      e.preventDefault()
-      const n = order[(i + (e.key === 'ArrowRight' ? 1 : 3)) % 4]
-      setFilter(n)
-      ;(e.currentTarget.parentElement?.querySelector(`[data-f="${n}"]`) as HTMLElement | null)?.focus()
-    }
-  }
-
   const cur = rows.find((s) => s.id === sel)
   const live = servers.find((s) => s.id === liveId)
   const tgt = servers.find((s) => s.id === target)
@@ -305,12 +297,12 @@ export default function VpnApp() {
     )
   }
 
-  const reopening = switching && tgt?.id === live?.id
-  const statusTitle = reopening ? 'Applying system proxy…' : phase === 'connecting' && tgt ? `${switching ? 'Switching' : 'Connecting'} to ${tgt.name}…` : on && live ? 'Protected' : 'Not protected'
-  const statusSub =
-    phase === 'connecting' && tgt ? (switching && live ? `Still protected via ${live.name}` : 'Checking the server answers…') : on && live ? `${live.name} · ${conn?.verified_ms ?? live.delay ?? '–'} ms` : 'Traffic goes out directly'
 
   const conflicts = snap?.conflicts ?? []
+  const picked = servers.find((s) => s.id === selPick)
+  // The sidebar connects to the server you picked; if you never picked one, to the fastest working one.
+  const fastestWorking = [...servers].filter((s) => s.result === 'ok' || s.result === 'slow').sort((x, y) => (x.delay ?? 1e9) - (y.delay ?? 1e9))[0]
+  const chosen = picked ?? fastestWorking
   const errorCount = useMemo(() => logs.filter((l) => l.level === 'error').length, [logs])
   const engineDown = !link.connected || error != null || (snap != null && !snap.core.verified)
   const ctx: PageCtx = {
@@ -332,7 +324,7 @@ export default function VpnApp() {
   return (
     <div className="hy dark">
       <style>{CSS}</style>
-      <Toaster theme="dark" position="bottom-right" richColors />
+      <Toaster theme="dark" position="bottom-right" />
       <aside className="side" aria-label="Sidebar">
         <div className="brand" aria-hidden="true">
           <i>
@@ -379,49 +371,23 @@ export default function VpnApp() {
             Settings
           </button>
         </nav>
-        <div className={`conn ${protectedNow ? 'on' : ''}`}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Switch
-              checked={protectedNow}
-              disabled={phase === 'connecting' || (!on && !cur) || engineDown}
-              onCheckedChange={() => (on && liveId ? connect(liveId) : cur && connect(cur.id))}
-              aria-label="Connection"
-              className="data-checked:bg-[#32d74b] data-unchecked:bg-[#6b6b72] dark:data-unchecked:bg-[#6b6b72] focus-visible:ring-[#4c9dff] focus-visible:border-[#4c9dff]"
-            />
-            <div style={{ minWidth: 0 }} aria-live="polite">
-              <div className="t">{statusTitle}</div>
-              <div className="s">{statusSub}</div>
-            </div>
-          </div>
-          <label className="sysp">
-            <span>
-              <span className="sl">System proxy</span>
-              <span className="sd">{!conn?.system_proxy ? 'Only apps you point at it use it' : protectedNow ? 'Apps that follow Windows settings use it' : 'Turns on when you connect'}</span>
-            </span>
-            <Switch
-              checked={conn?.system_proxy ?? false}
-              disabled={engineDown || phase === 'connecting'}
-              onCheckedChange={(v) => void call({ type: 'set_system_proxy', enabled: v }).catch(() => {})}
-              aria-label="Use as Windows system proxy"
-              className="data-checked:bg-[#0b63ce] data-unchecked:bg-[#6b6b72] dark:data-unchecked:bg-[#6b6b72]"
-            />
-          </label>
-          {conflicts.length > 0 && (
-            <Tooltip>
-              <TooltipTrigger render={<div className="heads" tabIndex={0} />}>
-                <AlertTriangle size={13} aria-hidden />
-                <span>{conflictLabel(conflicts.find((c) => c.kind === 'vpn_adapter') ?? conflicts[0])}</span>
-              </TooltipTrigger>
-              <TooltipContent className="max-w-[320px]">
-                {conflicts.map((c) => (
-                  <p key={c.kind + c.name} style={{ margin: '2px 0' }}>
-                    {c.detail}
-                  </p>
-                ))}
-              </TooltipContent>
-            </Tooltip>
-          )}
-        </div>
+        <ConnModule
+          phase={phase}
+          switching={switching}
+          server={phase === 'on' || switching ? live : phase === 'connecting' ? tgt : chosen}
+          verifiedMs={conn?.verified_ms}
+          since={conn?.since}
+          systemProxy={conn?.system_proxy ?? false}
+          conflicts={conflicts}
+          disabled={engineDown}
+          compact={page === 'overview'}
+          onConnect={() => {
+            const target = chosen
+            if (target) connect(target.id)
+          }}
+          onDisconnect={() => void call({ type: 'disconnect' }).catch(() => {})}
+          onMode={(system) => void call({ type: 'set_system_proxy', enabled: system }).catch(() => {})}
+        />
       </aside>
 
       <main className="main">
@@ -495,19 +461,12 @@ export default function VpnApp() {
         ) : (
           <>
             <div className="row2">
-              <LayoutGroup id="hy-seg">
-                <div className="seg" role="radiogroup" aria-label="Show servers">
-                  {(['all', 'working', 'untested', 'failed'] as Filter[]).map((f) => (
-                    <button key={f} data-f={f} role="radio" aria-checked={filter === f} aria-label={`${LABEL[f]}, ${counts[f]} servers`} tabIndex={filter === f ? 0 : -1} onClick={() => setFilter(f)} onKeyDown={(e) => segKey(e, f)}>
-                      {filter === f && <motion.span layoutId="hy-thumb" className="thumb" transition={reduce ? { duration: 0 } : SPRING} />}
-                      <span className="lab">
-                        {LABEL[f]}
-                        <span className="n">{counts[f]}</span>
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </LayoutGroup>
+              <Tabs
+                label="Show servers"
+                value={filter}
+                onChange={setFilter}
+                items={(['all', 'working', 'untested', 'failed'] as Filter[]).map((f) => ({ value: f, label: LABEL[f], count: counts[f], tone: f === 'failed' ? ('error' as const) : undefined }))}
+              />
             </div>
 
             <div className="body">
@@ -650,12 +609,6 @@ export default function VpnApp() {
       <AddDialog open={addOpen} onOpenChange={setAddOpen} onImport={runImport} demo={kind === 'demo'} />
     </div>
   )
-}
-
-function conflictLabel(c: Conflict) {
-  if (c.kind === 'vpn_adapter') return 'Another VPN is active'
-  if (c.kind === 'proxy_app') return `${c.name} is also running`
-  return 'Another app set a Windows proxy'
 }
 
 function Onboarding({ onPick, onV2rayn }: { onPick: () => void; onV2rayn: () => void }) {
