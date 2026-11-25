@@ -1,18 +1,22 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { revealReport } from '../backend'
-import { Check, Cpu, FileDown, Gauge, Info, Keyboard, Languages, LifeBuoy, Lock, Monitor, Plug, ShieldCheck, Waypoints, X } from 'lucide-react'
+import { getAutostart, revealReport, setAutostart } from '../backend'
+import { Cable, Check, Cpu, FileDown, Gauge, Info, Keyboard, Languages, LifeBuoy, Lock, Monitor, Plug, Rss, ShieldCheck, Waypoints, X } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { Choice, StateGlyph } from '../controls'
-import { MODE_LABEL, type PageCtx } from './common'
+import { MODE_LABEL, modeOf, type PageCtx } from './common'
 import { PageHead } from './ui'
 import { useSettings } from './useSettings'
+import { Subscriptions } from './Subscriptions'
+import type { Settings as SettingsT } from '../types'
 import { LANGS, setLang, t, useLang } from '../i18n'
 
 // Labels are getters so they follow the language picked after this module loads.
 const SECTIONS = [
   { id: 'language', get label() { return t('Language') }, icon: Languages },
   { id: 'connection', get label() { return t('Connection') }, icon: Waypoints },
+  { id: 'subscriptions', get label() { return t('Subscriptions') }, icon: Rss },
+  { id: 'ports', get label() { return t('Local ports') }, icon: Cable },
   { id: 'testing', get label() { return t('Testing') }, icon: Gauge },
   { id: 'engine', get label() { return t('Engine') }, icon: Cpu },
   { id: 'privacy', get label() { return t('Privacy') }, icon: Lock },
@@ -26,6 +30,7 @@ const shortcuts = (): [string[], string][] => [
   [['Ctrl', '1…6'], t('Switch pages')],
   [['Ctrl', 'F'], t('Search the list')],
   [['Ctrl', 'V'], t('Add servers from the clipboard')],
+  [['Ctrl', 'U'], t('Update subscriptions')],
   [['↑', '↓'], t('Move through servers')],
   [['Enter'], t('Connect to the selected server')],
   [['Ctrl', 'Enter'], t('Add what you pasted')],
@@ -33,6 +38,43 @@ const shortcuts = (): [string[], string][] => [
 ]
 
 const CONCURRENCY = [1, 2, 4, 8, 12, 16, 24, 32, 48, 64]
+const SWITCH_CLS = 'data-checked:bg-[#0b63ce] data-unchecked:bg-[#6b6b72] dark:data-unchecked:bg-[#6b6b72]'
+
+/** A port number that saves when you leave the field or press Enter. */
+function PortField({ label, value, disabled, onCommit }: { label: string; value: number; disabled: boolean; onCommit: (v: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const commit = () => {
+    if (draft == null) return
+    const n = Number(draft)
+    setDraft(null)
+    if (Number.isInteger(n) && n >= 1024 && n <= 65535 && n !== value) onCommit(n)
+  }
+  return (
+    <span className="field port">
+      <input inputMode="numeric" value={draft ?? String(value)} aria-label={label} disabled={disabled} spellCheck={false} onChange={(e) => setDraft(e.target.value.replace(/\D/g, '').slice(0, 5))} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} />
+    </span>
+  )
+}
+
+/** Free text that saves on blur, for the Windows proxy exceptions. */
+function BypassField({ value, disabled, onCommit }: { value: string; disabled: boolean; onCommit: (v: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  return (
+    <textarea
+      className="bypass"
+      rows={2}
+      spellCheck={false}
+      disabled={disabled}
+      aria-label={t('Windows proxy exceptions')}
+      value={draft ?? value.split(';').join('; ')}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => {
+        if (draft != null && draft.replace(/\s/g, '') !== value.replace(/\s/g, '')) onCommit(draft)
+        setDraft(null)
+      }}
+    />
+  )
+}
 const DEFAULT_PROBE = 'https://www.gstatic.com/generate_204'
 /** Well-known tiny pages that answer with an empty 204/200; if one is blocked, another usually isn't. */
 const PROBES = [
@@ -91,7 +133,9 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
   const [active, setActive] = useState<string>('language')
   const [savingReport, setSavingReport] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
-  const sysProxy = ctx.snap?.conn.system_proxy ?? false
+  const mode = modeOf(ctx.snap?.conn)
+  const vpnBlock = ctx.snap?.conflicts?.find((c) => c.blocks_tun)
+  const vpnMissing = ctx.snap?.conn.vpn_service === 'missing'
   const core = ctx.snap?.core
   const disabled = !settings || saving || ctx.engineDown
 
@@ -115,7 +159,21 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
     scroller.current?.querySelector(`#set-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
-  const setMode = (system: boolean) => void ctx.call({ type: 'set_system_proxy', enabled: system }).catch(() => {})
+  const setMode = async (m: 'ports' | 'system' | 'vpn') => {
+    try {
+      if (m === 'vpn') return void (await ctx.call({ type: 'set_vpn_mode', enabled: true }))
+      if ((ctx.snap?.conn.system_proxy ?? false) !== (m === 'system')) await ctx.call({ type: 'set_system_proxy', enabled: m === 'system' })
+      if (ctx.snap?.conn.vpn_mode) await ctx.call({ type: 'set_vpn_mode', enabled: false })
+    } catch {
+      // the call already explained it
+    }
+  }
+  const [autostart, setAuto] = useState<boolean | null>(null)
+  useEffect(() => {
+    void getAutostart().then(setAuto)
+  }, [])
+  const put = (patch: Partial<SettingsT>, done?: string) => settings && save({ ...settings, ...patch }, done)
+  const subs = ctx.snap?.subs ?? []
 
   return (
     <div className="pg flat set">
@@ -137,7 +195,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
 
             <Section id="connection" title={t('Connection')} desc={t('Who uses the connection once you connect. You can also switch this in the sidebar.')}>
               <div className="tiles" role="radiogroup" aria-label={t('Who uses the connection')}>
-                <button className="tile" role="radio" aria-checked={!sysProxy} disabled={ctx.engineDown} onClick={() => sysProxy && setMode(false)}>
+                <button className="tile" role="radio" aria-checked={mode === 'ports'} disabled={ctx.engineDown} onClick={() => mode !== 'ports' && void setMode('ports')}>
                   <span className="tile-ic">
                     <Plug size={18} aria-hidden />
                   </span>
@@ -147,7 +205,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     <Check size={12} />
                   </i>
                 </button>
-                <button className="tile" role="radio" aria-checked={sysProxy} disabled={ctx.engineDown} onClick={() => !sysProxy && setMode(true)}>
+                <button className="tile" role="radio" aria-checked={mode === 'system'} disabled={ctx.engineDown} onClick={() => mode !== 'system' && void setMode('system')}>
                   <span className="tile-ic">
                     <Monitor size={18} aria-hidden />
                   </span>
@@ -157,15 +215,16 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     <Check size={12} />
                   </i>
                 </button>
-                <div className="tile soon" aria-disabled="true">
+                <button className="tile" role="radio" aria-checked={mode === 'vpn'} disabled={ctx.engineDown} onClick={() => mode !== 'vpn' && void setMode('vpn')}>
                   <span className="tile-ic">
                     <ShieldCheck size={18} aria-hidden />
                   </span>
-                  <b>
-                    {t('VPN mode')} <span className="soon-tag">{t('Not yet')}</span>
-                  </b>
-                  <small>{t("Every app, through a virtual adapter. Still being tested, and it won't start while another VPN is on.")}</small>
-                </div>
+                  <b>{t('VPN mode')}</b>
+                  <small>{vpnBlock ? t("Every app, through a virtual adapter. Turn off {name} first; two VPNs can't run at once.", { name: vpnBlock.name }) : vpnMissing ? t('Every app, through a virtual adapter. Needs the TunRay service, which the installer adds.') : t('Every app, through a virtual adapter, including games and apps without proxy settings.')}</small>
+                  <i className="tile-mark" aria-hidden>
+                    <Check size={12} />
+                  </i>
+                </button>
               </div>
               <div className="srows" style={{ marginTop: 12 }}>
                 <label className="srow">
@@ -173,7 +232,111 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     <b>{t('Recover on its own')}</b>
                     <small>{t('If your server stops answering, after sleep or a network change, reconnect it, then switch to the fastest working server. The connection stays up until a replacement answers.')}</small>
                   </span>
-                  <Switch checked={settings?.auto_switch ?? true} disabled={disabled} onCheckedChange={(v) => settings && save({ ...settings, auto_switch: v }, v ? t('Automatic recovery is on') : t('Automatic recovery is off: the app only reconnects the same server'))} aria-label={t('Recover on its own')} className="data-checked:bg-[#0b63ce] data-unchecked:bg-[#6b6b72] dark:data-unchecked:bg-[#6b6b72]" />
+                  <Switch checked={settings?.auto_switch ?? true} disabled={disabled} onCheckedChange={(v) => settings && save({ ...settings, auto_switch: v }, v ? t('Automatic recovery is on') : t('Automatic recovery is off: the app only reconnects the same server'))} aria-label={t('Recover on its own')} className={SWITCH_CLS} />
+                </label>
+                <div className="srow">
+                  <span>
+                    <b>{t('When the app opens')}</b>
+                    <small>{t('Connect straight away, to the server you used last or the fastest one from the last test.')}</small>
+                  </span>
+                  <Choice
+                    label={t('When the app opens')}
+                    value={settings?.connect_on_launch ?? 'off'}
+                    onChange={(v) => put({ connect_on_launch: v })}
+                    items={[
+                      { value: 'off', label: t('Wait for me') },
+                      { value: 'last', label: t('Last server') },
+                      { value: 'fastest', label: t('Fastest') },
+                    ]}
+                  />
+                </div>
+                {autostart != null && (
+                  <label className="srow">
+                    <span>
+                      <b>{t('Start with Windows')}</b>
+                      <small>{t('Opens quietly in the tray when you sign in.')}</small>
+                    </span>
+                    <Switch
+                      checked={autostart}
+                      onCheckedChange={(v) =>
+                        void setAutostart(v)
+                          .then(() => setAuto(v))
+                          .catch(() => toast.error(t("Couldn't change the Windows start-up setting")))
+                      }
+                      aria-label={t('Start with Windows')}
+                      className={SWITCH_CLS}
+                    />
+                  </label>
+                )}
+                <div className="srow col">
+                  <span>
+                    <b>{t('Windows proxy exceptions')}</b>
+                    <small>{t('Addresses that skip the proxy in Whole PC mode. Separate them with semicolons; * matches anything.')}</small>
+                  </span>
+                  <BypassField value={settings?.bypass ?? ''} disabled={disabled} onCommit={(v) => put({ bypass: v }, t('Exceptions saved'))} />
+                </div>
+              </div>
+            </Section>
+
+            <Section id="subscriptions" title={t('Subscriptions')} desc={t('Provider links the app downloads again to keep your server list current.')}>
+              <Subscriptions subs={subs} call={ctx.call} disabled={ctx.engineDown} onAdd={ctx.addServers} />
+              <div className="srows" style={{ marginTop: 8 }}>
+                <div className="srow">
+                  <span>
+                    <b>{t('Update automatically')}</b>
+                    <small>{t('Checks in the background while the app runs.')}</small>
+                  </span>
+                  <Choice
+                    label={t('Update automatically')}
+                    value={String(settings?.sub_auto_hours ?? 12)}
+                    onChange={(v) => put({ sub_auto_hours: Number(v) })}
+                    items={[
+                      { value: '0', label: t('Off') },
+                      { value: '6', label: t('6 h') },
+                      { value: '12', label: t('12 h') },
+                      { value: '24', label: t('Daily') },
+                    ]}
+                  />
+                </div>
+                <label className="srow">
+                  <span>
+                    <b>{t('Download through the connection')}</b>
+                    <small>{t("While connected, fetch subscriptions through your server, for providers that are blocked where you are. Falls back to a direct download if that fails.")}</small>
+                  </span>
+                  <Switch checked={settings?.sub_via_proxy ?? true} disabled={disabled} onCheckedChange={(v) => put({ sub_via_proxy: v })} aria-label={t('Download through the connection')} className={SWITCH_CLS} />
+                </label>
+              </div>
+            </Section>
+
+            <Section id="ports" title={t('Local ports')} desc={t('Where apps on this PC reach the connection. They stay the same when you switch servers.')}>
+              <div className="srows">
+                <div className="srow">
+                  <span>
+                    <b>{t('SOCKS5 port')}</b>
+                    <small>{t('For apps with a SOCKS proxy setting, like Telegram.')}</small>
+                  </span>
+                  <PortField label={t('SOCKS5 port')} value={settings?.socks_port ?? 10880} disabled={disabled} onCommit={(v) => put({ socks_port: v }, t('Port saved'))} />
+                </div>
+                <div className="srow">
+                  <span>
+                    <b>{t('HTTP port')}</b>
+                    <small>{t('For browsers, terminals and apps with an HTTP proxy setting.')}</small>
+                  </span>
+                  <PortField label={t('HTTP port')} value={settings?.http_port ?? 10881} disabled={disabled} onCommit={(v) => put({ http_port: v }, t('Port saved'))} />
+                </div>
+                <label className="srow">
+                  <span>
+                    <b>{t('Ask for a password')}</b>
+                    <small>{t('Apps need the username and password from the copied address, so nothing on this PC uses the connection without you knowing.')}</small>
+                  </span>
+                  <Switch checked={settings?.local_auth ?? true} disabled={disabled} onCheckedChange={(v) => put({ local_auth: v })} aria-label={t('Ask for a password')} className={SWITCH_CLS} />
+                </label>
+                <label className="srow">
+                  <span>
+                    <b>{t('Share with other devices')}</b>
+                    <small>{t('Phones and PCs on your network can use these ports through this PC. Windows may ask to allow it through the firewall.')}</small>
+                  </span>
+                  <Switch checked={settings?.allow_lan ?? false} disabled={disabled} onCheckedChange={(v) => put({ allow_lan: v })} aria-label={t('Share with other devices')} className={SWITCH_CLS} />
                 </label>
               </div>
             </Section>
@@ -243,10 +406,34 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                 </span>
               </div>
               <div className="srows">
+                <label className="srow">
+                  <span>
+                    <b>{t('Multiplexing')}</b>
+                    <small>{t('Carries many connections over one, which can help on slow links. Skipped for servers that don\'t allow it.')}</small>
+                  </span>
+                  <Switch checked={settings?.mux ?? false} disabled={disabled} onCheckedChange={(v) => put({ mux: v })} aria-label={t('Multiplexing')} className={SWITCH_CLS} />
+                </label>
+                <div className="srow">
+                  <span>
+                    <b>{t('Log detail')}</b>
+                    <small>{t('How much the engine writes to Logs.')}</small>
+                  </span>
+                  <Choice
+                    label={t('Log detail')}
+                    value={settings?.log_level ?? 'warning'}
+                    onChange={(v) => put({ log_level: v })}
+                    items={[
+                      { value: 'error', label: t('Errors') },
+                      { value: 'warning', label: t('Warnings') },
+                      { value: 'info', label: t('Everything') },
+                      { value: 'debug', label: t('Debug') },
+                    ]}
+                  />
+                </div>
                 <div className="srow">
                   <span>
                     <b>{t('Closing the window')}</b>
-                    <small>{t('Keeps the app in the tray, so the connection stays up. Quit from the tray menu to disconnect.')}</small>
+                    <small>{t('Quits the app when you are not connected. While connected it stays in the tray so the connection stays up; quit from the tray menu to disconnect.')}</small>
                   </span>
                 </div>
               </div>
@@ -317,7 +504,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
               </div>
             </Section>
 
-            <Section id="about" title={t('About')} desc={t('vpn-app is a working name.')}>
+            <Section id="about" title={t('About')} desc={t('A desktop client for your own Xray servers.')}>
               <div className="srows">
                 <div className="srow">
                   <span>
@@ -329,7 +516,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                   <span>
                     <b>{t('Licence')}</b>
                   </span>
-                  <span className="muted">{t('Not chosen yet')}</span>
+                  <span className="mono">GPL-3.0</span>
                 </div>
               </div>
             </Section>

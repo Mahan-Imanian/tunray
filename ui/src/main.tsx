@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import VpnApp from './app/VpnApp.tsx'
 import { mark } from './app/backend.ts'
+import { startAutofit } from './app/autofit.ts'
 
 // The design comparison pages are a development aid and stay out of the shipped app.
 const Directions = import.meta.env.DEV ? lazy(() => import('./directions/Directions.tsx')) : null
@@ -27,3 +28,4 @@ createRoot(document.getElementById('root')!).render(
 )
 
 requestAnimationFrame(() => requestAnimationFrame(() => mark('paint')))
+if (!showComponents && !showDirections) startAutofit()

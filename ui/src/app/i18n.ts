@@ -15,7 +15,7 @@ export const LANGS: { id: Lang; name: string; dir: 'ltr' | 'rtl' }[] = [
 
 // English text is the key; a missing translation falls back to English.
 const DICTS: Record<Exclude<Lang, 'en'>, Record<string, string>> = { fa, zh, ru }
-const KEY = 'vpn-app.lang'
+const KEY = 'tunray.lang'
 
 function initial(): Lang {
   try {

@@ -24,7 +24,11 @@ export type ConnView = {
   http: string | null
   system_proxy: boolean
   auth?: string | null
+  vpn_mode?: boolean
+  vpn_service?: 'ready' | 'missing' | 'unknown' | ''
 }
+
+export type Mode = 'ports' | 'system' | 'vpn'
 
 export type Snapshot = {
   servers: ServerView[]
@@ -35,7 +39,11 @@ export type Snapshot = {
   health?: HealthPoint[]
   routing_mode?: 'rules' | 'global' | ''
   rule_count?: number
+  subs?: SubView[]
 }
+
+export type SubView = { id: string; name: string; url: string; updated_at: number | null; error: string | null; auto: boolean; count: number; updating: boolean }
+export type SubUpdate = { id: string; name: string; added: number; removed: number; total: number; error: string | null }
 
 export type HealthPoint = { at: number; ms: number | null }
 export type ActivityEntry = { host: string; port: number; network: string; inbound: string; outbound: string; count: number; first: number; last: number; rule: string | null }
@@ -50,6 +58,19 @@ export type Settings = {
   test_timeout_secs: number
   probe_url: string
   auto_switch?: boolean
+  socks_port: number
+  http_port: number
+  local_auth: boolean
+  allow_lan: boolean
+  mux: boolean
+  log_level: 'debug' | 'info' | 'warning' | 'error' | 'none'
+  bypass: string
+  sub_auto_hours: number
+  sub_via_proxy: boolean
+  connect_on_launch: 'off' | 'last' | 'fastest'
+  vpn_mode?: boolean
+  vpn_dns?: string
+  last_server?: string | null
   presets?: Preset[]
 }
 
@@ -78,6 +99,7 @@ export type Request =
   | { type: 'connect'; id: string }
   | { type: 'disconnect' }
   | { type: 'set_system_proxy'; enabled: boolean }
+  | { type: 'set_vpn_mode'; enabled: boolean }
   | { type: 'get_settings' }
   | { type: 'set_settings'; settings: Settings }
   | { type: 'get_activity' }
@@ -86,6 +108,10 @@ export type Request =
   | { type: 'clear_logs' }
   | { type: 'save_diagnostics' }
   | { type: 'detect_apps' }
+  | { type: 'update_subs'; ids: string[] | null }
+  | { type: 'edit_sub'; id: string; name?: string | null; url?: string | null; auto?: boolean | null }
+  | { type: 'remove_sub'; id: string; servers: boolean }
+  | { type: 'rename_server'; id: string; name: string }
 
 export type LinkStatus = { connected: boolean; error?: string; reconnected?: boolean }
 

@@ -54,6 +54,17 @@ export function revealReport(path: string) {
 }
 
 /** Tells the shell a start-up stage was reached; the first one shows the window. */
+export async function getAutostart(): Promise<boolean | null> {
+  if (!isTauri) return null
+  const { invoke } = await import('@tauri-apps/api/core')
+  return invoke<boolean>('get_autostart').catch(() => null)
+}
+
+export async function setAutostart(enabled: boolean) {
+  const { invoke } = await import('@tauri-apps/api/core')
+  await invoke('set_autostart', { enabled })
+}
+
 export function mark(stage: 'paint' | 'servers') {
   if (!isTauri) return
   void import('@tauri-apps/api/core').then(({ invoke }) => invoke('app_ready', { stage, origin: performance.timeOrigin })).catch(() => {})

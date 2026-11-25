@@ -1,8 +1,9 @@
 import { Command } from 'cmdk'
-import { Activity, Gauge, LayoutDashboard, Monitor, Play, Plug, Plus, Power, Route, ScrollText, Server, Settings2, Zap } from 'lucide-react'
+import { Activity, ShieldCheck, RefreshCw, Gauge, LayoutDashboard, Monitor, Play, Plug, Plus, Power, Route, ScrollText, Server, Settings2, Zap } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import type { Page } from './pages/common'
 import type { Row } from './rows'
+import type { Mode } from './types'
 import { ms, t } from './i18n'
 
 type Props = {
@@ -11,14 +12,16 @@ type Props = {
   servers: Row[]
   liveId: string | null
   phase: 'off' | 'connecting' | 'on'
-  systemProxy: boolean
+  mode: Mode
   fastest: Row | undefined
   go: (p: Page) => void
   connect: (id: string) => void
   disconnect: () => void
   testAll: () => void
   addServers: () => void
-  setMode: (system: boolean) => void
+  subCount: number
+  updateSubs: () => void
+  setMode: (m: Mode) => void
 }
 
 const pages = (): [Page, string, typeof Server, string][] => [
@@ -62,15 +65,20 @@ export function Palette(p: Props) {
                   </Command.Item>
                 )
               )}
-              <Command.Item value="mode app ports" onSelect={run(() => p.setMode(false))} data-current={!p.systemProxy || undefined}>
+              <Command.Item value="mode app ports" onSelect={run(() => p.setMode('ports'))}>
                 <Plug size={15} />
                 {t('Use App ports')}
-                {!p.systemProxy && <span className="cmd-meta">{t('Current')}</span>}
+                {p.mode === 'ports' && <span className="cmd-meta">{t('Current')}</span>}
               </Command.Item>
-              <Command.Item value="mode whole pc system proxy" onSelect={run(() => p.setMode(true))}>
+              <Command.Item value="mode whole pc system proxy" onSelect={run(() => p.setMode('system'))}>
                 <Monitor size={15} />
                 {t('Use Whole PC')}
-                {p.systemProxy && <span className="cmd-meta">{t('Current')}</span>}
+                {p.mode === 'system' && <span className="cmd-meta">{t('Current')}</span>}
+              </Command.Item>
+              <Command.Item value="mode vpn tun adapter every app" onSelect={run(() => p.setMode('vpn'))}>
+                <ShieldCheck size={15} />
+                {t('Use VPN mode')}
+                {p.mode === 'vpn' && <span className="cmd-meta">{t('Current')}</span>}
               </Command.Item>
             </Command.Group>
             <Command.Group heading={t('Servers')}>
@@ -83,6 +91,13 @@ export function Palette(p: Props) {
                 {t('Add servers')}
                 <kbd className="cmd-key">Ctrl V</kbd>
               </Command.Item>
+              {p.subCount > 0 && (
+                <Command.Item value="update subscriptions refresh" onSelect={run(p.updateSubs)}>
+                  <RefreshCw size={15} />
+                  {t('Update subscriptions')}
+                  <kbd className="cmd-key">Ctrl U</kbd>
+                </Command.Item>
+              )}
               {working.map((s) => (
                 <Command.Item key={s.id} value={`connect ${s.name} ${s.group} ${s.protocol} ${s.transport}`} onSelect={run(() => p.connect(s.id))} disabled={p.liveId === s.id}>
                   <Gauge size={15} />

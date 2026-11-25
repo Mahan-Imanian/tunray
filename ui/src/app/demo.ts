@@ -1,6 +1,6 @@
 // In-browser stand-in for vpnd so the UI can be developed without the desktop shell.
 import { t } from './i18n'
-import type { ActivityEntry, Backend, EngineEvent, HealthPoint, ImportSummary, LastResult, LinkStatus, LogLine, Request, ServerView, Settings, Snapshot } from './types'
+import type { ActivityEntry, Backend, EngineEvent, HealthPoint, ImportSummary, LastResult, LinkStatus, LogLine, Request, ServerView, Settings, Snapshot, SubUpdate, SubView } from './types'
 
 const seed: [string, string, string, string, string, number][] = [
   ['Frankfurt REALITY', 'Main subscription', 'VLESS', 'TCP', 'REALITY', 443],
@@ -54,7 +54,9 @@ export function createDemoBackend(): Backend {
   if (want > seed.length) servers.forEach((s, i) => (s.name = `${s.name} ${i + 1}`))
   const conn: Snapshot['conn'] = { phase: 'off', live_id: null, target_id: null, verified_ms: null, since: null, socks: null, http: null, system_proxy: false }
   let testing: Snapshot['testing'] = null
-  let settings: Settings = { system_proxy: false, routing: { mode: 'rules', rules: [] }, test_concurrency: 16, test_timeout_secs: 6, probe_url: 'https://www.gstatic.com/generate_204', auto_switch: true }
+  let settings: Settings = { system_proxy: false, routing: { mode: 'rules', rules: [] }, test_concurrency: 16, test_timeout_secs: 6, probe_url: 'https://www.gstatic.com/generate_204', auto_switch: true, socks_port: 10880, http_port: 10881, local_auth: true, allow_lan: false, mux: false, log_level: 'warning', bypass: 'localhost;127.*;10.*;192.168.*;<local>', sub_auto_hours: 12, sub_via_proxy: true, connect_on_launch: 'off' }
+  const groups = [...new Set(servers.map((s) => s.group))]
+  const subs: SubView[] = groups.slice(0, 2).map((g, i) => ({ id: 'ds' + i, name: g, url: `https://provider${i + 1}.example/sub`, updated_at: Date.now() - (i + 1) * 3_600_000 * 5, error: null, auto: true, count: 0, updating: false }))
   const activity = new Map<string, ActivityEntry>()
   const logs: LogLine[] = []
   const health: HealthPoint[] = []
@@ -99,6 +101,7 @@ export function createDemoBackend(): Backend {
     routing_mode: settings.routing.mode,
     rule_count: settings.routing.rules.filter((r) => r.enabled).length,
     conflicts: [],
+    subs: subs.map((x) => ({ ...x, count: servers.filter((v) => v.group === x.name).length })),
   })
   const pushState = () => emit({ type: 'state', snapshot: snap() })
   const outcome = (s: ServerView): LastResult => {
@@ -210,6 +213,8 @@ export function createDemoBackend(): Backend {
         Object.assign(conn, { phase: 'off', live_id: null, target_id: null, since: null, verified_ms: null, socks: null, http: null })
         pushState()
         return null
+      case 'set_vpn_mode':
+        throw new Error('VPN mode works in the desktop app')
       case 'set_system_proxy':
         conn.system_proxy = req.enabled
         settings.system_proxy = req.enabled
@@ -233,6 +238,46 @@ export function createDemoBackend(): Backend {
         return [...logs]
       case 'detect_apps':
         return []
+      case 'update_subs': {
+        const ids = req.ids ?? subs.map((x) => x.id)
+        ids.forEach((id) => { const x = subs.find((v) => v.id === id); if (x) x.updating = true })
+        pushState()
+        await new Promise((r) => setTimeout(r, 700))
+        const out: SubUpdate[] = []
+        for (const id of ids) {
+          const x = subs.find((v) => v.id === id)
+          if (!x) continue
+          x.updating = false
+          x.updated_at = Date.now()
+          out.push({ id, name: x.name, added: 0, removed: 0, total: servers.filter((v) => v.group === x.name).length, error: null })
+        }
+        pushState()
+        return out
+      }
+      case 'edit_sub': {
+        const x = subs.find((v) => v.id === req.id)
+        if (!x) throw new Error('That subscription no longer exists')
+        if (req.name) { servers.forEach((v) => v.group === x.name && (v.group = req.name!)); x.name = req.name }
+        if (req.url) x.url = req.url
+        if (req.auto != null) x.auto = req.auto
+        pushState()
+        return null
+      }
+      case 'remove_sub': {
+        const i = subs.findIndex((v) => v.id === req.id)
+        if (i < 0) throw new Error('That subscription no longer exists')
+        const [x] = subs.splice(i, 1)
+        if (req.servers) for (let k = servers.length - 1; k >= 0; k--) if (servers[k].group === x.name && servers[k].id !== conn.live_id) servers.splice(k, 1)
+        pushState()
+        return null
+      }
+      case 'rename_server': {
+        const v = servers.find((x) => x.id === req.id)
+        if (!v) throw new Error('That server no longer exists')
+        v.name = req.name.trim()
+        pushState()
+        return null
+      }
       case 'save_diagnostics':
         throw new Error('Diagnostics are saved by the desktop app')
       case 'clear_logs':

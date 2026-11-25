@@ -1,6 +1,6 @@
 import { t } from '../i18n'
 import type { Row } from '../rows'
-import type { ActivityEntry, LogLine, Request, RuleAction, Snapshot } from '../types'
+import type { ActivityEntry, LogLine, Request, RuleAction, Snapshot, Mode } from '../types'
 
 export type Page = 'overview' | 'servers' | 'rules' | 'activity' | 'logs' | 'settings'
 
@@ -16,6 +16,7 @@ export type PageCtx = {
   testAll: () => void
   clearActivity: () => void
   clearLogs: () => void
+  addServers: () => void
   engineDown: boolean
 }
 
@@ -77,6 +78,13 @@ export const MODE_LABEL = {
   get system() {
     return t('Whole PC')
   },
+  get vpn() {
+    return t('VPN')
+  },
+}
+
+export function modeOf(conn: { system_proxy: boolean; vpn_mode?: boolean } | null | undefined): Mode {
+  return conn?.vpn_mode ? 'vpn' : conn?.system_proxy ? 'system' : 'ports'
 }
 
 /** Session clock, 02:14:09, used in the sidebar and on Overview. */

@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { toast } from 'sonner'
 import { ArrowRight, Copy, Play, Power, Zap } from 'lucide-react'
 import { RES, SLOW_MS } from '../rows'
-import { MODE_LABEL, fmtClock, fmtTime, type PageCtx } from './common'
+import { MODE_LABEL, fmtClock, fmtTime, modeOf, type PageCtx } from './common'
 import { PageHead, RoutePill } from './ui'
 import { useClock } from '../useClock'
 import { Sparkline } from './Sparkline'
@@ -35,7 +35,7 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
   const busy = snap?.testing != null
 
   const mode = [
-    { k: t('Mode'), v: conn?.system_proxy ? MODE_LABEL.system : MODE_LABEL.ports },
+    { k: t('Mode'), v: MODE_LABEL[modeOf(conn)] },
     { k: t('Routing'), v: snap?.routing_mode === 'global' ? t('Everything through the proxy') : snap?.rule_count ? (snap.rule_count === 1 ? t('1 rule, the rest through the proxy') : t('{n} rules, the rest through the proxy', { n: snap.rule_count })) : t('No rules, everything through the proxy') },
     { k: t('Engine'), v: snap?.core.verified ? `Xray ${snap.core.version}` : t('Not verified') },
   ]

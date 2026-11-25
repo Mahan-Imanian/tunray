@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
-import { AnimatePresence, LayoutGroup, motion } from 'motion/react'
+import { motion } from 'motion/react'
 import { Toaster, toast } from 'sonner'
-import { Activity as ActivityIcon, AlertTriangle, ArrowDown, ArrowUp, ChevronsUpDown, ClipboardPaste, Database, Globe, LayoutDashboard, Link2, Loader2, Play, Plus, Power, Route, ScrollText, Search, SearchX, Server as ServerIcon, Settings2, Square, Trash2, X } from 'lucide-react'
+import { Activity as ActivityIcon, AlertTriangle, ArrowDown, ArrowUp, ChevronsUpDown, ClipboardPaste, Database, Globe, LayoutDashboard, Link2, Loader2, Play, Plus, Power, Route, ScrollText, Search, SearchX, Server as ServerIcon, Settings2, Square, Trash2, X, Pencil, RefreshCw, Rss } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { CSS } from './style'
@@ -13,7 +13,9 @@ import { ConnModule } from './ConnModule'
 import { Palette } from './Palette'
 import { Signal, Tabs } from './controls'
 import { getLang, ms, t, useLang } from './i18n'
-import type { Page, PageCtx } from './pages/common'
+import { updateSubs } from './subsActions'
+import { Fit } from './Fit'
+import { modeOf, type Page, type PageCtx } from './pages/common'
 
 const Overview = lazy(() => import('./pages/Overview'))
 const RulesPage = lazy(() => import('./pages/Rules'))
@@ -21,7 +23,7 @@ const ActivityPage = lazy(() => import('./pages/Activity'))
 const LogsPage = lazy(() => import('./pages/Logs'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
 const PAGES: Page[] = ['overview', 'servers', 'rules', 'activity', 'logs', 'settings']
-import type { DetectedApp, ImportSource, ImportSummary, Request } from './types'
+import type { DetectedApp, ImportSource, ImportSummary, Mode, Request } from './types'
 
 type Filter = 'all' | 'working' | 'untested' | 'failed'
 const SPRING = { type: 'spring' as const, visualDuration: 0.35, bounce: 0.12 }
@@ -77,16 +79,23 @@ export default function VpnApp() {
   const [q, setQ] = useState('')
   const [sortDelay, setSortDelay] = useState<0 | 1 | -1>(0)
   const [selPick, setSel] = useState<string | null>(null)
-  const [kbMove, setKbMove] = useState(false)
+
   const [single, setSingle] = useState<string | null>(null)
   const [pending, setPending] = useState<Set<string>>(new Set())
   const [announce, setAnnounce] = useState('')
   const [addOpen, setAddOpen] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
-  const testAgainRef = useRef<HTMLButtonElement>(null)
+  const queued = useRef<string | null>(null)
+  const subs = snap?.subs ?? []
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const [nameDraft, setNameDraft] = useState('')
+  const commitRename = (id: string, old: string) => {
+    const next = nameDraft.trim()
+    setRenaming(null)
+    if (next && next !== old) void call({ type: 'rename_server', id, name: next }).catch(() => {})
+  }
   const searchRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
-  const sp = kbMove ? { duration: 0 } : SPRING
 
   const groups = useMemo(() => {
     const m = new Map<string, number>()
@@ -171,6 +180,9 @@ export default function VpnApp() {
       if (n >= 1 && n <= PAGES.length) {
         e.preventDefault()
         setPage(PAGES[n - 1])
+      } else if (e.key.toLowerCase() === 'u') {
+        e.preventDefault()
+        void updateSubs(call, null)
       } else if (e.key.toLowerCase() === 'f' && page === 'servers') {
         e.preventDefault()
         searchRef.current?.focus()
@@ -205,20 +217,32 @@ export default function VpnApp() {
 
   const connect = (id: string, opts: { fromList?: boolean } = {}) => {
     const s = servers.find((x) => x.id === id)
-    if (!s || phase === 'connecting') return
+    if (!s) return
+    // A pick made while a switch is running is queued; the latest pick wins.
+    if (phase === 'connecting') {
+      if (target !== id) queued.current = id
+      setSel(id)
+      return
+    }
     if (on && liveId === id) {
       if (opts.fromList) return
       void call({ type: 'disconnect' }).catch(() => {})
       return
     }
-    if (opts.fromList && (s.result === 'failed' || s.result === 'unsupported')) {
+    if (s.result === 'unsupported') {
       setSel(id)
-      toast.warning(t('{name} failed its last test', { name: s.name }), { description: t('Test it again first. "Try anyway" is in the details panel.') })
-      setTimeout(() => testAgainRef.current?.focus(), 50)
+      toast.warning(t("{name} can't be used yet", { name: s.name }), { description: t('This app does not support its protocol yet.') })
       return
     }
     void call({ type: 'connect', id }).catch(() => {})
   }
+
+  useEffect(() => {
+    if (phase === 'connecting' || !queued.current) return
+    const id = queued.current
+    queued.current = null
+    if (!(phase === 'on' && liveId === id)) void call({ type: 'connect', id }).catch(() => {})
+  }, [phase, liveId, call])
 
   const remove = (id: string) => {
     if (confirmRemove !== id) {
@@ -252,7 +276,7 @@ export default function VpnApp() {
     }
     if (n >= 0) {
       e.preventDefault()
-      setKbMove(true)
+
       setSel(ids[n])
       if (big) virtual.scrollToIndex(n, { align: 'auto' })
       else listRef.current?.querySelector(`[data-id="${ids[n]}"]`)?.scrollIntoView({ block: 'nearest' })
@@ -285,11 +309,8 @@ export default function VpnApp() {
     const r = RES[tst ? 'testing' : s.result]
     const isLive = protectedNow && liveId === s.id
     const isTarget = phase === 'connecting' && target === s.id
-    const Tag = big ? 'div' : motion.div
-    const anim = big ? {} : { layout: 'position' as const, transition: sp }
     return (
-      <Tag
-        {...anim}
+      <div
         key={s.id}
         id={`hy-${s.id}`}
         data-id={s.id}
@@ -299,20 +320,19 @@ export default function VpnApp() {
         className={`row cols ${isSel ? 'active' : ''} ${isLive ? 'is-live' : ''}`}
         style={style}
         onClick={() => {
-          setKbMove(false)
+
           setSel(s.id)
         }}
         onDoubleClick={() => connect(s.id, { fromList: true })}
       >
         <span className="bgh" />
-        {isSel && (big ? <span className="sel" /> : <motion.span layoutId="hy-sel" className="sel" transition={sp} />)}
         <span className="sig" aria-hidden>
           <Signal delay={s.delay} result={tst ? 'testing' : s.result} />
           <span className={`ms ${s.result}`}>{tst ? t('testing') : s.delay != null ? ms(s.delay) : s.result === 'failed' ? t('failed') : s.result === 'unsupported' ? t('n/a') : t('not tested')}</span>
         </span>
         <span className="who" aria-hidden>
           <b>
-            <span className="nm-t">{s.name}</span>
+            <Fit className="nm-t" text={s.name} />
             {isLive && <span className="live">{t('Live')}</span>}
           </b>
           <small>{s.group}</small>
@@ -329,12 +349,12 @@ export default function VpnApp() {
               <span className="off-text">{t('Disconnect')}</span>
             </button>
           ) : (
-            <button className="row-btn" tabIndex={-1} disabled={phase === 'connecting'} onClick={(e) => (e.stopPropagation(), connect(s.id, { fromList: true }))}>
+            <button className="row-btn" tabIndex={-1} onClick={(e) => (e.stopPropagation(), connect(s.id, { fromList: true }))}>
               {isTarget ? t('Connecting…') : protectedNow ? t('Switch') : t('Connect')}
             </button>
           )}
         </span>
-      </Tag>
+      </div>
     )
   }
 
@@ -344,6 +364,16 @@ export default function VpnApp() {
   const fastestWorking = [...servers].filter((s) => s.result === 'ok' || s.result === 'slow').sort((x, y) => (x.delay ?? 1e9) - (y.delay ?? 1e9))[0]
   const chosen = picked ?? fastestWorking ?? servers.find((s) => s.id === sel)
   const errorCount = useMemo(() => logs.filter((l) => l.level === 'error').length, [logs])
+  // Whole PC first, then leaving VPN mode, so the reconnect after it already has the right ports.
+  const setMode = async (m: Mode) => {
+    try {
+      if (m === 'vpn') return void (await call({ type: 'set_vpn_mode', enabled: true }))
+      if ((conn?.system_proxy ?? false) !== (m === 'system')) await call({ type: 'set_system_proxy', enabled: m === 'system' })
+      if (conn?.vpn_mode) await call({ type: 'set_vpn_mode', enabled: false })
+    } catch {
+      // the call already explained it
+    }
+  }
   const engineDown = !link.connected || error != null || (snap != null && !snap.core.verified)
   const ctx: PageCtx = {
     snap,
@@ -357,6 +387,7 @@ export default function VpnApp() {
     testAll: () => testIds(null),
     clearActivity,
     clearLogs,
+    addServers: () => setAddOpen(true),
     engineDown,
   }
   const engineMsg = error ?? (snap && !snap.core.verified ? `${t('The Xray engine failed its integrity check.')} ${snap.core.error ?? ''}` : link.error ?? t('Starting the engine…'))
@@ -370,7 +401,7 @@ export default function VpnApp() {
           <i>
             <Power size={14} />
           </i>
-          vpn-app
+          TunRay
           {kind === 'demo' && <span className="demo">{t('Demo data')}</span>}
         </div>
         <button className="cmdk-btn" onClick={() => setPaletteOpen(true)}>
@@ -388,13 +419,23 @@ export default function VpnApp() {
             {t('Servers')}
             <span className="cnt">{servers.length}</span>
           </button>
-          {groups.map(([g, n]) => (
-            <button key={g} className="nav sub" aria-current={page === 'servers' && group === g ? 'page' : undefined} onClick={() => (setPage('servers'), setGroup(g))}>
-              <Link2 />
-              <span className="gname">{g}</span>
-              <span className="cnt">{n}</span>
-            </button>
-          ))}
+          {groups.map(([g, n]) => {
+            const sub = subs.find((x) => x.name === g)
+            return (
+              <div key={g} className={`nav-sub-wrap${sub ? ' is-sub' : ''}`}>
+                <button className="nav sub" aria-current={page === 'servers' && group === g ? 'page' : undefined} onClick={() => (setPage('servers'), setGroup(g))}>
+                  {sub ? <Rss className="sub-glyph" /> : <Link2 />}
+                  <Fit className="gname" text={g} />
+                  <span className="cnt">{n}</span>
+                </button>
+                {sub && (
+                  <button className="sub-upd" aria-label={t('Update {name}', { name: g })} title={t('Update now')} disabled={engineDown || sub.updating} onClick={() => void updateSubs(call, [sub.id])}>
+                    <RefreshCw size={13} className={sub.updating ? 'animate-spin' : undefined} />
+                  </button>
+                )}
+              </div>
+            )
+          })}
           <button className="nav" aria-current={page === 'rules' ? 'page' : undefined} onClick={() => setPage('rules')}>
             <Route />
             {t('Rules')}
@@ -422,7 +463,7 @@ export default function VpnApp() {
           server={phase === 'on' || switching ? live : phase === 'connecting' ? tgt : chosen}
           verifiedMs={conn?.verified_ms}
           since={conn?.since}
-          systemProxy={conn?.system_proxy ?? false}
+          mode={modeOf(conn)}
           conflicts={conflicts}
           disabled={engineDown}
           compact={page === 'overview'}
@@ -431,7 +472,7 @@ export default function VpnApp() {
             if (target) connect(target.id)
           }}
           onDisconnect={() => void call({ type: 'disconnect' }).catch(() => {})}
-          onMode={(system) => void call({ type: 'set_system_proxy', enabled: system }).catch(() => {})}
+          onMode={setMode}
         />
       </aside>
 
@@ -498,6 +539,27 @@ export default function VpnApp() {
             {shownMsg}
           </span>
           <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  className="btn ghost upd"
+                  aria-label={t('Update subscriptions')}
+                  aria-disabled={engineDown}
+                  onClick={() => {
+                    if (engineDown) return
+                    if (subs.length) return void updateSubs(call, null)
+                    toast.info(t('No subscriptions yet'), { description: t('Paste your subscription address here once, and it updates from then on.') })
+                    setAddOpen(true)
+                  }}
+                />
+              }
+            >
+              <RefreshCw size={14} className={subs.some((x) => x.updating) ? 'animate-spin' : undefined} aria-hidden />
+              <span className="lbl">{t('Update')}</span>
+            </TooltipTrigger>
+            <TooltipContent>{subs.length ? t('Download your subscriptions again (Ctrl U)') : t('Add a subscription to keep servers up to date')}</TooltipContent>
+          </Tooltip>
+          <Tooltip>
             <TooltipTrigger render={<button className="btn ghost" onClick={() => setAddOpen(true)} aria-disabled={engineDown} />}>
               <Plus size={15} aria-hidden />
               {t('Add servers')}
@@ -548,28 +610,55 @@ export default function VpnApp() {
                     </button>
                   </div>
                 ) : (
-                  <div ref={listRef} className="list" role="listbox" aria-label={t('Server list')} tabIndex={0} aria-activedescendant={cur ? `hy-${cur.id}` : undefined} onKeyDown={onKey} onMouseDown={() => setKbMove(false)}>
+                  <div ref={listRef} className="list" role="listbox" aria-label={t('Server list')} tabIndex={0} aria-activedescendant={cur ? `hy-${cur.id}` : undefined} onKeyDown={onKey}>
                     {big ? (
                       <div style={{ height: virtual.getTotalSize(), position: 'relative' }}>
                         {virtual.getVirtualItems().map((v) => renderRow(rows[v.index], { position: 'absolute', top: 0, left: 0, right: 0, transform: `translateY(${v.start}px)` }))}
                       </div>
                     ) : (
-                      <LayoutGroup id="hy-list">{rows.map((s) => renderRow(s))}</LayoutGroup>
+                      rows.map((s) => renderRow(s))
                     )}
                   </div>
                 )}
               </div>
 
               <aside className="insp" aria-label={t('Server details')}>
-                <AnimatePresence mode="wait" initial={false}>
-                  {cur ? (
-                    <motion.div key={cur.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                {cur ? (
+                    <div key={cur.id} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                       <div className="ih">
                         <span className="flag sigtile" aria-hidden>
                           <Signal delay={cur.delay} result={isTesting(cur.id) ? 'testing' : cur.result} />
                         </span>
                         <div style={{ minWidth: 0, flex: 1 }}>
-                          <h2>{cur.name}</h2>
+                          {renaming === cur.id ? (
+                            <input
+                              className="ih-rename"
+                              value={nameDraft}
+                              autoFocus
+                              aria-label={t('Server name')}
+                              onChange={(e) => setNameDraft(e.target.value)}
+                              onBlur={() => commitRename(cur.id, cur.name)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') commitRename(cur.id, cur.name)
+                                if (e.key === 'Escape') setRenaming(null)
+                              }}
+                            />
+                          ) : (
+                            <h2 className="ih-name">
+                              <Fit text={cur.name} min={0.72} />
+                              <button
+                                className="icon-btn ih-edit"
+                                aria-label={t('Rename {name}', { name: cur.name })}
+                                title={t('Rename')}
+                                onClick={() => {
+                                  setNameDraft(cur.name)
+                                  setRenaming(cur.id)
+                                }}
+                              >
+                                <Pencil size={13} />
+                              </button>
+                            </h2>
+                          )}
                           <div className="sb">{cur.group}</div>
                         </div>
                         <span className="pill" style={{ background: RES[cur.result].bg, color: RES[cur.result].fg }}>
@@ -588,7 +677,6 @@ export default function VpnApp() {
                         <button
                           className="cta"
                           style={{ background: cur.result === 'failed' ? 'var(--accent)' : 'rgba(255,255,255,.08)', color: cur.result === 'failed' ? '#fff' : 'var(--t1)' }}
-                          ref={testAgainRef}
                           aria-disabled={busy || engineDown}
                           onClick={() => {
                             if (busy || engineDown) return
@@ -642,13 +730,10 @@ export default function VpnApp() {
                           {confirmRemove === cur.id ? t('Click again to remove') : t('Remove server')}
                         </button>
                       )}
-                    </motion.div>
+                    </div>
                   ) : (
-                    <motion.div key="none" className="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-                      {t('No server selected.')}
-                    </motion.div>
+                    <div className="empty">{t('No server selected.')}</div>
                   )}
-                </AnimatePresence>
               </aside>
             </div>
           </>
@@ -662,14 +747,16 @@ export default function VpnApp() {
         servers={servers}
         liveId={liveId}
         phase={phase}
-        systemProxy={conn?.system_proxy ?? false}
+        mode={modeOf(conn)}
         fastest={fastestWorking}
         go={setPage}
         connect={(id) => connect(id)}
         disconnect={() => void call({ type: 'disconnect' }).catch(() => {})}
         testAll={() => testIds(null)}
         addServers={() => setAddOpen(true)}
-        setMode={(system) => void call({ type: 'set_system_proxy', enabled: system }).catch(() => {})}
+        subCount={snap?.subs?.length ?? 0}
+        updateSubs={() => void updateSubs(call, null)}
+        setMode={setMode}
       />
       <AddDialog open={addOpen} onOpenChange={setAddOpen} onImport={runImport} demo={kind === 'demo'} call={call} />
     </div>
@@ -695,7 +782,7 @@ function Onboarding({ onPick }: { onPick: () => void }) {
         <button className="onb-card" onClick={onPick}>
           <Database size={20} aria-hidden />
           <span className="t">{t('Import from another app')}</span>
-          <span className="d">{t('v2rayN, NekoRay, Throne, Clash Verge, FlClash, Clash Party and Hiddify. The other app is only read, never changed.')}</span>
+          <span className="d">{t('Your servers and groups from v2rayN or NekoRay. The other app is only read, never changed.')}</span>
         </button>
       </div>
     </div>
