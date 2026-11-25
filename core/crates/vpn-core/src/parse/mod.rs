@@ -29,11 +29,7 @@ pub fn import_text(input: &str) -> ImportReport {
     if let Some(r) = crate::apps::detect_text(text) {
         return r;
     }
-    let body = if text.contains("://") {
-        text.to_string()
-    } else {
-        decode_b64(text).and_then(|b| String::from_utf8(b).ok()).unwrap_or_else(|| text.to_string())
-    };
+    let body = if text.contains("://") { text.to_string() } else { decode_b64(text).and_then(|b| String::from_utf8(b).ok()).unwrap_or_else(|| text.to_string()) };
     let mut report = ImportReport::default();
     let mut seen = std::collections::HashSet::new();
     for (i, line) in body.lines().enumerate() {

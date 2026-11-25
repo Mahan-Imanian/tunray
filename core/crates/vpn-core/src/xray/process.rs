@@ -89,7 +89,10 @@ pub fn free_ports(n: usize) -> Result<Vec<u16>> {
 }
 
 fn pipe_logs(child: &mut Child, tx: broadcast::Sender<CoreEvent>) {
-    for reader in [child.stdout.take().map(|s| Box::new(s) as Box<dyn tokio::io::AsyncRead + Unpin + Send>), child.stderr.take().map(|s| Box::new(s) as Box<dyn tokio::io::AsyncRead + Unpin + Send>)].into_iter().flatten() {
+    for reader in [child.stdout.take().map(|s| Box::new(s) as Box<dyn tokio::io::AsyncRead + Unpin + Send>), child.stderr.take().map(|s| Box::new(s) as Box<dyn tokio::io::AsyncRead + Unpin + Send>)]
+        .into_iter()
+        .flatten()
+    {
         let tx = tx.clone();
         tokio::spawn(async move {
             let mut lines = BufReader::new(reader).lines();
@@ -130,10 +133,11 @@ impl Supervisor {
         let mut child = spawn(&bin, &config).await?;
         pipe_logs(&mut child, events.clone());
         if let Some(p) = opts.ready_port
-            && let Err(e) = wait_port(p, Duration::from_secs(8)).await {
-                let _ = child.kill().await;
-                return Err(e);
-            }
+            && let Err(e) = wait_port(p, Duration::from_secs(8)).await
+        {
+            let _ = child.kill().await;
+            return Err(e);
+        }
         let _ = events.send(CoreEvent::Started { pid: child.id().unwrap_or(0) });
         let _ = pid_tx.send(child.id().unwrap_or(0));
         let _ = run_tx.send(true);

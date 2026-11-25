@@ -3,8 +3,8 @@
 use anyhow::{Context, Result};
 use serde_json::Value;
 
-use super::spec::{Spec, b, header, list, port, s};
 use super::Entry;
+use super::spec::{Spec, b, header, list, port, s};
 
 pub fn looks_like(text: &str) -> bool {
     text.lines().any(|l| l.trim_start_matches('\u{feff}').starts_with("proxies:"))
@@ -36,7 +36,11 @@ pub fn spec_of(p: &Value) -> std::result::Result<Spec, String> {
             sp.user = s(p, "password");
             let plugin = s(p, "plugin");
             if !plugin.is_empty() {
-                let opts: Vec<String> = p.get("plugin-opts").and_then(Value::as_object).map(|o| o.iter().map(|(k, v)| if v.is_string() { format!("{k}={}", v.as_str().unwrap_or_default()) } else { format!("{k}={v}") }).collect()).unwrap_or_default();
+                let opts: Vec<String> = p
+                    .get("plugin-opts")
+                    .and_then(Value::as_object)
+                    .map(|o| o.iter().map(|(k, v)| if v.is_string() { format!("{k}={}", v.as_str().unwrap_or_default()) } else { format!("{k}={v}") }).collect())
+                    .unwrap_or_default();
                 sp.plugin = std::iter::once(plugin).chain(opts).collect::<Vec<_>>().join(";");
             }
             return Ok(sp);

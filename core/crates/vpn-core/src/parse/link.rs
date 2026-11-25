@@ -36,8 +36,34 @@ fn nonempty(v: Option<&String>) -> Option<String> {
 }
 
 const KNOWN_KEYS: &[&str] = &[
-    "type", "security", "sni", "fp", "pbk", "sid", "spx", "pqv", "flow", "encryption", "path", "host", "serviceName", "authority", "mode", "headerType", "alpn",
-    "allowInsecure", "insecure", "extra", "seed", "obfs", "obfs-password", "publickey", "address", "reserved", "mtu", "peer",
+    "type",
+    "security",
+    "sni",
+    "fp",
+    "pbk",
+    "sid",
+    "spx",
+    "pqv",
+    "flow",
+    "encryption",
+    "path",
+    "host",
+    "serviceName",
+    "authority",
+    "mode",
+    "headerType",
+    "alpn",
+    "allowInsecure",
+    "insecure",
+    "extra",
+    "seed",
+    "obfs",
+    "obfs-password",
+    "publickey",
+    "address",
+    "reserved",
+    "mtu",
+    "peer",
 ];
 
 fn query_map(u: &Url) -> BTreeMap<String, String> {
@@ -63,12 +89,7 @@ fn transport_from(q: &BTreeMap<String, String>) -> Result<Transport, LinkError> 
             multi: q.get("mode").map(|m| m == "multi").unwrap_or(false),
             authority: nonempty(q.get("authority")),
         },
-        "xhttp" | "splithttp" => Transport::Xhttp {
-            path: path.unwrap_or_else(|| "/".into()),
-            host,
-            mode: nonempty(q.get("mode")),
-            extra: q.get("extra").and_then(|e| serde_json::from_str(e).ok()),
-        },
+        "xhttp" | "splithttp" => Transport::Xhttp { path: path.unwrap_or_else(|| "/".into()), host, mode: nonempty(q.get("mode")), extra: q.get("extra").and_then(|e| serde_json::from_str(e).ok()) },
         "httpupgrade" => Transport::HttpUpgrade { path: path.unwrap_or_else(|| "/".into()), host },
         "kcp" | "mkcp" => Transport::Kcp { seed: nonempty(q.get("seed")), header: nonempty(q.get("headerType")) },
         other => return Err(LinkError::Malformed(format!("unknown transport `{other}`"))),
@@ -191,9 +212,10 @@ fn parse_vmess(s: &str) -> Result<Profile, LinkError> {
         }
     }
     if q.get("type").map(|t| t == "grpc").unwrap_or(false)
-        && let Some(p) = q.get("path").cloned() {
-            q.insert("serviceName".into(), p);
-        }
+        && let Some(p) = q.get("path").cloned()
+    {
+        q.insert("serviceName".into(), p);
+    }
     let known = ["v", "ps", "add", "port", "id", "aid", "scy", "net", "type", "host", "path", "tls", "sni", "alpn", "fp"];
     let extra = v.as_object().map(|o| o.iter().filter(|(k, _)| !known.contains(&k.as_str())).map(|(k, val)| (k.clone(), val.to_string())).collect()).unwrap_or_default();
     Ok(finish(Profile {

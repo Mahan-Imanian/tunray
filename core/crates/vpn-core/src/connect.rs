@@ -21,11 +21,7 @@ impl Session {
     }
 
     pub fn http_url(&self) -> String {
-        if self.local.auth {
-            format!("http://{}:{}@127.0.0.1:{}", self.local.creds.user, self.local.creds.pass, self.local.http_port)
-        } else {
-            format!("http://127.0.0.1:{}", self.local.http_port)
-        }
+        if self.local.auth { format!("http://{}:{}@127.0.0.1:{}", self.local.creds.user, self.local.creds.pass, self.local.http_port) } else { format!("http://127.0.0.1:{}", self.local.http_port) }
     }
 
     pub async fn stop(self) {
@@ -67,11 +63,7 @@ pub async fn verify_retry(socks_url: &str, probe_url: &str, attempts: u32, timeo
 }
 
 fn socks_url_of(local: &LocalInbound) -> String {
-    if local.auth {
-        format!("socks5h://{}:{}@127.0.0.1:{}", local.creds.user, local.creds.pass, local.socks_port)
-    } else {
-        format!("socks5h://127.0.0.1:{}", local.socks_port)
-    }
+    if local.auth { format!("socks5h://{}:{}@127.0.0.1:{}", local.creds.user, local.creds.pass, local.socks_port) } else { format!("socks5h://127.0.0.1:{}", local.socks_port) }
 }
 
 pub async fn open(bin: &std::path::Path, profile: &Profile, probe_url: &str, ports: Option<(u16, u16)>) -> Result<Session> {

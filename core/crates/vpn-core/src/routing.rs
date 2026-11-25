@@ -73,10 +73,33 @@ pub struct Preset {
 /// Presets that need no downloaded rule files. Country presets match the country's own domain,
 /// which is honest about what they cover: sites under .ir, .cn or .ru, not every local service.
 pub const PRESETS: &[Preset] = &[
-    Preset { id: "iran", name: "Iranian sites go direct", description: "Sites ending in .ir skip the proxy, so local banking and government sites work.", matchers: &["domain:ir"], action: Action::Direct },
+    Preset {
+        id: "iran",
+        name: "Iranian sites go direct",
+        description: "Sites ending in .ir skip the proxy, so local banking and government sites work.",
+        matchers: &["domain:ir"],
+        action: Action::Direct,
+    },
     Preset { id: "china", name: "Chinese sites go direct", description: "Sites ending in .cn skip the proxy.", matchers: &["domain:cn"], action: Action::Direct },
     Preset { id: "russia", name: "Russian sites go direct", description: "Sites ending in .ru and .рф skip the proxy.", matchers: &["domain:ru", "domain:xn--p1ai"], action: Action::Direct },
-    Preset { id: "ads", name: "Block common ad and tracking hosts", description: "A short built-in list of the largest ad and tracking networks.", matchers: &["domain:doubleclick.net", "domain:googlesyndication.com", "domain:googleadservices.com", "domain:adservice.google.com", "domain:scorecardresearch.com", "domain:adnxs.com", "domain:taboola.com", "domain:outbrain.com", "domain:criteo.com", "domain:criteo.net"], action: Action::Block },
+    Preset {
+        id: "ads",
+        name: "Block common ad and tracking hosts",
+        description: "A short built-in list of the largest ad and tracking networks.",
+        matchers: &[
+            "domain:doubleclick.net",
+            "domain:googlesyndication.com",
+            "domain:googleadservices.com",
+            "domain:adservice.google.com",
+            "domain:scorecardresearch.com",
+            "domain:adnxs.com",
+            "domain:taboola.com",
+            "domain:outbrain.com",
+            "domain:criteo.com",
+            "domain:criteo.net",
+        ],
+        action: Action::Block,
+    },
 ];
 
 #[derive(Debug, thiserror::Error, PartialEq)]

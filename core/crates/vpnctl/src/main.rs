@@ -13,7 +13,6 @@ use vpn_core::tester::{self, CancellationToken, Outcome, TestOptions};
 use vpn_core::xray::core::{CoreStore, version_of};
 use vpn_core::xray::process::CoreEvent;
 
-
 #[derive(Parser)]
 #[command(name = "vpnctl", about = "Engine control for TunRay: import, test and connect through Xray")]
 struct Cli {
@@ -139,11 +138,7 @@ async fn run_tests(bin: &std::path::Path, profiles: &[Profile], ping: bool, opts
         let eta = if done > 1 { (started.elapsed().as_secs_f32() / done as f32 * (total - done) as f32).round() as u32 } else { 0 };
         eprintln!("[{done:>3}/{total}] {name:<32} {}{}", describe(&r.outcome), if done < total && done > 1 { format!("   ~{eta}s left") } else { String::new() });
     };
-    if ping {
-        Ok(tester::tcp_ping_all(profiles, opts, &cancel, &mut progress).await)
-    } else {
-        tester::real_delay_all(bin, profiles, opts, &cancel, &mut progress).await
-    }
+    if ping { Ok(tester::tcp_ping_all(profiles, opts, &cancel, &mut progress).await) } else { tester::real_delay_all(bin, profiles, opts, &cancel, &mut progress).await }
 }
 
 #[tokio::main]
@@ -241,7 +236,8 @@ async fn main() -> Result<()> {
         Cmd::Config { target, out, tun } => {
             let profiles = load(&store)?;
             let p = pick(&profiles, &target)?;
-            let local = vpn_core::xray::config::LocalInbound { socks_port: 10900, http_port: 10901, creds: vpn_core::xray::config::Credentials::random(), system_port: None, allow_lan: false, auth: true };
+            let local =
+                vpn_core::xray::config::LocalInbound { socks_port: 10900, http_port: 10901, creds: vpn_core::xray::config::Credentials::random(), system_port: None, allow_lan: false, auth: true };
             let mut cfg = if tun {
                 let used: Vec<_> = vpn_core::netenv::adapters()?.into_iter().flat_map(|a| a.ipv4).collect();
                 let subnet = vpn_core::netenv::pick_tun_subnet(&used).context("no free subnet for VPN mode")?;
@@ -277,7 +273,15 @@ async fn main() -> Result<()> {
             println!("Adapters:");
             for a in &adapters {
                 let ips: Vec<String> = a.ipv4.iter().map(|(ip, p)| format!("{ip}/{p}")).collect();
-                println!("  {} {} | {} | type {} | {}{}", if a.up { "up  " } else { "down" }, a.name, a.description, a.if_type, ips.join(", "), if vpn_core::netenv::is_tunnel(a) { "  <- tunnel" } else { "" });
+                println!(
+                    "  {} {} | {} | type {} | {}{}",
+                    if a.up { "up  " } else { "down" },
+                    a.name,
+                    a.description,
+                    a.if_type,
+                    ips.join(", "),
+                    if vpn_core::netenv::is_tunnel(a) { "  <- tunnel" } else { "" }
+                );
             }
             let found = vpn_core::netenv::scan(false);
             println!("Conflicts: {}", if found.is_empty() { "none" } else { "" });

@@ -288,7 +288,10 @@ pub fn test_config(profiles: &[Profile], free: &[u16], creds: &Credentials) -> T
         let out_tag = format!("o{i}");
         match outbound(p, &out_tag) {
             Ok(o) => {
-                let Some(port) = free.next() else { ports.push((p.id.clone(), None)); continue };
+                let Some(port) = free.next() else {
+                    ports.push((p.id.clone(), None));
+                    continue;
+                };
                 let in_tag = format!("i{i}");
                 inbounds.push(json!({ "tag": in_tag, "listen": "127.0.0.1", "port": port, "protocol": "socks",
                                       "settings": { "auth": "password", "accounts": [{ "user": creds.user, "pass": creds.pass }], "udp": false } }));
@@ -300,13 +303,11 @@ pub fn test_config(profiles: &[Profile], free: &[u16], creds: &Credentials) -> T
         }
     }
     outbounds.push(json!({ "tag": "block", "protocol": "blackhole" }));
-    TestPlan {
-        config: json!({ "log": { "loglevel": "error" }, "inbounds": inbounds, "outbounds": outbounds, "routing": { "rules": rules } }),
-        ports,
-    }
+    TestPlan { config: json!({ "log": { "loglevel": "error" }, "inbounds": inbounds, "outbounds": outbounds, "routing": { "rules": rules } }), ports }
 }
 
-const SECRET_KEYS: &[&str] = &["id", "encryption", "password", "pass", "user", "address", "serverName", "host", "path", "shortId", "secretKey", "publicKey", "endpoint", "serviceName", "authority", "spiderX", "mldsa65Verify"];
+const SECRET_KEYS: &[&str] =
+    &["id", "encryption", "password", "pass", "user", "address", "serverName", "host", "path", "shortId", "secretKey", "publicKey", "endpoint", "serviceName", "authority", "spiderX", "mldsa65Verify"];
 
 pub fn mask_secrets(v: &mut Value) {
     match v {

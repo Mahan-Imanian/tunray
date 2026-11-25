@@ -33,7 +33,11 @@ fn nekoray_json_profiles_keep_groups_and_reality() {
     );
     std::fs::write(cfg.join(r"profiles\1.json"), ws).unwrap();
     std::fs::write(cfg.join(r"profiles\2.json"), r#"{"type":"shadowsocks","gid":9,"id":2,"bean":{"addr":"203.0.113.22","port":8388,"name":"neko-ss","method":"aes-128-gcm","pass":"pw"}}"#).unwrap();
-    std::fs::write(cfg.join(r"profiles\3.json"), r#"{"type":"hysteria2","gid":1,"id":3,"bean":{"addr":"203.0.113.23","port":443,"name":"neko-hy2","password":"pw","sni":"hy.example.com","obfsPassword":"ob"}}"#).unwrap();
+    std::fs::write(
+        cfg.join(r"profiles\3.json"),
+        r#"{"type":"hysteria2","gid":1,"id":3,"bean":{"addr":"203.0.113.23","port":443,"name":"neko-hy2","password":"pw","sni":"hy.example.com","obfsPassword":"ob"}}"#,
+    )
+    .unwrap();
     std::fs::write(cfg.join(r"profiles\4.json"), r#"{"type":"socks","gid":0,"id":4,"bean":{"addr":"203.0.113.24","port":1080}}"#).unwrap();
 
     let r = vpn_core::apps::import("nekoray", Some(&root)).unwrap();
@@ -75,8 +79,11 @@ fn throne_database_outbounds_are_imported() {
     std::fs::create_dir_all(root.join("config")).unwrap();
     let db = root.join(r"config\throne.db");
     let conn = rusqlite::Connection::open(&db).unwrap();
-    conn.execute_batch("create table groups (id integer primary key, name text not null default ''); insert into groups values (1, 'Throne group');
-         create table profiles (id integer primary key, type text, name text, gid integer, outbound_json text);").unwrap();
+    conn.execute_batch(
+        "create table groups (id integer primary key, name text not null default ''); insert into groups values (1, 'Throne group');
+         create table profiles (id integer primary key, type text, name text, gid integer, outbound_json text);",
+    )
+    .unwrap();
     let ob = r#"{"type":"trojan","tag":"t","server":"203.0.113.30","server_port":443,"password":"pw","tls":{"enabled":true,"server_name":"t.example.com"},"transport":{"type":"grpc","service_name":"svc"}}"#;
     conn.execute("insert into profiles values (1, 'trojan', 'throne-trojan', 1, ?1)", [ob]).unwrap();
     conn.execute("insert into profiles values (2, 'tuic', 'throne-tuic', 1, ?1)", [r#"{"type":"tuic","server":"203.0.113.31","server_port":443}"#]).unwrap();

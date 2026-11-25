@@ -32,7 +32,8 @@ fn vless_xhttp_with_extra_json() {
 
 #[test]
 fn vmess_base64_json() {
-    let json = format!(r#"{{"v":"2","ps":"uk","add":"203.0.113.12","port":"443","id":"{UUID}","aid":"0","scy":"auto","net":"ws","host":"uk.example.com","path":"/ws","tls":"tls","sni":"uk.example.com"}}"#);
+    let json =
+        format!(r#"{{"v":"2","ps":"uk","add":"203.0.113.12","port":"443","id":"{UUID}","aid":"0","scy":"auto","net":"ws","host":"uk.example.com","path":"/ws","tls":"tls","sni":"uk.example.com"}}"#);
     let link = format!("vmess://{}", base64::engine::general_purpose::STANDARD.encode(json));
     let p = parse_link(&link).unwrap();
     assert_eq!(p.name, "uk");

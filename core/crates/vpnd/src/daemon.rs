@@ -9,8 +9,8 @@ use tokio_util::sync::CancellationToken;
 use vpn_core::Profile;
 use vpn_core::connect::{self, Session, SwitchOutcome};
 use vpn_core::parse::{ImportReport, fetch_subscription, import_text};
-use vpn_core::sysproxy::SystemProxy;
 use vpn_core::routing::Routing;
+use vpn_core::sysproxy::SystemProxy;
 use vpn_core::tester::{self, Outcome, TestOptions};
 use vpn_core::xray::config::{Credentials, LocalInbound, Tuning};
 use vpn_core::xray::core::CoreStore;
@@ -215,16 +215,37 @@ impl Daemon {
         let settings: Settings = std::fs::read(data.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let subs: Vec<Subscription> = std::fs::read(data.join("subscriptions.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         // The local-port password stays the same across runs, so copied proxy URLs keep working.
-        let creds = std::fs::read(data.join("local-auth.json")).ok().and_then(|b| serde_json::from_slice::<(String, String)>(&b).ok()).map(|(user, pass)| Credentials { user, pass }).unwrap_or_else(|| {
-            let c = Credentials::random();
-            let _ = std::fs::create_dir_all(&data);
-            let _ = std::fs::write(data.join("local-auth.json"), serde_json::to_vec(&(&c.user, &c.pass)).unwrap_or_default());
-            c
-        });
+        let creds =
+            std::fs::read(data.join("local-auth.json")).ok().and_then(|b| serde_json::from_slice::<(String, String)>(&b).ok()).map(|(user, pass)| Credentials { user, pass }).unwrap_or_else(|| {
+                let c = Credentials::random();
+                let _ = std::fs::create_dir_all(&data);
+                let _ = std::fs::write(data.join("local-auth.json"), serde_json::to_vec(&(&c.user, &c.pass)).unwrap_or_default());
+                c
+            });
         let logfile = crate::diagnostics::LogFile::open(&data);
         let (events, _) = broadcast::channel(1024);
         Arc::new(Self {
-            inner: Mutex::new(Inner { profiles, results, session: None, phase: ConnPhase::Off, target: None, since: None, switching_from: None, want_system_proxy: settings.system_proxy, testing: None, conflicts: Vec::new(), settings, recover_failed_open: false, subs, updating: Default::default(), creds, system_port: None, vpn: None, vpn_service: "unknown", port_fallback: None }),
+            inner: Mutex::new(Inner {
+                profiles,
+                results,
+                session: None,
+                phase: ConnPhase::Off,
+                target: None,
+                since: None,
+                switching_from: None,
+                want_system_proxy: settings.system_proxy,
+                testing: None,
+                conflicts: Vec::new(),
+                settings,
+                recover_failed_open: false,
+                subs,
+                updating: Default::default(),
+                creds,
+                system_port: None,
+                vpn: None,
+                vpn_service: "unknown",
+                port_fallback: None,
+            }),
             events,
             sysproxy: SystemProxy::new(data.join("sysproxy.journal.json")),
             data,
@@ -287,10 +308,14 @@ impl Daemon {
             "warning" | "warn" => "warning",
             _ => "info",
         };
-        self.push_log(lvl, "app", match &detail {
-            Some(d) => format!("{title}: {d}"),
-            None => title.clone(),
-        });
+        self.push_log(
+            lvl,
+            "app",
+            match &detail {
+                Some(d) => format!("{title}: {d}"),
+                None => title.clone(),
+            },
+        );
         let _ = self.events.send(Event::Notice { level: level.into(), title, detail });
     }
 
@@ -364,7 +389,16 @@ impl Daemon {
             subs: inner
                 .subs
                 .iter()
-                .map(|s| SubView { id: s.id.clone(), name: s.name.clone(), url: s.url.clone(), updated_at: s.updated_at, error: s.error.clone(), auto: s.auto, count: inner.profiles.iter().filter(|p| p.group == s.name).count(), updating: inner.updating.contains(&s.id) })
+                .map(|s| SubView {
+                    id: s.id.clone(),
+                    name: s.name.clone(),
+                    url: s.url.clone(),
+                    updated_at: s.updated_at,
+                    error: s.error.clone(),
+                    auto: s.auto,
+                    count: inner.profiles.iter().filter(|p| p.group == s.name).count(),
+                    updating: inner.updating.contains(&s.id),
+                })
                 .collect(),
         }
     }
@@ -751,7 +785,17 @@ impl Daemon {
         let now = now_ms();
         if let Ok(mut guard) = self.activity.lock() {
             let (map, dirty) = &mut *guard;
-            let e = map.entry(host.clone()).or_insert_with(|| ActivityEntry { host: host.clone(), port, network: network.clone(), inbound: inbound.clone(), outbound: outbound.clone(), count: 0, first: now, last: now, rule: None });
+            let e = map.entry(host.clone()).or_insert_with(|| ActivityEntry {
+                host: host.clone(),
+                port,
+                network: network.clone(),
+                inbound: inbound.clone(),
+                outbound: outbound.clone(),
+                count: 0,
+                first: now,
+                last: now,
+                rule: None,
+            });
             e.count += 1;
             e.last = now;
             e.port = port;
@@ -775,11 +819,7 @@ impl Daemon {
             let on = inner.phase == ConnPhase::On;
             (inner.session.as_ref().filter(|_| on).map(|s| s.socks_url()), inner.settings.probe_url.clone(), on && inner.vpn.is_some())
         };
-        let ms = if vpn {
-            direct_probe(&probe).await
-        } else {
-            connect::verify_through(&url?, &probe, std::time::Duration::from_secs(6)).await.ok()
-        };
+        let ms = if vpn { direct_probe(&probe).await } else { connect::verify_through(&url?, &probe, std::time::Duration::from_secs(6)).await.ok() };
         let point = HealthPoint { at: now_ms(), ms };
         if let Ok(mut h) = self.health.lock() {
             if h.len() >= MAX_HEALTH {
@@ -820,10 +860,15 @@ impl Daemon {
             let candidates: Vec<(String, Option<u32>)> = inner
                 .profiles
                 .iter()
-                .map(|p| (p.id.clone(), match inner.results.get(&p.id).and_then(|r| r.real.clone()) {
-                    Some(LastResult::Ok { ms }) => Some(ms),
-                    _ => None,
-                }))
+                .map(|p| {
+                    (
+                        p.id.clone(),
+                        match inner.results.get(&p.id).and_then(|r| r.real.clone()) {
+                            Some(LastResult::Ok { ms }) => Some(ms),
+                            _ => None,
+                        },
+                    )
+                })
                 .collect();
             let names: HashMap<String, String> = inner.profiles.iter().map(|p| (p.id.clone(), p.name.clone())).collect();
             (current, candidates, inner.settings.auto_switch, names)
@@ -1065,7 +1110,8 @@ impl Daemon {
             let mut inner = self.inner.lock().await;
             let routing_changed = inner.settings.routing != next.routing;
             let o = &inner.settings;
-            let conn_changed = (o.socks_port, o.http_port, o.local_auth, o.allow_lan, o.mux, &o.log_level) != (next.socks_port, next.http_port, next.local_auth, next.allow_lan, next.mux, &next.log_level);
+            let conn_changed =
+                (o.socks_port, o.http_port, o.local_auth, o.allow_lan, o.mux, &o.log_level) != (next.socks_port, next.http_port, next.local_auth, next.allow_lan, next.mux, &next.log_level);
             let bypass_changed = o.bypass != next.bypass;
             // The engine owns this; a settings object fetched earlier must not roll it back.
             next.last_server = o.last_server.clone();
@@ -1255,7 +1301,11 @@ impl Daemon {
             if (busy(socks) || busy(http))
                 && let Ok(free) = vpn_core::xray::process::free_ports(2)
             {
-                self.notice("warning", "Local ports in use", Some(format!("Port {socks} or {http} is taken by another app, so this connection uses {} and {}. Pick other ports in Settings to keep them fixed.", free[0], free[1])));
+                self.notice(
+                    "warning",
+                    "Local ports in use",
+                    Some(format!("Port {socks} or {http} is taken by another app, so this connection uses {} and {}. Pick other ports in Settings to keep them fixed.", free[0], free[1])),
+                );
                 inner.port_fallback = Some(((socks, http), (free[0], free[1])));
                 (socks, http) = (free[0], free[1]);
             }
@@ -1470,8 +1520,5 @@ async fn import_app(app: String, path: Option<String>) -> Result<ImportReport> {
 
 pub async fn detect_apps() -> Vec<DetectedApp> {
     let found = tokio::task::spawn_blocking(vpn_core::apps::detect).await.unwrap_or_default();
-    found
-        .into_iter()
-        .map(|d| DetectedApp { app: d.app.to_string(), name: d.name, path: d.path.display().to_string(), profiles: d.profiles, skipped: d.skipped, note: d.note })
-        .collect()
+    found.into_iter().map(|d| DetectedApp { app: d.app.to_string(), name: d.name, path: d.path.display().to_string(), profiles: d.profiles, skipped: d.skipped, note: d.note }).collect()
 }

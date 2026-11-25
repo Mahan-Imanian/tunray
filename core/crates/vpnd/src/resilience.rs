@@ -17,11 +17,8 @@ pub fn fallback_order(current: &str, candidates: &[(String, Option<u32>)], max: 
 /// Changes when Wi-Fi switches, a cable is pulled, or an address renews. Link-local addresses and
 /// adapters that are down are ignored, so an idle virtual adapter can't trigger a reconnect.
 pub fn network_signature(adapters: &[Adapter]) -> String {
-    let mut parts: Vec<String> = adapters
-        .iter()
-        .filter(|a| a.up && a.if_type != 24)
-        .flat_map(|a| a.ipv4.iter().filter(|(ip, _)| !ip.is_link_local()).map(move |(ip, p)| format!("{}={ip}/{p}", a.name)))
-        .collect();
+    let mut parts: Vec<String> =
+        adapters.iter().filter(|a| a.up && a.if_type != 24).flat_map(|a| a.ipv4.iter().filter(|(ip, _)| !ip.is_link_local()).map(move |(ip, p)| format!("{}={ip}/{p}", a.name))).collect();
     parts.sort();
     parts.join(";")
 }

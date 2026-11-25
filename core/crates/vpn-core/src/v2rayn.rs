@@ -165,10 +165,8 @@ fn to_link(r: &Row) -> std::result::Result<String, String> {
 
 pub fn import(db: &Path) -> Result<ImportReport> {
     let conn = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX).with_context(|| format!("opening {}", db.display()))?;
-    let subs: HashMap<String, String> = rows(&conn, "select * from SubItem").unwrap_or_default().into_iter().filter_map(|r| Some((r.get("Id")?.clone(), r.get("Remarks").cloned().unwrap_or_else(|| "Subscription".into())))).collect();
-    let entries = rows(&conn, "select * from ProfileItem")?
-        .iter()
-        .map(|r| Entry::new(to_link(r), r.get("Subid").and_then(|s| subs.get(s)).cloned().unwrap_or_else(|| "From v2rayN".into())))
-        .collect();
+    let subs: HashMap<String, String> =
+        rows(&conn, "select * from SubItem").unwrap_or_default().into_iter().filter_map(|r| Some((r.get("Id")?.clone(), r.get("Remarks").cloned().unwrap_or_else(|| "Subscription".into())))).collect();
+    let entries = rows(&conn, "select * from ProfileItem")?.iter().map(|r| Entry::new(to_link(r), r.get("Subid").and_then(|s| subs.get(s)).cloned().unwrap_or_else(|| "From v2rayN".into()))).collect();
     Ok(report_from(entries, "v2rayN"))
 }

@@ -2,8 +2,8 @@
 
 use serde_json::Value;
 
-use super::spec::{Spec, b, header, list, port, s};
 use super::Entry;
+use super::spec::{Spec, b, header, list, port, s};
 
 /// Outbound types that route traffic but are not servers; they are left out quietly.
 const NOT_SERVERS: &[&str] = &["selector", "urltest", "direct", "block", "dns", "loadbalance", "fallback"];

@@ -37,7 +37,25 @@ const IF_TYPE_TUNNEL: u32 = 131;
 /// Our own adapter, once TUN exists, must not count as a conflict.
 pub const OWN_ADAPTER: &str = "TunRay";
 
-const TUNNEL_WORDS: &[&str] = &["wintun", "wireguard", "tap-windows", "tap adapter", "openvpn", "tun ", "hotspot shield", "nordlynx", "proton", "expressvpn", "mullvad", "cloudflare warp", "zerotier", "tailscale", "sing-box", "clash", "mihomo"];
+const TUNNEL_WORDS: &[&str] = &[
+    "wintun",
+    "wireguard",
+    "tap-windows",
+    "tap adapter",
+    "openvpn",
+    "tun ",
+    "hotspot shield",
+    "nordlynx",
+    "proton",
+    "expressvpn",
+    "mullvad",
+    "cloudflare warp",
+    "zerotier",
+    "tailscale",
+    "sing-box",
+    "clash",
+    "mihomo",
+];
 const VIRTUAL_OK: &[&str] = &["hyper-v", "vethernet", "loopback", "virtualbox host-only", "vmware", "bluetooth", "wi-fi direct", "kernel debug"];
 
 /// Known clients that set up their own TUN or system proxy, matched on the executable name.
@@ -131,10 +149,7 @@ fn overlaps(a: (Ipv4Addr, u8), b: (Ipv4Addr, u8)) -> bool {
 /// Picks a /30 for the TUN adapter that overlaps nothing already in use (register 6).
 /// Avoids 100.64.0.0/10, which carrier NAT, Tailscale and Hotspot Shield use.
 pub fn pick_tun_subnet(used: &[(Ipv4Addr, u8)]) -> Option<(Ipv4Addr, u8)> {
-    let candidates = (19..=31u8)
-        .map(|b| Ipv4Addr::new(172, b, 0, 0))
-        .chain((200..=250u8).step_by(10).map(|b| Ipv4Addr::new(10, b, 0, 0)))
-        .chain([Ipv4Addr::new(192, 168, 250, 0)]);
+    let candidates = (19..=31u8).map(|b| Ipv4Addr::new(172, b, 0, 0)).chain((200..=250u8).step_by(10).map(|b| Ipv4Addr::new(10, b, 0, 0))).chain([Ipv4Addr::new(192, 168, 250, 0)]);
     candidates.map(|ip| (ip, 30)).find(|c| !used.iter().any(|u| overlaps(*c, *u)))
 }
 
@@ -222,14 +237,7 @@ pub fn is_elevated() -> bool {
 #[cfg(windows)]
 pub fn scan(our_proxy: bool) -> Vec<Conflict> {
     let adapters = adapters().unwrap_or_default();
-    let foreign = if our_proxy {
-        None
-    } else {
-        crate::sysproxy::read_system()
-            .ok()
-            .filter(|s| s.enable == 1)
-            .and_then(|s| s.server)
-    };
+    let foreign = if our_proxy { None } else { crate::sysproxy::read_system().ok().filter(|s| s.enable == 1).and_then(|s| s.server) };
     conflicts(&adapters, &processes(), foreign.as_deref())
 }
 

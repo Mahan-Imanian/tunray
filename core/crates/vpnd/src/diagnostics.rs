@@ -58,7 +58,23 @@ fn secrets_of(p: &Profile) -> Vec<String> {
         walk(&v, &mut out);
     }
     // Protocol and transport words are not secrets and appear in normal log text.
-    let common = ["none", "auto", "chrome", "firefox", "safari", "random", "packet-up", "stream-up", "stream-one", "xtls-rprx-vision", "aes-128-gcm", "aes-256-gcm", "chacha20-poly1305", "2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm"];
+    let common = [
+        "none",
+        "auto",
+        "chrome",
+        "firefox",
+        "safari",
+        "random",
+        "packet-up",
+        "stream-up",
+        "stream-one",
+        "xtls-rprx-vision",
+        "aes-128-gcm",
+        "aes-256-gcm",
+        "chacha20-poly1305",
+        "2022-blake3-aes-128-gcm",
+        "2022-blake3-aes-256-gcm",
+    ];
     out.retain(|s| !common.contains(&s.to_ascii_lowercase().as_str()));
     out.sort_by_key(|s| std::cmp::Reverse(s.len()));
     out.dedup();
@@ -166,7 +182,10 @@ mod tests {
 
     #[test]
     fn server_names_hosts_and_sni_are_removed() {
-        let p = vpn_core::parse::parse_link("vless://1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10@edge.example.net:443?security=tls&type=ws&host=cdn.example.org&path=%2Fsecret-path&sni=cdn.example.org#My%20Home%20Server").unwrap();
+        let p = vpn_core::parse::parse_link(
+            "vless://1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10@edge.example.net:443?security=tls&type=ws&host=cdn.example.org&path=%2Fsecret-path&sni=cdn.example.org#My%20Home%20Server",
+        )
+        .unwrap();
         let out = scrub_line("My Home Server: dial edge.example.net via cdn.example.org/secret-path failed", &[p]);
         assert_eq!(out, "server 1: dial <redacted> via <redacted><redacted> failed");
     }

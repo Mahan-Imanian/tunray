@@ -5,7 +5,9 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use vpn_svc::{DISPLAY_NAME, SERVICE_NAME};
-use windows_service::service::{ServiceAccess, ServiceAction, ServiceActionType, ServiceErrorControl, ServiceFailureActions, ServiceFailureResetPeriod, ServiceInfo, ServiceStartType, ServiceState, ServiceType};
+use windows_service::service::{
+    ServiceAccess, ServiceAction, ServiceActionType, ServiceErrorControl, ServiceFailureActions, ServiceFailureResetPeriod, ServiceInfo, ServiceStartType, ServiceState, ServiceType,
+};
 use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
 
 const ERROR_SERVICE_DOES_NOT_EXIST: i32 = 1060;
@@ -65,7 +67,12 @@ pub fn install() -> Result<()> {
     };
     svc.set_description("Runs VPN mode for TunRay. It only accepts requests from this PC and builds every Xray config itself.")?;
     let restart = |s| ServiceAction { action_type: ServiceActionType::Restart, delay: Duration::from_secs(s) };
-    svc.update_failure_actions(ServiceFailureActions { reset_period: ServiceFailureResetPeriod::After(Duration::from_secs(86_400)), reboot_msg: None, command: None, actions: Some(vec![restart(5), restart(30)]) })?;
+    svc.update_failure_actions(ServiceFailureActions {
+        reset_period: ServiceFailureResetPeriod::After(Duration::from_secs(86_400)),
+        reboot_msg: None,
+        command: None,
+        actions: Some(vec![restart(5), restart(30)]),
+    })?;
     svc.start::<&str>(&[]).context("starting the service")?;
     println!("Installed and started {SERVICE_NAME}.");
     Ok(())

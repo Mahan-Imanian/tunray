@@ -15,7 +15,10 @@ use crate::parse::ImportReport;
 
 #[derive(Debug, Clone)]
 pub enum Layout {
-    Json { profiles: PathBuf, groups: PathBuf },
+    Json {
+        profiles: PathBuf,
+        groups: PathBuf,
+    },
     ThroneDb(PathBuf),
     /// Newer NekoBox forks keep profiles in a LevelDB store in their own binary format.
     LevelDb,

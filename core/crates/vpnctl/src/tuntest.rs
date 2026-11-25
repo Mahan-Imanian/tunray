@@ -111,7 +111,10 @@ async fn run_inner(cores: &CoreStore, p: &Profile, minutes: u64, dir: &Path, all
     let _ = std::fs::write(dir.join("heartbeat"), b"start");
     let started = Instant::now();
     let mut child = process::spawn(&bin, &cfg).await?;
-    for pipe in [child.stdout.take().map(|s| Box::new(s) as Box<dyn tokio::io::AsyncRead + Unpin + Send>), child.stderr.take().map(|s| Box::new(s) as Box<dyn tokio::io::AsyncRead + Unpin + Send>)].into_iter().flatten() {
+    for pipe in [child.stdout.take().map(|s| Box::new(s) as Box<dyn tokio::io::AsyncRead + Unpin + Send>), child.stderr.take().map(|s| Box::new(s) as Box<dyn tokio::io::AsyncRead + Unpin + Send>)]
+        .into_iter()
+        .flatten()
+    {
         let path = log_path.clone();
         tokio::spawn(async move {
             let mut lines = BufReader::new(pipe).lines();

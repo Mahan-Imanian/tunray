@@ -17,33 +17,60 @@ pub enum TestKind {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "from", rename_all = "lowercase")]
 pub enum ImportSource {
-    Text { text: String },
-    Url { url: String },
+    Text {
+        text: String,
+    },
+    Url {
+        url: String,
+    },
     /// Another desktop client: "v2rayn" or "nekoray". Without a path the first install found is used.
-    App { app: String, path: Option<String> },
+    App {
+        app: String,
+        path: Option<String>,
+    },
     /// Older form of `App { app: "v2rayn" }`, still accepted.
-    V2rayn { path: Option<String> },
+    V2rayn {
+        path: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Request {
-    Hello { version: u32 },
+    Hello {
+        version: u32,
+    },
     GetState,
-    Import { source: ImportSource },
+    Import {
+        source: ImportSource,
+    },
     /// Lists the supported desktop clients installed on this PC; the reply is a list of DetectedApp.
     DetectApps,
-    Remove { ids: Vec<String> },
-    Test { ids: Option<Vec<String>>, kind: TestKind, concurrency: Option<usize> },
+    Remove {
+        ids: Vec<String>,
+    },
+    Test {
+        ids: Option<Vec<String>>,
+        kind: TestKind,
+        concurrency: Option<usize>,
+    },
     CancelTest,
-    Connect { id: String },
+    Connect {
+        id: String,
+    },
     Disconnect,
-    SetSystemProxy { enabled: bool },
+    SetSystemProxy {
+        enabled: bool,
+    },
     /// VPN mode: every app through a virtual adapter, run by the TunRay service.
-    SetVpnMode { enabled: bool },
+    SetVpnMode {
+        enabled: bool,
+    },
     GetSettings,
     /// The whole settings object, as returned by GetSettings with changes applied.
-    SetSettings { settings: serde_json::Value },
+    SetSettings {
+        settings: serde_json::Value,
+    },
     GetActivity,
     ClearActivity,
     GetLogs,
@@ -51,11 +78,24 @@ pub enum Request {
     SaveDiagnostics,
     ClearLogs,
     /// Downloads subscriptions again (all of them without ids); the reply is a list of SubUpdate.
-    UpdateSubs { ids: Option<Vec<String>> },
-    EditSub { id: String, name: Option<String>, url: Option<String>, auto: Option<bool> },
+    UpdateSubs {
+        ids: Option<Vec<String>>,
+    },
+    EditSub {
+        id: String,
+        name: Option<String>,
+        url: Option<String>,
+        auto: Option<bool>,
+    },
     /// Forgets a subscription; with `servers` its servers go too, otherwise they stay as a plain group.
-    RemoveSub { id: String, servers: bool },
-    RenameServer { id: String, name: String },
+    RemoveSub {
+        id: String,
+        servers: bool,
+    },
+    RenameServer {
+        id: String,
+        name: String,
+    },
     Shutdown,
 }
 
