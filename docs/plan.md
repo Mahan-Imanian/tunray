@@ -128,6 +128,10 @@ M1 needs no admin rights and touches no system networking, so it is safe to buil
     - The installer bundles `vpnd` and the pinned Xray. Engine data moved to `%LOCALAPPDATA%\app.vpn-app.desktop` (moved automatically), because a per-user install puts the program in `%LOCALAPPDATA%\vpn-app`.
   - **Closed after the tuning pass:** the system-proxy choice is now remembered across restarts.
   - **Carried forward:** decide whether to accept about 160 MB with the window open; click through the installer and Quit in the tray by hand.
+- **M6 groundwork (2026-11-25):**
+  - A diagnostics report, saved from Settings › Help to the Downloads folder. It strips server names, addresses, SNI, host and path values, UUIDs, IPv4 and IPv6 addresses and ports; unit-tested. A live report from your setup contained none of your servers' identifying strings, no IPs and no IDs.
+  - A rotating engine log file (about 1 MB plus one old file) in `%LOCALAPPDATA%app.vpn-app.desktoplogs`, so the history survives a crash.
+  - **Still needs decisions from you:** the final name (for the installer, repo and bundle id); a code-signing certificate; where releases are hosted (the signed updater needs a URL and an Ed25519 key); and the licence.
 - **M4 done on 2026-11-25 (proxy and system-proxy modes; VPN mode inherits it once M3 lands):**
   - **Detection:**
     - Health check every 30 s through the live server; a miss is checked again after 5 s.
