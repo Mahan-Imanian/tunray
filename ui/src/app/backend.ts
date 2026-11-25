@@ -1,0 +1,48 @@
+import type { Backend, EngineEvent, LinkStatus, Request } from './types'
+import { createDemoBackend } from './demo'
+
+const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+
+function createTauriBackend(): Backend {
+  const core = import('@tauri-apps/api/core')
+  const event = import('@tauri-apps/api/event')
+  const sub = <T,>(name: string, cb: (p: T) => void) => {
+    let off: (() => void) | null = null
+    let dead = false
+    event.then(({ listen }) =>
+      listen<T>(name, (e) => cb(e.payload)).then((u) => {
+        if (dead) u()
+        else off = u
+      }),
+    )
+    return () => {
+      dead = true
+      off?.()
+    }
+  }
+  return {
+    kind: 'tauri',
+    rpc: async <T,>(req: Request) => (await core).invoke<T>('rpc', { req }),
+    onEvent: (cb) => sub<EngineEvent>('vpnd-event', cb),
+    onStatus: (cb) => {
+      const off = sub<LinkStatus>('vpnd-status', cb)
+      // The shell may reach the engine before this page subscribes, so ask until it is up.
+      let stop = false
+      const poll = async () => {
+        const { invoke } = await core
+        while (!stop) {
+          const s = await invoke<LinkStatus>('link_status').catch(() => ({ connected: false }))
+          if (s.connected) return cb(s)
+          await new Promise((r) => setTimeout(r, 50))
+        }
+      }
+      void poll()
+      return () => {
+        stop = true
+        off()
+      }
+    },
+  }
+}
+
+export const backend: Backend = isTauri ? createTauriBackend() : createDemoBackend()
