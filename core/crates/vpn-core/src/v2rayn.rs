@@ -7,7 +7,8 @@ use rusqlite::types::Value as SqlValue;
 use rusqlite::{Connection, OpenFlags};
 use url::form_urlencoded;
 
-use crate::parse::{ImportReport, Skipped, import_text};
+use crate::apps::{Entry, report_from};
+use crate::parse::ImportReport;
 
 pub fn default_db_paths() -> Vec<PathBuf> {
     let mut v = vec![PathBuf::from(r"D:\v2rayN\guiConfigs\guiNDB.db"), PathBuf::from(r"C:\v2rayN\guiConfigs\guiNDB.db")];
@@ -165,25 +166,9 @@ fn to_link(r: &Row) -> std::result::Result<String, String> {
 pub fn import(db: &Path) -> Result<ImportReport> {
     let conn = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX).with_context(|| format!("opening {}", db.display()))?;
     let subs: HashMap<String, String> = rows(&conn, "select * from SubItem").unwrap_or_default().into_iter().filter_map(|r| Some((r.get("Id")?.clone(), r.get("Remarks").cloned().unwrap_or_else(|| "Subscription".into())))).collect();
-    let mut links = Vec::new();
-    let mut groups = Vec::new();
-    let mut skipped = Vec::new();
-    for (i, r) in rows(&conn, "select * from ProfileItem")?.iter().enumerate() {
-        match to_link(r) {
-            Ok(l) => {
-                links.push(l);
-                groups.push(r.get("Subid").and_then(|s| subs.get(s)).cloned().unwrap_or_else(|| "From v2rayN".into()));
-            }
-            Err(reason) => skipped.push(Skipped { line: i + 1, scheme: "v2rayN".into(), reason }),
-        }
-    }
-    let mut report = import_text(&links.join("\n"));
-    let by_line: Vec<String> = groups;
-    for p in report.profiles.iter_mut() {
-        if let Some(idx) = links.iter().position(|l| crate::parse::parse_link(l).map(|x| x.id == p.id).unwrap_or(false)) {
-            p.group = by_line.get(idx).cloned().unwrap_or_default();
-        }
-    }
-    report.skipped.extend(skipped);
-    Ok(report)
+    let entries = rows(&conn, "select * from ProfileItem")?
+        .iter()
+        .map(|r| Entry::new(to_link(r), r.get("Subid").and_then(|s| subs.get(s)).cloned().unwrap_or_else(|| "From v2rayN".into())))
+        .collect();
+    Ok(report_from(entries, "v2rayN"))
 }

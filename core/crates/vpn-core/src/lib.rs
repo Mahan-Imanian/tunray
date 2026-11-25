@@ -1,3 +1,4 @@
+pub mod apps;
 pub mod connect;
 pub mod journal;
 pub mod model;
