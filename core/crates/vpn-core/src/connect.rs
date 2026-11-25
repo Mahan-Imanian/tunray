@@ -3,7 +3,8 @@ use std::time::{Duration, Instant};
 use anyhow::{Result, bail};
 
 use crate::model::Profile;
-use crate::xray::config::{Credentials, LocalInbound, connect_config};
+use crate::routing::Routing;
+use crate::xray::config::{Credentials, LocalInbound, connect_config_routed};
 use crate::xray::core::config_check;
 use crate::xray::process::{Supervisor, SupervisorOptions, free_ports};
 
@@ -43,10 +44,14 @@ pub async fn open(bin: &std::path::Path, profile: &Profile, probe_url: &str, por
 }
 
 pub async fn open_with(bin: &std::path::Path, profile: &Profile, probe_url: &str, ports: Option<(u16, u16)>, system_proxy: bool) -> Result<Session> {
+    open_routed(bin, profile, probe_url, ports, system_proxy, &Routing::default()).await
+}
+
+pub async fn open_routed(bin: &std::path::Path, profile: &Profile, probe_url: &str, ports: Option<(u16, u16)>, system_proxy: bool, routing: &Routing) -> Result<Session> {
     let free = free_ports(3)?;
     let (socks_port, http_port) = ports.unwrap_or((free[0], free[1]));
     let local = LocalInbound { socks_port, http_port, creds: Credentials::random(), system_port: system_proxy.then_some(free[2]) };
-    let config = connect_config(profile, &local)?;
+    let config = connect_config_routed(profile, &local, routing)?;
     config_check(bin, &config).await?;
     let supervisor = Supervisor::start(bin.to_path_buf(), config, SupervisorOptions { ready_port: Some(socks_port), ..Default::default() }).await?;
     let socks = format!("socks5h://{}:{}@127.0.0.1:{}", local.creds.user, local.creds.pass, socks_port);
@@ -65,8 +70,12 @@ pub enum SwitchOutcome {
 }
 
 pub async fn switch(bin: &std::path::Path, current: Session, next: &Profile, probe_url: &str) -> SwitchOutcome {
+    switch_routed(bin, current, next, probe_url, &Routing::default()).await
+}
+
+pub async fn switch_routed(bin: &std::path::Path, current: Session, next: &Profile, probe_url: &str, routing: &Routing) -> SwitchOutcome {
     let sys = current.local.system_port.is_some();
-    match open_with(bin, next, probe_url, None, sys).await {
+    match open_routed(bin, next, probe_url, None, sys, routing).await {
         Ok(new_session) => {
             current.stop().await;
             SwitchOutcome::Switched(new_session)

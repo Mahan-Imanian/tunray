@@ -146,6 +146,11 @@ fn inbound_pair(socks_tag: &str, http_tag: &str, socks_port: u16, http_port: u16
 }
 
 pub fn connect_config(p: &Profile, local: &LocalInbound) -> Result<Value, ConfigError> {
+    connect_config_routed(p, local, &crate::routing::Routing::default())
+}
+
+/// The connect config with the user's routing rules applied after the loopback rule.
+pub fn connect_config_routed(p: &Profile, local: &LocalInbound, routing: &crate::routing::Routing) -> Result<Value, ConfigError> {
     let [socks, http] = inbound_pair("in-socks", "in-http", local.socks_port, local.http_port, &local.creds);
     let mut inbounds = vec![socks, http];
     if let Some(p) = local.system_port {
@@ -156,7 +161,7 @@ pub fn connect_config(p: &Profile, local: &LocalInbound) -> Result<Value, Config
         "log": { "loglevel": "warning" },
         "inbounds": inbounds,
         "outbounds": [outbound(p, "proxy")?, { "tag": "direct", "protocol": "freedom" }, { "tag": "block", "protocol": "blackhole" }],
-        "routing": { "domainStrategy": "AsIs", "rules": [{ "type": "field", "ip": ["127.0.0.0/8", "::1/128"], "outboundTag": "direct" }] },
+        "routing": { "domainStrategy": "AsIs", "rules": std::iter::once(json!({ "type": "field", "ip": ["127.0.0.0/8", "::1/128"], "outboundTag": "direct" })).chain(routing.xray_rules()).collect::<Vec<_>>() },
     }))
 }
 
