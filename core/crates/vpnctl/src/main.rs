@@ -1,6 +1,8 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+mod tuntest;
+
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use vpn_core::Profile;
@@ -51,6 +53,17 @@ enum Cmd {
     },
     #[command(about = "Show and verify the pinned Xray core")]
     Core,
+    /// Live VPN-mode test, run elevated; ends itself when the heartbeat file in --dir goes stale
+    TunTest {
+        target: String,
+        #[arg(long, default_value_t = 15)]
+        minutes: u64,
+        #[arg(long)]
+        dir: PathBuf,
+        /// Chain through another active VPN instead of refusing. Hotspot Shield drops its tunnel when this is tried.
+        #[arg(long)]
+        chain: bool,
+    },
     /// Show network adapters, conflicting VPN or proxy apps, and the subnet TUN would use (read-only)
     Env,
     #[command(about = "Print the generated Xray config for a server, with secrets masked")]
@@ -131,7 +144,7 @@ async fn main() -> Result<()> {
     let store = cli.store.unwrap_or_else(|| data_dir().join("profiles.json"));
     let cores = CoreStore::new(cli.cores.unwrap_or_else(|| {
         let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_default();
-        [exe_dir.join("cores"), PathBuf::from("cores")].into_iter().find(|p| p.exists()).unwrap_or_else(|| PathBuf::from("cores"))
+        [exe_dir.join("cores"), exe_dir.join("../../cores"), PathBuf::from("cores")].into_iter().find(|p| p.exists()).unwrap_or_else(|| PathBuf::from("cores"))
     }));
 
     match cli.cmd {
@@ -241,6 +254,11 @@ async fn main() -> Result<()> {
                 vpn_core::xray::config::mask_secrets(&mut cfg);
                 println!("{}", serde_json::to_string_pretty(&cfg)?);
             }
+        }
+        Cmd::TunTest { target, minutes, dir, chain } => {
+            let profiles = load(&store)?;
+            let p = pick(&profiles, &target)?;
+            tuntest::run(&cores, p, minutes, &dir, chain).await?;
         }
         Cmd::Env => {
             let adapters = vpn_core::netenv::adapters()?;
