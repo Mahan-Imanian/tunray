@@ -89,7 +89,7 @@ Every row is a known competitor failure with a source. Each becomes an automated
 | M1 ✓ | **Engine core:** Rust workspace (`vpnd` service plus a CLI), link and subscription parser, Xray manager, TCP ping and real delay tester, proxy mode | The CLI imports the user's subscription, tests it, and connects through Xray in SOCKS/HTTP mode; registers 7, 8, 9, 10 and 13 pass |
 | M2 ✓ | **App shell:** Tauri 2 app with the hybrid UI wired to the service over the pipe; system proxy mode; import, test and connect for real | All Servers-screen flows run against the real service; performance budgets measured |
 | M3 | **System integration:** TUN, WFP kill switch, DNS, change journal, conflict detector | Registers 1–6, 11, 12 and 14 pass; Xray TUN soak test (load, sleep and resume, crash) |
-| M4 | **Resilience:** health monitor, fallback ladder, reconnect after sleep or network change | Pulling the network or sleeping the laptop recovers without user action |
+| M4 ✓ | **Resilience:** health monitor, fallback ladder, reconnect after sleep or network change | Pulling the network or sleeping the laptop recovers without user action |
 | M5 | **Remaining screens:** Overview, Rules (with a rule from a connection), Connections, Logs, Settings, i18n/RTL | Pages done to the critic's 9+ bar |
 | M6 | **Ship:** signed installer, Ed25519-signed updater, diagnostics bundle, README, licence | A clean install on a fresh Windows user account works first time |
 
@@ -128,6 +128,15 @@ M1 needs no admin rights and touches no system networking, so it is safe to buil
     - The installer bundles `vpnd` and the pinned Xray. Engine data moved to `%LOCALAPPDATA%\app.vpn-app.desktop` (moved automatically), because a per-user install puts the program in `%LOCALAPPDATA%\vpn-app`.
   - **Closed after the tuning pass:** the system-proxy choice is now remembered across restarts.
   - **Carried forward:** decide whether to accept about 160 MB with the window open; click through the installer and Quit in the tray by hand.
+- **M4 done on 2026-11-25 (proxy and system-proxy modes; VPN mode inherits it once M3 lands):**
+  - **Detection:**
+    - Health check every 30 s through the live server; a miss is checked again after 5 s.
+    - Sleep is detected as a gap of more than 10 s between the engine's one-second ticks.
+    - Network changes are detected by watching the active adapters and their addresses every 5 s. Link-local and down adapters are ignored, so idle virtual adapters can't trigger it.
+  - **Recovery ladder:** reconnect the same server, then up to three servers that passed their last test, fastest first. The live session stays up until a replacement passes its check (register 12). A setting turns off switching to other servers.
+  - **Noise:** failed attempts during recovery go to the log; only the outcome becomes a notice.
+  - **Checked live on your servers:** with the check pointed at an unreachable address, two misses started recovery after 36 s. It tried the same server and three fallbacks, kept the working session, and reported "Your server isn't answering" after 50 s.
+  - **Not checked live:** the successful "Reconnected" and "Switched to …" outcomes need only one server to fail. Their ordering is unit-tested, as are sleep detection and the network signature. A real sleep and a real Wi-Fi switch still need a hands-on check.
 - **M5 screens, first pass (2026-11-25), ahead of M3 and M4 because VPN mode waits on a test window:**
   - **Overview:** the status hero with an always-visible mode strip (mode, routing, engine), a health chart from the engine's 30-second check, a server summary with "Connect to fastest", top sites and local ports. Copied proxy URLs include the session password.
   - **Rules:**

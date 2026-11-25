@@ -12,6 +12,7 @@ Status: M2 done (desktop app wired to the engine, proxy and system-proxy modes).
 - Optional Windows system proxy. Your previous proxy settings are restored on disconnect, and also on the next start if the engine was killed.
 - Closing the window keeps the app in the tray, and the connection stays up. After 5 minutes in the tray the window is unloaded to save memory. Quit in the tray menu disconnects and stops the engine.
 - Lists of thousands of servers stay smooth (tested with 10,000).
+- Recovers on its own. If your server stops answering, the app reconnects it, then switches to the fastest working server, and keeps the current connection until a replacement answers. It does this after the PC wakes from sleep, after a network change, or when two checks in a row are missed. You can turn the switching off in Settings.
 - Warns when another VPN or proxy app is active, for example a second VPN's adapter or v2rayN running alongside.
 - **Overview:** connection state, the effective mode, a health chart (one check through your server every 30 s), a server summary, top sites and the local ports, with copyable proxy URLs.
 - **Rules:** send sites direct, through the proxy, or block them. First match wins. There's a Global mode, built-in presets (Iranian, Chinese and Russian sites direct; common ad hosts blocked), and a "where would this site go?" check. Saving a rule refreshes a live connection so the rule applies straight away.
