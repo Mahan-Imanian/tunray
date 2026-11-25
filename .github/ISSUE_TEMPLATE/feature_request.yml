@@ -1,0 +1,21 @@
+name: Feature request
+description: Something TunRay should do that it doesn't.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The situation and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+      description: How you'd like it to work. Other apps that do it well are useful references.
+  - type: input
+    id: today
+    attributes:
+      label: What do you use instead today?
+      placeholder: v2rayN, NekoRay, a script...

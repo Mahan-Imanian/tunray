@@ -1,0 +1,66 @@
+name: Bug report
+description: Something in TunRay is wrong, broken or misleading.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please don't paste share links, subscription addresses, server addresses or keys here.
+        Settings › Help › Save report writes a diagnostics file with those removed; attaching it helps most.
+        Security problems go through [private reporting](https://github.com/Mahan-Imanian/tunray/security/advisories/new) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open TunRay
+        2. ...
+  - type: input
+    id: version
+    attributes:
+      label: TunRay version
+      description: Shown in Settings › About.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 24H2
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      multiple: true
+      options:
+        - App ports
+        - Whole PC
+        - VPN mode
+  - type: dropdown
+    id: server
+    attributes:
+      label: Server type
+      multiple: true
+      options:
+        - VLESS + REALITY (TCP)
+        - VLESS + REALITY (XHTTP)
+        - VLESS + TLS (WebSocket or gRPC)
+        - Trojan
+        - Shadowsocks
+        - VMess
+        - Other
+  - type: textarea
+    id: report
+    attributes:
+      label: Diagnostics report or screenshots
+      description: Drag the saved report file here. Blur anything personal in screenshots.

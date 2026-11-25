@@ -1,0 +1,26 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /core
+    schedule: { interval: weekly }
+    groups:
+      rust-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: cargo
+    directory: /ui/src-tauri
+    schedule: { interval: weekly }
+    groups:
+      tauri-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /ui
+    schedule: { interval: weekly }
+    groups:
+      npm-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }

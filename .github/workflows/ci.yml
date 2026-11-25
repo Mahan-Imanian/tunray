@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+
+      # The engine tests start the pinned Xray, which is not in the repo.
+      - name: Fetch the pinned cores
+        shell: pwsh
+        run: |
+          $version = '26.11.9'
+          $pinned = (Select-String -Path crates/vpn-core/src/xray/core.rs -Pattern "\(`"$version`", `"([0-9a-f]{64})`"\)").Matches[0].Groups[1].Value
+          $dest = "cores/$version"
+          New-Item -ItemType Directory -Force $dest | Out-Null
+          Invoke-WebRequest "https://github.com/XTLS/Xray-core/releases/download/v$version/Xray-windows-64.zip" -OutFile xray.zip
+          Expand-Archive xray.zip -DestinationPath xray
+          Copy-Item xray/xray.exe $dest/
+          $got = (Get-FileHash $dest/xray.exe -Algorithm SHA256).Hash.ToLower()
+          if ($got -ne $pinned) { throw "xray.exe hash $got does not match the pinned $pinned" }
+
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+
+  ui:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - run: npm ci
+      - run: npx tsc -b
+      - run: npx oxlint src
+      - run: npx vite build
