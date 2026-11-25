@@ -99,6 +99,6 @@ M1 needs no admin rights and touches no system networking, so it is safe to buil
 
 - **M1 done on 2026-11-25.**
   - **Offline tests:** 17 pass: 9 parser, and 8 engine tests covering registers 7, 8, 9 (config validation), 10, 11, 12 and 13, plus the real-delay tester.
-  - **Live check:** imported your 5 v2rayN profiles locally and real-delay tested all 5 through Xray 26.11.9. All work, including REALITY over TCP and REALITY over XHTTP.  carried real HTTPS traffic.
-  - **Found along the way:** newer v2rayN versions store the VLESS UUID in the  column, not uid=197608(SZX III) gid=197121 groups=197121. Xray 26 also blocks loopback targets in freedom by default; the test harness allows them explicitly.
+  - **Live check:** imported your 5 v2rayN profiles locally and real-delay tested all 5 through Xray 26.11.9. All work, including REALITY over TCP and REALITY over XHTTP. `vpnctl connect fastest` carried real HTTPS traffic.
+  - **Found along the way:** newer v2rayN versions store the VLESS UUID in the `Password` column, not `Id`. Xray 26 also blocks loopback targets in freedom by default; the test harness allows them explicitly.
   - **Open, scheduled for M3:** a Job Object, so Xray can never outlive the service.

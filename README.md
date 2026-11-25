@@ -8,7 +8,7 @@ Status: M1 done (engine core, proxy mode). See `docs/plan.md` for the milestones
 - `docs/research/` holds the background research and the directions that were compared.
 - `design/` holds earlier static prototypes, kept for reference.
 - `core/` is the Rust engine: parser, Xray manager, tester and the `vpnctl` command line. See `core/README.md`.
-- `ui/` is the desktop front end (React, Fluent UI v9, shadcn/ui). Run `npm install` and `npm run dev` inside it. Only the Home dashboard exists so far, with example data.
+- `ui/` is the desktop front end (React, shadcn/ui on Base UI, Tailwind 4). Run `npm install` and `npm run dev` inside it. It runs on example data and is not wired to the engine yet; open `?directions` to compare the design directions, including the chosen hybrid.
 
 The name "vpn-app" is a placeholder until a real name is chosen.
 
