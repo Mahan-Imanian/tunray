@@ -186,3 +186,21 @@ pub fn test_config(profiles: &[Profile], free: &[u16], creds: &Credentials) -> T
         ports,
     }
 }
+
+const SECRET_KEYS: &[&str] = &["id", "encryption", "password", "pass", "user", "address", "serverName", "host", "path", "shortId", "secretKey", "publicKey", "endpoint", "serviceName", "authority", "spiderX", "mldsa65Verify"];
+
+pub fn mask_secrets(v: &mut Value) {
+    match v {
+        Value::Object(m) => {
+            for (k, val) in m.iter_mut() {
+                if SECRET_KEYS.contains(&k.as_str()) && (val.is_string() || val.is_array()) {
+                    *val = json!("***");
+                } else {
+                    mask_secrets(val);
+                }
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(mask_secrets),
+        _ => {}
+    }
+}

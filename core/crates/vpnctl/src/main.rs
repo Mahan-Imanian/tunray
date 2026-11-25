@@ -51,6 +51,12 @@ enum Cmd {
     },
     #[command(about = "Show and verify the pinned Xray core")]
     Core,
+    #[command(about = "Print the generated Xray config for a server, with secrets masked")]
+    Config {
+        target: String,
+        #[arg(long, help = "Write the full, unmasked config to this file instead of printing it")]
+        out: Option<PathBuf>,
+    },
 }
 
 fn data_dir() -> PathBuf {
@@ -205,6 +211,19 @@ async fn main() -> Result<()> {
             }
             session.stop().await;
             println!("Disconnected.");
+        }
+        Cmd::Config { target, out } => {
+            let profiles = load(&store)?;
+            let p = pick(&profiles, &target)?;
+            let local = vpn_core::xray::config::LocalInbound { socks_port: 10900, http_port: 10901, creds: vpn_core::xray::config::Credentials::random() };
+            let mut cfg = vpn_core::xray::config::connect_config(p, &local)?;
+            if let Some(path) = out {
+                std::fs::write(&path, serde_json::to_vec_pretty(&cfg)?)?;
+                println!("Wrote the config for {} to {} (local SOCKS {}, user {}, pass {})", p.name, path.display(), local.socks_port, local.creds.user, local.creds.pass);
+            } else {
+                vpn_core::xray::config::mask_secrets(&mut cfg);
+                println!("{}", serde_json::to_string_pretty(&cfg)?);
+            }
         }
         Cmd::Core => {
             let state = cores.state()?;

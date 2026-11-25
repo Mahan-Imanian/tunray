@@ -86,7 +86,7 @@ Every row is a known competitor failure with a source. Each becomes an automated
 
 | # | Milestone | Done when |
 |---|---|---|
-| M1 | **Engine core:** Rust workspace (`vpnd` service plus a CLI), link and subscription parser, Xray manager, TCP ping and real delay tester, proxy mode | The CLI imports the user's subscription, tests it, and connects through Xray in SOCKS/HTTP mode; registers 7, 8, 9, 10 and 13 pass |
+| M1 ✓ | **Engine core:** Rust workspace (`vpnd` service plus a CLI), link and subscription parser, Xray manager, TCP ping and real delay tester, proxy mode | The CLI imports the user's subscription, tests it, and connects through Xray in SOCKS/HTTP mode; registers 7, 8, 9, 10 and 13 pass |
 | M2 | **App shell:** Tauri 2 app with the hybrid UI wired to the service over the pipe; system proxy mode; import, test and connect for real | All Servers-screen flows run against the real service; performance budgets measured |
 | M3 | **System integration:** TUN, WFP kill switch, DNS, change journal, conflict detector | Registers 1–6, 11, 12 and 14 pass; Xray TUN soak test (load, sleep and resume, crash) |
 | M4 | **Resilience:** health monitor, fallback ladder, reconnect after sleep or network change | Pulling the network or sleeping the laptop recovers without user action |
@@ -94,3 +94,11 @@ Every row is a known competitor failure with a source. Each becomes an automated
 | M6 | **Ship:** signed installer, Ed25519-signed updater, diagnostics bundle, README, licence | A clean install on a fresh Windows user account works first time |
 
 M1 needs no admin rights and touches no system networking, so it is safe to build and test alongside v2rayN. M3 is the risky step: it changes routes and DNS, and earlier TUN experiments on this laptop dropped the Wi-Fi. It will start only after you agree a test window.
+
+## Progress
+
+- **M1 done on 2026-11-25.**
+  - **Offline tests:** 17 pass: 9 parser, and 8 engine tests covering registers 7, 8, 9 (config validation), 10, 11, 12 and 13, plus the real-delay tester.
+  - **Live check:** imported your 5 v2rayN profiles locally and real-delay tested all 5 through Xray 26.11.9. All work, including REALITY over TCP and REALITY over XHTTP.  carried real HTTPS traffic.
+  - **Found along the way:** newer v2rayN versions store the VLESS UUID in the  column, not uid=197608(SZX III) gid=197121 groups=197121. Xray 26 also blocks loopback targets in freedom by default; the test harness allows them explicitly.
+  - **Open, scheduled for M3:** a Job Object, so Xray can never outlive the service.
