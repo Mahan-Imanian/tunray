@@ -20,12 +20,15 @@ pub struct ImportReport {
     pub duplicates: usize,
 }
 
-fn scheme_of(line: &str) -> String {
+pub(crate) fn scheme_of(line: &str) -> String {
     line.split("://").next().filter(|s| s.len() < 16).unwrap_or("?").to_ascii_lowercase()
 }
 
 pub fn import_text(input: &str) -> ImportReport {
     let text = input.trim();
+    if let Some(r) = crate::apps::detect_text(text) {
+        return r;
+    }
     let body = if text.contains("://") {
         text.to_string()
     } else {
