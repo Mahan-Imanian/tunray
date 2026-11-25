@@ -112,7 +112,16 @@ impl SystemOps for WindowsOps {
 
     /// Needs administrator rights; the engine only calls it once it runs as the service (M3).
     fn set_weak_host_send(&self, luid: u64, ipv6: bool, enabled: bool) -> Result<()> {
-        use windows_sys::Win32::NetworkManagement::IpHelper::SetIpInterfaceEntry;
+        use windows_sys::Win32::NetworkManagement::IpHelper::{GetIpInterfaceEntry, InitializeIpInterfaceEntry, MIB_IPINTERFACE_ROW, SetIpInterfaceEntry};
+        use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_INET6};
+        // An adapter that no longer exists (another VPN that disconnected) took its setting with it.
+        let mut probe: MIB_IPINTERFACE_ROW = unsafe { std::mem::zeroed() };
+        unsafe { InitializeIpInterfaceEntry(&mut probe) };
+        probe.Family = if ipv6 { AF_INET6 } else { AF_INET };
+        probe.InterfaceLuid.Value = luid;
+        if matches!(unsafe { GetIpInterfaceEntry(&mut probe) }, 2 | 1168) {
+            return Ok(());
+        }
         let mut row = Self::row(luid, ipv6)?;
         row.WeakHostSend = enabled;
         // SetIpInterfaceEntry rejects a row whose SitePrefixLength is set for IPv4.

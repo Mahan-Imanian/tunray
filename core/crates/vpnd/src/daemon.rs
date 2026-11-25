@@ -84,6 +84,17 @@ impl Daemon {
     }
 
     pub fn recover(&self) -> Option<String> {
+        #[cfg(windows)]
+        {
+            let journal = vpn_core::journal::Journal::new(self.data.join("vpn.journal.json"));
+            if !journal.pending().is_empty() {
+                match journal.restore(&vpn_core::journal::WindowsOps) {
+                    Ok(done) if !done.is_empty() => tracing::info!("restored {} network settings after an unexpected stop", done.len()),
+                    Ok(_) => {}
+                    Err(e) => tracing::warn!("could not restore network settings: {e:#}"),
+                }
+            }
+        }
         match self.sysproxy.restore() {
             Ok(true) => Some("Restored your Windows proxy settings after an unexpected stop".into()),
             Ok(false) => None,
