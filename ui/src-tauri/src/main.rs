@@ -133,6 +133,10 @@ fn link_status(engine: State<'_, Engine>) -> Value {
 
 #[tauri::command]
 async fn rpc(engine: State<'_, Engine>, req: Value) -> Result<Value, String> {
+    call(&engine, req, Duration::from_secs(120)).await
+}
+
+async fn call(engine: &Engine, req: Value, wait: Duration) -> Result<Value, String> {
     let id = engine.next.fetch_add(1, Ordering::Relaxed);
     let (tx, rx) = oneshot::channel();
     engine.pending.lock().await.insert(id, tx);
@@ -142,7 +146,7 @@ async fn rpc(engine: State<'_, Engine>, req: Value) -> Result<Value, String> {
         engine.pending.lock().await.remove(&id);
         return Err("Not connected to the engine yet".into());
     }
-    let reply = tokio::time::timeout(Duration::from_secs(120), rx).await.map_err(|_| "The engine didn't answer".to_string())?.map_err(|_| "The engine stopped".to_string())?;
+    let reply = tokio::time::timeout(wait, rx).await.map_err(|_| "The engine didn't answer".to_string())?.map_err(|_| "The engine stopped".to_string())?;
     if reply.get("ok").and_then(Value::as_bool) == Some(true) {
         Ok(reply.get("data").cloned().unwrap_or(Value::Null))
     } else {
@@ -209,15 +213,18 @@ fn hide_main(w: &WebviewWindow) {
     });
 }
 
-/// Quitting from the tray disconnects and stops the engine, so nothing keeps running unseen.
+/// Quitting (from the tray, or closing the window while not connected) stops the engine too, so nothing keeps running unseen.
 async fn quit(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.hide();
+    }
     let engine = app.state::<Engine>();
     let (tx, rx) = oneshot::channel();
     let id = engine.next.fetch_add(1, Ordering::Relaxed);
     engine.pending.lock().await.insert(id, tx);
     let line = json!({ "id": id, "req": { "type": "shutdown" } }).to_string();
     if engine.tx.lock().await.as_ref().is_some_and(|t| t.send(line).is_ok()) {
-        let _ = tokio::time::timeout(Duration::from_secs(5), rx).await;
+        let _ = tokio::time::timeout(Duration::from_secs(3), rx).await;
     }
     app.exit(0);
 }
@@ -231,7 +238,18 @@ fn main() {
                 && let Some(wv) = w.app_handle().get_webview_window(w.label())
             {
                 api.prevent_close();
-                hide_main(&wv);
+                let app = w.app_handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let phase = call(&app.state::<Engine>(), json!({ "type": "get_state" }), Duration::from_millis(800))
+                        .await
+                        .ok()
+                        .and_then(|v| v.pointer("/conn/phase").and_then(Value::as_str).map(String::from));
+                    if matches!(phase.as_deref(), Some("on") | Some("connecting")) {
+                        hide_main(&wv);
+                    } else {
+                        quit(app).await;
+                    }
+                });
             }
         })
         .manage(Engine { next: AtomicU64::new(1), tx: Mutex::new(None), pending: Arc::default(), connected: AtomicBool::new(false) })
