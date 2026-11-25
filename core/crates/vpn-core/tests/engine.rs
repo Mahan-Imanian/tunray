@@ -1,0 +1,202 @@
+use std::path::PathBuf;
+use std::time::Duration;
+
+use serde_json::json;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use vpn_core::connect::{self, SwitchOutcome};
+use vpn_core::model::Profile;
+use vpn_core::parse::parse_link;
+use vpn_core::tester::{self, CancellationToken, Outcome, TestOptions};
+use vpn_core::xray::config::{Credentials, LocalInbound, connect_config, test_config};
+use vpn_core::xray::core::{CoreStore, config_check, sha256_file};
+use vpn_core::xray::process::{Supervisor, SupervisorOptions, free_ports, spawn, wait_port};
+
+const UUID: &str = "1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10";
+const PBK: &str = "q3Jt0JcVbH5mSx2b8tQe3n1ZgKp7rLw9yUa6dFh4XcM";
+
+fn cores_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../cores")
+}
+
+fn xray() -> Option<PathBuf> {
+    let store = CoreStore::new(cores_dir());
+    match store.active_binary() {
+        Ok((_, b)) => Some(b),
+        Err(e) => {
+            eprintln!("skipping: no pinned Xray core ({e:#})");
+            None
+        }
+    }
+}
+
+async fn probe_server() -> u16 {
+    let v4 = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = v4.local_addr().unwrap().port();
+    for l in [Some(v4), tokio::net::TcpListener::bind(("::1", port)).await.ok()].into_iter().flatten() {
+        serve_204(l);
+    }
+    port
+}
+
+fn serve_204(l: tokio::net::TcpListener) {
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut s, _)) = l.accept().await else { return };
+            tokio::spawn(async move {
+                let mut buf = [0u8; 1024];
+                let _ = s.read(&mut buf).await;
+                let _ = s.write_all(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
+            });
+        }
+    });
+}
+
+async fn local_vless_server(bin: &std::path::Path) -> (tokio::process::Child, Profile) {
+    let port = free_ports(1).unwrap()[0];
+    let cfg = json!({
+        "log": { "loglevel": "error" },
+        "inbounds": [{ "listen": "127.0.0.1", "port": port, "protocol": "vless", "settings": { "clients": [{ "id": UUID }], "decryption": "none" }, "streamSettings": { "network": "raw", "security": "none" } }],
+        "outbounds": [{ "protocol": "freedom", "settings": { "finalRules": [{ "action": "allow", "ip": ["127.0.0.0/8", "::1/128"] }] } }]
+    });
+    let child = spawn(bin, &cfg).await.unwrap();
+    wait_port(port, Duration::from_secs(8)).await.unwrap();
+    let profile = parse_link(&format!("vless://{UUID}@127.0.0.1:{port}?type=tcp&security=none&encryption=none#local-test")).unwrap();
+    (child, profile)
+}
+
+fn dead_profile() -> Profile {
+    let port = free_ports(1).unwrap()[0];
+    parse_link(&format!("vless://{UUID}@127.0.0.1:{port}?type=tcp&security=none#dead")).unwrap()
+}
+
+#[tokio::test]
+async fn register_9_generated_configs_pass_xray_validation() {
+    let Some(bin) = xray() else { return };
+    let links = [
+        format!("vless://{UUID}@203.0.113.10:443?type=tcp&security=reality&pbk={PBK}&sid=ab12&sni=www.example.com&fp=chrome&flow=xtls-rprx-vision#reality-vision"),
+        format!("vless://{UUID}@203.0.113.11:443?type=xhttp&path=%2Fapi&mode=auto&security=reality&pbk={PBK}&sni=cdn.example.net#reality-xhttp"),
+        format!("vless://{UUID}@203.0.113.12:443?type=grpc&serviceName=svc&security=tls&sni=g.example.com&fp=chrome#grpc-tls"),
+        "trojan://secret@203.0.113.13:443?sni=t.example.com&type=ws&path=%2Fws#trojan-ws".to_string(),
+        "ss://YWVzLTI1Ni1nY206cHc@203.0.113.14:8388#ss".to_string(),
+    ];
+    for l in links {
+        let p = parse_link(&l).unwrap();
+        let local = LocalInbound { socks_port: 10900, http_port: 10901, creds: Credentials::random() };
+        let cfg = connect_config(&p, &local).unwrap();
+        config_check(&bin, &cfg).await.unwrap_or_else(|e| panic!("{}: {e:#}", p.name));
+    }
+}
+
+#[test]
+fn register_13_local_inbounds_require_auth_and_loopback() {
+    let p = parse_link(&format!("vless://{UUID}@203.0.113.10:443?security=reality&pbk={PBK}&sni=a.example#x")).unwrap();
+    let local = LocalInbound { socks_port: 10900, http_port: 10901, creds: Credentials::random() };
+    let cfg = connect_config(&p, &local).unwrap();
+    for ib in cfg["inbounds"].as_array().unwrap() {
+        assert_eq!(ib["listen"], "127.0.0.1");
+        assert!(!ib["settings"]["accounts"].as_array().unwrap().is_empty(), "inbound {} has no credentials", ib["tag"]);
+    }
+    assert_eq!(cfg["inbounds"][0]["settings"]["auth"], "password");
+    let plan = test_config(&[p], &[20000], &local.creds);
+    assert_eq!(plan.config["inbounds"][0]["settings"]["auth"], "password");
+}
+
+#[tokio::test]
+async fn register_13_socks_without_credentials_is_refused() {
+    let Some(bin) = xray() else { return };
+    let (_server, profile) = local_vless_server(&bin).await;
+    let probe = probe_server().await;
+    let session = connect::open(&bin, &profile, &format!("http://localhost:{probe}/"), None).await.unwrap();
+    let mut s = tokio::net::TcpStream::connect(("127.0.0.1", session.local.socks_port)).await.unwrap();
+    s.write_all(&[0x05, 0x01, 0x00]).await.unwrap();
+    let mut reply = [0u8; 2];
+    s.read_exact(&mut reply).await.unwrap();
+    assert_eq!(reply, [0x05, 0xFF], "SOCKS accepted a client with no credentials");
+    session.stop().await;
+}
+
+#[tokio::test]
+async fn register_11_dead_server_never_reports_connected() {
+    let Some(bin) = xray() else { return };
+    let probe = probe_server().await;
+    let r = connect::open(&bin, &dead_profile(), &format!("http://localhost:{probe}/"), None).await;
+    assert!(r.is_err(), "a dead server produced a session");
+}
+
+#[tokio::test]
+async fn register_12_switch_to_dead_server_keeps_current_tunnel() {
+    let Some(bin) = xray() else { return };
+    let (_server, profile) = local_vless_server(&bin).await;
+    let probe = format!("http://localhost:{}/", probe_server().await);
+    let session = connect::open(&bin, &profile, &probe, None).await.unwrap();
+    match connect::switch(&bin, session, &dead_profile(), &probe).await {
+        SwitchOutcome::KeptCurrent { current, .. } => {
+            connect::verify_through(&current.socks_url(), &probe, Duration::from_secs(5)).await.expect("current tunnel stopped working");
+            current.stop().await;
+        }
+        SwitchOutcome::Switched(_) => panic!("switched to a dead server"),
+    }
+}
+
+#[tokio::test]
+async fn register_8_core_crash_is_restarted() {
+    let Some(bin) = xray() else { return };
+    let (_server, profile) = local_vless_server(&bin).await;
+    let probe = format!("http://localhost:{}/", probe_server().await);
+    let ports = free_ports(2).unwrap();
+    let local = LocalInbound { socks_port: ports[0], http_port: ports[1], creds: Credentials::random() };
+    let cfg = connect_config(&profile, &local).unwrap();
+    let sup = Supervisor::start(bin.clone(), cfg, SupervisorOptions { ready_port: Some(local.socks_port), ..Default::default() }).await.unwrap();
+    let first = *sup.pid.borrow();
+    assert!(first > 0);
+    let _ = std::process::Command::new("taskkill").args(["/F", "/PID", &first.to_string()]).output();
+    let mut pid = sup.pid.clone();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            pid.changed().await.unwrap();
+            if *pid.borrow() != first && *pid.borrow() != 0 {
+                break;
+            }
+        }
+    })
+    .await
+    .expect("Xray was not restarted after a crash");
+    wait_port(local.socks_port, Duration::from_secs(8)).await.unwrap();
+    let url = format!("socks5h://{}:{}@127.0.0.1:{}", local.creds.user, local.creds.pass, local.socks_port);
+    connect::verify_through(&url, &probe, Duration::from_secs(5)).await.expect("tunnel did not recover");
+    sup.stop().await;
+}
+
+#[tokio::test]
+async fn register_7_bad_core_update_rolls_back() {
+    let Some(_) = xray() else { return };
+    let tmp = std::env::temp_dir().join(format!("vpn-core-test-{}", std::process::id()));
+    std::fs::create_dir_all(tmp.join("26.11.9")).unwrap();
+    std::fs::copy(cores_dir().join("26.11.9").join("xray.exe"), tmp.join("26.11.9").join("xray.exe")).unwrap();
+    let store = CoreStore::new(&tmp);
+    let broken = PathBuf::from(r"C:\Windows\System32\where.exe");
+    store.stage("99.0.0", &broken, &sha256_file(&broken).unwrap()).unwrap();
+    let r = store.activate("99.0.0", |bin| async move { vpn_core::xray::core::version_of(&bin).await.map(|_| ()) }).await;
+    assert!(r.is_err(), "a broken core was activated");
+    assert_eq!(store.state().unwrap().active, "26.11.9");
+    std::fs::write(tmp.join("26.11.9").join("xray.exe"), b"tampered").unwrap();
+    assert!(store.active_binary().is_err(), "a tampered core passed verification");
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[tokio::test]
+async fn real_delay_test_reports_working_and_dead_servers() {
+    let Some(bin) = xray() else { return };
+    let (_server, good) = local_vless_server(&bin).await;
+    let dead = dead_profile();
+    let probe = format!("http://localhost:{}/", probe_server().await);
+    let hy2 = parse_link("hy2://pass@203.0.113.16:8443?sni=hy.example.com#hy2").unwrap();
+    let opts = TestOptions { probe_url: probe, timeout: Duration::from_secs(4), ..Default::default() };
+    let mut seen = 0;
+    let results = tester::real_delay_all(&bin, &[good.clone(), dead.clone(), hy2.clone()], &opts, &CancellationToken::new(), |_| seen += 1).await.unwrap();
+    assert_eq!(seen, 3);
+    let get = |id: &str| results.iter().find(|r| r.id == id).unwrap().outcome.clone();
+    assert!(matches!(get(&good.id), Outcome::Ok { .. }), "{:?}", get(&good.id));
+    assert!(matches!(get(&dead.id), Outcome::Failed { .. }), "{:?}", get(&dead.id));
+    assert!(matches!(get(&hy2.id), Outcome::Unsupported { .. }));
+}

@@ -1,0 +1,219 @@
+use std::path::PathBuf;
+use std::time::Duration;
+
+use anyhow::{Context, Result, bail};
+use clap::{Parser, Subcommand};
+use vpn_core::Profile;
+use vpn_core::connect;
+use vpn_core::parse::{fetch_subscription, import_text};
+use vpn_core::tester::{self, CancellationToken, Outcome, TestOptions};
+use vpn_core::xray::core::{CoreStore, version_of};
+use vpn_core::xray::process::CoreEvent;
+
+
+#[derive(Parser)]
+#[command(name = "vpnctl", about = "Engine control for vpn-app: import, test and connect through Xray")]
+struct Cli {
+    #[arg(long, global = true, help = "Profile store file")]
+    store: Option<PathBuf>,
+    #[arg(long, global = true, help = "Folder that holds pinned Xray cores")]
+    cores: Option<PathBuf>,
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    #[command(about = "Import links, a subscription file or a subscription URL")]
+    Import {
+        source: String,
+        #[arg(long, help = "Fetch through this proxy, for example http://127.0.0.1:10808")]
+        proxy: Option<String>,
+        #[arg(long, help = "Add to the store instead of replacing it")]
+        append: bool,
+    },
+    #[command(about = "List imported servers")]
+    List,
+    #[command(about = "Test every server: real delay through Xray, or TCP ping")]
+    Test {
+        #[arg(long)]
+        ping: bool,
+        #[arg(short = 'j', long, default_value_t = 16)]
+        concurrency: usize,
+        #[arg(long, default_value_t = 6)]
+        timeout: u64,
+    },
+    #[command(about = "Connect to a server by number or name, or `fastest`")]
+    Connect {
+        target: String,
+        #[arg(long, help = "Fixed local SOCKS port (HTTP uses the next one)")]
+        port: Option<u16>,
+    },
+    #[command(about = "Show and verify the pinned Xray core")]
+    Core,
+}
+
+fn data_dir() -> PathBuf {
+    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(".")).join("vpn-app")
+}
+
+fn load(store: &PathBuf) -> Result<Vec<Profile>> {
+    let bytes = std::fs::read(store).with_context(|| format!("no servers yet; run `vpnctl import` first ({})", store.display()))?;
+    Ok(serde_json::from_slice(&bytes)?)
+}
+
+fn save(store: &PathBuf, profiles: &[Profile]) -> Result<()> {
+    if let Some(dir) = store.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let tmp = store.with_extension("tmp");
+    std::fs::write(&tmp, serde_json::to_vec_pretty(profiles)?)?;
+    std::fs::rename(tmp, store)?;
+    Ok(())
+}
+
+fn pick<'a>(profiles: &'a [Profile], target: &str) -> Result<&'a Profile> {
+    if let Ok(n) = target.parse::<usize>() {
+        return profiles.get(n.wrapping_sub(1)).with_context(|| format!("there is no server number {n}"));
+    }
+    let t = target.to_lowercase();
+    profiles.iter().find(|p| p.name.to_lowercase() == t).or_else(|| profiles.iter().find(|p| p.name.to_lowercase().contains(&t))).with_context(|| format!("no server matches `{target}`"))
+}
+
+fn describe(o: &Outcome) -> String {
+    match o {
+        Outcome::Ok { ms } => format!("{ms} ms"),
+        Outcome::Failed { reason } => format!("failed: {reason}"),
+        Outcome::Unsupported { reason } => format!("skipped: {reason}"),
+        Outcome::Cancelled => "cancelled".into(),
+    }
+}
+
+async fn run_tests(bin: &std::path::Path, profiles: &[Profile], ping: bool, opts: &TestOptions) -> Result<Vec<tester::TestResult>> {
+    let cancel = CancellationToken::new();
+    let c2 = cancel.clone();
+    tokio::spawn(async move {
+        if tokio::signal::ctrl_c().await.is_ok() {
+            eprintln!("\nStopping the test, keeping the results so far…");
+            c2.cancel();
+        }
+    });
+    let total = profiles.len();
+    let mut done = 0usize;
+    let started = std::time::Instant::now();
+    let mut progress = |r: &tester::TestResult| {
+        done += 1;
+        let name = profiles.iter().find(|p| p.id == r.id).map(|p| p.name.as_str()).unwrap_or("?");
+        let eta = if done > 1 { (started.elapsed().as_secs_f32() / done as f32 * (total - done) as f32).round() as u32 } else { 0 };
+        eprintln!("[{done:>3}/{total}] {name:<32} {}{}", describe(&r.outcome), if done < total && done > 1 { format!("   ~{eta}s left") } else { String::new() });
+    };
+    if ping {
+        Ok(tester::tcp_ping_all(profiles, opts, &cancel, &mut progress).await)
+    } else {
+        tester::real_delay_all(bin, profiles, opts, &cancel, &mut progress).await
+    }
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    tracing_subscriber::fmt().with_env_filter(std::env::var("VPN_LOG").unwrap_or_else(|_| "warn".into())).with_writer(std::io::stderr).init();
+    let cli = Cli::parse();
+    let store = cli.store.unwrap_or_else(|| data_dir().join("profiles.json"));
+    let cores = CoreStore::new(cli.cores.unwrap_or_else(|| {
+        let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_default();
+        [exe_dir.join("cores"), PathBuf::from("cores")].into_iter().find(|p| p.exists()).unwrap_or_else(|| PathBuf::from("cores"))
+    }));
+
+    match cli.cmd {
+        Cmd::Import { source, proxy, append } => {
+            let text = if source.starts_with("http://") || source.starts_with("https://") {
+                fetch_subscription(&source, proxy.as_deref()).await.context("downloading the subscription")?
+            } else if std::path::Path::new(&source).exists() {
+                std::fs::read_to_string(&source)?
+            } else {
+                source.clone()
+            };
+            let report = import_text(&text);
+            let mut profiles = if append { load(&store).unwrap_or_default() } else { Vec::new() };
+            let before = profiles.len();
+            for p in report.profiles {
+                if !profiles.iter().any(|x| x.id == p.id) {
+                    profiles.push(p);
+                }
+            }
+            save(&store, &profiles)?;
+            println!("Imported {} servers ({} duplicates skipped).", profiles.len() - before, report.duplicates);
+            for s in &report.skipped {
+                println!("  line {}: skipped {}:// link: {}", s.line, s.scheme, s.reason);
+            }
+        }
+        Cmd::List => {
+            for (i, p) in load(&store)?.iter().enumerate() {
+                println!("{:>3}  {:<34} {:<34} {}", i + 1, p.name, p.summary(), p.id);
+            }
+        }
+        Cmd::Test { ping, concurrency, timeout } => {
+            let profiles = load(&store)?;
+            let (_, bin) = cores.active_binary()?;
+            let opts = TestOptions { concurrency, timeout: Duration::from_secs(timeout), ..Default::default() };
+            let mut results = run_tests(&bin, &profiles, ping, &opts).await?;
+            results.sort_by_key(|r| match r.outcome {
+                Outcome::Ok { ms } => ms,
+                _ => u32::MAX,
+            });
+            println!("\n{:<34} {:<30} RESULT", "SERVER", "TYPE");
+            for r in &results {
+                if let Some(p) = profiles.iter().find(|p| p.id == r.id) {
+                    println!("{:<34} {:<30} {}", p.name, p.summary(), describe(&r.outcome));
+                }
+            }
+            let ok = results.iter().filter(|r| matches!(r.outcome, Outcome::Ok { .. })).count();
+            println!("\n{ok} of {} servers work.", results.len());
+        }
+        Cmd::Connect { target, port } => {
+            let profiles = load(&store)?;
+            let (_, bin) = cores.active_binary()?;
+            let profile = if target == "fastest" {
+                eprintln!("Testing every server to find the fastest…");
+                let results = run_tests(&bin, &profiles, false, &TestOptions::default()).await?;
+                let best = results.iter().filter_map(|r| if let Outcome::Ok { ms } = r.outcome { Some((ms, &r.id)) } else { None }).min();
+                let Some((ms, id)) = best else { bail!("no server passed the test") };
+                let p = profiles.iter().find(|p| &p.id == id).context("lost the fastest server")?;
+                eprintln!("Fastest: {} at {ms} ms", p.name);
+                p.clone()
+            } else {
+                pick(&profiles, &target)?.clone()
+            };
+            eprintln!("Connecting to {}…", profile.name);
+            let session = connect::open(&bin, &profile, tester::DEFAULT_PROBE, port.map(|p| (p, p + 1))).await?;
+            println!("Connected to {} (verified in {} ms).", profile.name, session.verified_ms);
+            println!("SOCKS5  {}", session.socks_url());
+            println!("HTTP    {}", session.http_url());
+            println!("Press Ctrl+C to disconnect.");
+            let mut events = session.supervisor.events.subscribe();
+            loop {
+                tokio::select! {
+                    _ = tokio::signal::ctrl_c() => break,
+                    ev = events.recv() => match ev {
+                        Ok(CoreEvent::Exited { code, restarting, attempt }) => eprintln!("Xray stopped (code {code:?}); {}", if restarting { format!("restarting, attempt {attempt}") } else { "not restarting".into() }),
+                        Ok(CoreEvent::Started { pid }) => eprintln!("Xray running (pid {pid})"),
+                        Ok(CoreEvent::GaveUp { reason }) => { eprintln!("Disconnected: {reason}"); break }
+                        Ok(CoreEvent::Log(l)) => tracing::debug!("{l}"),
+                        Err(_) => {}
+                    }
+                }
+            }
+            session.stop().await;
+            println!("Disconnected.");
+        }
+        Cmd::Core => {
+            let state = cores.state()?;
+            println!("Core folder: {}", cores.root().display());
+            println!("Active: Xray {}{}", state.active, state.previous.as_ref().map(|p| format!(" (previous {p})")).unwrap_or_default());
+            let bin = cores.verify(&state.active)?;
+            println!("Integrity: OK (SHA-256 matches the pinned hash)");
+            println!("Reports: {}", version_of(&bin).await?);
+        }
+    }
+    Ok(())
+}

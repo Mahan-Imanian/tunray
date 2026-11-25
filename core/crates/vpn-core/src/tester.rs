@@ -1,0 +1,150 @@
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use anyhow::Result;
+use futures::StreamExt;
+use serde::Serialize;
+pub use tokio_util::sync::CancellationToken;
+pub type CancelToken = CancellationToken;
+
+use crate::model::Profile;
+use crate::xray::config::{Credentials, test_config};
+use crate::xray::process::{free_ports, spawn, wait_port};
+
+pub const DEFAULT_PROBE: &str = "https://www.gstatic.com/generate_204";
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "result", rename_all = "lowercase")]
+pub enum Outcome {
+    Ok { ms: u32 },
+    Failed { reason: String },
+    Unsupported { reason: String },
+    Cancelled,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TestResult {
+    pub id: String,
+    pub outcome: Outcome,
+}
+
+#[derive(Debug, Clone)]
+pub struct TestOptions {
+    pub concurrency: usize,
+    pub timeout: Duration,
+    pub probe_url: String,
+}
+
+impl Default for TestOptions {
+    fn default() -> Self {
+        Self { concurrency: 16, timeout: Duration::from_secs(6), probe_url: DEFAULT_PROBE.to_string() }
+    }
+}
+
+pub async fn tcp_ping(p: &Profile, timeout: Duration) -> Outcome {
+    let addr = match tokio::time::timeout(timeout, tokio::net::lookup_host((p.address.as_str(), p.port))).await {
+        Ok(Ok(mut it)) => match it.next() {
+            Some(a) => a,
+            None => return Outcome::Failed { reason: "The server name did not resolve".into() },
+        },
+        Ok(Err(_)) => return Outcome::Failed { reason: "The server name did not resolve".into() },
+        Err(_) => return Outcome::Failed { reason: "Name lookup timed out".into() },
+    };
+    let start = Instant::now();
+    match tokio::time::timeout(timeout, tokio::net::TcpStream::connect(addr)).await {
+        Ok(Ok(_)) => Outcome::Ok { ms: start.elapsed().as_millis() as u32 },
+        Ok(Err(e)) => Outcome::Failed { reason: format!("No answer on port {}: {}", p.port, e.kind()) },
+        Err(_) => Outcome::Failed { reason: "No answer: blocked or offline".into() },
+    }
+}
+
+pub async fn tcp_ping_all<F: FnMut(&TestResult)>(profiles: &[Profile], opts: &TestOptions, cancel: &CancellationToken, mut on_result: F) -> Vec<TestResult> {
+    let mut stream = futures::stream::iter(profiles.iter().cloned())
+        .map(|p| {
+            let timeout = opts.timeout;
+            let cancel = cancel.clone();
+            async move {
+                let outcome = tokio::select! { o = tcp_ping(&p, timeout) => o, _ = cancel.cancelled() => Outcome::Cancelled };
+                TestResult { id: p.id.clone(), outcome }
+            }
+        })
+        .buffer_unordered(opts.concurrency.max(1));
+    let mut out = Vec::with_capacity(profiles.len());
+    while let Some(r) = stream.next().await {
+        on_result(&r);
+        out.push(r);
+    }
+    out
+}
+
+fn classify(e: &reqwest::Error) -> String {
+    if e.is_timeout() {
+        return "No reply in time: blocked, offline or too slow".into();
+    }
+    let msg = format!("{e:#}").to_lowercase();
+    if msg.contains("reset") || msg.contains("eof") || msg.contains("closed") || msg.contains("unexpected") {
+        return "The server closed the connection: handshake rejected or wrong keys".into();
+    }
+    if e.is_connect() {
+        return "Could not open the tunnel through this server".into();
+    }
+    format!("Request failed: {e}")
+}
+
+async fn probe(port: u16, creds: &Credentials, opts: &TestOptions) -> Outcome {
+    let proxy = match reqwest::Proxy::all(format!("socks5h://{}:{}@127.0.0.1:{port}", creds.user, creds.pass)) {
+        Ok(p) => p,
+        Err(e) => return Outcome::Failed { reason: e.to_string() },
+    };
+    let client = match reqwest::Client::builder().proxy(proxy).timeout(opts.timeout).pool_max_idle_per_host(0).build() {
+        Ok(c) => c,
+        Err(e) => return Outcome::Failed { reason: e.to_string() },
+    };
+    let start = Instant::now();
+    match client.get(&opts.probe_url).send().await {
+        Ok(r) if r.status().is_success() => Outcome::Ok { ms: start.elapsed().as_millis() as u32 },
+        Ok(r) => Outcome::Failed { reason: format!("The probe returned HTTP {}", r.status().as_u16()) },
+        Err(e) => Outcome::Failed { reason: classify(&e) },
+    }
+}
+
+pub async fn real_delay_all<F: FnMut(&TestResult)>(bin: &std::path::Path, profiles: &[Profile], opts: &TestOptions, cancel: &CancellationToken, mut on_result: F) -> Result<Vec<TestResult>> {
+    let creds = Arc::new(Credentials::random());
+    let ports = free_ports(profiles.len())?;
+    let plan = test_config(profiles, &ports, &creds);
+    let mut results = Vec::with_capacity(profiles.len());
+    let mut runnable = Vec::new();
+    for (id, port) in &plan.ports {
+        match port {
+            Some(p) => runnable.push((id.clone(), *p)),
+            None => {
+                let r = TestResult { id: id.clone(), outcome: Outcome::Unsupported { reason: "This protocol is not supported by the engine yet".into() } };
+                on_result(&r);
+                results.push(r);
+            }
+        }
+    }
+    if runnable.is_empty() {
+        return Ok(results);
+    }
+    let mut child = spawn(bin, &plan.config).await?;
+    wait_port(runnable[0].1, Duration::from_secs(10)).await?;
+
+    let mut stream = futures::stream::iter(runnable)
+        .map(|(id, port)| {
+            let creds = creds.clone();
+            let opts = opts.clone();
+            let cancel = cancel.clone();
+            async move {
+                let outcome = tokio::select! { o = probe(port, &creds, &opts) => o, _ = cancel.cancelled() => Outcome::Cancelled };
+                TestResult { id, outcome }
+            }
+        })
+        .buffer_unordered(opts.concurrency.max(1));
+    while let Some(r) = stream.next().await {
+        on_result(&r);
+        results.push(r);
+    }
+    let _ = child.kill().await;
+    Ok(results)
+}

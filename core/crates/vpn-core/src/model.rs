@@ -1,0 +1,102 @@
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Protocol {
+    Vless { id: String, flow: Option<String>, encryption: String },
+    Vmess { id: String, alter_id: u32, security: String },
+    Trojan { password: String },
+    Shadowsocks { method: String, password: String },
+    Hysteria2 { password: String, obfs: Option<String>, obfs_password: Option<String> },
+    Wireguard { secret_key: String, peer_public_key: String, address: Vec<String>, reserved: Option<Vec<u8>>, mtu: Option<u32> },
+}
+
+impl Protocol {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Protocol::Vless { .. } => "VLESS",
+            Protocol::Vmess { .. } => "VMess",
+            Protocol::Trojan { .. } => "Trojan",
+            Protocol::Shadowsocks { .. } => "Shadowsocks",
+            Protocol::Hysteria2 { .. } => "Hysteria2",
+            Protocol::Wireguard { .. } => "WireGuard",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Transport {
+    Tcp { header: Option<String>, host: Option<String>, path: Option<String> },
+    Ws { path: String, host: Option<String> },
+    Grpc { service_name: String, multi: bool, authority: Option<String> },
+    Xhttp { path: String, host: Option<String>, mode: Option<String>, extra: Option<serde_json::Value> },
+    HttpUpgrade { path: String, host: Option<String> },
+    Kcp { seed: Option<String>, header: Option<String> },
+    Udp,
+}
+
+impl Transport {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Transport::Tcp { .. } => "TCP",
+            Transport::Ws { .. } => "WebSocket",
+            Transport::Grpc { .. } => "gRPC",
+            Transport::Xhttp { .. } => "XHTTP",
+            Transport::HttpUpgrade { .. } => "HTTPUpgrade",
+            Transport::Kcp { .. } => "mKCP",
+            Transport::Udp => "UDP",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Security {
+    None,
+    Tls { sni: Option<String>, alpn: Vec<String>, fingerprint: Option<String>, allow_insecure: bool },
+    Reality { sni: String, fingerprint: String, public_key: String, short_id: String, spider_x: Option<String>, mldsa65_verify: Option<String> },
+}
+
+impl Security {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Security::None => "none",
+            Security::Tls { .. } => "TLS",
+            Security::Reality { .. } => "REALITY",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Profile {
+    pub id: String,
+    pub name: String,
+    pub address: String,
+    pub port: u16,
+    pub protocol: Protocol,
+    pub transport: Transport,
+    pub security: Security,
+    pub extra: BTreeMap<String, String>,
+}
+
+impl Profile {
+    pub fn summary(&self) -> String {
+        format!("{} · {} · {}", self.protocol.name(), self.transport.name(), self.security.name())
+    }
+
+    pub fn compute_id(&self) -> String {
+        let mut h = Sha256::new();
+        h.update(serde_json::to_vec(&(&self.address, self.port, &self.protocol, &self.transport, &self.security)).unwrap_or_default());
+        hex::encode(&h.finalize()[..6])
+    }
+}
+
+impl std::fmt::Display for Profile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} ({})", self.name, self.summary())
+    }
+}

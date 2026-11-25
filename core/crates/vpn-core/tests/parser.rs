@@ -1,0 +1,93 @@
+use base64::Engine;
+use vpn_core::model::{Protocol, Security, Transport};
+use vpn_core::parse::{import_text, parse_link};
+
+const UUID: &str = "1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10";
+const PBK: &str = "q3Jt0JcVbH5mSx2b8tQe3n1ZgKp7rLw9yUa6dFh4XcM";
+
+#[test]
+fn vless_reality_vision() {
+    let link = format!("vless://{UUID}@203.0.113.10:443?type=tcp&security=reality&pbk={PBK}&sid=ab12&sni=www.example.com&fp=chrome&flow=xtls-rprx-vision&encryption=none#de-fra-01");
+    let p = parse_link(&link).unwrap();
+    assert_eq!(p.name, "de-fra-01");
+    assert_eq!(p.port, 443);
+    assert!(matches!(p.protocol, Protocol::Vless { ref flow, .. } if flow.as_deref() == Some("xtls-rprx-vision")));
+    assert!(matches!(p.security, Security::Reality { ref public_key, ref short_id, .. } if public_key == PBK && short_id == "ab12"));
+}
+
+#[test]
+fn vless_xhttp_with_extra_json() {
+    let extra = percent_encoding::utf8_percent_encode(r#"{"xPaddingBytes":"100-1000"}"#, percent_encoding::NON_ALPHANUMERIC).to_string();
+    let link = format!("vless://{UUID}@203.0.113.11:443?type=xhttp&path=%2Fapi&host=cdn.example.net&mode=packet-up&security=reality&pbk={PBK}&sid=&sni=cdn.example.net&extra={extra}#nl-ams-02");
+    let p = parse_link(&link).unwrap();
+    match p.transport {
+        Transport::Xhttp { path, mode, extra, .. } => {
+            assert_eq!(path, "/api");
+            assert_eq!(mode.as_deref(), Some("packet-up"));
+            assert_eq!(extra.unwrap()["xPaddingBytes"], "100-1000");
+        }
+        t => panic!("wrong transport {t:?}"),
+    }
+}
+
+#[test]
+fn vmess_base64_json() {
+    let json = format!(r#"{{"v":"2","ps":"uk","add":"203.0.113.12","port":"443","id":"{UUID}","aid":"0","scy":"auto","net":"ws","host":"uk.example.com","path":"/ws","tls":"tls","sni":"uk.example.com"}}"#);
+    let link = format!("vmess://{}", base64::engine::general_purpose::STANDARD.encode(json));
+    let p = parse_link(&link).unwrap();
+    assert_eq!(p.name, "uk");
+    assert!(matches!(p.transport, Transport::Ws { ref path, .. } if path == "/ws"));
+    assert!(matches!(p.security, Security::Tls { .. }));
+}
+
+#[test]
+fn trojan_defaults_to_tls() {
+    let p = parse_link("trojan://secret@203.0.113.13:443?sni=ny.example.com#ny").unwrap();
+    assert!(matches!(p.security, Security::Tls { ref sni, .. } if sni.as_deref() == Some("ny.example.com")));
+}
+
+#[test]
+fn shadowsocks_sip002_and_legacy() {
+    let ui = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode("2022-blake3-aes-128-gcm:cGFzc3dvcmQ=");
+    let p = parse_link(&format!("ss://{ui}@203.0.113.14:8388#se")).unwrap();
+    assert!(matches!(p.protocol, Protocol::Shadowsocks { ref method, .. } if method == "2022-blake3-aes-128-gcm"));
+    let legacy = base64::engine::general_purpose::STANDARD.encode("aes-256-gcm:pw@203.0.113.15:8388");
+    let q = parse_link(&format!("ss://{legacy}#old")).unwrap();
+    assert_eq!(q.port, 8388);
+}
+
+#[test]
+fn hysteria2_and_wireguard_parse() {
+    let h = parse_link("hy2://pass@203.0.113.16:8443?sni=hy.example.com&obfs=salamander&obfs-password=x#tr").unwrap();
+    assert_eq!(h.protocol.name(), "Hysteria2");
+    let w = parse_link("wireguard://cHJpdmF0ZWtleQ%3D%3D@203.0.113.17:51820?publickey=cHVibGlja2V5&address=10.0.0.2%2F32&reserved=1,2,3&mtu=1280#office").unwrap();
+    assert!(matches!(w.protocol, Protocol::Wireguard { ref reserved, mtu: Some(1280), .. } if reserved.as_deref() == Some(&[1u8, 2, 3][..])));
+}
+
+#[test]
+fn register_10_unknown_fields_never_reject_a_link() {
+    let link = format!("vless://{UUID}@203.0.113.10:443?security=reality&pbk={PBK}&sni=a.example&brandNewServerField=42&another=yes#x");
+    let p = parse_link(&link).unwrap();
+    assert_eq!(p.extra.get("brandNewServerField").map(String::as_str), Some("42"));
+    assert_eq!(p.extra.get("another").map(String::as_str), Some("yes"));
+}
+
+#[test]
+fn register_10_bad_lines_are_reported_not_fatal() {
+    let good = format!("vless://{UUID}@203.0.113.10:443?security=reality&pbk={PBK}&sni=a.example#ok");
+    let text = format!("{good}\nvless://@nohost\nhttps://example.com/not-a-server\nvless://{UUID}@203.0.113.10:443?security=reality&sni=a.example#missing-key\n{good}\n");
+    let r = import_text(&base64::engine::general_purpose::STANDARD.encode(text));
+    assert_eq!(r.profiles.len(), 1);
+    assert_eq!(r.duplicates, 1);
+    assert_eq!(r.skipped.len(), 3);
+    assert!(r.skipped.iter().any(|s| s.reason.contains("public key")));
+}
+
+#[test]
+fn ids_are_stable_and_unique() {
+    let a = parse_link(&format!("vless://{UUID}@203.0.113.10:443?security=reality&pbk={PBK}&sni=a.example#one")).unwrap();
+    let b = parse_link(&format!("vless://{UUID}@203.0.113.10:443?security=reality&pbk={PBK}&sni=a.example#renamed")).unwrap();
+    let c = parse_link(&format!("vless://{UUID}@203.0.113.11:443?security=reality&pbk={PBK}&sni=a.example#one")).unwrap();
+    assert_eq!(a.id, b.id);
+    assert_ne!(a.id, c.id);
+}

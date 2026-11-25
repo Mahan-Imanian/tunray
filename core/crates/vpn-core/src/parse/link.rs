@@ -1,0 +1,289 @@
+use std::collections::BTreeMap;
+
+use base64::Engine;
+use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
+use percent_encoding::percent_decode_str;
+use url::Url;
+
+use crate::model::{Profile, Protocol, Security, Transport};
+
+#[derive(Debug, thiserror::Error, PartialEq)]
+pub enum LinkError {
+    #[error("unsupported scheme `{0}`")]
+    Scheme(String),
+    #[error("malformed link: {0}")]
+    Malformed(String),
+    #[error("missing {0}")]
+    Missing(&'static str),
+}
+
+pub fn decode_b64(s: &str) -> Option<Vec<u8>> {
+    let t: String = s.chars().filter(|c| !c.is_whitespace()).collect();
+    for eng in [&STANDARD, &STANDARD_NO_PAD, &URL_SAFE, &URL_SAFE_NO_PAD] {
+        if let Ok(v) = eng.decode(&t) {
+            return Some(v);
+        }
+    }
+    None
+}
+
+fn pct(s: &str) -> String {
+    percent_decode_str(s).decode_utf8_lossy().into_owned()
+}
+
+fn nonempty(v: Option<&String>) -> Option<String> {
+    v.filter(|s| !s.is_empty()).cloned()
+}
+
+const KNOWN_KEYS: &[&str] = &[
+    "type", "security", "sni", "fp", "pbk", "sid", "spx", "pqv", "flow", "encryption", "path", "host", "serviceName", "authority", "mode", "headerType", "alpn",
+    "allowInsecure", "insecure", "extra", "seed", "obfs", "obfs-password", "publickey", "address", "reserved", "mtu", "peer",
+];
+
+fn query_map(u: &Url) -> BTreeMap<String, String> {
+    u.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect()
+}
+
+fn extras(q: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    q.iter().filter(|(k, _)| !KNOWN_KEYS.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect()
+}
+
+fn truthy(v: Option<&String>) -> bool {
+    matches!(v.map(|s| s.as_str()), Some("1" | "true" | "True"))
+}
+
+fn transport_from(q: &BTreeMap<String, String>) -> Result<Transport, LinkError> {
+    let path = nonempty(q.get("path"));
+    let host = nonempty(q.get("host"));
+    Ok(match q.get("type").map(|s| s.as_str()).unwrap_or("tcp") {
+        "tcp" | "raw" | "" => Transport::Tcp { header: nonempty(q.get("headerType")).filter(|h| h != "none"), host, path },
+        "ws" => Transport::Ws { path: path.unwrap_or_else(|| "/".into()), host },
+        "grpc" => Transport::Grpc {
+            service_name: nonempty(q.get("serviceName")).or(path).unwrap_or_default(),
+            multi: q.get("mode").map(|m| m == "multi").unwrap_or(false),
+            authority: nonempty(q.get("authority")),
+        },
+        "xhttp" | "splithttp" => Transport::Xhttp {
+            path: path.unwrap_or_else(|| "/".into()),
+            host,
+            mode: nonempty(q.get("mode")),
+            extra: q.get("extra").and_then(|e| serde_json::from_str(e).ok()),
+        },
+        "httpupgrade" => Transport::HttpUpgrade { path: path.unwrap_or_else(|| "/".into()), host },
+        "kcp" | "mkcp" => Transport::Kcp { seed: nonempty(q.get("seed")), header: nonempty(q.get("headerType")) },
+        other => return Err(LinkError::Malformed(format!("unknown transport `{other}`"))),
+    })
+}
+
+fn security_from(q: &BTreeMap<String, String>, default_sni: &str) -> Result<Security, LinkError> {
+    let sni = nonempty(q.get("sni")).or_else(|| nonempty(q.get("peer")));
+    Ok(match q.get("security").map(|s| s.as_str()).unwrap_or("none") {
+        "reality" => Security::Reality {
+            sni: sni.unwrap_or_else(|| default_sni.to_string()),
+            fingerprint: nonempty(q.get("fp")).unwrap_or_else(|| "chrome".into()),
+            public_key: nonempty(q.get("pbk")).ok_or(LinkError::Missing("REALITY public key (pbk)"))?,
+            short_id: q.get("sid").cloned().unwrap_or_default(),
+            spider_x: nonempty(q.get("spx")),
+            mldsa65_verify: nonempty(q.get("pqv")),
+        },
+        "tls" | "xtls" => Security::Tls {
+            sni,
+            alpn: q.get("alpn").map(|a| a.split(',').map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect()).unwrap_or_default(),
+            fingerprint: nonempty(q.get("fp")),
+            allow_insecure: truthy(q.get("allowInsecure")) || truthy(q.get("insecure")),
+        },
+        "" | "none" => Security::None,
+        other => return Err(LinkError::Malformed(format!("unknown security `{other}`"))),
+    })
+}
+
+fn host_port(u: &Url) -> Result<(String, u16), LinkError> {
+    let host = u.host_str().ok_or(LinkError::Missing("server address"))?.trim_matches(|c| c == '[' || c == ']').to_string();
+    let port = u.port().ok_or(LinkError::Missing("port"))?;
+    Ok((host, port))
+}
+
+fn name_of(u: &Url, fallback: &str) -> String {
+    u.fragment().map(pct).filter(|s| !s.trim().is_empty()).unwrap_or_else(|| fallback.to_string())
+}
+
+fn finish(mut p: Profile) -> Profile {
+    p.id = p.compute_id();
+    p
+}
+
+pub fn parse_link(raw: &str) -> Result<Profile, LinkError> {
+    let s = raw.trim();
+    let scheme = s.split("://").next().unwrap_or("").to_ascii_lowercase();
+    match scheme.as_str() {
+        "vless" => parse_vless(s),
+        "vmess" => parse_vmess(s),
+        "trojan" => parse_trojan(s),
+        "ss" => parse_ss(s),
+        "hysteria2" | "hy2" => parse_hy2(s),
+        "wireguard" | "wg" => parse_wg(s),
+        "" => Err(LinkError::Malformed("no scheme".into())),
+        other => Err(LinkError::Scheme(other.to_string())),
+    }
+}
+
+fn parse_vless(s: &str) -> Result<Profile, LinkError> {
+    let u = Url::parse(s).map_err(|e| LinkError::Malformed(e.to_string()))?;
+    let id = pct(u.username());
+    if id.is_empty() {
+        return Err(LinkError::Missing("user ID"));
+    }
+    let (address, port) = host_port(&u)?;
+    let q = query_map(&u);
+    Ok(finish(Profile {
+        id: String::new(),
+        name: name_of(&u, &address),
+        transport: transport_from(&q)?,
+        security: security_from(&q, &address)?,
+        protocol: Protocol::Vless { id, flow: nonempty(q.get("flow")), encryption: nonempty(q.get("encryption")).unwrap_or_else(|| "none".into()) },
+        extra: extras(&q),
+        address,
+        port,
+    }))
+}
+
+fn parse_trojan(s: &str) -> Result<Profile, LinkError> {
+    let u = Url::parse(s).map_err(|e| LinkError::Malformed(e.to_string()))?;
+    let password = pct(u.username());
+    if password.is_empty() {
+        return Err(LinkError::Missing("password"));
+    }
+    let (address, port) = host_port(&u)?;
+    let mut q = query_map(&u);
+    q.entry("security".into()).or_insert_with(|| "tls".into());
+    Ok(finish(Profile {
+        id: String::new(),
+        name: name_of(&u, &address),
+        transport: transport_from(&q)?,
+        security: security_from(&q, &address)?,
+        protocol: Protocol::Trojan { password },
+        extra: extras(&q),
+        address,
+        port,
+    }))
+}
+
+fn parse_vmess(s: &str) -> Result<Profile, LinkError> {
+    let body = &s["vmess://".len()..];
+    let bytes = decode_b64(body).ok_or_else(|| LinkError::Malformed("vmess body is not base64".into()))?;
+    let v: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| LinkError::Malformed(format!("vmess JSON: {e}")))?;
+    let get = |k: &str| -> Option<String> {
+        match v.get(k) {
+            Some(serde_json::Value::String(s)) if !s.is_empty() => Some(s.clone()),
+            Some(serde_json::Value::Number(n)) => Some(n.to_string()),
+            _ => None,
+        }
+    };
+    let address = get("add").ok_or(LinkError::Missing("server address"))?;
+    let port: u16 = get("port").and_then(|p| p.parse().ok()).ok_or(LinkError::Missing("port"))?;
+    let id = get("id").ok_or(LinkError::Missing("user ID"))?;
+    let mut q = BTreeMap::new();
+    for (from, to) in [("net", "type"), ("type", "headerType"), ("host", "host"), ("path", "path"), ("tls", "security"), ("sni", "sni"), ("alpn", "alpn"), ("fp", "fp")] {
+        if let Some(val) = get(from) {
+            q.insert(to.to_string(), val);
+        }
+    }
+    if q.get("type").map(|t| t == "grpc").unwrap_or(false)
+        && let Some(p) = q.get("path").cloned() {
+            q.insert("serviceName".into(), p);
+        }
+    let known = ["v", "ps", "add", "port", "id", "aid", "scy", "net", "type", "host", "path", "tls", "sni", "alpn", "fp"];
+    let extra = v.as_object().map(|o| o.iter().filter(|(k, _)| !known.contains(&k.as_str())).map(|(k, val)| (k.clone(), val.to_string())).collect()).unwrap_or_default();
+    Ok(finish(Profile {
+        id: String::new(),
+        name: get("ps").unwrap_or_else(|| address.clone()),
+        transport: transport_from(&q)?,
+        security: security_from(&q, &address)?,
+        protocol: Protocol::Vmess { id, alter_id: get("aid").and_then(|a| a.parse().ok()).unwrap_or(0), security: get("scy").unwrap_or_else(|| "auto".into()) },
+        extra,
+        address,
+        port,
+    }))
+}
+
+fn parse_ss(s: &str) -> Result<Profile, LinkError> {
+    let rest = &s["ss://".len()..];
+    let (main, frag) = rest.split_once('#').map(|(a, b)| (a, Some(b))).unwrap_or((rest, None));
+    let (main, query) = main.split_once('?').map(|(a, b)| (a, Some(b))).unwrap_or((main, None));
+    let main = main.trim_end_matches('/');
+    let (userinfo, hostport) = if let Some((ui, hp)) = main.rsplit_once('@') {
+        let ui = pct(ui);
+        let decoded = decode_b64(&ui).and_then(|b| String::from_utf8(b).ok()).filter(|d| d.contains(':')).unwrap_or(ui);
+        (decoded, hp.to_string())
+    } else {
+        let decoded = decode_b64(main).and_then(|b| String::from_utf8(b).ok()).ok_or_else(|| LinkError::Malformed("ss body is not base64".into()))?;
+        let (ui, hp) = decoded.rsplit_once('@').ok_or_else(|| LinkError::Malformed("ss body has no @".into()))?;
+        (ui.to_string(), hp.to_string())
+    };
+    let (method, password) = userinfo.split_once(':').ok_or(LinkError::Missing("method:password"))?;
+    let (host, port) = hostport.rsplit_once(':').ok_or(LinkError::Missing("port"))?;
+    let port: u16 = port.parse().map_err(|_| LinkError::Malformed("bad port".into()))?;
+    let address = host.trim_matches(|c| c == '[' || c == ']').to_string();
+    let mut extra = BTreeMap::new();
+    if let Some(q) = query {
+        for pair in q.split('&') {
+            if let Some((k, v)) = pair.split_once('=') {
+                extra.insert(k.to_string(), pct(v));
+            }
+        }
+    }
+    Ok(finish(Profile {
+        id: String::new(),
+        name: frag.map(pct).filter(|s| !s.is_empty()).unwrap_or_else(|| address.clone()),
+        transport: Transport::Tcp { header: None, host: None, path: None },
+        security: Security::None,
+        protocol: Protocol::Shadowsocks { method: method.to_string(), password: password.to_string() },
+        extra,
+        address,
+        port,
+    }))
+}
+
+fn parse_hy2(s: &str) -> Result<Profile, LinkError> {
+    let normalized = s.replacen("hy2://", "hysteria2://", 1);
+    let u = Url::parse(&normalized).map_err(|e| LinkError::Malformed(e.to_string()))?;
+    let password = if u.password().is_some() { format!("{}:{}", pct(u.username()), pct(u.password().unwrap_or(""))) } else { pct(u.username()) };
+    let (address, port) = host_port(&u)?;
+    let q = query_map(&u);
+    Ok(finish(Profile {
+        id: String::new(),
+        name: name_of(&u, &address),
+        transport: Transport::Udp,
+        security: Security::Tls { sni: nonempty(q.get("sni")), alpn: vec!["h3".into()], fingerprint: None, allow_insecure: truthy(q.get("insecure")) },
+        protocol: Protocol::Hysteria2 { password, obfs: nonempty(q.get("obfs")), obfs_password: nonempty(q.get("obfs-password")) },
+        extra: extras(&q),
+        address,
+        port,
+    }))
+}
+
+fn parse_wg(s: &str) -> Result<Profile, LinkError> {
+    let u = Url::parse(&s.replacen("wg://", "wireguard://", 1)).map_err(|e| LinkError::Malformed(e.to_string()))?;
+    let secret_key = pct(u.username());
+    if secret_key.is_empty() {
+        return Err(LinkError::Missing("private key"));
+    }
+    let (address, port) = host_port(&u)?;
+    let q = query_map(&u);
+    Ok(finish(Profile {
+        id: String::new(),
+        name: name_of(&u, &address),
+        transport: Transport::Udp,
+        security: Security::None,
+        protocol: Protocol::Wireguard {
+            secret_key,
+            peer_public_key: nonempty(q.get("publickey")).ok_or(LinkError::Missing("peer public key"))?,
+            address: q.get("address").map(|a| a.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()).unwrap_or_default(),
+            reserved: q.get("reserved").and_then(|r| r.split(',').map(|x| x.trim().parse::<u8>().ok()).collect()),
+            mtu: q.get("mtu").and_then(|m| m.parse().ok()),
+        },
+        extra: extras(&q),
+        address,
+        port,
+    }))
+}

@@ -1,0 +1,144 @@
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, bail};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+pub const PINNED: &[(&str, &str)] = &[("26.11.9", "1ca7a2cf61ba2c5d20b21a80d405b57933939751081cb289f07bd8ddf7cc3185")];
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CoreState {
+    pub active: String,
+    pub previous: Option<String>,
+}
+
+pub struct CoreStore {
+    root: PathBuf,
+}
+
+pub fn sha256_file(path: &Path) -> Result<String> {
+    let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+    Ok(hex::encode(Sha256::digest(&bytes)))
+}
+
+impl CoreStore {
+    pub fn new(root: impl Into<PathBuf>) -> Self {
+        Self { root: root.into() }
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub fn binary(&self, version: &str) -> PathBuf {
+        self.root.join(version).join(if cfg!(windows) { "xray.exe" } else { "xray" })
+    }
+
+    fn state_path(&self) -> PathBuf {
+        self.root.join("state.json")
+    }
+
+    pub fn state(&self) -> Result<CoreState> {
+        match std::fs::read(self.state_path()) {
+            Ok(b) => Ok(serde_json::from_slice(&b)?),
+            Err(_) => {
+                let v = PINNED.first().map(|p| p.0).unwrap_or_default().to_string();
+                Ok(CoreState { active: v, previous: None })
+            }
+        }
+    }
+
+    fn save(&self, s: &CoreState) -> Result<()> {
+        let tmp = self.state_path().with_extension("tmp");
+        std::fs::write(&tmp, serde_json::to_vec_pretty(s)?)?;
+        std::fs::rename(tmp, self.state_path())?;
+        Ok(())
+    }
+
+    pub fn expected_hash(&self, version: &str) -> Option<String> {
+        if let Some((_, h)) = PINNED.iter().find(|(v, _)| *v == version) {
+            return Some(h.to_string());
+        }
+        std::fs::read_to_string(self.root.join(version).join("sha256")).ok().map(|s| s.trim().to_string())
+    }
+
+    pub fn verify(&self, version: &str) -> Result<PathBuf> {
+        let bin = self.binary(version);
+        let expected = self.expected_hash(version).with_context(|| format!("no pinned hash for Xray {version}"))?;
+        let actual = sha256_file(&bin)?;
+        if actual != expected {
+            bail!("Xray {version} failed its integrity check (expected {expected}, got {actual})");
+        }
+        Ok(bin)
+    }
+
+    pub fn active_binary(&self) -> Result<(String, PathBuf)> {
+        let s = self.state()?;
+        let bin = self.verify(&s.active)?;
+        Ok((s.active, bin))
+    }
+
+    pub fn stage(&self, version: &str, binary: &Path, sha256: &str) -> Result<()> {
+        let actual = sha256_file(binary)?;
+        if actual != sha256 {
+            bail!("candidate core does not match its published hash");
+        }
+        let dir = self.root.join(version);
+        std::fs::create_dir_all(&dir)?;
+        std::fs::copy(binary, self.binary(version))?;
+        std::fs::write(dir.join("sha256"), sha256)?;
+        Ok(())
+    }
+
+    pub async fn activate<F, Fut>(&self, version: &str, health_check: F) -> Result<CoreState>
+    where
+        F: FnOnce(PathBuf) -> Fut,
+        Fut: std::future::Future<Output = Result<()>>,
+    {
+        let before = self.state()?;
+        let bin = self.verify(version)?;
+        match health_check(bin).await {
+            Ok(()) => {
+                let next = CoreState { active: version.to_string(), previous: Some(before.active.clone()) };
+                self.save(&next)?;
+                Ok(next)
+            }
+            Err(e) => {
+                tracing::warn!("core {version} failed its health check, keeping {}: {e:#}", before.active);
+                self.save(&before)?;
+                bail!("Xray {version} failed its health check, so {} stays active: {e:#}", before.active)
+            }
+        }
+    }
+}
+
+pub async fn version_of(bin: &Path) -> Result<String> {
+    let mut cmd = tokio::process::Command::new(bin);
+    cmd.arg("version");
+    super::process::hide_window(&mut cmd);
+    let out = tokio::time::timeout(std::time::Duration::from_secs(10), cmd.output()).await.context("xray version timed out")??;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let line = text.lines().next().unwrap_or_default();
+    let v = line.split_whitespace().nth(1).unwrap_or_default().to_string();
+    if !out.status.success() || v.is_empty() {
+        bail!("xray did not report a version");
+    }
+    Ok(v)
+}
+
+pub async fn config_check(bin: &Path, config: &serde_json::Value) -> Result<()> {
+    use tokio::io::AsyncWriteExt;
+    let mut cmd = tokio::process::Command::new(bin);
+    cmd.args(["run", "-test", "-config", "stdin:"]).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
+    super::process::hide_window(&mut cmd);
+    let mut child = cmd.spawn()?;
+    let mut stdin = child.stdin.take().context("no stdin")?;
+    stdin.write_all(&serde_json::to_vec(config)?).await?;
+    drop(stdin);
+    let out = tokio::time::timeout(std::time::Duration::from_secs(15), child.wait_with_output()).await.context("config check timed out")??;
+    if !out.status.success() {
+        let msg = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
+        bail!("Xray rejected the config: {}", msg.trim());
+    }
+    Ok(())
+}
