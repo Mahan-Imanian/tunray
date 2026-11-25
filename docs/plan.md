@@ -87,7 +87,7 @@ Every row is a known competitor failure with a source. Each becomes an automated
 | # | Milestone | Done when |
 |---|---|---|
 | M1 ✓ | **Engine core:** Rust workspace (`vpnd` service plus a CLI), link and subscription parser, Xray manager, TCP ping and real delay tester, proxy mode | The CLI imports the user's subscription, tests it, and connects through Xray in SOCKS/HTTP mode; registers 7, 8, 9, 10 and 13 pass |
-| M2 | **App shell:** Tauri 2 app with the hybrid UI wired to the service over the pipe; system proxy mode; import, test and connect for real | All Servers-screen flows run against the real service; performance budgets measured |
+| M2 ✓ | **App shell:** Tauri 2 app with the hybrid UI wired to the service over the pipe; system proxy mode; import, test and connect for real | All Servers-screen flows run against the real service; performance budgets measured |
 | M3 | **System integration:** TUN, WFP kill switch, DNS, change journal, conflict detector | Registers 1–6, 11, 12 and 14 pass; Xray TUN soak test (load, sleep and resume, crash) |
 | M4 | **Resilience:** health monitor, fallback ladder, reconnect after sleep or network change | Pulling the network or sleeping the laptop recovers without user action |
 | M5 | **Remaining screens:** Overview, Rules (with a rule from a connection), Connections, Logs, Settings, i18n/RTL | Pages done to the critic's 9+ bar |
@@ -102,7 +102,7 @@ M1 needs no admin rights and touches no system networking, so it is safe to buil
   - **Live check:** imported your 5 v2rayN profiles locally and real-delay tested all 5 through Xray 26.11.9. All work, including REALITY over TCP and REALITY over XHTTP. `vpnctl connect fastest` carried real HTTPS traffic.
   - **Found along the way:** newer v2rayN versions store the VLESS UUID in the `Password` column, not `Id`. Xray 26 also blocks loopback targets in freedom by default; the test harness allows them explicitly.
   - **Open, scheduled for M3:** a Job Object, so Xray can never outlive the service.
-- **M2 in progress (2026-11-25).**
+- **M2 done on 2026-11-25.**
   - **Engine:** `vpnd` runs once per Windows user behind a local-only named pipe, holds the server list and results, and pushes state, test progress and notices. System proxy uses a journal that is flushed before any change; a force-killed engine restores your previous proxy settings on its next start (register 14, checked live). Import from v2rayN is built in. 19 offline tests pass.
   - **App:** a Tauri 2 shell starts the engine when needed and relays requests and events. The hybrid Servers screen runs on real data: import (paste, subscription URL, v2rayN, Ctrl V anywhere), real delay tests with progress and Stop, connect, switch, disconnect and the system-proxy switch. In a plain browser it falls back to labelled demo data.
   - **End to end on your 5 servers, driven through the app's own UI:** Test all finished in about 2.4 s; connect verified in about 1.9 s; turning on system proxy reopened the session while keeping you protected; a switch kept the old server until the new one verified (about 2.3 s); disconnect put the registry back to off.
@@ -126,4 +126,15 @@ M1 needs no admin rights and touches no system networking, so it is safe to buil
     - Closing the window now sends the app to the tray. The page is suspended and WebView2 is asked for less memory; after 5 minutes the web view is unloaded. The engine keeps the connection the whole time. Quit in the tray menu disconnects and stops the engine.
     - Lists over 300 servers are virtualized; smaller lists keep the reorder animation.
     - The installer bundles `vpnd` and the pinned Xray. Engine data moved to `%LOCALAPPDATA%\app.vpn-app.desktop` (moved automatically), because a per-user install puts the program in `%LOCALAPPDATA%\vpn-app`.
-  - **Open for M2:** remember the system-proxy preference across restarts; decide whether to accept about 160 MB with the window open or try a lighter renderer later. Neither the installer nor Quit in the tray has been clicked through by hand yet.
+  - **Closed after the tuning pass:** the system-proxy choice is now remembered across restarts.
+  - **Carried forward:** decide whether to accept about 160 MB with the window open; click through the installer and Quit in the tray by hand.
+- **M3 groundwork (2026-11-25), done without touching routes, DNS or adapters:**
+  - **Design change:** Xray's own TUN does more than planned. It writes the routes (`autoSystemRoutingTable`), binds its sockets to the physical adapter (`autoOutboundsInterface`, register 1), and adds WFP leak filters (`autoSystemWfpBlockLeak`, register 3) that it removes on exit, even after a crash. Its Wintun adapter also goes away with the process. So the engine's own journal only covers what Xray restores on a clean stop: the "weak host send" setting on the physical adapter. The service still owns the system proxy journal, the conflict check, and the decision to start.
+  - **Job Object:** every Xray child joins a kill-on-close job, so Xray dies with the engine. Checked live: force-killing `vpnd` while connected left no `xray.exe` behind.
+  - **Conflict detector (register 5):** a read-only scan of adapters, known VPN or proxy apps, and a Windows proxy set by someone else. It takes about 15 ms. On this laptop it finds the active Hotspot Shield WinTun adapter (blocks VPN mode) and the running Hotspot Shield app. Adapters that are down, Hyper-V, WSL and our own adapter are ignored. The app shows a short note in the connection card, and `vpnctl env` prints the full scan.
+  - **TUN subnet (register 6):** picks a free /30, starting at 172.19.0.0/30, avoiding every range in use and 100.64.0.0/10.
+  - **VPN-mode config (registers 1, 2, 3, 5):** `tun_config` adds a TUN inbound with /1 routes that leave the default route alone. DNS is answered by Xray over DoH through the proxy, and private ranges stay direct. Xray 26.11.9 accepts it (`vpnctl config <n> --tun`, and a test). The check runs unelevated and was confirmed to leave the route table and adapters unchanged.
+  - **Wintun:** 0.14.1, signed by WireGuard LLC, pinned by hash and bundled next to Xray. The installer is now 13.0 MiB.
+  - **Change journal (register 4):** write-ahead and flushed before each change. The first value recorded wins, it restores newest first, and anything that fails to restore is kept for the next start. Tests use a fake system; reading the real setting works without admin.
+  - **Tests:** 27 pass, clippy clean.
+  - **Needs a test window with you before going further:** the engine has to run elevated (the Windows service, or a one-time elevated start) to create the adapter, routes and filters. Then come a live TUN soak (load, sleep and resume, a forced crash), a DNS leak check, and a check that your Wi-Fi survives. VPN mode stays refused while Hotspot Shield's tunnel is up, so Hotspot Shield must be disconnected for the test.

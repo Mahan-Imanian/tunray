@@ -2,16 +2,17 @@
 
 A Windows-first desktop proxy client built on Xray-core, for VLESS + REALITY and XHTTP servers. You bring your own servers: paste share links, add a subscription URL, or import what you already have in v2rayN.
 
-Status: M2 in progress (desktop app wired to the engine, proxy and system-proxy modes). See `docs/plan.md` for the milestones.
+Status: M2 done (desktop app wired to the engine, proxy and system-proxy modes). M3 (VPN mode) is being prepared. See `docs/plan.md` for the milestones.
 
 ## What works now
 
 - Import share links (`vless://`, `vmess://`, `trojan://`, `ss://`), base64 subscriptions, subscription URLs and v2rayN's database. Press Ctrl V anywhere in the app to add what's on the clipboard.
 - Real delay tests through Xray for every server, with live progress and a Stop button.
 - Connect, switch and disconnect. The app only reports "Protected" after a real request has gone through the server, and a failed switch keeps the current connection.
-- Optional Windows system proxy. Your previous proxy settings are restored on disconnect, and also on the next start if the engine was killed. The switch doesn't remember its setting after a restart yet.
+- Optional Windows system proxy. Your previous proxy settings are restored on disconnect, and also on the next start if the engine was killed.
 - Closing the window keeps the app in the tray, and the connection stays up. After 5 minutes in the tray the window is unloaded to save memory. Quit in the tray menu disconnects and stops the engine.
 - Lists of thousands of servers stay smooth (tested with 10,000).
+- Warns when another VPN or proxy app is active, for example a second VPN's adapter or v2rayN running alongside.
 
 ## Layout
 
@@ -22,7 +23,7 @@ Status: M2 in progress (desktop app wired to the engine, proxy and system-proxy 
 
 ## Quick start (development)
 
-Needs Rust (MSVC toolchain), Node 24 and WebView2. Put the pinned Xray build in `core/cores/26.11.9/xray.exe` (see `core/README.md`).
+Needs Rust (MSVC toolchain), Node 24 and WebView2. Put the pinned Xray build and `wintun.dll` in `core/cores/26.11.9/` (see `core/README.md`).
 
 ```
 cd core
@@ -32,13 +33,13 @@ npm install
 npx tauri dev
 ```
 
-To build the installer, run `npx tauri build` in `ui/`. It writes `src-tauri/target/release/bundle/nsis/vpn-app_<version>_x64-setup.exe` (about 13 MB, with the engine and Xray inside).
+To build the installer, run `npx tauri build` in `ui/`. It writes `src-tauri/target/release/bundle/nsis/vpn-app_<version>_x64-setup.exe` (about 13 MB, with the engine, Xray and Wintun inside).
 
 `npm run dev` alone opens the UI in a browser with built-in demo data instead of the engine; a "Demo data" tag shows in the sidebar. Open `?directions` to compare the design directions that led to the current UI.
 
 ## Known limits
 
-- Proxy and system-proxy modes only. VPN mode (TUN) comes in M3.
+- Proxy and system-proxy modes only. VPN mode (TUN) configs are generated and validated, but VPN mode isn't switched on until it has been tested live.
 - Hysteria2 servers are listed but can't be tested or used yet.
 - The installer is not signed yet, so Windows SmartScreen will warn about it. The app icon is a placeholder.
 - The name "vpn-app" is a placeholder until a real name is chosen.
