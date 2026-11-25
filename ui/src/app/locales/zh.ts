@@ -143,7 +143,7 @@ const dict: Record<string, string> = {
   'opens when you connect': '连接后开放',
   '{label} proxy URL': '{label} 代理地址',
   'Copy URL': '复制地址',
-  "The copied URL carries this session's password, so other apps on this PC can't use the ports without it.": '复制的地址包含本次会话的密码，本机其他应用没有它就无法使用这些端口。',
+  "The copied URL carries the password, so other apps on this PC can't use the ports without it. It stays the same between runs.": "复制的地址包含密码，本机其他应用没有它就无法使用这些端口。密码在每次运行之间保持不变。",
   'Rule added and applied': '规则已添加并生效',
   'Rule added': '规则已添加',
   '{name}: on': '{name}：已开启',
@@ -464,6 +464,7 @@ const dict: Record<string, string> = {
   "Update": "更新",
   "Download your subscriptions again (Ctrl U)": "重新下载订阅（Ctrl U）",
   "Add a subscription to keep servers up to date": "添加订阅，让服务器保持最新",
+  "Version {v}": "版本 {v}",
 }
 
 export default dict

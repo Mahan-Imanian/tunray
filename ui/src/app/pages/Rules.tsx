@@ -124,7 +124,7 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
                       <button className="icon-btn" aria-label={t('Move {site} down', { site: d.main })} disabled={i === rules.length - 1 || saving} onClick={() => move(r, 1)}>
                         <ArrowDown size={14} />
                       </button>
-                      <Switch checked={r.enabled} disabled={saving} onCheckedChange={(v) => void setRules(rules.map((x) => (x === r ? { ...x, enabled: v } : x)))} aria-label={t('Use the rule for {site}', { site: d.main })} className="data-checked:bg-[#0b63ce] data-unchecked:bg-[#6b6b72] dark:data-unchecked:bg-[#6b6b72]" />
+                      <Switch checked={r.enabled} disabled={saving} onCheckedChange={(v) => void setRules(rules.map((x) => (x === r ? { ...x, enabled: v } : x)))} aria-label={t('Use the rule for {site}', { site: d.main })} className="data-checked:bg-[var(--accent)] data-unchecked:bg-[#6b6b72] dark:data-unchecked:bg-[#6b6b72]" />
                       <button className="icon-btn danger" aria-label={t('Delete the rule for {site}', { site: d.main })} disabled={saving} onClick={() => void setRules(rules.filter((x) => x !== r), t('Removed {name}', { name: d.main }))}>
                         <Trash2 size={14} />
                       </button>
@@ -148,7 +148,7 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
                   <b>{p.name}</b>
                   <small>{p.description}</small>
                 </span>
-                <Switch checked={presetOn(p.id)} disabled={saving || !settings} onCheckedChange={(v) => togglePreset(p.id, v)} aria-label={p.name} className="data-checked:bg-[#0b63ce] data-unchecked:bg-[#6b6b72] dark:data-unchecked:bg-[#6b6b72]" />
+                <Switch checked={presetOn(p.id)} disabled={saving || !settings} onCheckedChange={(v) => togglePreset(p.id, v)} aria-label={p.name} className="data-checked:bg-[var(--accent)] data-unchecked:bg-[#6b6b72] dark:data-unchecked:bg-[#6b6b72]" />
               </label>
             ))}
           </div>

@@ -46,12 +46,12 @@ export function Sparkline({ points, height = 84 }: { points: HealthPoint[]; heig
       >
         <defs>
           <linearGradient id={`g${id}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#4c9dff" stopOpacity=".32" />
-            <stop offset="100%" stopColor="#4c9dff" stopOpacity="0" />
+            <stop offset="0%" stopColor="#3ec9be" stopOpacity=".32" />
+            <stop offset="100%" stopColor="#3ec9be" stopOpacity="0" />
           </linearGradient>
         </defs>
         <path d={area} fill={`url(#g${id})`} />
-        <path d={line} fill="none" stroke="#4c9dff" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
+        <path d={line} fill="none" stroke="#3ec9be" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
         {hover != null && <line x1={x(hover)} x2={x(hover)} y1="0" y2={H} stroke="rgba(255,255,255,.2)" vectorEffect="non-scaling-stroke" />}
       </svg>
       {h && (

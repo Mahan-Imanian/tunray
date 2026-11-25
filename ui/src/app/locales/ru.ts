@@ -143,7 +143,7 @@ const dict: Record<string, string> = {
   'opens when you connect': 'откроется при подключении',
   '{label} proxy URL': 'адрес прокси {label}',
   'Copy URL': 'Копировать адрес',
-  "The copied URL carries this session's password, so other apps on this PC can't use the ports without it.": 'Скопированный адрес содержит пароль этого сеанса, поэтому другие приложения на этом ПК не смогут использовать порты без него.',
+  "The copied URL carries the password, so other apps on this PC can't use the ports without it. It stays the same between runs.": "Скопированный адрес содержит пароль, без него другие приложения на этом ПК не смогут пользоваться портами. Пароль не меняется между запусками.",
   'Rule added and applied': 'Правило добавлено и применено',
   'Rule added': 'Правило добавлено',
   '{name}: on': '{name}: вкл.',
@@ -464,6 +464,7 @@ const dict: Record<string, string> = {
   "Update": "Обновить",
   "Download your subscriptions again (Ctrl U)": "Загрузить подписки заново (Ctrl U)",
   "Add a subscription to keep servers up to date": "Добавьте подписку, чтобы серверы оставались актуальными",
+  "Version {v}": "Версия {v}",
 }
 
 export default dict

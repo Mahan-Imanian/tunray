@@ -1,6 +1,7 @@
 import { StrictMode, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+import '@fontsource-variable/manrope'
 import VpnApp from './app/VpnApp.tsx'
 import { mark } from './app/backend.ts'
 import { startAutofit } from './app/autofit.ts'

@@ -143,7 +143,7 @@ const dict: Record<string, string> = {
   'opens when you connect': 'پس از اتصال باز می‌شود',
   '{label} proxy URL': 'آدرس پروکسی {label}',
   'Copy URL': 'کپی آدرس',
-  "The copied URL carries this session's password, so other apps on this PC can't use the ports without it.": 'آدرس کپی‌شده رمز این نشست را دارد، پس برنامه‌های دیگرِ این رایانه بدون آن نمی‌توانند از پورت‌ها استفاده کنند.',
+  "The copied URL carries the password, so other apps on this PC can't use the ports without it. It stays the same between runs.": "آدرس کپی‌شده رمز را دارد، پس برنامه‌های دیگر این رایانه بدون آن نمی‌توانند از پورت‌ها استفاده کنند. این رمز بین اجراها ثابت می‌ماند.",
   'Rule added and applied': 'قانون اضافه و اعمال شد',
   'Rule added': 'قانون اضافه شد',
   '{name}: on': '{name}: روشن',
@@ -464,6 +464,7 @@ const dict: Record<string, string> = {
   "Update": "به‌روزرسانی",
   "Download your subscriptions again (Ctrl U)": "دانلود دوبارهٔ اشتراک‌ها (Ctrl U)",
   "Add a subscription to keep servers up to date": "یک اشتراک اضافه کنید تا سرورها به‌روز بمانند",
+  "Version {v}": "نسخهٔ {v}",
 }
 
 export default dict

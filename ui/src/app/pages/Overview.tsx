@@ -195,7 +195,7 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
               </div>
             ))}
           </div>
-          <p className="card-note" style={{ marginTop: 10 }}>{t("The copied URL carries this session's password, so other apps on this PC can't use the ports without it.")}</p>
+          <p className="card-note" style={{ marginTop: 10 }}>{t("The copied URL carries the password, so other apps on this PC can't use the ports without it. It stays the same between runs.")}</p>
         </section>
       </div>
     </div>

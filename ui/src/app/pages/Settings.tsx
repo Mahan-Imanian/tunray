@@ -8,6 +8,7 @@ import { MODE_LABEL, modeOf, type PageCtx } from './common'
 import { PageHead } from './ui'
 import { useSettings } from './useSettings'
 import { Subscriptions } from './Subscriptions'
+import logo from '../../assets/tunray.png'
 import type { Settings as SettingsT } from '../types'
 import { LANGS, setLang, t, useLang } from '../i18n'
 
@@ -38,7 +39,7 @@ const shortcuts = (): [string[], string][] => [
 ]
 
 const CONCURRENCY = [1, 2, 4, 8, 12, 16, 24, 32, 48, 64]
-const SWITCH_CLS = 'data-checked:bg-[#0b63ce] data-unchecked:bg-[#6b6b72] dark:data-unchecked:bg-[#6b6b72]'
+const SWITCH_CLS = 'data-checked:bg-[var(--accent)] data-unchecked:bg-[#6b6b72] dark:data-unchecked:bg-[#6b6b72]'
 
 /** A port number that saves when you leave the field or press Enter. */
 function PortField({ label, value, disabled, onCommit }: { label: string; value: number; disabled: boolean; onCommit: (v: number) => void }) {
@@ -505,19 +506,12 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
             </Section>
 
             <Section id="about" title={t('About')} desc={t('A desktop client for your own Xray servers.')}>
-              <div className="srows">
-                <div className="srow">
-                  <span>
-                    <b>{t('Version')}</b>
-                  </span>
-                  <span className="mono">0.1.0</span>
-                </div>
-                <div className="srow">
-                  <span>
-                    <b>{t('Licence')}</b>
-                  </span>
-                  <span className="mono">GPL-3.0</span>
-                </div>
+              <div className="about-mark">
+                <img src={logo} alt="" width={52} height={52} />
+                <span>
+                  <b>TunRay</b>
+                  <small>{t('Version {v}', { v: '0.1.0' })} · GPL-3.0</small>
+                </span>
               </div>
             </Section>
           </div>

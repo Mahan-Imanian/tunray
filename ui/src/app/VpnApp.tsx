@@ -399,8 +399,8 @@ export default function VpnApp() {
       <Toaster theme="dark" position={getLang() === 'fa' ? 'bottom-left' : 'bottom-right'} dir={getLang() === 'fa' ? 'rtl' : 'ltr'} />
       <aside className="side" aria-label={t('Sidebar')}>
         <div className="brand" aria-hidden="true">
-          <img src={logo} alt="" width={26} height={26} />
-          TunRay
+          <img src={logo} alt="" width={28} height={28} />
+          <span className="wm">TunRay</span>
           {kind === 'demo' && <span className="demo">{t('Demo data')}</span>}
         </div>
         <button className="cmdk-btn" onClick={() => setPaletteOpen(true)}>
@@ -765,6 +765,10 @@ export default function VpnApp() {
 function Onboarding({ onPick }: { onPick: () => void }) {
   return (
     <div className="onb">
+      <div className="onb-mark" aria-hidden>
+        <img src={logo} alt="" width={44} height={44} />
+        <span className="wm">TunRay</span>
+      </div>
       <h2>{t('Add your servers')}</h2>
       <p>{t('This app connects through servers you bring. Paste share links or a subscription URL, or bring over what you already use in another app.')}</p>
       <div className="onb-grid">
