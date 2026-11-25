@@ -16,6 +16,7 @@ Status: M2 done (proxy and system-proxy modes, driven by the desktop app over a 
   - `sysproxy`: sets the Windows system proxy. The previous settings are written to a journal and flushed to disk before anything changes, then restored on disconnect, on shutdown, or on the next start after a crash.
   - `v2rayn`: imports servers and groups from a v2rayN database (`guiNDB.db`). v2rayN itself is only read.
   - `netenv`: a read-only scan of network adapters, other VPN or proxy apps and a Windows proxy set by another app, plus the free subnet VPN mode would use.
+  - `routing`: user rules (`domain:`, `full:`, `keyword:` or an IP range) with proxy, direct or block actions; Global mode; built-in presets; and the matcher that tells the app which rule a connection hit.
   - `journal`: a write-ahead journal for system settings VPN mode changes, restored after a crash.
 - `crates/vpn-ipc`: the message types shared by the engine and the app.
 - `crates/vpnd`: the engine process. It runs once per Windows user, listens on `\\.\pipe\vpn-app.<user>` (local clients only), keeps the server list and test results, and pushes state, test progress and notices to the app.
@@ -38,7 +39,7 @@ The desktop app starts `vpnd` when it isn't running. To run it by hand:
 target/release/vpnd
 ```
 
-The protocol is one JSON object per line. Requests look like `{"id":1,"req":{"type":"get_state"}}` and get `{"id":1,"ok":true,"data":...}` back. Events arrive as `{"event":{"type":"test_result",...}}`. The request and event types are in `crates/vpn-ipc/src/lib.rs`. Data lives in `%LOCALAPPDATA%\app.vpn-app.desktop`. Data in the older `%LOCALAPPDATA%\vpn-app` folder is moved there on first start.
+The protocol is one JSON object per line. Requests look like `{"id":1,"req":{"type":"get_state"}}` and get `{"id":1,"ok":true,"data":...}` back. Events arrive as `{"event":{"type":"test_result",...}}`. The request and event types are in `crates/vpn-ipc/src/lib.rs`. Besides state and test events, the engine pushes per-site activity (parsed from Xray's access log, at most once a second), log lines, and a health point every 30 s while connected. `get_settings` and `set_settings` carry the rules and test options; saving rules reconnects a live session so they apply. Data lives in `%LOCALAPPDATA%\app.vpn-app.desktop`. Data in the older `%LOCALAPPDATA%\vpn-app` folder is moved there on first start.
 
 ## vpnctl
 

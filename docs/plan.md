@@ -128,6 +128,29 @@ M1 needs no admin rights and touches no system networking, so it is safe to buil
     - The installer bundles `vpnd` and the pinned Xray. Engine data moved to `%LOCALAPPDATA%\app.vpn-app.desktop` (moved automatically), because a per-user install puts the program in `%LOCALAPPDATA%\vpn-app`.
   - **Closed after the tuning pass:** the system-proxy choice is now remembered across restarts.
   - **Carried forward:** decide whether to accept about 160 MB with the window open; click through the installer and Quit in the tray by hand.
+- **M5 screens, first pass (2026-11-25), ahead of M3 and M4 because VPN mode waits on a test window:**
+  - **Overview:** the status hero with an always-visible mode strip (mode, routing, engine), a health chart from the engine's 30-second check, a server summary with "Connect to fastest", top sites and local ports. Copied proxy URLs include the session password.
+  - **Rules:**
+    - Add a site or range in plain words; it's normalised and validated by the engine.
+    - Rules can be reordered, switched off and deleted. Global mode, four presets that need no downloads, and a "where would a site go?" check.
+    - Saving reconnects a live session so the rule applies at once.
+  - **Activity:** built from Xray's access log, aggregated per site and pushed at most once a second. Each row shows its route and the rule that matched, and turns into a rule in one click. This is the "routing from context" gap no competitor fills. The engine's own probes are left out.
+  - **Logs:**
+    - Level chips with counts and a text or regex filter.
+    - Following pauses when you scroll up and shows "N new lines".
+    - Copy hides IP addresses and IDs by default.
+  - **Settings:** the system proxy, test concurrency and timeout, test address, engine integrity, a privacy statement and the shortcut list. Changes save as you make them.
+  - **Checked in the real app on your servers:**
+    - Activity filled from real browsing.
+    - A rule made from Activity sent example.com direct.
+    - The Iranian preset and the site check worked.
+    - Nothing overflows at the 960 px minimum width.
+    - Animations and scrolling stayed smooth.
+  - **Fixed along the way:**
+    - Every engine error in the desktop app read "Request failed"; the shell now shows the engine's message.
+    - Warnings and successes now use the right toast style.
+    - Scrollbars now follow the dark theme.
+  - **Not done:** i18n and RTL, a command palette, and drag-to-reorder for rules (arrows for now).
 - **M3 groundwork (2026-11-25), done without touching routes, DNS or adapters:**
   - **Design change:** Xray's own TUN does more than planned. It writes the routes (`autoSystemRoutingTable`), binds its sockets to the physical adapter (`autoOutboundsInterface`, register 1), and adds WFP leak filters (`autoSystemWfpBlockLeak`, register 3) that it removes on exit, even after a crash. Its Wintun adapter also goes away with the process. So the engine's own journal only covers what Xray restores on a clean stop: the "weak host send" setting on the physical adapter. The service still owns the system proxy journal, the conflict check, and the decision to start.
   - **Job Object:** every Xray child joins a kill-on-close job, so Xray dies with the engine. Checked live: force-killing `vpnd` while connected left no `xray.exe` behind.

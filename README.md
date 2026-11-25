@@ -13,6 +13,11 @@ Status: M2 done (desktop app wired to the engine, proxy and system-proxy modes).
 - Closing the window keeps the app in the tray, and the connection stays up. After 5 minutes in the tray the window is unloaded to save memory. Quit in the tray menu disconnects and stops the engine.
 - Lists of thousands of servers stay smooth (tested with 10,000).
 - Warns when another VPN or proxy app is active, for example a second VPN's adapter or v2rayN running alongside.
+- **Overview:** connection state, the effective mode, a health chart (one check through your server every 30 s), a server summary, top sites and the local ports, with copyable proxy URLs.
+- **Rules:** send sites direct, through the proxy, or block them. First match wins. There's a Global mode, built-in presets (Iranian, Chinese and Russian sites direct; common ad hosts blocked), and a "where would this site go?" check. Saving a rule refreshes a live connection so the rule applies straight away.
+- **Activity:** every site your apps reached this session, with its route and the rule that matched. Any row can become a rule in one click.
+- **Logs:** filter by level or text (regex allowed), follow new lines or pause by scrolling up, and copy with IP addresses hidden.
+- **Settings:** the system proxy, test concurrency and timeout, the test address, engine status, and the keyboard shortcuts. Ctrl 1…6 switches pages.
 
 ## Layout
 
