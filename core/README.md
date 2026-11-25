@@ -15,6 +15,7 @@ Status: M2 done (proxy and system-proxy modes, driven by the desktop app over a 
   - `connect`: opens a session that reports connected only after a real request passes through it. Switching servers keeps the current session until the new one is verified.
   - `sysproxy`: sets the Windows system proxy. The previous settings are written to a journal and flushed to disk before anything changes, then restored on disconnect, on shutdown, or on the next start after a crash.
   - `v2rayn`: imports servers and groups from a v2rayN database (`guiNDB.db`). v2rayN itself is only read.
+  - `apps`: finds other proxy apps on the PC and imports their profiles: NekoRay and Throne config folders, Clash YAML (Clash Verge, FlClash, Clash Party) and sing-box JSON (Hiddify). A pasted Clash or sing-box config goes through the same code. Everything is read-only.
   - `netenv`: a read-only scan of network adapters, other VPN or proxy apps and a Windows proxy set by another app, plus the free subnet VPN mode would use.
   - `routing`: user rules (`domain:`, `full:`, `keyword:` or an IP range) with proxy, direct or block actions; Global mode; built-in presets; and the matcher that tells the app which rule a connection hit.
   - `journal`: a write-ahead journal for system settings VPN mode changes, restored after a crash.

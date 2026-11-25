@@ -1,12 +1,14 @@
 # vpn-app (working name)
 
-A Windows-first desktop proxy client built on Xray-core, for VLESS + REALITY and XHTTP servers. You bring your own servers: paste share links, add a subscription URL, or import what you already have in v2rayN.
+A Windows-first desktop proxy client built on Xray-core, for VLESS + REALITY and XHTTP servers. You bring your own servers: paste share links, add a subscription URL, or import what you already have in another app.
 
 Status: M2 done (desktop app wired to the engine, proxy and system-proxy modes). M3 (VPN mode) is being prepared. See `docs/plan.md` for the milestones.
 
 ## What works now
 
-- Import share links (`vless://`, `vmess://`, `trojan://`, `ss://`), base64 subscriptions, subscription URLs and v2rayN's database. Press Ctrl V anywhere in the app to add what's on the clipboard.
+- Import share links (`vless://`, `vmess://`, `trojan://`, `ss://`), base64 subscriptions, subscription URLs, and whole Clash or sing-box configs. Press Ctrl V anywhere in the app to add what's on the clipboard.
+- Import from other apps on the same PC: Add servers lists the ones it finds (v2rayN, NekoRay, Throne, Clash Verge, FlClash, Clash Party and Hiddify) with a profile count. The other app is only read, never changed.
+- English, Persian (right to left), Chinese and Russian. Settings › Language switches straight away.
 - Real delay tests through Xray for every server, with live progress and a Stop button.
 - Connect, switch and disconnect. The app only reports "Protected" after a real request has gone through the server, and a failed switch keeps the current connection.
 - Optional Windows system proxy. Your previous proxy settings are restored on disconnect, and also on the next start if the engine was killed.
@@ -49,6 +51,8 @@ To build the installer, run `npx tauri build` in `ui/`. It writes `src-tauri/tar
 
 - Proxy and system-proxy modes only in the app. VPN mode (TUN) has had one live test run from the command line, but isn't in the app yet. It refuses to start while another VPN is active: chaining through Hotspot Shield made Hotspot Shield drop its tunnel.
 - Hysteria2 servers are listed but can't be tested or used yet.
+- Importing from v2rayN and from a NekoRay config folder was checked on real installs. Throne, Clash Verge, FlClash, Clash Party and Hiddify follow each app's source code but haven't been tried on a real install yet. Newer NekoBox builds keep profiles in a LevelDB database that can't be read; the app says so and asks you to paste share links instead.
+- Server names and engine messages are not translated.
 - The installer is not signed yet, so Windows SmartScreen will warn about it. The app icon is a placeholder.
 - The name "vpn-app" is a placeholder until a real name is chosen.
 

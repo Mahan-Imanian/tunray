@@ -163,7 +163,9 @@ M1 needs no admin rights and touches no system networking, so it is safe to buil
     - Every engine error in the desktop app read "Request failed"; the shell now shows the engine's message.
     - Warnings and successes now use the right toast style.
     - Scrollbars now follow the dark theme.
-  - **Not done:** i18n and RTL, and drag-to-reorder for rules (arrows for now).
+  - **Not done:** drag-to-reorder for rules (arrows for now).
+  - **Languages (added later the same day):** English, Persian (right to left, Vazirmatn loaded only when Persian is on), Chinese and Russian, picked in Settings. Every page, dialog and toast was checked in each language in the real app. Right to left mirrors the route, switches, sliders, arrow keys and toasts, and keeps addresses, ports and delays left to right.
+  - **More importers:** Add servers lists other apps found on the PC (v2rayN, NekoRay, Throne, Clash Verge, FlClash, Clash Party, Hiddify) and imports their profiles; whole Clash and sing-box configs can be pasted. v2rayN (5 of 5) and a NekoRay config folder (5 of 5) were checked on real installs; the rest follow each app's source. Newer NekoBox stores profiles in LevelDB, which isn't read; the app explains that.
   - **Command palette (added later the same day):** Ctrl K, or the search entry at the top of the sidebar. It covers connect to the fastest or any working server, disconnect, App ports or Whole PC, test all, add servers, and every page. Checked in the real app with key presses.
   - **Speed and behaviour pass:**
     - The chart library is replaced by a small SVG sparkline; the Overview chunk went from 334 KB to 9 KB.
