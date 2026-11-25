@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from 'react'
 import type { HealthPoint } from '../types'
 import { fmtTime } from './common'
-import { t } from '../i18n'
+import { ms, t } from '../i18n'
 
 /** Health over time: a light SVG line with a hover readout. Missed checks break the line. */
 export function Sparkline({ points, height = 84 }: { points: HealthPoint[]; height?: number }) {
@@ -56,7 +56,7 @@ export function Sparkline({ points, height = 84 }: { points: HealthPoint[]; heig
       </svg>
       {h && (
         <div className="spark-tip" style={{ left: `${(x(hover!) / W) * 100}%` }}>
-          <b>{h.ms == null ? t('Missed') : `${h.ms} ms`}</b>
+          <b>{h.ms == null ? t('Missed') : ms(h.ms)}</b>
           <span>{fmtTime(h.at)}</span>
         </div>
       )}

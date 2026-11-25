@@ -71,8 +71,8 @@ export default function Activity({ ctx }: { ctx: PageCtx }) {
           <span>{t('Site')}</span>
           <span>{t('Route')}</span>
           <span>{t('Rule that matched')}</span>
-          <span style={{ textAlign: 'right' }}>{t('Requests')}</span>
-          <span style={{ textAlign: 'right' }}>{t('Last seen')}</span>
+          <span style={{ textAlign: 'end' }}>{t('Requests')}</span>
+          <span style={{ textAlign: 'end' }}>{t('Last seen')}</span>
           <span />
         </div>
         {rows.length === 0 ? (
@@ -107,7 +107,7 @@ export default function Activity({ ctx }: { ctx: PageCtx }) {
                     </span>
                     <span className="tn">{a.count}</span>
                     <span className="tn muted">{ago(a.last)}</span>
-                    <span style={{ textAlign: 'right' }}>
+                    <span style={{ textAlign: 'end' }}>
                       <DropdownMenu>
                         <DropdownMenuTrigger render={<button className="btn ghost small" disabled={!settings || saving} aria-label={t('Make a rule for {host}', { host: a.host })} />}>
                           {t('Rule')} <ChevronDown size={13} aria-hidden />

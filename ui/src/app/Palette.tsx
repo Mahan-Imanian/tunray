@@ -3,7 +3,7 @@ import { Activity, Gauge, LayoutDashboard, Monitor, Play, Plug, Plus, Power, Rou
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import type { Page } from './pages/common'
 import type { Row } from './rows'
-import { t } from './i18n'
+import { ms, t } from './i18n'
 
 type Props = {
   open: boolean
@@ -57,7 +57,7 @@ export function Palette(p: Props) {
                     <Zap size={15} />
                     {t('Connect to the fastest')}
                     <span className="cmd-meta">
-                      {p.fastest.name} · {p.fastest.delay} ms
+                      {p.fastest.name} · {ms(p.fastest.delay ?? '–')}
                     </span>
                   </Command.Item>
                 )
@@ -88,7 +88,7 @@ export function Palette(p: Props) {
                   <Gauge size={15} />
                   {p.liveId === s.id ? t('Connected to {name}', { name: s.name }) : t('Connect to {name}', { name: s.name })}
                   <span className="cmd-meta">
-                    {s.protocol} · {s.delay} ms
+                    {s.protocol} · {ms(s.delay ?? '–')}
                   </span>
                 </Command.Item>
               ))}

@@ -9,7 +9,9 @@ function arrows<T extends string>(e: KeyboardEvent, items: Item<T>[], value: T, 
   if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
   e.preventDefault()
   const i = items.findIndex((x) => x.value === value)
-  const n = items[(i + (e.key === 'ArrowRight' ? 1 : items.length - 1)) % items.length]
+  // In right-to-left layouts the next item sits to the left.
+  const forward = (e.key === 'ArrowRight') !== (document.documentElement.dir === 'rtl')
+  const n = items[(i + (forward ? 1 : items.length - 1)) % items.length]
   onChange(n.value)
   ;(e.currentTarget.parentElement?.querySelector(`[data-v="${n.value}"]`) as HTMLElement | null)?.focus()
 }

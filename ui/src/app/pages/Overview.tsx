@@ -7,7 +7,7 @@ import { PageHead, RoutePill } from './ui'
 import { useClock } from '../useClock'
 import { Sparkline } from './Sparkline'
 import { StateGlyph } from '../controls'
-import { t } from '../i18n'
+import { ms, t } from '../i18n'
 
 export default function Overview({ ctx }: { ctx: PageCtx }) {
   const { snap, servers } = ctx
@@ -98,11 +98,11 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
             <>
               <div className="stats">
                 <div>
-                  <b>{okPoints.at(-1)?.ms ?? '–'} ms</b>
+                  <b>{ms(okPoints.at(-1)?.ms ?? '–')}</b>
                   <span>{t('Last check')}</span>
                 </div>
                 <div>
-                  <b>{avg} ms</b>
+                  <b>{ms(avg ?? '–')}</b>
                   <span>{t('Average')}</span>
                 </div>
                 <div>
@@ -154,7 +154,7 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
         <section className="card wide" aria-label={t('Top sites')}>
           <div className="card-h">
             <h2>{t('Top sites this session')}</h2>
-            <button className="btn link" style={{ marginLeft: 'auto' }} onClick={() => ctx.go('activity')}>
+            <button className="btn link" style={{ marginInlineStart: 'auto' }} onClick={() => ctx.go('activity')}>
               {t('Open activity')} <ArrowRight size={14} aria-hidden />
             </button>
           </div>

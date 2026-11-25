@@ -58,7 +58,13 @@ export function getLang() {
 /** Translates English text, filling {name} placeholders. */
 export function t(text: string, vars?: Record<string, string | number>) {
   const out = lang === 'en' ? text : (DICTS[lang][text] ?? text)
-  return vars ? out.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : out
+  const filled = vars ? out.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : out
+  return lang === 'fa' ? filled.replace(/([\d.,–-]+) ms/g, (_, n) => ms(n)) : filled
+}
+
+/** A delay like 752 ms, kept left-to-right inside Persian text. */
+export function ms(n: string | number) {
+  return lang === 'fa' ? `⁦${n} ms⁩` : `${n} ms`
 }
 
 /** Re-renders a component when the language changes. */

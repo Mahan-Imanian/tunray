@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { AlertTriangle, Power } from 'lucide-react'
 import { Choice, StateGlyph } from './controls'
 import { useClock } from './useClock'
-import { t } from './i18n'
+import { ms, t } from './i18n'
 import { MODE_LABEL, fmtClock } from './pages/common'
 import type { Row } from './rows'
 import type { Conflict } from './types'
@@ -64,7 +64,7 @@ export function ConnModule(p: {
   const now = useClock(phase === 'on')
 
   const title = phase === 'connecting' ? (p.switching ? t('Switching…') : t('Connecting…')) : phase === 'on' ? t('Protected') : t('Not protected')
-  const serverSub = phase === 'connecting' ? t('Checking it answers…') : phase === 'on' ? `${server?.security === 'REALITY' ? 'REALITY' : server?.protocol ?? ''} · ${server?.transport ?? ''} · ${p.verifiedMs ?? server?.delay ?? '–'} ms` : server ? (server.delay != null ? t('Ready · {ms} ms', { ms: server.delay }) : t('Ready, not tested yet')) : t('Pick a server to connect')
+  const serverSub = phase === 'connecting' ? t('Checking it answers…') : phase === 'on' ? `${server?.security === 'REALITY' ? 'REALITY' : server?.protocol ?? ''} · ${server?.transport ?? ''} · ${ms(p.verifiedMs ?? server?.delay ?? '–')}` : server ? (server.delay != null ? t('Ready · {ms} ms', { ms: server.delay }) : t('Ready, not tested yet')) : t('Pick a server to connect')
   const internetSub = phase === 'on' && server ? t('Through {name}', { name: server.name }) : t('Directly from this PC')
   const mode = p.systemProxy ? 'system' : 'ports'
   const head = (
