@@ -464,4 +464,40 @@ export const CSS = `
   .hy .keys { grid-template-columns:1fr; }
   .hy .srow { flex-wrap:wrap; }
 }
+
+/* ===== Ready state: calm and complete, not dashed and hollow ===== */
+.hy { --rest:#45454b; --rest-node:#8a8f98; }
+.hy .glyph.off { color:#a1a1a8; }
+.hy .route.off::before { background:var(--rest); }
+.hy .route.off li::before { background:var(--rest-node); box-shadow:none; }
+.hy .route.off li.srv::before { background:#c7c7cc; box-shadow:0 0 0 3px var(--panel), 0 0 0 4px var(--rest); }
+.hy .hroute.off li:not(:last-child)::after { background:var(--rest); }
+.hy .hroute.off li::before { background:var(--rest-node); box-shadow:none; }
+.hy .hroute.off li:nth-child(2)::before { background:#c7c7cc; box-shadow:0 0 0 3px var(--panel), 0 0 0 4px var(--rest); }
+.hy .route li::before, .hy .hroute li::before, .hy .route::before, .hy .hroute li::after { transition:background-color .25s ease, box-shadow .25s ease; }
+
+/* ===== Scrollbars: thin, rounded, no arrow buttons; quiet until you reach for them ===== */
+.hy ::-webkit-scrollbar, .hy-dlg ::-webkit-scrollbar, .hy-menu ::-webkit-scrollbar { width:12px; height:12px; }
+.hy ::-webkit-scrollbar-track, .hy ::-webkit-scrollbar-corner, .hy-dlg ::-webkit-scrollbar-track { background:transparent; }
+.hy ::-webkit-scrollbar-button, .hy-dlg ::-webkit-scrollbar-button { display:none; width:0; height:0; }
+.hy ::-webkit-scrollbar-thumb, .hy-dlg ::-webkit-scrollbar-thumb, .hy-menu ::-webkit-scrollbar-thumb { min-height:40px; border-radius:8px; border:3px solid transparent; background-clip:padding-box; background-color:rgba(255,255,255,.07); transition:background-color .2s; }
+.hy :hover::-webkit-scrollbar-thumb, .hy-dlg :hover::-webkit-scrollbar-thumb { background-color:rgba(255,255,255,.16); }
+.hy ::-webkit-scrollbar-thumb:hover, .hy-dlg ::-webkit-scrollbar-thumb:hover { background-color:rgba(255,255,255,.28); }
+.hy ::-webkit-scrollbar-thumb:active { background-color:rgba(255,255,255,.36); }
+
+.hy .glyph { display:block; }
+/* The horizontal route runs node to node, behind the nodes, like the vertical one. */
+.hy .hroute li:not(:last-child)::after { left:5px; right:-5px; }
+.hy .hroute li::before { z-index:1; }
+
+/* Vertical route: one segment per gap, node centre to node centre, so it ends exactly at Internet. */
+.hy .route::before { display:none; }
+.hy .route li:not(:last-child)::after { content:""; position:absolute; left:-16px; top:9px; bottom:-18px; width:2px; border-radius:1px; background:var(--rest); transition:background-color .25s ease; }
+.hy .route.on li:not(:last-child)::after { background:var(--go); }
+.hy .route.connecting li:not(:last-child)::after { background:repeating-linear-gradient(to bottom, var(--busy) 0 4px, transparent 4px 8px); background-size:2px 8px; animation:hy-flow .6s linear infinite; }
+.hy .route li::before { z-index:1; }
+@media (max-height: 700px) { .hy .route li:not(:last-child)::after { bottom:-15px; } }
+@media (prefers-reduced-motion: reduce) { .hy .route.connecting li:not(:last-child)::after { animation:none; } }
+.hy .cm-head .glyph { margin-top:1px; }
+.hy .hero-top .glyph { margin-top:3px; }
 `

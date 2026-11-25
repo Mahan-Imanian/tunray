@@ -82,9 +82,12 @@ export function StateGlyph({ state, size = 12 }: { state: 'off' | 'connecting' |
         <path d="M6 1.2a4.8 4.8 0 0 1 4.8 4.8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
       </svg>
     )
+  // Off is a ready state, not a failure: a solid disc with a power mark, as complete as the check.
   return (
     <svg className="glyph off" width={s} height={s} viewBox="0 0 12 12" aria-hidden>
-      <circle cx="6" cy="6" r="4.8" fill="none" stroke="currentColor" strokeWidth="2" />
+      <circle cx="6" cy="6" r="6" fill="currentColor" />
+      <path d="M4.1 4.3a2.7 2.7 0 1 0 3.8 0" fill="none" stroke="#141416" strokeWidth="1.4" strokeLinecap="round" />
+      <path d="M6 2.9v2.6" fill="none" stroke="#141416" strokeWidth="1.4" strokeLinecap="round" />
     </svg>
   )
 }

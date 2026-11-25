@@ -63,7 +63,7 @@ export function ConnModule(p: {
   const now = useClock(phase === 'on')
 
   const title = phase === 'connecting' ? (p.switching ? 'Switching…' : 'Connecting…') : phase === 'on' ? 'Protected' : 'Not protected'
-  const serverSub = phase === 'connecting' ? 'Checking it answers…' : phase === 'on' ? `${server?.security === 'REALITY' ? 'REALITY' : server?.protocol ?? ''} · ${server?.transport ?? ''} · ${p.verifiedMs ?? server?.delay ?? '–'} ms` : server ? 'Not connected' : 'Pick a server to connect'
+  const serverSub = phase === 'connecting' ? 'Checking it answers…' : phase === 'on' ? `${server?.security === 'REALITY' ? 'REALITY' : server?.protocol ?? ''} · ${server?.transport ?? ''} · ${p.verifiedMs ?? server?.delay ?? '–'} ms` : server ? (server.delay != null ? `Ready · ${server.delay} ms` : 'Ready, not tested yet') : 'Pick a server to connect'
   const internetSub = phase === 'on' && server ? `Through ${server.name}` : 'Directly from this PC'
   const mode = p.systemProxy ? 'system' : 'ports'
   const head = (
