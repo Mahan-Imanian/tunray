@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { revealReport } from '../backend'
-import { Check, Cpu, FileDown, Gauge, Info, Keyboard, LifeBuoy, Lock, Monitor, Plug, ShieldCheck, Waypoints, X } from 'lucide-react'
+import { Check, Cpu, FileDown, Gauge, Info, Keyboard, Languages, LifeBuoy, Lock, Monitor, Plug, ShieldCheck, Waypoints, X } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
-import { StateGlyph } from '../controls'
+import { Choice, StateGlyph } from '../controls'
 import { MODE_LABEL, type PageCtx } from './common'
 import { PageHead } from './ui'
 import { useSettings } from './useSettings'
-import { t } from '../i18n'
+import { LANGS, setLang, t, useLang } from '../i18n'
 
 // Labels are getters so they follow the language picked after this module loads.
 const SECTIONS = [
+  { id: 'language', get label() { return t('Language') }, icon: Languages },
   { id: 'connection', get label() { return t('Connection') }, icon: Waypoints },
   { id: 'testing', get label() { return t('Testing') }, icon: Gauge },
   { id: 'engine', get label() { return t('Engine') }, icon: Cpu },
@@ -83,10 +84,11 @@ function Slider({ label, value, min, max, display, onCommit, disabled }: { label
 }
 
 export default function Settings({ ctx }: { ctx: PageCtx }) {
+  const lang = useLang()
   const { settings, save, saving } = useSettings(ctx)
   const [draft, setProbe] = useState<string | null>(null)
   const probe = draft ?? settings?.probe_url ?? ''
-  const [active, setActive] = useState<string>('connection')
+  const [active, setActive] = useState<string>('language')
   const [savingReport, setSavingReport] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
   const sysProxy = ctx.snap?.conn.system_proxy ?? false
@@ -129,6 +131,10 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
         </nav>
         <div className="set-scroll" ref={scroller}>
           <div className="set-col">
+            <Section id="language" title={t('Language')} desc={t('The language of the app. Server names and engine messages stay as they are.')}>
+              <Choice label={t('Language')} value={lang} onChange={setLang} items={LANGS.map((l) => ({ value: l.id, label: <span lang={l.id} dir={l.dir}>{l.name}</span> }))} />
+            </Section>
+
             <Section id="connection" title={t('Connection')} desc={t('Who uses the connection once you connect. You can also switch this in the sidebar.')}>
               <div className="tiles" role="radiogroup" aria-label={t('Who uses the connection')}>
                 <button className="tile" role="radio" aria-checked={!sysProxy} disabled={ctx.engineDown} onClick={() => sysProxy && setMode(false)}>
