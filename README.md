@@ -22,7 +22,7 @@ server for real, and connect with one click.
 [Contributing](CONTRIBUTING.md) ·
 [Changelog](CHANGELOG.md)
 
-<img src="docs/assets/demo.gif" alt="TunRay testing four servers, connecting to one and switching to another with a double-click" width="900">
+<img src="docs/assets/demo.gif" alt="TunRay testing two servers, connecting to one and switching to the other with a double-click" width="900">
 
 </div>
 
