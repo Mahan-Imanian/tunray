@@ -1,0 +1,88 @@
+# How TunRay works
+
+TunRay has three parts. The window is a Tauri app with a React UI. It talks
+to `tunrayd`, a Rust engine that runs once per Windows user. In VPN mode, the
+engine asks `tunray-svc`, a small Windows service, to run Xray's TUN, because
+creating an adapter needs administrator rights.
+
+```mermaid
+flowchart TB
+    subgraph User session
+        UI[TunRay window] -- named pipe --> D[tunrayd]
+        D --> X1[Xray: App ports / Whole PC]
+    end
+    subgraph LocalSystem
+        S[tunray-svc] --> X2[Xray TUN: VPN mode]
+    end
+    D -- named pipe --> S
+```
+
+## Testing a server
+
+A test starts one Xray process with a SOCKS inbound for every server being
+tested and fetches the test address (Google's `generate_204` by default)
+through each one in parallel. A server only counts as working when that
+request succeeds, so a server whose TCP port answers but whose traffic is
+blocked shows as failed. You can change how many run at once, how long to
+wait, and the test address in Settings › Testing.
+
+## Connecting
+
+The engine writes an Xray config with local SOCKS5 and HTTP inbounds on fixed
+ports (10880 and 10881 by default), starts Xray, and fetches the test address
+through it. Only when that succeeds does the window say "Protected". A quick
+failure during the TLS or REALITY handshake is retried, because a fresh core
+sometimes drops its first request; a timeout isn't, because waiting again
+rarely helps.
+
+## Switching
+
+To switch, the engine starts the new server on spare ports and checks it.
+Only after it answers does the current connection stop and the new server move
+onto the fixed ports, so apps pointed at them never need reconfiguring. The gap
+is one core start. If the new server doesn't answer, the current connection
+stays and the window says why. A server picked during a switch is queued.
+
+## The three modes
+
+- **App ports.** Only apps you point at the local ports use the connection.
+  The ports ask for a username and password by default, so other programs on
+  the PC can't use them silently.
+- **Whole PC.** The engine also points the Windows proxy at a local port. The
+  previous proxy settings are written to a journal before anything changes and
+  put back on disconnect, on shutdown, and on the next start after a crash.
+- **VPN mode.** The service runs Xray's TUN inbound. Xray adds the routes,
+  binds its own connections to the physical adapter so they can't loop, answers
+  DNS over DoH through the proxy, and adds Windows Filtering Platform rules
+  that stop DNS leaking outside the tunnel. The service refuses to start while
+  another VPN adapter is active, journals the one network setting it changes,
+  and checks a real request through the tunnel before reporting success.
+
+## Staying connected
+
+While connected, the engine checks the connection every 30 seconds and again
+after 5 seconds on a miss. It also checks within seconds after the PC wakes
+and after a network change. After two misses it reconnects the same server,
+then tries the fastest working ones, keeping the current connection until a
+replacement answers. You can turn the switching off in Settings.
+
+## Subscriptions
+
+A subscription is saved with its address. Updating downloads it again,
+through the live connection when that's allowed, falling back to a direct
+download. Servers it still lists keep their id and test results, new ones are
+added in the provider's order, and ones it dropped are removed, except the
+server you're connected to.
+
+## What it stores
+
+| Where | What |
+|---|---|
+| `%LOCALAPPDATA%\app.tunray.desktop\` | Servers, subscriptions, settings, test results, the local-port password and a small rotating log. |
+| `%ProgramData%\TunRay\` | The service's copy of Xray and its VPN-mode config, writable only by SYSTEM and Administrators. |
+
+## Network requests
+
+TunRay connects to your servers, downloads your subscription addresses, and
+fetches the test address. It makes no other requests: no telemetry, accounts,
+IP lookups or update checks.
