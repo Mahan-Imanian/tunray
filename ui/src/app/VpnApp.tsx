@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
-import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react'
+import { AnimatePresence, LayoutGroup, motion } from 'motion/react'
 import { Toaster, toast } from 'sonner'
 import { Activity as ActivityIcon, AlertTriangle, ArrowDown, ArrowUp, ChevronsUpDown, ClipboardPaste, Database, Globe, LayoutDashboard, Link2, Loader2, Play, Plus, Power, Route, ScrollText, Search, SearchX, Server as ServerIcon, Settings2, Square, Trash2 } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -10,6 +10,7 @@ import { useEngine } from './useEngine'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { mark } from './backend'
 import { ConnModule } from './ConnModule'
+import { Palette } from './Palette'
 import { Tabs } from './controls'
 import type { Page, PageCtx } from './pages/common'
 
@@ -33,9 +34,9 @@ function sourceFor(text: string): ImportSource {
 }
 
 export default function VpnApp() {
-  const reduce = useReducedMotion()
   const { snap, link, error, call, onFinishRef, kind, activity, logs, clearActivity, clearLogs } = useEngine()
   const [page, setPage] = useState<Page>('servers')
+  const [paletteOpen, setPaletteOpen] = useState(false)
   const servers = useMemo(() => (snap?.servers ?? []).map(toRow), [snap?.servers])
   const conn = snap?.conn
   const phase = conn?.phase ?? 'off'
@@ -50,6 +51,9 @@ export default function VpnApp() {
     if (snap && !marked.current) {
       marked.current = true
       mark('servers')
+      // Load the other pages while idle, so switching to them never waits on a download.
+      const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 300))
+      idle(() => void Promise.all([import('./pages/Overview'), import('./pages/Rules'), import('./pages/Activity'), import('./pages/Logs'), import('./pages/Settings')]))
     }
   }, [snap])
 
@@ -67,7 +71,7 @@ export default function VpnApp() {
   const testAgainRef = useRef<HTMLButtonElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
-  const sp = reduce || kbMove ? { duration: 0 } : SPRING
+  const sp = kbMove ? { duration: 0 } : SPRING
 
   const groups = useMemo(() => {
     const m = new Map<string, number>()
@@ -142,6 +146,11 @@ export default function VpnApp() {
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return
+      if (e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setPaletteOpen((v) => !v)
+        return
+      }
       const n = Number(e.key)
       if (n >= 1 && n <= PAGES.length) {
         e.preventDefault()
@@ -250,7 +259,7 @@ export default function VpnApp() {
     const r = RES[t ? 'testing' : s.result]
     const isLive = protectedNow && liveId === s.id
     const Tag = big ? 'div' : motion.div
-    const anim = big ? {} : { layout: reduce ? false : ('position' as const), transition: sp }
+    const anim = big ? {} : { layout: 'position' as const, transition: sp }
     return (
       <Tag
         {...anim}
@@ -333,6 +342,11 @@ export default function VpnApp() {
           vpn-app
           {kind === 'demo' && <span className="demo">Demo data</span>}
         </div>
+        <button className="cmdk-btn" onClick={() => setPaletteOpen(true)}>
+          <Search size={14} aria-hidden />
+          <span>Search or run a command</span>
+          <kbd>Ctrl K</kbd>
+        </button>
         <nav aria-label="Main">
           <button className="nav" aria-current={page === 'overview' ? 'page' : undefined} onClick={() => setPage('overview')}>
             <LayoutDashboard />
@@ -513,7 +527,7 @@ export default function VpnApp() {
               <aside className="insp" aria-label="Server details">
                 <AnimatePresence mode="wait" initial={false}>
                   {cur ? (
-                    <motion.div key={cur.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduce ? 0 : 0.12 }} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                    <motion.div key={cur.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                       <div className="ih">
                         <span className="flag" aria-hidden>
                           {cur.code}
@@ -551,7 +565,7 @@ export default function VpnApp() {
                         </button>
                       )}
                       <motion.button
-                        whileTap={reduce ? undefined : { scale: 0.98 }}
+                        whileTap={{ scale: 0.98 }}
                         transition={SPRING}
                         className="cta"
                         onClick={() => connect(cur.id)}
@@ -606,6 +620,21 @@ export default function VpnApp() {
         </>
         )}
       </main>
+      <Palette
+        open={paletteOpen}
+        onOpenChange={setPaletteOpen}
+        servers={servers}
+        liveId={liveId}
+        phase={phase}
+        systemProxy={conn?.system_proxy ?? false}
+        fastest={fastestWorking}
+        go={setPage}
+        connect={(id) => connect(id)}
+        disconnect={() => void call({ type: 'disconnect' }).catch(() => {})}
+        testAll={() => testIds(null)}
+        addServers={() => setAddOpen(true)}
+        setMode={(system) => void call({ type: 'set_system_proxy', enabled: system }).catch(() => {})}
+      />
       <AddDialog open={addOpen} onOpenChange={setAddOpen} onImport={runImport} demo={kind === 'demo'} />
     </div>
   )

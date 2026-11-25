@@ -16,6 +16,7 @@ const SECTIONS = [
 ] as const
 
 const SHORTCUTS: [string[], string][] = [
+  [['Ctrl', 'K'], 'Search or run any command'],
   [['Ctrl', '1…6'], 'Switch pages'],
   [['Ctrl', 'F'], 'Search the list'],
   [['Ctrl', 'V'], 'Add servers from the clipboard'],
@@ -97,7 +98,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
 
   const go = (id: string) => {
     setActive(id)
-    scroller.current?.querySelector(`#set-${id}`)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
+    scroller.current?.querySelector(`#set-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
   const setMode = (system: boolean) => void ctx.call({ type: 'set_system_proxy', enabled: system }).catch(() => {})
