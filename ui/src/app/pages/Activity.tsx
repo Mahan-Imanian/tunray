@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { toast } from 'sonner'
-import { Ban, ChevronDown, Copy, Globe, Search, Shield, Trash2 } from 'lucide-react'
+import { Ban, ChevronDown, Copy, Globe, Search, Shield, Trash2, X } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ago } from '../rows'
 import { Tabs } from '../controls'
@@ -46,6 +46,11 @@ export default function Activity({ ctx }: { ctx: PageCtx }) {
         <label className="search">
           <Search size={15} aria-hidden />
           <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQ('')} placeholder="Filter sites" aria-label="Filter sites" />
+            {q ? (
+              <button type="button" className="field-clear" aria-label="Clear search" onClick={() => setQ('')}>
+                <X size={12} />
+              </button>
+            ) : null}
         </label>
         <button className="btn ghost" onClick={ctx.clearActivity} disabled={all.length === 0}>
           <Trash2 size={14} aria-hidden />

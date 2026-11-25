@@ -175,28 +175,26 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
         <section className="card" aria-label="Local ports">
           <div className="card-h">
             <h2>Local ports</h2>
-            <span className="card-note">Copy includes the password</span>
+            <span className="card-note">For apps you set up by hand</span>
           </div>
-          {on && conn?.socks ? (
-            <div className="grp ports">
-              {[
-                ['SOCKS5', conn.socks],
-                ['HTTP', conn.http ?? ''],
-              ].map(([k, v]) => (
-                <div className="kv" key={k}>
-                  <span>{k}</span>
-                  <span className="mono">
-                    {v}
-                    <button className="icon-btn" onClick={() => copy(conn.auth ? `${k === 'HTTP' ? 'http' : 'socks5'}://${conn.auth}@${v}` : v, `${k} proxy URL`)} aria-label={`Copy the ${k} proxy URL with its password`}>
-                      <Copy size={13} />
-                    </button>
-                  </span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="card-empty">Ports open while connected. They ask for a password, so other apps on this PC can't use them silently.</div>
-          )}
+          <div className="endpoints">
+            {(
+              [
+                ['SOCKS5', 'socks5', conn?.socks],
+                ['HTTP', 'http', conn?.http],
+              ] as const
+            ).map(([label, scheme, addr]) => (
+              <div className={`endpoint ${on && addr ? '' : 'idle'}`} key={label}>
+                <span className="ep-proto">{label}</span>
+                <code>{on && addr ? addr : 'opens when you connect'}</code>
+                <button className="btn ghost small" disabled={!on || !addr} onClick={() => addr && copy(conn?.auth ? `${scheme}://${conn.auth}@${addr}` : addr, `${label} proxy URL`)}>
+                  <Copy size={13} aria-hidden />
+                  Copy URL
+                </button>
+              </div>
+            ))}
+          </div>
+          <p className="card-note" style={{ marginTop: 10 }}>The copied URL carries this session's password, so other apps on this PC can't use the ports without it.</p>
         </section>
       </div>
     </div>

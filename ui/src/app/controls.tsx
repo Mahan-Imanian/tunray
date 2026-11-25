@@ -89,3 +89,17 @@ export function StateGlyph({ state, size = 12 }: { state: 'off' | 'connecting' |
     </svg>
   )
 }
+
+/** Four bars like a Wi-Fi signal, so speed reads at a glance and not by colour alone. */
+export function Signal({ delay, result }: { delay: number | null; result: string }) {
+  const level = result === 'failed' || result === 'unsupported' ? 0 : delay == null ? -1 : delay < 300 ? 4 : delay < 700 ? 3 : delay < 1500 ? 2 : 1
+  const tone = result === 'failed' ? 'bad' : result === 'testing' ? 'busy' : level >= 3 ? 'good' : level === 2 ? 'fair' : level === 1 ? 'slow' : 'none'
+  return (
+    <svg className={`signal ${tone}`} width="18" height="14" viewBox="0 0 18 14" aria-hidden>
+      {[0, 1, 2, 3].map((i) => (
+        <rect key={i} x={i * 5} y={10 - i * 3} width="3" height={4 + i * 3} rx="1" className={i < level ? 'on' : ''} />
+      ))}
+      {result === 'failed' && <path d="M12 1.5l5 5M17 1.5l-5 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />}
+    </svg>
+  )
+}

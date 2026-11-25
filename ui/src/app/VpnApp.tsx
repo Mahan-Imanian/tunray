@@ -1,17 +1,17 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react'
 import { Toaster, toast } from 'sonner'
-import { Activity as ActivityIcon, AlertTriangle, ArrowDown, ArrowUp, ChevronsUpDown, ClipboardPaste, Database, Globe, LayoutDashboard, Link2, Loader2, Play, Plus, Power, Route, ScrollText, Search, SearchX, Server as ServerIcon, Settings2, Square, Trash2 } from 'lucide-react'
+import { Activity as ActivityIcon, AlertTriangle, ArrowDown, ArrowUp, ChevronsUpDown, ClipboardPaste, Database, Globe, LayoutDashboard, Link2, Loader2, Play, Plus, Power, Route, ScrollText, Search, SearchX, Server as ServerIcon, Settings2, Square, Trash2, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { CSS } from './style'
-import { RES, SLOW_MS, ago, toRow, type Row } from './rows'
+import { RES, ago, toRow, type Row } from './rows'
 import { useEngine } from './useEngine'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { mark } from './backend'
 import { ConnModule } from './ConnModule'
 import { Palette } from './Palette'
-import { Tabs } from './controls'
+import { Signal, Tabs } from './controls'
 import type { Page, PageCtx } from './pages/common'
 
 const Overview = lazy(() => import('./pages/Overview'))
@@ -215,6 +215,8 @@ export default function VpnApp() {
     void call({ type: 'remove', ids: [id] }).then(() => toast(`Removed ${s?.name ?? 'server'}`))
   }
 
+  const typed = useRef('')
+  const typedAt = useRef(0)
   const onKey = (e: React.KeyboardEvent) => {
     const ids = rows.map((r) => r.id)
     const i = sel ? ids.indexOf(sel) : -1
@@ -224,6 +226,14 @@ export default function VpnApp() {
     else if (e.key === 'Home') n = 0
     else if (e.key === 'End') n = ids.length - 1
     else if (e.key === 'Enter' && sel) connect(sel, { fromList: true })
+    else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && /\S/.test(e.key)) {
+      // Type the start of a name to jump to it, like a file list.
+      const now = Date.now()
+      typed.current = now - typedAt.current < 800 ? typed.current + e.key.toLowerCase() : e.key.toLowerCase()
+      typedAt.current = now
+      const hit = rows.findIndex((r) => r.name.toLowerCase().startsWith(typed.current))
+      if (hit >= 0) n = hit
+    }
     if (n >= 0) {
       e.preventDefault()
       setKbMove(true)
@@ -258,6 +268,7 @@ export default function VpnApp() {
     const t = isTesting(s.id)
     const r = RES[t ? 'testing' : s.result]
     const isLive = protectedNow && liveId === s.id
+    const isTarget = phase === 'connecting' && target === s.id
     const Tag = big ? 'div' : motion.div
     const anim = big ? {} : { layout: 'position' as const, transition: sp }
     return (
@@ -269,7 +280,7 @@ export default function VpnApp() {
         role="option"
         aria-selected={isSel}
         aria-label={`${s.name}, ${s.protocol} ${s.transport}, ${s.delay != null ? `${s.delay} milliseconds` : 'no delay measured'}, ${r.t}${isLive ? ', connected' : ''}`}
-        className={`row cols ${isSel ? 'active' : ''}`}
+        className={`row cols ${isSel ? 'active' : ''} ${isLive ? 'is-live' : ''}`}
         style={style}
         onClick={() => {
           setKbMove(false)
@@ -279,39 +290,43 @@ export default function VpnApp() {
       >
         <span className="bgh" />
         {isSel && (big ? <span className="sel" /> : <motion.span layoutId="hy-sel" className="sel" transition={sp} />)}
-        <span className="flag" aria-hidden>
-          {s.code}
+        <span className="sig" aria-hidden>
+          <Signal delay={s.delay} result={t ? 'testing' : s.result} />
+          <span className={`ms ${s.result}`}>{t ? 'testing' : s.delay != null ? `${s.delay} ms` : s.result === 'failed' ? 'failed' : s.result === 'unsupported' ? 'n/a' : 'not tested'}</span>
         </span>
-        <span style={{ minWidth: 0, paddingRight: 8 }} aria-hidden>
-          <div className="nm">
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.name}</span>
-            {isLive && (
-              <span className="live" style={isSel ? { color: '#1e7a3c' } : undefined}>
-                Live
-              </span>
-            )}
-          </div>
-          <div className="sb">{s.group}</div>
+        <span className="who" aria-hidden>
+          <b>
+            <span className="nm-t">{s.name}</span>
+            {isLive && <span className="live">Live</span>}
+          </b>
+          <small>{s.group}</small>
         </span>
-        <span className="proto" aria-hidden>
-          {s.protocol} · {s.security === 'REALITY' ? `REALITY ${s.transport}` : s.transport}
+        <span className="tags" aria-hidden>
+          <i>{s.protocol}</i>
+          {s.security !== 'none' && <i>{s.security}</i>}
+          <i>{s.transport}</i>
         </span>
-        <span className="ms" aria-hidden style={{ color: isSel ? '#fff' : s.delay == null ? 'var(--t3)' : s.delay < SLOW_MS ? 'var(--t1)' : '#ffc266' }}>
-          {t ? '…' : s.delay != null ? `${s.delay} ms` : '—'}
-        </span>
-        <span className="pill" aria-hidden style={{ background: r.bg, color: isSel ? r.selFg : r.fg }}>
-          {r.t}
+        <span className="act">
+          {isLive ? (
+            <button className="row-btn live" tabIndex={-1} onClick={(e) => (e.stopPropagation(), void call({ type: 'disconnect' }).catch(() => {}))}>
+              <span className="on-text">Connected</span>
+              <span className="off-text">Disconnect</span>
+            </button>
+          ) : (
+            <button className="row-btn" tabIndex={-1} disabled={phase === 'connecting'} onClick={(e) => (e.stopPropagation(), connect(s.id, { fromList: true }))}>
+              {isTarget ? 'Connecting…' : protectedNow ? 'Switch' : 'Connect'}
+            </button>
+          )}
         </span>
       </Tag>
     )
   }
 
-
   const conflicts = snap?.conflicts ?? []
   const picked = servers.find((s) => s.id === selPick)
   // The sidebar connects to the server you picked; if you never picked one, to the fastest working one.
   const fastestWorking = [...servers].filter((s) => s.result === 'ok' || s.result === 'slow').sort((x, y) => (x.delay ?? 1e9) - (y.delay ?? 1e9))[0]
-  const chosen = picked ?? fastestWorking
+  const chosen = picked ?? fastestWorking ?? servers.find((s) => s.id === sel)
   const errorCount = useMemo(() => logs.filter((l) => l.level === 'error').length, [logs])
   const engineDown = !link.connected || error != null || (snap != null && !snap.core.verified)
   const ctx: PageCtx = {
@@ -344,7 +359,7 @@ export default function VpnApp() {
         </div>
         <button className="cmdk-btn" onClick={() => setPaletteOpen(true)}>
           <Search size={14} aria-hidden />
-          <span>Search or run a command</span>
+          <span>Search or command</span>
           <kbd>Ctrl K</kbd>
         </button>
         <nav aria-label="Main">
@@ -432,7 +447,13 @@ export default function VpnApp() {
           <label className="search">
             <Search size={15} aria-hidden />
             <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQ('')} placeholder="Search servers" aria-label="Search servers" />
-            <kbd aria-hidden>Ctrl F</kbd>
+            {q ? (
+              <button type="button" className="field-clear" aria-label="Clear search" onClick={() => (setQ(''), searchRef.current?.focus())}>
+                <X size={12} />
+              </button>
+            ) : (
+              <kbd aria-hidden>Ctrl F</kbd>
+            )}
           </label>
           <Tooltip>
             <TooltipTrigger
@@ -486,15 +507,14 @@ export default function VpnApp() {
             <div className="body">
               <div className="listwrap">
                 <div className="thead cols">
-                  <span />
-                  <span>Server</span>
-                  <span>Protocol</span>
-                  <span style={{ justifySelf: 'end' }}>
+                  <span>
                     <button onClick={() => setSortDelay((v) => (v === 0 ? 1 : v === 1 ? -1 : 0))} aria-label={`Sort by delay: ${sortDelay === 1 ? 'fastest first' : sortDelay === -1 ? 'slowest first' : 'off'}`}>
                       Delay {sortDelay === 1 ? <ArrowUp size={12} /> : sortDelay === -1 ? <ArrowDown size={12} /> : <ChevronsUpDown size={12} />}
                     </button>
                   </span>
-                  <span style={{ justifySelf: 'end' }}>Status</span>
+                  <span>Server</span>
+                  <span>Protocol</span>
+                  <span />
                 </div>
                 {rows.length === 0 ? (
                   <div className="empty">
@@ -529,8 +549,8 @@ export default function VpnApp() {
                   {cur ? (
                     <motion.div key={cur.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                       <div className="ih">
-                        <span className="flag" aria-hidden>
-                          {cur.code}
+                        <span className="flag sigtile" aria-hidden>
+                          <Signal delay={cur.delay} result={isTesting(cur.id) ? 'testing' : cur.result} />
                         </span>
                         <div style={{ minWidth: 0, flex: 1 }}>
                           <h2>{cur.name}</h2>

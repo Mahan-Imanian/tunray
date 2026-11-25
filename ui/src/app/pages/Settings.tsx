@@ -31,6 +31,12 @@ const SHORTCUTS: [string[], string][] = [
 
 const CONCURRENCY = [1, 2, 4, 8, 12, 16, 24, 32, 48, 64]
 const DEFAULT_PROBE = 'https://www.gstatic.com/generate_204'
+/** Well-known tiny pages that answer with an empty 204/200; if one is blocked, another usually isn't. */
+const PROBES = [
+  { id: 'google', name: 'Google', host: 'gstatic.com', url: DEFAULT_PROBE },
+  { id: 'cloudflare', name: 'Cloudflare', host: 'cp.cloudflare.com', url: 'https://cp.cloudflare.com/generate_204' },
+  { id: 'microsoft', name: 'Microsoft', host: 'msftconnecttest.com', url: 'http://www.msftconnecttest.com/connecttest.txt' },
+]
 
 function Section({ id, title, desc, children }: { id: string; title: string; desc: string; children: ReactNode }) {
   return (
@@ -180,28 +186,43 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                   </span>
                   <Slider label="Timeout" min={2} max={30} value={settings?.test_timeout_secs ?? 6} display={(v) => `${v} s`} disabled={disabled} onCommit={(v) => settings && save({ ...settings, test_timeout_secs: v })} />
                 </div>
-                <form
-                  className="srow"
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    if (settings && probe.trim() !== settings.probe_url) void save({ ...settings, probe_url: probe.trim() }, 'Test address saved').then((ok) => ok && setProbe(null))
-                  }}
-                >
+                <div className="srow col">
                   <span>
                     <b>Test address</b>
-                    <small>A tiny page fetched through each server. Change it if it's blocked where you are.</small>
+                    <small>A tiny page fetched through each server to see if it answers. If one is blocked where you are, pick another.</small>
                   </span>
-                  <span className="probe">
-                    <span className="field compact">
-                      <input value={probe} onChange={(e) => setProbe(e.target.value)} onBlur={(e) => e.currentTarget.form?.requestSubmit()} aria-label="Test address" disabled={disabled} spellCheck={false} />
-                    </span>
-                    {settings && settings.probe_url !== DEFAULT_PROBE && (
-                      <button type="button" className="btn link" onClick={() => void save({ ...settings, probe_url: DEFAULT_PROBE }, 'Test address reset').then((ok) => ok && setProbe(null))}>
-                        Reset
+                  <div className="probes" role="radiogroup" aria-label="Test address">
+                    {PROBES.map((pr) => {
+                      const on = settings?.probe_url === pr.url
+                      return (
+                        <button key={pr.id} className="probe-opt" role="radio" aria-checked={on} disabled={disabled} onClick={() => settings && !on && save({ ...settings, probe_url: pr.url }, `Testing through ${pr.name}`).then((ok) => ok && setProbe(null))}>
+                          <b>{pr.name}</b>
+                          <small>{pr.host}</small>
+                        </button>
+                      )
+                    })}
+                    <button className="probe-opt" role="radio" aria-checked={!!settings && !PROBES.some((pr) => pr.url === settings.probe_url) || draft != null} disabled={disabled} onClick={() => setProbe(probe || 'https://')}>
+                      <b>Custom</b>
+                      <small>{settings && !PROBES.some((pr) => pr.url === settings.probe_url) ? new URL(settings.probe_url).host : 'your own address'}</small>
+                    </button>
+                  </div>
+                  {(draft != null || (settings && !PROBES.some((pr) => pr.url === settings.probe_url))) && (
+                    <form
+                      className="probe-custom"
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        if (settings && probe.trim() !== settings.probe_url) void save({ ...settings, probe_url: probe.trim() }, 'Test address saved').then((ok) => ok && setProbe(null))
+                      }}
+                    >
+                      <span className="field grow">
+                        <input value={probe} onChange={(e) => setProbe(e.target.value)} aria-label="Custom test address" placeholder="https://example.com/generate_204" disabled={disabled} spellCheck={false} autoFocus={draft != null} />
+                      </span>
+                      <button className="btn primary" type="submit" disabled={disabled || !probe.trim() || probe.trim() === settings?.probe_url}>
+                        Save
                       </button>
-                    )}
-                  </span>
-                </form>
+                    </form>
+                  )}
+                </div>
               </div>
             </Section>
 

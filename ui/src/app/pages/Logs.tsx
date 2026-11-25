@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { toast } from 'sonner'
-import { ArrowDown, Copy, Search, Trash2 } from 'lucide-react'
+import { ArrowDown, Copy, Search, Trash2, X } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import type { LogLine } from '../types'
 import { Tabs } from '../controls'
@@ -73,6 +73,11 @@ export default function Logs({ ctx }: { ctx: PageCtx }) {
         <label className="search">
           <Search size={15} aria-hidden />
           <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQ('')} placeholder="Filter, regex allowed" aria-label="Filter log lines" />
+            {q ? (
+              <button type="button" className="field-clear" aria-label="Clear search" onClick={() => setQ('')}>
+                <X size={12} />
+              </button>
+            ) : null}
         </label>
         <button className="btn ghost" onClick={copyAll} disabled={rows.length === 0}>
           <Copy size={14} aria-hidden />
