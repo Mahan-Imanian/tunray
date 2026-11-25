@@ -297,10 +297,8 @@ impl Daemon {
                 r.profiles.iter_mut().for_each(|p| p.group = host.clone());
                 r
             }
-            ImportSource::V2rayn { path } => {
-                let db = path.map(PathBuf::from).or_else(vpn_core::v2rayn::find_db).context("v2rayN was not found. Choose its guiConfigs\\guiNDB.db file")?;
-                vpn_core::v2rayn::import(&db)?
-            }
+            ImportSource::App { app, path } => import_app(app, path).await?,
+            ImportSource::V2rayn { path } => import_app("v2rayn".into(), path).await?,
         };
         let mut inner = self.inner.lock().await;
         let mut added = 0;
@@ -929,4 +927,16 @@ impl Daemon {
             s.stop().await;
         }
     }
+}
+
+async fn import_app(app: String, path: Option<String>) -> Result<ImportReport> {
+    tokio::task::spawn_blocking(move || vpn_core::apps::import(&app, path.as_deref().map(std::path::Path::new))).await?
+}
+
+pub async fn detect_apps() -> Vec<DetectedApp> {
+    let found = tokio::task::spawn_blocking(vpn_core::apps::detect).await.unwrap_or_default();
+    found
+        .into_iter()
+        .map(|d| DetectedApp { app: d.app.to_string(), name: d.name, path: d.path.display().to_string(), profiles: d.profiles, skipped: d.skipped, note: d.note })
+        .collect()
 }

@@ -40,6 +40,7 @@ async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Value) 
                 serde_json::to_value(daemon.snapshot().await)?
             }
             Request::Import { source } => serde_json::to_value(daemon.import(source).await?)?,
+            Request::DetectApps => serde_json::to_value(daemon::detect_apps().await)?,
             Request::Remove { ids } => {
                 daemon.remove(ids).await?;
                 serde_json::Value::Null

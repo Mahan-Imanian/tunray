@@ -19,6 +19,11 @@ pub enum TestKind {
 pub enum ImportSource {
     Text { text: String },
     Url { url: String },
+    /// Another desktop client: "v2rayn", "nekoray" (also NekoBox and Throne), "clash" (Clash Verge Rev,
+    /// FlClash, Clash Party) or "singbox" (Hiddify, or any sing-box config file). Without a path the
+    /// first install found is used.
+    App { app: String, path: Option<String> },
+    /// Older form of `App { app: "v2rayn" }`, still accepted.
     V2rayn { path: Option<String> },
 }
 
@@ -28,6 +33,8 @@ pub enum Request {
     Hello { version: u32 },
     GetState,
     Import { source: ImportSource },
+    /// Lists the supported desktop clients installed on this PC; the reply is a list of DetectedApp.
+    DetectApps,
     Remove { ids: Vec<String> },
     Test { ids: Option<Vec<String>>, kind: TestKind, concurrency: Option<usize> },
     CancelTest,
@@ -168,6 +175,20 @@ pub struct ImportSummary {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DetectedApp {
+    /// The key to send back as `App { app }`.
+    pub app: String,
+    pub name: String,
+    pub path: String,
+    /// Profiles an import would add or update.
+    pub profiles: usize,
+    /// Profiles that would be skipped as unsupported or broken.
+    pub skipped: usize,
+    /// Set when nothing can be read from this install, with the reason.
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Event {
     State { snapshot: Box<Snapshot> },
@@ -194,4 +215,21 @@ pub struct ClientMessage {
 
 pub fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn import_sources_old_and_new_forms() {
+        let old: Request = serde_json::from_str(r#"{"type":"import","source":{"from":"v2rayn"}}"#).unwrap();
+        assert!(matches!(old, Request::Import { source: ImportSource::V2rayn { path: None } }));
+        let app: Request = serde_json::from_str(r#"{"type":"import","source":{"from":"app","app":"nekoray","path":"D:\nekoray"}}"#).unwrap();
+        assert!(matches!(app, Request::Import { source: ImportSource::App { app, path: Some(_) } } if app == "nekoray"));
+        let bare: Request = serde_json::from_str(r#"{"type":"import","source":{"from":"app","app":"clash"}}"#).unwrap();
+        assert!(matches!(bare, Request::Import { source: ImportSource::App { path: None, .. } }));
+        let detect: Request = serde_json::from_str(r#"{"type":"detect_apps"}"#).unwrap();
+        assert!(matches!(detect, Request::DetectApps));
+    }
 }
