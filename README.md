@@ -5,21 +5,24 @@
   <img alt="TunRay" src="docs/assets/wordmark-light.png" width="340">
 </picture>
 
-TunRay is a Windows client for your own Xray servers: VLESS with REALITY or
-XHTTP, WebSocket, gRPC, Trojan, Shadowsocks and VMess. Paste a link or a
-subscription, test every server for real, and connect with one click.
+**A fast Xray client for Windows.** TunRay connects through your own VLESS
+servers with REALITY or XHTTP, and through WebSocket, gRPC, Trojan,
+Shadowsocks and VMess servers too. Paste a link or a subscription, test every
+server for real, and connect with one click.
 
 [![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?include_prereleases&label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases)
+[![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Mahan-Imanian/tunray/total?label=downloads&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases)
 [![License: GPL-3.0](https://img.shields.io/github/license/Mahan-Imanian/tunray?color=3ec9be)](LICENSE)
-![Windows 11](https://img.shields.io/badge/platform-Windows%2011-1c1c1e)
+![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-1c1c1e?logo=windows)
 
 [**Download**](https://github.com/Mahan-Imanian/tunray/releases/latest) ·
 [How it works](docs/how-it-works.md) ·
+[FAQ](#faq) ·
 [Contributing](CONTRIBUTING.md) ·
 [Changelog](CHANGELOG.md)
 
-<img src="docs/assets/demo.gif" alt="TunRay testing every server, connecting to the fastest one and switching to another without dropping the connection" width="900">
+<img src="docs/assets/demo.gif" alt="TunRay testing four servers, connecting to one and switching to another with a double-click" width="900">
 
 </div>
 
@@ -30,64 +33,73 @@ you are, connects through the one you pick, and keeps the connection up when
 your network changes.
 
 - **Real tests.** Every server is tested with a real request through Xray, not
-  a TCP ping, so a server that's blocked on your network shows as failed.
+  just a TCP ping, so a server that's blocked on your network shows as failed.
   Tests run in parallel with live progress and can be stopped.
-- **Connect only when it works.** TunRay reports "Protected" only after a real
+- **Connect only when it works.** TunRay says "Protected" only after a real
   request has gone through the server.
 - **Switch without breaking anything.** Double-click another server and
-  TunRay proves it first, then moves over on the same local ports, so apps set
-  to use them carry on. If the new server doesn't answer, you stay where you
-  were and get one plain sentence saying why.
+  TunRay proves it first, then moves over on the same local ports, so apps
+  set to use them carry on. If the new server doesn't answer, you stay where
+  you were and get one plain sentence saying why.
 - **Three ways to use it.** App ports (only apps you point at the local SOCKS5
   and HTTP ports), Whole PC (the Windows proxy, put back on disconnect and
   after a crash) and VPN mode (every app, through a virtual adapter).
-- **Subscriptions that stay current.** Update on demand with <kbd>Ctrl</kbd>
-  <kbd>U</kbd> or every 6, 12 or 24 hours. Servers keep their test results
-  across updates.
+- **Subscriptions that stay current.** Update with <kbd>Ctrl</kbd> <kbd>U</kbd>
+  or every 6, 12 or 24 hours. Servers keep their test results across updates.
 - **Recovers by itself.** After sleep, a network change or two missed checks,
-  TunRay reconnects, then moves to the fastest working server, without dropping
-  the current connection until a replacement answers.
+  TunRay reconnects, then moves to the fastest working server, without
+  dropping the current connection until a replacement answers.
 - **Rules.** Send sites direct, through the proxy, or block them, with presets
   for Iranian, Chinese and Russian sites and a short ad block list. Activity
   shows every site your apps reached and turns any of them into a rule.
-- **Imports from v2rayN and NekoRay** on the same PC, without changing them,
-  and reads pasted share links, base64 lists and whole Clash or sing-box
-  configs.
+- **Imports from v2rayN and NekoRay** on the same PC without changing them,
+  and reads share links, base64 lists and whole Clash or sing-box configs.
 - **Speaks English, فارسی, 中文 and Русский**, with a right-to-left layout for
   Persian.
-- Everything is reachable from the keyboard: <kbd>Ctrl</kbd> <kbd>K</kbd> opens
-  a command palette for every action.
+- **Keyboard first.** <kbd>Ctrl</kbd> <kbd>K</kbd> opens a command palette for
+  every action, and the server list works with arrows, <kbd>Enter</kbd>,
+  <kbd>F2</kbd> and <kbd>Del</kbd>.
 
-It stays on your PC. There are no accounts, no telemetry and no update checks.
+It stays on your PC: no accounts, no telemetry, no update checks.
 
 ## Screenshots
 
-| Servers and the server menu | Overview while connected |
+| Server list and server menu | Overview while connected |
 |---|---|
-| ![The server list with the right-click menu open on one server](docs/screenshots/menu.png) | ![The overview page with the route, health chart and local ports](docs/screenshots/overview.png) |
-| **Rules** | **Activity** |
-| ![The rules page with presets and a site check](docs/screenshots/rules.png) | ![Every site reached this session, with its route](docs/screenshots/activity.png) |
-| **Subscriptions** | **Command palette** |
-| ![Settings showing subscriptions and automatic updates](docs/screenshots/settings.png) | ![The Ctrl K command palette](docs/screenshots/palette.png) |
-| **Server list** | **Persian, right to left** |
-| ![The server list after a test](docs/screenshots/servers.png) | ![The server list in Persian](docs/screenshots/persian.png) |
+| ![The server list with the right-click menu open on one server](docs/screenshots/menu.png) | ![The overview page with the route, health chart, top sites and local ports](docs/screenshots/overview.png) |
+| **Activity** | **Rules** |
+| ![Every site reached this session, with its route](docs/screenshots/activity.png) | ![The rules page with presets and a site check](docs/screenshots/rules.png) |
+| **Local ports** | **Command palette** |
+| ![Settings showing the local ports, password and sharing options](docs/screenshots/settings.png) | ![The Ctrl K command palette](docs/screenshots/palette.png) |
+| **After a test** | **Persian, right to left** |
+| ![The server list after a test, connected](docs/screenshots/servers.png) | ![The server list in Persian](docs/screenshots/persian.png) |
 
-<sub>The animation and screenshots come from the built-in demo backend, which
-uses made-up servers and shows a <b>Demo data</b> tag. No real server details
-appear in them.</sub>
+## Download
 
-## Install
+| File | What it is |
+|---|---|
+| `TunRay_<version>_x64-setup.exe` | The installer. Most people want this one. It installs for all users, asks for administrator rights once, and sets up the small service VPN mode needs. |
+| `TunRay_<version>_x64-portable.zip` | Runs from any folder without installing. App ports and Whole PC work; VPN mode needs the installer. |
+| `SHA256SUMS.txt` | Checksums for both. |
 
-1. Download `TunRay_<version>_x64-setup.exe` from
-   [**Releases**](https://github.com/Mahan-Imanian/tunray/releases/latest).
-2. Run it. It installs for all users and asks for administrator rights once,
-   because it also installs the small service that runs VPN mode.
-3. Open TunRay from the Start menu and add your servers: paste links with
-   <kbd>Ctrl</kbd> <kbd>V</kbd>, add a subscription address, or import from
-   v2rayN or NekoRay.
+Get them from [**Releases**](https://github.com/Mahan-Imanian/tunray/releases/latest).
+To check a download in PowerShell:
 
-Requirements: Windows 11, 64-bit, with Microsoft Edge WebView2 (built
-into Windows 11). Windows 10 should work but hasn't been tested yet.
+```powershell
+Get-FileHash .\TunRay_*_x64-setup.exe -Algorithm SHA256
+```
+
+The hash should match the line for that file in `SHA256SUMS.txt`.
+
+### Requirements
+
+- Windows 10 or Windows 11, 64-bit.
+- Microsoft Edge WebView2. Windows 11 has it built in; on Windows 10 the
+  installer downloads it if it's missing. The portable build needs it already
+  installed.
+
+Every change is built and tested on Windows Server 2022 and Windows Server
+2025, which share their core with Windows 10 21H2 and Windows 11 24H2.
 
 ### About the "Windows protected your PC" warning
 
@@ -98,36 +110,23 @@ The installer isn't code-signed yet, so Windows SmartScreen will probably say
 - Only download TunRay from this repository's
   [Releases page](https://github.com/Mahan-Imanian/tunray/releases). Copies
   elsewhere could be modified.
-- Release installers are built by
+- Releases are built by
   [GitHub Actions](https://github.com/Mahan-Imanian/tunray/actions/workflows/release.yml)
   from the tagged source, and the Xray and Wintun binaries inside are checked
   against pinned SHA-256 hashes during the build.
 
-### Known limitations
-
-- No release has been published yet. Until then, build it from source (see
-  [Contributing](CONTRIBUTING.md)).
-- VPN mode hasn't had a full live run through the service yet. It refuses to
-  start while another VPN adapter is active, and it's unavailable if TunRay is
-  installed outside Program Files.
-- Hysteria2 servers are listed but can't be tested or used yet.
-- Newer NekoBox builds keep their profiles in a database TunRay can't read;
-  paste their share links instead.
-- The translations haven't been reviewed by native speakers yet. Server names
-  and engine messages stay in English.
-
 ## Using it
 
-1. Add servers. TunRay groups them by subscription.
-2. Press **Test all**. Working servers show their delay; the fastest are at the
-   top when you sort by delay.
-3. Double-click a server, press <kbd>Enter</kbd>, or use **Connect** in the
+1. Add servers: paste links with <kbd>Ctrl</kbd> <kbd>V</kbd> anywhere, add a
+   subscription address, or import from v2rayN or NekoRay.
+2. Press **Test all**. Working servers show their delay.
+3. Double-click a server, press <kbd>Enter</kbd>, or press **Connect** in the
    sidebar. The sidebar shows the path from this PC through the server.
 4. Pick who uses the connection in the sidebar: **Apps**, **Whole PC** or
    **VPN**.
 
 Right-click a server to connect, test, rename, copy its name, show only its
-group or remove it. <kbd>F2</kbd> renames and <kbd>Del</kbd> removes.
+group or remove it.
 
 ### Settings
 
@@ -140,6 +139,21 @@ group or remove it. <kbd>F2</kbd> renames and <kbd>Del</kbd> removes.
 | Testing | How many servers are tested at once, how long to wait, and the test address. |
 | Engine | The pinned Xray version and its hash check, multiplexing, and log detail. |
 | Help | Save a diagnostics report with addresses, names and IDs removed. |
+
+## Supported servers
+
+| Protocol | Transports | Security |
+|---|---|---|
+| VLESS (with Vision flow) | TCP, WebSocket, gRPC, XHTTP, HTTPUpgrade, mKCP | TLS, REALITY |
+| VMess | TCP, WebSocket, gRPC, XHTTP, HTTPUpgrade, mKCP | TLS, none |
+| Trojan | TCP, WebSocket, gRPC | TLS, REALITY |
+| Shadowsocks | TCP | none |
+| WireGuard | UDP | built in |
+
+Links: `vless://`, `vmess://`, `trojan://`, `ss://`, `wireguard://`.
+Subscriptions: plain or base64 link lists, as served by most providers and
+panels such as 3x-ui and Marzban. You can also paste a whole Clash (Mihomo)
+YAML or sing-box JSON config. Hysteria2 links are listed but can't be used yet.
 
 ## How it works
 
@@ -158,16 +172,54 @@ user. It keeps your servers, runs the pinned Xray build, checks every
 connection with a real request, and restores the Windows proxy if anything
 stops unexpectedly. VPN mode needs administrator rights, so a separate service
 installed with the app runs Xray's TUN. It only accepts typed requests from
-this PC and builds every Xray config itself.
+this PC and builds every Xray config itself. More in
+[docs/how-it-works.md](docs/how-it-works.md).
 
-TunRay makes network requests only to your servers, your subscription
-addresses and the test address you choose (Google's `generate_204` by default).
-Details are in [docs/how-it-works.md](docs/how-it-works.md).
+## FAQ
+
+**Does TunRay come with servers?**
+No. It connects through servers you already have: your own, or from a
+provider that gives you links or a subscription.
+
+**How is it different from v2rayN or NekoRay?**
+It uses the same Xray engine, so your links work as they are. TunRay focuses
+on getting you connected fast: real tests by default, connecting only once a
+request gets through, switching on the same ports, and recovering on its own.
+It can import your servers from either app.
+
+**Which mode should I use?**
+Whole PC for browsers and most apps. App ports when only one or two apps
+should use the connection. VPN mode for games and apps that ignore proxy
+settings.
+
+**Can it run next to another VPN?**
+App ports and Whole PC can. VPN mode refuses to start while another VPN
+adapter is active, because two tunnels fight over the same traffic.
+
+**Where are my servers stored?**
+In `%LOCALAPPDATA%\app.tunray.desktop\` on your PC. Nothing is uploaded.
+
+**Can other devices use my connection?**
+Turn on Settings › Local ports › Share with other devices, then point the
+phone or PC at this PC's address and the HTTP or SOCKS5 port.
+
+## Known limitations
+
+- VPN mode hasn't had a full live run through the service yet, and it's
+  unavailable if TunRay is installed outside Program Files.
+- Hysteria2 servers are listed but can't be tested or used yet.
+- Newer NekoBox builds keep their profiles in a database TunRay can't read;
+  paste their share links instead.
+- The translations haven't been reviewed by native speakers yet. Server names
+  and engine messages stay in English.
 
 ## Building from source
 
-Needs Rust (MSVC toolchain), Node 24 and WebView2. Put the pinned Xray build
-and `wintun.dll` in `core/cores/26.11.9/` (see [`core/README.md`](core/README.md)).
+Needs Rust (MSVC toolchain), Node 24 and WebView2.
+
+```powershell
+./scripts/fetch-cores.ps1
+```
 
 ```powershell
 cd ui
@@ -181,13 +233,17 @@ npm install
 npx tauri dev
 ```
 
-`npx tauri build` writes the installer to
-`ui/src-tauri/target/release/bundle/nsis/`. `npm run dev` opens the UI in a
-browser with demo data.
+`fetch-cores.ps1` downloads the pinned Xray and Wintun and checks their
+hashes. `npx tauri build` writes the installer to
+`ui/src-tauri/target/release/bundle/nsis/`. More in
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Credits
+
+TunRay is built on [Xray-core](https://github.com/XTLS/Xray-core) (MPL-2.0),
+[Wintun](https://www.wintun.net) and [Tauri](https://tauri.app). Not
+affiliated with Project X or the authors of v2rayN or NekoRay.
 
 ## License
 
-[GPL-3.0](LICENSE). TunRay bundles [Xray-core](https://github.com/XTLS/Xray-core)
-(MPL-2.0) and [Wintun](https://www.wintun.net) (prebuilt binaries under the
-Wintun license). Not affiliated with Project X or the authors of v2rayN or
-NekoRay.
+[GPL-3.0](LICENSE).

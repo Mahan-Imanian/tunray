@@ -7,9 +7,11 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-11-25
+
 ### Added
 
-- First public version of TunRay, a Windows client for your own Xray servers.
+- First release of TunRay, an Xray client for Windows 10 and 11.
 - Import from share links, base64 lists, subscription addresses, whole Clash
   or sing-box configs, and v2rayN or NekoRay on the same PC.
 - Real delay tests through Xray, with live progress and a Stop button.
@@ -25,3 +27,6 @@ versions may change behaviour and settings.
   connecting on launch, starting with Windows, proxy exceptions,
   multiplexing and log detail.
 - A diagnostics report with addresses, names and IDs removed.
+
+[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Mahan-Imanian/tunray/releases/tag/v0.1.0

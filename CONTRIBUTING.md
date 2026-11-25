@@ -20,9 +20,8 @@ TunRay is a Windows app. You need:
 - [Rust](https://rustup.rs) (stable, MSVC toolchain)
 - [Node.js](https://nodejs.org) 24
 - WebView2, which Windows 11 already includes
-- The pinned Xray build and Wintun in `core/cores/26.11.9/`. The expected
-  hashes are in `core/crates/vpn-core/src/xray/core.rs`, and
-  `.github/workflows/release.yml` shows how CI downloads and checks them.
+- The pinned Xray build and Wintun. `./scripts/fetch-cores.ps1` downloads both into
+  `core/cores/` and checks them against the hashes the engine pins.
 
 ```powershell
 git clone https://github.com/Mahan-Imanian/tunray.git
