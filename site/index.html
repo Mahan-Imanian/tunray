@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TunRay: a fast Xray client for Windows (VLESS, REALITY, XHTTP)</title>
+<meta name="description" content="TunRay is a free, open-source Xray client for Windows 10 and 11. Connect through your own VLESS REALITY, XHTTP, Trojan, Shadowsocks and VMess servers, with real delay tests, subscriptions, seamless switching and VPN mode.">
+<link rel="canonical" href="https://mahan-imanian.github.io/tunray/">
+<meta name="theme-color" content="#111214">
+<link rel="icon" type="image/png" href="assets/icon-128.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="TunRay">
+<meta property="og:title" content="TunRay: a fast Xray client for Windows">
+<meta property="og:description" content="Connect through your own VLESS REALITY and XHTTP servers. Real delay tests, subscriptions, seamless switching and VPN mode.">
+<meta property="og:url" content="https://mahan-imanian.github.io/tunray/">
+<meta property="og:image" content="https://mahan-imanian.github.io/tunray/assets/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="TunRay: a fast Xray client for Windows">
+<meta name="twitter:description" content="Connect through your own VLESS REALITY and XHTTP servers, with real tests and seamless switching.">
+<meta name="twitter:image" content="https://mahan-imanian.github.io/tunray/assets/social-preview.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "TunRay",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "Windows 10, Windows 11",
+  "description": "A fast Xray client for Windows. Connect through your own VLESS REALITY, XHTTP, Trojan, Shadowsocks and VMess servers, with real delay tests, subscriptions, seamless switching and VPN mode.",
+  "url": "https://mahan-imanian.github.io/tunray/",
+  "downloadUrl": "https://github.com/Mahan-Imanian/tunray/releases/latest",
+  "softwareVersion": "0.1.0",
+  "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+  "image": "https://mahan-imanian.github.io/tunray/assets/social-preview.png",
+  "screenshot": "https://mahan-imanian.github.io/tunray/screenshots/menu.png",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "author": { "@type": "Person", "name": "Mahan Imanian", "url": "https://github.com/Mahan-Imanian" }
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    { "@type": "Question", "name": "Does TunRay come with servers?", "acceptedAnswer": { "@type": "Answer", "text": "No. TunRay connects through servers you already have: your own, or from a provider that gives you share links or a subscription." } },
+    { "@type": "Question", "name": "How is TunRay different from v2rayN or NekoRay?", "acceptedAnswer": { "@type": "Answer", "text": "It uses the same Xray engine, so your links work as they are. TunRay tests every server with a real request, connects only once a request gets through, switches servers on the same local ports, and recovers on its own. It can import your servers from either app." } },
+    { "@type": "Question", "name": "Does TunRay work on Windows 10?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. TunRay runs on 64-bit Windows 10 and Windows 11. On Windows 10 the installer downloads Microsoft Edge WebView2 if it is missing." } },
+    { "@type": "Question", "name": "Which mode should I use?", "acceptedAnswer": { "@type": "Answer", "text": "Whole PC for browsers and most apps, App ports when only one or two apps should use the connection, and VPN mode for games and apps that ignore proxy settings." } }
+  ]
+}
+</script>
+<style>
+  :root { --bg:#111214; --panel:#18191c; --line:rgba(255,255,255,.08); --t1:#f2f7f6; --t2:#a7b3b1; --t3:#7d8886; --accent:#0a7b77; --accent-hover:#0b8681; --ink:#3ec9be; }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { margin:0; background:var(--bg); color:var(--t1); font:16px/1.6 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
+  a { color:var(--ink); text-underline-offset:3px; }
+  .wrap { max-width:1160px; margin:0 auto; padding:0 24px; }
+  header.top { display:flex; align-items:center; justify-content:space-between; height:72px; }
+  .brand { display:flex; align-items:center; gap:10px; color:var(--t1); text-decoration:none; font:800 20px/1 Manrope,sans-serif; letter-spacing:-.02em; }
+  .brand img { width:30px; height:30px; border-radius:8px; }
+  nav.links { display:flex; gap:24px; font-size:15px; }
+  nav.links a { color:var(--t2); text-decoration:none; }
+  nav.links a:hover { color:var(--t1); }
+  .hero { display:grid; grid-template-columns:minmax(0,5fr) minmax(0,7fr); gap:48px; align-items:center; padding:48px 0 72px; }
+  h1, h2, h3 { font-family:Manrope,sans-serif; letter-spacing:-.025em; margin:0; }
+  h1 { font-size:clamp(36px,4.6vw,56px); line-height:1.05; font-weight:800; }
+  h1 span { color:var(--ink); }
+  .lede { color:var(--t2); font-size:18px; margin:20px 0 28px; max-width:46ch; }
+  .cta { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+  .btn { display:inline-flex; align-items:center; gap:10px; height:46px; padding:0 20px; border-radius:10px; font:700 15px/1 Manrope,sans-serif; text-decoration:none; transition:background-color .15s; }
+  .btn.primary { background:var(--accent); color:#fff; }
+  .btn.primary:hover { background:var(--accent-hover); }
+  .btn.ghost { background:rgba(255,255,255,.07); color:var(--t1); box-shadow:inset 0 0 0 1px var(--line); }
+  .btn.ghost:hover { background:rgba(255,255,255,.11); }
+  .req { color:var(--t3); font-size:14px; margin-top:16px; }
+  .shot { width:100%; height:auto; display:block; border-radius:14px; box-shadow:0 30px 70px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.08); }
+  section.row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.35fr); gap:56px; align-items:center; padding:64px 0; border-top:1px solid var(--line); }
+  section.row.flip { grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); }
+  section.row.flip .text { order:2; }
+  h2 { font-size:clamp(26px,3vw,34px); line-height:1.15; font-weight:800; margin-bottom:14px; }
+  .text p { color:var(--t2); margin:0 0 12px; max-width:52ch; }
+  .text ul { margin:12px 0 0; padding:0; list-style:none; color:var(--t2); }
+  .text li { padding:6px 0 6px 26px; position:relative; }
+  .text li::before { content:""; position:absolute; left:0; top:15px; width:12px; height:2px; background:var(--ink); }
+  .block { padding:64px 0; border-top:1px solid var(--line); }
+  table { width:100%; border-collapse:collapse; font-size:15px; margin-top:20px; }
+  th, td { text-align:left; padding:12px 14px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--t3); font-weight:600; font-size:13px; }
+  td:first-child { font-weight:600; color:var(--t1); white-space:nowrap; }
+  td { color:var(--t2); }
+  details { border-bottom:1px solid var(--line); padding:18px 0; }
+  summary { cursor:pointer; font:700 17px/1.4 Manrope,sans-serif; list-style:none; display:flex; justify-content:space-between; gap:16px; }
+  summary::-webkit-details-marker { display:none; }
+  summary::after { content:"+"; color:var(--ink); font-weight:800; }
+  details[open] summary::after { content:"–"; }
+  details p { color:var(--t2); margin:10px 0 0; max-width:70ch; }
+  footer { border-top:1px solid var(--line); padding:32px 0 48px; color:var(--t3); font-size:14px; display:flex; flex-wrap:wrap; gap:16px; justify-content:space-between; }
+  footer a { color:var(--t2); }
+  @media (max-width:900px) {
+    .hero, section.row, section.row.flip { grid-template-columns:1fr; gap:32px; }
+    section.row.flip .text { order:0; }
+    nav.links { display:none; }
+    td:first-child { white-space:normal; }
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <a class="brand" href="./"><img src="assets/icon-128.png" alt="" width="30" height="30">TunRay</a>
+      <nav class="links" aria-label="Page">
+        <a href="#switching">Switching</a>
+        <a href="#servers">Servers</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://github.com/Mahan-Imanian/tunray">GitHub</a>
+      </nav>
+    </header>
+
+    <main>
+      <div class="hero">
+        <div>
+          <h1>A fast <span>Xray client</span> for Windows</h1>
+          <p class="lede">TunRay connects through your own VLESS servers with REALITY or XHTTP, and through Trojan, Shadowsocks and VMess too. Paste a link or a subscription, test every server for real, and connect with one click.</p>
+          <div class="cta">
+            <a class="btn primary" href="https://github.com/Mahan-Imanian/tunray/releases/latest">Download for Windows</a>
+            <a class="btn ghost" href="https://github.com/Mahan-Imanian/tunray">Source on GitHub</a>
+          </div>
+          <p class="req">Free and open source (GPL-3.0). Windows 10 and 11, 64-bit.</p>
+        </div>
+        <img class="shot" src="assets/demo.gif" alt="TunRay testing four servers, connecting to one and switching to another with a double-click" width="960" height="600">
+      </div>
+
+      <section class="row" id="switching">
+        <div class="text">
+          <h2>Switch servers without breaking anything</h2>
+          <p>Double-click another server. TunRay proves it first, then moves over on the same local ports, so apps set to use them carry on. If the new server doesn't answer, you stay where you were and get one plain sentence saying why.</p>
+          <ul>
+            <li>Every server tested with a real request, not just a ping</li>
+            <li>"Protected" only once a request has gone through</li>
+            <li>Reconnects on its own after sleep or a network change</li>
+          </ul>
+        </div>
+        <img class="shot" src="screenshots/menu.png" alt="The TunRay server list with the right-click menu open" width="1280" height="800" loading="lazy">
+      </section>
+
+      <section class="row flip">
+        <div class="text">
+          <h2>Three ways to connect</h2>
+          <p><strong>App ports</strong> for the one or two apps you point at the local SOCKS5 and HTTP ports. <strong>Whole PC</strong> sets the Windows proxy and puts your old setting back on disconnect, even after a crash. <strong>VPN mode</strong> sends every app through a virtual adapter, including games that ignore proxy settings.</p>
+          <p>Rules send sites direct, through the proxy, or block them, with presets for Iranian, Chinese and Russian sites.</p>
+        </div>
+        <img class="shot" src="screenshots/overview.png" alt="The TunRay overview while connected, with the route, health chart and local ports" width="1280" height="800" loading="lazy">
+      </section>
+
+      <section class="row">
+        <div class="text">
+          <h2>Subscriptions that stay current</h2>
+          <p>Add a provider's subscription once. TunRay updates it on demand with Ctrl U or every 6, 12 or 24 hours, and servers keep their test results across updates. Already using v2rayN or NekoRay? Import your servers in one click; the other app isn't changed.</p>
+          <p>English, فارسی, 中文 and Русский, with a right-to-left layout for Persian.</p>
+        </div>
+        <img class="shot" src="screenshots/activity.png" alt="Every site TunRay carried this session, with its route" width="1280" height="800" loading="lazy">
+      </section>
+
+      <section class="block" id="servers">
+        <h2>Works with the servers you have</h2>
+        <table>
+          <thead><tr><th>Protocol</th><th>Transports</th><th>Security</th></tr></thead>
+          <tbody>
+            <tr><td>VLESS</td><td>TCP, WebSocket, gRPC, XHTTP, HTTPUpgrade, mKCP</td><td>TLS, REALITY, Vision flow</td></tr>
+            <tr><td>VMess</td><td>TCP, WebSocket, gRPC, XHTTP, HTTPUpgrade, mKCP</td><td>TLS</td></tr>
+            <tr><td>Trojan</td><td>TCP, WebSocket, gRPC</td><td>TLS, REALITY</td></tr>
+            <tr><td>Shadowsocks</td><td>TCP</td><td>Built in</td></tr>
+            <tr><td>WireGuard</td><td>UDP</td><td>Built in</td></tr>
+          </tbody>
+        </table>
+        <p class="req">Share links, base64 subscriptions (3x-ui, Marzban and most providers), and whole Clash or sing-box configs.</p>
+      </section>
+
+      <section class="block" id="faq">
+        <h2>Questions</h2>
+        <details><summary>Does TunRay come with servers?</summary><p>No. It connects through servers you already have: your own, or from a provider that gives you share links or a subscription.</p></details>
+        <details><summary>How is it different from v2rayN or NekoRay?</summary><p>It uses the same Xray engine, so your links work as they are. TunRay tests every server with a real request, connects only once a request gets through, switches on the same local ports, and recovers on its own. It can import your servers from either app.</p></details>
+        <details><summary>Does it work on Windows 10?</summary><p>Yes, on 64-bit Windows 10 and Windows 11. On Windows 10 the installer downloads Microsoft Edge WebView2 if it's missing.</p></details>
+        <details><summary>Which mode should I use?</summary><p>Whole PC for browsers and most apps, App ports when only one or two apps should use the connection, and VPN mode for games and apps that ignore proxy settings.</p></details>
+        <details><summary>Does it collect any data?</summary><p>No. Your servers stay on your PC. TunRay talks only to your servers, your subscription addresses and the test address you choose. No accounts, telemetry or update checks.</p></details>
+      </section>
+    </main>
+
+    <footer>
+      <span>TunRay is open source under the GPL-3.0 and built on Xray-core. Not affiliated with Project X, v2rayN or NekoRay.</span>
+      <span><a href="https://github.com/Mahan-Imanian/tunray/releases">Releases</a> · <a href="https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md">Changelog</a> · <a href="https://github.com/Mahan-Imanian/tunray/issues">Issues</a></span>
+    </footer>
+  </div>
+</body>
+</html>

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://mahan-imanian.github.io/tunray/sitemap.xml

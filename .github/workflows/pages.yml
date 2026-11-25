@@ -1,0 +1,36 @@
+name: Site
+
+# Run by hand once the repository is public; GitHub Pages then serves the landing page.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Assemble the site
+        run: |
+          mkdir -p _site/assets _site/screenshots
+          cp site/* _site/
+          cp docs/assets/demo.gif docs/assets/social-preview.png _site/assets/
+          cp ui/src-tauri/icons/128x128.png _site/assets/icon-128.png
+          cp docs/screenshots/menu.png docs/screenshots/overview.png docs/screenshots/activity.png _site/screenshots/
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+      - id: deployment
+        uses: actions/deploy-pages@v4
