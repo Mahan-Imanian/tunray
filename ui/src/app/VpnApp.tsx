@@ -798,7 +798,10 @@ function AddDialog({ open, onOpenChange, onImport, demo, call }: { open: boolean
   const [apps, setApps] = useState<DetectedApp[] | null>(null)
   useEffect(() => {
     if (!open) return
-    call<DetectedApp[]>({ type: 'detect_apps' }, { quiet: true }).then(setApps).catch(() => setApps([]))
+    // Only installs that hold servers this app can bring over are offered.
+    call<DetectedApp[]>({ type: 'detect_apps' }, { quiet: true })
+      .then((list) => setApps(list.filter((a) => !a.note && a.profiles > 0)))
+      .catch(() => setApps([]))
   }, [open, call])
   const src = text.trim() ? sourceFor(text) : null
   const submit = async (s: ImportSource) => {
@@ -843,7 +846,7 @@ function AddDialog({ open, onOpenChange, onImport, demo, call }: { open: boolean
               <Loader2 size={14} className="animate-spin" aria-hidden /> {t('Looking for other apps…')}
             </div>
           ) : apps.length === 0 ? (
-            <div className="apps-empty">{demo ? t('Works in the desktop app') : t('No other VPN apps found on this PC.')}</div>
+            <div className="apps-empty">{demo ? t('Works in the desktop app') : t('No servers to bring over from v2rayN or NekoRay on this PC.')}</div>
           ) : (
             <ul className="apps-list">
               {apps.map((a) => (
@@ -851,15 +854,11 @@ function AddDialog({ open, onOpenChange, onImport, demo, call }: { open: boolean
                   <Database size={15} aria-hidden />
                   <span className="apps-who">
                     <b>{a.name}</b>
-                    <small className={a.note ? 'note' : undefined} title={a.path}>{a.note ? a.note : a.path}</small>
+                    <small title={a.path}>{a.path}</small>
                   </span>
-                  {a.note || a.profiles === 0 ? (
-                    <span className="apps-none">{t('Nothing to import')}</span>
-                  ) : (
-                    <button className="btn ghost small" disabled={busy} onClick={() => void submit({ from: 'app', app: a.app, path: a.path })}>
-                      {t('Import {n}', { n: a.profiles })}
-                    </button>
-                  )}
+                  <button className="btn ghost small" disabled={busy} onClick={() => void submit({ from: 'app', app: a.app, path: a.path })}>
+                    {t('Import {n}', { n: a.profiles })}
+                  </button>
                 </li>
               ))}
             </ul>

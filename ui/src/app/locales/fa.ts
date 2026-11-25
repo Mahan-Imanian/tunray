@@ -465,6 +465,7 @@ const dict: Record<string, string> = {
   "Download your subscriptions again (Ctrl U)": "دانلود دوبارهٔ اشتراک‌ها (Ctrl U)",
   "Add a subscription to keep servers up to date": "یک اشتراک اضافه کنید تا سرورها به‌روز بمانند",
   "Version {v}": "نسخهٔ {v}",
+  "No servers to bring over from v2rayN or NekoRay on this PC.": "روی این رایانه سروری برای آوردن از v2rayN یا NekoRay نیست.",
 }
 
 export default dict

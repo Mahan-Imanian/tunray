@@ -465,6 +465,7 @@ const dict: Record<string, string> = {
   "Download your subscriptions again (Ctrl U)": "重新下载订阅（Ctrl U）",
   "Add a subscription to keep servers up to date": "添加订阅，让服务器保持最新",
   "Version {v}": "版本 {v}",
+  "No servers to bring over from v2rayN or NekoRay on this PC.": "本机的 v2rayN 或 NekoRay 中没有可导入的服务器。",
 }
 
 export default dict
