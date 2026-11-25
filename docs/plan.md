@@ -1,0 +1,96 @@
+# Build plan
+
+Status: proposed on 2026-11-25. Builds on `direction.md`, the research in `research/`, and the hybrid UI direction, which was scored by an independent critic over three rounds (`research/critic-hybrid-r3.md`).
+
+## What we are building
+
+A Windows desktop proxy client that:
+
+- uses Xray-core as the engine for every profile type it supports, including VLESS + REALITY + Vision and XHTTP;
+- is familiar to NekoRay, Throne and v2rayN users: a server table, right-click actions, multi-select, testing, subscriptions and logs;
+- is simple enough for anyone, through progressive disclosure: one obvious path for beginners, and every power control one click, key or right-click away, never on screen by default;
+- is faster and lighter than the competitors, with stated budgets that are measured on every release;
+- is engineered so that the failures that fill competitors' issue trackers are impossible by design, each covered by a test.
+
+## Architecture
+
+```
+vpn-app.exe (Tauri 2, unprivileged)        vpnd.exe (Rust Windows service, LocalSystem)
+  React UI (hybrid design)  ── named pipe ──  profile store, subscription parser
+  no network or privileges     typed RPC      Xray manager (pinned core, staged updates, rollback)
+                               (IDs, no       tester (TCP ping, real delay, speed) via Xray
+                                paths)        TUN (Xray native, Wintun), WFP filters, DNS (NRPT)
+                                              change journal, crash recovery, conflict detector
+                                              health monitor, fallback ladder, sleep/resume
+```
+
+- **Two processes, least privilege.** The UI never runs elevated, and the service never renders UI. The pipe has a DACL that admits only the interactive user and administrators. It accepts typed requests that name profile IDs, never file paths or binaries. This closes the privilege-escalation hole seen in Clash Verge Rev's service mode.
+- **The core runs out of process.** Xray runs as a child of the service, so a core panic is a restartable event, not a crashed app. This is the lesson of Hiddify 5.9.15.
+- **One engine.** Xray-core handles every profile, pinned to a tested version. mihomo is an optional fallback core per profile, added later, behind a setting. No sing-box: it fails on REALITY against current Xray servers and has no XHTTP.
+- **TUN from Xray.** Xray's native TUN (Wintun + gVisor) runs with `autoOutboundsInterface` set, so the core's own sockets are bound to the physical adapter. Loop prevention never relies on matching process paths, the cause of NekoBox PR #361. A sing-box TUN in front of Xray stays a fallback, enabled only if the soak test fails.
+- **Stack.** Rust (tokio, windows-rs, serde) for the service. Tauri 2 for the shell. React 19 and the hybrid design (shadcn/Base UI, motion, TanStack Table and Virtual) for the UI.
+
+## Performance budgets
+
+These are release gates, measured on this laptop (i5-9300H) in a release build.
+
+| Metric | Budget | Competitor reference |
+|---|---|---|
+| Installer size, without cores | ≤ 15 MB | Electron clients 80–150 MB |
+| Cold start to interactive | ≤ 800 ms | |
+| UI memory at idle (WebView2) | ≤ 120 MB | |
+| Service memory at idle | ≤ 25 MB, plus Xray | |
+| CPU at idle, connected | < 0.5% | Clash Verge Rev traffic graph about 20% (#5361) |
+| Smooth scrolling with 10,000 servers | 60 fps, ≤ 40 DOM rows | none documented |
+| Real delay test of 500 servers | ≤ 30 s, with concurrency set by the user | Throne fixed at 10 threads |
+| Connect time on a known-good server | ≤ 1.5 s to verified reachability | |
+| Teardown after disconnect or crash | routes, DNS, proxy and filters all restored, verified | many leave them behind |
+
+## Mistakes register
+
+Every row is a known competitor failure with a source. Each becomes an automated test, or a manual check where automation can't reach.
+
+| # | Mistake (source) | Our design rule | Test |
+|---|---|---|---|
+| 1 | Core traffic loops back into TUN: upload with zero download (NekoBox PR #361, Throne #1513, sing-box #4455) | Bind outbound sockets to the physical interface; never match on process path | With TUN on, check that Xray's sockets sit on the physical adapter and that traffic flows both ways |
+| 2 | DNS through the proxy deadlocks the TUN reader (NekoBox PR #360) | DNS never runs on the packet-reader path; DoH from the core, with a bounded timeout | 1,000 parallel lookups through TUN with no stall |
+| 3 | DNS leaks through Windows multi-homed resolution (sing-box and Throne docs) | Strict route plus a WFP block of port 53 outside the tunnel | A leak test sees only the tunnel's resolver |
+| 4 | Leftover Wintun adapters, routes and proxy after a crash (v2rayN #10368) | A change journal is written before every OS change and replayed when the service starts | Kill the service mid-connection, restart, and diff the system state against the baseline |
+| 5 | Wi-Fi drops or a second TUN client fights over routes (seen on this laptop) | A conflict detector refuses to start TUN while another VPN or TUN adapter is active; `0.0.0.0/1` and `128.0.0.0/1` routes leave the default route alone | Start with v2rayN's TUN active: we refuse with a named reason |
+| 6 | Hard-coded TUN subnet clashes with Hyper-V or WSL (v2rayN #9810) | Pick the TUN subnet automatically, avoiding any range in use; vEthernet is exempt | With Hyper-V on, TUN chooses a free range |
+| 7 | A core update breaks every user (sing-box 1.12 schema; withdrawn Xray builds) | Pinned core, staged update channel, automatic rollback if the health check fails | Install a deliberately broken core and confirm it rolls back on its own |
+| 8 | Core panic takes the app down (NekoBox #357) | The core runs out of process and is supervised with backoff; the UI shows a plain-language error | Kill the Xray child process: the service restarts it and the UI explains what happened |
+| 9 | REALITY handshake fails because the client strips the ML-KEM key share (sing-box #4520) | Xray handles REALITY | Connect to Xray 26.9.8+ REALITY servers (the user's real profiles, local test only) |
+| 10 | A new server field rejects the whole subscription (Hiddify #2161) | The parser tolerates unknown fields and reports, per link, what it couldn't parse | A fuzz corpus of links and subscription formats |
+| 11 | A failed server shows "Connected" (critic round 1) | Report connected only after a verified reachability probe | Connecting to a dead server never shows "Connected" |
+| 12 | Switching servers drops the working tunnel | Keep the current tunnel until the new one passes its probe | Switch to a dead server and stay connected |
+| 13 | Unauthenticated local SOCKS port that any local app can use (2026 disclosures) | Random port plus authentication; the core API is loopback-only with a token | Probing the port without credentials is refused |
+| 14 | Proxy left on after a crash or shutdown | Journal plus a shutdown hook | Same as #4 |
+| 15 | Test tools with no progress, no cancel and a fixed concurrency (competitor-controls §6) | Progress and ETA, cancel that keeps partial results, a concurrency setting | A UI test on 500 servers |
+| 16 | Shortcut clashes (NekoBox Ctrl+S and Ctrl+E) | A single shortcut registry with a clash check at build time | A unit test |
+| 17 | Raw core errors shown to users (Hiddify #1936) | An error map from core messages to cause and fix, with a sanitised diagnostics bundle | Each mapped error shows its plain text |
+| 18 | SmartScreen and Defender flags on the cores (Xray #4427) | Signed binaries, unmodified upstream cores with hashes checked, a reputation plan | Manual check on release |
+| 19 | IP check polls third parties constantly (Clash Verge Rev #8299) | Checks run only when asked, against one endpoint the user can choose | A network trace at idle shows no calls |
+| 20 | Expensive traffic graphs (Clash Verge Rev #5361) | One canvas updated at 1 Hz, paused while hidden | CPU budget above |
+
+## UX principles (keep from the hybrid, extend)
+
+1. **One obvious path.** Paste a link or subscription, test runs on its own, pick a working server, connect. A beginner never has to see a protocol name.
+2. **Familiar power.** NekoRay-style table columns, right-click on everything, multi-select with bulk actions, Ctrl+K palette, and every action available by keyboard, all listed on a "?" sheet.
+3. **Progressive disclosure.** Advanced fields (SNI, fingerprint, mux, routing rules, DNS) live in the inspector and Settings, collapsed by default. A Pro switch only adds columns and the log drawer; it never changes how the app works.
+4. **Honest state.** One status strip shows the effective mode (TUN or proxy, routing, DNS, the core in use) and is never wrong. "Protected" only after verification.
+5. **Every country.** i18n from day one: English, Persian (RTL), Chinese and Russian first. Local routing presets (Iran, China, Russia direct lists) as opt-in rule sets. Updates and subscriptions can be fetched through the tunnel or mirrors.
+6. **Accessible by default.** WCAG AA contrast, full keyboard use, screen-reader names, reduced motion, and text that scales.
+
+## Milestones
+
+| # | Milestone | Done when |
+|---|---|---|
+| M1 | **Engine core:** Rust workspace (`vpnd` service plus a CLI), link and subscription parser, Xray manager, TCP ping and real delay tester, proxy mode | The CLI imports the user's subscription, tests it, and connects through Xray in SOCKS/HTTP mode; registers 7, 8, 9, 10 and 13 pass |
+| M2 | **App shell:** Tauri 2 app with the hybrid UI wired to the service over the pipe; system proxy mode; import, test and connect for real | All Servers-screen flows run against the real service; performance budgets measured |
+| M3 | **System integration:** TUN, WFP kill switch, DNS, change journal, conflict detector | Registers 1–6, 11, 12 and 14 pass; Xray TUN soak test (load, sleep and resume, crash) |
+| M4 | **Resilience:** health monitor, fallback ladder, reconnect after sleep or network change | Pulling the network or sleeping the laptop recovers without user action |
+| M5 | **Remaining screens:** Overview, Rules (with a rule from a connection), Connections, Logs, Settings, i18n/RTL | Pages done to the critic's 9+ bar |
+| M6 | **Ship:** signed installer, Ed25519-signed updater, diagnostics bundle, README, licence | A clean install on a fresh Windows user account works first time |
+
+M1 needs no admin rights and touches no system networking, so it is safe to build and test alongside v2rayN. M3 is the risky step: it changes routes and DNS, and earlier TUN experiments on this laptop dropped the Wi-Fi. It will start only after you agree a test window.
