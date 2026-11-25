@@ -151,6 +151,7 @@ M1 needs no admin rights and touches no system networking, so it is safe to buil
     - Warnings and successes now use the right toast style.
     - Scrollbars now follow the dark theme.
   - **Not done:** i18n and RTL, a command palette, and drag-to-reorder for rules (arrows for now).
+  - **Design pass after "still generic" feedback:** three component directions were scored by an independent critic over two rounds (`docs/research/critic-components.md`). The app now uses a route-based connection module, underline tabs for filters, a choice control for real choices, and hairline levels instead of boxed cards. Settings has a section rail. The window fits exactly at every size checked, from 960×600 to 2560×1400.
 - **M3 groundwork (2026-11-25), done without touching routes, DNS or adapters:**
   - **Design change:** Xray's own TUN does more than planned. It writes the routes (`autoSystemRoutingTable`), binds its sockets to the physical adapter (`autoOutboundsInterface`, register 1), and adds WFP leak filters (`autoSystemWfpBlockLeak`, register 3) that it removes on exit, even after a crash. Its Wintun adapter also goes away with the process. So the engine's own journal only covers what Xray restores on a clean stop: the "weak host send" setting on the physical adapter. The service still owns the system proxy journal, the conflict check, and the decision to start.
   - **Job Object:** every Xray child joins a kill-on-close job, so Xray dies with the engine. Checked live: force-killing `vpnd` while connected left no `xray.exe` behind.
