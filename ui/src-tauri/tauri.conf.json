@@ -50,6 +50,10 @@
         "compression": "lzma",
         "installMode": "perMachine",
         "installerHooks": "./windows/hooks.nsh"
+      },
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
       }
     }
   }

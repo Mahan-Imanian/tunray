@@ -10,7 +10,12 @@ permissions:
 
 jobs:
   engine:
-    runs-on: windows-latest
+    # Server 2022 is built on Windows 10 21H2 and Server 2025 on Windows 11 24H2.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         working-directory: core
@@ -25,26 +30,35 @@ jobs:
         with:
           workspaces: core
 
-      # The engine tests start the pinned Xray, which is not in the repo.
+      # The engine tests start the pinned Xray and check Wintun, neither of which is in the repo.
       - name: Fetch the pinned cores
         shell: pwsh
-        run: |
-          $version = '26.11.9'
-          $pinned = (Select-String -Path crates/vpn-core/src/xray/core.rs -Pattern "\(`"$version`", `"([0-9a-f]{64})`"\)").Matches[0].Groups[1].Value
-          $dest = "cores/$version"
-          New-Item -ItemType Directory -Force $dest | Out-Null
-          Invoke-WebRequest "https://github.com/XTLS/Xray-core/releases/download/v$version/Xray-windows-64.zip" -OutFile xray.zip
-          Expand-Archive xray.zip -DestinationPath xray
-          Copy-Item xray/xray.exe $dest/
-          $got = (Get-FileHash $dest/xray.exe -Algorithm SHA256).Hash.ToLower()
-          if ($got -ne $pinned) { throw "xray.exe hash $got does not match the pinned $pinned" }
+        run: ../scripts/fetch-cores.ps1 -Dest cores
 
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
 
+      - name: Start the engine and say hello
+        shell: pwsh
+        run: |
+          cargo build --release -p vpnd
+          $engine = Start-Process target/release/tunrayd.exe -PassThru -WindowStyle Hidden
+          $user = ($env:USERNAME -replace '[^A-Za-z0-9]', '_')
+          $pipe = [System.IO.Pipes.NamedPipeClientStream]::new('.', "tunray.$user", [System.IO.Pipes.PipeDirection]::InOut)
+          $pipe.Connect(10000)
+          $w = [System.IO.StreamWriter]::new($pipe); $w.AutoFlush = $true
+          $r = [System.IO.StreamReader]::new($pipe)
+          $w.WriteLine('{"id":1,"req":{"type":"hello","version":1}}')
+          $reply = $null
+          while ($null -eq $reply) { $line = $r.ReadLine(); if ($line -match '"id":1') { $reply = $line } }
+          Write-Host $reply
+          $w.WriteLine('{"id":2,"req":{"type":"shutdown"}}')
+          $engine.WaitForExit(10000) | Out-Null
+          if ($reply -notmatch '"ok":true') { throw 'The engine did not answer hello' }
+
   ui:
-    runs-on: windows-latest
+    runs-on: windows-2022
     defaults:
       run:
         working-directory: ui
