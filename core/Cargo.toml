@@ -17,7 +17,7 @@ percent-encoding = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "net", "time", "io-util", "sync", "signal", "fs"] }
 tokio-util = "0.7"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "socks"] }
-rand = "0.9"
+rand = "0.10"
 sha2 = "0.10"
 hex = "0.4"
 tracing = "0.1"
