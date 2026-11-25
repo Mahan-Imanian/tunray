@@ -39,7 +39,7 @@ export function ServerMenu(p: Props) {
       </ContextMenuContent>
     )
   }
-  const status = s.result === 'ok' || s.result === 'slow' ? <span className="ok">{ms(s.delay ?? '–')}</span> : s.result === 'failed' ? <span className="bad">{t('failed')}</span> : t('not tested')
+  const status = s.result === 'ok' || s.result === 'slow' ? <span className={s.result}>{ms(s.delay ?? '–')}</span> : s.result === 'failed' ? <span className="bad">{t('failed')}</span> : t('not tested')
   return (
     <ContextMenuContent className="hy-menu dark">
       <div className="mi-head">

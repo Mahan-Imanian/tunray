@@ -837,5 +837,6 @@ export const CSS = `
 .hy-menu .mi-head b { display:block; font-weight:600; font-size:13px; color:#fff; max-width:200px; }
 .hy-menu .mi-head small { display:block; font-size:11.5px; color:#9a9aa2; }
 .hy-menu .mi-head small .ok { color:#5fe07a; }
+.hy-menu .mi-head small .slow { color:#ffb340; }
 .hy-menu .mi-head small .bad { color:#ff8a84; }
 `

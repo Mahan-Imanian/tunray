@@ -144,15 +144,19 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
   useEffect(() => {
     const root = scroller.current
     if (!root) return
-    const io = new IntersectionObserver(
-      (entries) => {
-        const top = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]
-        if (top) setActive((top.target as HTMLElement).dataset.sec ?? 'connection')
-      },
-      { root, rootMargin: '0px 0px -60% 0px' },
-    )
-    root.querySelectorAll('[data-sec]').forEach((el) => io.observe(el))
-    return () => io.disconnect()
+    // The current section is the last one whose heading has reached the top of the scroll area.
+    const pick = () => {
+      const edge = root.getBoundingClientRect().top + 48
+      let current = 'language'
+      root.querySelectorAll<HTMLElement>('[data-sec]').forEach((el) => {
+        if (el.getBoundingClientRect().top <= edge) current = el.dataset.sec ?? current
+      })
+      if (root.scrollTop + root.clientHeight >= root.scrollHeight - 2) current = 'about'
+      setActive(current)
+    }
+    root.addEventListener('scroll', pick, { passive: true })
+    pick()
+    return () => root.removeEventListener('scroll', pick)
   }, [])
 
   const go = (id: string) => {
