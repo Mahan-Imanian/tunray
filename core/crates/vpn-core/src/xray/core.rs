@@ -21,6 +21,24 @@ pub fn sha256_file(path: &Path) -> Result<String> {
     Ok(hex::encode(Sha256::digest(&bytes)))
 }
 
+type HashCache = std::collections::HashMap<PathBuf, (std::time::SystemTime, u64, String)>;
+static HASH_CACHE: std::sync::Mutex<Option<HashCache>> = std::sync::Mutex::new(None);
+
+pub fn sha256_cached(path: &Path) -> Result<String> {
+    let meta = std::fs::metadata(path).with_context(|| format!("reading {}", path.display()))?;
+    let key = (meta.modified()?, meta.len());
+    if let Some((m, l, h)) = HASH_CACHE.lock().ok().and_then(|c| c.as_ref().and_then(|c| c.get(path).cloned()))
+        && (m, l) == key
+    {
+        return Ok(h);
+    }
+    let h = sha256_file(path)?;
+    if let Ok(mut c) = HASH_CACHE.lock() {
+        c.get_or_insert_with(Default::default).insert(path.to_path_buf(), (key.0, key.1, h.clone()));
+    }
+    Ok(h)
+}
+
 impl CoreStore {
     pub fn new(root: impl Into<PathBuf>) -> Self {
         Self { root: root.into() }
@@ -65,7 +83,7 @@ impl CoreStore {
     pub fn verify(&self, version: &str) -> Result<PathBuf> {
         let bin = self.binary(version);
         let expected = self.expected_hash(version).with_context(|| format!("no pinned hash for Xray {version}"))?;
-        let actual = sha256_file(&bin)?;
+        let actual = sha256_cached(&bin)?;
         if actual != expected {
             bail!("Xray {version} failed its integrity check (expected {expected}, got {actual})");
         }
