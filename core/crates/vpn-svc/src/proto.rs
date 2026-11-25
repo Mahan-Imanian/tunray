@@ -1,0 +1,414 @@
+//! Pipe protocol and input checks. One JSON object per line, like the engine's own pipe.
+//!
+//! The service runs as SYSTEM, so a client may only send typed server and routing data. There is
+//! no way to pass a config, a file path or a log path; everything Xray reads is built here.
+
+use std::net::IpAddr;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use vpn_core::Profile;
+use vpn_core::model::{Protocol, Security, Transport};
+use vpn_core::routing::Routing;
+
+pub const PROTOCOL_VERSION: u32 = 1;
+
+/// Longest request line accepted. A profile with every field filled is a few KB.
+pub const MAX_LINE: usize = 256 * 1024;
+const MAX_STRING: usize = 2048;
+const MAX_NAME: usize = 200;
+const MAX_EXTRA_BYTES: usize = 16 * 1024;
+const MAX_EXTRA_DEPTH: usize = 8;
+const MAX_RULES: usize = 5000;
+pub const MTU_RANGE: std::ops::RangeInclusive<u16> = 1280..=9000;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ClientMessage {
+    pub id: u64,
+    pub req: Request,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Request {
+    Hello,
+    Start {
+        profile: Box<Profile>,
+        #[serde(default)]
+        routing: Routing,
+        #[serde(default)]
+        dns: Option<String>,
+        #[serde(default)]
+        mtu: Option<u16>,
+    },
+    Stop,
+    Status,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ServerMessage {
+    Reply { id: u64, ok: bool, data: Value },
+    Push { event: Event },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Event {
+    /// One line of Xray output (access log and warnings), sent only while VPN mode runs.
+    Log { line: String },
+    /// Sent whenever the status changes, for example when Xray gives up and VPN mode turns off.
+    Status { status: Status },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Hello {
+    pub version: u32,
+    pub build: String,
+    /// False when the service runs without administrator rights (run-console from a normal shell).
+    pub elevated: bool,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Phase {
+    #[default]
+    Idle,
+    Starting,
+    Running,
+    Stopping,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct Status {
+    pub running: bool,
+    pub phase: Phase,
+    pub profile: Option<String>,
+    pub verified_ms: Option<u32>,
+    pub adapter: Option<String>,
+    /// Why the last start failed or why VPN mode stopped on its own.
+    pub error: Option<String>,
+}
+
+/// A start request after every check passed.
+#[derive(Debug, Clone)]
+pub struct StartPlan {
+    pub profile: Profile,
+    pub routing: Routing,
+    pub dns: Option<IpAddr>,
+    pub mtu: Option<u16>,
+}
+
+fn check_strings(v: &Value, path: &str) -> Result<(), String> {
+    match v {
+        Value::String(s) => {
+            if s.len() > MAX_STRING {
+                return Err(format!("{path} is too long"));
+            }
+            if s.chars().any(char::is_control) {
+                return Err(format!("{path} contains a control character"));
+            }
+            Ok(())
+        }
+        Value::Array(a) => a.iter().enumerate().try_for_each(|(i, x)| check_strings(x, &format!("{path}[{i}]"))),
+        Value::Object(m) => m.iter().try_for_each(|(k, x)| {
+            if k.len() > 128 || k.chars().any(char::is_control) {
+                return Err(format!("{path} has a bad key"));
+            }
+            check_strings(x, &format!("{path}.{k}"))
+        }),
+        _ => Ok(()),
+    }
+}
+
+/// Keys inside XHTTP `extra` that would make Xray read or write files, or leave the tunnel's
+/// socket rules (certificate and key files, TLS key logs, sockopt).
+const FORBIDDEN_EXTRA_KEYS: &[&str] = &["file", "log", "certificate", "location", "asset", "sockopt"];
+
+fn check_extra(v: &Value, depth: usize) -> Result<(), String> {
+    if depth > MAX_EXTRA_DEPTH {
+        return Err("XHTTP extra settings are nested too deeply".into());
+    }
+    match v {
+        Value::Object(m) => m.iter().try_for_each(|(k, x)| {
+            let lower = k.to_ascii_lowercase();
+            if FORBIDDEN_EXTRA_KEYS.iter().any(|f| lower.contains(f)) {
+                return Err(format!("XHTTP extra setting “{k}” isn't allowed in VPN mode"));
+            }
+            check_extra(x, depth + 1)
+        }),
+        Value::Array(a) => a.iter().try_for_each(|x| check_extra(x, depth + 1)),
+        _ => Ok(()),
+    }
+}
+
+fn valid_address(a: &str) -> bool {
+    if a.parse::<IpAddr>().is_ok() {
+        return true;
+    }
+    !a.is_empty() && a.len() <= 253 && a.split('.').all(|l| !l.is_empty() && l.len() <= 63 && !l.starts_with('-') && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+}
+
+pub fn validate_profile(p: &Profile) -> Result<(), String> {
+    let v = serde_json::to_value(p).map_err(|e| e.to_string())?;
+    check_strings(&v, "profile")?;
+    if p.name.trim().is_empty() || p.name.len() > MAX_NAME {
+        return Err("The server name is empty or too long".into());
+    }
+    if !valid_address(&p.address) {
+        return Err("The server address isn't a host name or IP address".into());
+    }
+    if p.port == 0 {
+        return Err("The server port is 0".into());
+    }
+    if p.extra.len() > 64 {
+        return Err("The server has too many extra fields".into());
+    }
+    match &p.protocol {
+        Protocol::Hysteria2 { .. } => return Err("Hysteria2 isn't supported by the Xray engine in this build yet".into()),
+        Protocol::Wireguard { address, reserved, .. } if address.len() > 8 || reserved.as_ref().is_some_and(|r| r.len() > 3) => {
+            return Err("The WireGuard settings are out of range".into());
+        }
+        _ => {}
+    }
+    if let Security::Tls { alpn, .. } = &p.security
+        && alpn.len() > 8
+    {
+        return Err("Too many ALPN values".into());
+    }
+    if let Transport::Xhttp { extra: Some(extra), .. } = &p.transport {
+        if !extra.is_object() {
+            return Err("XHTTP extra settings must be an object".into());
+        }
+        if serde_json::to_vec(extra).map(|b| b.len()).unwrap_or(usize::MAX) > MAX_EXTRA_BYTES {
+            return Err("XHTTP extra settings are too large".into());
+        }
+        check_extra(extra, 0)?;
+    }
+    Ok(())
+}
+
+/// Checks every rule and rewrites its matcher to the engine's normal form. Anything Xray would
+/// treat as a file reference (`ext:`, `geosite:`) fails here.
+pub fn validate_routing(r: &Routing) -> Result<Routing, String> {
+    if r.rules.len() > MAX_RULES {
+        return Err(format!("Too many rules (the limit is {MAX_RULES})"));
+    }
+    let v = serde_json::to_value(r).map_err(|e| e.to_string())?;
+    check_strings(&v, "routing")?;
+    let mut out = r.clone();
+    for rule in &mut out.rules {
+        if rule.id.len() > 128 || rule.preset.as_ref().is_some_and(|p| p.len() > 64) {
+            return Err("A rule id is too long".into());
+        }
+        rule.matcher = vpn_core::routing::normalize(&rule.matcher).map_err(|e| e.to_string())?;
+    }
+    Ok(out)
+}
+
+pub fn validate_start(profile: &Profile, routing: &Routing, dns: Option<&str>, mtu: Option<u16>) -> Result<StartPlan, String> {
+    validate_profile(profile)?;
+    let routing = validate_routing(routing)?;
+    let dns = match dns.map(str::trim).filter(|s| !s.is_empty()) {
+        None => None,
+        Some(s) => {
+            let ip: IpAddr = s.parse().map_err(|_| format!("“{}” isn't an IP address", s.chars().take(64).collect::<String>()))?;
+            if ip.is_unspecified() || ip.is_multicast() {
+                return Err("The DNS address can't be used".into());
+            }
+            Some(ip)
+        }
+    };
+    if let Some(m) = mtu
+        && !MTU_RANGE.contains(&m)
+    {
+        return Err(format!("MTU must be between {} and {}", MTU_RANGE.start(), MTU_RANGE.end()));
+    }
+    Ok(StartPlan { profile: profile.clone(), routing, dns, mtu })
+}
+
+/// Reads one line without letting a client grow the buffer past `max`. Returns false at the end
+/// of the stream.
+pub async fn read_line_capped<R: tokio::io::AsyncBufRead + Unpin>(r: &mut R, buf: &mut Vec<u8>, max: usize) -> std::io::Result<bool> {
+    use tokio::io::AsyncBufReadExt;
+    buf.clear();
+    loop {
+        let avail = r.fill_buf().await?;
+        if avail.is_empty() {
+            return Ok(!buf.is_empty());
+        }
+        if let Some(i) = avail.iter().position(|&b| b == b'\n') {
+            buf.extend_from_slice(&avail[..i]);
+            r.consume(i + 1);
+            if buf.last() == Some(&b'\r') {
+                buf.pop();
+            }
+            return Ok(true);
+        }
+        let n = avail.len();
+        buf.extend_from_slice(avail);
+        r.consume(n);
+        if buf.len() > max {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "request line too long"));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use vpn_core::routing::{Action, Rule};
+
+    fn profile() -> Profile {
+        serde_json::from_value(json!({
+            "id": "abc", "name": "Test", "address": "example.com", "port": 443,
+            "protocol": { "kind": "vless", "id": "00000000-0000-0000-0000-000000000000", "flow": null, "encryption": "none" },
+            "transport": { "kind": "ws", "path": "/ws", "host": null },
+            "security": { "kind": "tls", "sni": null, "alpn": [], "fingerprint": null, "allow_insecure": false },
+            "extra": {}
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn parses_requests() {
+        let m: ClientMessage = serde_json::from_str(r#"{"id":1,"req":{"type":"hello"}}"#).unwrap();
+        assert!(matches!(m.req, Request::Hello));
+        let m: ClientMessage = serde_json::from_str(r#"{"id":2,"req":{"type":"status"}}"#).unwrap();
+        assert!(matches!(m.req, Request::Status));
+        let m: ClientMessage = serde_json::from_str(r#"{"id":3,"req":{"type":"stop"}}"#).unwrap();
+        assert!(matches!(m.req, Request::Stop));
+        let line = json!({ "id": 4, "req": { "type": "start", "profile": profile() } }).to_string();
+        let m: ClientMessage = serde_json::from_str(&line).unwrap();
+        let Request::Start { routing, dns, mtu, .. } = m.req else { panic!() };
+        assert!(routing.rules.is_empty() && dns.is_none() && mtu.is_none());
+    }
+
+    #[test]
+    fn rejects_unknown_requests_and_raw_config_fields() {
+        assert!(serde_json::from_str::<ClientMessage>(r#"{"id":1,"req":{"type":"run_config","config":{}}}"#).is_err());
+        let line = json!({ "id": 1, "req": { "type": "start", "profile": profile(), "config": { "log": { "access": "C:\\x" } } } }).to_string();
+        assert!(serde_json::from_str::<ClientMessage>(&line).is_err());
+        let line = json!({ "id": 1, "req": { "type": "start", "profile": profile(), "log_path": "C:\\x" } }).to_string();
+        assert!(serde_json::from_str::<ClientMessage>(&line).is_err());
+    }
+
+    #[test]
+    fn reply_and_event_shapes() {
+        let r = serde_json::to_value(ServerMessage::Reply { id: 7, ok: true, data: Value::Null }).unwrap();
+        assert_eq!(r, json!({ "id": 7, "ok": true, "data": null }));
+        let e = serde_json::to_value(ServerMessage::Push { event: Event::Log { line: "x".into() } }).unwrap();
+        assert_eq!(e, json!({ "event": { "type": "log", "line": "x" } }));
+        let s = serde_json::to_value(Status::default()).unwrap();
+        assert_eq!(s, json!({ "running": false, "phase": "idle", "profile": null, "verified_ms": null, "adapter": null, "error": null }));
+    }
+
+    #[test]
+    fn accepts_a_normal_start() {
+        let plan = validate_start(&profile(), &Routing::default(), Some("1.1.1.1"), Some(1400)).unwrap();
+        assert_eq!(plan.dns, Some("1.1.1.1".parse().unwrap()));
+        assert!(validate_start(&profile(), &Routing::default(), None, None).is_ok());
+        assert!(validate_start(&profile(), &Routing::default(), Some(""), None).unwrap().dns.is_none());
+    }
+
+    #[test]
+    fn rejects_control_characters_and_long_fields() {
+        let mut p = profile();
+        p.name = "a\nb".into();
+        assert!(validate_profile(&p).is_err());
+        let mut p = profile();
+        p.transport = Transport::Ws { path: "/x\r\nHost: y".into(), host: None };
+        assert!(validate_profile(&p).is_err());
+        let mut p = profile();
+        p.transport = Transport::Ws { path: "a".repeat(MAX_STRING + 1), host: None };
+        assert!(validate_profile(&p).is_err());
+        let mut p = profile();
+        p.extra.insert("k".into(), "v\u{0}".into());
+        assert!(validate_profile(&p).is_err());
+    }
+
+    #[test]
+    fn rejects_bad_addresses() {
+        for a in ["", "/tmp/sock", "@abstract", "a b", "x..y", "-x.com", "C:\\Windows"] {
+            let mut p = profile();
+            p.address = a.into();
+            assert!(validate_profile(&p).is_err(), "{a}");
+        }
+        for a in ["1.2.3.4", "::1", "srv-1.example.org", "x_y.example"] {
+            let mut p = profile();
+            p.address = a.into();
+            assert!(validate_profile(&p).is_ok(), "{a}");
+        }
+        let mut p = profile();
+        p.port = 0;
+        assert!(validate_profile(&p).is_err());
+    }
+
+    #[test]
+    fn xhttp_extra_cannot_reach_files() {
+        let with = |extra: Value| {
+            let mut p = profile();
+            p.transport = Transport::Xhttp { path: "/".into(), host: None, mode: None, extra: Some(extra) };
+            validate_profile(&p)
+        };
+        assert!(with(json!({ "xPaddingBytes": "100-1000", "xmux": { "maxConcurrency": "16-32" } })).is_ok());
+        assert!(with(json!({ "downloadSettings": { "address": "x.com", "tlsSettings": { "certificates": [{ "certificateFile": "C:\\a" }] } } })).is_err());
+        assert!(with(json!({ "downloadSettings": { "tlsSettings": { "masterKeyLog": "C:\\Windows\\x" } } })).is_err());
+        assert!(with(json!({ "downloadSettings": { "sockopt": { "interface": "Wi-Fi" } } })).is_err());
+        assert!(with(json!(["not", "an", "object"])).is_err());
+        let mut deep = json!(1);
+        for _ in 0..20 {
+            deep = json!({ "a": deep });
+        }
+        assert!(with(deep).is_err());
+    }
+
+    #[test]
+    fn rejects_unsupported_protocols() {
+        let mut p = profile();
+        p.protocol = Protocol::Hysteria2 { password: "x".into(), obfs: None, obfs_password: None };
+        assert!(validate_profile(&p).is_err());
+    }
+
+    #[test]
+    fn routing_is_normalized_and_file_matchers_fail() {
+        let rule = |m: &str| Rule { id: "r".into(), matcher: m.into(), action: Action::Direct, enabled: true, preset: None };
+        let r = validate_routing(&Routing { rules: vec![rule("Example.COM"), rule("10.0.0.0/8")], ..Default::default() }).unwrap();
+        assert_eq!(r.rules[0].matcher, "domain:example.com");
+        assert_eq!(r.rules[1].matcher, "10.0.0.0/8");
+        for bad in ["ext:C:\\x.dat:tag", "geosite:cn", "regexp:.*", "a\nb", ""] {
+            assert!(validate_routing(&Routing { rules: vec![rule(bad)], ..Default::default() }).is_err(), "{bad}");
+        }
+        let many = Routing { rules: (0..MAX_RULES + 1).map(|_| rule("example.com")).collect(), ..Default::default() };
+        assert!(validate_routing(&many).is_err());
+    }
+
+    #[test]
+    fn dns_and_mtu_are_checked() {
+        let p = profile();
+        let r = Routing::default();
+        assert!(validate_start(&p, &r, Some("dns.google"), None).is_err());
+        assert!(validate_start(&p, &r, Some("0.0.0.0"), None).is_err());
+        assert!(validate_start(&p, &r, Some("1.1.1.1\n"), None).is_ok());
+        assert!(validate_start(&p, &r, None, Some(100)).is_err());
+        assert!(validate_start(&p, &r, None, Some(65000)).is_err());
+        assert!(validate_start(&p, &r, None, Some(1500)).is_ok());
+    }
+
+    #[tokio::test]
+    async fn line_reader_caps_length() {
+        let data = b"{\"id\":1}\r\nsecond\n".to_vec();
+        let mut r = tokio::io::BufReader::new(&data[..]);
+        let mut buf = Vec::new();
+        assert!(read_line_capped(&mut r, &mut buf, 64).await.unwrap());
+        assert_eq!(buf, b"{\"id\":1}");
+        assert!(read_line_capped(&mut r, &mut buf, 64).await.unwrap());
+        assert_eq!(buf, b"second");
+        assert!(!read_line_capped(&mut r, &mut buf, 64).await.unwrap());
+
+        let long = vec![b'a'; 10_000];
+        let mut r = tokio::io::BufReader::with_capacity(512, &long[..]);
+        assert!(read_line_capped(&mut r, &mut buf, 1024).await.is_err());
+    }
+}

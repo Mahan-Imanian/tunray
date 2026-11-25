@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+mod svc;
 mod tuntest;
 
 use anyhow::{Context, Result, bail};
@@ -14,7 +15,7 @@ use vpn_core::xray::process::CoreEvent;
 
 
 #[derive(Parser)]
-#[command(name = "vpnctl", about = "Engine control for vpn-app: import, test and connect through Xray")]
+#[command(name = "vpnctl", about = "Engine control for TunRay: import, test and connect through Xray")]
 struct Cli {
     #[arg(long, global = true, help = "Profile store file")]
     store: Option<PathBuf>,
@@ -66,6 +67,14 @@ enum Cmd {
     },
     /// Show network adapters, conflicting VPN or proxy apps, and the subnet TUN would use (read-only)
     Env,
+    /// Talk to the VPN-mode service (vpn-svc) over its pipe
+    Svc {
+        #[command(subcommand)]
+        cmd: svc::SvcCmd,
+        /// Trust a pipe owned by the current user (only for `vpn-svc run-console` without admin rights)
+        #[arg(long)]
+        any_owner: bool,
+    },
     #[command(about = "Print the generated Xray config for a server, with secrets masked")]
     Config {
         target: String,
@@ -232,7 +241,7 @@ async fn main() -> Result<()> {
         Cmd::Config { target, out, tun } => {
             let profiles = load(&store)?;
             let p = pick(&profiles, &target)?;
-            let local = vpn_core::xray::config::LocalInbound { socks_port: 10900, http_port: 10901, creds: vpn_core::xray::config::Credentials::random(), system_port: None };
+            let local = vpn_core::xray::config::LocalInbound { socks_port: 10900, http_port: 10901, creds: vpn_core::xray::config::Credentials::random(), system_port: None, allow_lan: false, auth: true };
             let mut cfg = if tun {
                 let used: Vec<_> = vpn_core::netenv::adapters()?.into_iter().flat_map(|a| a.ipv4).collect();
                 let subnet = vpn_core::netenv::pick_tun_subnet(&used).context("no free subnet for VPN mode")?;
@@ -259,6 +268,9 @@ async fn main() -> Result<()> {
             let profiles = load(&store)?;
             let p = pick(&profiles, &target)?;
             tuntest::run(&cores, p, minutes, &dir, chain).await?;
+        }
+        Cmd::Svc { cmd, any_owner } => {
+            svc::run(cmd, any_owner, |target| Ok(pick(&load(&store)?, target)?.clone())).await?;
         }
         Cmd::Env => {
             let adapters = vpn_core::netenv::adapters()?;

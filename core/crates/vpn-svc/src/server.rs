@@ -1,0 +1,121 @@
+//! The service's named pipe.
+
+use std::sync::Arc;
+
+use anyhow::{Context, Result};
+use serde_json::{Value, json};
+use tokio::io::{AsyncWriteExt, BufReader};
+use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
+use tokio::sync::{Semaphore, mpsc};
+use tokio_util::sync::CancellationToken;
+use vpn_svc::PIPE_NAME;
+use vpn_svc::proto::{ClientMessage, Hello, MAX_LINE, PROTOCOL_VERSION, Request, ServerMessage, read_line_capped, validate_start};
+use vpn_svc::secure::{PIPE_SDDL, SecurityAttributes};
+
+use crate::vpn::Controller;
+
+const MAX_CLIENTS: usize = 8;
+
+async fn handle(ctrl: Arc<Controller>, req: Request) -> (bool, Value) {
+    let r: Result<Value> = async {
+        Ok(match req {
+            Request::Hello => serde_json::to_value(Hello { version: PROTOCOL_VERSION, build: env!("CARGO_PKG_VERSION").into(), elevated: ctrl.elevated })?,
+            Request::Status => serde_json::to_value(ctrl.status())?,
+            Request::Stop => serde_json::to_value(ctrl.stop().await)?,
+            Request::Start { profile, routing, dns, mtu } => {
+                let plan = validate_start(&profile, &routing, dns.as_deref(), mtu).map_err(anyhow::Error::msg)?;
+                serde_json::to_value(ctrl.start(plan).await?)?
+            }
+        })
+    }
+    .await;
+    match r {
+        Ok(v) => (true, v),
+        Err(e) => (false, json!({ "message": format!("{e:#}") })),
+    }
+}
+
+async fn serve_client(ctrl: Arc<Controller>, pipe: NamedPipeServer, _permit: tokio::sync::OwnedSemaphorePermit) {
+    let (read, mut write) = tokio::io::split(pipe);
+    let (tx, mut rx) = mpsc::channel::<String>(256);
+    let writer = tokio::spawn(async move {
+        while let Some(line) = rx.recv().await {
+            if write.write_all(line.as_bytes()).await.is_err() || write.write_all(b"\n").await.is_err() {
+                break;
+            }
+        }
+    });
+    let mut events = ctrl.events.subscribe();
+    let ev_tx = tx.clone();
+    let forward = tokio::spawn(async move {
+        loop {
+            match events.recv().await {
+                Ok(event) => {
+                    let Ok(s) = serde_json::to_string(&ServerMessage::Push { event }) else { continue };
+                    // A slow client loses log lines rather than holding up the service.
+                    if let Err(mpsc::error::TrySendError::Closed(_)) = ev_tx.try_send(s) {
+                        break;
+                    }
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(_) => break,
+            }
+        }
+    });
+    let mut reader = BufReader::new(read);
+    let mut buf = Vec::new();
+    while let Ok(true) = read_line_capped(&mut reader, &mut buf, MAX_LINE).await {
+        let msg = match serde_json::from_slice::<ClientMessage>(&buf) {
+            Ok(m) => m,
+            Err(e) => {
+                let id = serde_json::from_slice::<Value>(&buf).ok().and_then(|v| v["id"].as_u64()).unwrap_or(0);
+                let reply = ServerMessage::Reply { id, ok: false, data: json!({ "message": format!("bad request: {e}") }) };
+                if let Ok(s) = serde_json::to_string(&reply) {
+                    let _ = tx.send(s).await;
+                }
+                continue;
+            }
+        };
+        let c = ctrl.clone();
+        let tx = tx.clone();
+        tokio::spawn(async move {
+            let (ok, data) = handle(c, msg.req).await;
+            if let Ok(s) = serde_json::to_string(&ServerMessage::Reply { id: msg.id, ok, data }) {
+                let _ = tx.send(s).await;
+            }
+        });
+    }
+    forward.abort();
+    drop(tx);
+    let _ = writer.await;
+}
+
+fn create(attrs: &SecurityAttributes, first: bool) -> std::io::Result<NamedPipeServer> {
+    // The attributes outlive the call; CreateNamedPipeW copies the descriptor.
+    unsafe { ServerOptions::new().first_pipe_instance(first).reject_remote_clients(true).create_with_security_attributes_raw(PIPE_NAME, attrs.as_ptr() as *mut _) }
+}
+
+/// Serves the pipe until `cancel` fires.
+pub async fn run(ctrl: Arc<Controller>, cancel: CancellationToken) -> Result<()> {
+    let attrs = SecurityAttributes::from_sddl(PIPE_SDDL)?;
+    let mut server = create(&attrs, true).with_context(|| format!("{PIPE_NAME} is already in use; is the service already running?"))?;
+    let slots = Arc::new(Semaphore::new(MAX_CLIENTS));
+    tracing::info!("listening on {PIPE_NAME}");
+    loop {
+        tokio::select! {
+            _ = cancel.cancelled() => break,
+            r = server.connect() => {
+                let next = create(&attrs, false)?;
+                let connected = std::mem::replace(&mut server, next);
+                if r.is_err() {
+                    continue;
+                }
+                match slots.clone().try_acquire_owned() {
+                    Ok(permit) => { tokio::spawn(serve_client(ctrl.clone(), connected, permit)); }
+                    Err(_) => drop(connected),
+                }
+            }
+        }
+    }
+    Ok(())
+}

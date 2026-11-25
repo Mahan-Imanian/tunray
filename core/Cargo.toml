@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/vpn-core", "crates/vpn-ipc", "crates/vpnd", "crates/vpnctl"]
+members = ["crates/vpn-core", "crates/vpn-ipc", "crates/vpn-svc", "crates/vpnd", "crates/vpnctl"]
 
 [workspace.package]
 edition = "2024"

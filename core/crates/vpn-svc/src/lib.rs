@@ -1,0 +1,13 @@
+//! The TunRay VPN-mode service: a small LocalSystem service that runs Xray's TUN for the
+//! unelevated engine. This library holds the pipe protocol, input checks and a client.
+
+pub mod proto;
+
+#[cfg(windows)]
+pub mod client;
+#[cfg(windows)]
+pub mod secure;
+
+pub const SERVICE_NAME: &str = "TunRaySvc";
+pub const DISPLAY_NAME: &str = "TunRay VPN mode";
+pub const PIPE_NAME: &str = r"\\.\pipe\tunray.svc";
