@@ -81,6 +81,8 @@ pub struct Profile {
     pub transport: Transport,
     pub security: Security,
     pub extra: BTreeMap<String, String>,
+    #[serde(default)]
+    pub group: String,
 }
 
 impl Profile {

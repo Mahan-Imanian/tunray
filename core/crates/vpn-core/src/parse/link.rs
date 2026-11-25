@@ -142,6 +142,7 @@ fn parse_vless(s: &str) -> Result<Profile, LinkError> {
         security: security_from(&q, &address)?,
         protocol: Protocol::Vless { id, flow: nonempty(q.get("flow")), encryption: nonempty(q.get("encryption")).unwrap_or_else(|| "none".into()) },
         extra: extras(&q),
+        group: String::new(),
         address,
         port,
     }))
@@ -163,6 +164,7 @@ fn parse_trojan(s: &str) -> Result<Profile, LinkError> {
         security: security_from(&q, &address)?,
         protocol: Protocol::Trojan { password },
         extra: extras(&q),
+        group: String::new(),
         address,
         port,
     }))
@@ -201,6 +203,7 @@ fn parse_vmess(s: &str) -> Result<Profile, LinkError> {
         security: security_from(&q, &address)?,
         protocol: Protocol::Vmess { id, alter_id: get("aid").and_then(|a| a.parse().ok()).unwrap_or(0), security: get("scy").unwrap_or_else(|| "auto".into()) },
         extra,
+        group: String::new(),
         address,
         port,
     }))
@@ -239,6 +242,7 @@ fn parse_ss(s: &str) -> Result<Profile, LinkError> {
         security: Security::None,
         protocol: Protocol::Shadowsocks { method: method.to_string(), password: password.to_string() },
         extra,
+        group: String::new(),
         address,
         port,
     }))
@@ -257,6 +261,7 @@ fn parse_hy2(s: &str) -> Result<Profile, LinkError> {
         security: Security::Tls { sni: nonempty(q.get("sni")), alpn: vec!["h3".into()], fingerprint: None, allow_insecure: truthy(q.get("insecure")) },
         protocol: Protocol::Hysteria2 { password, obfs: nonempty(q.get("obfs")), obfs_password: nonempty(q.get("obfs-password")) },
         extra: extras(&q),
+        group: String::new(),
         address,
         port,
     }))
@@ -283,6 +288,7 @@ fn parse_wg(s: &str) -> Result<Profile, LinkError> {
             mtu: q.get("mtu").and_then(|m| m.parse().ok()),
         },
         extra: extras(&q),
+        group: String::new(),
         address,
         port,
     }))
