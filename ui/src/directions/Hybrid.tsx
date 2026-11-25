@@ -43,8 +43,9 @@ const CSS = `
 .hy .btn.ghost { background:rgba(255,255,255,.08); }
 .hy .btn.ghost:hover { background:rgba(255,255,255,.13); }
 .hy .btn[aria-disabled="true"] { cursor:default; }
-.hy .btn.test { width:132px; justify-content:flex-start; }
-.hy .btn .track { width:72px; height:4px; border-radius:2px; background:rgba(255,255,255,.14); overflow:hidden; }
+.hy .btn.test { width:176px; justify-content:flex-start; }
+.hy .btn.test svg { flex:none; }
+.hy .btn .track { flex:none; width:56px; height:4px; border-radius:2px; background:rgba(255,255,255,.14); overflow:hidden; }
 .hy .btn .track i { display:block; height:100%; background:var(--accent-ink); border-radius:2px; transition:width .12s linear; }
 .hy kbd { font:inherit; font-size:11px; color:var(--t2); padding:1px 5px; border-radius:4px; box-shadow:inset 0 0 0 1px var(--line2); }
 .hy .row2 { display:flex; align-items:center; gap:12px; padding:0 20px 12px; }
@@ -97,6 +98,7 @@ const CSS = `
 
 type Conn = 'off' | 'connecting' | 'on'
 const SPRING = { type: 'spring' as const, visualDuration: 0.35, bounce: 0.12 }
+const LABEL: Record<Filter, string> = { all: 'All', working: 'Working', fastest: 'Not tested', failed: 'Failed' }
 
 const RES: Record<Server['result'] | 'testing', { t: string; bg: string; fg: string; selFg: string }> = {
   ok: { t: 'Works', bg: 'rgba(50,215,75,.14)', fg: '#5fe07a', selFg: '#1e7a3c' },
@@ -119,6 +121,8 @@ export default function Hybrid({ servers: initial }: DirectionProps) {
   const [testing, setTesting] = useState<Set<string>>(new Set())
   const [done, setDone] = useState(0)
   const [kbMove, setKbMove] = useState(false)
+  const [single, setSingle] = useState<string | null>(null)
+  const testAgainRef = useRef<HTMLButtonElement>(null)
   const [view, setView] = useState('servers')
   const [wasOn, setWasOn] = useState(false)
   const [announce, setAnnounce] = useState('')
@@ -128,7 +132,7 @@ export default function Hybrid({ servers: initial }: DirectionProps) {
   const sp = reduce || kbMove ? { duration: 0 } : SPRING
 
   const rows = useMemo(() => {
-    const r = filterServers(servers, filter, q)
+    const r = filter === 'fastest' ? filterServers(servers, 'all', q).filter((s) => s.result === 'untested') : filterServers(servers, filter, q)
     if (!sortDelay) return r
     return [...r].sort((a, b) => {
       if (a.real == null && b.real == null) return 0
@@ -141,6 +145,11 @@ export default function Hybrid({ servers: initial }: DirectionProps) {
   useEffect(() => {
     if (rows.length && !rows.some((r) => r.id === sel)) setSel(rows[0].id)
   }, [rows, sel])
+
+  const shown = rows.length
+  useEffect(() => {
+    setAnnounce(shown === 0 ? 'No servers match' : `${shown} servers shown`)
+  }, [shown, filter, q])
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -202,8 +211,8 @@ export default function Hybrid({ servers: initial }: DirectionProps) {
     }
     if (opts.fromList && s.result === 'failed') {
       setSel(id)
-      toast.warning(`${s.name} failed its last test`, { description: 'Use "Try to connect" in the details panel if you still want to try it.' })
-      setTimeout(() => ctaRef.current?.focus(), 50)
+      toast.warning(`${s.name} failed its last test`, { description: 'Test it again first. "Try anyway" is in the details panel.' })
+      setTimeout(() => testAgainRef.current?.focus(), 50)
       return
     }
     const prevOn = on
@@ -250,7 +259,7 @@ export default function Hybrid({ servers: initial }: DirectionProps) {
   const counts: Record<Filter, number> = {
     all: servers.length,
     working: servers.filter((s) => s.result === 'ok').length,
-    fastest: servers.filter((s) => s.real != null && s.real < 150).length,
+    fastest: servers.filter((s) => s.result === 'untested').length,
     failed: servers.filter((s) => s.result === 'failed').length,
   }
 
@@ -315,7 +324,7 @@ export default function Hybrid({ servers: initial }: DirectionProps) {
               checked={protectedNow}
               disabled={conn === 'connecting' || (!on && !cur)}
               onCheckedChange={() => connect(on ? liveId : sel)}
-              aria-label={on ? 'Disconnect' : 'Connect'}
+              aria-label="Connection"
               className="data-checked:bg-[#32d74b] data-unchecked:bg-[#6b6b72] dark:data-unchecked:bg-[#6b6b72] focus-visible:ring-[#4c9dff] focus-visible:border-[#4c9dff]"
             />
             <div style={{ minWidth: 0 }}>
@@ -352,8 +361,8 @@ export default function Hybrid({ servers: initial }: DirectionProps) {
               {busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Play size={15} aria-hidden />}
               {busy ? (
                 <>
-                  <span className="num" style={{ minWidth: 44 }}>
-                    {done}/{total.current}
+                  <span className="num" style={{ flex: 'none' }}>
+                    {done} of {total.current}
                   </span>
                   <span className="track" aria-hidden>
                     <i style={{ width: `${total.current ? (done / total.current) * 100 : 0}%` }} />
@@ -363,26 +372,29 @@ export default function Hybrid({ servers: initial }: DirectionProps) {
                 'Test all'
               )}
             </TooltipTrigger>
-            <TooltipContent>Real delay test through Xray</TooltipContent>
+            <TooltipContent>Real delay test through Xray for every server</TooltipContent>
           </Tooltip>
           <span id="hy-test-status" className="sr-only" aria-live="polite">
             {announce}
           </span>
-          <button className="btn ghost">
-            <Plus size={15} aria-hidden />
-            Add servers
-            <kbd>Ctrl V</kbd>
-          </button>
+          <Tooltip>
+            <TooltipTrigger render={<button className="btn ghost" onClick={() => toast('Paste a link or subscription URL', { description: 'Press Ctrl V anywhere in the app.' })} />}>
+              <Plus size={15} aria-hidden />
+              Add servers
+              <kbd>Ctrl V</kbd>
+            </TooltipTrigger>
+            <TooltipContent>Paste links, add a subscription or import a file</TooltipContent>
+          </Tooltip>
         </header>
 
         <div className="row2">
           <LayoutGroup id="hy-seg">
             <div className="seg" role="radiogroup" aria-label="Show servers">
               {(['all', 'working', 'fastest', 'failed'] as Filter[]).map((f) => (
-                <button key={f} data-f={f} role="radio" aria-checked={filter === f} tabIndex={filter === f ? 0 : -1} onClick={() => setFilter(f)} onKeyDown={(e) => segKey(e, f)}>
+                <button key={f} data-f={f} role="radio" aria-checked={filter === f} aria-label={`${LABEL[f]}, ${counts[f]} servers`} tabIndex={filter === f ? 0 : -1} onClick={() => setFilter(f)} onKeyDown={(e) => segKey(e, f)}>
                   {filter === f && <motion.span layoutId="hy-thumb" className="thumb" transition={reduce ? { duration: 0 } : SPRING} />}
                   <span className="lab">
-                    {f === 'all' ? 'All' : f === 'working' ? 'Working' : f === 'fastest' ? 'Under 150 ms' : 'Failed'}
+                    {LABEL[f]}
                     <span className="n">{counts[f]}</span>
                   </span>
                 </button>
@@ -444,8 +456,8 @@ export default function Hybrid({ servers: initial }: DirectionProps) {
                 <LayoutGroup id="hy-list">
                   {rows.map((s) => {
                     const isSel = s.id === sel
-                    const r = RES[testing.has(s.id) ? 'testing' : s.result]
-                    const isLive = on && liveId === s.id
+                    const r = RES[testing.has(s.id) || single === s.id ? 'testing' : s.result]
+                    const isLive = (on || (conn === 'connecting' && wasOn)) && liveId === s.id
                     return (
                       <motion.div
                         layout={reduce ? false : 'position'}
@@ -484,8 +496,8 @@ export default function Hybrid({ servers: initial }: DirectionProps) {
                         <span className="proto" aria-hidden>
                           {s.protocol} · {s.security === 'REALITY' ? 'REALITY' : s.transport}
                         </span>
-                        <span className="ms" aria-hidden style={{ color: isSel ? '#fff' : s.real == null ? 'var(--t3)' : s.real < 150 ? 'var(--t1)' : '#ffc266' }}>
-                          {testing.has(s.id) ? '…' : s.real != null ? `${s.real} ms` : '—'}
+                        <span className="ms" aria-hidden style={{ color: isSel ? '#fff' : s.real == null ? 'var(--t3)' : s.real < 300 ? 'var(--t1)' : '#ffc266' }}>
+                          {testing.has(s.id) || single === s.id ? '…' : s.real != null ? `${s.real} ms` : '—'}
                         </span>
                         <span className="pill" aria-hidden style={{ background: r.bg, color: isSel ? r.selFg : r.fg }}>
                           {r.t}
@@ -528,19 +540,27 @@ export default function Hybrid({ servers: initial }: DirectionProps) {
                     <button
                       className="cta"
                       style={{ background: 'var(--accent)', color: '#fff' }}
+                      ref={testAgainRef}
+                      aria-disabled={single === cur.id || testing.has(cur.id)}
                       onClick={() => {
-                        setTesting(new Set([cur.id]))
-                        total.current = 1
-                        setDone(0)
+                        if (single || testing.has(cur.id)) return
+                        const id = cur.id
+                        setSingle(id)
+                        setAnnounce(`Testing ${cur.name}`)
                         setTimeout(() => {
-                          setServers((list) => list.map((s) => (s.id === cur.id ? simulateTest(s) : s)))
-                          setTesting(new Set())
-                          setDone(1)
+                          const before = servers.find((s) => s.id === id)
+                          const next = before ? simulateTest(before) : undefined
+                          setServers((list) => list.map((s) => (s.id === id && next ? next : s)))
+                          setSingle(null)
+                          const msg = next?.result === 'failed' ? `${next.name} still fails` : `${next?.name} works now, ${next?.real} ms`
+                          if (next?.result === 'failed') toast.error(msg, { description: next.reason })
+                          else toast.success(msg)
+                          setAnnounce(msg)
                         }, 900)
                       }}
                     >
-                      <Play size={16} aria-hidden />
-                      {testing.has(cur.id) ? 'Testing…' : 'Test again'}
+                      {single === cur.id ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Play size={16} aria-hidden />}
+                      {single === cur.id ? 'Testing…' : 'Test again'}
                     </button>
                   )}
                   <motion.button
