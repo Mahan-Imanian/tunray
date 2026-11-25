@@ -159,7 +159,13 @@ M1 needs no admin rights and touches no system networking, so it is safe to buil
     - Every engine error in the desktop app read "Request failed"; the shell now shows the engine's message.
     - Warnings and successes now use the right toast style.
     - Scrollbars now follow the dark theme.
-  - **Not done:** i18n and RTL, a command palette, and drag-to-reorder for rules (arrows for now).
+  - **Not done:** i18n and RTL, and drag-to-reorder for rules (arrows for now).
+  - **Command palette (added later the same day):** Ctrl K, or the search entry at the top of the sidebar. It covers connect to the fastest or any working server, disconnect, App ports or Whole PC, test all, add servers, and every page. Checked in the real app with key presses.
+  - **Speed and behaviour pass:**
+    - The chart library is replaced by a small SVG sparkline; the Overview chunk went from 334 KB to 9 KB.
+    - All pages preload in idle time, so switching pages takes 19–71 ms, measured.
+    - Closing the window quits the app and engine in about 0.4 s when not connected, and goes to the tray only while connected. Both cases were checked live.
+    - Reduced-motion handling is removed at the owner's request; the app has few animations, all short.
   - **Design pass after "still generic" feedback:** three component directions were scored by an independent critic over two rounds (`docs/research/critic-components.md`). The app now uses a route-based connection module, underline tabs for filters, a choice control for real choices, and hairline levels instead of boxed cards. Settings has a section rail. The window fits exactly at every size checked, from 960×600 to 2560×1400.
 - **M3 groundwork (2026-11-25), done without touching routes, DNS or adapters:**
   - **Design change:** Xray's own TUN does more than planned. It writes the routes (`autoSystemRoutingTable`), binds its sockets to the physical adapter (`autoOutboundsInterface`, register 1), and adds WFP leak filters (`autoSystemWfpBlockLeak`, register 3) that it removes on exit, even after a crash. Its Wintun adapter also goes away with the process. So the engine's own journal only covers what Xray restores on a clean stop: the "weak host send" setting on the physical adapter. The service still owns the system proxy journal, the conflict check, and the decision to start.
