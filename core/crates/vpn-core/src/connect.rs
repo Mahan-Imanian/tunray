@@ -39,14 +39,13 @@ pub async fn verify_through(socks_url: &str, probe_url: &str, timeout: Duration)
 }
 
 pub async fn open(bin: &std::path::Path, profile: &Profile, probe_url: &str, ports: Option<(u16, u16)>) -> Result<Session> {
-    let (socks_port, http_port) = match ports {
-        Some(p) => p,
-        None => {
-            let p = free_ports(2)?;
-            (p[0], p[1])
-        }
-    };
-    let local = LocalInbound { socks_port, http_port, creds: Credentials::random() };
+    open_with(bin, profile, probe_url, ports, false).await
+}
+
+pub async fn open_with(bin: &std::path::Path, profile: &Profile, probe_url: &str, ports: Option<(u16, u16)>, system_proxy: bool) -> Result<Session> {
+    let free = free_ports(3)?;
+    let (socks_port, http_port) = ports.unwrap_or((free[0], free[1]));
+    let local = LocalInbound { socks_port, http_port, creds: Credentials::random(), system_port: system_proxy.then_some(free[2]) };
     let config = connect_config(profile, &local)?;
     config_check(bin, &config).await?;
     let supervisor = Supervisor::start(bin.to_path_buf(), config, SupervisorOptions { ready_port: Some(socks_port), ..Default::default() }).await?;
@@ -66,7 +65,8 @@ pub enum SwitchOutcome {
 }
 
 pub async fn switch(bin: &std::path::Path, current: Session, next: &Profile, probe_url: &str) -> SwitchOutcome {
-    match open(bin, next, probe_url, None).await {
+    let sys = current.local.system_port.is_some();
+    match open_with(bin, next, probe_url, None, sys).await {
         Ok(new_session) => {
             current.stop().await;
             SwitchOutcome::Switched(new_session)

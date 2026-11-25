@@ -215,7 +215,7 @@ async fn main() -> Result<()> {
         Cmd::Config { target, out } => {
             let profiles = load(&store)?;
             let p = pick(&profiles, &target)?;
-            let local = vpn_core::xray::config::LocalInbound { socks_port: 10900, http_port: 10901, creds: vpn_core::xray::config::Credentials::random() };
+            let local = vpn_core::xray::config::LocalInbound { socks_port: 10900, http_port: 10901, creds: vpn_core::xray::config::Credentials::random(), system_port: None };
             let mut cfg = vpn_core::xray::config::connect_config(p, &local)?;
             if let Some(path) = out {
                 std::fs::write(&path, serde_json::to_vec_pretty(&cfg)?)?;

@@ -28,6 +28,7 @@ pub struct LocalInbound {
     pub socks_port: u16,
     pub http_port: u16,
     pub creds: Credentials,
+    pub system_port: Option<u16>,
 }
 
 fn stream(p: &Profile) -> Value {
@@ -146,9 +147,14 @@ fn inbound_pair(socks_tag: &str, http_tag: &str, socks_port: u16, http_port: u16
 
 pub fn connect_config(p: &Profile, local: &LocalInbound) -> Result<Value, ConfigError> {
     let [socks, http] = inbound_pair("in-socks", "in-http", local.socks_port, local.http_port, &local.creds);
+    let mut inbounds = vec![socks, http];
+    if let Some(p) = local.system_port {
+        inbounds.push(json!({ "tag": "in-system", "listen": "127.0.0.1", "port": p, "protocol": "mixed", "settings": { "auth": "noauth", "udp": true },
+                              "sniffing": { "enabled": true, "destOverride": ["http", "tls", "quic"], "routeOnly": true } }));
+    }
     Ok(json!({
         "log": { "loglevel": "warning" },
-        "inbounds": [socks, http],
+        "inbounds": inbounds,
         "outbounds": [outbound(p, "proxy")?, { "tag": "direct", "protocol": "freedom" }, { "tag": "block", "protocol": "blackhole" }],
         "routing": { "domainStrategy": "AsIs", "rules": [{ "type": "field", "ip": ["127.0.0.0/8", "::1/128"], "outboundTag": "direct" }] },
     }))
