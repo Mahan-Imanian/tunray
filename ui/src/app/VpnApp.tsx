@@ -15,6 +15,7 @@ import { Signal, Tabs } from './controls'
 import { getLang, ms, t, useLang } from './i18n'
 import { updateSubs } from './subsActions'
 import { Fit } from './Fit'
+import logo from '../assets/tunray.png'
 import { modeOf, type Page, type PageCtx } from './pages/common'
 
 const Overview = lazy(() => import('./pages/Overview'))
@@ -398,9 +399,7 @@ export default function VpnApp() {
       <Toaster theme="dark" position={getLang() === 'fa' ? 'bottom-left' : 'bottom-right'} dir={getLang() === 'fa' ? 'rtl' : 'ltr'} />
       <aside className="side" aria-label={t('Sidebar')}>
         <div className="brand" aria-hidden="true">
-          <i>
-            <Power size={14} />
-          </i>
+          <img src={logo} alt="" width={26} height={26} />
           TunRay
           {kind === 'demo' && <span className="demo">{t('Demo data')}</span>}
         </div>

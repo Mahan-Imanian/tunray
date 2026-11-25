@@ -769,4 +769,6 @@ export const CSS = `
 .hy .kv span:first-child { white-space:nowrap; }
 
 .hy .srow small, .hy .set-sec header p { max-width:none; }
+
+.hy .brand img { width:26px; height:26px; flex:none; display:block; }
 `
