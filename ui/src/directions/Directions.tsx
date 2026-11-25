@@ -1,3 +1,4 @@
+import './fonts.css'
 import { useState, type ComponentType } from 'react'
 import { SAMPLE_SERVERS, type Server } from '@/data'
 

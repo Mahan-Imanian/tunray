@@ -1,7 +1,7 @@
 import type { Backend, EngineEvent, LinkStatus, Request } from './types'
 import { createDemoBackend } from './demo'
 
-const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window && !new URLSearchParams(location.search).has('demo')
 
 function createTauriBackend(): Backend {
   const core = import('@tauri-apps/api/core')
@@ -46,3 +46,9 @@ function createTauriBackend(): Backend {
 }
 
 export const backend: Backend = isTauri ? createTauriBackend() : createDemoBackend()
+
+/** Tells the shell a start-up stage was reached; the first one shows the window. */
+export function mark(stage: 'paint' | 'servers') {
+  if (!isTauri) return
+  void import('@tauri-apps/api/core').then(({ invoke }) => invoke('app_ready', { stage, origin: performance.timeOrigin })).catch(() => {})
+}

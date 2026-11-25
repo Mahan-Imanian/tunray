@@ -2,13 +2,15 @@ import { StrictMode, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import VpnApp from './app/VpnApp.tsx'
+import { mark } from './app/backend.ts'
 
-const Directions = lazy(() => import('./directions/Directions.tsx'))
-const showDirections = new URLSearchParams(location.search).has('directions')
+// The design comparison pages are a development aid and stay out of the shipped app.
+const Directions = import.meta.env.DEV ? lazy(() => import('./directions/Directions.tsx')) : null
+const showDirections = Directions != null && new URLSearchParams(location.search).has('directions')
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {showDirections ? (
+    {showDirections && Directions ? (
       <Suspense fallback={null}>
         <Directions />
       </Suspense>
@@ -17,3 +19,5 @@ createRoot(document.getElementById('root')!).render(
     )}
   </StrictMode>,
 )
+
+requestAnimationFrame(() => requestAnimationFrame(() => mark('paint')))
