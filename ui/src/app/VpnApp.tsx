@@ -9,7 +9,7 @@ import { CSS } from './style'
 import { useEngine } from './useEngine'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { mark } from './backend'
-import type { ImportSource, ImportSummary, ServerView } from './types'
+import type { Conflict, ImportSource, ImportSummary, ServerView } from './types'
 
 type Result = 'ok' | 'slow' | 'failed' | 'untested' | 'unsupported'
 type Filter = 'all' | 'working' | 'untested' | 'failed'
@@ -332,6 +332,7 @@ export default function VpnApp() {
   const statusSub =
     phase === 'connecting' && tgt ? (switching && live ? `Still protected via ${live.name}` : 'Checking the server answers…') : on && live ? `${live.name} · ${conn?.verified_ms ?? live.delay ?? '–'} ms` : 'Traffic goes out directly'
 
+  const conflicts = snap?.conflicts ?? []
   const engineDown = !link.connected || error != null || (snap != null && !snap.core.verified)
   const engineMsg = error ?? (snap && !snap.core.verified ? `The Xray engine failed its integrity check. ${snap.core.error ?? ''}` : link.error ?? 'Starting the engine…')
 
@@ -389,6 +390,21 @@ export default function VpnApp() {
               className="data-checked:bg-[#0b63ce] data-unchecked:bg-[#6b6b72] dark:data-unchecked:bg-[#6b6b72]"
             />
           </label>
+          {conflicts.length > 0 && (
+            <Tooltip>
+              <TooltipTrigger render={<div className="heads" tabIndex={0} />}>
+                <AlertTriangle size={13} aria-hidden />
+                <span>{conflictLabel(conflicts.find((c) => c.kind === 'vpn_adapter') ?? conflicts[0])}</span>
+              </TooltipTrigger>
+              <TooltipContent className="max-w-[320px]">
+                {conflicts.map((c) => (
+                  <p key={c.kind + c.name} style={{ margin: '2px 0' }}>
+                    {c.detail}
+                  </p>
+                ))}
+              </TooltipContent>
+            </Tooltip>
+          )}
         </div>
       </aside>
 
@@ -606,6 +622,12 @@ export default function VpnApp() {
       <AddDialog open={addOpen} onOpenChange={setAddOpen} onImport={runImport} demo={kind === 'demo'} />
     </div>
   )
+}
+
+function conflictLabel(c: Conflict) {
+  if (c.kind === 'vpn_adapter') return 'Another VPN is active'
+  if (c.kind === 'proxy_app') return `${c.name} is also running`
+  return 'Another app set a Windows proxy'
 }
 
 function Onboarding({ onPick, onV2rayn }: { onPick: () => void; onV2rayn: () => void }) {

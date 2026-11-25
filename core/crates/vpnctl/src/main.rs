@@ -51,11 +51,15 @@ enum Cmd {
     },
     #[command(about = "Show and verify the pinned Xray core")]
     Core,
+    /// Show network adapters, conflicting VPN or proxy apps, and the subnet TUN would use (read-only)
+    Env,
     #[command(about = "Print the generated Xray config for a server, with secrets masked")]
     Config {
         target: String,
         #[arg(long, help = "Write the full, unmasked config to this file instead of printing it")]
         out: Option<PathBuf>,
+        #[arg(long, help = "Generate the VPN-mode (TUN) config and have Xray validate it; nothing is started")]
+        tun: bool,
     },
 }
 
@@ -212,17 +216,48 @@ async fn main() -> Result<()> {
             session.stop().await;
             println!("Disconnected.");
         }
-        Cmd::Config { target, out } => {
+        Cmd::Config { target, out, tun } => {
             let profiles = load(&store)?;
             let p = pick(&profiles, &target)?;
             let local = vpn_core::xray::config::LocalInbound { socks_port: 10900, http_port: 10901, creds: vpn_core::xray::config::Credentials::random(), system_port: None };
-            let mut cfg = vpn_core::xray::config::connect_config(p, &local)?;
+            let mut cfg = if tun {
+                let used: Vec<_> = vpn_core::netenv::adapters()?.into_iter().flat_map(|a| a.ipv4).collect();
+                let subnet = vpn_core::netenv::pick_tun_subnet(&used).context("no free subnet for VPN mode")?;
+                let cfg = vpn_core::xray::config::tun_config(p, &local, &vpn_core::xray::config::TunOptions { subnet, ..Default::default() })?;
+                let (_, bin) = cores.active_binary()?;
+                cores.verify_wintun(&cores.state()?.active)?;
+                match vpn_core::xray::core::config_check(&bin, &cfg).await {
+                    Ok(()) => eprintln!("Xray accepted the VPN-mode config (subnet {}/{}). Nothing was started.", subnet.0, subnet.1),
+                    Err(e) => eprintln!("Xray rejected the VPN-mode config: {e:#}"),
+                }
+                cfg
+            } else {
+                vpn_core::xray::config::connect_config(p, &local)?
+            };
             if let Some(path) = out {
                 std::fs::write(&path, serde_json::to_vec_pretty(&cfg)?)?;
                 println!("Wrote the config for {} to {} (local SOCKS {}, user {}, pass {})", p.name, path.display(), local.socks_port, local.creds.user, local.creds.pass);
             } else {
                 vpn_core::xray::config::mask_secrets(&mut cfg);
                 println!("{}", serde_json::to_string_pretty(&cfg)?);
+            }
+        }
+        Cmd::Env => {
+            let adapters = vpn_core::netenv::adapters()?;
+            println!("Adapters:");
+            for a in &adapters {
+                let ips: Vec<String> = a.ipv4.iter().map(|(ip, p)| format!("{ip}/{p}")).collect();
+                println!("  {} {} | {} | type {} | {}{}", if a.up { "up  " } else { "down" }, a.name, a.description, a.if_type, ips.join(", "), if vpn_core::netenv::is_tunnel(a) { "  <- tunnel" } else { "" });
+            }
+            let found = vpn_core::netenv::scan(false);
+            println!("Conflicts: {}", if found.is_empty() { "none" } else { "" });
+            for c in &found {
+                println!("  [{}] {}: {}", if c.blocks_tun { "blocks VPN mode" } else { "warning" }, c.name, c.detail);
+            }
+            let used: Vec<_> = adapters.iter().flat_map(|a| a.ipv4.clone()).collect();
+            match vpn_core::netenv::pick_tun_subnet(&used) {
+                Some((ip, p)) => println!("VPN mode would use {ip}/{p}"),
+                None => println!("No free subnet found for VPN mode"),
             }
         }
         Cmd::Core => {

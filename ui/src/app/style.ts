@@ -92,6 +92,8 @@ export const CSS = `
 .hy .sysp > span:first-child { display:flex; flex-direction:column; min-width:0; }
 .hy .sysp .sl { font-weight:500; }
 .hy .sysp .sd { font-size:12px; color:var(--t2); }
+.hy .heads { display:flex; align-items:center; gap:6px; padding-top:10px; border-top:1px solid var(--line); font-size:12px; color:#ffc266; cursor:default; border-radius:4px; }
+.hy .heads svg { flex:none; }
 .hy .banner { display:flex; align-items:center; gap:8px; padding:8px 20px; background:rgba(255,179,64,.1); color:#ffd9a0; border-bottom:1px solid rgba(255,179,64,.25); }
 .hy .btn.danger { color:#ff8a84; justify-content:center; }
 .hy .btn.danger:hover { background:rgba(255,105,97,.14); }

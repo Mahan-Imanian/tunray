@@ -30,7 +30,10 @@ export type Snapshot = {
   conn: ConnView
   testing: { kind: TestKind; done: number; total: number; started_at: number } | null
   core: { version: string; verified: boolean; error: string | null }
+  conflicts?: Conflict[]
 }
+
+export type Conflict = { kind: 'vpn_adapter' | 'proxy_app' | 'system_proxy'; name: string; detail: string; blocks_tun: boolean }
 
 export type ImportSource = { from: 'text'; text: string } | { from: 'url'; url: string } | { from: 'v2rayn'; path: string | null }
 export type ImportSummary = { added: number; duplicates: number; skipped: string[] }

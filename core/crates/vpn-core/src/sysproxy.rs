@@ -65,6 +65,12 @@ mod reg {
 
 pub const SYSTEM_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
 
+/// The current Windows proxy setting for this user.
+#[cfg(windows)]
+pub fn read_system() -> Result<ProxySettings> {
+    reg::read(SYSTEM_KEY)
+}
+
 pub struct SystemProxy {
     key: String,
     journal: PathBuf,

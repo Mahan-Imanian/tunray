@@ -1,5 +1,7 @@
 pub mod connect;
+pub mod journal;
 pub mod model;
+pub mod netenv;
 pub mod sysproxy;
 pub mod v2rayn;
 pub mod parse;

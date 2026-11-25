@@ -95,11 +95,21 @@ pub struct CoreView {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConflictView {
+    pub kind: String,
+    pub name: String,
+    pub detail: String,
+    pub blocks_tun: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Snapshot {
     pub servers: Vec<ServerView>,
     pub conn: ConnView,
     pub testing: Option<TestingView>,
     pub core: CoreView,
+    #[serde(default)]
+    pub conflicts: Vec<ConflictView>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -123,7 +133,7 @@ pub enum Event {
 #[serde(untagged)]
 pub enum ServerMessage {
     Reply { id: u64, ok: bool, data: serde_json::Value },
-    Push { event: Event },
+    Push { event: Box<Event> },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -30,6 +30,12 @@ struct Testing {
     cancel: CancellationToken,
 }
 
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+struct Settings {
+    system_proxy: bool,
+}
+
 struct Inner {
     profiles: Vec<Profile>,
     results: HashMap<String, Results>,
@@ -40,6 +46,7 @@ struct Inner {
     switching_from: Option<String>,
     want_system_proxy: bool,
     testing: Option<Testing>,
+    conflicts: Vec<ConflictView>,
 }
 
 pub struct Daemon {
@@ -64,9 +71,10 @@ impl Daemon {
     pub fn new(data: PathBuf, cores: CoreStore) -> Arc<Self> {
         let profiles = std::fs::read(data.join("profiles.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let results = std::fs::read(data.join("results.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let settings: Settings = std::fs::read(data.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let (events, _) = broadcast::channel(1024);
         Arc::new(Self {
-            inner: Mutex::new(Inner { profiles, results, session: None, phase: ConnPhase::Off, target: None, since: None, switching_from: None, want_system_proxy: false, testing: None }),
+            inner: Mutex::new(Inner { profiles, results, session: None, phase: ConnPhase::Off, target: None, since: None, switching_from: None, want_system_proxy: settings.system_proxy, testing: None, conflicts: Vec::new() }),
             events,
             sysproxy: SystemProxy::new(data.join("sysproxy.journal.json")),
             data,
@@ -98,6 +106,7 @@ impl Daemon {
         };
         write("profiles.json", serde_json::to_vec_pretty(&inner.profiles).unwrap_or_default());
         write("results.json", serde_json::to_vec(&inner.results).unwrap_or_default());
+        write("settings.json", serde_json::to_vec_pretty(&Settings { system_proxy: inner.want_system_proxy }).unwrap_or_default());
     }
 
     fn core_view(&self) -> CoreView {
@@ -142,7 +151,19 @@ impl Daemon {
             },
             testing: inner.testing.as_ref().map(|t| TestingView { kind: t.kind.clone(), done: t.done, total: t.total, started_at: t.started_at }),
             core: self.core_view(),
+            conflicts: inner.conflicts.clone(),
         }
+    }
+
+    /// Rescans adapters and other VPN or proxy apps (read-only, about 15 ms).
+    pub async fn refresh_conflicts(&self) {
+        let ours = self.sysproxy.is_ours();
+        let found = tokio::task::spawn_blocking(move || vpn_core::netenv::scan(ours)).await.unwrap_or_default();
+        let views = found
+            .into_iter()
+            .map(|c| ConflictView { kind: serde_json::to_value(c.kind).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default(), name: c.name, detail: c.detail, blocks_tun: c.blocks_tun })
+            .collect();
+        self.inner.lock().await.conflicts = views;
     }
 
     pub async fn snapshot(&self) -> Snapshot {
@@ -452,6 +473,7 @@ impl Daemon {
         let live = {
             let mut inner = self.inner.lock().await;
             inner.want_system_proxy = enabled;
+            self.persist(&inner);
             inner.session.as_ref().map(|s| (s.profile.id.clone(), s.local.system_port.is_some()))
         };
         match live {

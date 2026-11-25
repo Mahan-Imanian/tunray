@@ -30,9 +30,13 @@ async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Value) 
                 if version != PROTOCOL_VERSION {
                     anyhow::bail!("The app and the engine are different versions ({version} vs {PROTOCOL_VERSION})");
                 }
+                daemon.refresh_conflicts().await;
                 serde_json::to_value(daemon.snapshot().await)?
             }
-            Request::GetState => serde_json::to_value(daemon.snapshot().await)?,
+            Request::GetState => {
+                daemon.refresh_conflicts().await;
+                serde_json::to_value(daemon.snapshot().await)?
+            }
             Request::Import { source } => serde_json::to_value(daemon.import(source).await?)?,
             Request::Remove { ids } => {
                 daemon.remove(ids).await?;
@@ -87,7 +91,7 @@ async fn serve_client(daemon: Arc<Daemon>, pipe: NamedPipeServer) {
         loop {
             match events.recv().await {
                 Ok(event) => {
-                    if let Ok(s) = serde_json::to_string(&ServerMessage::Push { event })
+                    if let Ok(s) = serde_json::to_string(&ServerMessage::Push { event: Box::new(event) })
                         && ev_tx.send(s).is_err()
                     {
                         break;
