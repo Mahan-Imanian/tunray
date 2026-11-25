@@ -29,6 +29,35 @@ pub struct LocalInbound {
     pub http_port: u16,
     pub creds: Credentials,
     pub system_port: Option<u16>,
+    /// Listen on every interface so other devices on the network can use the ports.
+    pub allow_lan: bool,
+    /// Require the credentials on the SOCKS and HTTP ports.
+    pub auth: bool,
+}
+
+impl LocalInbound {
+    pub fn loopback(socks_port: u16, http_port: u16, creds: Credentials) -> Self {
+        Self { socks_port, http_port, creds, system_port: None, allow_lan: false, auth: true }
+    }
+
+    fn listen(&self) -> &'static str {
+        if self.allow_lan { "0.0.0.0" } else { "127.0.0.1" }
+    }
+}
+
+/// Connection options that apply to every session.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Tuning {
+    /// Multiplex connections over one. Skipped where Xray doesn't allow it (Vision flow, XHTTP).
+    pub mux: bool,
+    /// "debug", "info", "warning", "error" or "none".
+    pub log_level: String,
+}
+
+impl Default for Tuning {
+    fn default() -> Self {
+        Self { mux: false, log_level: "warning".into() }
+    }
 }
 
 fn stream(p: &Profile) -> Value {
@@ -135,14 +164,24 @@ pub fn outbound(p: &Profile, tag: &str) -> Result<Value, ConfigError> {
     Ok(o)
 }
 
-fn inbound_pair(socks_tag: &str, http_tag: &str, socks_port: u16, http_port: u16, c: &Credentials) -> [Value; 2] {
+fn inbound_pair(local: &LocalInbound) -> [Value; 2] {
+    let c = &local.creds;
+    let listen = local.listen();
+    let (socks_settings, http_settings) = if local.auth {
+        (json!({ "auth": "password", "accounts": [{ "user": c.user, "pass": c.pass }], "udp": true }), json!({ "accounts": [{ "user": c.user, "pass": c.pass }] }))
+    } else {
+        (json!({ "auth": "noauth", "udp": true }), json!({}))
+    };
     [
-        json!({ "tag": socks_tag, "listen": "127.0.0.1", "port": socks_port, "protocol": "socks",
-                "settings": { "auth": "password", "accounts": [{ "user": c.user, "pass": c.pass }], "udp": true },
+        json!({ "tag": "in-socks", "listen": listen, "port": local.socks_port, "protocol": "socks", "settings": socks_settings,
                 "sniffing": { "enabled": true, "destOverride": ["http", "tls", "quic"], "routeOnly": true } }),
-        json!({ "tag": http_tag, "listen": "127.0.0.1", "port": http_port, "protocol": "http",
-                "settings": { "accounts": [{ "user": c.user, "pass": c.pass }] } }),
+        json!({ "tag": "in-http", "listen": listen, "port": local.http_port, "protocol": "http", "settings": http_settings }),
     ]
+}
+
+fn mux_allowed(p: &Profile) -> bool {
+    let vision = matches!(&p.protocol, Protocol::Vless { flow: Some(f), .. } if !f.is_empty());
+    !vision && !matches!(p.transport, Transport::Xhttp { .. }) && !matches!(p.protocol, Protocol::Wireguard { .. })
 }
 
 pub fn connect_config(p: &Profile, local: &LocalInbound) -> Result<Value, ConfigError> {
@@ -151,16 +190,24 @@ pub fn connect_config(p: &Profile, local: &LocalInbound) -> Result<Value, Config
 
 /// The connect config with the user's routing rules applied after the loopback rule.
 pub fn connect_config_routed(p: &Profile, local: &LocalInbound, routing: &crate::routing::Routing) -> Result<Value, ConfigError> {
-    let [socks, http] = inbound_pair("in-socks", "in-http", local.socks_port, local.http_port, &local.creds);
+    connect_config_tuned(p, local, routing, &Tuning::default())
+}
+
+pub fn connect_config_tuned(p: &Profile, local: &LocalInbound, routing: &crate::routing::Routing, tuning: &Tuning) -> Result<Value, ConfigError> {
+    let [socks, http] = inbound_pair(local);
     let mut inbounds = vec![socks, http];
-    if let Some(p) = local.system_port {
-        inbounds.push(json!({ "tag": "in-system", "listen": "127.0.0.1", "port": p, "protocol": "mixed", "settings": { "auth": "noauth", "udp": true },
+    let mut proxy = outbound(p, "proxy")?;
+    if tuning.mux && mux_allowed(p) {
+        proxy["mux"] = json!({ "enabled": true, "concurrency": 8 });
+    }
+    if let Some(port) = local.system_port {
+        inbounds.push(json!({ "tag": "in-system", "listen": local.listen(), "port": port, "protocol": "mixed", "settings": { "auth": "noauth", "udp": true },
                               "sniffing": { "enabled": true, "destOverride": ["http", "tls", "quic"], "routeOnly": true } }));
     }
     Ok(json!({
-        "log": { "loglevel": "warning" },
+        "log": { "loglevel": tuning.log_level },
         "inbounds": inbounds,
-        "outbounds": [outbound(p, "proxy")?, { "tag": "direct", "protocol": "freedom" }, { "tag": "block", "protocol": "blackhole" }],
+        "outbounds": [proxy, { "tag": "direct", "protocol": "freedom" }, { "tag": "block", "protocol": "blackhole" }],
         "routing": { "domainStrategy": "AsIs", "rules": std::iter::once(json!({ "type": "field", "ip": ["127.0.0.0/8", "::1/128"], "outboundTag": "direct" })).chain(routing.xray_rules()).collect::<Vec<_>>() },
     }))
 }
@@ -204,7 +251,7 @@ pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result
         "protocol": "tun",
         "settings": {
             "name": crate::netenv::OWN_ADAPTER,
-            "desc": "vpn-app",
+            "desc": "TunRay",
             "mtu": tun.mtu,
             "gateway": [format!("{gateway}/{}", tun.subnet.1)],
             "dns": tun.dns,

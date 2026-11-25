@@ -81,7 +81,7 @@ async fn register_9_generated_configs_pass_xray_validation() {
     ];
     for l in links {
         let p = parse_link(&l).unwrap();
-        let local = LocalInbound { socks_port: 10900, http_port: 10901, creds: Credentials::random(), system_port: None };
+        let local = LocalInbound { socks_port: 10900, http_port: 10901, creds: Credentials::random(), system_port: None, allow_lan: false, auth: true };
         let cfg = connect_config(&p, &local).unwrap();
         config_check(&bin, &cfg).await.unwrap_or_else(|e| panic!("{}: {e:#}", p.name));
     }
@@ -90,7 +90,7 @@ async fn register_9_generated_configs_pass_xray_validation() {
 #[test]
 fn register_13_local_inbounds_require_auth_and_loopback() {
     let p = parse_link(&format!("vless://{UUID}@203.0.113.10:443?security=reality&pbk={PBK}&sni=a.example#x")).unwrap();
-    let local = LocalInbound { socks_port: 10900, http_port: 10901, creds: Credentials::random(), system_port: None };
+    let local = LocalInbound { socks_port: 10900, http_port: 10901, creds: Credentials::random(), system_port: None, allow_lan: false, auth: true };
     let cfg = connect_config(&p, &local).unwrap();
     for ib in cfg["inbounds"].as_array().unwrap() {
         assert_eq!(ib["listen"], "127.0.0.1");
@@ -144,7 +144,7 @@ async fn register_8_core_crash_is_restarted() {
     let (_server, profile) = local_vless_server(&bin).await;
     let probe = format!("http://localhost:{}/", probe_server().await);
     let ports = free_ports(2).unwrap();
-    let local = LocalInbound { socks_port: ports[0], http_port: ports[1], creds: Credentials::random(), system_port: None };
+    let local = LocalInbound { socks_port: ports[0], http_port: ports[1], creds: Credentials::random(), system_port: None, allow_lan: false, auth: true };
     let cfg = connect_config(&profile, &local).unwrap();
     let sup = Supervisor::start(bin.clone(), cfg, SupervisorOptions { ready_port: Some(local.socks_port), ..Default::default() }).await.unwrap();
     let first = *sup.pid.borrow();

@@ -106,7 +106,7 @@ async fn run_inner(cores: &CoreStore, p: &Profile, minutes: u64, dir: &Path, all
     report.insert("subnet".into(), json!(format!("{}/{}", subnet.0, subnet.1)));
 
     let ports = process::free_ports(2)?;
-    let local = LocalInbound { socks_port: ports[0], http_port: ports[1], creds: Credentials::random(), system_port: None };
+    let local = LocalInbound { socks_port: ports[0], http_port: ports[1], creds: Credentials::random(), system_port: None, allow_lan: false, auth: true };
     let cfg = tun_config(p, &local, &TunOptions { subnet, block_leaks: chain.is_none(), outbound_interface: chain.as_ref().map(|a| a.name.clone()), ..Default::default() })?;
     let _ = std::fs::write(dir.join("heartbeat"), b"start");
     let started = Instant::now();

@@ -49,7 +49,7 @@ async fn routed_config_is_valid_xray() {
     let (_, bin) = cores.active_binary().unwrap();
     let p = vpn_core::parse::parse_link("trojan://secret@203.0.113.11:443?security=tls&type=ws&path=%2Fws&sni=t.example.com#t").unwrap();
     let routing = Routing { mode: Mode::Rules, rules: vec![rule("domain:ir", Action::Direct), rule("10.0.0.0/8", Action::Direct), rule("keyword:tracker", Action::Block)] };
-    let cfg = connect_config_routed(&p, &LocalInbound { socks_port: 20920, http_port: 20921, creds: Credentials::random(), system_port: None }, &routing).unwrap();
+    let cfg = connect_config_routed(&p, &LocalInbound { socks_port: 20920, http_port: 20921, creds: Credentials::random(), system_port: None, allow_lan: false, auth: true }, &routing).unwrap();
     assert_eq!(cfg["routing"]["rules"].as_array().unwrap().len(), 4);
     vpn_core::xray::core::config_check(&bin, &cfg).await.expect("Xray rejected the routed config");
 }
