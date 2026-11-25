@@ -1,0 +1,110 @@
+# Contributing to TunRay
+
+Thanks for helping. Reports from real networks are the most useful
+contribution, because servers, providers and censorship differ so much from
+place to place.
+
+## Reporting a bug
+
+[Open a bug report](https://github.com/Mahan-Imanian/tunray/issues/new?template=bug_report.yml).
+Settings › Help › **Save report** writes a diagnostics file with server names,
+addresses, IDs and IP addresses removed; attaching it helps most. Never paste
+share links, subscription addresses or keys into an issue.
+
+Security problems go through [private reporting](SECURITY.md) instead.
+
+## Development setup
+
+TunRay is a Windows app. You need:
+
+- [Rust](https://rustup.rs) (stable, MSVC toolchain)
+- [Node.js](https://nodejs.org) 24
+- WebView2, which Windows 11 already includes
+- The pinned Xray build and Wintun in `core/cores/26.11.9/`. The expected
+  hashes are in `core/crates/vpn-core/src/xray/core.rs`, and
+  `.github/workflows/release.yml` shows how CI downloads and checks them.
+
+```powershell
+git clone https://github.com/Mahan-Imanian/tunray.git
+```
+
+```powershell
+cd tunray/ui
+```
+
+```powershell
+npm install
+```
+
+```powershell
+npx tauri dev
+```
+
+### Working on the UI without the engine
+
+The demo backend uses made-up servers and simulated tests, so you can work on
+the interface in any browser:
+
+```powershell
+npm run dev
+```
+
+The sidebar shows a **Demo data** tag. Demo data is never used in the desktop
+build.
+
+## Checks
+
+Run these before opening a pull request. CI runs the same ones.
+
+```powershell
+cd core; cargo fmt --all -- --check
+```
+
+```powershell
+cd core; cargo clippy --workspace --all-targets -- -D warnings
+```
+
+```powershell
+cd core; cargo test --workspace
+```
+
+```powershell
+cd ui; npx tsc -b; npx oxlint src
+```
+
+VPN mode, the installer and the Windows service can only be checked by hand on
+a PC without another VPN running. Say in the pull request what you tried.
+
+## Project layout
+
+| Path | What lives there |
+|---|---|
+| `core/crates/vpn-core/` | The library: link and subscription parsing, Xray configs, the tester, connect and switch, the Windows proxy journal, routing rules, importers. |
+| `core/crates/vpnd/` | `tunrayd`, the per-user engine the window talks to over a named pipe. |
+| `core/crates/vpn-svc/` | `tunray-svc`, the Windows service that runs VPN mode. |
+| `core/crates/vpn-ipc/` | The message types shared by the engine and the window. |
+| `core/crates/vpnctl/` | A command-line front end for testing the engine. |
+| `ui/src/app/` | The React UI. `locales/` holds the translations, keyed by the English text. |
+| `ui/src-tauri/` | The Tauri shell: tray, window lifecycle, installer hooks. |
+| `docs/` | Technical documentation and README images. |
+
+## Pull requests
+
+- Keep each pull request to one change, and say what you verified and how.
+- Add or update tests for behaviour changes in the engine.
+- UI changes need before and after screenshots, taken from the demo backend.
+- Add a line under `Unreleased` in [CHANGELOG.md](CHANGELOG.md) for anything
+  user-visible.
+- New UI text goes through `t()` and needs an entry in each file in
+  `ui/src/app/locales/`. Corrections from native speakers are very welcome.
+
+## Ground rules
+
+TunRay never sends anything about you or your servers anywhere except to your
+own servers, your subscription addresses and the test address. Pull requests
+that add telemetry, accounts, remote configuration or third-party lookups
+won't be merged.
+
+By contributing you agree that your work is released under the
+[GPL-3.0](LICENSE), and that you'll follow the
+[Code of Conduct](CODE_OF_CONDUCT.md).
