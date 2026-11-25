@@ -230,6 +230,8 @@ export function createDemoBackend(): Backend {
         return null
       case 'get_logs':
         return [...logs]
+      case 'save_diagnostics':
+        throw new Error('Diagnostics are saved by the desktop app')
       case 'clear_logs':
         logs.length = 0
         return null

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, Cpu, Gauge, Info, Keyboard, Lock, Monitor, Plug, ShieldCheck, Waypoints, X } from 'lucide-react'
+import { toast } from 'sonner'
+import { revealReport } from '../backend'
+import { Check, Cpu, FileDown, Gauge, Info, Keyboard, LifeBuoy, Lock, Monitor, Plug, ShieldCheck, Waypoints, X } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { StateGlyph } from '../controls'
 import { MODE_LABEL, type PageCtx } from './common'
@@ -12,6 +14,7 @@ const SECTIONS = [
   { id: 'engine', label: 'Engine', icon: Cpu },
   { id: 'privacy', label: 'Privacy', icon: Lock },
   { id: 'keyboard', label: 'Keyboard', icon: Keyboard },
+  { id: 'help', label: 'Help', icon: LifeBuoy },
   { id: 'about', label: 'About', icon: Info },
 ] as const
 
@@ -76,6 +79,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
   const [draft, setProbe] = useState<string | null>(null)
   const probe = draft ?? settings?.probe_url ?? ''
   const [active, setActive] = useState<string>('connection')
+  const [savingReport, setSavingReport] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
   const sysProxy = ctx.snap?.conn.system_proxy ?? false
   const core = ctx.snap?.core
@@ -253,6 +257,35 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                   </div>
                 ))}
               </dl>
+            </Section>
+
+            <Section id="help" title="Help" desc="When something goes wrong, a report helps whoever you ask to look at it.">
+              <div className="srows">
+                <div className="srow">
+                  <span>
+                    <b>Diagnostics report</b>
+                    <small>Versions, mode, the shape of each server and the recent log, saved to your Downloads folder. Server names, addresses, hostnames, IDs and IP addresses are removed, so it is safe to share.</small>
+                  </span>
+                  <button
+                    className="btn ghost"
+                    disabled={ctx.engineDown || savingReport}
+                    onClick={async () => {
+                      setSavingReport(true)
+                      try {
+                        const r = await ctx.call<{ path: string }>({ type: 'save_diagnostics' })
+                        toast.success('Diagnostics saved', { description: r.path.split(/[\\/]/).pop(), action: { label: 'Show in folder', onClick: () => revealReport(r.path) } })
+                      } catch {
+                        // the call already showed why
+                      } finally {
+                        setSavingReport(false)
+                      }
+                    }}
+                  >
+                    <FileDown size={14} aria-hidden />
+                    {savingReport ? 'Saving…' : 'Save report'}
+                  </button>
+                </div>
+              </div>
             </Section>
 
             <Section id="about" title="About" desc="vpn-app is a working name.">

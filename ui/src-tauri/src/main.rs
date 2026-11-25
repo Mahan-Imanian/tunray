@@ -126,6 +126,17 @@ fn app_ready(stage: String, origin: Option<f64>) {
     }
 }
 
+/// Shows a saved diagnostics report in Explorer. Only report files are accepted.
+#[tauri::command]
+fn reveal_report(path: String) -> Result<(), String> {
+    let p = std::path::Path::new(&path);
+    let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+    if !(name.starts_with("vpn-app-diagnostics-") && name.ends_with(".txt") && p.is_file()) {
+        return Err("Not a diagnostics report".into());
+    }
+    std::process::Command::new("explorer").arg(format!("/select,{}", p.display())).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn link_status(engine: State<'_, Engine>) -> Value {
     json!({ "connected": engine.connected.load(Ordering::Relaxed) })
@@ -253,7 +264,7 @@ fn main() {
             }
         })
         .manage(Engine { next: AtomicU64::new(1), tx: Mutex::new(None), pending: Arc::default(), connected: AtomicBool::new(false) })
-        .invoke_handler(tauri::generate_handler![rpc, link_status, app_ready])
+        .invoke_handler(tauri::generate_handler![rpc, link_status, app_ready, reveal_report])
         .setup(|app| {
             if let Some(path) = std::env::var_os("VPN_TRACE") {
                 use std::io::Write;

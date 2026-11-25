@@ -47,6 +47,12 @@ function createTauriBackend(): Backend {
 
 export const backend: Backend = isTauri ? createTauriBackend() : createDemoBackend()
 
+/** Opens Explorer on a saved diagnostics report (desktop app only). */
+export function revealReport(path: string) {
+  if (!isTauri) return
+  void import('@tauri-apps/api/core').then(({ invoke }) => invoke('reveal_report', { path })).catch(() => {})
+}
+
 /** Tells the shell a start-up stage was reached; the first one shows the window. */
 export function mark(stage: 'paint' | 'servers') {
   if (!isTauri) return

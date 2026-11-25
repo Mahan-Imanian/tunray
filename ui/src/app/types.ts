@@ -83,6 +83,7 @@ export type Request =
   | { type: 'clear_activity' }
   | { type: 'get_logs' }
   | { type: 'clear_logs' }
+  | { type: 'save_diagnostics' }
 
 export type LinkStatus = { connected: boolean; error?: string; reconnected?: boolean }
 
