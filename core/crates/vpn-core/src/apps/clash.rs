@@ -1,15 +1,10 @@
-//! Clash and Mihomo YAML (a `proxies:` list), as pasted or as stored by Clash Verge Rev,
-//! FlClash and Clash Party (formerly Mihomo Party).
+//! Clash and Mihomo YAML (a `proxies:` list), as pasted.
 
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use serde_json::Value;
 
 use super::spec::{Spec, b, header, list, port, s};
-use super::{Entry, env_dir, report_from};
-use crate::parse::ImportReport;
+use super::Entry;
 
 pub fn looks_like(text: &str) -> bool {
     text.lines().any(|l| l.trim_start_matches('\u{feff}').starts_with("proxies:"))
@@ -128,112 +123,4 @@ pub fn entries_from_value(v: &Value, group: &str) -> Vec<Entry> {
 
 pub fn entries_from_text(text: &str, group: &str) -> Result<Vec<Entry>> {
     Ok(entries_from_value(&parse_yaml(text)?, group))
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Flavor {
-    VergeRev,
-    FlClash,
-    Party,
-}
-
-#[derive(Debug, Clone)]
-pub struct Install {
-    pub name: &'static str,
-    pub flavor: Flavor,
-    pub root: PathBuf,
-}
-
-impl Flavor {
-    fn name(self) -> &'static str {
-        match self {
-            Flavor::VergeRev => "Clash Verge Rev",
-            Flavor::FlClash => "FlClash",
-            Flavor::Party => "Clash Party",
-        }
-    }
-}
-
-fn known_roots() -> Vec<(Flavor, PathBuf)> {
-    let mut v = Vec::new();
-    v.extend(env_dir("APPDATA", "io.github.clash-verge-rev.clash-verge-rev").map(|p| (Flavor::VergeRev, p)));
-    v.extend(env_dir("APPDATA", r"com.follow\clash").map(|p| (Flavor::FlClash, p)));
-    v.extend(env_dir("APPDATA", "mihomo-party").map(|p| (Flavor::Party, p)));
-    v
-}
-
-pub fn find() -> Vec<Install> {
-    known_roots().into_iter().filter(|(_, root)| root.join("profiles").is_dir()).map(|(flavor, root)| Install { name: flavor.name(), flavor, root }).collect()
-}
-
-/// Profile display names from the app's index file, keyed by file stem.
-fn profile_names(inst: &Install) -> HashMap<String, String> {
-    let mut m = HashMap::new();
-    let index = match inst.flavor {
-        Flavor::VergeRev => inst.root.join("profiles.yaml"),
-        Flavor::Party => inst.root.join("profile.yaml"),
-        // FlClash keeps names in its own database.
-        Flavor::FlClash => return m,
-    };
-    let Ok(text) = std::fs::read_to_string(index) else { return m };
-    let Ok(v) = parse_yaml(&text) else { return m };
-    for item in v.get("items").and_then(Value::as_array).into_iter().flatten() {
-        let name = s(item, "name");
-        if name.is_empty() {
-            continue;
-        }
-        let file = s(item, "file");
-        let stem = if !file.is_empty() {
-            Path::new(&file).file_stem().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default()
-        } else {
-            let id = s(item, "uid");
-            if id.is_empty() { s(item, "id") } else { id }
-        };
-        if !stem.is_empty() {
-            m.insert(stem, name);
-        }
-    }
-    m
-}
-
-pub fn import_install(inst: &Install) -> Result<ImportReport> {
-    let names = profile_names(inst);
-    let fallback = format!("From {}", inst.name);
-    let dir = inst.root.join("profiles");
-    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir).with_context(|| format!("reading {}", dir.display()))?.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect();
-    files.sort();
-    let mut entries = Vec::new();
-    for f in files {
-        let Ok(text) = std::fs::read_to_string(&f) else { continue };
-        // Clash Verge Rev also keeps merge and script files here; they have no proxies list.
-        if !looks_like(&text) {
-            continue;
-        }
-        let stem = f.file_stem().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
-        let group = names.get(&stem).cloned().unwrap_or_else(|| fallback.clone());
-        if let Ok(e) = entries_from_text(&text, &group) {
-            entries.extend(e);
-        }
-    }
-    Ok(report_from(entries, inst.name))
-}
-
-/// A Clash YAML file, or an app data folder from one of the supported Clash clients.
-pub fn import_path(p: &Path) -> Result<ImportReport> {
-    if p.is_file() {
-        let text = std::fs::read_to_string(p).with_context(|| format!("reading {}", p.display()))?;
-        return Ok(report_from(entries_from_text(&text, "From Clash")?, "Clash"));
-    }
-    let root = if p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("profiles")) { p.parent().unwrap_or(p).to_path_buf() } else { p.to_path_buf() };
-    if !root.join("profiles").is_dir() {
-        bail!("No Clash profiles folder was found in {}", p.display());
-    }
-    let flavor = if root.join("profiles.yaml").is_file() {
-        Flavor::VergeRev
-    } else if root.join("profile.yaml").is_file() {
-        Flavor::Party
-    } else {
-        known_roots().into_iter().find(|(_, r)| *r == root).map(|(f, _)| f).unwrap_or(Flavor::FlClash)
-    };
-    import_install(&Install { name: flavor.name(), flavor, root })
 }

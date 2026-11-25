@@ -153,21 +153,6 @@ fn pasted_clash_yaml_is_detected() {
     assert!(r.profiles.iter().all(|p| p.group == "From Clash"));
 }
 
-#[test]
-fn clash_verge_profiles_folder_uses_profile_names() {
-    let root = temp("verge");
-    std::fs::create_dir_all(root.join("profiles")).unwrap();
-    std::fs::write(root.join(r"profiles\R1a2b3c.yaml"), clash_yaml()).unwrap();
-    std::fs::write(root.join(r"profiles\Mmerge.yaml"), "prepend-rules: []\n").unwrap();
-    std::fs::write(root.join("profiles.yaml"), "current: R1a2b3c\nitems:\n  - uid: R1a2b3c\n    type: remote\n    name: My Sub\n    file: R1a2b3c.yaml\n  - uid: Mmerge\n    type: merge\n    name: Merge\n    file: Mmerge.yaml\n").unwrap();
-    let r = vpn_core::apps::import("clash", Some(&root)).unwrap();
-    check_clash(&r);
-    assert!(r.profiles.iter().all(|p| p.group == "My Sub"));
-    let one = vpn_core::apps::import("clash", Some(&root.join(r"profiles\R1a2b3c.yaml"))).unwrap();
-    assert_eq!(one.profiles.len(), 6);
-    let _ = std::fs::remove_dir_all(root);
-}
-
 fn singbox_json() -> String {
     format!(
         r#"{{"log":{{}},"outbounds":[
@@ -205,19 +190,6 @@ fn check_singbox(r: &vpn_core::parse::ImportReport) {
 #[test]
 fn pasted_singbox_json_is_detected() {
     check_singbox(&import_text(&singbox_json()));
-}
-
-#[test]
-fn hiddify_configs_folder_is_read() {
-    let root = temp("hiddify");
-    std::fs::create_dir_all(root.join("configs")).unwrap();
-    std::fs::write(root.join(r"configs\a.json"), singbox_json()).unwrap();
-    // Hiddify stores whatever the subscription served, link lists included.
-    std::fs::write(root.join(r"configs\b.json"), format!("vless://{UUID}@203.0.113.60:443?security=tls&sni=l.example.com#link-one\n")).unwrap();
-    let r = vpn_core::apps::import("singbox", Some(&root)).unwrap();
-    assert_eq!(r.profiles.len(), 6);
-    assert!(r.profiles.iter().all(|p| p.group == "From Hiddify"));
-    let _ = std::fs::remove_dir_all(root);
 }
 
 #[test]

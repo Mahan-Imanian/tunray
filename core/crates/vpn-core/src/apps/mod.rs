@@ -69,7 +69,7 @@ pub fn detect_text(text: &str) -> Option<ImportReport> {
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct DetectedApp {
-    /// The key to pass back when importing: v2rayn, nekoray, clash or singbox.
+    /// The key to pass back when importing: v2rayn or nekoray.
     pub app: &'static str,
     /// Display name, e.g. "NekoBox" or "Clash Verge Rev".
     pub name: String,
@@ -96,21 +96,14 @@ pub fn detect() -> Vec<DetectedApp> {
         let r = crate::v2rayn::import(&db);
         out.push(counted("v2rayn", "v2rayN".into(), db, r));
     }
+    // Throne is NekoRay's later name, and its forks keep the same layout; all show as NekoRay.
     for inst in nekoray::find() {
         let r = nekoray::import_install(&inst);
-        let mut d = counted("nekoray", inst.name.clone(), inst.root.clone(), r);
+        let mut d = counted("nekoray", "NekoRay".into(), inst.root.clone(), r);
         if d.note.is_none() {
             d.note = inst.note.clone();
         }
         out.push(d);
-    }
-    for inst in clash::find() {
-        let r = clash::import_install(&inst);
-        out.push(counted("clash", inst.name.to_string(), inst.root.clone(), r));
-    }
-    for inst in singbox::find() {
-        let r = singbox::import_install(&inst);
-        out.push(counted("singbox", inst.name.to_string(), inst.root.clone(), r));
     }
     out
 }
@@ -131,15 +124,7 @@ pub fn import(app: &str, path: Option<&Path>) -> Result<ImportReport> {
         }
         "nekoray" | "nekobox" | "throne" => match path {
             Some(p) => nekoray::import_path(p),
-            None => first(nekoray::find(), nekoray::import_install, "NekoRay, NekoBox or Throne was not found. Choose its folder"),
-        },
-        "clash" => match path {
-            Some(p) => clash::import_path(p),
-            None => first(clash::find(), clash::import_install, "No Clash Verge Rev, FlClash or Clash Party profiles were found. Choose a profile file or folder"),
-        },
-        "singbox" | "hiddify" => match path {
-            Some(p) => singbox::import_path(p),
-            None => first(singbox::find(), singbox::import_install, "No Hiddify profiles were found. Choose a sing-box config file"),
+            None => first(nekoray::find(), nekoray::import_install, "NekoRay was not found. Choose its folder"),
         },
         other => bail!("Importing from `{other}` is not supported"),
     }
