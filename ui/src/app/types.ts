@@ -49,6 +49,7 @@ export type Settings = {
   test_concurrency: number
   test_timeout_secs: number
   probe_url: string
+  auto_switch?: boolean
   presets?: Preset[]
 }
 

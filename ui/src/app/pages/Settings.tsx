@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, Cpu, Gauge, Info, Keyboard, Lock, Monitor, Plug, ShieldCheck, Waypoints, X } from 'lucide-react'
+import { Switch } from '@/components/ui/switch'
 import { StateGlyph } from '../controls'
 import { MODE_LABEL, type PageCtx } from './common'
 import { PageHead } from './ui'
@@ -146,6 +147,15 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                   </b>
                   <small>Every app, through a virtual adapter. Still being tested, and it won't start while another VPN is on.</small>
                 </div>
+              </div>
+              <div className="srows" style={{ marginTop: 12 }}>
+                <label className="srow">
+                  <span>
+                    <b>Recover on its own</b>
+                    <small>If your server stops answering, after sleep or a network change, reconnect it, then switch to the fastest working server. The connection stays up until a replacement answers.</small>
+                  </span>
+                  <Switch checked={settings?.auto_switch ?? true} disabled={disabled} onCheckedChange={(v) => settings && save({ ...settings, auto_switch: v }, v ? 'Automatic recovery is on' : 'Automatic recovery is off: the app only reconnects the same server')} aria-label="Recover on its own" className="data-checked:bg-[#0b63ce] data-unchecked:bg-[#6b6b72] dark:data-unchecked:bg-[#6b6b72]" />
+                </label>
               </div>
             </Section>
 
