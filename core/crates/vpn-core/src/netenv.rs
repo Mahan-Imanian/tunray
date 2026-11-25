@@ -105,6 +105,16 @@ pub fn conflicts(adapters: &[Adapter], processes: &[String], foreign_proxy: Opti
     out
 }
 
+/// The other VPN's adapter that VPN mode can chain through: exactly one active tunnel with a real
+/// address. With two or more, VPN mode refuses rather than guess.
+pub fn chain_adapter(adapters: &[Adapter]) -> Option<Adapter> {
+    let mut up = adapters.iter().filter(|a| a.up && is_tunnel(a) && a.ipv4.iter().any(|(ip, _)| !ip.is_link_local()));
+    match (up.next(), up.next()) {
+        (Some(a), None) => Some(a.clone()),
+        _ => None,
+    }
+}
+
 fn overlaps(a: (Ipv4Addr, u8), b: (Ipv4Addr, u8)) -> bool {
     let p = a.1.min(b.1);
     let mask = if p == 0 { 0 } else { u32::MAX << (32 - p as u32) };
@@ -193,6 +203,12 @@ pub fn processes() -> Vec<String> {
         CloseHandle(snap);
     }
     out
+}
+
+/// True when this process runs with administrator rights, which VPN mode needs.
+#[cfg(windows)]
+pub fn is_elevated() -> bool {
+    unsafe { windows_sys::Win32::UI::Shell::IsUserAnAdmin() != 0 }
 }
 
 /// Scans the system. `our_proxy` is true while this app owns the Windows proxy setting.

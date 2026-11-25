@@ -160,18 +160,26 @@ pub fn connect_config(p: &Profile, local: &LocalInbound) -> Result<Value, Config
     }))
 }
 
-/// Options for VPN mode (Xray's own TUN). Routes use two /1 halves so the default route is left alone (register 5).
+/// Routes for VPN mode: four /2 blocks per family. They leave the default route alone (register 5) and,
+/// being more specific than the /1 pairs other VPNs install, win over them without any metric games.
+pub const TUN_ROUTES: &[&str] = &["0.0.0.0/2", "64.0.0.0/2", "128.0.0.0/2", "192.0.0.0/2", "::/2", "4000::/2", "8000::/2", "c000::/2"];
+
+/// Options for VPN mode (Xray's own TUN).
 #[derive(Debug, Clone)]
 pub struct TunOptions {
     pub subnet: (std::net::Ipv4Addr, u8),
     pub dns: Vec<String>,
     pub mtu: u16,
+    /// Block DNS outside the tunnel with WFP. Off when chaining, so the other VPN's own lookups keep working.
     pub block_leaks: bool,
+    /// Pin Xray's own connections to this adapter instead of the physical one. Set when chaining through
+    /// another VPN that the user keeps running; `None` means the physical adapter ("auto").
+    pub outbound_interface: Option<String>,
 }
 
 impl Default for TunOptions {
     fn default() -> Self {
-        Self { subnet: (std::net::Ipv4Addr::new(172, 19, 0, 0), 30), dns: vec!["1.1.1.1".into(), "8.8.8.8".into()], mtu: 1500, block_leaks: true }
+        Self { subnet: (std::net::Ipv4Addr::new(172, 19, 0, 0), 30), dns: vec!["1.1.1.1".into(), "8.8.8.8".into()], mtu: 1500, block_leaks: true, outbound_interface: None }
     }
 }
 
@@ -185,7 +193,7 @@ pub const LAN_RANGES: &[&str] = &["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16
 pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result<Value, ConfigError> {
     let mut cfg = connect_config(p, &LocalInbound { system_port: None, ..local.clone() })?;
     let gateway = std::net::Ipv4Addr::from(u32::from(tun.subnet.0) + 1);
-    let leaks: Vec<&str> = if tun.block_leaks { vec!["dns", "misconfigtun"] } else { vec![] };
+    let leaks: Vec<&str> = if tun.block_leaks { vec!["dns", "misconfigtun"] } else { vec!["misconfigtun"] };
     cfg["inbounds"].as_array_mut().expect("inbounds").push(json!({
         "tag": "in-tun",
         "protocol": "tun",
@@ -195,8 +203,8 @@ pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result
             "mtu": tun.mtu,
             "gateway": [format!("{gateway}/{}", tun.subnet.1)],
             "dns": tun.dns,
-            "autoSystemRoutingTable": ["0.0.0.0/1", "128.0.0.0/1", "::/1", "8000::/1"],
-            "autoOutboundsInterface": "auto",
+            "autoSystemRoutingTable": TUN_ROUTES,
+            "autoOutboundsInterface": tun.outbound_interface.as_deref().unwrap_or("auto"),
             "autoSystemWfpBlockLeak": leaks,
         },
         "sniffing": { "enabled": true, "destOverride": ["http", "tls", "quic"], "routeOnly": true },
