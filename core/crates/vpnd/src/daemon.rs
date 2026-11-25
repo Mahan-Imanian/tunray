@@ -37,6 +37,7 @@ struct Inner {
     phase: ConnPhase,
     target: Option<String>,
     since: Option<u64>,
+    switching_from: Option<String>,
     want_system_proxy: bool,
     testing: Option<Testing>,
 }
@@ -65,7 +66,7 @@ impl Daemon {
         let results = std::fs::read(data.join("results.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let (events, _) = broadcast::channel(1024);
         Arc::new(Self {
-            inner: Mutex::new(Inner { profiles, results, session: None, phase: ConnPhase::Off, target: None, since: None, want_system_proxy: false, testing: None }),
+            inner: Mutex::new(Inner { profiles, results, session: None, phase: ConnPhase::Off, target: None, since: None, switching_from: None, want_system_proxy: false, testing: None }),
             events,
             sysproxy: SystemProxy::new(data.join("sysproxy.journal.json")),
             data,
@@ -131,13 +132,13 @@ impl Daemon {
             servers,
             conn: ConnView {
                 phase: inner.phase.clone(),
-                live_id: s.map(|s| s.profile.id.clone()),
+                live_id: s.map(|s| s.profile.id.clone()).or_else(|| inner.switching_from.clone()),
                 target_id: inner.target.clone(),
                 verified_ms: s.map(|s| s.verified_ms),
                 since: inner.since,
                 socks: s.map(|s| format!("127.0.0.1:{}", s.local.socks_port)),
                 http: s.map(|s| format!("127.0.0.1:{}", s.local.http_port)),
-                system_proxy: inner.want_system_proxy && self.sysproxy.is_ours(),
+                system_proxy: inner.want_system_proxy,
             },
             testing: inner.testing.as_ref().map(|t| TestingView { kind: t.kind.clone(), done: t.done, total: t.total, started_at: t.started_at }),
             core: self.core_view(),
@@ -345,6 +346,7 @@ impl Daemon {
             }
             inner.phase = ConnPhase::Connecting;
             inner.target = Some(id.clone());
+            inner.switching_from = inner.session.as_ref().map(|s| s.profile.id.clone());
             (profile, inner.session.take(), inner.want_system_proxy)
         };
         self.broadcast_state().await;
@@ -355,6 +357,7 @@ impl Daemon {
                 inner.session = current;
                 inner.phase = if inner.session.is_some() { ConnPhase::On } else { ConnPhase::Off };
                 inner.target = None;
+                inner.switching_from = None;
                 drop(inner);
                 self.broadcast_state().await;
                 bail!("The engine failed its integrity check: {e:#}");
@@ -379,6 +382,7 @@ impl Daemon {
                         let mut inner = me.inner.lock().await;
                         inner.phase = ConnPhase::Off;
                         inner.target = None;
+                        inner.switching_from = None;
                         drop(inner);
                         me.notice("error", format!("Couldn't connect to {}", profile.name), Some(format!("{error:#}")));
                         me.broadcast_state().await;
@@ -396,6 +400,7 @@ impl Daemon {
                         inner.session = Some(s);
                         inner.phase = ConnPhase::On;
                         inner.target = None;
+                        inner.switching_from = None;
                         inner.since = Some(now_ms());
                         let e = inner.results.entry(profile.id.clone()).or_default();
                         e.real = Some(LastResult::Ok { ms });
@@ -414,6 +419,7 @@ impl Daemon {
                         inner.session = Some(current);
                         inner.phase = ConnPhase::On;
                         inner.target = None;
+                        inner.switching_from = None;
                     }
                     me.notice("error", format!("Couldn't reach {}", profile.name), Some(format!("Still connected through {back}. {error:#}")));
                     let _ = had_session;
@@ -430,6 +436,7 @@ impl Daemon {
             let mut inner = self.inner.lock().await;
             inner.phase = ConnPhase::Off;
             inner.target = None;
+            inner.switching_from = None;
             inner.since = None;
             inner.session.take()
         };
