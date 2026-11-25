@@ -1,5 +1,5 @@
 import { useId, type KeyboardEvent, type ReactNode } from 'react'
-import { motion, useReducedMotion } from 'motion/react'
+import { motion } from 'motion/react'
 
 const SPRING = { type: 'spring' as const, visualDuration: 0.25, bounce: 0.1 }
 
@@ -17,7 +17,6 @@ function arrows<T extends string>(e: KeyboardEvent, items: Item<T>[], value: T, 
 /** Filter tabs: text with a count and a sliding underline. Used wherever a list is narrowed. */
 export function Tabs<T extends string>({ items, value, onChange, label }: { items: Item<T>[]; value: T; onChange: (v: T) => void; label: string }) {
   const id = useId()
-  const reduce = useReducedMotion()
   return (
     <div className="tabs" role="radiogroup" aria-label={label}>
       {items.map((it) => (
@@ -32,7 +31,7 @@ export function Tabs<T extends string>({ items, value, onChange, label }: { item
         >
           {it.label}
           {it.count != null && <span className={`n${it.tone === 'error' && it.count > 0 ? ' err' : ''}`}>{it.count}</span>}
-          {value === it.value && <motion.span layoutId={`ul${id}`} className="ul" transition={reduce ? { duration: 0 } : SPRING} />}
+          {value === it.value && <motion.span layoutId={`ul${id}`} className="ul" transition={SPRING} />}
         </button>
       ))}
     </div>
@@ -42,7 +41,6 @@ export function Tabs<T extends string>({ items, value, onChange, label }: { item
 /** A real choice between a few options (mode, action). */
 export function Choice<T extends string>({ items, value, onChange, label, disabled, full }: { items: Item<T>[]; value: T; onChange: (v: T) => void; label: string; disabled?: boolean; full?: boolean }) {
   const id = useId()
-  const reduce = useReducedMotion()
   return (
     <div className={`choice${full ? ' full' : ''}`} role="radiogroup" aria-label={label} aria-disabled={disabled || undefined}>
       {items.map((it) => (
@@ -57,7 +55,7 @@ export function Choice<T extends string>({ items, value, onChange, label, disabl
           onClick={() => value !== it.value && onChange(it.value)}
           onKeyDown={(e) => arrows(e, items, value, onChange)}
         >
-          {value === it.value && <motion.span layoutId={`th${id}`} className="th" transition={reduce ? { duration: 0 } : SPRING} />}
+          {value === it.value && <motion.span layoutId={`th${id}`} className="th" transition={SPRING} />}
           <span className="lab">{it.label}</span>
         </button>
       ))}

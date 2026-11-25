@@ -259,7 +259,6 @@ export const CSS = `
 .hy .cm-btn.stop:hover { background:#333338; }
 .hy .cm-btn:disabled { opacity:.5; cursor:default; }
 .hy .cm .heads { padding-top:2px; border-top:0; }
-@media (prefers-reduced-motion: reduce) { .hy .glyph.busy, .hy .route.connecting::before, .hy .hroute.connecting li:not(:last-child)::after { animation:none; } }
 
 /* choice: a real choice between a few options */
 .hy .choice { display:inline-grid; grid-auto-flow:column; padding:2px; border-radius:8px; background:#111113; box-shadow:inset 0 0 0 1px rgba(255,255,255,.06); }
@@ -497,7 +496,36 @@ export const CSS = `
 .hy .route.connecting li:not(:last-child)::after { background:repeating-linear-gradient(to bottom, var(--busy) 0 4px, transparent 4px 8px); background-size:2px 8px; animation:hy-flow .6s linear infinite; }
 .hy .route li::before { z-index:1; }
 @media (max-height: 700px) { .hy .route li:not(:last-child)::after { bottom:-15px; } }
-@media (prefers-reduced-motion: reduce) { .hy .route.connecting li:not(:last-child)::after { animation:none; } }
 .hy .cm-head .glyph { margin-top:1px; }
 .hy .hero-top .glyph { margin-top:3px; }
+
+/* Every node on the route is the same shape; the state colours them all alike. */
+.hy .route li::before, .hy .route li.srv::before, .hy .route.off li.srv::before, .hy .route.on li::before, .hy .route.on li.srv::before, .hy .route.connecting li.srv::before,
+.hy .hroute li::before, .hy .hroute li:nth-child(2)::before, .hy .hroute.off li:nth-child(2)::before, .hy .hroute.on li::before, .hy .hroute.on li:nth-child(2)::before, .hy .hroute.connecting li:nth-child(2)::before { box-shadow:none; background:var(--rest-node); }
+.hy .route.on li::before, .hy .route.on li.srv::before, .hy .hroute.on li::before, .hy .hroute.on li:nth-child(2)::before { background:var(--go); }
+.hy .route.connecting li::before, .hy .route.connecting li.srv::before, .hy .hroute.connecting li::before, .hy .hroute.connecting li:nth-child(2)::before { background:var(--busy); }
+
+.hy .spark { position:relative; margin-top:12px; }
+.hy .spark svg { display:block; width:100%; height:100%; overflow:visible; cursor:crosshair; }
+.hy .spark-tip { position:absolute; top:-6px; transform:translate(-50%,-100%); padding:4px 8px; border-radius:6px; background:#2a2a2e; box-shadow:0 4px 12px rgba(0,0,0,.4), inset 0 0 0 1px rgba(255,255,255,.1); font-size:12px; white-space:nowrap; pointer-events:none; display:flex; gap:8px; }
+.hy .spark-tip span { color:var(--t2); }
+
+/* ===== Command palette ===== */
+.hy .cmdk-btn { display:flex; align-items:center; gap:8px; height:32px; margin:0 0 10px; padding:0 8px 0 10px; border:0; border-radius:8px; background:rgba(255,255,255,.05); box-shadow:inset 0 0 0 1px var(--hair); color:var(--t2); cursor:pointer; text-align:left; transition:background-color .16s, color .16s; }
+.hy .cmdk-btn:hover { background:rgba(255,255,255,.08); color:var(--t1); }
+.hy .cmdk-btn span { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.hy-cmd { padding:0 !important; gap:0 !important; overflow:hidden; }
+.hy-cmd [cmdk-input] { width:100%; height:52px; padding:0 18px; border:0; border-bottom:1px solid rgba(255,255,255,.08); background:none; color:#f2f2f7; font:inherit; font-size:15px; outline:none; }
+.hy-cmd [cmdk-input]::placeholder { color:#8a8f98; }
+.hy-cmd [cmdk-list] { max-height:min(420px, 60vh); overflow:auto; padding:6px; overscroll-behavior:contain; }
+.hy-cmd [cmdk-group-heading] { padding:10px 10px 4px; font-size:12px; font-weight:500; color:#8a8f98; }
+.hy-cmd [cmdk-item] { display:flex; align-items:center; gap:10px; height:38px; padding:0 10px; border-radius:8px; color:#f2f2f7; cursor:pointer; user-select:none; }
+.hy-cmd [cmdk-item] svg { color:#a1a1a8; flex:none; }
+.hy-cmd [cmdk-item][data-selected=true] { background:rgba(255,255,255,.09); }
+.hy-cmd [cmdk-item][data-selected=true] svg { color:#8cc0ff; }
+.hy-cmd [cmdk-item][data-disabled=true] { color:#8a8f98; cursor:default; }
+.hy-cmd [cmdk-empty] { padding:24px; text-align:center; color:#8a8f98; }
+.hy-cmd .cmd-meta { margin-left:auto; font-size:12px; color:#8a8f98; white-space:nowrap; }
+.hy-cmd .cmd-key { margin-left:auto; font-size:11px; color:#a1a1a8; padding:1px 6px; border-radius:4px; box-shadow:inset 0 0 0 1px rgba(255,255,255,.18); white-space:nowrap; }
+.hy-cmd ::-webkit-scrollbar { width:12px; } .hy-cmd ::-webkit-scrollbar-thumb { border-radius:8px; border:3px solid transparent; background-clip:padding-box; background-color:rgba(255,255,255,.14); }
 `
