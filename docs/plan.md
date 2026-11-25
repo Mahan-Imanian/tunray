@@ -203,3 +203,14 @@ M1 needs no admin rights and touches no system networking, so it is safe to buil
     - The Windows service, so the app can start VPN mode without a UAC prompt each time.
     - Wiring VPN mode into the engine and the UI.
   - **Earlier note, needs a test window with you before going further:** the engine has to run elevated (the Windows service, or a one-time elevated start) to create the adapter, routes and filters. Then come a live TUN soak (load, sleep and resume, a forced crash), a DNS leak check, and a check that your Wi-Fi survives. VPN mode stays refused while Hotspot Shield's tunnel is up, so Hotspot Shield must be disconnected for the test.
+
+## 2026-11-25: switching, subscriptions, settings, VPN mode, TunRay
+
+- **Name:** the app is now TunRay (`TunRay.exe`, engine `tunrayd.exe`, service `tunray-svc.exe`, bundle id `app.tunray.desktop`). Data moves from `app.vpn-app.desktop` on first start; checked on this PC with 8 servers.
+- **Switching:** the new server is proven on spare ports, then moved onto the fixed local ports (10880/10881), so a switch keeps every app's proxy setting. Quick handshake failures are retried, timeouts aren't. Live run: 8 of 8 switches between working servers landed in about 2.5 s each with one port pair throughout; a dead server gave up in about 9 s and kept the current connection. Traffic went through both ports after each switch. A pick made during a switch is queued; double-click always tries, even a server that failed its last test.
+- **Subscriptions:** saved with their address; update on demand (toolbar, Ctrl U, sidebar group) or every 6, 12 or 24 h; merges keep ids and results. Checked end to end against a local test feed.
+- **Settings:** fixed local ports, password, sharing on the network, connect on launch, start with Windows (tray), Windows proxy exceptions, multiplexing, log detail.
+- **VPN mode:** `tunray-svc` (LocalSystem, installed by the now per-machine installer) runs Xray's TUN; the engine drives it over `\.\pipe\tunray.svc` and the app offers it next to App ports and Whole PC. Unit-tested and checked unelevated; no live TUN run yet, because Hotspot Shield must be off for that.
+- **Importers:** only v2rayN and NekoRay are offered.
+- **UI:** flat server list with a clear accent edge on the selected row and no movement on selection; icon-over-label mode switch; long names shrink before an ellipsis; wrapped text shrinks up to 10% when that saves a line. A scripted check of every page, dialog and settings section in all four languages at 1280 and 960 px wide finds no clipped, spilling or wrapped labels.
+- **Publishing:** GPL-3.0 licence; `.github/workflows/release.yml` builds a draft release from a `v*` tag. Still open: code signing, an icon, the domain and trademark checks.

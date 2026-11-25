@@ -1,61 +1,55 @@
-# vpn-app (working name)
+# TunRay
 
-A Windows-first desktop proxy client built on Xray-core, for VLESS + REALITY and XHTTP servers. You bring your own servers: paste share links, add a subscription URL, or import what you already have in another app.
+A Windows desktop client for your own Xray servers (VLESS + REALITY, XHTTP, WebSocket, Trojan, Shadowsocks and more). You bring the servers: paste share links, add a subscription, or bring over what you already have in v2rayN or NekoRay.
 
-Status: M2 done (desktop app wired to the engine, proxy and system-proxy modes). M3 (VPN mode) is being prepared. See `docs/plan.md` for the milestones.
+Status: proxy, Whole PC and VPN modes are built. VPN mode has not had a full live run yet (see Known limits). See `docs/plan.md` for the milestones.
 
-## What works now
+## Features
 
-- Import share links (`vless://`, `vmess://`, `trojan://`, `ss://`), base64 subscriptions, subscription URLs, and whole Clash or sing-box configs. Press Ctrl V anywhere in the app to add what's on the clipboard.
-- Import from other apps on the same PC: Add servers lists the ones it finds (v2rayN, NekoRay, Throne, Clash Verge, FlClash, Clash Party and Hiddify) with a profile count. The other app is only read, never changed.
-- English, Persian (right to left), Chinese and Russian. Settings › Language switches straight away.
-- Real delay tests through Xray for every server, with live progress and a Stop button.
-- Connect, switch and disconnect. The app only reports "Protected" after a real request has gone through the server, and a failed switch keeps the current connection.
-- Optional Windows system proxy. Your previous proxy settings are restored on disconnect, and also on the next start if the engine was killed.
-- Closing the window quits the app and its engine when you are not connected. While connected it keeps the app in the tray and the connection stays up; after 5 minutes there the window is unloaded to save memory. Quit in the tray menu disconnects and stops the engine.
-- Settings › Help saves a diagnostics report to your Downloads folder: versions, mode, the shape of each server, other VPNs found and the recent log. Server names, addresses, hostnames, IDs and IP addresses are removed, so it is safe to share. The engine keeps a small rotating log file in its data folder.
-- Ctrl K opens a command palette: connect to any server or the fastest, disconnect, switch between App ports and Whole PC, test, add servers, or jump to any page.
-- Lists of thousands of servers stay smooth (tested with 10,000).
-- Recovers on its own. If your server stops answering, the app reconnects it, then switches to the fastest working server, and keeps the current connection until a replacement answers. It does this after the PC wakes from sleep, after a network change, or when two checks in a row are missed. You can turn the switching off in Settings.
-- Warns when another VPN or proxy app is active, for example a second VPN's adapter or v2rayN running alongside.
-- **Overview:** connection state, the effective mode, a health chart (one check through your server every 30 s), a server summary, top sites and the local ports, with copyable proxy URLs.
-- **Rules:** send sites direct, through the proxy, or block them. First match wins. There's a Global mode, built-in presets (Iranian, Chinese and Russian sites direct; common ad hosts blocked), and a "where would this site go?" check. Saving a rule refreshes a live connection so the rule applies straight away.
-- **Activity:** every site your apps reached this session, with its route and the rule that matched. Any row can become a rule in one click.
-- **Logs:** filter by level or text (regex allowed), follow new lines or pause by scrolling up, and copy with IP addresses hidden.
-- **Settings:** the system proxy, test concurrency and timeout, the test address, engine status, and the keyboard shortcuts. Ctrl 1…6 switches pages.
+- **Servers:** import share links (`vless://`, `vmess://`, `trojan://`, `ss://`), base64 lists, subscription addresses and whole Clash or sing-box configs. Ctrl V anywhere adds what's on the clipboard. Add servers also lists v2rayN and NekoRay installs on the PC and imports from them without changing them. Servers can be renamed in place.
+- **Subscriptions:** each subscription address is kept and downloaded again on demand (the Update button, Ctrl U, or per group in the sidebar) or automatically every 6, 12 or 24 hours. Servers the provider still lists keep their test results; new ones are added and dropped ones removed. Downloads can go through the live connection, with a direct fallback.
+- **Testing:** real delay through Xray for every server, with live progress and a Stop button.
+- **Connecting and switching:** double-click a server (or press Enter) to connect or switch. A switch proves the new server first and only then moves over, keeping the same local ports, so apps pointed at them carry on. If the new server doesn't answer, the current connection stays and the app says why in plain words. A pick made during a switch is queued.
+- **Three modes:** App ports (only apps set to use the local SOCKS5 and HTTP ports), Whole PC (the Windows proxy, restored on disconnect and after a crash) and VPN mode (every app through a virtual adapter, run by a small Windows service the installer adds, so it needs no UAC prompt each time).
+- **Local ports:** fixed (10880 SOCKS5, 10881 HTTP by default, so they don't clash with v2rayN), optional password, optional sharing with other devices on the network.
+- **Recovery:** the connection is checked every 30 s. After sleep, a network change or two missed checks, the app reconnects, then moves to the fastest working server, keeping the current connection until a replacement answers.
+- **Rules:** send sites direct, through the proxy or block them, with Iranian, Chinese and Russian direct presets and an ad block list. **Activity** shows every site reached this session and turns any of them into a rule. **Logs** can be filtered and copied with IP addresses hidden.
+- **Settings:** connect when the app opens (last or fastest server), start with Windows in the tray, Windows proxy exceptions, multiplexing, log detail, test address and concurrency.
+- **Languages:** English, Persian (right to left), Chinese and Russian.
+- Ctrl K opens a command palette for everything above. Closing the window quits when not connected and keeps the app in the tray while connected.
+- Settings › Help saves a diagnostics report with addresses, names and IDs removed.
 
 ## Layout
 
-- `core/` is the Rust engine: parser, Xray manager, tester, the `vpnd` engine process and the `vpnctl` command line. See `core/README.md`.
-- `ui/` is the desktop app: Tauri 2 with React, shadcn/ui on Base UI and Tailwind 4.
-- `docs/` holds the plan, the product direction and the research behind the design.
-- `design/` holds earlier static prototypes, kept for reference.
+- `core/`: the Rust engine (`tunrayd`), the VPN-mode service (`tunray-svc`) and the `vpnctl` command line. See `core/README.md`.
+- `ui/`: the desktop app, Tauri 2 with React.
+- `docs/`: the plan, the product direction and design research.
+- `design/`: earlier static prototypes.
 
 ## Quick start (development)
 
 Needs Rust (MSVC toolchain), Node 24 and WebView2. Put the pinned Xray build and `wintun.dll` in `core/cores/26.11.9/` (see `core/README.md`).
 
 ```
-cd core
-cargo build --release -p vpnd
-cd ../ui
+cd ui
 npm install
 npx tauri dev
 ```
 
-To build the installer, run `npx tauri build` in `ui/`. It writes `src-tauri/target/release/bundle/nsis/vpn-app_<version>_x64-setup.exe` (about 13 MB, with the engine, Xray and Wintun inside).
+`npx tauri build` in `ui/` builds the engine and service and writes the installer to `src-tauri/target/release/bundle/nsis/`. `npm run dev` alone opens the UI in a browser with demo data.
 
-`npm run dev` alone opens the UI in a browser with built-in demo data instead of the engine; a "Demo data" tag shows in the sidebar. Open `?directions` to compare the design directions that led to the current UI.
+Pushing a `v*` tag runs `.github/workflows/release.yml`, which fetches Xray and Wintun, checks them against the pinned hashes, runs the engine tests and attaches the installer to a draft GitHub release.
 
 ## Known limits
 
-- Proxy and system-proxy modes only in the app. VPN mode (TUN) has had one live test run from the command line, but isn't in the app yet. It refuses to start while another VPN is active: chaining through Hotspot Shield made Hotspot Shield drop its tunnel.
+- VPN mode has not had a full live run through the service yet. It refuses to start while another VPN adapter is active.
+- The installer installs for all users and asks for administrator rights, because of the VPN-mode service. VPN mode is unavailable if the app is installed outside Program Files.
 - Hysteria2 servers are listed but can't be tested or used yet.
-- Importing from v2rayN and from a NekoRay config folder was checked on real installs. Throne, Clash Verge, FlClash, Clash Party and Hiddify follow each app's source code but haven't been tried on a real install yet. Newer NekoBox builds keep profiles in a LevelDB database that can't be read; the app says so and asks you to paste share links instead.
-- Server names and engine messages are not translated.
+- Groups imported from a subscription address before subscriptions were saved can't be updated until you paste that address once more.
+- Newer NekoBox builds keep profiles in a database that can't be read; the app says so and asks for share links instead.
 - The installer is not signed yet, so Windows SmartScreen will warn about it. The app icon is a placeholder.
-- The name "vpn-app" is a placeholder until a real name is chosen.
+- Server names and engine messages are not translated.
 
 ## Licence
 
-Not chosen yet.
+GPL-3.0. See `LICENSE`.
