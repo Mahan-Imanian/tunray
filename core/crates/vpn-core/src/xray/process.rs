@@ -25,11 +25,47 @@ pub enum CoreEvent {
     GaveUp { reason: String },
 }
 
+/// Every Xray child joins one Job Object that kills its members when the job handle closes,
+/// so Xray cannot outlive the engine even after a force-kill.
+#[cfg(windows)]
+mod job {
+    use std::sync::OnceLock;
+    use windows_sys::Win32::Foundation::HANDLE;
+    use windows_sys::Win32::System::JobObjects::*;
+
+    static JOB: OnceLock<usize> = OnceLock::new();
+
+    fn handle() -> HANDLE {
+        *JOB.get_or_init(|| unsafe {
+            let h = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            if h.is_null() {
+                return 0;
+            }
+            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            SetInformationJobObject(h, JobObjectExtendedLimitInformation, &info as *const _ as *const _, std::mem::size_of_val(&info) as u32);
+            h as usize
+        }) as HANDLE
+    }
+
+    pub fn adopt(child: &tokio::process::Child) -> bool {
+        let job = handle();
+        match child.raw_handle() {
+            Some(h) if !job.is_null() => unsafe { AssignProcessToJobObject(job, h as HANDLE) != 0 },
+            _ => false,
+        }
+    }
+}
+
 pub async fn spawn(bin: &std::path::Path, config: &serde_json::Value) -> Result<Child> {
     let mut cmd = Command::new(bin);
     cmd.args(["run", "-config", "stdin:"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     hide_window(&mut cmd);
     let mut child = cmd.spawn().with_context(|| format!("starting {}", bin.display()))?;
+    #[cfg(windows)]
+    if !job::adopt(&child) {
+        tracing::warn!("could not tie Xray to the engine's job object");
+    }
     let mut stdin = child.stdin.take().context("no stdin")?;
     stdin.write_all(&serde_json::to_vec(config)?).await?;
     drop(stdin);
