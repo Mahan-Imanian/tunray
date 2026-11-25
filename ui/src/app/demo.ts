@@ -1,4 +1,5 @@
 // In-browser stand-in for vpnd so the UI can be developed without the desktop shell.
+import { t } from './i18n'
 import type { ActivityEntry, Backend, EngineEvent, HealthPoint, ImportSummary, LastResult, LinkStatus, LogLine, Request, ServerView, Settings, Snapshot } from './types'
 
 const seed: [string, string, string, string, string, number][] = [
@@ -150,11 +151,11 @@ export function createDemoBackend(): Backend {
     if (res.result !== 'ok') {
       if (prev) {
         conn.phase = 'on'
-        emit({ type: 'notice', level: 'error', title: `Couldn't reach ${s.name}`, detail: `Still connected through ${prev.name}` })
+        emit({ type: 'notice', level: 'error', title: t("Couldn't reach {name}", { name: s.name }), detail: t('Still connected through {name}', { name: prev.name }) })
         log('error', 'app', `Couldn't reach ${s.name}: still connected through ${prev.name}`)
       } else {
         Object.assign(conn, { phase: 'off', live_id: null, since: null, verified_ms: null })
-        emit({ type: 'notice', level: 'error', title: `Couldn't connect to ${s.name}`, detail: res.reason })
+        emit({ type: 'notice', level: 'error', title: t("Couldn't connect to {name}", { name: s.name }), detail: res.reason })
       }
     } else {
       s.real = res

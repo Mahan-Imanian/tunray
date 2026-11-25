@@ -6,6 +6,7 @@ import { useSettings } from './useSettings'
 import { Choice } from '../controls'
 import { ACTION_LABEL, describeMatcher, matches, type PageCtx } from './common'
 import { PageHead, RoutePill } from './ui'
+import { t } from '../i18n'
 
 const ACTIONS: RuleAction[] = ['direct', 'proxy', 'block']
 
@@ -24,7 +25,7 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
   const add = async () => {
     const text = draft.trim()
     if (!text) return
-    if (await setRules([...rules, { id: '', match: text, action, enabled: true }], ctx.snap?.conn.phase === 'on' ? 'Rule added and applied' : 'Rule added')) setDraft('')
+    if (await setRules([...rules, { id: '', match: text, action, enabled: true }], ctx.snap?.conn.phase === 'on' ? t('Rule added and applied') : t('Rule added'))) setDraft('')
   }
 
   const move = (r: Rule, dir: -1 | 1) => {
@@ -41,7 +42,7 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
     const p = presets.find((x) => x.id === id)
     if (!p) return
     const rest = rules.filter((r) => r.preset !== id)
-    void setRules(on ? [...rest, ...p.matchers.map((m) => ({ id: '', match: m, action: p.action, enabled: true, preset: id }))] : rest, on ? `${p.name}: on` : `${p.name}: off`)
+    void setRules(on ? [...rest, ...p.matchers.map((m) => ({ id: '', match: m, action: p.action, enabled: true, preset: id }))] : rest, on ? t('{name}: on', { name: p.name }) : t('{name}: off', { name: p.name }))
   }
 
   const verdict = useMemo(() => {
@@ -50,27 +51,27 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
       .replace(/^https?:\/\//, '')
       .split(/[/?#]/)[0]
     if (!host) return null
-    if (/^(10\.|192\.168\.|127\.|169\.254\.)/.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) || host === 'localhost') return { route: 'direct', why: 'Private and local addresses always go direct.' }
-    if (mode === 'global') return { route: 'proxy', why: 'Global mode sends everything through the proxy.' }
+    if (/^(10\.|192\.168\.|127\.|169\.254\.)/.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) || host === 'localhost') return { route: 'direct', why: t('Private and local addresses always go direct.') }
+    if (mode === 'global') return { route: 'proxy', why: t('Global mode sends everything through the proxy.') }
     const hit = rules.find((r) => r.enabled && matches(r.match, host))
     if (hit) {
       const preset = presets.find((p) => p.id === hit.preset)
-      return { route: hit.action, why: preset ? `Matched by the preset “${preset.name}”.` : `Matched by your rule for ${describeMatcher(hit.match).main}.` }
+      return { route: hit.action, why: preset ? t('Matched by the preset “{name}”.', { name: preset.name }) : t('Matched by your rule for {site}.', { site: describeMatcher(hit.match).main }) }
     }
-    return { route: 'proxy', why: 'No rule matches, so it goes through the proxy.' }
+    return { route: 'proxy', why: t('No rule matches, so it goes through the proxy.') }
   }, [probe, rules, mode, presets])
 
   return (
     <div className="pg">
-      <PageHead title="Rules" sub={mode === 'global' ? 'Everything goes through the proxy' : `${rules.filter((r) => r.enabled).length} active · first match wins · anything else goes through the proxy`}>
+      <PageHead title={t('Rules')} sub={mode === 'global' ? t('Everything goes through the proxy') : t('{n} active · first match wins · anything else goes through the proxy', { n: rules.filter((r) => r.enabled).length })}>
         <Choice
-          label="Routing mode"
+          label={t('Routing mode')}
           value={mode}
           disabled={!settings || saving}
-          onChange={(m) => settings && save({ ...settings, routing: { ...settings.routing, mode: m } }, m === 'global' ? 'Everything now goes through the proxy' : 'Rules are on')}
+          onChange={(m) => settings && save({ ...settings, routing: { ...settings.routing, mode: m } }, m === 'global' ? t('Everything now goes through the proxy') : t('Rules are on'))}
           items={[
-            { value: 'rules', label: 'Use rules' },
-            { value: 'global', label: 'Global' },
+            { value: 'rules', label: t('Use rules') },
+            { value: 'global', label: t('Global') },
           ]}
         />
       </PageHead>
@@ -84,24 +85,24 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
           }}
         >
           <label className="field grow">
-            <span className="sr-only">Site or address</span>
-            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Site or address: example.com, *.example.org, 10.0.0.0/8" disabled={!settings} />
+            <span className="sr-only">{t('Site or address')}</span>
+            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={t('Site or address: example.com, *.example.org, 10.0.0.0/8')} disabled={!settings} />
           </label>
-          <Choice label="What to do" value={action} onChange={setAction} items={ACTIONS.map((a) => ({ value: a, label: ACTION_LABEL[a] }))} />
+          <Choice label={t('What to do')} value={action} onChange={setAction} items={ACTIONS.map((a) => ({ value: a, label: ACTION_LABEL[a] }))} />
           <button className="btn primary" type="submit" disabled={!draft.trim() || saving || !settings}>
             <Plus size={15} aria-hidden />
-            Add rule
+            {t('Add rule')}
           </button>
         </form>
 
-        <section className="card" aria-label="Your rules">
+        <section className="card" aria-label={t('Your rules')}>
           <div className="card-h">
-            <h2>Your rules</h2>
-            <span className="card-note">Checked top to bottom. Use the arrows to change the order.</span>
+            <h2>{t('Your rules')}</h2>
+            <span className="card-note">{t('Checked top to bottom. Use the arrows to change the order.')}</span>
           </div>
           {userRules.length === 0 ? (
             <div className="card-empty">
-              No rules yet. Add one above, or open <button className="btn link inline" onClick={() => ctx.go('activity')}>Activity</button> and pick a site your apps already use.
+              {t('No rules yet. Add one above, or open')} <button className="btn link inline" onClick={() => ctx.go('activity')}>{t('Activity')}</button> {t('and pick a site your apps already use.')}
             </div>
           ) : (
             <ol className="rules">
@@ -117,14 +118,14 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
                     </span>
                     <RoutePill route={r.action} />
                     <span className="ra">
-                      <button className="icon-btn" aria-label={`Move ${d.main} up`} disabled={i === 0 || saving} onClick={() => move(r, -1)}>
+                      <button className="icon-btn" aria-label={t('Move {site} up', { site: d.main })} disabled={i === 0 || saving} onClick={() => move(r, -1)}>
                         <ArrowUp size={14} />
                       </button>
-                      <button className="icon-btn" aria-label={`Move ${d.main} down`} disabled={i === rules.length - 1 || saving} onClick={() => move(r, 1)}>
+                      <button className="icon-btn" aria-label={t('Move {site} down', { site: d.main })} disabled={i === rules.length - 1 || saving} onClick={() => move(r, 1)}>
                         <ArrowDown size={14} />
                       </button>
-                      <Switch checked={r.enabled} disabled={saving} onCheckedChange={(v) => void setRules(rules.map((x) => (x === r ? { ...x, enabled: v } : x)))} aria-label={`Use the rule for ${d.main}`} className="data-checked:bg-[#0b63ce] data-unchecked:bg-[#6b6b72] dark:data-unchecked:bg-[#6b6b72]" />
-                      <button className="icon-btn danger" aria-label={`Delete the rule for ${d.main}`} disabled={saving} onClick={() => void setRules(rules.filter((x) => x !== r), `Removed ${d.main}`)}>
+                      <Switch checked={r.enabled} disabled={saving} onCheckedChange={(v) => void setRules(rules.map((x) => (x === r ? { ...x, enabled: v } : x)))} aria-label={t('Use the rule for {site}', { site: d.main })} className="data-checked:bg-[#0b63ce] data-unchecked:bg-[#6b6b72] dark:data-unchecked:bg-[#6b6b72]" />
+                      <button className="icon-btn danger" aria-label={t('Delete the rule for {site}', { site: d.main })} disabled={saving} onClick={() => void setRules(rules.filter((x) => x !== r), t('Removed {name}', { name: d.main }))}>
                         <Trash2 size={14} />
                       </button>
                     </span>
@@ -135,10 +136,10 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
           )}
         </section>
 
-        <section className="card" aria-label="Presets">
+        <section className="card" aria-label={t('Presets')}>
           <div className="card-h">
-            <h2>Presets</h2>
-            <span className="card-note">Built in, no downloads</span>
+            <h2>{t('Presets')}</h2>
+            <span className="card-note">{t('Built in, no downloads')}</span>
           </div>
           <div className="grp">
             {presets.map((p) => (
@@ -153,17 +154,17 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
           </div>
           <p className="card-note" style={{ marginTop: 10, display: 'flex', gap: 6 }}>
             <Info size={14} style={{ flex: 'none', marginTop: 2 }} aria-hidden />
-            Private networks (your router, 192.168.x.x, 10.x.x.x) always go direct, whatever the rules say.
+            {t('Private networks (your router, 192.168.x.x, 10.x.x.x) always go direct, whatever the rules say.')}
           </p>
         </section>
 
-        <section className="card" aria-label="Check a site">
+        <section className="card" aria-label={t('Check a site')}>
           <div className="card-h">
-            <h2>Where would a site go?</h2>
+            <h2>{t('Where would a site go?')}</h2>
           </div>
           <label className="field">
             <Search size={15} aria-hidden />
-            <input value={probe} onChange={(e) => setProbe(e.target.value)} placeholder="Type a site, for example shaparak.ir" aria-label="Site to check" />
+            <input value={probe} onChange={(e) => setProbe(e.target.value)} placeholder={t('Type a site, for example shaparak.ir')} aria-label={t('Site to check')} />
           </label>
           {verdict && (
             <div className="verdict" aria-live="polite">

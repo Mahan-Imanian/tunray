@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import type { ServerView } from './types'
 
 export type Result = 'ok' | 'slow' | 'failed' | 'untested' | 'unsupported'
@@ -7,12 +8,12 @@ export const SLOW_MS = 1500
 export const CODE: Record<string, string> = { VLESS: 'VL', VMess: 'VM', Trojan: 'TR', Shadowsocks: 'SS', Hysteria2: 'HY', WireGuard: 'WG' }
 
 export const RES: Record<Result | 'testing', { t: string; bg: string; fg: string; selFg: string }> = {
-  ok: { t: 'Works', bg: 'rgba(50,215,75,.14)', fg: '#5fe07a', selFg: '#1e7a3c' },
-  slow: { t: 'Slow', bg: 'rgba(255,179,64,.14)', fg: '#ffc266', selFg: '#a35c00' },
-  failed: { t: 'Failed', bg: 'rgba(255,105,97,.14)', fg: '#ff8a84', selFg: '#c0392b' },
-  untested: { t: 'Not tested', bg: 'rgba(255,255,255,.08)', fg: '#a1a1a8', selFg: '#3a3a3e' },
-  unsupported: { t: 'Not supported', bg: 'rgba(255,255,255,.08)', fg: '#a1a1a8', selFg: '#3a3a3e' },
-  testing: { t: 'Testing…', bg: 'rgba(76,157,255,.14)', fg: '#8cc0ff', selFg: '#0b63ce' },
+  ok: { get t() { return t('Works') }, bg: 'rgba(50,215,75,.14)', fg: '#5fe07a', selFg: '#1e7a3c' },
+  slow: { get t() { return t('Slow') }, bg: 'rgba(255,179,64,.14)', fg: '#ffc266', selFg: '#a35c00' },
+  failed: { get t() { return t('Failed') }, bg: 'rgba(255,105,97,.14)', fg: '#ff8a84', selFg: '#c0392b' },
+  untested: { get t() { return t('Not tested') }, bg: 'rgba(255,255,255,.08)', fg: '#a1a1a8', selFg: '#3a3a3e' },
+  unsupported: { get t() { return t('Not supported') }, bg: 'rgba(255,255,255,.08)', fg: '#a1a1a8', selFg: '#3a3a3e' },
+  testing: { get t() { return t('Testing…') }, bg: 'rgba(76,157,255,.14)', fg: '#8cc0ff', selFg: '#0b63ce' },
 }
 
 export function toRow(s: ServerView): Row {
@@ -29,11 +30,11 @@ export function toRow(s: ServerView): Row {
   }
 }
 
-export function ago(t: number | null) {
-  if (!t) return '—'
-  const s = Math.round((Date.now() - t) / 1000)
-  if (s < 60) return 'just now'
-  if (s < 3600) return `${Math.round(s / 60)} min ago`
-  if (s < 86400) return `${Math.round(s / 3600)} h ago`
-  return new Date(t).toLocaleDateString()
+export function ago(at: number | null) {
+  if (!at) return '—'
+  const s = Math.round((Date.now() - at) / 1000)
+  if (s < 60) return t('just now')
+  if (s < 3600) return t('{n} min ago', { n: Math.round(s / 60) })
+  if (s < 86400) return t('{n} h ago', { n: Math.round(s / 3600) })
+  return new Date(at).toLocaleDateString()
 }

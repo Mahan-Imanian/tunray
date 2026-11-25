@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from 'react'
 import type { HealthPoint } from '../types'
 import { fmtTime } from './common'
+import { t } from '../i18n'
 
 /** Health over time: a light SVG line with a hover readout. Missed checks break the line. */
 export function Sparkline({ points, height = 84 }: { points: HealthPoint[]; height?: number }) {
@@ -36,7 +37,7 @@ export function Sparkline({ points, height = 84 }: { points: HealthPoint[]; heig
         viewBox={`0 0 ${W} ${H}`}
         preserveAspectRatio="none"
         role="img"
-        aria-label={`Delay over the last ${points.length} checks${ok.length ? `, latest ${ok[ok.length - 1].ms} ms` : ''}`}
+        aria-label={ok.length ? t('Delay over the last {n} checks, latest {ms} ms', { n: points.length, ms: ok[ok.length - 1].ms }) : t('Delay over the last {n} checks', { n: points.length })}
         onMouseMove={(e) => {
           const r = e.currentTarget.getBoundingClientRect()
           setHover(Math.round(((e.clientX - r.left) / r.width) * (points.length - 1)))
@@ -55,7 +56,7 @@ export function Sparkline({ points, height = 84 }: { points: HealthPoint[]; heig
       </svg>
       {h && (
         <div className="spark-tip" style={{ left: `${(x(hover!) / W) * 100}%` }}>
-          <b>{h.ms == null ? 'Missed' : `${h.ms} ms`}</b>
+          <b>{h.ms == null ? t('Missed') : `${h.ms} ms`}</b>
           <span>{fmtTime(h.at)}</span>
         </div>
       )}

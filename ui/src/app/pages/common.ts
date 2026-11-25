@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { Row } from '../rows'
 import type { ActivityEntry, LogLine, Request, RuleAction, Snapshot } from '../types'
 
@@ -18,13 +19,24 @@ export type PageCtx = {
   engineDown: boolean
 }
 
-export const ACTION_LABEL: Record<RuleAction, string> = { proxy: 'Through proxy', direct: 'Direct', block: 'Blocked' }
+// Getters, so labels follow the language picked after this module loads.
+export const ACTION_LABEL: Record<RuleAction, string> = {
+  get proxy() {
+    return t('Through proxy')
+  },
+  get direct() {
+    return t('Direct')
+  },
+  get block() {
+    return t('Blocked')
+  },
+}
 
 /** Colours for a route, shared by Rules and Activity so a route always looks the same. */
 export const ROUTE: Record<string, { label: string; bg: string; fg: string }> = {
-  proxy: { label: 'Proxy', bg: 'rgba(76,157,255,.14)', fg: '#8cc0ff' },
-  direct: { label: 'Direct', bg: 'rgba(50,215,75,.14)', fg: '#5fe07a' },
-  block: { label: 'Blocked', bg: 'rgba(255,105,97,.14)', fg: '#ff8a84' },
+  proxy: { get label() { return t('Proxy') }, bg: 'rgba(76,157,255,.14)', fg: '#8cc0ff' },
+  direct: { get label() { return t('Direct') }, bg: 'rgba(50,215,75,.14)', fg: '#5fe07a' },
+  block: { get label() { return t('Blocked') }, bg: 'rgba(255,105,97,.14)', fg: '#ff8a84' },
   'dns-out': { label: 'DNS', bg: 'rgba(255,255,255,.08)', fg: '#a1a1a8' },
 }
 
@@ -51,14 +63,21 @@ export function matches(matcher: string, host: string): boolean {
 /** "domain:example.com" -> "example.com and its subdomains". */
 export function describeMatcher(m: string): { main: string; sub: string } {
   const [kind, value] = m.split(/:(.*)/s)
-  if (kind === 'domain') return { main: value, sub: 'and its subdomains' }
-  if (kind === 'full') return { main: value, sub: 'this exact name only' }
-  if (kind === 'keyword') return { main: value, sub: 'any site containing this' }
-  return { main: m, sub: m.endsWith('/32') || m.endsWith('/128') ? 'this address' : 'this address range' }
+  if (kind === 'domain') return { main: value, sub: t('and its subdomains') }
+  if (kind === 'full') return { main: value, sub: t('this exact name only') }
+  if (kind === 'keyword') return { main: value, sub: t('any site containing this') }
+  return { main: m, sub: m.endsWith('/32') || m.endsWith('/128') ? t('this address') : t('this address range') }
 }
 
 /** The two connection modes, named the same everywhere. */
-export const MODE_LABEL = { ports: 'App ports', system: 'Whole PC' } as const
+export const MODE_LABEL = {
+  get ports() {
+    return t('App ports')
+  },
+  get system() {
+    return t('Whole PC')
+  },
+}
 
 /** Session clock, 02:14:09, used in the sidebar and on Overview. */
 export function fmtClock(ms: number) {
@@ -75,7 +94,7 @@ export function fmtDuration(ms: number) {
   const s = Math.max(0, Math.floor(ms / 1000))
   const h = Math.floor(s / 3600)
   const m = Math.floor((s % 3600) / 60)
-  if (h) return `${h} h ${m} min`
-  if (m) return `${m} min`
+  if (h) return t('{h} h {m} min', { h, m })
+  if (m) return t('{m} min', { m })
   return `${s} s`
 }

@@ -9,6 +9,7 @@ import type { ActivityEntry, RuleAction } from '../types'
 import { ACTION_LABEL, describeMatcher, type PageCtx } from './common'
 import { PageHead, RoutePill } from './ui'
 import { useSettings } from './useSettings'
+import { t } from '../i18n'
 
 type RouteFilter = 'all' | 'proxy' | 'direct' | 'block'
 const ROW = 48
@@ -36,50 +37,50 @@ export default function Activity({ ctx }: { ctx: PageCtx }) {
     if (!settings) return
     const match = /^[\d.]+$/.test(a.host) ? `${a.host}/32` : `domain:${a.host}`
     const others = settings.routing.rules.filter((r) => r.match !== match)
-    const verb = action === 'direct' ? 'goes direct' : action === 'block' ? 'is blocked' : 'goes through the proxy'
-    await save({ ...settings, routing: { ...settings.routing, rules: [{ id: '', match, action, enabled: true }, ...others] } }, `${a.host} now ${verb}`)
+    const done = action === 'direct' ? t('{host} now goes direct', { host: a.host }) : action === 'block' ? t('{host} is now blocked', { host: a.host }) : t('{host} now goes through the proxy', { host: a.host })
+    await save({ ...settings, routing: { ...settings.routing, rules: [{ id: '', match, action, enabled: true }, ...others] } }, done)
   }
 
   return (
     <div className="pg flat">
-      <PageHead title="Activity" sub={`${all.length} site${all.length === 1 ? '' : 's'} this session · stays on this computer`}>
+      <PageHead title={t('Activity')} sub={all.length === 1 ? t('1 site this session · stays on this computer') : t('{n} sites this session · stays on this computer', { n: all.length })}>
         <label className="search">
           <Search size={15} aria-hidden />
-          <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQ('')} placeholder="Filter sites" aria-label="Filter sites" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQ('')} placeholder={t('Filter sites')} aria-label={t('Filter sites')} />
             {q ? (
-              <button type="button" className="field-clear" aria-label="Clear search" onClick={() => setQ('')}>
+              <button type="button" className="field-clear" aria-label={t('Clear search')} onClick={() => setQ('')}>
                 <X size={12} />
               </button>
             ) : null}
         </label>
         <button className="btn ghost" onClick={ctx.clearActivity} disabled={all.length === 0}>
           <Trash2 size={14} aria-hidden />
-          Clear
+          {t('Clear')}
         </button>
       </PageHead>
       <div className="row2">
         <Tabs
-          label="Show sites"
+          label={t('Show sites')}
           value={route}
           onChange={setRoute}
-          items={(['all', 'proxy', 'direct', 'block'] as RouteFilter[]).map((f) => ({ value: f, label: { all: 'All', proxy: 'Proxy', direct: 'Direct', block: 'Blocked' }[f], count: counts[f] }))}
+          items={(['all', 'proxy', 'direct', 'block'] as RouteFilter[]).map((f) => ({ value: f, label: { all: t('All'), proxy: t('Proxy'), direct: t('Direct'), block: t('Blocked') }[f], count: counts[f] }))}
         />
       </div>
       <div className="table">
         <div className="thead acols">
-          <span>Site</span>
-          <span>Route</span>
-          <span>Rule that matched</span>
-          <span style={{ textAlign: 'right' }}>Requests</span>
-          <span style={{ textAlign: 'right' }}>Last seen</span>
+          <span>{t('Site')}</span>
+          <span>{t('Route')}</span>
+          <span>{t('Rule that matched')}</span>
+          <span style={{ textAlign: 'right' }}>{t('Requests')}</span>
+          <span style={{ textAlign: 'right' }}>{t('Last seen')}</span>
           <span />
         </div>
         {rows.length === 0 ? (
           <div className="empty left">
-            <div>{all.length ? 'No sites match this filter.' : ctx.snap?.conn.phase === 'on' ? 'Nothing yet. Open a site in an app that uses the proxy.' : 'Connect, then the sites your apps reach appear here.'}</div>
+            <div>{all.length ? t('No sites match this filter.') : ctx.snap?.conn.phase === 'on' ? t('Nothing yet. Open a site in an app that uses the proxy.') : t('Connect, then the sites your apps reach appear here.')}</div>
           </div>
         ) : (
-          <div ref={listRef} className="tbody" role="list" aria-label="Sites">
+          <div ref={listRef} className="tbody" role="list" aria-label={t('Sites')}>
             <div style={{ height: virtual.getTotalSize(), position: 'relative' }}>
               {virtual.getVirtualItems().map((v) => {
                 const a = rows[v.index]
@@ -94,36 +95,36 @@ export default function Activity({ ctx }: { ctx: PageCtx }) {
                     <span>
                       <RoutePill route={a.outbound} />
                     </span>
-                    <span className={rule ? 'tr' : 'tr muted'} title={ruleAction && ruleAction !== a.outbound ? 'This rule was added after the last request; new requests follow it.' : undefined}>
+                    <span className={rule ? 'tr' : 'tr muted'} title={ruleAction && ruleAction !== a.outbound ? t('This rule was added after the last request; new requests follow it.') : undefined}>
                       {rule ? (
                         <>
                           {ruleAction && <span className="rule-act">{ACTION_LABEL[ruleAction]}</span>}
                           {rule.main} {rule.sub}
                         </>
                       ) : (
-                        'No rule, default route'
+                        t('No rule, default route')
                       )}
                     </span>
                     <span className="tn">{a.count}</span>
                     <span className="tn muted">{ago(a.last)}</span>
                     <span style={{ textAlign: 'right' }}>
                       <DropdownMenu>
-                        <DropdownMenuTrigger render={<button className="btn ghost small" disabled={!settings || saving} aria-label={`Make a rule for ${a.host}`} />}>
-                          Rule <ChevronDown size={13} aria-hidden />
+                        <DropdownMenuTrigger render={<button className="btn ghost small" disabled={!settings || saving} aria-label={t('Make a rule for {host}', { host: a.host })} />}>
+                          {t('Rule')} <ChevronDown size={13} aria-hidden />
                         </DropdownMenuTrigger>
                         <DropdownMenuContent className="hy-menu dark" align="end">
                           <DropdownMenuItem onClick={() => void ruleFor(a, 'direct')}>
-                            <Globe size={14} /> Always direct
+                            <Globe size={14} /> {t('Always direct')}
                           </DropdownMenuItem>
                           <DropdownMenuItem onClick={() => void ruleFor(a, 'proxy')}>
-                            <Shield size={14} /> Always through proxy
+                            <Shield size={14} /> {t('Always through proxy')}
                           </DropdownMenuItem>
                           <DropdownMenuItem onClick={() => void ruleFor(a, 'block')}>
-                            <Ban size={14} /> Block
+                            <Ban size={14} /> {t('Block')}
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
-                          <DropdownMenuItem onClick={() => void navigator.clipboard.writeText(a.host).then(() => toast.success('Copied'))}>
-                            <Copy size={14} /> Copy site name
+                          <DropdownMenuItem onClick={() => void navigator.clipboard.writeText(a.host).then(() => toast.success(t('Copied')))}>
+                            <Copy size={14} /> {t('Copy site name')}
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>

@@ -7,14 +7,15 @@ import type { LogLine } from '../types'
 import { Tabs } from '../controls'
 import { fmtTime, type PageCtx } from './common'
 import { PageHead } from './ui'
+import { t } from '../i18n'
 
 type Level = 'all' | 'error' | 'warning' | 'info'
 const ROW = 26
 const LEVEL: Record<LogLine['level'], { label: string; fg: string }> = {
-  error: { label: 'Error', fg: '#ff8a84' },
-  warning: { label: 'Warning', fg: '#ffc266' },
-  info: { label: 'Info', fg: '#a1a1a8' },
-  debug: { label: 'Debug', fg: '#8e8e95' },
+  error: { get label() { return t('Error') }, fg: '#ff8a84' },
+  warning: { get label() { return t('Warning') }, fg: '#ffc266' },
+  info: { get label() { return t('Info') }, fg: '#a1a1a8' },
+  debug: { get label() { return t('Debug') }, fg: '#8e8e95' },
 }
 
 /** Hides IP addresses and long tokens so a copied log can be shared without exposing a server. */
@@ -64,50 +65,50 @@ export default function Logs({ ctx }: { ctx: PageCtx }) {
 
   const copyAll = () => {
     const text = rows.map((l) => `${new Date(l.at).toISOString()} ${l.level.toUpperCase()} ${l.source} ${hideAddr ? scrub(l.line) : l.line}`).join('\n')
-    void navigator.clipboard.writeText(text).then(() => toast.success(`Copied ${rows.length} line${rows.length === 1 ? '' : 's'}`, { description: hideAddr ? 'Addresses were hidden.' : undefined }))
+    void navigator.clipboard.writeText(text).then(() => toast.success(rows.length === 1 ? t('Copied 1 line') : t('Copied {n} lines', { n: rows.length }), { description: hideAddr ? t('Addresses were hidden.') : undefined }))
   }
 
   return (
     <div className="pg flat">
-      <PageHead title="Logs" sub="Engine messages and app events, newest at the bottom">
+      <PageHead title={t('Logs')} sub={t('Engine messages and app events, newest at the bottom')}>
         <label className="search">
           <Search size={15} aria-hidden />
-          <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQ('')} placeholder="Filter, regex allowed" aria-label="Filter log lines" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQ('')} placeholder={t('Filter, regex allowed')} aria-label={t('Filter log lines')} />
             {q ? (
-              <button type="button" className="field-clear" aria-label="Clear search" onClick={() => setQ('')}>
+              <button type="button" className="field-clear" aria-label={t('Clear search')} onClick={() => setQ('')}>
                 <X size={12} />
               </button>
             ) : null}
         </label>
         <button className="btn ghost" onClick={copyAll} disabled={rows.length === 0}>
           <Copy size={14} aria-hidden />
-          Copy
+          {t('Copy')}
         </button>
         <button className="btn ghost" onClick={ctx.clearLogs} disabled={ctx.logs.length === 0}>
           <Trash2 size={14} aria-hidden />
-          Clear
+          {t('Clear')}
         </button>
       </PageHead>
       <div className="row2">
         <Tabs
-          label="Show levels"
+          label={t('Show levels')}
           value={level}
           onChange={setLevel}
-          items={(['all', 'error', 'warning', 'info'] as Level[]).map((f) => ({ value: f, label: { all: 'All', error: 'Errors', warning: 'Warnings', info: 'Info' }[f], count: counts[f], tone: f === 'error' ? ('error' as const) : undefined }))}
+          items={(['all', 'error', 'warning', 'info'] as Level[]).map((f) => ({ value: f, label: { all: t('All'), error: t('Errors'), warning: t('Warnings'), info: t('Info') }[f], count: counts[f], tone: f === 'error' ? ('error' as const) : undefined }))}
         />
         <div style={{ flex: 1 }} />
         <label className="inline-switch">
-          <Switch checked={hideAddr} onCheckedChange={setHideAddr} aria-label="Hide addresses when copying" className="data-checked:bg-[#0b63ce] data-unchecked:bg-[#6b6b72] dark:data-unchecked:bg-[#6b6b72]" />
-          Hide addresses when copying
+          <Switch checked={hideAddr} onCheckedChange={setHideAddr} aria-label={t('Hide addresses when copying')} className="data-checked:bg-[#0b63ce] data-unchecked:bg-[#6b6b72] dark:data-unchecked:bg-[#6b6b72]" />
+          {t('Hide addresses when copying')}
         </label>
       </div>
       <div className="table logs">
         {rows.length === 0 ? (
           <div className="empty left">
-            <div>{ctx.logs.length ? 'No lines match.' : 'Quiet so far. Messages from the engine appear here as they happen.'}</div>
+            <div>{ctx.logs.length ? t('No lines match.') : t('Quiet so far. Messages from the engine appear here as they happen.')}</div>
           </div>
         ) : (
-          <div ref={listRef} className="tbody" onScroll={onScroll} role="log" aria-label="Log lines" aria-live="off">
+          <div ref={listRef} className="tbody" onScroll={onScroll} role="log" aria-label={t('Log lines')} aria-live="off">
             <div style={{ height: virtual.getTotalSize(), position: 'relative' }}>
               {virtual.getVirtualItems().map((v) => {
                 const l = rows[v.index]
@@ -117,7 +118,7 @@ export default function Logs({ ctx }: { ctx: PageCtx }) {
                     <span className="ll" style={{ color: LEVEL[l.level].fg }}>
                       {LEVEL[l.level].label}
                     </span>
-                    <span className="ls">{l.source === 'app' ? 'App' : 'Xray'}</span>
+                    <span className="ls">{l.source === 'app' ? t('App') : 'Xray'}</span>
                     <span className="lx" title={l.line}>
                       {l.line.replace(/^\d{4}\/\d\d\/\d\d \d\d:\d\d:\d\d(\.\d+)? /, '')}
                     </span>
@@ -135,7 +136,7 @@ export default function Logs({ ctx }: { ctx: PageCtx }) {
               virtual.scrollToIndex(rows.length - 1, { align: 'end' })
             }}
           >
-            <ArrowDown size={13} aria-hidden /> {unseen} new line{unseen === 1 ? '' : 's'}
+            <ArrowDown size={13} aria-hidden /> {unseen === 1 ? t('1 new line') : t('{n} new lines', { n: unseen })}
           </button>
         )}
       </div>

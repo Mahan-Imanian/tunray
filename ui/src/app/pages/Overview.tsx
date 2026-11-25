@@ -7,6 +7,7 @@ import { PageHead, RoutePill } from './ui'
 import { useClock } from '../useClock'
 import { Sparkline } from './Sparkline'
 import { StateGlyph } from '../controls'
+import { t } from '../i18n'
 
 export default function Overview({ ctx }: { ctx: PageCtx }) {
   const { snap, servers } = ctx
@@ -34,51 +35,51 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
   const busy = snap?.testing != null
 
   const mode = [
-    { k: 'Mode', v: conn?.system_proxy ? MODE_LABEL.system : MODE_LABEL.ports },
-    { k: 'Routing', v: snap?.routing_mode === 'global' ? 'Everything through the proxy' : snap?.rule_count ? `${snap.rule_count} rule${snap.rule_count === 1 ? '' : 's'}, the rest through the proxy` : 'No rules, everything through the proxy' },
-    { k: 'Engine', v: snap?.core.verified ? `Xray ${snap.core.version}` : 'Not verified' },
+    { k: t('Mode'), v: conn?.system_proxy ? MODE_LABEL.system : MODE_LABEL.ports },
+    { k: t('Routing'), v: snap?.routing_mode === 'global' ? t('Everything through the proxy') : snap?.rule_count ? (snap.rule_count === 1 ? t('1 rule, the rest through the proxy') : t('{n} rules, the rest through the proxy', { n: snap.rule_count })) : t('No rules, everything through the proxy') },
+    { k: t('Engine'), v: snap?.core.verified ? `Xray ${snap.core.version}` : t('Not verified') },
   ]
 
   const copy = (text: string, what: string) => {
-    void navigator.clipboard.writeText(text).then(() => toast.success(`Copied ${what}`))
+    void navigator.clipboard.writeText(text).then(() => toast.success(t('Copied {what}', { what })))
   }
 
   return (
     <div className="pg">
-      <PageHead title="Overview" sub="Connection, health and what your apps reach" />
+      <PageHead title={t('Overview')} sub={t('Connection, health and what your apps reach')} />
       <div className="ov">
-        <section className={`card hero ${on ? 'on' : ''}`} aria-label="Connection">
+        <section className={`card hero ${on ? 'on' : ''}`} aria-label={t('Connection')}>
           <div className="hero-top">
             <StateGlyph state={phase === 'connecting' ? 'connecting' : on ? 'on' : 'off'} size={16} />
-            <div className="hero-title">{on ? 'Protected' : phase === 'connecting' ? 'Connecting…' : 'Not protected'}</div>
-            {on && conn?.since && <time className="hero-time" aria-label="Connected for">{fmtClock(now - conn.since)}</time>}
+            <div className="hero-title">{on ? t('Protected') : phase === 'connecting' ? t('Connecting…') : t('Not protected')}</div>
+            {on && conn?.since && <time className="hero-time" aria-label={t('Connected for')}>{fmtClock(now - conn.since)}</time>}
             <div style={{ flex: 1 }} />
             {on ? (
               <button className="btn ghost" onClick={ctx.disconnect}>
                 <Power size={15} aria-hidden />
-                Disconnect
+                {t('Disconnect')}
               </button>
             ) : (
-              <button className="btn primary" disabled={!fastest || phase === 'connecting' || ctx.engineDown} onClick={() => fastest && ctx.connect(fastest.id)} title={fastest ? undefined : 'Test your servers first'}>
+              <button className="btn primary" disabled={!fastest || phase === 'connecting' || ctx.engineDown} onClick={() => fastest && ctx.connect(fastest.id)} title={fastest ? undefined : t('Test your servers first')}>
                 <Zap size={15} aria-hidden />
-                {fastest ? `Connect · fastest, ${fastest.delay} ms` : 'Connect · test servers first'}
+                {fastest ? t('Connect · fastest, {ms} ms', { ms: fastest.delay ?? '' }) : t('Connect · test servers first')}
               </button>
             )}
           </div>
-          <ol className={`hroute ${phase}`} aria-label="Traffic path">
+          <ol className={`hroute ${phase}`} aria-label={t('Traffic path')}>
             <li>
-              <b>This PC</b>
+              <b>{t('This PC')}</b>
             </li>
             <li>
-              <b>{(phase === 'connecting' ? target : undefined)?.name ?? live?.name ?? fastest?.name ?? 'No server'}</b>
-              <small>{on ? `verified in ${conn?.verified_ms ?? '–'} ms` : phase === 'connecting' ? 'checking it answers…' : fastest?.delay != null ? `ready · ${fastest.delay} ms` : 'ready, not tested yet'}</small>
+              <b>{(phase === 'connecting' ? target : undefined)?.name ?? live?.name ?? fastest?.name ?? t('No server')}</b>
+              <small>{on ? t('verified in {ms} ms', { ms: conn?.verified_ms ?? '–' }) : phase === 'connecting' ? t('checking it answers…') : fastest?.delay != null ? t('ready · {ms} ms', { ms: fastest.delay }) : t('ready, not tested yet')}</small>
             </li>
             <li>
-              <b>Internet</b>
-              <small>{on && live ? `through ${live.name}` : 'directly from this PC'}</small>
+              <b>{t('Internet')}</b>
+              <small>{on && live ? t('through {name}', { name: live.name }) : t('directly from this PC')}</small>
             </li>
           </ol>
-          <dl className="modes" aria-label="Effective mode">
+          <dl className="modes" aria-label={t('Effective mode')}>
             {mode.map((m) => (
               <div key={m.k}>
                 <dt>{m.k}</dt>
@@ -88,38 +89,38 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
           </dl>
         </section>
 
-        <section className="card" aria-label="Connection health">
+        <section className="card" aria-label={t('Connection health')}>
           <div className="card-h">
-            <h2>Health</h2>
-            <span className="card-note">Checked every 30 s through your server</span>
+            <h2>{t('Health')}</h2>
+            <span className="card-note">{t('Checked every 30 s through your server')}</span>
           </div>
           {okPoints.length >= 2 ? (
             <>
               <div className="stats">
                 <div>
                   <b>{okPoints.at(-1)?.ms ?? '–'} ms</b>
-                  <span>Last check</span>
+                  <span>{t('Last check')}</span>
                 </div>
                 <div>
                   <b>{avg} ms</b>
-                  <span>Average</span>
+                  <span>{t('Average')}</span>
                 </div>
                 <div>
                   <b style={{ color: misses ? '#ffc266' : undefined }}>{misses}</b>
-                  <span>Missed checks</span>
+                  <span>{t('Missed checks')}</span>
                 </div>
               </div>
               <Sparkline points={health} />
             </>
           ) : (
-            <div className="card-empty">{on ? 'The first checks arrive within a minute of connecting.' : 'Connect to see how your server holds up over time.'}</div>
+            <div className="card-empty">{on ? t('The first checks arrive within a minute of connecting.') : t('Connect to see how your server holds up over time.')}</div>
           )}
         </section>
 
-        <section className="card" aria-label="Servers">
+        <section className="card" aria-label={t('Servers')}>
           <div className="card-h">
-            <h2>Servers</h2>
-            <span className="card-note">{lastTest ? `Tested ${fmtTime(lastTest)}` : 'Not tested yet'}</span>
+            <h2>{t('Servers')}</h2>
+            <span className="card-note">{lastTest ? t('Tested {time}', { time: fmtTime(lastTest) }) : t('Not tested yet')}</span>
           </div>
           <div className="bignums">
             {(['ok', 'slow', 'failed', 'untested'] as const).map((k) => (
@@ -131,30 +132,30 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
               </div>
             ))}
           </div>
-          <div className="meter" role="img" aria-label={`${counts.ok} work, ${counts.slow} slow, ${counts.failed} failed, ${counts.untested} not tested`}>
+          <div className="meter" role="img" aria-label={t('{ok} work, {slow} slow, {failed} failed, {untested} not tested', counts)}>
             {(['ok', 'slow', 'failed', 'untested'] as const).map((k) => (counts[k] ? <i key={k} style={{ flex: counts[k], background: k === 'untested' ? 'rgba(255,255,255,.18)' : RES[k].fg }} /> : null))}
           </div>
           <div className="card-actions">
             <button className="btn ghost" onClick={ctx.testAll} disabled={busy || ctx.engineDown || servers.length === 0}>
               <Play size={14} aria-hidden />
-              {busy ? `Testing ${snap?.testing?.done ?? 0} of ${snap?.testing?.total ?? 0}` : 'Test all'}
+              {busy ? t('Testing {done} of {total}', { done: snap?.testing?.done ?? 0, total: snap?.testing?.total ?? 0 }) : t('Test all')}
             </button>
             <button className="btn link" onClick={() => ctx.go('servers')}>
-              Open servers <ArrowRight size={14} aria-hidden />
+              {t('Open servers')} <ArrowRight size={14} aria-hidden />
             </button>
           </div>
           {fastest && (
             <p className="card-note" style={{ marginTop: 10 }}>
-              Fastest: <b style={{ color: 'var(--t1)' }}>{fastest.name}</b> at {fastest.delay} ms{fastest.delay! >= SLOW_MS ? ' (slow network today)' : ''}
+              {t('Fastest:')} <b style={{ color: 'var(--t1)' }}>{fastest.name}</b> {t('at {ms} ms', { ms: fastest.delay ?? '' })}{fastest.delay! >= SLOW_MS ? ` ${t('(slow network today)')}` : ''}
             </p>
           )}
         </section>
 
-        <section className="card wide" aria-label="Top sites">
+        <section className="card wide" aria-label={t('Top sites')}>
           <div className="card-h">
-            <h2>Top sites this session</h2>
+            <h2>{t('Top sites this session')}</h2>
             <button className="btn link" style={{ marginLeft: 'auto' }} onClick={() => ctx.go('activity')}>
-              Open activity <ArrowRight size={14} aria-hidden />
+              {t('Open activity')} <ArrowRight size={14} aria-hidden />
             </button>
           </div>
           {top.length ? (
@@ -163,19 +164,19 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
                 <li key={a.host}>
                   <span className="th">{a.host}</span>
                   <RoutePill route={a.outbound} />
-                  <span className="tc">{a.count} request{a.count === 1 ? '' : 's'}</span>
+                  <span className="tc">{a.count === 1 ? t('1 request') : t('{n} requests', { n: a.count })}</span>
                 </li>
               ))}
             </ul>
           ) : (
-            <div className="card-empty">Sites your apps reach through the app show up here. This list stays on this computer.</div>
+            <div className="card-empty">{t('Sites your apps reach through the app show up here. This list stays on this computer.')}</div>
           )}
         </section>
 
-        <section className="card" aria-label="Local ports">
+        <section className="card" aria-label={t('Local ports')}>
           <div className="card-h">
-            <h2>Local ports</h2>
-            <span className="card-note">For apps you set up by hand</span>
+            <h2>{t('Local ports')}</h2>
+            <span className="card-note">{t('For apps you set up by hand')}</span>
           </div>
           <div className="endpoints">
             {(
@@ -186,15 +187,15 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
             ).map(([label, scheme, addr]) => (
               <div className={`endpoint ${on && addr ? '' : 'idle'}`} key={label}>
                 <span className="ep-proto">{label}</span>
-                <code>{on && addr ? addr : 'opens when you connect'}</code>
-                <button className="btn ghost small" disabled={!on || !addr} onClick={() => addr && copy(conn?.auth ? `${scheme}://${conn.auth}@${addr}` : addr, `${label} proxy URL`)}>
+                <code>{on && addr ? addr : t('opens when you connect')}</code>
+                <button className="btn ghost small" disabled={!on || !addr} onClick={() => addr && copy(conn?.auth ? `${scheme}://${conn.auth}@${addr}` : addr, t('{label} proxy URL', { label }))}>
                   <Copy size={13} aria-hidden />
-                  Copy URL
+                  {t('Copy URL')}
                 </button>
               </div>
             ))}
           </div>
-          <p className="card-note" style={{ marginTop: 10 }}>The copied URL carries this session's password, so other apps on this PC can't use the ports without it.</p>
+          <p className="card-note" style={{ marginTop: 10 }}>{t("The copied URL carries this session's password, so other apps on this PC can't use the ports without it.")}</p>
         </section>
       </div>
     </div>

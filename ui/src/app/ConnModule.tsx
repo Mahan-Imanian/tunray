@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { AlertTriangle, Power } from 'lucide-react'
 import { Choice, StateGlyph } from './controls'
 import { useClock } from './useClock'
+import { t } from './i18n'
 import { MODE_LABEL, fmtClock } from './pages/common'
 import type { Row } from './rows'
 import type { Conflict } from './types'
@@ -9,9 +10,9 @@ import type { Conflict } from './types'
 type Phase = 'off' | 'connecting' | 'on'
 
 function conflictLabel(c: Conflict) {
-  if (c.kind === 'vpn_adapter') return 'Another VPN is on'
-  if (c.kind === 'proxy_app') return `${c.name} is also running`
-  return 'Another app set a Windows proxy'
+  if (c.kind === 'vpn_adapter') return t('Another VPN is on')
+  if (c.kind === 'proxy_app') return t('{name} is also running', { name: c.name })
+  return t('Another app set a Windows proxy')
 }
 
 /** The most important warning in the app, so it gets a row of its own with the details one click away. */
@@ -25,7 +26,7 @@ function ConflictRow({ conflicts }: { conflicts: Conflict[] }) {
         <AlertTriangle size={14} aria-hidden />
         <span>{conflictLabel(main)}</span>
         <button className="cw-more" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-          {open ? 'Hide' : 'Details'}
+          {open ? t('Hide') : t('Details')}
         </button>
       </div>
       {open && (
@@ -62,16 +63,16 @@ export function ConnModule(p: {
   const shown: Phase = p.switching ? 'on' : phase
   const now = useClock(phase === 'on')
 
-  const title = phase === 'connecting' ? (p.switching ? 'Switching…' : 'Connecting…') : phase === 'on' ? 'Protected' : 'Not protected'
-  const serverSub = phase === 'connecting' ? 'Checking it answers…' : phase === 'on' ? `${server?.security === 'REALITY' ? 'REALITY' : server?.protocol ?? ''} · ${server?.transport ?? ''} · ${p.verifiedMs ?? server?.delay ?? '–'} ms` : server ? (server.delay != null ? `Ready · ${server.delay} ms` : 'Ready, not tested yet') : 'Pick a server to connect'
-  const internetSub = phase === 'on' && server ? `Through ${server.name}` : 'Directly from this PC'
+  const title = phase === 'connecting' ? (p.switching ? t('Switching…') : t('Connecting…')) : phase === 'on' ? t('Protected') : t('Not protected')
+  const serverSub = phase === 'connecting' ? t('Checking it answers…') : phase === 'on' ? `${server?.security === 'REALITY' ? 'REALITY' : server?.protocol ?? ''} · ${server?.transport ?? ''} · ${p.verifiedMs ?? server?.delay ?? '–'} ms` : server ? (server.delay != null ? t('Ready · {ms} ms', { ms: server.delay }) : t('Ready, not tested yet')) : t('Pick a server to connect')
+  const internetSub = phase === 'on' && server ? t('Through {name}', { name: server.name }) : t('Directly from this PC')
   const mode = p.systemProxy ? 'system' : 'ports'
   const head = (
     <div className="cm-head" aria-live="polite">
       <StateGlyph state={phase === 'connecting' ? 'connecting' : phase} />
       <span className="cm-title">{title}</span>
       {phase === 'on' && p.since && (
-        <time className="cm-time" aria-label="Connected for">
+        <time className="cm-time" aria-label={t('Connected for')}>
           {fmtClock(now - p.since)}
         </time>
       )}
@@ -80,32 +81,32 @@ export function ConnModule(p: {
 
   if (p.compact)
     return (
-      <section className={`cm compact ${shown}`} aria-label="Connection">
+      <section className={`cm compact ${shown}`} aria-label={t('Connection')}>
         <ConflictRow conflicts={p.conflicts} />
         {head}
       </section>
     )
 
   return (
-    <section className={`cm ${shown}`} aria-label="Connection">
+    <section className={`cm ${shown}`} aria-label={t('Connection')}>
       <ConflictRow conflicts={p.conflicts} />
       {head}
-      <ol className={`route ${phase}`} aria-label="Traffic path">
+      <ol className={`route ${phase}`} aria-label={t('Traffic path')}>
         <li>
-          <b>This PC</b>
+          <b>{t('This PC')}</b>
         </li>
         <li className="srv">
-          <b>{server?.name ?? 'No server'}</b>
+          <b>{server?.name ?? t('No server')}</b>
           <small>{serverSub}</small>
         </li>
         <li>
-          <b>Internet</b>
+          <b>{t('Internet')}</b>
           <small>{internetSub}</small>
         </li>
       </ol>
       <Choice
         full
-        label="Who uses the connection"
+        label={t('Who uses the connection')}
         value={mode}
         disabled={p.disabled || phase === 'connecting'}
         onChange={(v) => p.onMode(v === 'system')}
@@ -114,21 +115,21 @@ export function ConnModule(p: {
           { value: 'system', label: MODE_LABEL.system },
         ]}
       />
-      <p className="cm-hint">{mode === 'system' ? 'Browsers and most apps use it.' : 'Only apps set to use its ports.'}</p>
+      <p className="cm-hint">{mode === 'system' ? t('Browsers and most apps use it.') : t('Only apps set to use its ports.')}</p>
       {phase === 'on' ? (
         <button className="cm-btn stop" onClick={p.onDisconnect}>
           <Power size={15} aria-hidden />
-          Disconnect
+          {t('Disconnect')}
         </button>
       ) : phase === 'connecting' ? (
         <button className="cm-btn busy" disabled>
           <StateGlyph state="connecting" size={14} />
-          Connecting…
+          {t('Connecting…')}
         </button>
       ) : (
         <button className="cm-btn go" onClick={p.onConnect} disabled={p.disabled || !server}>
           <Power size={15} aria-hidden />
-          Connect
+          {t('Connect')}
         </button>
       )}
     </section>
