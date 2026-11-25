@@ -1,5 +1,5 @@
 // In-browser stand-in for vpnd so the UI can be developed without the desktop shell.
-import type { Backend, EngineEvent, ImportSummary, LastResult, LinkStatus, Request, ServerView, Snapshot } from './types'
+import type { ActivityEntry, Backend, EngineEvent, HealthPoint, ImportSummary, LastResult, LinkStatus, LogLine, Request, ServerView, Settings, Snapshot } from './types'
 
 const seed: [string, string, string, string, string, number][] = [
   ['Frankfurt REALITY', 'Main subscription', 'VLESS', 'TCP', 'REALITY', 443],
@@ -16,6 +16,21 @@ const seed: [string, string, string, string, string, number][] = [
 
 const PROTO: Record<string, string> = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', ss: 'Shadowsocks', hy2: 'Hysteria2', hysteria2: 'Hysteria2' }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const SITES = ['www.google.com', 'github.com', 'api.github.com', 'www.youtube.com', 'i.ytimg.com', 'www.wikipedia.org', 'web.whatsapp.com', 'www.digikala.com', 'shaparak.ir', 'www.bbc.com', 'doubleclick.net', 'cdn.jsdelivr.net']
+const PRESETS = [
+  { id: 'iran', name: 'Iranian sites go direct', description: 'Sites ending in .ir skip the proxy, so local banking and government sites work.', matchers: ['domain:ir'], action: 'direct' as const },
+  { id: 'china', name: 'Chinese sites go direct', description: 'Sites ending in .cn skip the proxy.', matchers: ['domain:cn'], action: 'direct' as const },
+  { id: 'russia', name: 'Russian sites go direct', description: 'Sites ending in .ru and .рф skip the proxy.', matchers: ['domain:ru', 'domain:xn--p1ai'], action: 'direct' as const },
+  { id: 'ads', name: 'Block common ad and tracking hosts', description: 'A short built-in list of the largest ad and tracking networks.', matchers: ['domain:doubleclick.net', 'domain:googlesyndication.com'], action: 'block' as const },
+]
+const normalize = (m: string) => {
+  const t = m.trim().toLowerCase().replace(/^https?:\/\//, '').split(/[/?#]/)[0].replace(/^\*\./, '')
+  if (/^(domain|full|keyword):/.test(m)) return m
+  if (/^\d{1,3}(\.\d{1,3}){3}(\/\d{1,2})?$/.test(t)) return t.includes('/') ? t : `${t}/32`
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(t)) return `domain:${t}`
+  throw new Error(`“${m}” isn't a site name or IP range this app understands`)
+}
+const hit = (m: string, h: string) => (m.startsWith('domain:') ? h === m.slice(7) || h.endsWith('.' + m.slice(7)) : m.startsWith('full:') ? h === m.slice(5) : m.startsWith('keyword:') ? h.includes(m.slice(8)) : false)
 type Req<K extends Request['type']> = Extract<Request, { type: K }>
 
 export function createDemoBackend(): Backend {
@@ -38,6 +53,39 @@ export function createDemoBackend(): Backend {
   if (want > seed.length) servers.forEach((s, i) => (s.name = `${s.name} ${i + 1}`))
   const conn: Snapshot['conn'] = { phase: 'off', live_id: null, target_id: null, verified_ms: null, since: null, socks: null, http: null, system_proxy: false }
   let testing: Snapshot['testing'] = null
+  let settings: Settings = { system_proxy: false, routing: { mode: 'rules', rules: [] }, test_concurrency: 16, test_timeout_secs: 6, probe_url: 'https://www.gstatic.com/generate_204' }
+  const activity = new Map<string, ActivityEntry>()
+  const logs: LogLine[] = []
+  const health: HealthPoint[] = []
+  const log = (level: LogLine['level'], source: LogLine['source'], line: string) => {
+    const entry = { at: Date.now(), level, source, line }
+    logs.push(entry)
+    if (logs.length > 2000) logs.shift()
+    emit({ type: 'log', entry })
+  }
+  const route = (host: string) => {
+    if (settings.routing.mode === 'global') return { outbound: 'proxy', rule: null }
+    const r = settings.routing.rules.find((x) => x.enabled && hit(x.match, host))
+    return r ? { outbound: r.action, rule: r.match } : { outbound: 'proxy', rule: null }
+  }
+  setInterval(() => {
+    if (conn.phase !== 'on') return
+    const host = SITES[Math.floor(Math.random() * SITES.length)]
+    const now = Date.now()
+    const prev = activity.get(host)
+    const r = route(host)
+    const e: ActivityEntry = { host, port: 443, network: 'tcp', inbound: 'in-system', outbound: r.outbound, count: (prev?.count ?? 0) + 1, first: prev?.first ?? now, last: now, rule: r.rule }
+    activity.set(host, e)
+    emit({ type: 'activity', entries: [e] })
+    if (Math.random() < 0.15) log('warning', 'xray', `[Warning] app/dns: failed to retrieve response for ${host}: timeout`)
+  }, 1200)
+  setInterval(() => {
+    if (conn.phase !== 'on') return
+    const point = { at: Date.now(), ms: Math.random() < 0.05 ? null : 600 + Math.round(Math.random() * 500) }
+    health.push(point)
+    if (health.length > 60) health.shift()
+    emit({ type: 'health', point })
+  }, 4000)
   let cancel = false
   const evs = new Set<(e: EngineEvent) => void>()
   const emit = (e: EngineEvent) => evs.forEach((f) => f(e))
@@ -46,6 +94,10 @@ export function createDemoBackend(): Backend {
     conn: { ...conn },
     testing: testing && { ...testing },
     core: { version: '26.11.9', verified: true, error: null },
+    health: [...health],
+    routing_mode: settings.routing.mode,
+    rule_count: settings.routing.rules.filter((r) => r.enabled).length,
+    conflicts: [],
   })
   const pushState = () => emit({ type: 'state', snapshot: snap() })
   const outcome = (s: ServerView): LastResult => {
@@ -99,13 +151,15 @@ export function createDemoBackend(): Backend {
       if (prev) {
         conn.phase = 'on'
         emit({ type: 'notice', level: 'error', title: `Couldn't reach ${s.name}`, detail: `Still connected through ${prev.name}` })
+        log('error', 'app', `Couldn't reach ${s.name}: still connected through ${prev.name}`)
       } else {
         Object.assign(conn, { phase: 'off', live_id: null, since: null, verified_ms: null })
         emit({ type: 'notice', level: 'error', title: `Couldn't connect to ${s.name}`, detail: res.reason })
       }
     } else {
       s.real = res
-      Object.assign(conn, { phase: 'on', live_id: s.id, since: Date.now(), verified_ms: res.ms, socks: 'socks5://127.0.0.1:10808', http: 'http://127.0.0.1:10809' })
+      Object.assign(conn, { phase: 'on', live_id: s.id, since: Date.now(), verified_ms: res.ms, socks: '127.0.0.1:10808', http: '127.0.0.1:10809', auth: 'demo:demo' })
+      log('info', 'app', `Connected to ${s.name}: verified in ${res.ms} ms`)
     }
     pushState()
     return null
@@ -157,7 +211,27 @@ export function createDemoBackend(): Backend {
         return null
       case 'set_system_proxy':
         conn.system_proxy = req.enabled
+        settings.system_proxy = req.enabled
         pushState()
+        return null
+      case 'get_settings':
+        return { ...settings, system_proxy: conn.system_proxy, presets: PRESETS }
+      case 'set_settings': {
+        const rules = req.settings.routing.rules.map((r, i) => ({ ...r, match: normalize(r.match), id: r.id || `d${Date.now()}${i}` }))
+        settings = { ...req.settings, system_proxy: conn.system_proxy, routing: { ...req.settings.routing, rules } }
+        for (const [h, e] of activity) activity.set(h, { ...e, rule: route(h).rule })
+        pushState()
+        return { ...settings, presets: PRESETS }
+      }
+      case 'get_activity':
+        return [...activity.values()]
+      case 'clear_activity':
+        activity.clear()
+        return null
+      case 'get_logs':
+        return [...logs]
+      case 'clear_logs':
+        logs.length = 0
         return null
     }
   }

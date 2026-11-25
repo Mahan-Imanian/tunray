@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { backend } from './backend'
-import type { EngineEvent, LinkStatus, Request, Snapshot } from './types'
+import type { ActivityEntry, EngineEvent, LinkStatus, LogLine, Request, Snapshot } from './types'
+
+const MAX_LOGS = 2000
 
 export const PROTOCOL_VERSION = 1
 
@@ -9,6 +11,8 @@ export function useEngine() {
   const [snap, setSnap] = useState<Snapshot | null>(null)
   const [link, setLink] = useState<LinkStatus>({ connected: false })
   const [error, setError] = useState<string | null>(null)
+  const [activity, setActivity] = useState<Map<string, ActivityEntry>>(() => new Map())
+  const [logs, setLogs] = useState<LogLine[]>([])
   const onFinishRef = useRef<((e: Extract<EngineEvent, { type: 'test_finished' }>) => void) | null>(null)
 
   useEffect(() => {
@@ -28,10 +32,23 @@ export function useEngine() {
           onFinishRef.current?.(e)
           break
         case 'notice': {
-          const f = e.level === 'error' ? toast.error : e.level === 'warn' ? toast.warning : toast
+          const f = e.level === 'error' ? toast.error : e.level === 'warning' || e.level === 'warn' ? toast.warning : e.level === 'success' ? toast.success : toast
           f(e.title, { description: e.detail ?? undefined })
           break
         }
+        case 'log':
+          setLogs((l) => (l.length >= MAX_LOGS ? [...l.slice(l.length - MAX_LOGS + 1), e.entry] : [...l, e.entry]))
+          break
+        case 'activity':
+          setActivity((m) => {
+            const n = new Map(m)
+            for (const a of e.entries) n.set(a.host, a)
+            return n
+          })
+          break
+        case 'health':
+          setSnap((s) => (s ? { ...s, health: [...(s.health ?? []).slice(-59), e.point] } : s))
+          break
       }
     })
     const offSt = backend.onStatus((s) => {
@@ -42,6 +59,11 @@ export function useEngine() {
         .then((x) => {
           setSnap(x)
           setError(null)
+          return Promise.all([backend.rpc<ActivityEntry[]>({ type: 'get_activity' }), backend.rpc<LogLine[]>({ type: 'get_logs' })])
+        })
+        .then(([a, l]) => {
+          setActivity(new Map(a.map((x) => [x.host, x])))
+          setLogs(l)
         })
         .catch((e) => setError(String(e)))
     })
@@ -67,5 +89,14 @@ export function useEngine() {
     }
   }, [])
 
-  return { snap, link, error, call, onFinishRef, kind: backend.kind }
+  const clearActivity = useCallback(() => {
+    setActivity(new Map())
+    void backend.rpc({ type: 'clear_activity' }).catch(() => {})
+  }, [])
+  const clearLogs = useCallback(() => {
+    setLogs([])
+    void backend.rpc({ type: 'clear_logs' }).catch(() => {})
+  }, [])
+
+  return { snap, link, error, call, onFinishRef, kind: backend.kind, activity, logs, clearActivity, clearLogs }
 }

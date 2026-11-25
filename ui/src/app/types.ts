@@ -23,6 +23,7 @@ export type ConnView = {
   socks: string | null
   http: string | null
   system_proxy: boolean
+  auth?: string | null
 }
 
 export type Snapshot = {
@@ -31,6 +32,24 @@ export type Snapshot = {
   testing: { kind: TestKind; done: number; total: number; started_at: number } | null
   core: { version: string; verified: boolean; error: string | null }
   conflicts?: Conflict[]
+  health?: HealthPoint[]
+  routing_mode?: 'rules' | 'global' | ''
+  rule_count?: number
+}
+
+export type HealthPoint = { at: number; ms: number | null }
+export type ActivityEntry = { host: string; port: number; network: string; inbound: string; outbound: string; count: number; first: number; last: number; rule: string | null }
+export type LogLine = { at: number; level: 'error' | 'warning' | 'info' | 'debug'; source: 'xray' | 'app'; line: string }
+export type RuleAction = 'proxy' | 'direct' | 'block'
+export type Rule = { id: string; match: string; action: RuleAction; enabled: boolean; preset?: string | null }
+export type Preset = { id: string; name: string; description: string; matchers: string[]; action: RuleAction }
+export type Settings = {
+  system_proxy: boolean
+  routing: { mode: 'rules' | 'global'; rules: Rule[] }
+  test_concurrency: number
+  test_timeout_secs: number
+  probe_url: string
+  presets?: Preset[]
 }
 
 export type Conflict = { kind: 'vpn_adapter' | 'proxy_app' | 'system_proxy'; name: string; detail: string; blocks_tun: boolean }
@@ -43,7 +62,9 @@ export type EngineEvent =
   | { type: 'test_result'; id: string; kind: TestKind; result: LastResult; done: number; total: number }
   | { type: 'test_finished'; kind: TestKind; ok: number; total: number; cancelled: boolean }
   | { type: 'notice'; level: string; title: string; detail: string | null }
-  | { type: 'log'; line: string }
+  | { type: 'log'; entry: LogLine }
+  | { type: 'activity'; entries: ActivityEntry[] }
+  | { type: 'health'; point: HealthPoint }
 
 export type Request =
   | { type: 'hello'; version: number }
@@ -55,6 +76,12 @@ export type Request =
   | { type: 'connect'; id: string }
   | { type: 'disconnect' }
   | { type: 'set_system_proxy'; enabled: boolean }
+  | { type: 'get_settings' }
+  | { type: 'set_settings'; settings: Settings }
+  | { type: 'get_activity' }
+  | { type: 'clear_activity' }
+  | { type: 'get_logs' }
+  | { type: 'clear_logs' }
 
 export type LinkStatus = { connected: boolean; error?: string; reconnected?: boolean }
 

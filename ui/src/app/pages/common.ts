@@ -1,0 +1,71 @@
+import type { Row } from '../rows'
+import type { ActivityEntry, LogLine, Request, RuleAction, Snapshot } from '../types'
+
+export type Page = 'overview' | 'servers' | 'rules' | 'activity' | 'logs' | 'settings'
+
+export type PageCtx = {
+  snap: Snapshot | null
+  servers: Row[]
+  activity: Map<string, ActivityEntry>
+  logs: LogLine[]
+  call: <T = unknown>(req: Request, opts?: { quiet?: boolean }) => Promise<T>
+  go: (p: Page) => void
+  connect: (id: string) => void
+  disconnect: () => void
+  testAll: () => void
+  clearActivity: () => void
+  clearLogs: () => void
+  engineDown: boolean
+}
+
+export const ACTION_LABEL: Record<RuleAction, string> = { proxy: 'Through proxy', direct: 'Direct', block: 'Blocked' }
+
+/** Colours for a route, shared by Rules and Activity so a route always looks the same. */
+export const ROUTE: Record<string, { label: string; bg: string; fg: string }> = {
+  proxy: { label: 'Proxy', bg: 'rgba(76,157,255,.14)', fg: '#8cc0ff' },
+  direct: { label: 'Direct', bg: 'rgba(50,215,75,.14)', fg: '#5fe07a' },
+  block: { label: 'Blocked', bg: 'rgba(255,105,97,.14)', fg: '#ff8a84' },
+  'dns-out': { label: 'DNS', bg: 'rgba(255,255,255,.08)', fg: '#a1a1a8' },
+}
+
+/** Mirrors the engine's matcher (vpn-core routing.rs) so the Rules page can answer "which rule handles this site?". */
+export function matches(matcher: string, host: string): boolean {
+  const h = host.trim().toLowerCase().replace(/\.$/, '')
+  const isV4 = /^\d{1,3}(\.\d{1,3}){3}$/.test(h)
+  if (isV4 || h.includes(':')) {
+    // IPv6 ranges are matched by the engine; the preview only covers IPv4.
+    const cidr = /^(\d{1,3}(?:\.\d{1,3}){3})\/(\d{1,2})$/.exec(matcher)
+    if (!isV4 || !cidr) return false
+    const n = (ip: string) => ip.split('.').reduce((a, o) => a * 256 + Number(o), 0)
+    const p = Number(cidr[2])
+    const size = 2 ** (32 - p)
+    return Math.floor(n(h) / size) === Math.floor(n(cidr[1]) / size)
+  }
+  const [kind, value] = matcher.split(/:(.*)/s)
+  if (kind === 'domain') return h === value || h.endsWith('.' + value)
+  if (kind === 'full') return h === value
+  if (kind === 'keyword') return h.includes(value)
+  return false
+}
+
+/** "domain:example.com" -> "example.com and its subdomains". */
+export function describeMatcher(m: string): { main: string; sub: string } {
+  const [kind, value] = m.split(/:(.*)/s)
+  if (kind === 'domain') return { main: value, sub: 'and its subdomains' }
+  if (kind === 'full') return { main: value, sub: 'this exact name only' }
+  if (kind === 'keyword') return { main: value, sub: 'any site containing this' }
+  return { main: m, sub: m.endsWith('/32') || m.endsWith('/128') ? 'this address' : 'this address range' }
+}
+
+export function fmtTime(t: number) {
+  return new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+}
+
+export function fmtDuration(ms: number) {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  if (h) return `${h} h ${m} min`
+  if (m) return `${m} min`
+  return `${s} s`
+}

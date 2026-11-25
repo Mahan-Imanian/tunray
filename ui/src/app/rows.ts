@@ -1,0 +1,39 @@
+import type { ServerView } from './types'
+
+export type Result = 'ok' | 'slow' | 'failed' | 'untested' | 'unsupported'
+export type Row = ServerView & { code: string; delay: number | null; pingMs: number | null; result: Result; reason: string | null }
+
+export const SLOW_MS = 1500
+export const CODE: Record<string, string> = { VLESS: 'VL', VMess: 'VM', Trojan: 'TR', Shadowsocks: 'SS', Hysteria2: 'HY', WireGuard: 'WG' }
+
+export const RES: Record<Result | 'testing', { t: string; bg: string; fg: string; selFg: string }> = {
+  ok: { t: 'Works', bg: 'rgba(50,215,75,.14)', fg: '#5fe07a', selFg: '#1e7a3c' },
+  slow: { t: 'Slow', bg: 'rgba(255,179,64,.14)', fg: '#ffc266', selFg: '#a35c00' },
+  failed: { t: 'Failed', bg: 'rgba(255,105,97,.14)', fg: '#ff8a84', selFg: '#c0392b' },
+  untested: { t: 'Not tested', bg: 'rgba(255,255,255,.08)', fg: '#a1a1a8', selFg: '#3a3a3e' },
+  unsupported: { t: 'Not supported', bg: 'rgba(255,255,255,.08)', fg: '#a1a1a8', selFg: '#3a3a3e' },
+  testing: { t: 'Testing…', bg: 'rgba(76,157,255,.14)', fg: '#8cc0ff', selFg: '#0b63ce' },
+}
+
+export function toRow(s: ServerView): Row {
+  const r = s.real
+  const delay = r?.result === 'ok' ? r.ms : null
+  const result: Result = !r ? 'untested' : r.result === 'ok' ? (r.ms >= SLOW_MS ? 'slow' : 'ok') : r.result === 'unsupported' ? 'unsupported' : 'failed'
+  return {
+    ...s,
+    code: CODE[s.protocol] ?? s.protocol.slice(0, 2).toUpperCase(),
+    delay,
+    pingMs: s.ping?.result === 'ok' ? s.ping.ms : null,
+    result,
+    reason: r && r.result !== 'ok' ? r.reason : null,
+  }
+}
+
+export function ago(t: number | null) {
+  if (!t) return '—'
+  const s = Math.round((Date.now() - t) / 1000)
+  if (s < 60) return 'just now'
+  if (s < 3600) return `${Math.round(s / 60)} min ago`
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`
+  return new Date(t).toLocaleDateString()
+}

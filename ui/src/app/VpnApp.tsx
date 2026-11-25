@@ -1,58 +1,30 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react'
 import { Toaster, toast } from 'sonner'
-import { AlertTriangle, ArrowDown, ArrowUp, ChevronsUpDown, ClipboardPaste, Database, Globe, Link2, Loader2, Play, Plus, Power, Search, SearchX, Server as ServerIcon, Square, Trash2 } from 'lucide-react'
+import { Activity as ActivityIcon, AlertTriangle, ArrowDown, ArrowUp, ChevronsUpDown, ClipboardPaste, Database, Globe, LayoutDashboard, Link2, Loader2, Play, Plus, Power, Route, ScrollText, Search, SearchX, Server as ServerIcon, Settings2, Square, Trash2 } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { CSS } from './style'
+import { RES, SLOW_MS, ago, toRow, type Row } from './rows'
 import { useEngine } from './useEngine'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { mark } from './backend'
-import type { Conflict, ImportSource, ImportSummary, ServerView } from './types'
+import type { Page, PageCtx } from './pages/common'
 
-type Result = 'ok' | 'slow' | 'failed' | 'untested' | 'unsupported'
+const Overview = lazy(() => import('./pages/Overview'))
+const RulesPage = lazy(() => import('./pages/Rules'))
+const ActivityPage = lazy(() => import('./pages/Activity'))
+const LogsPage = lazy(() => import('./pages/Logs'))
+const SettingsPage = lazy(() => import('./pages/Settings'))
+const PAGES: Page[] = ['overview', 'servers', 'rules', 'activity', 'logs', 'settings']
+import type { Conflict, ImportSource, ImportSummary } from './types'
+
 type Filter = 'all' | 'working' | 'untested' | 'failed'
-type Row = ServerView & { code: string; delay: number | null; pingMs: number | null; result: Result; reason: string | null }
-
 const SPRING = { type: 'spring' as const, visualDuration: 0.35, bounce: 0.12 }
 const LABEL: Record<Filter, string> = { all: 'All', working: 'Working', untested: 'Not tested', failed: 'Failed' }
-const SLOW_MS = 1500
 const BIG_LIST = 300
 const ROW_H = 52
-const CODE: Record<string, string> = { VLESS: 'VL', VMess: 'VM', Trojan: 'TR', Shadowsocks: 'SS', Hysteria2: 'HY', WireGuard: 'WG' }
-
-const RES: Record<Result | 'testing', { t: string; bg: string; fg: string; selFg: string }> = {
-  ok: { t: 'Works', bg: 'rgba(50,215,75,.14)', fg: '#5fe07a', selFg: '#1e7a3c' },
-  slow: { t: 'Slow', bg: 'rgba(255,179,64,.14)', fg: '#ffc266', selFg: '#a35c00' },
-  failed: { t: 'Failed', bg: 'rgba(255,105,97,.14)', fg: '#ff8a84', selFg: '#c0392b' },
-  untested: { t: 'Not tested', bg: 'rgba(255,255,255,.08)', fg: '#a1a1a8', selFg: '#3a3a3e' },
-  unsupported: { t: 'Not supported', bg: 'rgba(255,255,255,.08)', fg: '#a1a1a8', selFg: '#3a3a3e' },
-  testing: { t: 'Testing…', bg: 'rgba(76,157,255,.14)', fg: '#8cc0ff', selFg: '#0b63ce' },
-}
-
-function toRow(s: ServerView): Row {
-  const r = s.real
-  const delay = r?.result === 'ok' ? r.ms : null
-  const result: Result = !r ? 'untested' : r.result === 'ok' ? (r.ms >= SLOW_MS ? 'slow' : 'ok') : r.result === 'unsupported' ? 'unsupported' : 'failed'
-  return {
-    ...s,
-    code: CODE[s.protocol] ?? s.protocol.slice(0, 2).toUpperCase(),
-    delay,
-    pingMs: s.ping?.result === 'ok' ? s.ping.ms : null,
-    result,
-    reason: r && r.result !== 'ok' ? r.reason : null,
-  }
-}
-
-function ago(t: number | null) {
-  if (!t) return '—'
-  const s = Math.round((Date.now() - t) / 1000)
-  if (s < 60) return 'just now'
-  if (s < 3600) return `${Math.round(s / 60)} min ago`
-  if (s < 86400) return `${Math.round(s / 3600)} h ago`
-  return new Date(t).toLocaleDateString()
-}
 
 function sourceFor(text: string): ImportSource {
   const t = text.trim()
@@ -61,7 +33,8 @@ function sourceFor(text: string): ImportSource {
 
 export default function VpnApp() {
   const reduce = useReducedMotion()
-  const { snap, link, error, call, onFinishRef, kind } = useEngine()
+  const { snap, link, error, call, onFinishRef, kind, activity, logs, clearActivity, clearLogs } = useEngine()
+  const [page, setPage] = useState<Page>('servers')
   const servers = useMemo(() => (snap?.servers ?? []).map(toRow), [snap?.servers])
   const conn = snap?.conn
   const phase = conn?.phase ?? 'off'
@@ -165,7 +138,12 @@ export default function VpnApp() {
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return
+      const n = Number(e.key)
+      if (n >= 1 && n <= PAGES.length) {
+        e.preventDefault()
+        setPage(PAGES[n - 1])
+      } else if (e.key.toLowerCase() === 'f' && page === 'servers') {
         e.preventDefault()
         searchRef.current?.focus()
       }
@@ -333,7 +311,22 @@ export default function VpnApp() {
     phase === 'connecting' && tgt ? (switching && live ? `Still protected via ${live.name}` : 'Checking the server answers…') : on && live ? `${live.name} · ${conn?.verified_ms ?? live.delay ?? '–'} ms` : 'Traffic goes out directly'
 
   const conflicts = snap?.conflicts ?? []
+  const errorCount = useMemo(() => logs.filter((l) => l.level === 'error').length, [logs])
   const engineDown = !link.connected || error != null || (snap != null && !snap.core.verified)
+  const ctx: PageCtx = {
+    snap,
+    servers,
+    activity,
+    logs,
+    call,
+    go: setPage,
+    connect: (id) => connect(id),
+    disconnect: () => void call({ type: 'disconnect' }).catch(() => {}),
+    testAll: () => testIds(null),
+    clearActivity,
+    clearLogs,
+    engineDown,
+  }
   const engineMsg = error ?? (snap && !snap.core.verified ? `The Xray engine failed its integrity check. ${snap.core.error ?? ''}` : link.error ?? 'Starting the engine…')
 
   return (
@@ -349,19 +342,42 @@ export default function VpnApp() {
           {kind === 'demo' && <span className="demo">Demo data</span>}
         </div>
         <nav aria-label="Main">
-          <button className="nav" aria-current={group == null ? 'page' : undefined} onClick={() => setGroup(null)}>
+          <button className="nav" aria-current={page === 'overview' ? 'page' : undefined} onClick={() => setPage('overview')}>
+            <LayoutDashboard />
+            Overview
+          </button>
+          <button className="nav" aria-current={page === 'servers' && group == null ? 'page' : undefined} onClick={() => (setPage('servers'), setGroup(null))}>
             <ServerIcon />
-            All servers
+            Servers
             <span className="cnt">{servers.length}</span>
           </button>
-          {groups.length > 0 && <div className="sec">Groups</div>}
           {groups.map(([g, n]) => (
-            <button key={g} className="nav" aria-current={group === g ? 'page' : undefined} onClick={() => setGroup(g)}>
+            <button key={g} className="nav sub" aria-current={page === 'servers' && group === g ? 'page' : undefined} onClick={() => (setPage('servers'), setGroup(g))}>
               <Link2 />
               <span className="gname">{g}</span>
               <span className="cnt">{n}</span>
             </button>
           ))}
+          <button className="nav" aria-current={page === 'rules' ? 'page' : undefined} onClick={() => setPage('rules')}>
+            <Route />
+            Rules
+            {(snap?.rule_count ?? 0) > 0 && snap?.routing_mode !== 'global' && <span className="cnt">{snap?.rule_count}</span>}
+            {snap?.routing_mode === 'global' && <span className="cnt">Global</span>}
+          </button>
+          <button className="nav" aria-current={page === 'activity' ? 'page' : undefined} onClick={() => setPage('activity')}>
+            <ActivityIcon />
+            Activity
+            {activity.size > 0 && <span className="cnt">{activity.size}</span>}
+          </button>
+          <button className="nav" aria-current={page === 'logs' ? 'page' : undefined} onClick={() => setPage('logs')}>
+            <ScrollText />
+            Logs
+            {errorCount > 0 && <span className="cnt err" aria-label={`${errorCount} errors`}>{errorCount}</span>}
+          </button>
+          <button className="nav" aria-current={page === 'settings' ? 'page' : undefined} onClick={() => setPage('settings')} style={{ marginTop: 'auto' }}>
+            <Settings2 />
+            Settings
+          </button>
         </nav>
         <div className={`conn ${protectedNow ? 'on' : ''}`}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -415,6 +431,16 @@ export default function VpnApp() {
             <span>{engineMsg}</span>
           </div>
         )}
+        {page !== 'servers' ? (
+          <Suspense fallback={<div className="pg" />}>
+            {page === 'overview' && <Overview ctx={ctx} />}
+            {page === 'rules' && <RulesPage ctx={ctx} />}
+            {page === 'activity' && <ActivityPage ctx={ctx} />}
+            {page === 'logs' && <LogsPage ctx={ctx} />}
+            {page === 'settings' && <SettingsPage ctx={ctx} />}
+          </Suspense>
+        ) : (
+        <>
         <header className="bar">
           <div>
             <h1>{group ?? 'Servers'}</h1>
@@ -617,6 +643,8 @@ export default function VpnApp() {
               </aside>
             </div>
           </>
+        )}
+        </>
         )}
       </main>
       <AddDialog open={addOpen} onOpenChange={setAddOpen} onImport={runImport} demo={kind === 'demo'} />
