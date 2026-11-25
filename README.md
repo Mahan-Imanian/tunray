@@ -39,7 +39,7 @@ To build the installer, run `npx tauri build` in `ui/`. It writes `src-tauri/tar
 
 ## Known limits
 
-- Proxy and system-proxy modes only. VPN mode (TUN) configs are generated and validated, but VPN mode isn't switched on until it has been tested live.
+- Proxy and system-proxy modes only in the app. VPN mode (TUN) has had one live test run from the command line, but isn't in the app yet. It refuses to start while another VPN is active: chaining through Hotspot Shield made Hotspot Shield drop its tunnel.
 - Hysteria2 servers are listed but can't be tested or used yet.
 - The installer is not signed yet, so Windows SmartScreen will warn about it. The app icon is a placeholder.
 - The name "vpn-app" is a placeholder until a real name is chosen.

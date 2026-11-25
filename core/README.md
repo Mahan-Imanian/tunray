@@ -50,9 +50,10 @@ vpnctl connect <number | name | fastest> [--port 1080]
 vpnctl config <number> [--out file] [--tun]
 vpnctl core
 vpnctl env
+vpnctl tun-test <number> --dir <folder> [--minutes 15] [--chain]   (run as administrator)
 ```
 
-Servers are stored in `%LOCALAPPDATA%\app.vpn-app.desktop\profiles.json`, outside the repo. `vpnctl config` masks secrets unless you pass `--out`. With `--tun` it builds the VPN-mode config and has Xray validate it without starting anything. `vpnctl env` shows adapters, conflicting apps and the subnet VPN mode would use; it changes nothing.
+Servers are stored in `%LOCALAPPDATA%\app.vpn-app.desktop\profiles.json`, outside the repo. `vpnctl config` masks secrets unless you pass `--out`. With `--tun` it builds the VPN-mode config and has Xray validate it without starting anything. `vpnctl env` shows adapters, conflicting apps and the subnet VPN mode would use; it changes nothing. `vpnctl tun-test` is the live VPN-mode test. It needs administrator rights and ends itself when the `heartbeat` file in `--dir` is older than 60 s, when `control` says `stop`, or at the time limit. It then restores the journal and writes `report.json`.
 
 ## Known limits
 

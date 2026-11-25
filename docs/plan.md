@@ -137,4 +137,24 @@ M1 needs no admin rights and touches no system networking, so it is safe to buil
   - **Wintun:** 0.14.1, signed by WireGuard LLC, pinned by hash and bundled next to Xray. The installer is now 13.0 MiB.
   - **Change journal (register 4):** write-ahead and flushed before each change. The first value recorded wins, it restores newest first, and anything that fails to restore is kept for the next start. Tests use a fake system; reading the real setting works without admin.
   - **Tests:** 27 pass, clippy clean.
-  - **Needs a test window with you before going further:** the engine has to run elevated (the Windows service, or a one-time elevated start) to create the adapter, routes and filters. Then come a live TUN soak (load, sleep and resume, a forced crash), a DNS leak check, and a check that your Wi-Fi survives. VPN mode stays refused while Hotspot Shield's tunnel is up, so Hotspot Shield must be disconnected for the test.
+  - **First live run, 2026-11-25 (hidden, elevated, Hotspot Shield left on at your request):** `vpnctl tun-test` ran VPN mode chained through Hotspot Shield's adapter, with a dead-man switch. A heartbeat only ticks while the internet works through the tunnel; if it stops for 60 s, the test ends and restores everything.
+    - **Worked:**
+      - The Wintun adapter came up and the four /2 routes went in.
+      - The server answered through the tunnel in 739 ms.
+      - Traffic flowed both ways: 5 MB down at about 24 Mbps and 1 MB up at about 8 Mbps, so no loop (register 1).
+      - 300 parallel lookups through Xray's DNS gave no timeouts (register 2).
+      - The exit IP changed.
+    - **Clean-up after killing Xray:** the adapter was gone and no routes were left behind (register 4).
+    - **Hotspot Shield dropped its own tunnel about 7 s after VPN mode started and did not reconnect.** The dead-man switch then ended the test after 60 s; the heartbeat target had stopped resolving through the tunnel. The cause is not pinned down. It is either Hotspot Shield reacting to the more specific routes or to the setting change on its adapter, or Xray's DoH being reset once Hotspot Shield's adapter vanished.
+    - **Fixed from the run:**
+      - The harness now finds the Xray folder when started elevated, from `System32`.
+      - Errors always land in the report.
+      - The journal treats a vanished adapter's setting as restored instead of retrying forever.
+      - The engine replays the journal when it starts.
+      - Chaining is opt-in (`--chain`); by default VPN mode refuses while another VPN is up, as register 5 intended.
+    - **Lesson:** VPN mode should not run on top of Hotspot Shield. With another VPN active, the app should offer proxy or system-proxy mode, which work alongside it today.
+  - **Still open for M3:**
+    - A run without another VPN active, including the DNS leak check (WFP filters on), sleep and resume, and a crash mid-transfer.
+    - The Windows service, so the app can start VPN mode without a UAC prompt each time.
+    - Wiring VPN mode into the engine and the UI.
+  - **Earlier note, needs a test window with you before going further:** the engine has to run elevated (the Windows service, or a one-time elevated start) to create the adapter, routes and filters. Then come a live TUN soak (load, sleep and resume, a forced crash), a DNS leak check, and a check that your Wi-Fi survives. VPN mode stays refused while Hotspot Shield's tunnel is up, so Hotspot Shield must be disconnected for the test.
