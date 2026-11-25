@@ -6,6 +6,7 @@ export type DirectionProps = { servers: Server[] }
 type Entry = { id: string; name: string; note: string; load: () => Promise<{ default: ComponentType<DirectionProps> }> }
 
 const ENTRIES: Entry[] = [
+  { id: 'hybrid', name: 'Hybrid', note: 'best of Apple + Meta', load: () => import('./Hybrid') },
   { id: 'm3', name: 'Material 3', note: 'Google', load: () => import('./M3') },
   { id: 'apple', name: 'Apple HIG', note: 'macOS style', load: () => import('./Apple') },
   { id: 'meta', name: 'Meta Astryx', note: 'Meta', load: () => import('./Meta') },
