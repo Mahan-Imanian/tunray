@@ -4,7 +4,7 @@ use vpn_core::sysproxy::{BYPASS, ProxySettings, SystemProxy};
 
 #[test]
 fn register_14_system_proxy_is_journaled_and_restored() {
-    let key = format!(r"Software\vpn-app-test\{}", std::process::id());
+    let key = format!(r"Software\tunray-test\{}", std::process::id());
     let dir = std::env::temp_dir().join(format!("vpn-sysproxy-{}", std::process::id()));
     let journal = dir.join("journal.json");
     let sp = SystemProxy::with_key(&journal, &key);
@@ -31,7 +31,7 @@ fn register_14_system_proxy_is_journaled_and_restored() {
     assert!(!journal.exists());
     assert!(!simulated_crash_then_restart.restore().unwrap(), "restore without a journal must be a no-op");
 
-    let _ = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).delete_subkey_all(format!(r"Software\vpn-app-test\{}", std::process::id()));
+    let _ = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).delete_subkey_all(format!(r"Software\tunray-test\{}", std::process::id()));
     let _ = std::fs::remove_dir_all(dir);
 }
 

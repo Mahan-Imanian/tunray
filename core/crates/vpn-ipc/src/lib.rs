@@ -4,7 +4,7 @@ pub const PROTOCOL_VERSION: u32 = 1;
 
 pub fn pipe_name() -> String {
     let user = std::env::var("USERNAME").unwrap_or_else(|_| "user".into()).replace(|c: char| !c.is_ascii_alphanumeric(), "_");
-    format!(r"\\.\pipe\vpn-app.{user}")
+    format!(r"\\.\pipe\tunray.{user}")
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -19,9 +19,7 @@ pub enum TestKind {
 pub enum ImportSource {
     Text { text: String },
     Url { url: String },
-    /// Another desktop client: "v2rayn", "nekoray" (also NekoBox and Throne), "clash" (Clash Verge Rev,
-    /// FlClash, Clash Party) or "singbox" (Hiddify, or any sing-box config file). Without a path the
-    /// first install found is used.
+    /// Another desktop client: "v2rayn" or "nekoray". Without a path the first install found is used.
     App { app: String, path: Option<String> },
     /// Older form of `App { app: "v2rayn" }`, still accepted.
     V2rayn { path: Option<String> },
@@ -41,6 +39,8 @@ pub enum Request {
     Connect { id: String },
     Disconnect,
     SetSystemProxy { enabled: bool },
+    /// VPN mode: every app through a virtual adapter, run by the TunRay service.
+    SetVpnMode { enabled: bool },
     GetSettings,
     /// The whole settings object, as returned by GetSettings with changes applied.
     SetSettings { settings: serde_json::Value },
@@ -50,6 +50,12 @@ pub enum Request {
     /// Writes a shareable report (addresses and server details removed) to the Downloads folder.
     SaveDiagnostics,
     ClearLogs,
+    /// Downloads subscriptions again (all of them without ids); the reply is a list of SubUpdate.
+    UpdateSubs { ids: Option<Vec<String>> },
+    EditSub { id: String, name: Option<String>, url: Option<String>, auto: Option<bool> },
+    /// Forgets a subscription; with `servers` its servers go too, otherwise they stay as a plain group.
+    RemoveSub { id: String, servers: bool },
+    RenameServer { id: String, name: String },
     Shutdown,
 }
 
@@ -96,6 +102,11 @@ pub struct ConnView {
     /// user:pass for the local ports, so the app can hand a ready proxy URL to the user.
     #[serde(default)]
     pub auth: Option<String>,
+    #[serde(default)]
+    pub vpn_mode: bool,
+    /// "ready", "missing" (the service isn't installed or running) or "unknown" (not checked yet).
+    #[serde(default)]
+    pub vpn_service: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -165,6 +176,30 @@ pub struct Snapshot {
     pub routing_mode: String,
     #[serde(default)]
     pub rule_count: usize,
+    #[serde(default)]
+    pub subs: Vec<SubView>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SubView {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    pub updated_at: Option<u64>,
+    pub error: Option<String>,
+    pub auto: bool,
+    pub count: usize,
+    pub updating: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SubUpdate {
+    pub id: String,
+    pub name: String,
+    pub added: usize,
+    pub removed: usize,
+    pub total: usize,
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

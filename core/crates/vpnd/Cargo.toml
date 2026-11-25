@@ -3,7 +3,13 @@ name = "vpnd"
 edition.workspace = true
 version.workspace = true
 
+[[bin]]
+name = "tunrayd"
+path = "src/main.rs"
+
 [dependencies]
+reqwest.workspace = true
+vpn-svc = { path = "../vpn-svc" }
 vpn-core = { path = "../vpn-core" }
 vpn-ipc = { path = "../vpn-ipc" }
 anyhow.workspace = true

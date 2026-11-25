@@ -1,6 +1,8 @@
 mod daemon;
 mod diagnostics;
 mod resilience;
+mod subs;
+mod vpnsvc;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -65,6 +67,10 @@ async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Value) 
                 daemon.set_system_proxy(enabled).await?;
                 serde_json::Value::Null
             }
+            Request::SetVpnMode { enabled } => {
+                daemon.set_vpn_mode(enabled).await?;
+                serde_json::Value::Null
+            }
             Request::GetSettings => daemon.settings().await,
             Request::SetSettings { settings } => daemon.set_settings(settings).await?,
             Request::GetActivity => serde_json::to_value(daemon.activity())?,
@@ -74,6 +80,19 @@ async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Value) 
             }
             Request::GetLogs => serde_json::to_value(daemon.logs())?,
             Request::SaveDiagnostics => serde_json::json!({ "path": daemon.save_diagnostics().await? }),
+            Request::UpdateSubs { ids } => serde_json::to_value(daemon.update_subs(ids).await)?,
+            Request::EditSub { id, name, url, auto } => {
+                daemon.edit_sub(id, name, url, auto).await?;
+                serde_json::Value::Null
+            }
+            Request::RemoveSub { id, servers } => {
+                daemon.remove_sub(id, servers).await?;
+                serde_json::Value::Null
+            }
+            Request::RenameServer { id, name } => {
+                daemon.rename_server(id, name).await?;
+                serde_json::Value::Null
+            }
             Request::ClearLogs => {
                 daemon.clear_logs();
                 serde_json::Value::Null

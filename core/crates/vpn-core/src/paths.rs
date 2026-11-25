@@ -1,8 +1,10 @@
 use std::path::PathBuf;
 
 /// Matches the app's bundle identifier, so the uninstaller's "delete app data" option covers it.
-pub const DATA_DIR_NAME: &str = "app.vpn-app.desktop";
-const OLD_DATA_DIR_NAME: &str = "vpn-app";
+pub const DATA_DIR_NAME: &str = "app.tunray.desktop";
+/// Earlier names of the data folder, newest first: the bundle id before the rename, then the first one.
+const OLD_DIR: &str = "app.vpn-app.desktop";
+const OLDEST_DIR: &str = "vpn-app";
 const FILES: &[&str] = &["profiles.json", "results.json", "sysproxy.journal.json"];
 
 fn local_app_data() -> PathBuf {
@@ -13,7 +15,24 @@ fn local_app_data() -> PathBuf {
 /// Moves data from the old folder, which a per-user install would now use as its program folder.
 pub fn data_dir() -> PathBuf {
     let dir = local_app_data().join(DATA_DIR_NAME);
-    let old = local_app_data().join(OLD_DATA_DIR_NAME);
+    // The web view may create the new folder first, so the engine's own files move one by one.
+    let previous = local_app_data().join(OLD_DIR);
+    if previous.join("profiles.json").exists() && !dir.join("profiles.json").exists() && std::fs::create_dir_all(&dir).is_ok() {
+        for e in std::fs::read_dir(&previous).into_iter().flatten().flatten() {
+            let name = e.file_name();
+            let is_engine_file = name.to_string_lossy().ends_with(".json") || name == "logs";
+            if is_engine_file {
+                let to = dir.join(&name);
+                if to.is_dir() {
+                    let _ = std::fs::remove_dir_all(&to);
+                } else {
+                    let _ = std::fs::remove_file(&to);
+                }
+                let _ = std::fs::rename(e.path(), to);
+            }
+        }
+    }
+    let old = local_app_data().join(OLDEST_DIR);
     for f in FILES {
         let (from, to) = (old.join(f), dir.join(f));
         if from.exists() && !to.exists() {

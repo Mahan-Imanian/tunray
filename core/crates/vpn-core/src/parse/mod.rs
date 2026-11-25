@@ -56,7 +56,7 @@ pub fn import_text(input: &str) -> ImportReport {
 }
 
 pub async fn fetch_subscription(url: &str, proxy: Option<&str>) -> anyhow::Result<String> {
-    let mut b = reqwest::Client::builder().timeout(Duration::from_secs(20)).user_agent(concat!("vpn-app/", env!("CARGO_PKG_VERSION"), " (v2rayN-compatible)"));
+    let mut b = reqwest::Client::builder().timeout(Duration::from_secs(20)).user_agent(concat!("TunRay/", env!("CARGO_PKG_VERSION"), " (v2rayN-compatible)"));
     if let Some(p) = proxy {
         b = b.proxy(reqwest::Proxy::all(p)?);
     }

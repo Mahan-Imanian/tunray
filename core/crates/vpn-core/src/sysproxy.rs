@@ -101,6 +101,11 @@ impl SystemProxy {
 
     #[cfg(windows)]
     pub fn enable(&self, http_port: u16) -> Result<()> {
+        self.enable_with(http_port, BYPASS)
+    }
+
+    #[cfg(windows)]
+    pub fn enable_with(&self, http_port: u16, bypass: &str) -> Result<()> {
         if !self.journal.exists() {
             let before = reg::read(&self.key)?;
             if let Some(dir) = self.journal.parent() {
@@ -111,7 +116,7 @@ impl SystemProxy {
             std::fs::OpenOptions::new().write(true).open(&tmp)?.sync_all()?;
             std::fs::rename(&tmp, &self.journal)?;
         }
-        reg::write(&self.key, &ProxySettings { enable: 1, server: Some(format!("127.0.0.1:{http_port}")), bypass: Some(BYPASS.into()), auto_config_url: None })?;
+        reg::write(&self.key, &ProxySettings { enable: 1, server: Some(format!("127.0.0.1:{http_port}")), bypass: Some(bypass.into()), auto_config_url: None })?;
         if self.notify {
             reg::notify();
         }
@@ -132,6 +137,11 @@ impl SystemProxy {
 
     #[cfg(not(windows))]
     pub fn enable(&self, _http_port: u16) -> Result<()> {
+        anyhow::bail!("system proxy is only implemented on Windows")
+    }
+
+    #[cfg(not(windows))]
+    pub fn enable_with(&self, _http_port: u16, _bypass: &str) -> Result<()> {
         anyhow::bail!("system proxy is only implemented on Windows")
     }
 
