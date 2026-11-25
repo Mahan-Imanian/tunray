@@ -1,0 +1,73 @@
+import { useSyncExternalStore } from 'react'
+import fa from './locales/fa'
+import ru from './locales/ru'
+import zh from './locales/zh'
+
+export type Lang = 'en' | 'fa' | 'zh' | 'ru'
+
+/** Each language's own name, shown in the picker. */
+export const LANGS: { id: Lang; name: string; dir: 'ltr' | 'rtl' }[] = [
+  { id: 'en', name: 'English', dir: 'ltr' },
+  { id: 'fa', name: 'فارسی', dir: 'rtl' },
+  { id: 'zh', name: '中文', dir: 'ltr' },
+  { id: 'ru', name: 'Русский', dir: 'ltr' },
+]
+
+// English text is the key; a missing translation falls back to English.
+const DICTS: Record<Exclude<Lang, 'en'>, Record<string, string>> = { fa, zh, ru }
+const KEY = 'vpn-app.lang'
+
+function initial(): Lang {
+  try {
+    const saved = localStorage.getItem(KEY) as Lang | null
+    if (saved && LANGS.some((l) => l.id === saved)) return saved
+  } catch {
+    // storage can be unavailable; fall back to the system language
+  }
+  const sys = (navigator.language || 'en').slice(0, 2)
+  return (['fa', 'zh', 'ru'] as const).find((l) => l === sys) ?? 'en'
+}
+
+let lang: Lang = initial()
+const listeners = new Set<() => void>()
+
+function apply() {
+  const dir = LANGS.find((l) => l.id === lang)?.dir ?? 'ltr'
+  document.documentElement.lang = lang
+  document.documentElement.dir = dir
+  // Vazirmatn is the standard Persian UI face; load it only when Persian is on.
+  if (lang === 'fa') void import('@fontsource-variable/vazirmatn')
+}
+apply()
+
+export function setLang(next: Lang) {
+  lang = next
+  try {
+    localStorage.setItem(KEY, next)
+  } catch {
+    // not saved; the choice still applies until the app closes
+  }
+  apply()
+  listeners.forEach((f) => f())
+}
+
+export function getLang() {
+  return lang
+}
+
+/** Translates English text, filling {name} placeholders. */
+export function t(text: string, vars?: Record<string, string | number>) {
+  const out = lang === 'en' ? text : (DICTS[lang][text] ?? text)
+  return vars ? out.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : out
+}
+
+/** Re-renders a component when the language changes. */
+export function useLang() {
+  return useSyncExternalStore(
+    (f) => {
+      listeners.add(f)
+      return () => listeners.delete(f)
+    },
+    () => lang,
+  )
+}
