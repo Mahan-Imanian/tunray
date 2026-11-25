@@ -78,7 +78,7 @@ export default function Meta({ servers }: DirectionProps) {
           variant="wash"
           sideNav={
             <SideNav
-              header={<SideNavHeading heading="vpn-app" icon={<ShieldCheck size={18} />} />}
+              header={<SideNavHeading heading="TunRay" icon={<ShieldCheck size={18} />} />}
               footer={
                 <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <Switch label={on && live ? `Connected · ${live.city}` : state === 'connecting' ? 'Connecting…' : 'Not connected'} description={on && live ? `${live.name}, ${live.real ?? '–'} ms` : 'Turn on to protect this PC'} value={on} onChange={() => cur && connect(on ? liveId : cur.id)} />

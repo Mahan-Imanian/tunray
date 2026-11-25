@@ -113,7 +113,7 @@ export default function App() {
                     <Activity className="size-4" />
                   </span>
                   <span className="grid flex-1 text-left leading-tight">
-                    <span className="truncate text-sm font-semibold">vpn-app</span>
+                    <span className="truncate text-sm font-semibold">TunRay</span>
                     <span className="truncate text-xs text-muted-foreground">Xray-core 26.11.9</span>
                   </span>
                 </SidebarMenuButton>

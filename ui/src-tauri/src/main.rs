@@ -31,9 +31,9 @@ fn vpnd_path() -> Option<PathBuf> {
     }
     let exe_dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
     let candidates = [
-        exe_dir.join("vpnd.exe"),
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../core/target/release/vpnd.exe"),
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../core/target/debug/vpnd.exe"),
+        exe_dir.join("tunrayd.exe"),
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../core/target/release/tunrayd.exe"),
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../core/target/debug/tunrayd.exe"),
     ];
     candidates.into_iter().find(|p| p.exists())
 }
@@ -42,7 +42,7 @@ fn spawn_vpnd() -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     const DETACHED_PROCESS: u32 = 0x0000_0008;
-    let bin = vpnd_path().ok_or("The engine (vpnd.exe) is missing from the install folder")?;
+    let bin = vpnd_path().ok_or("The engine (tunrayd.exe) is missing from the install folder")?;
     std::process::Command::new(bin).creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS).spawn().map_err(|e| format!("Couldn't start the engine: {e}"))?;
     Ok(())
 }
@@ -131,10 +131,35 @@ fn app_ready(stage: String, origin: Option<f64>) {
 fn reveal_report(path: String) -> Result<(), String> {
     let p = std::path::Path::new(&path);
     let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-    if !(name.starts_with("vpn-app-diagnostics-") && name.ends_with(".txt") && p.is_file()) {
+    if !(name.starts_with("tunray-diagnostics-") && name.ends_with(".txt") && p.is_file()) {
         return Err("Not a diagnostics report".into());
     }
     std::process::Command::new("explorer").arg(format!("/select,{}", p.display())).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+const RUN_NAME: &str = "TunRay";
+const OLD_RUN_NAME: &str = "vpn-app";
+
+/// Whether the app starts with Windows (into the tray).
+#[tauri::command]
+fn get_autostart() -> bool {
+    winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).open_subkey(RUN_KEY).and_then(|k| k.get_value::<String, _>(RUN_NAME)).is_ok()
+}
+
+#[tauri::command]
+fn set_autostart(enabled: bool) -> Result<(), String> {
+    let (key, _) = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).create_subkey(RUN_KEY).map_err(|e| e.to_string())?;
+    let _ = key.delete_value(OLD_RUN_NAME);
+    if enabled {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        key.set_value(RUN_NAME, &format!("\"{}\" --tray", exe.display())).map_err(|e| e.to_string())
+    } else {
+        match key.delete_value(RUN_NAME) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+            _ => Ok(()),
+        }
+    }
 }
 
 #[tauri::command]
@@ -264,7 +289,7 @@ fn main() {
             }
         })
         .manage(Engine { next: AtomicU64::new(1), tx: Mutex::new(None), pending: Arc::default(), connected: AtomicBool::new(false) })
-        .invoke_handler(tauri::generate_handler![rpc, link_status, app_ready, reveal_report])
+        .invoke_handler(tauri::generate_handler![rpc, link_status, app_ready, reveal_report, get_autostart, set_autostart])
         .setup(|app| {
             if let Some(path) = std::env::var_os("VPN_TRACE") {
                 use std::io::Write;
@@ -273,10 +298,16 @@ fn main() {
                 }
             }
             tauri::async_runtime::spawn(run(app.handle().clone()));
-            let open = MenuItem::with_id(app, "open", "Open vpn-app", true, None::<&str>)?;
+            // Started with Windows: stay in the tray until the user opens the window.
+            if !std::env::args().any(|a| a == "--tray")
+                && let Some(w) = app.get_webview_window("main")
+            {
+                let _ = w.show();
+            }
+            let open = MenuItem::with_id(app, "open", "Open TunRay", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit (disconnects)", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &quit_item])?;
-            let mut tray = TrayIconBuilder::with_id("main").tooltip("vpn-app").menu(&menu).show_menu_on_left_click(false);
+            let mut tray = TrayIconBuilder::with_id("main").tooltip("TunRay").menu(&menu).show_menu_on_left_click(false);
             if let Some(icon) = app.default_window_icon() {
                 tray = tray.icon(icon.clone());
             }

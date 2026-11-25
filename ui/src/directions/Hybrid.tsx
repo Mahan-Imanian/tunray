@@ -287,7 +287,7 @@ export default function Hybrid({ servers: initial }: DirectionProps) {
           <i>
             <Power size={14} />
           </i>
-          vpn-app
+          TunRay
         </div>
         <nav aria-label="Main">
           {[

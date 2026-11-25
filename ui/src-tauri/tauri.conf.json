@@ -1,8 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "vpn-app",
+  "productName": "TunRay",
+  "mainBinaryName": "TunRay",
   "version": "0.1.0",
-  "identifier": "app.vpn-app.desktop",
+  "identifier": "app.tunray.desktop",
   "build": {
     "beforeDevCommand": "node scripts/stage-engine.cjs && npm run dev",
     "devUrl": "http://127.0.0.1:5190",
@@ -13,13 +14,13 @@
     "windows": [
       {
         "label": "main",
-        "title": "vpn-app",
+        "title": "TunRay",
         "width": 1280,
         "height": 800,
         "minWidth": 960,
         "minHeight": 600,
         "backgroundColor": "#141416",
-        "visible": true,
+        "visible": false,
         "additionalBrowserArgs": "--in-process-gpu --disable-background-networking --disable-component-update --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection"
       }
     ],
@@ -37,7 +38,8 @@
       "icons/icon.png"
     ],
     "externalBin": [
-      "binaries/vpnd"
+      "binaries/tunrayd",
+      "binaries/tunray-svc"
     ],
     "resources": {
       "../../core/cores/26.11.9/xray.exe": "cores/26.11.9/xray.exe",
@@ -46,7 +48,8 @@
     "windows": {
       "nsis": {
         "compression": "lzma",
-        "installMode": "currentUser"
+        "installMode": "perMachine",
+        "installerHooks": "./windows/hooks.nsh"
       }
     }
   }
