@@ -60,7 +60,7 @@ enum Cmd {
 }
 
 fn data_dir() -> PathBuf {
-    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(".")).join("vpn-app")
+    vpn_core::paths::data_dir()
 }
 
 fn load(store: &PathBuf) -> Result<Vec<Profile>> {

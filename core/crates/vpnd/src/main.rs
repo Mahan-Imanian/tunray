@@ -12,7 +12,7 @@ use vpn_core::xray::core::CoreStore;
 use vpn_ipc::*;
 
 fn data_dir() -> PathBuf {
-    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(".")).join("vpn-app")
+    vpn_core::paths::data_dir()
 }
 
 fn cores_dir() -> PathBuf {

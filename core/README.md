@@ -36,7 +36,7 @@ The desktop app starts `vpnd` when it isn't running. To run it by hand:
 target/release/vpnd
 ```
 
-The protocol is one JSON object per line. Requests look like `{"id":1,"req":{"type":"get_state"}}` and get `{"id":1,"ok":true,"data":...}` back. Events arrive as `{"event":{"type":"test_result",...}}`. The request and event types are in `crates/vpn-ipc/src/lib.rs`. Data lives in `%LOCALAPPDATA%\vpn-app`.
+The protocol is one JSON object per line. Requests look like `{"id":1,"req":{"type":"get_state"}}` and get `{"id":1,"ok":true,"data":...}` back. Events arrive as `{"event":{"type":"test_result",...}}`. The request and event types are in `crates/vpn-ipc/src/lib.rs`. Data lives in `%LOCALAPPDATA%\app.vpn-app.desktop`. Data in the older `%LOCALAPPDATA%\vpn-app` folder is moved there on first start.
 
 ## vpnctl
 
@@ -49,7 +49,7 @@ vpnctl config <number> [--out file]
 vpnctl core
 ```
 
-Servers are stored in `%LOCALAPPDATA%\vpn-app\profiles.json`, outside the repo. `vpnctl config` masks secrets unless you pass `--out`.
+Servers are stored in `%LOCALAPPDATA%\app.vpn-app.desktop\profiles.json`, outside the repo. `vpnctl config` masks secrets unless you pass `--out`.
 
 ## Known limits
 
