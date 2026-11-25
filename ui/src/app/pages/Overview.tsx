@@ -1,11 +1,11 @@
 import { useMemo } from 'react'
-import { Area, AreaChart, ResponsiveContainer, Tooltip, YAxis } from 'recharts'
 import { toast } from 'sonner'
-import { AlertTriangle, ArrowRight, Copy, Play, Power, Zap } from 'lucide-react'
+import { ArrowRight, Copy, Play, Power, Zap } from 'lucide-react'
 import { RES, SLOW_MS } from '../rows'
 import { MODE_LABEL, fmtClock, fmtTime, type PageCtx } from './common'
 import { PageHead, RoutePill } from './ui'
 import { useClock } from '../useClock'
+import { Sparkline } from './Sparkline'
 import { StateGlyph } from '../controls'
 
 export default function Overview({ ctx }: { ctx: PageCtx }) {
@@ -109,21 +109,7 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
                   <span>Missed checks</span>
                 </div>
               </div>
-              <div className="spark" aria-hidden>
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={health.map((h) => ({ at: h.at, ms: h.ms }))} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
-                    <defs>
-                      <linearGradient id="ov-fill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#4c9dff" stopOpacity={0.35} />
-                        <stop offset="100%" stopColor="#4c9dff" stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
-                    <YAxis hide domain={[0, (max: number) => Math.max(max * 1.2, 200)]} />
-                    <Tooltip cursor={{ stroke: 'rgba(255,255,255,.2)' }} contentStyle={{ background: '#2a2a2e', border: '1px solid rgba(255,255,255,.12)', borderRadius: 8, fontSize: 12 }} labelFormatter={(_, p) => (p?.[0] ? fmtTime(p[0].payload.at) : '')} formatter={(v) => [v == null ? 'missed' : `${v} ms`, 'Delay']} />
-                    <Area type="monotone" dataKey="ms" stroke="#4c9dff" strokeWidth={2} fill="url(#ov-fill)" connectNulls={false} isAnimationActive={false} dot={false} />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
+              <Sparkline points={health} />
             </>
           ) : (
             <div className="card-empty">{on ? 'The first checks arrive within a minute of connecting.' : 'Connect to see how your server holds up over time.'}</div>
@@ -139,7 +125,6 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
             {(['ok', 'slow', 'failed', 'untested'] as const).map((k) => (
               <div key={k}>
                 <b style={{ color: k === 'ok' && counts.ok ? RES.ok.fg : k === 'slow' && counts.slow ? RES.slow.fg : k === 'failed' && counts.failed ? RES.failed.fg : undefined }}>
-                  {k === 'failed' && counts.failed > 0 && <AlertTriangle size={16} aria-hidden style={{ marginRight: 4, verticalAlign: -1 }} />}
                   {counts[k]}
                 </b>
                 <span>{RES[k].t}</span>
