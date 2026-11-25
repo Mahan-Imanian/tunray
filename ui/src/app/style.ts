@@ -614,4 +614,32 @@ export const CSS = `
 .hy .row[aria-selected="true"] .row-btn.live:hover { background:#2a2a2e !important; color:var(--t1); }
 .hy .row[aria-selected="true"] .live:not(.row-btn) { background:rgba(50,215,75,.16) !important; color:#5fe07a !important; }
 .hy .sigtile svg { transform:scale(1.35); }
+
+/* ===== Right-to-left (Persian). Flex and grid mirror on their own; these are the physical offsets. ===== */
+:root[dir=rtl] .hy, :root[dir=rtl] .hy-dlg, :root[dir=rtl] .hy-menu, :root[dir=rtl] .hy-cmd { font-family:"Vazirmatn Variable","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; }
+:root[dir=rtl] .hy .route { margin:0 4px 0 0; padding:0 18px 0 0; }
+:root[dir=rtl] .hy .route li::before { left:auto; right:-19px; }
+:root[dir=rtl] .hy .route li:not(:last-child)::after { left:auto; right:-16px; }
+:root[dir=rtl] .hy .hroute li { padding:18px 0 0 12px; }
+:root[dir=rtl] .hy .hroute li::before { left:auto; right:0; }
+:root[dir=rtl] .hy .hroute li:not(:last-child)::after { left:-5px; right:5px; }
+:root[dir=rtl] .hy .row .sel, :root[dir=rtl] .hy .list:not(:focus-within) .row .sel { box-shadow:inset -2px 0 0 var(--accent-ink); }
+:root[dir=rtl] .hy .nav.sub { padding-left:10px; padding-right:30px; }
+:root[dir=rtl] .hy .cnt, :root[dir=rtl] .hy .cm-time, :root[dir=rtl] .hy .card-h .card-note, :root[dir=rtl] .hy .legend li b { margin-left:0; margin-right:auto; }
+:root[dir=rtl] .hy .hero-time { margin-left:0; margin-right:4px; }
+:root[dir=rtl] .hy .kv span:last-child, :root[dir=rtl] .hy .tn, :root[dir=rtl] .hy .toplist .tc, :root[dir=rtl] .hy .slider output { text-align:left; }
+:root[dir=rtl] .hy .ms { text-align:left; }
+:root[dir=rtl] .hy .btn.link svg, :root[dir=rtl] .hy .cw-row + * svg.lucide-arrow-right { transform:scaleX(-1); }
+:root[dir=rtl] .hy .tile-mark { right:auto; left:12px; }
+:root[dir=rtl] .hy .slider input::-webkit-slider-runnable-track { background:linear-gradient(to left, var(--accent-ink) var(--pct), rgba(255,255,255,.14) var(--pct)); }
+:root[dir=rtl] .hy .row-btn { transform:translateX(-4px); }
+:root[dir=rtl] .hy .row:hover .row-btn, :root[dir=rtl] .hy .row[aria-selected="true"] .row-btn, :root[dir=rtl] .hy .row-btn.live { transform:none; }
+:root[dir=rtl] .hy .thead button, :root[dir=rtl] .hy .thead.cols > span:first-child { justify-self:start; }
+:root[dir=rtl] .hy .rule-act { margin-right:0; margin-left:6px; }
+:root[dir=rtl] .hy .rule-act::after { margin-left:0; margin-right:6px; }
+:root[dir=rtl] .hy-cmd .cmd-meta, :root[dir=rtl] .hy-cmd .cmd-key { margin-left:0; margin-right:auto; }
+:root[dir=rtl] .hy .endpoint { padding:8px 12px 8px 8px; }
+/* Addresses, ports and code stay left-to-right inside right-to-left text. */
+:root[dir=rtl] .hy code, :root[dir=rtl] .hy .mono, :root[dir=rtl] .hy .field input[spellcheck=false], :root[dir=rtl] .hy .lx, :root[dir=rtl] .hy .sig .ms, :root[dir=rtl] .hy .tags i, :root[dir=rtl] .hy kbd, :root[dir=rtl] .hy .cm-time, :root[dir=rtl] .hy .hero-time { direction:ltr; unicode-bidi:isolate; }
+:root[dir=rtl] .hy .logs .tbody { direction:ltr; }
 `
