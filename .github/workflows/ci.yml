@@ -71,6 +71,8 @@ jobs:
           cache: npm
           cache-dependency-path: ui/package-lock.json
 
+      # Same npm as development; newer npm rejects the lock file over optional wasm packages.
+      - run: npm install -g npm@11.6.2
       - run: npm ci
       - run: npx tsc -b
       - run: npx oxlint src

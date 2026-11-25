@@ -40,6 +40,7 @@ jobs:
       - name: Build the installer
         working-directory: ui
         run: |
+          npm install -g npm@11.6.2
           npm ci
           npx tauri build
 
