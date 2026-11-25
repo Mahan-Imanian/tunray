@@ -106,13 +106,24 @@ M1 needs no admin rights and touches no system networking, so it is safe to buil
   - **Engine:** `vpnd` runs once per Windows user behind a local-only named pipe, holds the server list and results, and pushes state, test progress and notices. System proxy uses a journal that is flushed before any change; a force-killed engine restores your previous proxy settings on its next start (register 14, checked live). Import from v2rayN is built in. 19 offline tests pass.
   - **App:** a Tauri 2 shell starts the engine when needed and relays requests and events. The hybrid Servers screen runs on real data: import (paste, subscription URL, v2rayN, Ctrl V anywhere), real delay tests with progress and Stop, connect, switch, disconnect and the system-proxy switch. In a plain browser it falls back to labelled demo data.
   - **End to end on your 5 servers, driven through the app's own UI:** Test all finished in about 2.4 s; connect verified in about 1.9 s; turning on system proxy reopened the session while keeping you protected; a switch kept the old server until the new one verified (about 2.3 s); disconnect put the registry back to off.
-  - **Budgets measured (release build, this laptop):**
+  - **Budgets, after a tuning pass (release build, this laptop, medians):**
 
     | Budget | Target | Measured | Verdict |
     |---|---|---|---|
-    | Package size | ≤15 MB | app + vpnd 4.8 MB zipped; with Xray 17.7 MB zipped (NSIS LZMA not measured yet) | Over with Xray bundled; Xray alone is 33 MB raw |
-    | Cold start to server list | ≤800 ms | about 1.6 s with the engine started by the app; about 1.3 s when it is already running (debug port attached) | Over; WebView2 startup takes most of it, the engine answers in about 0.2 s |
-    | UI memory | ≤120 MB | about 240 MB private across the WebView2 processes (JS heap 6 MB) | Over; this is WebView2's floor, not app state |
+    | Installer | ≤15 MB | 12.8 MiB NSIS installer with the app, `vpnd` and Xray (LZMA) | Met |
+    | Window on screen | ≤800 ms | about 80 ms; the frame is dark from the first frame, so there is no white flash | Met |
+    | Server list on a cold start | ≤800 ms | about 1.3 s; WebView2's own browser process takes about 0.95 s of it, and the page and engine about 0.3 s | Over; this is WebView2's floor on this laptop |
+    | Reopening from the tray | ≤800 ms | about 0.1–0.2 s to the window; about 1.2 s to content after the web view was unloaded | Met for the window |
+    | UI memory, window open | ≤120 MB | about 159 MB private (was about 277 MB) | Over by about 40 MB |
+    | UI memory, in the tray | ≤120 MB | about 160 MB for the first 5 minutes, then about 5 MB private (27 MB working set) once the web view is unloaded | Met after 5 minutes |
     | Engine memory | ≤25 MB | about 2 MB private, 7 MB working set while idle | Met |
+    | 10,000 servers | 60 fps | 60 fps while scrolling (p95 16.8 ms), 20 rows in the DOM, sort about 26 ms, search about 38 ms | Met |
 
-  - **Open for M2:** decide how to close the start-up and memory gaps (WebView2 flags, preloading the window, or revising the budgets), bundle `vpnd` and Xray into the installer, and remember the system-proxy preference across restarts.
+  - **What changed to get there:**
+    - Kept the design-comparison pages and their fonts out of the shipped bundle (2.5 MB → 0.7 MB).
+    - Showed the window at once with a dark background instead of waiting for the page.
+    - Ran WebView2's GPU work inside its browser process (`--in-process-gpu`). This keeps 60 fps scrolling and cuts about 120 MB. Turning the GPU off saves another 30 MB but drops long-list scrolling to 30 fps, so it was rejected.
+    - Closing the window now sends the app to the tray. The page is suspended and WebView2 is asked for less memory; after 5 minutes the web view is unloaded. The engine keeps the connection the whole time. Quit in the tray menu disconnects and stops the engine.
+    - Lists over 300 servers are virtualized; smaller lists keep the reorder animation.
+    - The installer bundles `vpnd` and the pinned Xray. Engine data moved to `%LOCALAPPDATA%\app.vpn-app.desktop` (moved automatically), because a per-user install puts the program in `%LOCALAPPDATA%\vpn-app`.
+  - **Open for M2:** remember the system-proxy preference across restarts; decide whether to accept about 160 MB with the window open or try a lighter renderer later. Neither the installer nor Quit in the tray has been clicked through by hand yet.
