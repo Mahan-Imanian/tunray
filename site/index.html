@@ -85,8 +85,9 @@
   h2 { font-size:clamp(26px,3vw,34px); line-height:1.15; font-weight:800; margin-bottom:14px; }
   .text p { color:var(--t2); margin:0 0 12px; max-width:52ch; }
   .text ul { margin:12px 0 0; padding:0; list-style:none; color:var(--t2); }
-  .text li { padding:6px 0 6px 26px; position:relative; }
-  .text li::before { content:""; position:absolute; left:0; top:15px; width:12px; height:2px; background:var(--ink); }
+  .text li { padding:6px 0 6px 30px; position:relative; }
+  .text li::before { content:""; position:absolute; left:0; top:9px; width:18px; height:18px; border-radius:50%; background:rgba(62,201,190,.14); }
+  .text li::after { content:""; position:absolute; left:6px; top:13px; width:5px; height:8px; border:solid var(--ink); border-width:0 2px 2px 0; transform:rotate(45deg); }
   .block { padding:64px 0; border-top:1px solid var(--line); }
   table { width:100%; border-collapse:collapse; font-size:15px; margin-top:20px; }
   th, td { text-align:left; padding:12px 14px; border-bottom:1px solid var(--line); vertical-align:top; }
