@@ -27,4 +27,4 @@ The measured values are in `../docs/research/vpn-ui-measurements.md`.
 
 - The VPN mode / Proxy only switch is hidden at compact widths. It needs a place there.
 - Example data (server names, the 203.0.113.24 address, plan figures) is made up.
-- "vpn-app" is a placeholder name.
+- These prototypes predate the name TunRay.
