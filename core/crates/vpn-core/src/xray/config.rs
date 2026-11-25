@@ -160,6 +160,59 @@ pub fn connect_config(p: &Profile, local: &LocalInbound) -> Result<Value, Config
     }))
 }
 
+/// Options for VPN mode (Xray's own TUN). Routes use two /1 halves so the default route is left alone (register 5).
+#[derive(Debug, Clone)]
+pub struct TunOptions {
+    pub subnet: (std::net::Ipv4Addr, u8),
+    pub dns: Vec<String>,
+    pub mtu: u16,
+    pub block_leaks: bool,
+}
+
+impl Default for TunOptions {
+    fn default() -> Self {
+        Self { subnet: (std::net::Ipv4Addr::new(172, 19, 0, 0), 30), dns: vec!["1.1.1.1".into(), "8.8.8.8".into()], mtu: 1500, block_leaks: true }
+    }
+}
+
+/// Private and link-local ranges that stay off the tunnel.
+pub const LAN_RANGES: &[&str] = &["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "224.0.0.0/4", "255.255.255.255/32", "fc00::/7", "fe80::/10", "ff00::/8"];
+
+/// VPN mode: the authenticated local ports stay (the connect probe uses them) and a TUN inbound is added.
+/// Xray writes the routes, binds its own sockets to the physical adapter so they never loop into the
+/// tunnel (register 1), answers DNS itself over DoH through the proxy (register 2) and blocks DNS
+/// outside the tunnel with WFP filters that it removes on exit (register 3).
+pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result<Value, ConfigError> {
+    let mut cfg = connect_config(p, &LocalInbound { system_port: None, ..local.clone() })?;
+    let gateway = std::net::Ipv4Addr::from(u32::from(tun.subnet.0) + 1);
+    let leaks: Vec<&str> = if tun.block_leaks { vec!["dns", "misconfigtun"] } else { vec![] };
+    cfg["inbounds"].as_array_mut().expect("inbounds").push(json!({
+        "tag": "in-tun",
+        "protocol": "tun",
+        "settings": {
+            "name": crate::netenv::OWN_ADAPTER,
+            "desc": "vpn-app",
+            "mtu": tun.mtu,
+            "gateway": [format!("{gateway}/{}", tun.subnet.1)],
+            "dns": tun.dns,
+            "autoSystemRoutingTable": ["0.0.0.0/1", "128.0.0.0/1", "::/1", "8000::/1"],
+            "autoOutboundsInterface": "auto",
+            "autoSystemWfpBlockLeak": leaks,
+        },
+        "sniffing": { "enabled": true, "destOverride": ["http", "tls", "quic"], "routeOnly": true },
+    }));
+    cfg["outbounds"].as_array_mut().expect("outbounds").push(json!({ "tag": "dns-out", "protocol": "dns" }));
+    cfg["dns"] = json!({ "tag": "dns-internal", "servers": ["https://1.1.1.1/dns-query", "https://8.8.8.8/dns-query"], "queryStrategy": "UseIP" });
+    let mut direct: Vec<&str> = vec!["127.0.0.0/8", "::1/128"];
+    direct.extend(LAN_RANGES);
+    cfg["routing"]["rules"] = json!([
+        { "type": "field", "inboundTag": ["in-tun"], "network": "udp", "port": "53", "outboundTag": "dns-out" },
+        { "type": "field", "inboundTag": ["dns-internal"], "outboundTag": "proxy" },
+        { "type": "field", "ip": direct, "outboundTag": "direct" },
+    ]);
+    Ok(cfg)
+}
+
 pub struct TestPlan {
     pub config: Value,
     pub ports: Vec<(String, Option<u16>)>,

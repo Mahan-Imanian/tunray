@@ -40,7 +40,8 @@
       "binaries/vpnd"
     ],
     "resources": {
-      "../../core/cores/26.11.9/xray.exe": "cores/26.11.9/xray.exe"
+      "../../core/cores/26.11.9/xray.exe": "cores/26.11.9/xray.exe",
+      "../../core/cores/26.11.9/wintun.dll": "cores/26.11.9/wintun.dll"
     },
     "windows": {
       "nsis": {

@@ -1,0 +1,74 @@
+use std::net::Ipv4Addr;
+
+use vpn_core::netenv::{Adapter, ConflictKind, conflicts, pick_tun_subnet};
+
+fn adapter(name: &str, description: &str, if_type: u32, ip: [u8; 4], prefix: u8) -> Adapter {
+    Adapter { luid: 0, name: name.into(), description: description.into(), if_type, up: true, ipv4: vec![(Ipv4Addr::from(ip), prefix)] }
+}
+
+#[test]
+fn register_5_another_vpn_adapter_blocks_tun() {
+    let found = conflicts(
+        &[
+            adapter("Wi-Fi", "Intel Wireless-AC 9560", 71, [192, 168, 1, 20], 24),
+            adapter("Local Area Connection", "Hotspot Shield WinTun Adapter", 53, [100, 127, 255, 253], 32),
+            adapter("vEthernet (WSL)", "Hyper-V Virtual Ethernet Adapter", 6, [172, 22, 16, 1], 20),
+            adapter("vpn-app", "Wintun Userspace Tunnel", 53, [172, 19, 0, 1], 30),
+        ],
+        &["explorer.exe".into(), "v2rayN.exe".into(), "v2rayN.exe".into()],
+        Some("127.0.0.1:10808"),
+    );
+    let kinds: Vec<_> = found.iter().map(|c| (c.kind, c.blocks_tun)).collect();
+    assert_eq!(kinds, vec![(ConflictKind::VpnAdapter, true), (ConflictKind::ProxyApp, false), (ConflictKind::SystemProxy, false)], "{found:#?}");
+    assert_eq!(found[0].name, "Local Area Connection");
+}
+
+#[test]
+fn register_5_a_clean_system_has_no_conflicts() {
+    let found = conflicts(&[adapter("Ethernet", "Realtek PCIe GbE", 6, [10, 0, 0, 5], 24)], &["code.exe".into()], None);
+    assert!(found.is_empty());
+}
+
+#[test]
+fn register_6_tun_subnet_avoids_ranges_in_use() {
+    assert_eq!(pick_tun_subnet(&[]), Some((Ipv4Addr::new(172, 19, 0, 0), 30)));
+    let used = [(Ipv4Addr::new(172, 16, 0, 0), 12)];
+    let (ip, prefix) = pick_tun_subnet(&used).unwrap();
+    assert_eq!((ip, prefix), (Ipv4Addr::new(10, 200, 0, 0), 30));
+    let busy: Vec<_> = (19..=31).map(|b| (Ipv4Addr::new(172, b, 0, 1), 24)).chain([(Ipv4Addr::new(10, 0, 0, 0), 8)]).collect();
+    assert_eq!(pick_tun_subnet(&busy), Some((Ipv4Addr::new(192, 168, 250, 0), 30)));
+}
+
+#[cfg(windows)]
+#[test]
+fn live_scan_is_fast() {
+    let t = std::time::Instant::now();
+    for _ in 0..10 {
+        let _ = vpn_core::netenv::scan(false);
+    }
+    let per = t.elapsed() / 10;
+    println!("scan takes {per:?}");
+    assert!(per < std::time::Duration::from_millis(100));
+}
+
+#[tokio::test]
+async fn registers_1_to_3_vpn_mode_config_is_valid_xray() {
+    use vpn_core::xray::config::{Credentials, LocalInbound, TunOptions, tun_config};
+    let cores = vpn_core::xray::core::CoreStore::new(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../cores"));
+    let (version, bin) = cores.active_binary().unwrap();
+    cores.verify_wintun(&version).unwrap();
+    let link = "vless://1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10@203.0.113.10:443?security=reality&type=xhttp&path=%2Fapi&mode=packet-up&sni=cdn.example.net&pbk=q3Jt0JcVbH5mSx2b8tQe3n1ZgKp7rLw9yUa6dFh4XcM&sid=ab12&fp=chrome#t";
+    let p = vpn_core::parse::parse_link(link).unwrap();
+    let local = LocalInbound { socks_port: 20900, http_port: 20901, creds: Credentials::random(), system_port: None };
+    let cfg = tun_config(&p, &local, &TunOptions::default()).unwrap();
+    let tun = &cfg["inbounds"].as_array().unwrap().iter().find(|i| i["tag"] == "in-tun").unwrap()["settings"];
+    assert_eq!(tun["autoOutboundsInterface"], "auto", "register 1: Xray's own sockets must bind to the physical adapter");
+    assert_eq!(tun["autoSystemRoutingTable"][0], "0.0.0.0/1", "register 5: leave the default route alone");
+    assert_eq!(tun["autoSystemWfpBlockLeak"][0], "dns", "register 3: block DNS outside the tunnel");
+    assert_eq!(cfg["routing"]["rules"][0]["outboundTag"], "dns-out", "register 2: DNS is answered by Xray, not the packet path");
+    config_check_ok(&bin, &cfg).await;
+}
+
+async fn config_check_ok(bin: &std::path::Path, cfg: &serde_json::Value) {
+    vpn_core::xray::core::config_check(bin, cfg).await.expect("Xray rejected the VPN-mode config");
+}

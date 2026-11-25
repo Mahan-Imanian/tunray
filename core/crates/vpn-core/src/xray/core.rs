@@ -6,6 +6,9 @@ use sha2::{Digest, Sha256};
 
 pub const PINNED: &[(&str, &str)] = &[("26.11.9", "1ca7a2cf61ba2c5d20b21a80d405b57933939751081cb289f07bd8ddf7cc3185")];
 
+/// Wintun 0.14.1, signed by WireGuard LLC. Xray loads it from its own folder for VPN mode.
+pub const WINTUN_SHA256: &str = "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce";
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct CoreState {
     pub active: String,
@@ -88,6 +91,16 @@ impl CoreStore {
             bail!("Xray {version} failed its integrity check (expected {expected}, got {actual})");
         }
         Ok(bin)
+    }
+
+    /// Checks the Wintun driver next to a core before VPN mode may start.
+    pub fn verify_wintun(&self, version: &str) -> Result<PathBuf> {
+        let dll = self.root.join(version).join("wintun.dll");
+        let actual = sha256_cached(&dll).context("wintun.dll is missing, so VPN mode cannot start")?;
+        if actual != WINTUN_SHA256 {
+            bail!("wintun.dll failed its integrity check");
+        }
+        Ok(dll)
     }
 
     pub fn active_binary(&self) -> Result<(String, PathBuf)> {
