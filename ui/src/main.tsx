@@ -7,10 +7,16 @@ import { mark } from './app/backend.ts'
 // The design comparison pages are a development aid and stay out of the shipped app.
 const Directions = import.meta.env.DEV ? lazy(() => import('./directions/Directions.tsx')) : null
 const showDirections = Directions != null && new URLSearchParams(location.search).has('directions')
+const Components = import.meta.env.DEV ? lazy(() => import('./directions/Components.tsx')) : null
+const showComponents = Components != null && new URLSearchParams(location.search).has('components')
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {showDirections && Directions ? (
+    {showComponents && Components ? (
+      <Suspense fallback={null}>
+        <Components />
+      </Suspense>
+    ) : showDirections && Directions ? (
       <Suspense fallback={null}>
         <Directions />
       </Suspense>
