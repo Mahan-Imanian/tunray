@@ -110,6 +110,7 @@ pub struct Daemon {
     activity: std::sync::Mutex<(HashMap<String, ActivityEntry>, std::collections::HashSet<String>)>,
     health: std::sync::Mutex<std::collections::VecDeque<HealthPoint>>,
     recovering: std::sync::atomic::AtomicBool,
+    logfile: crate::diagnostics::LogFile,
 }
 
 fn to_last(o: &Outcome) -> Option<LastResult> {
@@ -126,6 +127,7 @@ impl Daemon {
         let profiles = std::fs::read(data.join("profiles.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let results = std::fs::read(data.join("results.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let settings: Settings = std::fs::read(data.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let logfile = crate::diagnostics::LogFile::open(&data);
         let (events, _) = broadcast::channel(1024);
         Arc::new(Self {
             inner: Mutex::new(Inner { profiles, results, session: None, phase: ConnPhase::Off, target: None, since: None, switching_from: None, want_system_proxy: settings.system_proxy, testing: None, conflicts: Vec::new(), settings, recover_failed_open: false }),
@@ -138,6 +140,7 @@ impl Daemon {
             activity: Default::default(),
             health: Default::default(),
             recovering: Default::default(),
+            logfile,
         })
     }
 
@@ -162,6 +165,7 @@ impl Daemon {
 
     fn push_log(&self, level: &str, source: &str, line: String) {
         let entry = LogLine { at: now_ms(), level: level.into(), source: source.into(), line };
+        self.logfile.write(entry.at, level, source, &entry.line);
         if let Ok(mut logs) = self.logs.lock() {
             if logs.len() >= MAX_LOGS {
                 logs.pop_front();
@@ -785,6 +789,66 @@ impl Daemon {
                 }
             }
         });
+    }
+
+    /// Builds the shareable report and saves it to the Downloads folder. Returns the file path.
+    pub async fn save_diagnostics(&self) -> Result<String> {
+        use std::fmt::Write as _;
+        let snap = self.snapshot().await;
+        let (profiles, settings) = {
+            let inner = self.inner.lock().await;
+            (inner.profiles.clone(), inner.settings.clone())
+        };
+        let mut r = String::new();
+        let _ = writeln!(r, "vpn-app diagnostics");
+        let _ = writeln!(r, "Server names, addresses, hostnames, IDs and IP addresses are removed.\n");
+        let _ = writeln!(r, "Engine:        vpnd {}", env!("CARGO_PKG_VERSION"));
+        let _ = writeln!(r, "Core:          Xray {} ({})", snap.core.version, if snap.core.verified { "hash verified" } else { "FAILED integrity check" });
+        let _ = writeln!(r, "Windows:       {}", crate::diagnostics::windows_version());
+        let _ = writeln!(r, "Created:       {} ms since 1970 (UTC)", now_ms());
+        let _ = writeln!(r, "\n[Connection]");
+        let live = snap.conn.live_id.as_ref().and_then(|id| profiles.iter().position(|p| &p.id == id)).map(|i| format!("server {}", i + 1)).unwrap_or_else(|| "none".into());
+        let _ = writeln!(r, "Phase:         {:?}, via {live}", snap.conn.phase);
+        let _ = writeln!(r, "Mode:          {}", if snap.conn.system_proxy { "Whole PC (Windows proxy)" } else { "App ports" });
+        let _ = writeln!(r, "Routing:       {} with {} active rule(s)", snap.routing_mode, snap.rule_count);
+        let _ = writeln!(r, "Auto recovery: {}", if settings.auto_switch { "on" } else { "off" });
+        let probe_host = url::Url::parse(&settings.probe_url).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
+        let _ = writeln!(r, "Tests:         {} at once, {} s timeout, probe host {probe_host}", settings.test_concurrency, settings.test_timeout_secs);
+        let _ = writeln!(r, "\n[Servers] {}", snap.servers.len());
+        for (i, s) in snap.servers.iter().enumerate() {
+            let last = match &s.real {
+                Some(LastResult::Ok { ms }) => format!("works, {ms} ms"),
+                Some(LastResult::Failed { reason }) => format!("failed: {}", crate::diagnostics::scrub_line(reason, &profiles)),
+                Some(LastResult::Unsupported { reason }) => format!("unsupported: {reason}"),
+                None => "not tested".into(),
+            };
+            let _ = writeln!(r, "server {:<3} {} · {} · {} · {last}", i + 1, s.protocol, s.transport, s.security);
+        }
+        let _ = writeln!(r, "\n[Health] last {} checks", snap.health.len());
+        let ok: Vec<u32> = snap.health.iter().filter_map(|h| h.ms).collect();
+        if !snap.health.is_empty() {
+            let _ = writeln!(r, "answered {} of {}, average {} ms", ok.len(), snap.health.len(), if ok.is_empty() { 0 } else { ok.iter().sum::<u32>() / ok.len() as u32 });
+        }
+        let _ = writeln!(r, "\n[Other VPN and proxy apps]");
+        if snap.conflicts.is_empty() {
+            let _ = writeln!(r, "none found");
+        }
+        for c in &snap.conflicts {
+            let _ = writeln!(r, "{}: {}{}", c.kind, c.name, if c.blocks_tun { " (blocks VPN mode)" } else { "" });
+        }
+        let _ = writeln!(r, "\n[Network adapters] (names only)");
+        for a in vpn_core::netenv::adapters().unwrap_or_default().iter().filter(|a| a.up) {
+            let _ = writeln!(r, "{} · type {}{}", a.name, a.if_type, if vpn_core::netenv::is_tunnel(a) { " · tunnel" } else { "" });
+        }
+        let _ = writeln!(r, "\n[Log] last 400 lines");
+        for line in self.logfile.tail(400) {
+            let _ = writeln!(r, "{}", crate::diagnostics::scrub_line(&line, &profiles));
+        }
+        let name = format!("vpn-app-diagnostics-{}.txt", now_ms() / 1000);
+        let path = crate::diagnostics::downloads_dir().join(name);
+        std::fs::write(&path, r).with_context(|| format!("saving {}", path.display()))?;
+        self.push_log("info", "app", "Saved a diagnostics report to the Downloads folder".into());
+        Ok(path.display().to_string())
     }
 
     pub fn activity(&self) -> Vec<ActivityEntry> {

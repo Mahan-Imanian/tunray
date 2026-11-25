@@ -40,6 +40,8 @@ pub enum Request {
     GetActivity,
     ClearActivity,
     GetLogs,
+    /// Writes a shareable report (addresses and server details removed) to the Downloads folder.
+    SaveDiagnostics,
     ClearLogs,
     Shutdown,
 }

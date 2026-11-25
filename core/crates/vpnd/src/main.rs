@@ -1,4 +1,5 @@
 mod daemon;
+mod diagnostics;
 mod resilience;
 
 use std::path::PathBuf;
@@ -71,6 +72,7 @@ async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Value) 
                 serde_json::Value::Null
             }
             Request::GetLogs => serde_json::to_value(daemon.logs())?,
+            Request::SaveDiagnostics => serde_json::json!({ "path": daemon.save_diagnostics().await? }),
             Request::ClearLogs => {
                 daemon.clear_logs();
                 serde_json::Value::Null
