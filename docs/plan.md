@@ -102,3 +102,17 @@ M1 needs no admin rights and touches no system networking, so it is safe to buil
   - **Live check:** imported your 5 v2rayN profiles locally and real-delay tested all 5 through Xray 26.11.9. All work, including REALITY over TCP and REALITY over XHTTP. `vpnctl connect fastest` carried real HTTPS traffic.
   - **Found along the way:** newer v2rayN versions store the VLESS UUID in the `Password` column, not `Id`. Xray 26 also blocks loopback targets in freedom by default; the test harness allows them explicitly.
   - **Open, scheduled for M3:** a Job Object, so Xray can never outlive the service.
+- **M2 in progress (2026-11-25).**
+  - **Engine:** `vpnd` runs once per Windows user behind a local-only named pipe, holds the server list and results, and pushes state, test progress and notices. System proxy uses a journal that is flushed before any change; a force-killed engine restores your previous proxy settings on its next start (register 14, checked live). Import from v2rayN is built in. 19 offline tests pass.
+  - **App:** a Tauri 2 shell starts the engine when needed and relays requests and events. The hybrid Servers screen runs on real data: import (paste, subscription URL, v2rayN, Ctrl V anywhere), real delay tests with progress and Stop, connect, switch, disconnect and the system-proxy switch. In a plain browser it falls back to labelled demo data.
+  - **End to end on your 5 servers, driven through the app's own UI:** Test all finished in about 2.4 s; connect verified in about 1.9 s; turning on system proxy reopened the session while keeping you protected; a switch kept the old server until the new one verified (about 2.3 s); disconnect put the registry back to off.
+  - **Budgets measured (release build, this laptop):**
+
+    | Budget | Target | Measured | Verdict |
+    |---|---|---|---|
+    | Package size | ≤15 MB | app + vpnd 4.8 MB zipped; with Xray 17.7 MB zipped (NSIS LZMA not measured yet) | Over with Xray bundled; Xray alone is 33 MB raw |
+    | Cold start to server list | ≤800 ms | about 1.6 s with the engine started by the app; about 1.3 s when it is already running (debug port attached) | Over; WebView2 startup takes most of it, the engine answers in about 0.2 s |
+    | UI memory | ≤120 MB | about 240 MB private across the WebView2 processes (JS heap 6 MB) | Over; this is WebView2's floor, not app state |
+    | Engine memory | ≤25 MB | about 2 MB private, 7 MB working set while idle | Met |
+
+  - **Open for M2:** decide how to close the start-up and memory gaps (WebView2 flags, preloading the window, or revising the budgets), bundle `vpnd` and Xray into the installer, and remember the system-proxy preference across restarts.
