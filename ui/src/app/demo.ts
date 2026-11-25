@@ -21,7 +21,9 @@ type Req<K extends Request['type']> = Extract<Request, { type: K }>
 export function createDemoBackend(): Backend {
   let n = 0
   const nextId = () => `demo${(n++).toString(16).padStart(4, '0')}`
-  const servers: ServerView[] = seed.map(([name, group, protocol, transport, security, port]) => ({
+  // ?servers=10000 fills the list for stress tests.
+  const want = Number(new URLSearchParams(location.search).get('servers')) || seed.length
+  const servers: ServerView[] = Array.from({ length: want }, (_, i) => seed[i % seed.length]).map(([name, group, protocol, transport, security, port]) => ({
     id: nextId(),
     name,
     group,
@@ -33,6 +35,7 @@ export function createDemoBackend(): Backend {
     real: null,
     tested_at: null,
   }))
+  if (want > seed.length) servers.forEach((s, i) => (s.name = `${s.name} ${i + 1}`))
   const conn: Snapshot['conn'] = { phase: 'off', live_id: null, target_id: null, verified_ms: null, since: null, socks: null, http: null, system_proxy: false }
   let testing: Snapshot['testing'] = null
   let cancel = false

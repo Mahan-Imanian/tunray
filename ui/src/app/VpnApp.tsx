@@ -7,6 +7,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { CSS } from './style'
 import { useEngine } from './useEngine'
+import { useVirtualizer } from '@tanstack/react-virtual'
+import { mark } from './backend'
 import type { ImportSource, ImportSummary, ServerView } from './types'
 
 type Result = 'ok' | 'slow' | 'failed' | 'untested' | 'unsupported'
@@ -16,6 +18,8 @@ type Row = ServerView & { code: string; delay: number | null; pingMs: number | n
 const SPRING = { type: 'spring' as const, visualDuration: 0.35, bounce: 0.12 }
 const LABEL: Record<Filter, string> = { all: 'All', working: 'Working', untested: 'Not tested', failed: 'Failed' }
 const SLOW_MS = 1500
+const BIG_LIST = 300
+const ROW_H = 52
 const CODE: Record<string, string> = { VLESS: 'VL', VMess: 'VM', Trojan: 'TR', Shadowsocks: 'SS', Hysteria2: 'HY', WireGuard: 'WG' }
 
 const RES: Record<Result | 'testing', { t: string; bg: string; fg: string; selFg: string }> = {
@@ -66,6 +70,14 @@ export default function VpnApp() {
   const target = conn?.target_id ?? null
   const testingNow = snap?.testing ?? null
   const busy = testingNow != null
+
+  const marked = useRef(false)
+  useEffect(() => {
+    if (snap && !marked.current) {
+      marked.current = true
+      mark('servers')
+    }
+  }, [snap])
 
   const [filter, setFilter] = useState<Filter>('all')
   const [groupPick, setGroup] = useState<string | null>(null)
@@ -226,7 +238,8 @@ export default function VpnApp() {
       e.preventDefault()
       setKbMove(true)
       setSel(ids[n])
-      listRef.current?.querySelector(`[data-id="${ids[n]}"]`)?.scrollIntoView({ block: 'nearest' })
+      if (big) virtual.scrollToIndex(n, { align: 'auto' })
+      else listRef.current?.querySelector(`[data-id="${ids[n]}"]`)?.scrollIntoView({ block: 'nearest' })
     }
   }
 
@@ -254,6 +267,65 @@ export default function VpnApp() {
   const switching = phase === 'connecting' && live != null
   const protectedNow = on || switching
   const isTesting = (id: string) => single === id || (busy && pending.has(id) && !snap?.servers.find((s) => s.id === id && s.tested_at && s.tested_at > (testingNow?.started_at ?? 0)))
+
+
+  // Small lists animate reordering; large ones are virtualized so 10,000 servers stay smooth.
+  const big = rows.length > BIG_LIST
+  // TanStack Virtual is fine without the React Compiler, which this app does not use.
+  // oxlint-disable-next-line react/incompatible-library
+  const virtual = useVirtualizer({ count: big ? rows.length : 0, getScrollElement: () => listRef.current, estimateSize: () => ROW_H, overscan: 8 })
+  const renderRow = (s: Row, style?: React.CSSProperties) => {
+    const isSel = s.id === sel
+    const t = isTesting(s.id)
+    const r = RES[t ? 'testing' : s.result]
+    const isLive = protectedNow && liveId === s.id
+    const Tag = big ? 'div' : motion.div
+    const anim = big ? {} : { layout: reduce ? false : ('position' as const), transition: sp }
+    return (
+      <Tag
+        {...anim}
+        key={s.id}
+        id={`hy-${s.id}`}
+        data-id={s.id}
+        role="option"
+        aria-selected={isSel}
+        aria-label={`${s.name}, ${s.protocol} ${s.transport}, ${s.delay != null ? `${s.delay} milliseconds` : 'no delay measured'}, ${r.t}${isLive ? ', connected' : ''}`}
+        className={`row cols ${isSel ? 'active' : ''}`}
+        style={style}
+        onClick={() => {
+          setKbMove(false)
+          setSel(s.id)
+        }}
+        onDoubleClick={() => connect(s.id, { fromList: true })}
+      >
+        <span className="bgh" />
+        {isSel && (big ? <span className="sel" /> : <motion.span layoutId="hy-sel" className="sel" transition={sp} />)}
+        <span className="flag" aria-hidden>
+          {s.code}
+        </span>
+        <span style={{ minWidth: 0, paddingRight: 8 }} aria-hidden>
+          <div className="nm">
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.name}</span>
+            {isLive && (
+              <span className="live" style={isSel ? { color: '#1e7a3c' } : undefined}>
+                Live
+              </span>
+            )}
+          </div>
+          <div className="sb">{s.group}</div>
+        </span>
+        <span className="proto" aria-hidden>
+          {s.protocol} · {s.security === 'REALITY' ? `REALITY ${s.transport}` : s.transport}
+        </span>
+        <span className="ms" aria-hidden style={{ color: isSel ? '#fff' : s.delay == null ? 'var(--t3)' : s.delay < SLOW_MS ? 'var(--t1)' : '#ffc266' }}>
+          {t ? '…' : s.delay != null ? `${s.delay} ms` : '—'}
+        </span>
+        <span className="pill" aria-hidden style={{ background: r.bg, color: isSel ? r.selFg : r.fg }}>
+          {r.t}
+        </span>
+      </Tag>
+    )
+  }
 
   const reopening = switching && tgt?.id === live?.id
   const statusTitle = reopening ? 'Applying system proxy…' : phase === 'connecting' && tgt ? `${switching ? 'Switching' : 'Connecting'} to ${tgt.name}…` : on && live ? 'Protected' : 'Not protected'
@@ -426,58 +498,13 @@ export default function VpnApp() {
                   </div>
                 ) : (
                   <div ref={listRef} className="list" role="listbox" aria-label="Server list" tabIndex={0} aria-activedescendant={cur ? `hy-${cur.id}` : undefined} onKeyDown={onKey} onMouseDown={() => setKbMove(false)}>
-                    <LayoutGroup id="hy-list">
-                      {rows.map((s) => {
-                        const isSel = s.id === sel
-                        const t = isTesting(s.id)
-                        const r = RES[t ? 'testing' : s.result]
-                        const isLive = protectedNow && liveId === s.id
-                        return (
-                          <motion.div
-                            layout={reduce || rows.length > 300 ? false : 'position'}
-                            transition={sp}
-                            key={s.id}
-                            id={`hy-${s.id}`}
-                            data-id={s.id}
-                            role="option"
-                            aria-selected={isSel}
-                            aria-label={`${s.name}, ${s.protocol} ${s.transport}, ${s.delay != null ? `${s.delay} milliseconds` : 'no delay measured'}, ${r.t}${isLive ? ', connected' : ''}`}
-                            className={`row cols ${isSel ? 'active' : ''}`}
-                            onClick={() => {
-                              setKbMove(false)
-                              setSel(s.id)
-                            }}
-                            onDoubleClick={() => connect(s.id, { fromList: true })}
-                          >
-                            <span className="bgh" />
-                            {isSel && <motion.span layoutId="hy-sel" className="sel" transition={sp} />}
-                            <span className="flag" aria-hidden>
-                              {s.code}
-                            </span>
-                            <span style={{ minWidth: 0, paddingRight: 8 }} aria-hidden>
-                              <div className="nm">
-                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.name}</span>
-                                {isLive && (
-                                  <span className="live" style={isSel ? { color: '#1e7a3c' } : undefined}>
-                                    Live
-                                  </span>
-                                )}
-                              </div>
-                              <div className="sb">{s.group}</div>
-                            </span>
-                            <span className="proto" aria-hidden>
-                              {s.protocol} · {s.security === 'REALITY' ? `REALITY ${s.transport}` : s.transport}
-                            </span>
-                            <span className="ms" aria-hidden style={{ color: isSel ? '#fff' : s.delay == null ? 'var(--t3)' : s.delay < SLOW_MS ? 'var(--t1)' : '#ffc266' }}>
-                              {t ? '…' : s.delay != null ? `${s.delay} ms` : '—'}
-                            </span>
-                            <span className="pill" aria-hidden style={{ background: r.bg, color: isSel ? r.selFg : r.fg }}>
-                              {r.t}
-                            </span>
-                          </motion.div>
-                        )
-                      })}
-                    </LayoutGroup>
+                    {big ? (
+                      <div style={{ height: virtual.getTotalSize(), position: 'relative' }}>
+                        {virtual.getVirtualItems().map((v) => renderRow(rows[v.index], { position: 'absolute', top: 0, left: 0, right: 0, transform: `translateY(${v.start}px)` }))}
+                      </div>
+                    ) : (
+                      <LayoutGroup id="hy-list">{rows.map((s) => renderRow(s))}</LayoutGroup>
+                    )}
                   </div>
                 )}
               </div>
