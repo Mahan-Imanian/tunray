@@ -1,4 +1,5 @@
 mod daemon;
+mod resilience;
 
 use std::path::PathBuf;
 use std::sync::Arc;

@@ -39,11 +39,13 @@ pub struct Settings {
     pub test_concurrency: usize,
     pub test_timeout_secs: u64,
     pub probe_url: String,
+    /// Switch to the next working server when the live one stops answering.
+    pub auto_switch: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { system_proxy: false, routing: Routing::default(), test_concurrency: 16, test_timeout_secs: 6, probe_url: tester::DEFAULT_PROBE.into() }
+        Self { system_proxy: false, routing: Routing::default(), test_concurrency: 16, test_timeout_secs: 6, probe_url: tester::DEFAULT_PROBE.into(), auto_switch: true }
     }
 }
 
@@ -92,6 +94,8 @@ struct Inner {
     testing: Option<Testing>,
     conflicts: Vec<ConflictView>,
     settings: Settings,
+    /// Set when the last connect attempt kept the old session because the new one failed.
+    recover_failed_open: bool,
 }
 
 pub struct Daemon {
@@ -105,6 +109,7 @@ pub struct Daemon {
     logs: std::sync::Mutex<std::collections::VecDeque<LogLine>>,
     activity: std::sync::Mutex<(HashMap<String, ActivityEntry>, std::collections::HashSet<String>)>,
     health: std::sync::Mutex<std::collections::VecDeque<HealthPoint>>,
+    recovering: std::sync::atomic::AtomicBool,
 }
 
 fn to_last(o: &Outcome) -> Option<LastResult> {
@@ -123,7 +128,7 @@ impl Daemon {
         let settings: Settings = std::fs::read(data.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let (events, _) = broadcast::channel(1024);
         Arc::new(Self {
-            inner: Mutex::new(Inner { profiles, results, session: None, phase: ConnPhase::Off, target: None, since: None, switching_from: None, want_system_proxy: settings.system_proxy, testing: None, conflicts: Vec::new(), settings }),
+            inner: Mutex::new(Inner { profiles, results, session: None, phase: ConnPhase::Off, target: None, since: None, switching_from: None, want_system_proxy: settings.system_proxy, testing: None, conflicts: Vec::new(), settings, recover_failed_open: false }),
             events,
             sysproxy: SystemProxy::new(data.join("sysproxy.journal.json")),
             data,
@@ -132,6 +137,7 @@ impl Daemon {
             logs: Default::default(),
             activity: Default::default(),
             health: Default::default(),
+            recovering: Default::default(),
         })
     }
 
@@ -163,6 +169,15 @@ impl Daemon {
             logs.push_back(entry.clone());
         }
         let _ = self.events.send(Event::Log { entry });
+    }
+
+    /// During automatic recovery each failed attempt is logged; only the outcome becomes a notice.
+    fn attempt_failed(&self, title: String, detail: String) {
+        if self.recovering.load(std::sync::atomic::Ordering::SeqCst) {
+            self.push_log("warning", "app", format!("{title}: {detail}"));
+        } else {
+            self.notice("error", title, Some(detail));
+        }
     }
 
     fn notice(&self, level: &str, title: impl Into<String>, detail: Option<String>) {
@@ -449,6 +464,7 @@ impl Daemon {
     pub async fn connect(self: &Arc<Self>, id: String, reopen: bool) -> Result<()> {
         let (profile, current, sys, routing, probe) = {
             let mut inner = self.inner.lock().await;
+            inner.recover_failed_open = false;
             if inner.phase == ConnPhase::Connecting {
                 bail!("Already connecting");
             }
@@ -495,7 +511,7 @@ impl Daemon {
                         inner.target = None;
                         inner.switching_from = None;
                         drop(inner);
-                        me.notice("error", format!("Couldn't connect to {}", profile.name), Some(format!("{error:#}")));
+                        me.attempt_failed(format!("Couldn't connect to {}", profile.name), format!("{error:#}"));
                         me.broadcast_state().await;
                         return;
                     }
@@ -527,12 +543,13 @@ impl Daemon {
                     let back = current.profile.name.clone();
                     {
                         let mut inner = me.inner.lock().await;
+                        inner.recover_failed_open = true;
                         inner.session = Some(current);
                         inner.phase = ConnPhase::On;
                         inner.target = None;
                         inner.switching_from = None;
                     }
-                    me.notice("error", format!("Couldn't reach {}", profile.name), Some(format!("Still connected through {back}. {error:#}")));
+                    me.attempt_failed(format!("Couldn't reach {}", profile.name), format!("Still connected through {back}. {error:#}"));
                     let _ = had_session;
                 }
             }
@@ -611,12 +628,98 @@ impl Daemon {
         }
     }
 
-    /// Activity is pushed at most once a second, and the connection is checked every 30 s.
+    /// One reachability check through the live session. None when nothing is connected.
+    async fn probe_once(&self) -> Option<Option<u32>> {
+        let (url, probe) = {
+            let inner = self.inner.lock().await;
+            (inner.session.as_ref().filter(|_| inner.phase == ConnPhase::On).map(|s| s.socks_url()), inner.settings.probe_url.clone())
+        };
+        let url = url?;
+        let ms = connect::verify_through(&url, &probe, std::time::Duration::from_secs(6)).await.ok();
+        let point = HealthPoint { at: now_ms(), ms };
+        if let Ok(mut h) = self.health.lock() {
+            if h.len() >= MAX_HEALTH {
+                h.pop_front();
+            }
+            h.push_back(point.clone());
+        }
+        let _ = self.events.send(Event::Health { point });
+        Some(ms)
+    }
+
+    /// Starts a connection and waits until it is verified or has failed.
+    async fn connect_wait(self: &Arc<Self>, id: String, reopen: bool) -> bool {
+        if self.connect(id.clone(), reopen).await.is_err() {
+            return false;
+        }
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while std::time::Instant::now() < deadline {
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            let inner = self.inner.lock().await;
+            if inner.phase != ConnPhase::Connecting {
+                return inner.phase == ConnPhase::On && inner.session.as_ref().is_some_and(|s| s.profile.id == id) && !inner.recover_failed_open;
+            }
+        }
+        false
+    }
+
+    /// The live server stopped answering: reconnect it, then try the fastest working servers.
+    /// The current session stays up until a replacement passes its check.
+    async fn recover_connection(self: &Arc<Self>, reason: &str) {
+        if self.recovering.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
+        let (current, candidates, auto, names) = {
+            let inner = self.inner.lock().await;
+            let current = inner.session.as_ref().map(|s| s.profile.id.clone());
+            let candidates: Vec<(String, Option<u32>)> = inner
+                .profiles
+                .iter()
+                .map(|p| (p.id.clone(), match inner.results.get(&p.id).and_then(|r| r.real.clone()) {
+                    Some(LastResult::Ok { ms }) => Some(ms),
+                    _ => None,
+                }))
+                .collect();
+            let names: HashMap<String, String> = inner.profiles.iter().map(|p| (p.id.clone(), p.name.clone())).collect();
+            (current, candidates, inner.settings.auto_switch, names)
+        };
+        if let Some(current) = current {
+            let name = |id: &str| names.get(id).cloned().unwrap_or_else(|| "the server".into());
+            self.push_log("warning", "app", format!("{} stopped answering {reason}; trying to recover", name(&current)));
+            let order = if auto { crate::resilience::fallback_order(&current, &candidates, 4) } else { vec![current.clone()] };
+            let mut recovered = false;
+            for id in order {
+                if self.connect_wait(id.clone(), id == current).await {
+                    if id == current {
+                        self.notice("info", "Reconnected", Some(format!("{} answers again {reason}", name(&id))));
+                    } else {
+                        self.notice("warning", format!("Switched to {}", name(&id)), Some(format!("{} stopped answering {reason}", name(&current))));
+                    }
+                    recovered = true;
+                    break;
+                }
+            }
+            if !recovered {
+                self.notice("error", "Your server isn't answering", Some("The app keeps checking every 30 seconds. Check your network, or pick another server.".into()));
+            }
+        }
+        self.recovering.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Background work, once a second: push activity, check the connection every 30 s, and notice
+    /// sleep and network changes so the connection recovers without the user (M4).
     pub fn start_background(self: &Arc<Self>) {
         let me = self.clone();
         tokio::spawn(async move {
-            let mut tick = tokio::time::interval(std::time::Duration::from_secs(1));
-            let mut last_health = std::time::Instant::now();
+            use std::time::{Duration, Instant};
+            let mut tick = tokio::time::interval(Duration::from_secs(1));
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            let mut last_tick = Instant::now();
+            let mut next_health = Instant::now() + HEALTH_EVERY;
+            let mut next_net = Instant::now();
+            let mut net_sig: Option<String> = None;
+            let mut misses = 0u32;
+            let mut trigger: Option<&'static str> = None;
             loop {
                 tick.tick().await;
                 let changed: Vec<ActivityEntry> = match me.activity.lock() {
@@ -629,22 +732,55 @@ impl Daemon {
                 if !changed.is_empty() {
                     let _ = me.events.send(Event::Activity { entries: changed });
                 }
-                if last_health.elapsed() >= HEALTH_EVERY {
-                    last_health = std::time::Instant::now();
-                    let (url, probe) = {
-                        let inner = me.inner.lock().await;
-                        (inner.session.as_ref().filter(|_| inner.phase == ConnPhase::On).map(|s| s.socks_url()), inner.settings.probe_url.clone())
-                    };
-                    if let Some(url) = url {
-                        let ms = connect::verify_through(&url, &probe, std::time::Duration::from_secs(6)).await.ok();
-                        let point = HealthPoint { at: now_ms(), ms };
-                        if let Ok(mut h) = me.health.lock() {
-                            if h.len() >= MAX_HEALTH {
-                                h.pop_front();
-                            }
-                            h.push_back(point.clone());
+
+                let now = Instant::now();
+                if crate::resilience::slept(now - last_tick) {
+                    me.push_log("info", "app", "The PC woke up; checking the connection".into());
+                    trigger = Some("after the PC woke up");
+                    next_health = now + Duration::from_secs(3);
+                    next_net = now + Duration::from_secs(5);
+                }
+                last_tick = now;
+
+                if now >= next_net {
+                    next_net = now + Duration::from_secs(5);
+                    let sig = tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().map(|a| crate::resilience::network_signature(&a)).unwrap_or_default()).await.unwrap_or_default();
+                    if let Some(old) = &net_sig
+                        && *old != sig
+                        && me.inner.lock().await.phase == ConnPhase::On
+                    {
+                        me.push_log("info", "app", "The network changed; checking the connection".into());
+                        trigger = Some("after the network changed");
+                        next_health = now + Duration::from_secs(3);
+                    }
+                    net_sig = Some(sig);
+                }
+
+                if now >= next_health && !me.recovering.load(std::sync::atomic::Ordering::SeqCst) {
+                    match me.probe_once().await {
+                        None => {
+                            misses = 0;
+                            trigger = None;
+                            next_health = Instant::now() + HEALTH_EVERY;
                         }
-                        let _ = me.events.send(Event::Health { point });
+                        Some(Some(_)) => {
+                            misses = 0;
+                            trigger = None;
+                            next_health = Instant::now() + HEALTH_EVERY;
+                        }
+                        Some(None) => {
+                            misses += 1;
+                            if misses >= 2 || trigger.is_some() {
+                                let reason = trigger.take().unwrap_or("during a routine check");
+                                misses = 0;
+                                let d = me.clone();
+                                tokio::spawn(async move { d.recover_connection(reason).await });
+                                next_health = Instant::now() + HEALTH_EVERY;
+                            } else {
+                                // One miss can be a blip; look again soon before acting.
+                                next_health = Instant::now() + Duration::from_secs(5);
+                            }
+                        }
                     }
                 }
             }
