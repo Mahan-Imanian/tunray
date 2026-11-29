@@ -22,8 +22,8 @@ async fn handle(ctrl: Arc<Controller>, req: Request) -> (bool, Value) {
             Request::Hello => serde_json::to_value(Hello { version: PROTOCOL_VERSION, build: env!("CARGO_PKG_VERSION").into(), elevated: ctrl.elevated })?,
             Request::Status => serde_json::to_value(ctrl.status())?,
             Request::Stop => serde_json::to_value(ctrl.stop().await)?,
-            Request::Start { profile, routing, dns, mtu } => {
-                let plan = validate_start(&profile, &routing, dns.as_deref(), mtu).map_err(anyhow::Error::msg)?;
+            Request::Start { profile, routing, dns, mtu, probe } => {
+                let plan = validate_start(&profile, &routing, dns.as_deref(), mtu, probe.as_deref()).map_err(anyhow::Error::msg)?;
                 serde_json::to_value(ctrl.start(plan).await?)?
             }
         })

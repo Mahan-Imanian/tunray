@@ -40,6 +40,9 @@ pub enum Request {
         dns: Option<String>,
         #[serde(default)]
         mtu: Option<u16>,
+        /// The address the tunnel is checked against; the app's test address. Google's when absent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        probe: Option<String>,
     },
     Stop,
     Status,
@@ -97,6 +100,7 @@ pub struct StartPlan {
     pub routing: Routing,
     pub dns: Option<IpAddr>,
     pub mtu: Option<u16>,
+    pub probe: String,
 }
 
 fn check_strings(v: &Value, path: &str) -> Result<(), String> {
@@ -206,7 +210,7 @@ pub fn validate_routing(r: &Routing) -> Result<Routing, String> {
     Ok(out)
 }
 
-pub fn validate_start(profile: &Profile, routing: &Routing, dns: Option<&str>, mtu: Option<u16>) -> Result<StartPlan, String> {
+pub fn validate_start(profile: &Profile, routing: &Routing, dns: Option<&str>, mtu: Option<u16>, probe: Option<&str>) -> Result<StartPlan, String> {
     validate_profile(profile)?;
     let routing = validate_routing(routing)?;
     let dns = match dns.map(str::trim).filter(|s| !s.is_empty()) {
@@ -224,7 +228,12 @@ pub fn validate_start(profile: &Profile, routing: &Routing, dns: Option<&str>, m
     {
         return Err(format!("MTU must be between {} and {}", MTU_RANGE.start(), MTU_RANGE.end()));
     }
-    Ok(StartPlan { profile: profile.clone(), routing, dns, mtu })
+    let probe = match probe.map(str::trim).filter(|s| !s.is_empty()) {
+        None => vpn_core::tester::DEFAULT_PROBE.to_string(),
+        Some(s) if s.len() <= 512 && !s.chars().any(char::is_control) && (s.starts_with("https://") || s.starts_with("http://")) => s.to_string(),
+        Some(_) => return Err("The test address must be a web address".into()),
+    };
+    Ok(StartPlan { profile: profile.clone(), routing, dns, mtu, probe })
 }
 
 /// Reads one line without letting a client grow the buffer past `max`. Returns false at the end
@@ -306,10 +315,12 @@ mod tests {
 
     #[test]
     fn accepts_a_normal_start() {
-        let plan = validate_start(&profile(), &Routing::default(), Some("1.1.1.1"), Some(1400)).unwrap();
+        let plan = validate_start(&profile(), &Routing::default(), Some("1.1.1.1"), Some(1400), None).unwrap();
         assert_eq!(plan.dns, Some("1.1.1.1".parse().unwrap()));
-        assert!(validate_start(&profile(), &Routing::default(), None, None).is_ok());
-        assert!(validate_start(&profile(), &Routing::default(), Some(""), None).unwrap().dns.is_none());
+        assert_eq!(plan.probe, vpn_core::tester::DEFAULT_PROBE);
+        assert!(validate_start(&profile(), &Routing::default(), None, None, Some("https://cp.cloudflare.com/generate_204")).is_ok());
+        assert!(validate_start(&profile(), &Routing::default(), None, None, Some("file:///C:/x")).is_err());
+        assert!(validate_start(&profile(), &Routing::default(), Some(""), None, None).unwrap().dns.is_none());
     }
 
     #[test]
@@ -388,12 +399,12 @@ mod tests {
     fn dns_and_mtu_are_checked() {
         let p = profile();
         let r = Routing::default();
-        assert!(validate_start(&p, &r, Some("dns.google"), None).is_err());
-        assert!(validate_start(&p, &r, Some("0.0.0.0"), None).is_err());
-        assert!(validate_start(&p, &r, Some("1.1.1.1\n"), None).is_ok());
-        assert!(validate_start(&p, &r, None, Some(100)).is_err());
-        assert!(validate_start(&p, &r, None, Some(65000)).is_err());
-        assert!(validate_start(&p, &r, None, Some(1500)).is_ok());
+        assert!(validate_start(&p, &r, Some("dns.google"), None, None).is_err());
+        assert!(validate_start(&p, &r, Some("0.0.0.0"), None, None).is_err());
+        assert!(validate_start(&p, &r, Some("1.1.1.1\n"), None, None).is_ok());
+        assert!(validate_start(&p, &r, None, Some(100), None).is_err());
+        assert!(validate_start(&p, &r, None, Some(65000), None).is_err());
+        assert!(validate_start(&p, &r, None, Some(1500), None).is_ok());
     }
 
     #[tokio::test]

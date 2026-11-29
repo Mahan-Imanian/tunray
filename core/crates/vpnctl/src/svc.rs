@@ -29,7 +29,7 @@ pub async fn run(cmd: SvcCmd, any_owner: bool, pick: impl FnOnce(&str) -> Result
         SvcCmd::Hello => Request::Hello,
         SvcCmd::Status => Request::Status,
         SvcCmd::Stop => Request::Stop,
-        SvcCmd::Start { target, dns, mtu } => Request::Start { profile: Box::new(pick(&target)?), routing: Default::default(), dns, mtu },
+        SvcCmd::Start { target, dns, mtu } => Request::Start { profile: Box::new(pick(&target)?), routing: Default::default(), dns, mtu, probe: None },
     };
     let mut client = Client::connect(!any_owner).await?;
     let reply = client.request(req, |_| {}).await?;

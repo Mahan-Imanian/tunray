@@ -1312,14 +1312,14 @@ impl Daemon {
             let _ = self.sysproxy.restore();
             s.stop().await;
         }
-        let (dns, had) = {
+        let (dns, probe, had) = {
             let inner = self.inner.lock().await;
-            (inner.settings.vpn_dns.clone(), inner.vpn.is_some())
+            (inner.settings.vpn_dns.clone(), inner.settings.probe_url.clone(), inner.vpn.is_some())
         };
         if had {
             let _ = self.svc_call(vpn_svc::proto::Request::Stop).await;
         }
-        let req = vpn_svc::proto::Request::Start { profile: Box::new(profile.clone()), routing, dns: Some(dns), mtu: None };
+        let req = vpn_svc::proto::Request::Start { profile: Box::new(profile.clone()), routing, dns: Some(dns), mtu: None, probe: Some(probe) };
         match self.svc_call(req).await {
             Ok(st) => {
                 let ms = st.get("verified_ms").and_then(serde_json::Value::as_u64).unwrap_or(0) as u32;

@@ -263,7 +263,7 @@ impl Controller {
         config_check(&bin, &cfg).await?;
 
         let supervisor = Supervisor::start(bin, cfg, SupervisorOptions { max_restarts: 3, ready_port: Some(local.socks_port), ..Default::default() }).await?;
-        match verify(&local).await {
+        match verify(&local, &plan.probe).await {
             Ok(ms) => Ok((supervisor, ms)),
             Err(e) => {
                 supervisor.stop().await;
@@ -297,8 +297,7 @@ where
 
 /// First the server through Xray's own SOCKS port, then a plain request from the service, which
 /// the new routes send through the TUN adapter.
-async fn verify(local: &LocalInbound) -> Result<u32> {
-    let probe = vpn_core::tester::DEFAULT_PROBE;
+async fn verify(local: &LocalInbound, probe: &str) -> Result<u32> {
     let socks = format!("socks5h://{}:{}@127.0.0.1:{}", local.creds.user, local.creds.pass, local.socks_port);
     vpn_core::connect::verify_retry(&socks, probe, 3, Duration::from_secs(8)).await.context("The server did not answer through Xray")?;
 
