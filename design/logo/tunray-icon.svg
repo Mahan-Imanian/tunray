@@ -1,42 +1,67 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
-    <linearGradient id="base" x1="0.12" y1="0.04" x2="0.9" y2="1">
-      <stop offset="0" stop-color="#2fbdb1"/>
-      <stop offset="0.45" stop-color="#0f948b"/>
-      <stop offset="1" stop-color="#065855"/>
+    <linearGradient id="base" x1="0.1" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#3cc9bb"/>
+      <stop offset="0.5" stop-color="#119a90"/>
+      <stop offset="1" stop-color="#075d59"/>
     </linearGradient>
-    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#fff" stop-opacity="0.30"/>
-      <stop offset="0.42" stop-color="#fff" stop-opacity="0.06"/>
-      <stop offset="0.6" stop-color="#fff" stop-opacity="0"/>
-    </linearGradient>
-    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.50"/>
-      <stop offset="0.35" stop-color="#ffffff" stop-opacity="0.08"/>
-      <stop offset="0.7" stop-color="#ffffff" stop-opacity="0"/>
-      <stop offset="1" stop-color="#012826" stop-opacity="0.45"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="0.3" cy="0.2" r="0.75">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.16"/>
+    <radialGradient id="glow" cx="0.28" cy="0.18" r="0.8">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="0.55" stop-color="#ffffff" stop-opacity="0.04"/>
       <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="glyph" x1="0" y1="0" x2="0.35" y2="1">
-      <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="1" stop-color="#d9f3ef"/>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
     </linearGradient>
-    <filter id="glyphShadow" x="-15%" y="-15%" width="135%" height="135%">
-      <feDropShadow dx="0" dy="8" stdDeviation="7" flood-color="#033b38" flood-opacity="0.45"/>
+    <linearGradient id="face" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d4f1ec"/>
+    </linearGradient>
+    <linearGradient id="side" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b736d"/>
+      <stop offset="1" stop-color="#05433f"/>
+    </linearGradient>
+    <!-- The tile's own inner shadow: darker along the bottom and right, lit along the top. -->
+    <filter id="inner" x="0" y="0" width="100%" height="100%">
+      <feOffset in="SourceAlpha" dx="-10" dy="-16" result="up"/>
+      <feGaussianBlur in="up" stdDeviation="18" result="upBlur"/>
+      <feComposite in="SourceAlpha" in2="upBlur" operator="out" result="bottomEdge"/>
+      <feFlood flood-color="#02302d" flood-opacity="0.55"/>
+      <feComposite in2="bottomEdge" operator="in" result="dark"/>
+      <feOffset in="SourceAlpha" dx="6" dy="10" result="down"/>
+      <feGaussianBlur in="down" stdDeviation="10" result="downBlur"/>
+      <feComposite in="SourceAlpha" in2="downBlur" operator="out" result="topEdge"/>
+      <feFlood flood-color="#ffffff" flood-opacity="0.45"/>
+      <feComposite in2="topEdge" operator="in" result="light"/>
+      <feMerge><feMergeNode in="dark"/><feMergeNode in="light"/></feMerge>
+    </filter>
+    <filter id="drop" x="-20%" y="-20%" width="150%" height="150%">
+      <feDropShadow dx="10" dy="18" stdDeviation="14" flood-color="#022b28" flood-opacity="0.45"/>
     </filter>
     <clipPath id="tile">
       <rect x="40" y="40" width="944" height="944" rx="212"/>
     </clipPath>
+    <path id="glyph" d="M252 250H540C670 250 765 330 765 428C765 506 722 572 655 600L785 775H628L548 662V483H655V388H345V483H445V775H252Z"/>
   </defs>
   <rect x="40" y="40" width="944" height="944" rx="212" fill="url(#base)"/>
   <g clip-path="url(#tile)">
     <rect x="40" y="40" width="944" height="944" fill="url(#glow)"/>
-    <rect x="40" y="40" width="944" height="944" fill="url(#sheen)"/>
+    <path d="M40 40H984V360C760 300 470 290 40 420Z" fill="url(#gloss)" opacity="0.55"/>
   </g>
-  <rect x="46" y="46" width="932" height="932" rx="206" fill="none" stroke="url(#rim)" stroke-width="12"/>
-  <path transform="translate(512 512) scale(1.0) translate(-518 -512)" filter="url(#glyphShadow)" fill="url(#glyph)"
-        d="M252 250H540C670 250 765 330 765 428C765 506 722 572 655 600L785 775H628L548 662V483H655V388H345V483H445V775H252Z"/>
+  <rect x="40" y="40" width="944" height="944" rx="212" fill="#000" filter="url(#inner)"/>
+  <g transform="translate(-6 0)">
+    <g filter="url(#drop)">
+      <use href="#glyph" transform="translate(16 18)" fill="url(#side)"/>
+      <use href="#glyph" transform="translate(14 15.75)" fill="url(#side)"/>
+      <use href="#glyph" transform="translate(12 13.5)" fill="url(#side)"/>
+      <use href="#glyph" transform="translate(10 11.25)" fill="url(#side)"/>
+      <use href="#glyph" transform="translate(8 9)" fill="url(#side)"/>
+      <use href="#glyph" transform="translate(6 6.75)" fill="url(#side)"/>
+      <use href="#glyph" transform="translate(4 4.5)" fill="url(#side)"/>
+      <use href="#glyph" transform="translate(2 2.25)" fill="url(#side)"/>
+    </g>
+    <use href="#glyph" fill="url(#face)"/>
+    <use href="#glyph" fill="none" stroke="#ffffff" stroke-opacity="0.6" stroke-width="3"/>
+  </g>
 </svg>

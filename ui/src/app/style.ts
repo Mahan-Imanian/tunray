@@ -777,7 +777,7 @@ export const CSS = `
 /* ===== Brand: one teal taken from the logo, Manrope for the wordmark and display type ===== */
 :root { --accent:#0a7b77; --accent-hover:#0b8681; --accent-ink:#3ec9be; --display:"Manrope Variable","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif; }
 .hy .brand { gap:10px; padding:2px 8px 14px; }
-.hy .brand img { width:28px; height:28px; border-radius:8px; box-shadow:0 0 0 1px rgba(255,255,255,.08), 0 2px 8px rgba(0,0,0,.35); }
+.hy .brand img { width:30px; height:30px; filter:drop-shadow(0 2px 6px rgba(0,0,0,.45)); }
 .hy .brand .wm { font-family:var(--display); font-size:17px; line-height:20px; font-weight:800; letter-spacing:-.02em; color:#f4fbfa; }
 .hy .bar h1, .hy .set-sec h2, .hy .hero-title, .hy .cm-title, .hy .onb h2, .hy .bignums b, .hy .ih h2, .hy-dlg [data-slot=dialog-title] { font-family:var(--display); letter-spacing:-.015em; }
 .hy .bar h1 { font-weight:750; }
@@ -785,7 +785,7 @@ export const CSS = `
 .hy .cm-btn.go, .hy .cta, .hy .btn.primary, .hy .row-btn:not(.live), .hy-dlg .btn.primary { background:var(--accent); }
 .hy .cm-btn.go:hover:not(:disabled), .hy .btn.primary:hover:not(:disabled), .hy .row-btn:not(.live):hover:not(:disabled) { background:var(--accent-hover); }
 .hy .onb-mark { display:flex; align-items:center; gap:12px; margin-bottom:6px; }
-.hy .onb-mark img { width:44px; height:44px; border-radius:12px; box-shadow:0 0 0 1px rgba(255,255,255,.08), 0 6px 20px rgba(0,0,0,.4); }
+.hy .onb-mark img { width:48px; height:48px; filter:drop-shadow(0 6px 16px rgba(0,0,0,.45)); }
 .hy .onb-mark .wm { font-family:var(--display); font-size:24px; font-weight:800; letter-spacing:-.02em; }
 .hy .about-mark { display:flex; align-items:center; gap:14px; padding:4px 0 14px; }
 .hy .about-mark img { width:52px; height:52px; border-radius:14px; box-shadow:0 0 0 1px rgba(255,255,255,.08), 0 6px 20px rgba(0,0,0,.4); }
