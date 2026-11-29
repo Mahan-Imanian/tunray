@@ -661,6 +661,10 @@ export const CSS = `
 .hy-dlg .apps-who small { font-size:12px; color:#8a8f98; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .hy-dlg > * { min-width:0; }
 .hy-dlg .apps-who small.note { white-space:normal; line-height:16px; }
+.hy-dlg .qr-row { display:flex; align-items:center; gap:10px; min-height:44px; padding-top:6px; }
+.hy-dlg .qr-row > svg { color:#8fe3da; flex:none; }
+.hy-dlg .qr-row .apps-who small { white-space:normal; line-height:16px; }
+.hy-dlg.dropping { box-shadow:0 24px 60px rgba(0,0,0,.5), inset 0 0 0 2px var(--accent-ink); }
 .hy-dlg .apps-none { font-size:12px; color:#8a8f98; white-space:nowrap; }
 .hy-dlg .btn.small { height:28px; padding:0 12px; font-size:12px; }
 

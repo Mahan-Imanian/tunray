@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { Toaster, toast } from 'sonner'
-import { Activity as ActivityIcon, AlertTriangle, ArrowDown, ArrowUp, ChevronsUpDown, ClipboardPaste, Database, Globe, LayoutDashboard, Link2, Loader2, Play, Plus, Power, Route, ScrollText, Search, SearchX, Server as ServerIcon, Settings2, Square, Trash2, X, Pencil, RefreshCw, Rss } from 'lucide-react'
+import { Activity as ActivityIcon, AlertTriangle, ArrowDown, ArrowUp, ChevronsUpDown, ClipboardPaste, Database, Globe, LayoutDashboard, Link2, Loader2, Play, Plus, Power, Route, ScrollText, Search, SearchX, Server as ServerIcon, Settings2, Square, Trash2, X, Pencil, QrCode, RefreshCw, Rss } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { CSS } from './style'
@@ -46,6 +46,12 @@ const LABEL: Record<Filter, string> = {
 }
 const BIG_LIST = 300
 const ROW_H = 52
+
+/** The first image on the clipboard or in a drop, if any. */
+function imageOf(items: DataTransferItemList | undefined): Blob | null {
+  for (const it of items ?? []) if (it.kind === 'file' && it.type.startsWith('image/')) return it.getAsFile()
+  return null
+}
 
 function sourceFor(text: string): ImportSource {
   const s = text.trim()
@@ -186,6 +192,23 @@ export default function VpnApp() {
     }
   }
 
+  const importQr = async (image: Blob) => {
+    const id = toast.loading(t('Reading the QR code…'))
+    try {
+      const { readQrCodes } = await import('./qr')
+      const codes = await readQrCodes(image)
+      if (!codes.length) {
+        toast.error(t('No QR code found in that image'), { id, description: t('Try a sharper screenshot, or crop it closer to the code.') })
+        return false
+      }
+      toast.dismiss(id)
+      return runImport(sourceFor(codes.join('\n')))
+    } catch (e) {
+      toast.error(t("Couldn't read that image"), { id, description: String(e) })
+      return false
+    }
+  }
+
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return
@@ -210,7 +233,13 @@ export default function VpnApp() {
       const el = e.target as HTMLElement | null
       if (el && (el.closest('input, textarea, [contenteditable="true"]') || addOpen)) return
       const text = e.clipboardData?.getData('text') ?? ''
-      if (!text.trim()) return
+      if (!text.trim()) {
+        const img = imageOf(e.clipboardData?.items)
+        if (!img) return
+        e.preventDefault()
+        void importQr(img)
+        return
+      }
       e.preventDefault()
       void runImport(sourceFor(text))
     }
@@ -850,7 +879,7 @@ export default function VpnApp() {
         updateSubs={() => void updateSubs(call, null)}
         setMode={setMode}
       />
-      <AddDialog open={addOpen} onOpenChange={setAddOpen} onImport={runImport} demo={kind === 'demo'} call={call} />
+      <AddDialog open={addOpen} onOpenChange={setAddOpen} onImport={runImport} onImage={importQr} demo={kind === 'demo'} call={call} />
     </div>
   )
 }
@@ -885,9 +914,35 @@ function Onboarding({ onPick }: { onPick: () => void }) {
   )
 }
 
-function AddDialog({ open, onOpenChange, onImport, demo, call }: { open: boolean; onOpenChange: (v: boolean) => void; onImport: (s: ImportSource) => Promise<boolean>; demo: boolean; call: <T>(req: Request, opts?: { quiet?: boolean }) => Promise<T> }) {
+function AddDialog({
+  open,
+  onOpenChange,
+  onImport,
+  onImage,
+  demo,
+  call,
+}: {
+  open: boolean
+  onOpenChange: (v: boolean) => void
+  onImport: (s: ImportSource) => Promise<boolean>
+  onImage: (image: Blob) => Promise<boolean>
+  demo: boolean
+  call: <T>(req: Request, opts?: { quiet?: boolean }) => Promise<T>
+}) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const fromImage = async (img: Blob | null | undefined) => {
+    if (!img) return
+    setBusy(true)
+    const ok = await onImage(img)
+    setBusy(false)
+    if (ok) {
+      setText('')
+      onOpenChange(false)
+    }
+  }
   const [apps, setApps] = useState<DetectedApp[] | null>(null)
   useEffect(() => {
     if (!open) return
@@ -908,13 +963,35 @@ function AddDialog({ open, onOpenChange, onImport, demo, call }: { open: boolean
   }
   return (
     <Dialog open={open} onOpenChange={(o) => (o || setApps(null), onOpenChange(o))}>
-      <DialogContent className="hy-dlg dark sm:max-w-[520px]">
+      <DialogContent
+        className={`hy-dlg dark sm:max-w-[520px]${dragging ? ' dropping' : ''}`}
+        onDragOver={(e) => {
+          if ([...e.dataTransfer.items].some((i) => i.type.startsWith('image/'))) {
+            e.preventDefault()
+            setDragging(true)
+          }
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          setDragging(false)
+          const img = imageOf(e.dataTransfer.items)
+          if (!img) return
+          e.preventDefault()
+          void fromImage(img)
+        }}
+      >
         <DialogTitle>{t('Add servers')}</DialogTitle>
         <DialogDescription>{t('Paste one or more share links, a base64 subscription, or a subscription URL.')}</DialogDescription>
         <textarea
           autoFocus
           value={text}
           onChange={(e) => setText(e.target.value)}
+          onPaste={(e) => {
+            const img = e.clipboardData.getData('text').trim() ? null : imageOf(e.clipboardData.items)
+            if (!img) return
+            e.preventDefault()
+            void fromImage(img)
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && src) void submit(src)
           }}
@@ -931,6 +1008,30 @@ function AddDialog({ open, onOpenChange, onImport, demo, call }: { open: boolean
             {src?.from === 'url' ? t('Add subscription') : t('Add')}
             <kbd>Ctrl Enter</kbd>
           </button>
+        </div>
+        <div className="apps">
+          <div className="apps-h">{t('From a QR code')}</div>
+          <div className="qr-row">
+            <QrCode size={18} aria-hidden />
+            <span className="apps-who">
+              <b>{t('Open a screenshot or photo of the code')}</b>
+              <small>{t('Or drop it here, or paste it with Ctrl V. From a phone: share the server as a QR code in v2rayNG, Hiddify or NekoBox, take a screenshot and send it to this PC.')}</small>
+            </span>
+            <button className="btn ghost small" disabled={busy} onClick={() => fileRef.current?.click()}>
+              {t('Open image')}
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/bmp,image/gif"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                e.target.value = ''
+                void fromImage(f)
+              }}
+            />
+          </div>
         </div>
         <div className="apps">
           <div className="apps-h">{t('From another app on this PC')}</div>
