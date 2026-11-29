@@ -211,8 +211,8 @@ phone or PC at this PC's address and the HTTP or SOCKS5 port.
 
 ## Known limitations
 
-- VPN mode hasn't had a full live run through the service yet, and it's
-  unavailable if TunRay is installed outside Program Files.
+- VPN mode has had one full live run through the service, on Windows 11
+  only. It's unavailable if TunRay is installed outside Program Files.
 - Hysteria2 servers are listed but can't be tested or used yet.
 - Newer NekoBox builds keep their profiles in a database TunRay can't read;
   paste their share links instead.
