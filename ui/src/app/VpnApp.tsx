@@ -703,13 +703,38 @@ export default function VpnApp() {
                 items={(['all', 'working', 'untested', 'failed'] as Filter[]).map((f) => ({ value: f, label: LABEL[f], count: counts[f], tone: f === 'failed' ? ('error' as const) : undefined }))}
               />
               {failedIds.length > 0 && !busy && (
-                <Tooltip>
-                  <TooltipTrigger render={<button className="btn ghost rm-failed" onClick={removeFailed} aria-disabled={engineDown} />}>
-                    <Trash2 size={14} aria-hidden />
-                    {t('Remove {n} failed', { n: failedIds.length })}
-                  </TooltipTrigger>
-                  <TooltipContent>{t('Remove every server whose last test failed, except the one you are connected to')}</TooltipContent>
-                </Tooltip>
+                <div className={`clean${failedConfirm ? ' open' : ''}`}>
+                  {failedConfirm ? (
+                    <>
+                      <span className="clean-q">
+                        <b>{t('Remove {n} failed servers?', { n: failedIds.length })}</b>
+                        <small>{t('The one you are connected to stays. Subscription servers come back on its next update.')}</small>
+                      </span>
+                      <button className="btn ghost" onClick={() => setFailedConfirm(false)}>
+                        {t('Cancel')}
+                      </button>
+                      <button
+                        className="btn danger-solid"
+                        autoFocus
+                        onClick={() => {
+                          setFailedConfirm(false)
+                          removeFailed()
+                        }}
+                      >
+                        <Trash2 size={14} aria-hidden />
+                        {t('Remove {n}', { n: failedIds.length })}
+                      </button>
+                    </>
+                  ) : (
+                    <button className="clean-chip" onClick={() => setFailedConfirm(true)} aria-disabled={engineDown} title={t('Remove every server whose last test failed, except the one you are connected to')}>
+                      <span className="clean-n">{failedIds.length}</span>
+                      {t('failed')}
+                      <span className="clean-sep" aria-hidden />
+                      <Trash2 size={13} aria-hidden />
+                      {t('Clean up')}
+                    </button>
+                  )}
+                </div>
               )}
             </div>
 
