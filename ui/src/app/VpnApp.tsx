@@ -1,9 +1,8 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { Toaster, toast } from 'sonner'
-import { Activity as ActivityIcon, AlertTriangle, ArrowDown, ArrowUp, ChevronsUpDown, ClipboardPaste, Database, Globe, LayoutDashboard, Link2, Loader2, Play, Plus, Power, Route, ScrollText, Search, SearchX, Server as ServerIcon, Settings2, Square, Trash2, X, Pencil, QrCode, RefreshCw, Rss } from 'lucide-react'
+import { Activity as ActivityIcon, AlertTriangle, ArrowDown, ArrowUp, ChevronsUpDown, ClipboardPaste, Database, Globe, LayoutDashboard, Link2, Loader2, Play, Plus, Power, Route, ScrollText, Search, SearchX, Server as ServerIcon, Settings2, Square, Trash2, X, Pencil, RefreshCw, Rss } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { CSS } from './style'
 import { RES, ago, toRow, type Row } from './rows'
 import { useEngine } from './useEngine'
@@ -16,6 +15,8 @@ import { getLang, ms, t, useLang } from './i18n'
 import { updateSubs } from './subsActions'
 import { Fit } from './Fit'
 import { ServerMenu } from './ServerMenu'
+import { AddDialog } from './AddDialog'
+import { imageOf, sourceFor } from './importing'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import logo from '../assets/tunray.png'
 import { modeOf, type Page, type PageCtx } from './pages/common'
@@ -26,7 +27,7 @@ const ActivityPage = lazy(() => import('./pages/Activity'))
 const LogsPage = lazy(() => import('./pages/Logs'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
 const PAGES: Page[] = ['overview', 'servers', 'rules', 'activity', 'logs', 'settings']
-import type { DetectedApp, ImportSource, ImportSummary, Mode, Request } from './types'
+import type { ImportSource, ImportSummary, Mode, Settings } from './types'
 
 type Filter = 'all' | 'working' | 'untested' | 'failed'
 const SPRING = { type: 'spring' as const, visualDuration: 0.35, bounce: 0.12 }
@@ -47,16 +48,6 @@ const LABEL: Record<Filter, string> = {
 const BIG_LIST = 300
 const ROW_H = 52
 
-/** The first image on the clipboard or in a drop, if any. */
-function imageOf(items: DataTransferItemList | undefined): Blob | null {
-  for (const it of items ?? []) if (it.kind === 'file' && it.type.startsWith('image/')) return it.getAsFile()
-  return null
-}
-
-function sourceFor(text: string): ImportSource {
-  const s = text.trim()
-  return /^https?:\/\/\S+$/i.test(s) ? { from: 'url', url: s } : { from: 'text', text: s }
-}
 
 export default function VpnApp() {
   useLang()
@@ -588,9 +579,14 @@ export default function VpnApp() {
             <Search size={15} aria-hidden />
             <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQ('')} placeholder={t('Search servers')} aria-label={t('Search servers')} />
             {q ? (
-              <button type="button" className="field-clear" aria-label={t('Clear search')} onClick={() => (setQ(''), searchRef.current?.focus())}>
-                <X size={12} />
-              </button>
+              <>
+                <span className="search-n" aria-hidden>
+                  {rows.length}
+                </span>
+                <button type="button" className="field-clear" aria-label={t('Clear search')} onClick={() => (setQ(''), searchRef.current?.focus())}>
+                  <X size={12} />
+                </button>
+              </>
             ) : (
               <kbd aria-hidden>Ctrl F</kbd>
             )}
@@ -932,154 +928,5 @@ function Onboarding({ onPick }: { onPick: () => void }) {
         </button>
       </div>
     </div>
-  )
-}
-
-function AddDialog({
-  open,
-  onOpenChange,
-  onImport,
-  onImage,
-  demo,
-  call,
-}: {
-  open: boolean
-  onOpenChange: (v: boolean) => void
-  onImport: (s: ImportSource) => Promise<boolean>
-  onImage: (image: Blob) => Promise<boolean>
-  demo: boolean
-  call: <T>(req: Request, opts?: { quiet?: boolean }) => Promise<T>
-}) {
-  const [text, setText] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [dragging, setDragging] = useState(false)
-  const fileRef = useRef<HTMLInputElement>(null)
-  const fromImage = async (img: Blob | null | undefined) => {
-    if (!img) return
-    setBusy(true)
-    const ok = await onImage(img)
-    setBusy(false)
-    if (ok) {
-      setText('')
-      onOpenChange(false)
-    }
-  }
-  const [apps, setApps] = useState<DetectedApp[] | null>(null)
-  useEffect(() => {
-    if (!open) return
-    // Only installs that hold servers this app can bring over are offered.
-    call<DetectedApp[]>({ type: 'detect_apps' }, { quiet: true })
-      .then((list) => setApps(list.filter((a) => !a.note && a.profiles > 0)))
-      .catch(() => setApps([]))
-  }, [open, call])
-  const src = text.trim() ? sourceFor(text) : null
-  const submit = async (s: ImportSource) => {
-    setBusy(true)
-    const ok = await onImport(s)
-    setBusy(false)
-    if (ok) {
-      setText('')
-      onOpenChange(false)
-    }
-  }
-  return (
-    <Dialog open={open} onOpenChange={(o) => (o || setApps(null), onOpenChange(o))}>
-      <DialogContent
-        className={`hy-dlg dark sm:max-w-[520px]${dragging ? ' dropping' : ''}`}
-        onDragOver={(e) => {
-          if ([...e.dataTransfer.items].some((i) => i.type.startsWith('image/'))) {
-            e.preventDefault()
-            setDragging(true)
-          }
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={(e) => {
-          setDragging(false)
-          const img = imageOf(e.dataTransfer.items)
-          if (!img) return
-          e.preventDefault()
-          void fromImage(img)
-        }}
-      >
-        <DialogTitle>{t('Add servers')}</DialogTitle>
-        <DialogDescription>{t('Paste one or more share links, a base64 subscription, or a subscription URL.')}</DialogDescription>
-        <textarea
-          autoFocus
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onPaste={(e) => {
-            const img = e.clipboardData.getData('text').trim() ? null : imageOf(e.clipboardData.items)
-            if (!img) return
-            e.preventDefault()
-            void fromImage(img)
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && src) void submit(src)
-          }}
-          placeholder={'vless://…\nhttps://provider.example/sub'}
-          aria-label={t('Links or subscription URL')}
-          rows={6}
-          spellCheck={false}
-        />
-        <div className="dlg-foot">
-          <span className="dlg-hint">{t('A whole Clash or sing-box config also works.')}</span>
-          <div style={{ flex: 1 }} />
-          <button className="btn primary" disabled={!src || busy} onClick={() => src && void submit(src)}>
-            {busy && <Loader2 size={14} className="animate-spin" aria-hidden />}
-            {src?.from === 'url' ? t('Add subscription') : t('Add')}
-            <kbd>Ctrl Enter</kbd>
-          </button>
-        </div>
-        <div className="apps">
-          <div className="apps-h">{t('From a QR code')}</div>
-          <div className="qr-row">
-            <QrCode size={18} aria-hidden />
-            <span className="apps-who">
-              <b>{t('Open a screenshot or photo of the code')}</b>
-              <small>{t('Or drop it here, or paste it with Ctrl V. From a phone: share the server as a QR code in v2rayNG, Hiddify or NekoBox, take a screenshot and send it to this PC.')}</small>
-            </span>
-            <button className="btn ghost small" disabled={busy} onClick={() => fileRef.current?.click()}>
-              {t('Open image')}
-            </button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/bmp,image/gif"
-              hidden
-              onChange={(e) => {
-                const f = e.target.files?.[0]
-                e.target.value = ''
-                void fromImage(f)
-              }}
-            />
-          </div>
-        </div>
-        <div className="apps">
-          <div className="apps-h">{t('From another app on this PC')}</div>
-          {apps == null ? (
-            <div className="apps-empty">
-              <Loader2 size={14} className="animate-spin" aria-hidden /> {t('Looking for other apps…')}
-            </div>
-          ) : apps.length === 0 ? (
-            <div className="apps-empty">{demo ? t('Works in the desktop app') : t('No servers to bring over from v2rayN or NekoRay on this PC.')}</div>
-          ) : (
-            <ul className="apps-list">
-              {apps.map((a) => (
-                <li key={a.app + a.path}>
-                  <Database size={15} aria-hidden />
-                  <span className="apps-who">
-                    <b>{a.name}</b>
-                    <small title={a.path}>{a.path}</small>
-                  </span>
-                  <button className="btn ghost small" disabled={busy} onClick={() => void submit({ from: 'app', app: a.app, path: a.path })}>
-                    {t('Import {n}', { n: a.profiles })}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </DialogContent>
-    </Dialog>
   )
 }

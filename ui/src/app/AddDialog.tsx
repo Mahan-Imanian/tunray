@@ -1,0 +1,293 @@
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { ClipboardPaste, Database, ImageUp, Loader2, QrCode, Smartphone } from 'lucide-react'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { t } from './i18n'
+import { imageOf, sourceFor } from './importing'
+import type { DetectedApp, ImportSource, Request } from './types'
+
+type Source = 'paste' | 'qr' | 'apps' | 'phone'
+
+const PROTOCOL: Record<string, string> = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', ss: 'Shadowsocks', hy2: 'Hysteria2', hysteria2: 'Hysteria2', wireguard: 'WireGuard', wg: 'WireGuard' }
+
+/** Says what the pasted text looks like before anything is sent to the engine. */
+function describe(text: string): { ok: boolean; label: string } | null {
+  const s = text.trim()
+  if (!s) return null
+  if (/^https?:\/\/\S+$/i.test(s)) return { ok: true, label: t('A subscription address. It updates by itself from now on.') }
+  if (/^\s*proxies\s*:/m.test(s)) return { ok: true, label: t('A Clash config') }
+  if (/"outbounds"\s*:/.test(s)) return { ok: true, label: t('A sing-box config') }
+  const counts = new Map<string, number>()
+  for (const m of s.matchAll(/(^|\s)([a-z][a-z0-9+]{1,15}):\/\//gim)) {
+    const k = m[2].toLowerCase()
+    counts.set(k, (counts.get(k) ?? 0) + 1)
+  }
+  const total = [...counts.values()].reduce((a, b) => a + b, 0)
+  if (total) {
+    const kinds = [...counts.entries()].map(([k, n]) => `${PROTOCOL[k] ?? k} ${n}`).join(' · ')
+    return { ok: true, label: `${total === 1 ? t('1 link') : t('{n} links', { n: total })} · ${kinds}` }
+  }
+  if (/^[A-Za-z0-9+/=_\-\s]{40,}$/.test(s)) return { ok: true, label: t('A base64 server list') }
+  return { ok: false, label: t("This doesn't look like server links yet.") }
+}
+
+const SOURCES = (): [Source, typeof QrCode, string, string][] => [
+  ['paste', ClipboardPaste, t('Links or subscription'), t('Share links, an https:// address, base64, Clash or sing-box')],
+  ['qr', QrCode, t('QR code'), t('A screenshot or photo of the code')],
+  ['apps', Database, t('Another app'), t('v2rayN, NekoRay or Throne on this PC')],
+  ['phone', Smartphone, t('Your phone'), t('From v2rayNG, Hiddify or NekoBox')],
+]
+
+export function AddDialog({
+  open,
+  onOpenChange,
+  onImport,
+  onImage,
+  demo,
+  call,
+}: {
+  open: boolean
+  onOpenChange: (v: boolean) => void
+  onImport: (s: ImportSource) => Promise<boolean>
+  onImage: (image: Blob) => Promise<boolean>
+  demo: boolean
+  call: <T>(req: Request, opts?: { quiet?: boolean }) => Promise<T>
+}) {
+  const [source, setSource] = useState<Source>('paste')
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  const [apps, setApps] = useState<DetectedApp[] | null>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const textRef = useRef<HTMLTextAreaElement>(null)
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
+
+  useEffect(() => {
+    if (!open) return
+    // Only installs that hold servers this app can bring over are offered.
+    call<DetectedApp[]>({ type: 'detect_apps' }, { quiet: true })
+      .then((list) => setApps(list.filter((a) => !a.note && a.profiles > 0)))
+      .catch(() => setApps([]))
+  }, [open, call])
+
+  const finish = (ok: boolean) => {
+    setBusy(false)
+    if (ok) {
+      setText('')
+      onOpenChange(false)
+    }
+  }
+  const fromImage = async (img: Blob | null | undefined) => {
+    if (!img || busy) return
+    setBusy(true)
+    finish(await onImage(img))
+  }
+  const submit = async (s: ImportSource) => {
+    if (busy) return
+    setBusy(true)
+    finish(await onImport(s))
+  }
+
+  const seen = describe(text)
+  const src = seen?.ok ? sourceFor(text) : null
+  const sources = SOURCES()
+  const appCount = apps?.length ?? 0
+
+  const onRailKey = (e: KeyboardEvent, i: number) => {
+    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
+    if (!step && e.key !== 'Home' && e.key !== 'End') return
+    e.preventDefault()
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? sources.length - 1 : (i + step + sources.length) % sources.length
+    setSource(sources[next][0])
+    tabRefs.current[next]?.focus()
+  }
+
+  const openImage = (
+    <>
+      <button className="btn ghost" disabled={busy} onClick={() => fileRef.current?.click()}>
+        <ImageUp size={15} aria-hidden />
+        {t('Open image')}
+      </button>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/bmp,image/gif"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          void fromImage(f)
+        }}
+      />
+    </>
+  )
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (!o) setApps(null)
+        onOpenChange(o)
+      }}
+    >
+      <DialogContent
+        className={`hy-dlg add-dlg dark${dragging ? ' dropping' : ''}`}
+        onDragOver={(e) => {
+          if ([...e.dataTransfer.items].some((i) => i.type.startsWith('image/'))) {
+            e.preventDefault()
+            setDragging(true)
+          }
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false)
+        }}
+        onDrop={(e) => {
+          setDragging(false)
+          const img = imageOf(e.dataTransfer.items)
+          if (!img) return
+          e.preventDefault()
+          void fromImage(img)
+        }}
+        onPaste={(e) => {
+          // Ctrl V works on every source: an image is read as a QR code, text lands in the paste box.
+          const pasted = e.clipboardData.getData('text')
+          const img = pasted.trim() ? null : imageOf(e.clipboardData.items)
+          if (img) {
+            e.preventDefault()
+            void fromImage(img)
+          } else if (pasted.trim() && e.target !== textRef.current) {
+            e.preventDefault()
+            setSource('paste')
+            setText((v) => (v.trim() ? `${v.trimEnd()}\n${pasted}` : pasted))
+            requestAnimationFrame(() => textRef.current?.focus())
+          }
+        }}
+      >
+        <div className="add-head">
+          <DialogTitle>{t('Add servers')}</DialogTitle>
+          <DialogDescription>{t('Pick where your servers are. Ctrl V works anywhere here, for links or a screenshot of a QR code.')}</DialogDescription>
+        </div>
+        <div className="add-body">
+          <div className="add-rail" role="tablist" aria-orientation="vertical" aria-label={t('Where your servers are')}>
+            {sources.map(([id, Icon, title, detail], i) => (
+              <button
+                key={id}
+                ref={(el) => {
+                  tabRefs.current[i] = el
+                }}
+                role="tab"
+                id={`add-tab-${id}`}
+                aria-selected={source === id}
+                aria-controls={`add-panel-${id}`}
+                tabIndex={source === id ? 0 : -1}
+                className="add-src"
+                onClick={() => setSource(id)}
+                onKeyDown={(e) => onRailKey(e, i)}
+              >
+                <Icon size={17} aria-hidden />
+                <span className="add-src-t">
+                  <b>
+                    {title}
+                    {id === 'apps' && appCount > 0 && <span className="add-badge">{appCount}</span>}
+                  </b>
+                  <small>{detail}</small>
+                </span>
+              </button>
+            ))}
+          </div>
+
+          <div className="add-panel" role="tabpanel" id={`add-panel-${source}`} aria-labelledby={`add-tab-${source}`}>
+            {source === 'paste' && (
+              <>
+                <textarea
+                  ref={textRef}
+                  autoFocus
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && src) void submit(src)
+                  }}
+                  placeholder={'vless://…\ntrojan://…\nhttps://provider.example/sub'}
+                  aria-label={t('Links or subscription address')}
+                  aria-describedby="add-seen"
+                  spellCheck={false}
+                />
+                <div className="add-foot">
+                  <span id="add-seen" className={`add-seen${seen ? (seen.ok ? ' ok' : ' no') : ''}`} aria-live="polite">
+                    {seen ? seen.label : t('One link per line, or a whole subscription.')}
+                  </span>
+                  <button className="btn primary" disabled={!src || busy} onClick={() => src && void submit(src)}>
+                    {busy && <Loader2 size={14} className="animate-spin" aria-hidden />}
+                    {src?.from === 'url' ? t('Add subscription') : t('Add')}
+                    <kbd>Ctrl Enter</kbd>
+                  </button>
+                </div>
+              </>
+            )}
+
+            {source === 'qr' && (
+              <div className="add-drop">
+                <QrCode size={34} aria-hidden />
+                <b>{busy ? t('Reading the QR code…') : t('Drop a screenshot or photo of the code here')}</b>
+                <span>{t('Or paste it with Ctrl V. Several codes in one image all come in.')}</span>
+                {openImage}
+                <small>{t('Windows: press Win Shift S, select the code, then Ctrl V here.')}</small>
+              </div>
+            )}
+
+            {source === 'apps' && (
+              <div className="add-apps">
+                {apps == null ? (
+                  <div className="apps-empty">
+                    <Loader2 size={14} className="animate-spin" aria-hidden /> {t('Looking for other apps…')}
+                  </div>
+                ) : apps.length === 0 ? (
+                  <div className="add-none">
+                    <Database size={22} aria-hidden />
+                    <b>{demo ? t('Works in the desktop app') : t('No servers to bring over from v2rayN or NekoRay on this PC.')}</b>
+                    <span>{t('If the other app is on a phone, use Your phone instead.')}</span>
+                  </div>
+                ) : (
+                  <ul className="apps-list">
+                    {apps.map((a) => (
+                      <li key={a.app + a.path}>
+                        <Database size={16} aria-hidden />
+                        <span className="apps-who">
+                          <b>{a.name}</b>
+                          <small title={a.path}>{t('{n} servers', { n: a.profiles })} · {a.path}</small>
+                        </span>
+                        <button className="btn primary" disabled={busy} onClick={() => void submit({ from: 'app', app: a.app, path: a.path })}>
+                          {t('Import {n}', { n: a.profiles })}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="add-note">{t('The other app is only read, never changed. Its subscriptions come along and keep updating here.')}</p>
+              </div>
+            )}
+
+            {source === 'phone' && (
+              <div className="add-phone">
+                <ol>
+                  <li>
+                    <b>{t('On the phone, share your servers')}</b>
+                    <span>{t('In v2rayNG, Hiddify or NekoBox, open a server or group and choose Share, then QR code. Or export them to the clipboard as links.')}</span>
+                  </li>
+                  <li>
+                    <b>{t('Send them to this PC')}</b>
+                    <span>{t('Take a screenshot of the QR code, or send the copied links, through any messenger or email you use on both.')}</span>
+                  </li>
+                  <li>
+                    <b>{t('Bring them in here')}</b>
+                    <span>{t('Drop the screenshot on this window, open it below, or paste the links or image with Ctrl V.')}</span>
+                  </li>
+                </ol>
+                <div className="add-phone-act">{openImage}</div>
+              </div>
+            )}
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
