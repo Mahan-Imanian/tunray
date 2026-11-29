@@ -214,3 +214,12 @@ M1 needs no admin rights and touches no system networking, so it is safe to buil
 - **Importers:** only v2rayN and NekoRay are offered.
 - **UI:** flat server list with a clear accent edge on the selected row and no movement on selection; icon-over-label mode switch; long names shrink before an ellipsis; wrapped text shrinks up to 10% when that saves a line. A scripted check of every page, dialog and settings section in all four languages at 1280 and 960 px wide finds no clipped, spilling or wrapped labels.
 - **Publishing:** GPL-3.0 licence; `.github/workflows/release.yml` builds a draft release from a `v*` tag. Still open: code signing, an icon, the domain and trademark checks.
+
+## 2026-11-29: VPN mode through the installed service, first live run
+
+Run on the owner's PC with Hotspot Shield disconnected (its app and service still running), with a dead-man watchdog that would have sent `disconnect` after 30 s without internet. Installer built from main and installed silently (`/S`); `TunRaySvc` installed as automatic and running.
+
+- Engine to service: `vpn_service` reported `ready`; VPN mode switched on with no elevation prompt.
+- Connect in VPN mode to a REALITY server: the service created the `TunRay` adapter with the four /2 routes (0/2, 64/2, 128/2, 192/2) and started Xray's TUN. The check through the tunnel failed, because every server failed from this network at the time (REALITY returned "received real certificate", Kansas City CDN timed out; the same servers also failed the plain proxy test). The app went back to off after 12.7 s and said why ("direct check: server").
+- After the failure: adapters, IPv4 routes, DNS servers and weak-host-send settings were identical to the snapshot taken before the test; no TunRay adapter and no Xray process were left; the internet answered. The watchdog never fired.
+- Not run yet, because no server could carry traffic: a successful VPN-mode connect, browsing and a DNS leak check through the tunnel, sleep and resume, adapter disable/enable, killing tunrayd, Xray or the service mid-connection, and uninstalling. Windows 10 not run: no VM (Microsoft refused the ISO download from this network).
