@@ -71,6 +71,7 @@ export type Settings = {
   connect_on_launch: 'off' | 'last' | 'fastest'
   vpn_mode?: boolean
   vpn_dns?: string
+  remove_failed_after_test?: boolean
   last_server?: string | null
   presets?: Preset[]
 }
@@ -84,7 +85,7 @@ export type ImportSummary = { added: number; duplicates: number; skipped: string
 export type EngineEvent =
   | { type: 'state'; snapshot: Snapshot }
   | { type: 'test_result'; id: string; kind: TestKind; result: LastResult; done: number; total: number }
-  | { type: 'test_finished'; kind: TestKind; ok: number; total: number; cancelled: boolean }
+  | { type: 'test_finished'; kind: TestKind; ok: number; total: number; cancelled: boolean; removed?: number }
   | { type: 'notice'; level: string; title: string; detail: string | null; kind?: 'connect_failed' | 'switch_failed' | 'vpn_failed' | 'server_down' | 'sub_expiring' | 'sub_quota'; server?: string; kept?: string; diagnosis?: 'offline' | 'filtered' | 'server'; amount?: number }
   | { type: 'log'; entry: LogLine }
   | { type: 'activity'; entries: ActivityEntry[] }
@@ -97,6 +98,7 @@ export type Request =
   | { type: 'remove'; ids: string[] }
   | { type: 'test'; ids: string[] | null; kind: TestKind; concurrency: number | null }
   | { type: 'cancel_test' }
+  | { type: 'remove_failed' }
   | { type: 'connect'; id: string }
   | { type: 'disconnect' }
   | { type: 'set_system_proxy'; enabled: boolean }

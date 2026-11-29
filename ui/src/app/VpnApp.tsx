@@ -89,6 +89,7 @@ export default function VpnApp() {
   const [addOpen, setAddOpen] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
   const queued = useRef<string | null>(null)
+  const removeFailedRef = useRef<() => void>(() => {})
   const [menuFor, setMenuFor] = useState<string | null>(null)
   const subs = snap?.subs ?? []
   const [renaming, setRenaming] = useState<string | null>(null)
@@ -162,7 +163,11 @@ export default function VpnApp() {
         setAnnounce(msg)
         return
       }
-      toast.success(t('Test finished: {ok} of {total} work', { ok: e.ok, total: e.total }), { description: e.ok ? t('Sort by Delay to see the fastest.') : t('Check the subscription or try again later.') })
+      const failedNow = (e.total - e.ok) > 0 && !e.removed
+      toast.success(t('Test finished: {ok} of {total} work', { ok: e.ok, total: e.total }), {
+        description: e.removed ? t('Removed {n} failed servers', { n: e.removed }) : e.ok ? t('The fastest are at the top.') : t('Check the subscription or try again later.'),
+        action: failedNow && e.ok ? { label: t('Remove failed'), onClick: () => removeFailedRef.current() } : undefined,
+      })
       setAnnounce(t('Test finished, {ok} of {total} work', { ok: e.ok, total: e.total }))
     }
   }, [onFinishRef, single, snap?.servers])
@@ -228,6 +233,22 @@ export default function VpnApp() {
   }
 
   const stopTest = () => void call({ type: 'cancel_test' }).catch(() => {})
+
+  // Servers whose last real test failed; the engine keeps the one you're connected to.
+  const failedIds = servers.filter((s) => s.result === 'failed' && s.id !== snap?.conn.live_id).map((s) => s.id)
+  const removeFailed = () => {
+    if (busy || !failedIds.length) return
+    void call<number>({ type: 'remove_failed' })
+      .then((n) => {
+        const msg = t('Removed {n} failed servers', { n })
+        toast.success(msg, { description: t('Servers from a subscription come back on its next update if the provider still lists them.') })
+        setAnnounce(msg)
+      })
+      .catch(() => {})
+  }
+  useEffect(() => {
+    removeFailedRef.current = removeFailed
+  })
 
   const connect = (id: string, opts: { fromList?: boolean } = {}) => {
     const s = servers.find((x) => x.id === id)
@@ -595,6 +616,15 @@ export default function VpnApp() {
                 onChange={setFilter}
                 items={(['all', 'working', 'untested', 'failed'] as Filter[]).map((f) => ({ value: f, label: LABEL[f], count: counts[f], tone: f === 'failed' ? ('error' as const) : undefined }))}
               />
+              {failedIds.length > 0 && !busy && (
+                <Tooltip>
+                  <TooltipTrigger render={<button className="btn ghost rm-failed" onClick={removeFailed} aria-disabled={engineDown} />}>
+                    <Trash2 size={14} aria-hidden />
+                    {t('Remove {n} failed', { n: failedIds.length })}
+                  </TooltipTrigger>
+                  <TooltipContent>{t('Remove every server whose last test failed, except the one you are connected to')}</TooltipContent>
+                </Tooltip>
+              )}
             </div>
 
             <div className="body">
@@ -674,6 +704,8 @@ export default function VpnApp() {
                         void call({ type: 'remove', ids: [id] }).then(() => toast(name ? t('Removed {name}', { name }) : t('Removed the server')))
                       }}
                       onTestAll={() => testIds(null)}
+                      failedCount={busy ? 0 : failedIds.length}
+                      onRemoveFailed={removeFailed}
                       onAdd={() => setAddOpen(true)}
                     />
                   </ContextMenu>
@@ -811,6 +843,8 @@ export default function VpnApp() {
         connect={(id) => connect(id)}
         disconnect={() => void call({ type: 'disconnect' }).catch(() => {})}
         testAll={() => testIds(null)}
+        failedCount={busy ? 0 : failedIds.length}
+        removeFailed={removeFailed}
         addServers={() => setAddOpen(true)}
         subCount={snap?.subs?.length ?? 0}
         updateSubs={() => void updateSubs(call, null)}

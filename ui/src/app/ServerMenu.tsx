@@ -19,6 +19,8 @@ type Props = {
   onRemove: (id: string) => void
   onTestAll: () => void
   onAdd: () => void
+  failedCount: number
+  onRemoveFailed: () => void
 }
 
 const Key = ({ k }: { k: string }) => <span className="mi-key">{k}</span>
@@ -36,6 +38,11 @@ export function ServerMenu(p: Props) {
           <Plus /> {t('Add servers')}
           <Key k="Ctrl V" />
         </ContextMenuItem>
+        {p.failedCount > 0 && (
+          <ContextMenuItem onClick={p.onRemoveFailed}>
+            <Trash2 /> {t('Remove {n} failed', { n: p.failedCount })}
+          </ContextMenuItem>
+        )}
       </ContextMenuContent>
     )
   }

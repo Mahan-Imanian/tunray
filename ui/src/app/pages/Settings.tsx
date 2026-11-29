@@ -362,6 +362,13 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                   </span>
                   <Slider label={t('Timeout')} min={2} max={30} value={settings?.test_timeout_secs ?? 6} display={(v) => `${v} s`} disabled={disabled} onCommit={(v) => settings && save({ ...settings, test_timeout_secs: v })} />
                 </div>
+                <div className="srow">
+                  <span>
+                    <b>{t('Remove failed servers after a test')}</b>
+                    <small>{t('Once a full test finishes, servers that failed are removed. Skipped when none worked, so a dropped connection never empties your list.')}</small>
+                  </span>
+                  <Switch checked={settings?.remove_failed_after_test ?? false} disabled={disabled} onCheckedChange={(v) => put({ remove_failed_after_test: v })} aria-label={t('Remove failed servers after a test')} className={SWITCH_CLS} />
+                </div>
                 <div className="srow col">
                   <span>
                     <b>{t('Test address')}</b>

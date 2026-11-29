@@ -1,5 +1,5 @@
 import { Command } from 'cmdk'
-import { Activity, ShieldCheck, RefreshCw, Gauge, LayoutDashboard, Monitor, Play, Plug, Plus, Power, Route, ScrollText, Server, Settings2, Zap } from 'lucide-react'
+import { Activity, ShieldCheck, RefreshCw, Gauge, LayoutDashboard, Monitor, Play, Plug, Plus, Power, Route, ScrollText, Server, Settings2, Trash2, Zap } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import type { Page } from './pages/common'
 import type { Row } from './rows'
@@ -18,6 +18,8 @@ type Props = {
   connect: (id: string) => void
   disconnect: () => void
   testAll: () => void
+  failedCount: number
+  removeFailed: () => void
   addServers: () => void
   subCount: number
   updateSubs: () => void
@@ -86,6 +88,12 @@ export function Palette(p: Props) {
                 <Play size={15} />
                 {t('Test all servers')}
               </Command.Item>
+              {p.failedCount > 0 && (
+                <Command.Item value="remove failed servers delete clean" onSelect={run(p.removeFailed)}>
+                  <Trash2 size={15} />
+                  {t('Remove {n} failed', { n: p.failedCount })}
+                </Command.Item>
+              )}
               <Command.Item value="add servers paste subscription import" onSelect={run(p.addServers)}>
                 <Plus size={15} />
                 {t('Add servers')}

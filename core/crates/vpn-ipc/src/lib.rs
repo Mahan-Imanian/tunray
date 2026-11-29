@@ -55,6 +55,8 @@ pub enum Request {
         concurrency: Option<usize>,
     },
     CancelTest,
+    /// Removes every server whose last real test failed, except the one in use; the reply is how many.
+    RemoveFailed,
     Connect {
         id: String,
     },
@@ -298,6 +300,9 @@ pub enum Event {
         ok: usize,
         total: usize,
         cancelled: bool,
+        /// Servers removed afterwards because they failed (Settings › Testing).
+        #[serde(default)]
+        removed: usize,
     },
     Notice {
         level: String,

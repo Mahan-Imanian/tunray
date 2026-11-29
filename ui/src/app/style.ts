@@ -37,6 +37,8 @@ export const CSS = `
 .hy .btn .track i { display:block; height:100%; background:var(--accent-ink); border-radius:2px; transition:width .12s linear; }
 .hy kbd { font:inherit; font-size:11px; color:var(--t2); padding:1px 5px; border-radius:4px; box-shadow:inset 0 0 0 1px var(--line2); }
 .hy .row2 { display:flex; align-items:center; gap:12px; padding:0 20px 12px; }
+.hy .row2 .rm-failed { margin-inline-start:auto; height:30px; font-size:12.5px; color:var(--t2, #c7c7cc); }
+.hy .row2 .rm-failed:hover { color:#ff8a84; }
 .hy .body { flex:1; min-height:0; display:flex; border-top:1px solid var(--line); }
 .hy .listwrap { flex:1; min-width:0; display:flex; flex-direction:column; }
 .hy .cols { display:grid; grid-template-columns:44px minmax(0,1fr) 176px 84px 112px; align-items:center; }

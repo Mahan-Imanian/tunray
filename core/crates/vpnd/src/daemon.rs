@@ -65,6 +65,8 @@ pub struct Settings {
     pub vpn_mode: bool,
     /// DNS server the VPN adapter hands out; Xray answers it over DoH through the proxy.
     pub vpn_dns: String,
+    /// Remove servers that failed once a full real test finishes, if any server worked.
+    pub remove_failed_after_test: bool,
 }
 
 impl Default for Settings {
@@ -90,6 +92,7 @@ impl Default for Settings {
             last_server: None,
             vpn_mode: false,
             vpn_dns: "1.1.1.1".into(),
+            remove_failed_after_test: false,
         }
     }
 }
@@ -524,6 +527,25 @@ impl Daemon {
         Ok(())
     }
 
+    /// Removes servers whose last real test failed, except the live one, and returns how many went.
+    pub async fn remove_failed(self: &Arc<Self>) -> Result<usize> {
+        let ids: Vec<String> = {
+            let inner = self.inner.lock().await;
+            let live = inner.session.as_ref().map(|s| s.profile.id.clone());
+            inner
+                .profiles
+                .iter()
+                .filter(|p| Some(&p.id) != live.as_ref() && matches!(inner.results.get(&p.id).and_then(|r| r.real.as_ref()), Some(LastResult::Failed { .. })))
+                .map(|p| p.id.clone())
+                .collect()
+        };
+        let n = ids.len();
+        if n > 0 {
+            self.remove(ids).await?;
+        }
+        Ok(n)
+    }
+
     pub async fn test(self: &Arc<Self>, ids: Option<Vec<String>>, kind: TestKind, concurrency: Option<usize>) -> Result<()> {
         let test_cfg: (usize, u64, String);
         let (profiles, cancel) = {
@@ -596,10 +618,13 @@ impl Daemon {
                 inner.testing = None;
                 me.persist(&inner);
             }
+            let ran = failed.is_none();
             if let Some(e) = failed {
                 me.notice("error", "The test could not run", Some(format!("{e:#}")));
             }
-            let _ = me.events.send(Event::TestFinished { kind, ok, total, cancelled: cancel.is_cancelled() });
+            let auto = me.inner.lock().await.settings.remove_failed_after_test;
+            let removed = if auto && ran && kind == TestKind::Real && ok > 0 && !cancel.is_cancelled() { me.remove_failed().await.unwrap_or(0) } else { 0 };
+            let _ = me.events.send(Event::TestFinished { kind, ok, total, cancelled: cancel.is_cancelled(), removed });
             me.broadcast_state().await;
         });
         Ok(())

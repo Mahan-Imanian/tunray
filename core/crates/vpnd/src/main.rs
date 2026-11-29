@@ -56,6 +56,7 @@ async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Value) 
                 daemon.cancel_test().await;
                 serde_json::Value::Null
             }
+            Request::RemoveFailed => serde_json::to_value(daemon.remove_failed().await?)?,
             Request::Connect { id } => {
                 daemon.connect(id, false).await?;
                 serde_json::Value::Null
