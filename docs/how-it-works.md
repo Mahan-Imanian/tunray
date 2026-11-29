@@ -23,13 +23,22 @@ A test starts one Xray process with a SOCKS inbound for every server being
 tested and fetches the test address (Google's `generate_204` by default)
 through each one in parallel. A server only counts as working when that
 request succeeds, so a server whose TCP port answers but whose traffic is
-blocked shows as failed. You can change how many run at once, how long to
-wait, and the test address in Settings › Testing.
+blocked shows as failed. Delay is the faster of two requests over the same
+connection, 100 ms apart, as v2rayN measures it. The first request alone also
+pays for opening the tunnel and two TLS handshakes; on 62 public servers it
+read 3.4 times higher (median 883 ms against 257 ms). You can change how many
+run at once, how long to wait, and the test address in Settings › Testing.
+Newly imported servers are tested straight away unless that's turned off
+there.
 
 While a test runs, the list ranks servers fastest first as results arrive.
 Settings › Testing can remove servers that failed once a full test finishes;
 that step is skipped when no server worked, so a dropped connection never
 empties the list.
+
+Importing from v2rayN, NekoRay or Throne also brings over their subscription
+addresses, so Update keeps those servers current. Servers added from links or
+a QR code have nothing to download; Update tests them instead.
 
 ## Connecting
 
@@ -61,7 +70,9 @@ stays and the window says why. A server picked during a switch is queued.
   DNS over DoH through the proxy, and adds Windows Filtering Platform rules
   that stop DNS leaking outside the tunnel. The service refuses to start while
   another VPN adapter is active, journals the one network setting it changes,
-  and checks a real request through the tunnel before reporting success.
+  and checks a real request to your test address through the tunnel before
+  reporting success. The portable build has no service, so it connects with
+  the app ports instead and says so.
 
 ## Other VPNs
 

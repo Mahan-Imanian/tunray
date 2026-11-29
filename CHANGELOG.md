@@ -14,6 +14,10 @@ versions may change behaviour and settings.
 - Import servers from QR codes in a screenshot or photo: open the image, drop it in, or paste it with Ctrl V. Several codes in one image all come in.
 - Remove every server whose last test failed in one click, from the server list, the right-click menu, the command palette or the message after a test, or turn on removing them after each test in Settings › Testing.
 - The server list ranks itself fastest first while a test runs.
+- A rebuilt Add servers window: pick links or a subscription, a QR code, another app on this PC, or your phone, with a live description of what you pasted. Ctrl V works anywhere in it.
+- After an import TunRay shows the new servers and tests them; Settings › Testing can turn the test off.
+- Importing from v2rayN, NekoRay or Throne also brings over their subscriptions, so Update keeps those servers current.
+- New installs start in VPN mode.
 
 ### Fixed
 
@@ -26,7 +30,12 @@ versions may change behaviour and settings.
 - The other-VPN warning only appears while another VPN is connected, names it, and goes away by itself a few seconds after you disconnect it, without restarting TunRay.
 - The window opens at a size that fits the screen above the taskbar, so nothing is cut off on smaller or scaled screens.
 - The right-click menu shows the server's signal bars instead of empty ones.
-- A cleaner app icon with consistent lighting on every edge.
+- Delay is now measured like v2rayN measures it, over an open connection. Before, it also counted opening the tunnel, which showed the same server about 3.4 times slower.
+- Update no longer says there are no subscriptions when your servers came from links, a QR code or another app; it tests them instead.
+- VPN mode checks the tunnel against your own test address instead of always Google's.
+- The installer closes TunRay and its engine before updating or uninstalling, so files are no longer locked, and refreshes the desktop icon.
+- The app icon is redrawn without a baked-in shadow, so its edges stay clean at desktop sizes.
+- The search field shows how many servers match.
 
 ## [0.1.0] - 2026-11-25
 

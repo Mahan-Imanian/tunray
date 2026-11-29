@@ -35,7 +35,9 @@ your network changes.
 - **Real tests.** Every server is tested with a real request through Xray, not
   just a TCP ping, so a server that's blocked on your network shows as failed.
   Tests run in parallel with live progress and can be stopped, and the list
-  re-ranks itself fastest first as results come in. Servers that fail can be
+  re-ranks itself fastest first as results come in. Delay is measured like
+  v2rayN measures it, over an open connection, so the numbers compare. New
+  servers are tested as soon as they're added. Servers that fail can be
   removed in one click, or automatically after each test.
 - **Connect only when it works.** TunRay says "Protected" only after a real
   request has gone through the server.
@@ -45,7 +47,8 @@ your network changes.
   you were and get one plain sentence saying why.
 - **Three ways to use it.** App ports (only apps you point at the local SOCKS5
   and HTTP ports), Whole PC (the Windows proxy, put back on disconnect and
-  after a crash) and VPN mode (every app, through a virtual adapter).
+  after a crash) and VPN mode (every app, through a virtual adapter), which a
+  new install starts in.
 - **Subscriptions that stay current.** Update with <kbd>Ctrl</kbd> <kbd>U</kbd>
   or every 6, 12 or 24 hours. Servers keep their test results across updates.
   When the provider sends them, TunRay shows its title, traffic used, expiry
@@ -58,9 +61,11 @@ your network changes.
   for Iranian, Chinese and Russian sites and a short ad block list. Activity
   shows every site your apps reached and turns any of them into a rule.
 - **Imports from v2rayN and NekoRay** on the same PC without changing them,
-  and reads share links, base64 lists, whole Clash or sing-box configs, and QR
-  codes in a screenshot or photo (open it, drop it in, or paste it), which is
-  how servers come over from a phone app such as v2rayNG, Hiddify or NekoBox.
+  subscriptions included, and reads share links, base64 lists, whole Clash or
+  sing-box configs, and QR codes in a screenshot or photo (open it, drop it in,
+  or paste it). That's also how servers come over from a phone app such as
+  v2rayNG, Hiddify or NekoBox. After an import TunRay shows the new servers
+  and tests them.
 - **Speaks English, فارسی, 中文 and Русский**, with a right-to-left layout for
   Persian.
 - **Keyboard first.** <kbd>Ctrl</kbd> <kbd>K</kbd> opens a command palette for
@@ -199,9 +204,16 @@ request gets through, switching on the same ports, and recovering on its own.
 It can import your servers from either app.
 
 **Which mode should I use?**
-Whole PC for browsers and most apps. App ports when only one or two apps
-should use the connection. VPN mode for games and apps that ignore proxy
-settings.
+VPN mode, the default, covers every app, including games and apps that
+ignore proxy settings. Whole PC covers browsers and most apps without a
+virtual adapter. App ports when only one or two apps should use the
+connection.
+
+**Why does TunRay show a different delay from another app?**
+TunRay counts the faster of two requests over the same connection, as v2rayN
+does, so the number reflects an open tunnel rather than the time to set one
+up. Apps that count only the first request show roughly three to four times
+more for the same server.
 
 **Can it run next to another VPN?**
 App ports and Whole PC can, but TunRay warns while another VPN is connected,
