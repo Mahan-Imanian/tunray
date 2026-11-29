@@ -11,9 +11,13 @@ import type { Conflict, Mode } from './types'
 type Phase = 'off' | 'connecting' | 'on'
 
 function conflictLabel(c: Conflict) {
-  if (c.kind === 'vpn_adapter') return t('Another VPN is on')
-  if (c.kind === 'proxy_app') return t('{name} is also running', { name: c.name })
+  if (c.kind === 'vpn_adapter') return t('{name} is connected', { name: c.name })
   return t('Another app set a Windows proxy')
+}
+
+function conflictDetail(c: Conflict) {
+  if (c.kind === 'vpn_adapter') return t("Using TunRay over another VPN can slow traffic or send it the wrong way, and VPN mode can't start while it's on. Disconnect it there; this warning goes away by itself.")
+  return t('Another app has set a Windows proxy. TunRay puts it back when you disconnect.')
 }
 
 /** The most important warning in the app, so it gets a row of its own with the details one click away. */
@@ -33,7 +37,7 @@ function ConflictRow({ conflicts }: { conflicts: Conflict[] }) {
       {open && (
         <div className="cw-detail">
           {conflicts.map((c) => (
-            <p key={c.kind + c.name}>{c.detail}</p>
+            <p key={c.kind + c.name}>{conflictDetail(c)}</p>
           ))}
         </div>
       )}

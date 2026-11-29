@@ -75,7 +75,7 @@ export type Settings = {
   presets?: Preset[]
 }
 
-export type Conflict = { kind: 'vpn_adapter' | 'proxy_app' | 'system_proxy'; name: string; detail: string; blocks_tun: boolean }
+export type Conflict = { kind: 'vpn_adapter' | 'system_proxy'; name: string; detail: string; blocks_tun: boolean }
 
 export type ImportSource = { from: 'text'; text: string } | { from: 'url'; url: string } | { from: 'v2rayn'; path: string | null } | { from: 'app'; app: string; path: string | null }
 export type DetectedApp = { app: string; name: string; path: string; profiles: number; skipped: number; note?: string | null }

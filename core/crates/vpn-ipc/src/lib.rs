@@ -194,7 +194,7 @@ pub struct HealthPoint {
     pub ms: Option<u32>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConflictView {
     pub kind: String,
     pub name: String,

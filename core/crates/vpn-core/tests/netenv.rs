@@ -15,17 +15,16 @@ fn register_5_another_vpn_adapter_blocks_tun() {
             adapter("vEthernet (WSL)", "Hyper-V Virtual Ethernet Adapter", 6, [172, 22, 16, 1], 20),
             adapter("TunRay", "Wintun Userspace Tunnel", 53, [172, 19, 0, 1], 30),
         ],
-        &["explorer.exe".into(), "v2rayN.exe".into(), "v2rayN.exe".into()],
         Some("127.0.0.1:10808"),
     );
     let kinds: Vec<_> = found.iter().map(|c| (c.kind, c.blocks_tun)).collect();
-    assert_eq!(kinds, vec![(ConflictKind::VpnAdapter, true), (ConflictKind::ProxyApp, false), (ConflictKind::SystemProxy, false)], "{found:#?}");
-    assert_eq!(found[0].name, "Local Area Connection");
+    assert_eq!(kinds, vec![(ConflictKind::VpnAdapter, true), (ConflictKind::SystemProxy, false)], "{found:#?}");
+    assert_eq!(found[0].name, "Hotspot Shield");
 }
 
 #[test]
 fn register_5_a_clean_system_has_no_conflicts() {
-    let found = conflicts(&[adapter("Ethernet", "Realtek PCIe GbE", 6, [10, 0, 0, 5], 24)], &["code.exe".into()], None);
+    let found = conflicts(&[adapter("Ethernet", "Realtek PCIe GbE", 6, [10, 0, 0, 5], 24)], None);
     assert!(found.is_empty());
 }
 
@@ -94,10 +93,14 @@ async fn chaining_through_another_vpn_is_valid_xray() {
 }
 
 #[test]
-fn a_bundled_core_is_not_listed_twice() {
-    let procs: Vec<String> = ["v2rayN.exe", "sing-box.exe", "explorer.exe"].iter().map(|s| s.to_string()).collect();
-    let c = vpn_core::netenv::conflicts(&[], &procs, None);
-    assert_eq!(c.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["v2rayN"]);
-    let alone: Vec<String> = vec!["sing-box.exe".into()];
-    assert_eq!(vpn_core::netenv::conflicts(&[], &alone, None).len(), 1);
+fn a_vpn_that_is_installed_but_disconnected_is_not_a_conflict() {
+    let mut hs = adapter("Local Area Connection", "Hotspot Shield WinTun Adapter", 53, [100, 127, 255, 253], 32);
+    hs.up = false;
+    assert!(conflicts(&[adapter("Wi-Fi", "Intel Wireless-AC 9560", 71, [192, 168, 1, 20], 24), hs], None).is_empty());
+}
+
+#[test]
+fn a_connected_vpn_is_named_by_product() {
+    let found = conflicts(&[adapter("HotspotShield WinTun", "Wintun Tunnel", 53, [100, 127, 255, 253], 30)], None);
+    assert_eq!(found.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Hotspot Shield"]);
 }

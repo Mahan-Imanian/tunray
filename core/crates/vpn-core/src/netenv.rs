@@ -19,7 +19,6 @@ pub struct Adapter {
 #[serde(rename_all = "snake_case")]
 pub enum ConflictKind {
     VpnAdapter,
-    ProxyApp,
     SystemProxy,
 }
 
@@ -58,27 +57,29 @@ const TUNNEL_WORDS: &[&str] = &[
 ];
 const VIRTUAL_OK: &[&str] = &["hyper-v", "vethernet", "loopback", "virtualbox host-only", "vmware", "bluetooth", "wi-fi direct", "kernel debug"];
 
-/// Known clients that set up their own TUN or system proxy, matched on the executable name.
-const PROXY_APPS: &[(&str, &str)] = &[
-    ("v2rayn.exe", "v2rayN"),
-    ("nekobox.exe", "NekoBox"),
-    ("nekoray.exe", "NekoRay"),
-    ("throne.exe", "Throne"),
-    ("clash-verge.exe", "Clash Verge"),
-    ("verge-mihomo.exe", "Clash Verge (mihomo)"),
-    ("clash verge.exe", "Clash Verge"),
-    ("flclash.exe", "FlClash"),
-    ("hiddify.exe", "Hiddify"),
-    ("sing-box.exe", "sing-box"),
-    ("mihomo.exe", "mihomo"),
-    ("hsscp.exe", "Hotspot Shield"),
-    ("openvpn.exe", "OpenVPN"),
-    ("wireguard.exe", "WireGuard"),
+const VPN_BRANDS: &[(&str, &str)] = &[
+    ("hotspot shield", "Hotspot Shield"),
+    ("hotspotshield", "Hotspot Shield"),
+    ("nordlynx", "NordVPN"),
+    ("proton", "Proton VPN"),
+    ("expressvpn", "ExpressVPN"),
+    ("mullvad", "Mullvad"),
+    ("cloudflare warp", "Cloudflare WARP"),
+    ("tailscale", "Tailscale"),
+    ("zerotier", "ZeroTier"),
+    ("wireguard", "WireGuard"),
+    ("openvpn", "OpenVPN"),
+    ("tap-windows", "OpenVPN"),
+    ("sing-box", "sing-box"),
+    ("clash", "Clash"),
+    ("mihomo", "Clash"),
 ];
 
-/// Cores that clients such as v2rayN, NekoRay or Clash Verge start for themselves.
-const BARE_CORES: &[&str] = &["sing-box", "mihomo", "Clash Verge (mihomo)"];
-const BUNDLERS: &[&str] = &["v2rayN", "NekoBox", "NekoRay", "Throne", "Clash Verge", "FlClash", "Hiddify"];
+/// The VPN's product name when the adapter shows it, otherwise the adapter's own name.
+pub fn vpn_label(a: &Adapter) -> String {
+    let text = format!("{} {}", a.name, a.description).to_lowercase();
+    VPN_BRANDS.iter().find(|(w, _)| text.contains(w)).map(|(_, l)| l.to_string()).unwrap_or_else(|| a.name.clone())
+}
 
 pub fn is_tunnel(a: &Adapter) -> bool {
     let text = format!("{} {}", a.name, a.description).to_lowercase();
@@ -89,35 +90,18 @@ pub fn is_tunnel(a: &Adapter) -> bool {
 }
 
 /// Combines what was found into plain-language conflicts. `foreign_proxy` is a Windows proxy
-/// that another app set (host:port), if any.
-pub fn conflicts(adapters: &[Adapter], processes: &[String], foreign_proxy: Option<&str>) -> Vec<Conflict> {
+/// that another app set (host:port), if any. Another VPN or proxy app that is only running, with
+/// no active adapter and no Windows proxy, isn't in the way, so it isn't listed.
+pub fn conflicts(adapters: &[Adapter], foreign_proxy: Option<&str>) -> Vec<Conflict> {
     let mut out = Vec::new();
     for a in adapters.iter().filter(|a| a.up && is_tunnel(a)) {
         let addr = a.ipv4.first().map(|(ip, p)| format!(" at {ip}/{p}")).unwrap_or_default();
         out.push(Conflict {
             kind: ConflictKind::VpnAdapter,
-            name: a.name.clone(),
-            detail: format!("Another VPN adapter is active ({}{addr}). Real delay still works; TCP ping may show the path to that VPN instead of your server.", a.description),
+            name: vpn_label(a),
+            detail: format!("Another VPN is connected ({}{addr}). Using TunRay over it can slow traffic or send it the wrong way, and VPN mode can't start while it's on.", a.description),
             blocks_tun: true,
         });
-    }
-    let mut seen = Vec::new();
-    let found: Vec<&str> = processes.iter().filter_map(|p| PROXY_APPS.iter().find(|(exe, _)| exe.eq_ignore_ascii_case(p)).map(|(_, l)| *l)).collect();
-    // A bare core next to a client that bundles it is that client's engine, not a second app.
-    let has_client = found.iter().any(|l| BUNDLERS.contains(l));
-    for label in found {
-        if has_client && BARE_CORES.contains(&label) {
-            continue;
-        }
-        if !seen.contains(&label) {
-            seen.push(label);
-            out.push(Conflict {
-                kind: ConflictKind::ProxyApp,
-                name: label.to_string(),
-                detail: format!("{label} is running. If it uses VPN or system-proxy mode, it will fight this app over your traffic."),
-                blocks_tun: false,
-            });
-        }
     }
     if let Some(server) = foreign_proxy {
         out.push(Conflict {
@@ -204,29 +188,6 @@ pub fn adapters() -> anyhow::Result<Vec<Adapter>> {
     Ok(out)
 }
 
-#[cfg(windows)]
-pub fn processes() -> Vec<String> {
-    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
-    use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
-    let mut out = Vec::new();
-    unsafe {
-        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if snap == INVALID_HANDLE_VALUE {
-            return out;
-        }
-        let mut e: PROCESSENTRY32W = std::mem::zeroed();
-        e.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
-        let mut ok = Process32FirstW(snap, &mut e) != 0;
-        while ok {
-            let n = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
-            out.push(String::from_utf16_lossy(&e.szExeFile[..n]));
-            ok = Process32NextW(snap, &mut e) != 0;
-        }
-        CloseHandle(snap);
-    }
-    out
-}
-
 /// True when this process runs with administrator rights, which VPN mode needs.
 #[cfg(windows)]
 pub fn is_elevated() -> bool {
@@ -238,7 +199,7 @@ pub fn is_elevated() -> bool {
 pub fn scan(our_proxy: bool) -> Vec<Conflict> {
     let adapters = adapters().unwrap_or_default();
     let foreign = if our_proxy { None } else { crate::sysproxy::read_system().ok().filter(|s| s.enable == 1).and_then(|s| s.server) };
-    conflicts(&adapters, &processes(), foreign.as_deref())
+    conflicts(&adapters, foreign.as_deref())
 }
 
 #[cfg(not(windows))]

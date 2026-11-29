@@ -433,15 +433,18 @@ impl Daemon {
         }
     }
 
-    /// Rescans adapters and other VPN or proxy apps (read-only, about 15 ms).
-    pub async fn refresh_conflicts(&self) {
+    /// Rescans adapters and the Windows proxy (read-only, about 15 ms). True when the list changed.
+    pub async fn refresh_conflicts(&self) -> bool {
         let ours = self.sysproxy.is_ours();
         let found = tokio::task::spawn_blocking(move || vpn_core::netenv::scan(ours)).await.unwrap_or_default();
         let views = found
             .into_iter()
             .map(|c| ConflictView { kind: serde_json::to_value(c.kind).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default(), name: c.name, detail: c.detail, blocks_tun: c.blocks_tun })
-            .collect();
-        self.inner.lock().await.conflicts = views;
+            .collect::<Vec<_>>();
+        let mut inner = self.inner.lock().await;
+        let changed = inner.conflicts != views;
+        inner.conflicts = views;
+        changed
     }
 
     pub async fn snapshot(&self) -> Snapshot {
@@ -983,7 +986,10 @@ impl Daemon {
                 last_tick = now;
 
                 if now >= next_net {
-                    next_net = now + Duration::from_secs(5);
+                    next_net = now + Duration::from_secs(3);
+                    if me.refresh_conflicts().await {
+                        me.broadcast_state().await;
+                    }
                     let sig = tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().map(|a| crate::resilience::network_signature(&a)).unwrap_or_default()).await.unwrap_or_default();
                     if let Some(old) = &net_sig
                         && *old != sig
