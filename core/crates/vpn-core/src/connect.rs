@@ -86,8 +86,14 @@ pub async fn open_routed(bin: &std::path::Path, profile: &Profile, probe_url: &s
 /// Starts a core on exactly these local ports and returns once a real request has gone through it.
 pub async fn open_on(bin: &std::path::Path, profile: &Profile, probe_url: &str, local: LocalInbound, routing: &Routing, tuning: &Tuning) -> Result<Session> {
     let config = connect_config_tuned(profile, &local, routing, tuning)?;
-    config_check(bin, &config).await?;
-    let supervisor = Supervisor::start(bin.to_path_buf(), config, SupervisorOptions { ready_port: Some(local.socks_port), ..Default::default() }).await?;
+    // Starting straight away saves a separate `xray -test` run; only a failed start is checked, to say why.
+    let supervisor = match Supervisor::start(bin.to_path_buf(), config.clone(), SupervisorOptions { ready_port: Some(local.socks_port), ..Default::default() }).await {
+        Ok(s) => s,
+        Err(e) => {
+            config_check(bin, &config).await?;
+            return Err(e);
+        }
+    };
     match verify_retry(&socks_url_of(&local), probe_url, 3, VERIFY_TIMEOUT).await {
         Ok(ms) => Ok(Session { profile: profile.clone(), local, verified_ms: ms, supervisor }),
         Err(e) => {

@@ -149,7 +149,7 @@ impl Supervisor {
         let mut child = spawn(&bin, &config).await?;
         pipe_logs(&mut child, events.clone());
         if let Some(p) = opts.ready_port
-            && let Err(e) = wait_port(p, Duration::from_secs(8)).await
+            && let Err(e) = wait_port_or_exit(&mut child, p, Duration::from_secs(8)).await
         {
             let _ = child.kill().await;
             return Err(e);
