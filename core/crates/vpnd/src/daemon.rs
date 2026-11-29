@@ -90,9 +90,11 @@ impl Default for Settings {
             sub_via_proxy: true,
             connect_on_launch: "off".into(),
             last_server: None,
-            vpn_mode: false,
+            // New installs start in VPN mode; settings files that already exist keep their choice.
+            vpn_mode: true,
             vpn_dns: "1.1.1.1".into(),
             remove_failed_after_test: false,
+            test_after_import: true,
         }
     }
 }
@@ -716,7 +718,15 @@ impl Daemon {
             inner.switching_from = inner.session.as_ref().map(|s| s.profile.id.clone());
             (profile, inner.session.take(), inner.want_system_proxy, inner.settings.routing.clone(), inner.settings.probe_url.clone())
         };
-        if self.inner.lock().await.settings.vpn_mode {
+        let (vpn_mode, service) = {
+            let inner = self.inner.lock().await;
+            (inner.settings.vpn_mode, inner.vpn_service)
+        };
+        // Without the service (the portable build) VPN mode can't run, so the proxy connection is used.
+        if vpn_mode && service == "missing" {
+            self.notice("info", "VPN mode needs the installed version", Some("Connected with the app ports instead. Install TunRay to use VPN mode.".into()));
+        }
+        if vpn_mode && service != "missing" {
             let me = self.clone();
             tokio::spawn(async move { me.connect_vpn(profile, current, routing, reopen).await });
             return Ok(());
