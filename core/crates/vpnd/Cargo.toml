@@ -8,6 +8,7 @@ name = "tunrayd"
 path = "src/main.rs"
 
 [dependencies]
+futures.workspace = true
 reqwest.workspace = true
 vpn-svc = { path = "../vpn-svc" }
 vpn-core = { path = "../vpn-core" }

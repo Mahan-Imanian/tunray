@@ -306,7 +306,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                 <label className="srow">
                   <span>
                     <b>{t('Download through the connection')}</b>
-                    <small>{t("While connected, fetch subscriptions through your server, for providers that are blocked where you are. Falls back to a direct download if that fails.")}</small>
+                    <small>{t('While connected, also try your server, for providers that are blocked where you are. Every route is tried at once and the first answer wins, including around another VPN that is on.')}</small>
                   </span>
                   <Switch checked={settings?.sub_via_proxy ?? true} disabled={disabled} onCheckedChange={(v) => put({ sub_via_proxy: v })} aria-label={t('Download through the connection')} className={SWITCH_CLS} />
                 </label>

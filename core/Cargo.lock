@@ -1642,6 +1642,7 @@ name = "vpnd"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "futures",
  "reqwest",
  "serde",
  "serde_json",

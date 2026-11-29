@@ -1518,10 +1518,23 @@ impl Daemon {
             (sub, proxy)
         };
         self.broadcast_state().await;
-        let mut text = fetch_subscription_meta(&sub.url, proxy.as_deref()).await;
-        if text.is_err() && proxy.is_some() {
-            text = fetch_subscription_meta(&sub.url, None).await;
-        }
+        // Every route at once, first answer wins: around another VPN through the real adapter, the
+        // normal route (through that VPN when it's on), and through TunRay's own connection.
+        let iface = tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().ok().and_then(|a| vpn_core::netenv::physical_adapter(&a))).await.ok().flatten();
+        let bound = match (&iface, self.cores.active_binary()) {
+            (Some(name), Ok((_, bin))) => vpn_core::xray::process::bound_proxy(&bin, name).await.ok(),
+            _ => None,
+        };
+        let mut routes: Vec<Option<String>> = vec![None];
+        routes.extend(bound.as_ref().map(|b| Some(b.url.clone())));
+        routes.extend(proxy.map(Some));
+        let url = sub.url.clone();
+        let tries = routes.into_iter().map(|p| {
+            let url = url.clone();
+            Box::pin(async move { fetch_subscription_meta(&url, p.as_deref()).await })
+        });
+        let text = futures::future::select_ok(tries).await.map(|(t, _)| t);
+        drop(bound);
         let meta = text.as_ref().ok().map(|(_, m)| m.clone());
         let text = text.map(|(t, _)| t);
         let mut inner = self.inner.lock().await;
@@ -1578,11 +1591,7 @@ impl Daemon {
             Some(ids) => ids,
             None => self.inner.lock().await.subs.iter().map(|s| s.id.clone()).collect(),
         };
-        let mut out = Vec::new();
-        for id in ids {
-            out.push(self.update_sub(&id).await);
-        }
-        out
+        futures::future::join_all(ids.iter().map(|id| self.update_sub(id))).await
     }
 
     /// Warns once per run when a subscription is about to expire or has used most of its traffic.

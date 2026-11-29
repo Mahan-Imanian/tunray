@@ -99,6 +99,26 @@ pub async fn wait_port_or_exit(child: &mut Child, port: u16, timeout: Duration) 
     bail!("Xray did not open port {port} within {} ms", timeout.as_millis())
 }
 
+/// A short-lived local proxy whose connections leave through one network adapter, for downloads
+/// that should go around another VPN. It stops when dropped.
+pub struct BoundProxy {
+    _child: Child,
+    pub url: String,
+}
+
+pub async fn bound_proxy(bin: &std::path::Path, iface: &str) -> Result<BoundProxy> {
+    let port = free_ports(1)?[0];
+    let creds = crate::xray::config::Credentials::random();
+    let config = serde_json::json!({
+        "log": { "loglevel": "none" },
+        "inbounds": [{ "listen": "127.0.0.1", "port": port, "protocol": "socks", "settings": { "auth": "password", "accounts": [{ "user": creds.user, "pass": creds.pass }], "udp": false } }],
+        "outbounds": [{ "protocol": "freedom", "streamSettings": { "sockopt": { "interface": iface } } }],
+    });
+    let mut child = spawn(bin, &config).await?;
+    wait_port_or_exit(&mut child, port, Duration::from_secs(5)).await?;
+    Ok(BoundProxy { _child: child, url: format!("socks5h://{}:{}@127.0.0.1:{port}", creds.user, creds.pass) })
+}
+
 pub fn free_ports(n: usize) -> Result<Vec<u16>> {
     let listeners: Vec<std::net::TcpListener> = (0..n).map(|_| std::net::TcpListener::bind("127.0.0.1:0")).collect::<std::io::Result<_>>()?;
     Ok(listeners.iter().map(|l| l.local_addr().map(|a| a.port()).unwrap_or(0)).collect())
