@@ -229,12 +229,36 @@ fn unload_after() -> Duration {
     Duration::from_secs(secs)
 }
 
+/// Sizes a new window to fit the screen it opens on, above the taskbar, and centres it there:
+/// 1280 x 800 where that fits, smaller on small or scaled-up screens, so nothing is cut off.
+fn fit_to_screen(w: &WebviewWindow) {
+    use tauri::{PhysicalPosition, PhysicalSize};
+    let Some(m) = w.current_monitor().ok().flatten().or_else(|| w.primary_monitor().ok().flatten()) else { return };
+    let (Ok(inner), Ok(outer)) = (w.inner_size(), w.outer_size()) else { return };
+    let area = *m.work_area();
+    let s = m.scale_factor();
+    let px = |v: f64| (v * s).round() as u32;
+    let (frame_w, frame_h) = (outer.width.saturating_sub(inner.width), outer.height.saturating_sub(inner.height));
+    let margin = px(24.0);
+    let width = (px(1280.0) + frame_w).min(area.size.width.saturating_sub(2 * margin)).max(frame_w + px(640.0));
+    let height = (px(800.0) + frame_h).min(area.size.height.saturating_sub(2 * margin)).max(frame_h + px(480.0));
+    let (inner_w, inner_h) = (width - frame_w, height - frame_h);
+    let _ = w.set_min_size(Some(PhysicalSize::new(px(960.0).min(inner_w), px(600.0).min(inner_h))));
+    let _ = w.set_size(PhysicalSize::new(inner_w, inner_h));
+    let x = area.position.x + (area.size.width.saturating_sub(width) / 2) as i32;
+    let y = area.position.y + (area.size.height.saturating_sub(height) / 2) as i32;
+    let _ = w.set_position(PhysicalPosition::new(x, y));
+}
+
 fn show_main(app: &AppHandle) {
     HIDE_GEN.fetch_add(1, Ordering::Relaxed);
     let w = match app.get_webview_window("main") {
         Some(w) => w,
         None => match app.config().app.windows.first().map(|c| WebviewWindowBuilder::from_config(app, c).and_then(|b| b.build())) {
-            Some(Ok(w)) => w,
+            Some(Ok(w)) => {
+                fit_to_screen(&w);
+                w
+            }
             _ => return,
         },
     };
@@ -309,10 +333,11 @@ fn main() {
             }
             tauri::async_runtime::spawn(run(app.handle().clone()));
             // Started with Windows: stay in the tray until the user opens the window.
-            if !std::env::args().any(|a| a == "--tray")
-                && let Some(w) = app.get_webview_window("main")
-            {
-                let _ = w.show();
+            if let Some(w) = app.get_webview_window("main") {
+                fit_to_screen(&w);
+                if !std::env::args().any(|a| a == "--tray") {
+                    let _ = w.show();
+                }
             }
             let open = MenuItem::with_id(app, "open", "Open TunRay", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit (disconnects)", true, None::<&str>)?;
