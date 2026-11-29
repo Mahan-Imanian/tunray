@@ -7,6 +7,10 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+### Fixed
+
+- Xray no longer starts with a hidden console window.
+
 ## [0.1.0] - 2026-11-25
 
 ### Added

@@ -9,9 +9,10 @@ use tokio::sync::{broadcast, watch};
 use tokio_util::sync::CancellationToken;
 
 pub fn hide_window(cmd: &mut Command) {
+    // DETACHED_PROCESS: no console at all. CREATE_NO_WINDOW still starts a hidden conhost.exe.
     #[cfg(windows)]
     {
-        cmd.creation_flags(0x0800_0000);
+        cmd.creation_flags(0x0000_0008);
     }
     #[cfg(not(windows))]
     let _ = cmd;
