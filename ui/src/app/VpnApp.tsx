@@ -64,7 +64,7 @@ export default function VpnApp() {
   const pendingClick = optimistic != null && !(enginePhase === 'connecting' && engineTarget === optimistic) && !(enginePhase === 'on' && liveId === optimistic)
   const phase = pendingClick ? 'connecting' : enginePhase
   const target = pendingClick && enginePhase !== 'connecting' ? optimistic : engineTarget
-  const on = phase === 'on' 
+  const on = phase === 'on'
   const testingNow = snap?.testing ?? null
   const busy = testingNow != null
 
