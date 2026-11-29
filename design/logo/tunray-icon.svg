@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="base" x1="0.12" y1="0.04" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#2fbdb1"/>
+      <stop offset="0.45" stop-color="#0f948b"/>
+      <stop offset="1" stop-color="#065855"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.30"/>
+      <stop offset="0.42" stop-color="#fff" stop-opacity="0.06"/>
+      <stop offset="0.6" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0.15" y1="0.05" x2="0.85" y2="0.95">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.55"/>
+      <stop offset="0.45" stop-color="#ffffff" stop-opacity="0.10"/>
+      <stop offset="0.62" stop-color="#03403d" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#022e2c" stop-opacity="0.55"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.3" cy="0.2" r="0.75">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="glyph" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d9f3ef"/>
+    </linearGradient>
+    <filter id="tileShadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#021f1e" flood-opacity="0.40"/>
+    </filter>
+    <filter id="glyphShadow" x="-15%" y="-15%" width="135%" height="135%">
+      <feDropShadow dx="5" dy="9" stdDeviation="9" flood-color="#03403d" flood-opacity="0.55"/>
+    </filter>
+    <clipPath id="tile">
+      <rect x="56" y="44" width="912" height="912" rx="204"/>
+    </clipPath>
+  </defs>
+  <rect x="56" y="44" width="912" height="912" rx="204" fill="url(#base)" filter="url(#tileShadow)"/>
+  <g clip-path="url(#tile)">
+    <rect x="56" y="44" width="912" height="912" fill="url(#glow)"/>
+    <rect x="56" y="44" width="912" height="912" fill="url(#sheen)"/>
+  </g>
+  <rect x="60" y="48" width="904" height="904" rx="200" fill="none" stroke="url(#rim)" stroke-width="8"/>
+  <path transform="translate(512 500) scale(0.975) translate(-518 -512)" filter="url(#glyphShadow)" fill="url(#glyph)"
+        d="M252 250H540C670 250 765 330 765 428C765 506 722 572 655 600L785 775H628L548 662V483H655V388H345V483H445V775H252Z"/>
+</svg>
