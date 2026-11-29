@@ -76,8 +76,23 @@ pub const PRESETS: &[Preset] = &[
     Preset {
         id: "iran",
         name: "Iranian sites go direct",
-        description: "Sites ending in .ir skip the proxy, so local banking and government sites work.",
-        matchers: &["domain:ir"],
+        description: "Sites ending in .ir, and large Iranian sites on other domains such as Digikala and Aparat, skip the proxy, so local banking, shopping and government sites work.",
+        matchers: &[
+            "domain:ir",
+            "domain:digikala.com",
+            "domain:dkstatic.com",
+            "domain:digistyle.com",
+            "domain:aparat.com",
+            "domain:filimo.com",
+            "domain:telewebion.com",
+            "domain:varzesh3.com",
+            "domain:torob.com",
+            "domain:sheypoor.com",
+            "domain:eitaa.com",
+            "domain:bale.ai",
+            "domain:tasnimnews.com",
+            "domain:arvancloud.com",
+        ],
         action: Action::Direct,
     },
     Preset { id: "china", name: "Chinese sites go direct", description: "Sites ending in .cn skip the proxy.", matchers: &["domain:cn"], action: Action::Direct },
@@ -175,6 +190,18 @@ pub fn matches(matcher: &str, host: &str) -> bool {
 }
 
 impl Routing {
+    /// Brings rules from a preset up to date when the preset gained sites in a newer version.
+    pub fn refresh_presets(&mut self) {
+        for p in PRESETS {
+            let Some(on) = self.rules.iter().find(|r| r.preset.as_deref() == Some(p.id)).map(|r| r.enabled) else { continue };
+            for m in p.matchers {
+                if !self.rules.iter().any(|r| r.preset.as_deref() == Some(p.id) && r.matcher == *m) {
+                    self.rules.push(Rule { id: format!("{}-{m}", p.id), matcher: (*m).to_string(), action: p.action, enabled: on, preset: Some(p.id.to_string()) });
+                }
+            }
+        }
+    }
+
     fn active(&self) -> impl Iterator<Item = &Rule> {
         self.rules.iter().filter(move |r| r.enabled && self.mode == Mode::Rules)
     }

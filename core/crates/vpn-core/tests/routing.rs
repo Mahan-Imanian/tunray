@@ -53,3 +53,16 @@ async fn routed_config_is_valid_xray() {
     assert_eq!(cfg["routing"]["rules"].as_array().unwrap().len(), 4);
     vpn_core::xray::core::config_check(&bin, &cfg).await.expect("Xray rejected the routed config");
 }
+
+#[test]
+fn a_preset_turned_on_in_an_older_version_gains_its_new_sites() {
+    let mut r = Routing { mode: Mode::Rules, rules: vec![Rule { id: "a".into(), matcher: "domain:ir".into(), action: Action::Direct, enabled: true, preset: Some("iran".into()) }] };
+    r.refresh_presets();
+    assert!(r.rules.iter().any(|x| x.matcher == "domain:digikala.com" && x.enabled && x.preset.as_deref() == Some("iran")));
+    let n = r.rules.len();
+    r.refresh_presets();
+    assert_eq!(r.rules.len(), n, "running it again adds nothing");
+    let mut off = Routing::default();
+    off.refresh_presets();
+    assert!(off.rules.is_empty(), "a preset that was never turned on stays off");
+}

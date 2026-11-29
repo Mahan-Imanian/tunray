@@ -227,7 +227,8 @@ impl Daemon {
     pub fn new(data: PathBuf, cores: CoreStore) -> Arc<Self> {
         let profiles = std::fs::read(data.join("profiles.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let results = std::fs::read(data.join("results.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        let settings: Settings = std::fs::read(data.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let mut settings: Settings = std::fs::read(data.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        settings.routing.refresh_presets();
         let subs: Vec<Subscription> = std::fs::read(data.join("subscriptions.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         // The local-port password stays the same across runs, so copied proxy URLs keep working.
         let creds =
@@ -1278,7 +1279,9 @@ impl Daemon {
             next.system_proxy = inner.want_system_proxy;
             inner.settings = next.clone();
             self.persist(&inner);
-            (routing_changed, inner.session.as_ref().map(|s| s.profile.id.clone()))
+            // VPN mode holds its server outside `session`, so rule changes have to reach it too.
+            let live = inner.session.as_ref().map(|s| s.profile.id.clone()).or_else(|| inner.vpn.as_ref().map(|(p, _)| p.id.clone()));
+            (routing_changed, live)
         };
         if routing_changed && let Some(id) = live {
             self.connect(id, true).await?;
