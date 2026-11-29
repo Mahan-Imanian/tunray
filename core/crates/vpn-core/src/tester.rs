@@ -92,19 +92,42 @@ fn classify(e: &reqwest::Error) -> String {
     format!("Request failed: {e}")
 }
 
+/// Delay the way other clients report it: the first request must succeed, then a second one goes
+/// over the same open connection and the faster of the two counts. The first alone also pays for
+/// opening the tunnel and two TLS handshakes, which made the same server read several times slower.
+pub async fn measure_delay(client: &reqwest::Client, url: &str) -> Result<Result<u32, u16>, reqwest::Error> {
+    let start = Instant::now();
+    let r = client.get(url).send().await?;
+    let status = r.status();
+    let _ = r.bytes().await;
+    let first = start.elapsed().as_millis() as u32;
+    if !status.is_success() {
+        return Ok(Err(status.as_u16()));
+    }
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let start = Instant::now();
+    let again = match client.get(url).send().await {
+        Ok(r) if r.status().is_success() => {
+            let _ = r.bytes().await;
+            Some(start.elapsed().as_millis() as u32)
+        }
+        _ => None,
+    };
+    Ok(Ok(again.map_or(first, |a| a.min(first))))
+}
+
 async fn probe(port: u16, creds: &Credentials, opts: &TestOptions) -> Outcome {
     let proxy = match reqwest::Proxy::all(format!("socks5h://{}:{}@127.0.0.1:{port}", creds.user, creds.pass)) {
         Ok(p) => p,
         Err(e) => return Outcome::Failed { reason: e.to_string() },
     };
-    let client = match reqwest::Client::builder().proxy(proxy).timeout(opts.timeout).pool_max_idle_per_host(0).build() {
+    let client = match reqwest::Client::builder().proxy(proxy).timeout(opts.timeout).build() {
         Ok(c) => c,
         Err(e) => return Outcome::Failed { reason: e.to_string() },
     };
-    let start = Instant::now();
-    match client.get(&opts.probe_url).send().await {
-        Ok(r) if r.status().is_success() => Outcome::Ok { ms: start.elapsed().as_millis() as u32 },
-        Ok(r) => Outcome::Failed { reason: format!("The probe returned HTTP {}", r.status().as_u16()) },
+    match measure_delay(&client, &opts.probe_url).await {
+        Ok(Ok(ms)) => Outcome::Ok { ms },
+        Ok(Err(code)) => Outcome::Failed { reason: format!("The probe returned HTTP {code}") },
         Err(e) => Outcome::Failed { reason: classify(&e) },
     }
 }

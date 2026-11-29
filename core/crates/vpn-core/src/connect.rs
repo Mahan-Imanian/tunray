@@ -35,12 +35,10 @@ pub const VERIFY_TIMEOUT: Duration = Duration::from_millis(6500);
 
 pub async fn verify_through(socks_url: &str, probe_url: &str, timeout: Duration) -> Result<u32> {
     let client = reqwest::Client::builder().proxy(reqwest::Proxy::all(socks_url)?).timeout(timeout).build()?;
-    let start = Instant::now();
-    let r = client.get(probe_url).send().await?;
-    if !r.status().is_success() {
-        bail!("the reachability probe returned HTTP {}", r.status().as_u16());
+    match crate::tester::measure_delay(&client, probe_url).await? {
+        Ok(ms) => Ok(ms),
+        Err(code) => bail!("the reachability probe returned HTTP {code}"),
     }
-    Ok(start.elapsed().as_millis() as u32)
 }
 
 /// A first request through a fresh core often fails on its TLS or REALITY handshake while the
