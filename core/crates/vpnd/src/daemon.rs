@@ -164,6 +164,8 @@ fn log_level(line: &str) -> &'static str {
 }
 
 struct Inner {
+    /// A server picked while another connect was running; the latest pick wins.
+    queued: Option<String>,
     profiles: Vec<Profile>,
     results: HashMap<String, Results>,
     session: Option<Session>,
@@ -191,6 +193,8 @@ struct Inner {
 
 pub struct Daemon {
     inner: Mutex<Inner>,
+    /// Woken on every state change, so a queued pick starts as soon as the current connect ends.
+    queue_kick: tokio::sync::Notify,
     pub events: broadcast::Sender<Event>,
     data: PathBuf,
     cores: CoreStore,
@@ -233,7 +237,9 @@ impl Daemon {
         let logfile = crate::diagnostics::LogFile::open(&data);
         let (events, _) = broadcast::channel(1024);
         Arc::new(Self {
+            queue_kick: tokio::sync::Notify::new(),
             inner: Mutex::new(Inner {
+                queued: None,
                 profiles,
                 results,
                 session: None,
@@ -468,6 +474,7 @@ impl Daemon {
     async fn broadcast_state(&self) {
         let snap = self.snapshot().await;
         let _ = self.events.send(Event::State { snapshot: Box::new(snap) });
+        self.queue_kick.notify_one();
     }
 
     pub async fn import(self: &Arc<Self>, source: ImportSource) -> Result<ImportSummary> {
@@ -714,8 +721,12 @@ impl Daemon {
         let (profile, current, sys, routing, probe) = {
             let mut inner = self.inner.lock().await;
             inner.recover_failed_open = false;
+            // A second pick during a connect isn't an error: it runs right after, and the latest pick wins.
             if inner.phase == ConnPhase::Connecting {
-                bail!("Already connecting");
+                if inner.target.as_deref() != Some(id.as_str()) {
+                    inner.queued = Some(id);
+                }
+                return Ok(());
             }
             let profile = inner.profiles.iter().find(|p| p.id == id).cloned().context("That server no longer exists")?;
             if !reopen && inner.session.as_ref().is_some_and(|s| s.profile.id == id) {
@@ -1009,6 +1020,19 @@ impl Daemon {
     /// Background work, once a second: push activity, check the connection every 30 s, and notice
     /// sleep and network changes so the connection recovers without the user (M4).
     pub fn start_background(self: &Arc<Self>) {
+        let q = self.clone();
+        tokio::spawn(async move {
+            loop {
+                q.queue_kick.notified().await;
+                let next = {
+                    let mut inner = q.inner.lock().await;
+                    if inner.phase == ConnPhase::Connecting { None } else { inner.queued.take() }
+                };
+                if let Some(id) = next {
+                    let _ = q.connect(id, false).await;
+                }
+            }
+        });
         let me = self.clone();
         tokio::spawn(async move {
             use std::time::{Duration, Instant};
