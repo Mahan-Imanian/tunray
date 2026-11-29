@@ -130,8 +130,9 @@ export default function VpnApp() {
       const since = testingNow?.started_at ?? 0
       const tier = (s: Row) => {
         if (busy && pending.has(s.id) && !(s.tested_at && s.tested_at > since)) return 1
-        if (s.result === 'ok' || s.result === 'slow') return 0
-        return s.result === 'untested' ? 2 : 3
+        // Servers that only answered through another VPN come after those that work on their own.
+        if (s.result === 'ok' || s.result === 'slow') return s.via_vpn ? 2 : 0
+        return s.result === 'untested' ? 3 : 4
       }
       r = [...r].sort((a, b) => tier(a) - tier(b) || (a.delay ?? 0) - (b.delay ?? 0))
     } else if (sortDelay === -1) {
@@ -451,6 +452,7 @@ export default function VpnApp() {
           <small>{s.group}</small>
         </span>
         <span className="tags" aria-hidden>
+          {s.via_vpn && (s.result === 'ok' || s.result === 'slow') && <i className="via">{t('via VPN')}</i>}
           <i>{s.protocol}</i>
           {s.security !== 'none' && <i>{s.security}</i>}
           <i>{s.transport}</i>
@@ -901,6 +903,7 @@ export default function VpnApp() {
                         <div className="gh">{t('Performance')}</div>
                         <div className="grp">
                           <div className="kv"><span>{t('Delay')}</span><span>{cur.delay != null ? ms(cur.delay) : '—'}</span></div>
+                          {cur.via_vpn && (cur.result === 'ok' || cur.result === 'slow') && <p className="via-note">{t('It only answered through the other VPN that is on, so it may not work once that VPN is off.')}</p>}
                           <div className="kv"><span>{t('TCP ping')}</span><span>{cur.pingMs != null ? ms(cur.pingMs) : '—'}</span></div>
                           <div className="kv"><span>{t('Last tested')}</span><span>{ago(cur.tested_at)}</span></div>
                         </div>
