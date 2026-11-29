@@ -454,6 +454,12 @@ impl Daemon {
         changed
     }
 
+    /// Nothing to keep running for: not connected, not connecting, no VPN mode and no test.
+    pub async fn is_idle(&self) -> bool {
+        let inner = self.inner.lock().await;
+        inner.phase == ConnPhase::Off && inner.vpn.is_none() && inner.testing.is_none() && inner.updating.is_empty()
+    }
+
     pub async fn snapshot(&self) -> Snapshot {
         let inner = self.inner.lock().await;
         self.snapshot_of(&inner)

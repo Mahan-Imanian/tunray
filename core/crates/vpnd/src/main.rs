@@ -7,6 +7,10 @@ mod vpnsvc;
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+/// Open connections from the app. With none, and no connection to keep up, the engine exits.
+static CLIENTS: AtomicUsize = AtomicUsize::new(0);
 
 use anyhow::Result;
 use daemon::Daemon;
@@ -113,6 +117,7 @@ async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Value) 
 }
 
 async fn serve_client(daemon: Arc<Daemon>, pipe: NamedPipeServer) {
+    CLIENTS.fetch_add(1, Ordering::SeqCst);
     let (read, mut write) = tokio::io::split(pipe);
     let (tx, mut rx) = mpsc::unbounded_channel::<String>();
     let writer = tokio::spawn(async move {
@@ -154,6 +159,7 @@ async fn serve_client(daemon: Arc<Daemon>, pipe: NamedPipeServer) {
     forward.abort();
     drop(tx);
     let _ = writer.await;
+    CLIENTS.fetch_sub(1, Ordering::SeqCst);
 }
 
 #[tokio::main]
@@ -176,10 +182,21 @@ async fn main() -> Result<()> {
     }
     tracing::info!("vpnd listening on {name}");
     let mut server = first;
+    // An engine left without the app (its window closed or crashed) and with nothing connected
+    // only holds memory, so it stops after a minute of that.
+    let mut idle_check = tokio::time::interval(std::time::Duration::from_secs(15));
+    let mut idle_for = 0u32;
     loop {
         tokio::select! {
             _ = daemon.shutdown.cancelled() => break,
             _ = tokio::signal::ctrl_c() => break,
+            _ = idle_check.tick() => {
+                idle_for = if CLIENTS.load(Ordering::SeqCst) == 0 && daemon.is_idle().await { idle_for + 1 } else { 0 };
+                if idle_for >= 4 {
+                    tracing::info!("no app and no connection for a minute, stopping");
+                    break;
+                }
+            }
             r = server.connect() => {
                 if r.is_err() {
                     continue;
