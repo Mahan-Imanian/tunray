@@ -121,6 +121,9 @@ pub struct ServerView {
     pub ping: Option<LastResult>,
     pub real: Option<LastResult>,
     pub tested_at: Option<u64>,
+    /// The last test only got through another VPN that was on.
+    #[serde(default)]
+    pub via_vpn: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

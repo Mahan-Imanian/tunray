@@ -219,3 +219,17 @@ async fn a_server_xray_refuses_does_not_stop_the_rest_of_the_test() {
         o => panic!("{o:?}"),
     }
 }
+
+#[tokio::test]
+async fn configs_that_go_around_another_vpn_are_valid_xray() {
+    let Some(bin) = xray() else { return };
+    let p = parse_link(&format!("vless://{UUID}@203.0.113.30:443?security=reality&sni=example.com&pbk={PBK}&sid=ab&type=tcp#r")).unwrap();
+    let plan = vpn_core::xray::config::test_config_via(std::slice::from_ref(&p), &[20500], &Credentials::random(), Some("Wi-Fi"));
+    assert_eq!(plan.config["outbounds"][0]["streamSettings"]["sockopt"]["interface"], "Wi-Fi");
+    config_check(&bin, &plan.config).await.expect("Xray rejected the test config with an interface");
+    let local = LocalInbound { socks_port: 20501, http_port: 20502, creds: Credentials::random(), system_port: None, allow_lan: false, auth: true };
+    let tuning = vpn_core::xray::config::Tuning { interface: Some("Wi-Fi".into()), ..Default::default() };
+    let cfg = vpn_core::xray::config::connect_config_tuned(&p, &local, &vpn_core::routing::Routing::default(), &tuning).unwrap();
+    assert_eq!(cfg["outbounds"][0]["streamSettings"]["sockopt"]["interface"], "Wi-Fi");
+    config_check(&bin, &cfg).await.expect("Xray rejected the connect config with an interface");
+}

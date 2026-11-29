@@ -12,6 +12,8 @@ export type ServerView = {
   ping: LastResult | null
   real: LastResult | null
   tested_at: number | null
+  /** The last test only got through another VPN that was on. */
+  via_vpn?: boolean
 }
 
 export type ConnView = {

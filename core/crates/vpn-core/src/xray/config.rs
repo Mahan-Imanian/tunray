@@ -52,11 +52,13 @@ pub struct Tuning {
     pub mux: bool,
     /// "debug", "info", "warning", "error" or "none".
     pub log_level: String,
+    /// While another VPN is on: the real adapter to reach the server through, as its test did.
+    pub interface: Option<String>,
 }
 
 impl Default for Tuning {
     fn default() -> Self {
-        Self { mux: false, log_level: "warning".into() }
+        Self { mux: false, log_level: "warning".into(), interface: None }
     }
 }
 
@@ -200,6 +202,9 @@ pub fn connect_config_tuned(p: &Profile, local: &LocalInbound, routing: &crate::
     if tuning.mux && mux_allowed(p) {
         proxy["mux"] = json!({ "enabled": true, "concurrency": 8 });
     }
+    if let Some(name) = &tuning.interface {
+        proxy["streamSettings"]["sockopt"]["interface"] = json!(name);
+    }
     if let Some(port) = local.system_port {
         inbounds.push(json!({ "tag": "in-system", "listen": local.listen(), "port": port, "protocol": "mixed", "settings": { "auth": "noauth", "udp": true },
                               "sniffing": { "enabled": true, "destOverride": ["http", "tls", "quic"], "routeOnly": true } }));
@@ -283,6 +288,11 @@ pub struct TestPlan {
 }
 
 pub fn test_config(profiles: &[Profile], free: &[u16], creds: &Credentials) -> TestPlan {
+    test_config_via(profiles, free, creds, None)
+}
+
+/// Like `test_config`, with every server reached through one network adapter when `iface` is set.
+pub fn test_config_via(profiles: &[Profile], free: &[u16], creds: &Credentials, iface: Option<&str>) -> TestPlan {
     let mut inbounds = Vec::new();
     let mut outbounds = Vec::new();
     let mut rules = Vec::new();
@@ -291,7 +301,10 @@ pub fn test_config(profiles: &[Profile], free: &[u16], creds: &Credentials) -> T
     for (i, p) in profiles.iter().enumerate() {
         let out_tag = format!("o{i}");
         match outbound(p, &out_tag) {
-            Ok(o) => {
+            Ok(mut o) => {
+                if let Some(name) = iface {
+                    o["streamSettings"]["sockopt"]["interface"] = json!(name);
+                }
                 let Some(port) = free.next() else {
                     ports.push((p.id.clone(), None));
                     continue;

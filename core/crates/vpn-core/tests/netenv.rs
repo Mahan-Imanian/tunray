@@ -104,3 +104,12 @@ fn a_connected_vpn_is_named_by_product() {
     let found = conflicts(&[adapter("HotspotShield WinTun", "Wintun Tunnel", 53, [100, 127, 255, 253], 30)], None);
     assert_eq!(found.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Hotspot Shield"]);
 }
+
+#[test]
+fn tests_bind_to_wifi_only_while_another_vpn_is_connected() {
+    let wifi = adapter("Wi-Fi", "Intel(R) Wi-Fi 6 AX200", 71, [192, 168, 1, 20], 24);
+    let hyperv = adapter("vEthernet (Default Switch)", "Hyper-V Virtual Ethernet Adapter", 6, [172, 20, 112, 1], 20);
+    let hs = adapter("HotspotShield WinTun", "Wintun Tunnel", 53, [100, 127, 255, 253], 30);
+    assert_eq!(vpn_core::netenv::physical_adapter(&[hyperv.clone(), wifi.clone(), hs]), Some("Wi-Fi".into()));
+    assert_eq!(vpn_core::netenv::physical_adapter(&[hyperv, wifi]), None, "no other VPN: nothing to go around");
+}

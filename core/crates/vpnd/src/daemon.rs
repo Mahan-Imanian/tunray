@@ -24,6 +24,9 @@ struct Results {
     ping: Option<LastResult>,
     real: Option<LastResult>,
     tested_at: Option<u64>,
+    /// The last real test only got through another VPN that was on, not the real adapter.
+    #[serde(default)]
+    via_vpn: bool,
 }
 
 struct Testing {
@@ -391,6 +394,7 @@ impl Daemon {
                     ping: r.ping,
                     real: r.real,
                     tested_at: r.tested_at,
+                    via_vpn: r.via_vpn,
                 }
             })
             .collect();
@@ -619,7 +623,10 @@ impl Daemon {
                             let e = inner.results.entry(r.id.clone()).or_default();
                             match kind {
                                 TestKind::Ping => e.ping = Some(last.clone()),
-                                TestKind::Real => e.real = Some(last.clone()),
+                                TestKind::Real => {
+                                    e.real = Some(last.clone());
+                                    e.via_vpn = r.via_vpn;
+                                }
                             }
                             e.tested_at = Some(now_ms());
                             let t = inner.testing.as_mut().map(|t| {
@@ -633,7 +640,12 @@ impl Daemon {
                     ok
                 })
             };
-            let opts = TestOptions { concurrency: concurrency.unwrap_or(test_cfg.0), timeout: std::time::Duration::from_secs(test_cfg.1), probe_url: test_cfg.2 };
+            // With another VPN on, test from the real adapter, so results hold once that VPN is off.
+            let interface = tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().ok().and_then(|a| vpn_core::netenv::physical_adapter(&a))).await.ok().flatten();
+            if let Some(name) = &interface {
+                me.push_log("info", "app", format!("Another VPN is on, so servers are tested through {name} directly"));
+            }
+            let opts = TestOptions { concurrency: concurrency.unwrap_or(test_cfg.0), timeout: std::time::Duration::from_secs(test_cfg.1), probe_url: test_cfg.2, interface };
             let send = |r: &tester::TestResult| {
                 let _ = tx.send(r.clone());
             };
@@ -755,7 +767,13 @@ impl Daemon {
         if vpn_was_on {
             let _ = self.svc_call(vpn_svc::proto::Request::Stop).await;
         }
-        let (local, tuning) = self.local_for(sys, current.is_some()).await;
+        let (local, mut tuning) = self.local_for(sys, current.is_some()).await;
+        // Connect the way the test reached it: around another VPN that's on, unless the server only
+        // answered through that VPN.
+        let via_vpn = self.inner.lock().await.results.get(&profile.id).is_some_and(|r| r.via_vpn);
+        if !via_vpn {
+            tuning.interface = tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().ok().and_then(|a| vpn_core::netenv::physical_adapter(&a))).await.ok().flatten();
+        }
         self.broadcast_state().await;
         let bin = match self.cores.active_binary() {
             Ok((_, b)) => b,
@@ -1456,7 +1474,7 @@ impl Daemon {
             None
         };
         let local = LocalInbound { socks_port: socks, http_port: http, creds: inner.creds.clone(), system_port, allow_lan: s.allow_lan, auth: s.local_auth };
-        (local, Tuning { mux: s.mux, log_level: s.log_level.clone() })
+        (local, Tuning { mux: s.mux, log_level: s.log_level.clone(), interface: None })
     }
 
     async fn connect_on_launch(self: &Arc<Self>) {

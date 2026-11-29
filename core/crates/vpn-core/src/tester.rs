@@ -8,7 +8,7 @@ pub use tokio_util::sync::CancellationToken;
 pub type CancelToken = CancellationToken;
 
 use crate::model::Profile;
-use crate::xray::config::{Credentials, test_config};
+use crate::xray::config::{Credentials, test_config, test_config_via};
 use crate::xray::core::config_check;
 use crate::xray::process::{free_ports, spawn, wait_port_or_exit};
 
@@ -27,6 +27,8 @@ pub enum Outcome {
 pub struct TestResult {
     pub id: String,
     pub outcome: Outcome,
+    /// It failed on the real network adapter and only answered through another VPN that's on.
+    pub via_vpn: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -34,11 +36,13 @@ pub struct TestOptions {
     pub concurrency: usize,
     pub timeout: Duration,
     pub probe_url: String,
+    /// While another VPN is on: the real adapter to test from, so results match the PC without it.
+    pub interface: Option<String>,
 }
 
 impl Default for TestOptions {
     fn default() -> Self {
-        Self { concurrency: 16, timeout: Duration::from_secs(6), probe_url: DEFAULT_PROBE.to_string() }
+        Self { concurrency: 16, timeout: Duration::from_secs(6), probe_url: DEFAULT_PROBE.to_string(), interface: None }
     }
 }
 
@@ -66,7 +70,7 @@ pub async fn tcp_ping_all<F: FnMut(&TestResult)>(profiles: &[Profile], opts: &Te
             let cancel = cancel.clone();
             async move {
                 let outcome = tokio::select! { o = tcp_ping(&p, timeout) => o, _ = cancel.cancelled() => Outcome::Cancelled };
-                TestResult { id: p.id.clone(), outcome }
+                TestResult { id: p.id.clone(), outcome, via_vpn: false }
             }
         })
         .buffer_unordered(opts.concurrency.max(1));
@@ -147,20 +151,54 @@ async fn rejected(bin: &std::path::Path, profiles: &[Profile], creds: &Credentia
     found.into_iter().flatten().collect()
 }
 
-pub async fn real_delay_all<F: FnMut(&TestResult)>(bin: &std::path::Path, profiles: &[Profile], opts: &TestOptions, cancel: &CancellationToken, mut on_result: F) -> Result<Vec<TestResult>> {
+pub async fn real_delay_all<F: FnMut(&TestResult) + Send>(bin: &std::path::Path, profiles: &[Profile], opts: &TestOptions, cancel: &CancellationToken, mut on_result: F) -> Result<Vec<TestResult>> {
+    let Some(iface) = opts.interface.as_deref() else { return pass(bin, profiles, opts, None, cancel, &mut on_result).await };
+    // Another VPN is on: test from the real adapter first, and retry only what failed through that VPN.
+    let mut failed = Vec::new();
+    let mut first = pass(bin, profiles, opts, Some(iface), cancel, &mut |r: &TestResult| {
+        if matches!(r.outcome, Outcome::Failed { .. }) {
+            failed.push(r.id.clone());
+        } else {
+            on_result(r);
+        }
+    })
+    .await?;
+    if failed.is_empty() {
+        return Ok(first);
+    }
+    let retry: Vec<Profile> = profiles.iter().filter(|p| failed.contains(&p.id)).cloned().collect();
+    let second = if cancel.is_cancelled() { Vec::new() } else { pass(bin, &retry, opts, None, cancel, &mut |_| {}).await.unwrap_or_default() };
+    for r in first.iter_mut().filter(|r| failed.contains(&r.id)) {
+        if let Some(s) = second.iter().find(|s| s.id == r.id && matches!(s.outcome, Outcome::Ok { .. })) {
+            r.outcome = s.outcome.clone();
+            r.via_vpn = true;
+        }
+        on_result(r);
+    }
+    Ok(first)
+}
+
+async fn pass(
+    bin: &std::path::Path,
+    profiles: &[Profile],
+    opts: &TestOptions,
+    iface: Option<&str>,
+    cancel: &CancellationToken,
+    on_result: &mut (dyn FnMut(&TestResult) + Send),
+) -> Result<Vec<TestResult>> {
     let creds = Arc::new(Credentials::random());
     let mut results = Vec::with_capacity(profiles.len());
     let mut profiles = profiles.to_vec();
     let mut checked = false;
     let (mut child, runnable) = loop {
         let ports = free_ports(profiles.len())?;
-        let plan = test_config(&profiles, &ports, &creds);
+        let plan = test_config_via(&profiles, &ports, &creds, iface);
         let mut runnable = Vec::new();
         for (id, port) in &plan.ports {
             match port {
                 Some(p) => runnable.push((id.clone(), *p)),
                 None if !checked => {
-                    let r = TestResult { id: id.clone(), outcome: Outcome::Unsupported { reason: "This protocol is not supported by the engine yet".into() } };
+                    let r = TestResult { id: id.clone(), outcome: Outcome::Unsupported { reason: "This protocol is not supported by the engine yet".into() }, via_vpn: false };
                     on_result(&r);
                     results.push(r);
                 }
@@ -184,7 +222,7 @@ pub async fn real_delay_all<F: FnMut(&TestResult)>(bin: &std::path::Path, profil
             return Err(e);
         }
         for (id, reason) in &bad {
-            let r = TestResult { id: id.clone(), outcome: Outcome::Failed { reason: reason.clone() } };
+            let r = TestResult { id: id.clone(), outcome: Outcome::Failed { reason: reason.clone() }, via_vpn: false };
             on_result(&r);
             results.push(r);
         }
@@ -198,7 +236,7 @@ pub async fn real_delay_all<F: FnMut(&TestResult)>(bin: &std::path::Path, profil
             let cancel = cancel.clone();
             async move {
                 let outcome = tokio::select! { o = probe(port, &creds, &opts) => o, _ = cancel.cancelled() => Outcome::Cancelled };
-                TestResult { id, outcome }
+                TestResult { id, outcome, via_vpn: false }
             }
         })
         .buffer_unordered(opts.concurrency.max(1));

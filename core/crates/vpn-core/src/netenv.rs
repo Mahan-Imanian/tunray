@@ -114,6 +114,20 @@ pub fn conflicts(adapters: &[Adapter], foreign_proxy: Option<&str>) -> Vec<Confl
     out
 }
 
+/// While another VPN is connected, the real network adapter (Wi-Fi or Ethernet) that tests and
+/// downloads can bind to, so they reach servers the way they will once that VPN is off.
+pub fn physical_adapter(adapters: &[Adapter]) -> Option<String> {
+    if !adapters.iter().any(|a| a.up && is_tunnel(a) && a.ipv4.iter().any(|(ip, _)| !ip.is_link_local())) {
+        return None;
+    }
+    let usable = |a: &&Adapter| {
+        let text = format!("{} {}", a.name, a.description).to_lowercase();
+        a.up && !is_tunnel(a) && a.name != OWN_ADAPTER && !VIRTUAL_OK.iter().any(|w| text.contains(w)) && a.ipv4.iter().any(|(ip, _)| !ip.is_link_local() && !ip.is_loopback())
+    };
+    // Ethernet (6) and Wi-Fi (71) first.
+    adapters.iter().filter(usable).min_by_key(|a| if a.if_type == 6 || a.if_type == 71 { 0 } else { 1 }).map(|a| a.name.clone())
+}
+
 /// The other VPN's adapter that VPN mode can chain through: exactly one active tunnel with a real
 /// address. With two or more, VPN mode refuses rather than guess.
 pub fn chain_adapter(adapters: &[Adapter]) -> Option<Adapter> {
