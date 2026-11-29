@@ -42,7 +42,8 @@ export type Snapshot = {
   subs?: SubView[]
 }
 
-export type SubView = { id: string; name: string; url: string; updated_at: number | null; error: string | null; auto: boolean; count: number; updating: boolean }
+export type SubInfo = { upload: number | null; download: number | null; total: number | null; expire: number | null; title: string | null; update_hours: number | null; support_url: string | null; web_page_url: string | null }
+export type SubView = { id: string; name: string; url: string; updated_at: number | null; error: string | null; auto: boolean; count: number; updating: boolean; info?: SubInfo | null }
 export type SubUpdate = { id: string; name: string; added: number; removed: number; total: number; error: string | null }
 
 export type HealthPoint = { at: number; ms: number | null }
@@ -84,7 +85,7 @@ export type EngineEvent =
   | { type: 'state'; snapshot: Snapshot }
   | { type: 'test_result'; id: string; kind: TestKind; result: LastResult; done: number; total: number }
   | { type: 'test_finished'; kind: TestKind; ok: number; total: number; cancelled: boolean }
-  | { type: 'notice'; level: string; title: string; detail: string | null; kind?: 'connect_failed' | 'switch_failed' | 'vpn_failed' | 'server_down'; server?: string; kept?: string; diagnosis?: 'offline' | 'filtered' | 'server' }
+  | { type: 'notice'; level: string; title: string; detail: string | null; kind?: 'connect_failed' | 'switch_failed' | 'vpn_failed' | 'server_down' | 'sub_expiring' | 'sub_quota'; server?: string; kept?: string; diagnosis?: 'offline' | 'filtered' | 'server'; amount?: number }
   | { type: 'log'; entry: LogLine }
   | { type: 'activity'; entries: ActivityEntry[] }
   | { type: 'health'; point: HealthPoint }

@@ -477,6 +477,21 @@ const dict: Record<string, string> = {
   "Your network only lets some sites through, which usually means whitelisting. Try a server behind a CDN, or another network.": "Ваша сеть пропускает только некоторые сайты — скорее всего, это белые списки. Попробуйте сервер за CDN или другую сеть.",
   "Your internet works, so this server is blocked or offline. Try another server.": "Интернет работает, значит этот сервер заблокирован или выключен. Попробуйте другой сервер.",
   "When a connection fails, one direct check to the test address and to 1.1.1.1, to tell whether your internet, your network or the server is the problem.": "Если подключиться не удалось, выполняется одна прямая проверка тестового адреса и 1.1.1.1, чтобы понять, в чём проблема: в интернете, в сети или в сервере.",
+  "{name} expires in {n} days": "{name} истекает через {n} дн.",
+  "{name} has used {n}% of its traffic": "{name}: израсходовано {n}% трафика",
+  "{name} has expired": "Срок {name} истёк",
+  "Renew it with your provider to keep using its servers.": "Продлите подписку у провайдера, чтобы и дальше пользоваться его серверами.",
+  "Support for {name}": "Поддержка {name}",
+  "Provider support": "Поддержка провайдера",
+  "Website of {name}": "Сайт {name}",
+  "Provider website": "Сайт провайдера",
+  "{used} of {total} used": "израсходовано {used} из {total}",
+  "{used} used": "израсходовано {used}",
+  "expired": "срок истёк",
+  "expires tomorrow": "истекает завтра",
+  "expires in {n} days": "истекает через {n} дн.",
+  "Traffic used": "Израсходованный трафик",
+  "A desktop client for your own Xray servers.": "Настольный клиент для ваших собственных серверов Xray.",
 }
 
 export default dict

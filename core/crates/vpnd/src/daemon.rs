@@ -8,7 +8,7 @@ use tokio::sync::{Mutex, broadcast, mpsc};
 use tokio_util::sync::CancellationToken;
 use vpn_core::Profile;
 use vpn_core::connect::{self, Session, SwitchOutcome};
-use vpn_core::parse::{ImportReport, fetch_subscription, import_text};
+use vpn_core::parse::{ImportReport, fetch_subscription_meta, import_text};
 use vpn_core::routing::Routing;
 use vpn_core::sysproxy::SystemProxy;
 use vpn_core::tester::{self, Outcome, TestOptions};
@@ -195,6 +195,7 @@ pub struct Daemon {
     health: std::sync::Mutex<std::collections::VecDeque<HealthPoint>>,
     recovering: std::sync::atomic::AtomicBool,
     bypass_dirty: std::sync::atomic::AtomicBool,
+    warned: std::sync::Mutex<std::collections::HashSet<String>>,
     svc: Mutex<Option<Arc<crate::vpnsvc::SvcLink>>>,
     logfile: crate::diagnostics::LogFile,
 }
@@ -256,6 +257,7 @@ impl Daemon {
             health: Default::default(),
             recovering: Default::default(),
             bypass_dirty: Default::default(),
+            warned: Default::default(),
             svc: Mutex::new(None),
             logfile,
         })
@@ -306,7 +308,16 @@ impl Daemon {
             let probe = me.inner.lock().await.settings.probe_url.clone();
             let d = crate::diagnose::run(&probe).await;
             me.push_log("error", "app", format!("{title}: {detail} (direct check: {})", d.code()));
-            let _ = me.events.send(Event::Notice { level: "error".into(), title, detail: Some(detail), kind: Some(kind.into()), server: Some(server), kept, diagnosis: Some(d.code().into()) });
+            let _ = me.events.send(Event::Notice {
+                level: "error".into(),
+                title,
+                detail: Some(detail),
+                kind: Some(kind.into()),
+                server: Some(server),
+                kept,
+                diagnosis: Some(d.code().into()),
+                amount: None,
+            });
         });
     }
 
@@ -325,7 +336,7 @@ impl Daemon {
                 None => title.clone(),
             },
         );
-        let _ = self.events.send(Event::Notice { level: level.into(), title, detail, kind: None, server: None, kept: None, diagnosis: None });
+        let _ = self.events.send(Event::Notice { level: level.into(), title, detail, kind: None, server: None, kept: None, diagnosis: None, amount: None });
     }
 
     fn persist(&self, inner: &Inner) {
@@ -407,6 +418,16 @@ impl Daemon {
                     auto: s.auto,
                     count: inner.profiles.iter().filter(|p| p.group == s.name).count(),
                     updating: inner.updating.contains(&s.id),
+                    info: (s.meta != vpn_core::parse::SubMeta::default()).then(|| SubInfo {
+                        upload: s.meta.upload,
+                        download: s.meta.download,
+                        total: s.meta.total,
+                        expire: s.meta.expire,
+                        title: s.meta.title.clone(),
+                        update_hours: s.meta.update_hours,
+                        support_url: s.meta.support_url.clone(),
+                        web_page_url: s.meta.web_page_url.clone(),
+                    }),
                 })
                 .collect(),
         }
@@ -445,7 +466,7 @@ impl Daemon {
                         None => {
                             let name = subs::name_for(&url, &inner.subs);
                             let id = format!("s{:x}", now_ms());
-                            inner.subs.push(Subscription { id: id.clone(), name, url: url.clone(), updated_at: None, error: None, auto: true });
+                            inner.subs.push(Subscription { id: id.clone(), name, url: url.clone(), updated_at: None, error: None, auto: true, meta: Default::default() });
                             id
                         }
                     }
@@ -731,7 +752,14 @@ impl Daemon {
                         inner.switching_from = None;
                     }
                     me.push_log("error", "app", format!("Couldn't switch to {}: {error:#}", profile.name));
-                    me.failure("switch_failed", profile.name.clone(), Some(back.clone()), format!("{} didn't answer", profile.name), format!("Still connected through {back}. {}", plain_error(&format!("{error:#}"))), false);
+                    me.failure(
+                        "switch_failed",
+                        profile.name.clone(),
+                        Some(back.clone()),
+                        format!("{} didn't answer", profile.name),
+                        format!("Still connected through {back}. {}", plain_error(&format!("{error:#}"))),
+                        false,
+                    );
                 }
             }
             me.broadcast_state().await;
@@ -899,7 +927,14 @@ impl Daemon {
                 }
             }
             if !recovered {
-                self.failure("server_down", name(&current), None, "Your server isn't answering".into(), "The app keeps checking every 30 seconds. Check your network, or pick another server.".into(), true);
+                self.failure(
+                    "server_down",
+                    name(&current),
+                    None,
+                    "Your server isn't answering".into(),
+                    "The app keeps checking every 30 seconds. Check your network, or pick another server.".into(),
+                    true,
+                );
             }
         }
         self.recovering.store(false, std::sync::atomic::Ordering::SeqCst);
@@ -1372,10 +1407,12 @@ impl Daemon {
             (sub, proxy)
         };
         self.broadcast_state().await;
-        let mut text = fetch_subscription(&sub.url, proxy.as_deref()).await;
+        let mut text = fetch_subscription_meta(&sub.url, proxy.as_deref()).await;
         if text.is_err() && proxy.is_some() {
-            text = fetch_subscription(&sub.url, None).await;
+            text = fetch_subscription_meta(&sub.url, None).await;
         }
+        let meta = text.as_ref().ok().map(|(_, m)| m.clone());
+        let text = text.map(|(t, _)| t);
         let mut inner = self.inner.lock().await;
         inner.updating.remove(id);
         let result = match text {
@@ -1395,11 +1432,21 @@ impl Daemon {
         };
         let out = match result {
             Ok(m) => {
+                let meta = meta.unwrap_or_default();
+                // A new subscription takes the provider's own title, when it sends one and no other has it.
+                let rename = (sub.updated_at.is_none()).then(|| meta.title.clone()).flatten().filter(|t| *t != sub.name && !inner.subs.iter().any(|s| &s.name == t));
+                if let Some(title) = &rename {
+                    inner.profiles.iter_mut().filter(|p| p.group == sub.name).for_each(|p| p.group = title.clone());
+                }
                 if let Some(s) = inner.subs.iter_mut().find(|s| s.id == id) {
                     s.updated_at = Some(now_ms());
                     s.error = None;
+                    s.meta = meta;
+                    if let Some(title) = &rename {
+                        s.name = title.clone();
+                    }
                 }
-                SubUpdate { id: id.into(), name: sub.name.clone(), added: m.added, removed: m.removed, total: m.total, error: None }
+                SubUpdate { id: id.into(), name: rename.unwrap_or_else(|| sub.name.clone()), added: m.added, removed: m.removed, total: m.total, error: None }
             }
             Err(e) => {
                 if let Some(s) = inner.subs.iter_mut().find(|s| s.id == id) {
@@ -1411,6 +1458,7 @@ impl Daemon {
         self.persist(&inner);
         drop(inner);
         self.broadcast_state().await;
+        self.check_sub_limits().await;
         out
     }
 
@@ -1426,7 +1474,37 @@ impl Daemon {
         out
     }
 
+    /// Warns once per run when a subscription is about to expire or has used most of its traffic.
+    async fn check_sub_limits(self: &Arc<Self>) {
+        let found: Vec<(String, String, subs::Limit)> = {
+            let inner = self.inner.lock().await;
+            let now = now_ms() / 1000;
+            inner.subs.iter().flat_map(|s| subs::limits(&s.meta, now).into_iter().map(move |l| (s.id.clone(), s.name.clone(), l))).collect()
+        };
+        for (id, name, limit) in found {
+            let (kind, amount, text) = match limit {
+                subs::Limit::Expiring(days) => ("sub_expiring", days, format!("{name} expires in {days} days")),
+                subs::Limit::Quota(pct) => ("sub_quota", pct, format!("{name} has used {pct}% of its traffic")),
+            };
+            let first = self.warned.lock().map(|mut w| w.insert(format!("{id}:{kind}"))).unwrap_or(false);
+            if first {
+                self.push_log("warning", "app", text.clone());
+                let _ = self.events.send(Event::Notice {
+                    level: "warning".into(),
+                    title: text,
+                    detail: None,
+                    kind: Some(kind.into()),
+                    server: Some(name),
+                    kept: None,
+                    diagnosis: None,
+                    amount: Some(amount),
+                });
+            }
+        }
+    }
+
     async fn auto_update_subs(self: &Arc<Self>) {
+        self.check_sub_limits().await;
         let due: Vec<String> = {
             let inner = self.inner.lock().await;
             let hours = inner.settings.sub_auto_hours as u64;
@@ -1434,7 +1512,8 @@ impl Daemon {
                 return;
             }
             let now = now_ms();
-            inner.subs.iter().filter(|s| s.auto && s.updated_at.is_none_or(|t| now.saturating_sub(t) >= hours * 3_600_000)).map(|s| s.id.clone()).collect()
+            // A provider's own interval wins when it sends one.
+            inner.subs.iter().filter(|s| s.auto && s.updated_at.is_none_or(|t| now.saturating_sub(t) >= s.meta.update_hours.map_or(hours, u64::from) * 3_600_000)).map(|s| s.id.clone()).collect()
         };
         for id in due {
             let u = self.update_sub(&id).await;

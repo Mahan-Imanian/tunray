@@ -52,10 +52,67 @@ pub fn import_text(input: &str) -> ImportReport {
 }
 
 pub async fn fetch_subscription(url: &str, proxy: Option<&str>) -> anyhow::Result<String> {
+    Ok(fetch_subscription_meta(url, proxy).await?.0)
+}
+
+/// What a provider says about a subscription in its response headers, as 3x-ui, Marzban, Remnawave
+/// and most panels send them. Every field is optional.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct SubMeta {
+    pub upload: Option<u64>,
+    pub download: Option<u64>,
+    /// Total traffic allowed, in bytes. 0 or missing means unlimited.
+    pub total: Option<u64>,
+    /// Unix seconds. 0 or missing means it doesn't expire.
+    pub expire: Option<u64>,
+    pub title: Option<String>,
+    pub update_hours: Option<u32>,
+    pub support_url: Option<String>,
+    pub web_page_url: Option<String>,
+}
+
+impl SubMeta {
+    pub fn from_headers(get: impl Fn(&str) -> Option<String>) -> Self {
+        let mut m = SubMeta::default();
+        if let Some(info) = get("subscription-userinfo") {
+            for part in info.split(';') {
+                let Some((k, v)) = part.split_once('=') else { continue };
+                let v = v.trim().parse::<f64>().ok().filter(|v| *v >= 0.0).map(|v| v as u64);
+                match k.trim().to_ascii_lowercase().as_str() {
+                    "upload" => m.upload = v,
+                    "download" => m.download = v,
+                    "total" => m.total = v.filter(|v| *v > 0),
+                    "expire" => m.expire = v.filter(|v| *v > 0),
+                    _ => {}
+                }
+            }
+        }
+        m.title = get("profile-title").map(|t| decode_title(&t)).filter(|t| !t.is_empty() && t.chars().count() <= 80);
+        m.update_hours = get("profile-update-interval").and_then(|v| v.trim().parse::<u32>().ok()).filter(|h| (1..=24 * 30).contains(h));
+        let link = |k: &str| get(k).map(|v| v.trim().to_string()).filter(|v| (v.starts_with("https://") || v.starts_with("http://") || v.starts_with("tg://")) && v.len() <= 2048);
+        m.support_url = link("support-url");
+        m.web_page_url = link("profile-web-page-url");
+        m
+    }
+}
+
+/// Panels send the title as plain text or as base64 with a "base64:" prefix.
+fn decode_title(raw: &str) -> String {
+    let raw = raw.trim();
+    let text = match raw.strip_prefix("base64:") {
+        Some(b) => base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b.trim()).ok().and_then(|v| String::from_utf8(v).ok()).unwrap_or_default(),
+        None => raw.to_string(),
+    };
+    text.chars().filter(|c| !c.is_control()).collect::<String>().trim().to_string()
+}
+
+pub async fn fetch_subscription_meta(url: &str, proxy: Option<&str>) -> anyhow::Result<(String, SubMeta)> {
     let mut b = reqwest::Client::builder().timeout(Duration::from_secs(20)).user_agent(concat!("TunRay/", env!("CARGO_PKG_VERSION"), " (v2rayN-compatible)"));
     if let Some(p) = proxy {
         b = b.proxy(reqwest::Proxy::all(p)?);
     }
     let resp = b.build()?.get(url).send().await?.error_for_status()?;
-    Ok(resp.text().await?)
+    let headers = resp.headers().clone();
+    let meta = SubMeta::from_headers(|k| headers.get(k).and_then(|v| v.to_str().ok()).map(String::from));
+    Ok((resp.text().await?, meta))
 }

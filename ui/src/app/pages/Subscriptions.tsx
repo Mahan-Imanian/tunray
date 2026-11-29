@@ -1,15 +1,50 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { Copy, MoreHorizontal, Pencil, Plus, RefreshCw, Rss, Trash2 } from 'lucide-react'
+import { Copy, MoreHorizontal, Pencil, Plus, RefreshCw, Rss, Trash2, ExternalLink, LifeBuoy } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Switch } from '@/components/ui/switch'
-import type { Request, SubView } from '../types'
+import type { Request, SubInfo, SubView } from '../types'
+import { openLink } from '../backend'
 import { updateSubs } from '../subsActions'
 import { Fit } from '../Fit'
 
 type Call = <T = unknown>(req: Request, opts?: { quiet?: boolean }) => Promise<T>
 import { t } from '../i18n'
 import { ago } from '../rows'
+
+const GB = 1024 ** 3
+function size(bytes: number) {
+  return bytes >= GB ? `${(bytes / GB).toFixed(bytes >= 100 * GB ? 0 : 1)} GB` : `${Math.max(0, Math.round(bytes / 1024 ** 2))} MB`
+}
+
+/** Traffic used and time left, as the provider reports them; amber once it's near a limit. */
+function Usage({ info }: { info: SubInfo }) {
+  const [now] = useState(Date.now)
+  const used = (info.upload ?? 0) + (info.download ?? 0)
+  const parts: string[] = []
+  let warn = false
+  if (info.total) {
+    parts.push(t('{used} of {total} used', { used: size(used), total: size(info.total) }))
+    warn ||= used / info.total >= 0.9
+  } else if (used > 0) parts.push(t('{used} used', { used: size(used) }))
+  if (info.expire) {
+    const days = Math.ceil((info.expire * 1000 - now) / 86_400_000)
+    parts.push(days <= 0 ? t('expired') : days === 1 ? t('expires tomorrow') : t('expires in {n} days', { n: days }))
+    warn ||= days <= 3
+  }
+  if (!parts.length) return null
+  const pct = info.total ? Math.min(100, (used / info.total) * 100) : null
+  return (
+    <span className={`sub-usage${warn ? ' near-limit' : ''}`}>
+      {pct != null && (
+        <span className="sub-meter" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} aria-label={t('Traffic used')}>
+          <i style={{ width: `${pct}%` }} />
+        </span>
+      )}
+      {parts.join(' · ')}
+    </span>
+  )
+}
 
 function host(url: string) {
   try {
@@ -79,7 +114,18 @@ export function Subscriptions({ subs, call, disabled, onAdd }: { subs: SubView[]
               <small className={s.error ? 'warn' : undefined} title={s.error ?? s.url}>
                 {s.error ? s.error : `${host(s.url)} · ${t('{n} servers', { n: s.count })} · ${s.updated_at ? t('updated {when}', { when: ago(s.updated_at) }) : t('never updated')}`}
               </small>
+              {s.info && <Usage info={s.info} />}
             </span>
+            {s.info?.support_url && (
+              <button className="icon-btn" onClick={() => openLink(s.info!.support_url!)} aria-label={t('Support for {name}', { name: s.name })} title={t('Provider support')}>
+                <LifeBuoy size={15} />
+              </button>
+            )}
+            {s.info?.web_page_url && (
+              <button className="icon-btn" onClick={() => openLink(s.info!.web_page_url!)} aria-label={t('Website of {name}', { name: s.name })} title={t('Provider website')}>
+                <ExternalLink size={15} />
+              </button>
+            )}
             <label className="sub-auto" title={t('Include in automatic updates')}>
               <span>{t('Auto')}</span>
               <Switch checked={s.auto} disabled={disabled} onCheckedChange={(v) => void call({ type: 'edit_sub', id: s.id, auto: v }).catch(() => {})} aria-label={t('Update {name} automatically', { name: s.name })} />

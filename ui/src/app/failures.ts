@@ -8,6 +8,8 @@ const TITLES = {
   switch_failed: () => "{name} didn't answer",
   vpn_failed: () => "Couldn't start VPN mode through {name}",
   server_down: () => "Your server isn't answering",
+  sub_expiring: () => '{name} expires in {n} days',
+  sub_quota: () => '{name} has used {n}% of its traffic',
 } as const
 
 const WHY = {
@@ -18,7 +20,9 @@ const WHY = {
 
 /** A connection failure in the user's language: what failed, and whether the internet, the network or the server is to blame. */
 export function explainFailure(e: Notice) {
-  const title = e.kind ? t(TITLES[e.kind](), { name: e.server ?? '' }) : e.title
+  if (e.kind === 'sub_expiring' && e.amount === 0) return { title: t('{name} has expired', { name: e.server ?? '' }), description: t('Renew it with your provider to keep using its servers.') }
+  const title = e.kind ? t(TITLES[e.kind](), { name: e.server ?? '', n: e.amount ?? 0 }) : e.title
+  if (e.kind === 'sub_expiring' || e.kind === 'sub_quota') return { title, description: t('Renew it with your provider to keep using its servers.') }
   const parts: string[] = []
   if (e.kept) parts.push(t('Still connected through {name}', { name: e.kept }) + '.')
   if (e.diagnosis) parts.push(WHY[e.diagnosis]())

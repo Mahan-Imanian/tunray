@@ -46,6 +46,9 @@ your network changes.
   after a crash) and VPN mode (every app, through a virtual adapter).
 - **Subscriptions that stay current.** Update with <kbd>Ctrl</kbd> <kbd>U</kbd>
   or every 6, 12 or 24 hours. Servers keep their test results across updates.
+  When the provider sends them, TunRay shows its title, traffic used, expiry
+  date and support link, and warns 3 days before expiry and at 90% of the
+  traffic.
 - **Recovers by itself.** After sleep, a network change or two missed checks,
   TunRay reconnects, then moves to the fastest working server, without
   dropping the current connection until a replacement answers.

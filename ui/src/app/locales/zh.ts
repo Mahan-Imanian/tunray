@@ -477,6 +477,21 @@ const dict: Record<string, string> = {
   "Your network only lets some sites through, which usually means whitelisting. Try a server behind a CDN, or another network.": "你的网络只放行部分网站，通常是白名单限制。请换用 CDN 后面的服务器，或换个网络。",
   "Your internet works, so this server is blocked or offline. Try another server.": "你的网络正常，所以这台服务器被封锁或已离线。请换一台服务器。",
   "When a connection fails, one direct check to the test address and to 1.1.1.1, to tell whether your internet, your network or the server is the problem.": "连接失败时，会直接检查一次测试地址和 1.1.1.1，用来判断问题出在你的网络、所在网络的限制还是服务器。",
+  "{name} expires in {n} days": "{name} 将在 {n} 天后到期",
+  "{name} has used {n}% of its traffic": "{name} 已用掉 {n}% 的流量",
+  "{name} has expired": "{name} 已到期",
+  "Renew it with your provider to keep using its servers.": "请向服务商续费，以继续使用其服务器。",
+  "Support for {name}": "{name} 的客服",
+  "Provider support": "服务商客服",
+  "Website of {name}": "{name} 的网站",
+  "Provider website": "服务商网站",
+  "{used} of {total} used": "已用 {used} / {total}",
+  "{used} used": "已用 {used}",
+  "expired": "已到期",
+  "expires tomorrow": "明天到期",
+  "expires in {n} days": "{n} 天后到期",
+  "Traffic used": "已用流量",
+  "A desktop client for your own Xray servers.": "用于你自己的 Xray 服务器的桌面客户端。",
 }
 
 export default dict

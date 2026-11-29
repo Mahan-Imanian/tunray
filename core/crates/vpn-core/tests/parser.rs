@@ -92,3 +92,25 @@ fn ids_are_stable_and_unique() {
     assert_eq!(a.id, b.id);
     assert_ne!(a.id, c.id);
 }
+
+#[test]
+fn subscription_headers_are_read() {
+    use vpn_core::parse::SubMeta;
+    let h = |k: &str| match k {
+        "subscription-userinfo" => Some("upload=1073741824; download=2147483648; total=10737418240; expire=1798761600".to_string()),
+        "profile-title" => Some("base64:TXkgUHJvdmlkZXI=".to_string()),
+        "profile-update-interval" => Some("12".to_string()),
+        "support-url" => Some("https://t.me/example".to_string()),
+        "profile-web-page-url" => Some("javascript:alert(1)".to_string()),
+        _ => None,
+    };
+    let m = SubMeta::from_headers(h);
+    assert_eq!((m.upload, m.download, m.total, m.expire), (Some(1 << 30), Some(2 << 30), Some(10 << 30), Some(1798761600)));
+    assert_eq!(m.title.as_deref(), Some("My Provider"));
+    assert_eq!(m.update_hours, Some(12));
+    assert_eq!(m.support_url.as_deref(), Some("https://t.me/example"));
+    assert_eq!(m.web_page_url, None, "only web links are kept");
+    let unlimited = SubMeta::from_headers(|k| (k == "subscription-userinfo").then(|| "upload=0; download=5; total=0; expire=0".to_string()));
+    assert_eq!((unlimited.total, unlimited.expire), (None, None));
+    assert_eq!(SubMeta::from_headers(|_| None), SubMeta::default());
+}

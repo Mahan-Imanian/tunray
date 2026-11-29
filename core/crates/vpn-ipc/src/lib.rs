@@ -230,6 +230,23 @@ pub struct SubView {
     pub auto: bool,
     pub count: usize,
     pub updating: bool,
+    /// What the provider reports in its response headers, when it does.
+    #[serde(default)]
+    pub info: Option<SubInfo>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SubInfo {
+    pub upload: Option<u64>,
+    pub download: Option<u64>,
+    /// Bytes allowed; missing means unlimited.
+    pub total: Option<u64>,
+    /// Unix seconds; missing means it doesn't expire.
+    pub expire: Option<u64>,
+    pub title: Option<String>,
+    pub update_hours: Option<u32>,
+    pub support_url: Option<String>,
+    pub web_page_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -266,9 +283,22 @@ pub struct DetectedApp {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Event {
-    State { snapshot: Box<Snapshot> },
-    TestResult { id: String, kind: TestKind, result: LastResult, done: usize, total: usize },
-    TestFinished { kind: TestKind, ok: usize, total: usize, cancelled: bool },
+    State {
+        snapshot: Box<Snapshot>,
+    },
+    TestResult {
+        id: String,
+        kind: TestKind,
+        result: LastResult,
+        done: usize,
+        total: usize,
+    },
+    TestFinished {
+        kind: TestKind,
+        ok: usize,
+        total: usize,
+        cancelled: bool,
+    },
     Notice {
         level: String,
         title: String,
@@ -285,10 +315,19 @@ pub enum Event {
         /// "offline", "filtered" or "server".
         #[serde(default, skip_serializing_if = "Option::is_none")]
         diagnosis: Option<String>,
+        /// Days left for "sub_expiring", percent used for "sub_quota".
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        amount: Option<u64>,
     },
-    Log { entry: LogLine },
-    Activity { entries: Vec<ActivityEntry> },
-    Health { point: HealthPoint },
+    Log {
+        entry: LogLine,
+    },
+    Activity {
+        entries: Vec<ActivityEntry>,
+    },
+    Health {
+        point: HealthPoint,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

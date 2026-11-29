@@ -65,6 +65,11 @@ export async function setAutostart(enabled: boolean) {
   await invoke('set_autostart', { enabled })
 }
 
+export function openLink(url: string) {
+  if (!isTauri) return void window.open(url, '_blank', 'noopener')
+  void import('@tauri-apps/api/core').then(({ invoke }) => invoke('open_link', { url })).catch(() => {})
+}
+
 export function mark(stage: 'paint' | 'servers') {
   if (!isTauri) return
   void import('@tauri-apps/api/core').then(({ invoke }) => invoke('app_ready', { stage, origin: performance.timeOrigin })).catch(() => {})

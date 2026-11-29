@@ -477,6 +477,21 @@ const dict: Record<string, string> = {
   "Your network only lets some sites through, which usually means whitelisting. Try a server behind a CDN, or another network.": "شبکه‌ی شما فقط به برخی سایت‌ها اجازه‌ی عبور می‌دهد که معمولاً یعنی فهرست سفید. سروری پشت CDN یا شبکه‌ی دیگری را امتحان کنید.",
   "Your internet works, so this server is blocked or offline. Try another server.": "اینترنت شما کار می‌کند، پس این سرور مسدود یا خاموش است. سرور دیگری را امتحان کنید.",
   "When a connection fails, one direct check to the test address and to 1.1.1.1, to tell whether your internet, your network or the server is the problem.": "وقتی اتصال برقرار نمی‌شود، یک بررسی مستقیم به نشانی آزمایش و به 1.1.1.1 انجام می‌شود تا معلوم شود مشکل از اینترنت شما، شبکه یا سرور است.",
+  "{name} expires in {n} days": "{name} تا {n} روز دیگر منقضی می‌شود",
+  "{name} has used {n}% of its traffic": "{name} ‏{n}٪ از حجم خود را مصرف کرده است",
+  "{name} has expired": "{name} منقضی شده است",
+  "Renew it with your provider to keep using its servers.": "برای ادامه‌ی استفاده از سرورهایش، آن را نزد ارائه‌دهنده تمدید کنید.",
+  "Support for {name}": "پشتیبانی {name}",
+  "Provider support": "پشتیبانی ارائه‌دهنده",
+  "Website of {name}": "وب‌سایت {name}",
+  "Provider website": "وب‌سایت ارائه‌دهنده",
+  "{used} of {total} used": "{used} از {total} مصرف شده",
+  "{used} used": "{used} مصرف شده",
+  "expired": "منقضی شده",
+  "expires tomorrow": "فردا منقضی می‌شود",
+  "expires in {n} days": "{n} روز تا انقضا",
+  "Traffic used": "حجم مصرف‌شده",
+  "A desktop client for your own Xray servers.": "یک برنامه‌ی دسکتاپ برای سرورهای Xray خودتان.",
 }
 
 export default dict

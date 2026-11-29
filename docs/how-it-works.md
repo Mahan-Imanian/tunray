@@ -74,6 +74,15 @@ download. Servers it still lists keep their id and test results, new ones are
 added in the provider's order, and ones it dropped are removed, except the
 server you're connected to.
 
+Providers and panels such as 3x-ui, Marzban and Remnawave also send details in
+the response headers. TunRay reads `subscription-userinfo` (traffic used and
+allowed, expiry), `profile-title` (plain or `base64:`), `profile-update-interval`,
+`support-url` and `profile-web-page-url`. A new subscription takes the
+provider's title as its name, the provider's interval replaces the automatic
+update interval for that subscription, and a warning appears once per run
+within 3 days of expiry or at 90% of the traffic. Only web and Telegram links
+are opened.
+
 ## What it stores
 
 | Where | What |

@@ -10,6 +10,7 @@ versions may change behaviour and settings.
 ### Added
 
 - When a connection fails, TunRay checks the network directly and says whether your internet is down, your network only lets some sites through, or the server is blocked or offline, in all four languages.
+- Subscriptions show the provider's title, traffic used, expiry date and support link when the provider sends them, follow the provider's update interval, and warn 3 days before expiry and at 90% of the traffic.
 
 ### Fixed
 

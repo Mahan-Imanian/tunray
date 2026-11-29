@@ -126,6 +126,16 @@ fn app_ready(stage: String, origin: Option<f64>) {
     }
 }
 
+/// Opens a provider's support or web page in the default browser. Only web and Telegram links are accepted.
+#[tauri::command]
+fn open_link(url: String) -> Result<(), String> {
+    let ok = (url.starts_with("https://") || url.starts_with("http://") || url.starts_with("tg://")) && url.len() <= 2048 && !url.chars().any(|c| c.is_control() || c == '"');
+    if !ok {
+        return Err("Not a web link".into());
+    }
+    std::process::Command::new("explorer").arg(&url).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 /// Shows a saved diagnostics report in Explorer. Only report files are accepted.
 #[tauri::command]
 fn reveal_report(path: String) -> Result<(), String> {
@@ -289,7 +299,7 @@ fn main() {
             }
         })
         .manage(Engine { next: AtomicU64::new(1), tx: Mutex::new(None), pending: Arc::default(), connected: AtomicBool::new(false) })
-        .invoke_handler(tauri::generate_handler![rpc, link_status, app_ready, reveal_report, get_autostart, set_autostart])
+        .invoke_handler(tauri::generate_handler![rpc, link_status, app_ready, reveal_report, open_link, get_autostart, set_autostart])
         .setup(|app| {
             if let Some(path) = std::env::var_os("VPN_TRACE") {
                 use std::io::Write;

@@ -571,9 +571,9 @@ export const CSS = `
 .hy .row-btn.live:hover { background:#2a2a2e; color:var(--t1); }
 .hy .row-btn.live:hover .on-text { display:none; } .hy .row-btn.live:hover .off-text { display:inline; }
 @media (min-width: 1600px) { .hy .cols { grid-template-columns:112px minmax(0,1.4fr) minmax(260px,1fr) 124px; } }
-@media (max-width: 1180px) { .hy .cols { grid-template-columns:96px minmax(0,1fr) 172px 104px; } }
+@media (max-width: 1180px) { .hy .cols { grid-template-columns:104px minmax(0,1fr) 168px 104px; } }
 @media (max-width: 1060px) {
-  .hy .cols { grid-template-columns:92px minmax(0,1fr) 100px; }
+  .hy .cols { grid-template-columns:104px minmax(0,1fr) 100px; }
   .hy .thead.cols > :nth-child(3), .hy .row .tags { display:none; }
   .hy .row-btn { min-width:80px; }
 }
@@ -684,7 +684,7 @@ export const CSS = `
 .hy .sub-who { display:flex; flex-direction:column; flex:1; min-width:0; }
 .hy .sub-who b { font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .hy .sub-who small { font-size:12px; color:var(--t2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.hy .sub-who small.warn { color:#ffc266; }
+.hy .sub-who small.warn { display:block; padding:0; border-radius:0; background:none; box-shadow:none; color:#ffc266; }
 .hy .sub-rename { height:26px; margin:-3px 0 1px; padding:0 8px; border:0; border-radius:6px; background:#111113; box-shadow:inset 0 0 0 1px var(--accent-ink); color:var(--t1); font:inherit; font-weight:500; outline:none; max-width:320px; }
 .hy .sub-auto { display:inline-flex; align-items:center; gap:8px; font-size:12px; color:var(--t2); cursor:pointer; white-space:nowrap; }
 .hy .subs-empty { display:flex; align-items:center; gap:12px; padding:14px 16px; border-radius:10px; background:rgba(255,255,255,.03); box-shadow:inset 0 0 0 1px var(--hair); color:var(--t2); }
@@ -844,4 +844,11 @@ export const CSS = `
 .hy time.cm-time, .hy time.hero-time { contain:layout paint style; will-change:transform; }
 
 .hy .who b .live { flex:none; white-space:nowrap; }
+
+/* ===== Subscription usage from the provider ===== */
+.hy .sub-usage { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--t2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.hy .sub-usage.near-limit { color:#ffc266; }
+.hy .sub-meter { width:64px; height:4px; border-radius:2px; background:rgba(255,255,255,.1); overflow:hidden; flex:none; }
+.hy .sub-meter i { display:block; height:100%; background:var(--accent-ink); border-radius:2px; }
+.hy .sub-usage.near-limit .sub-meter i { background:#ffc266; }
 `

@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use vpn_core::Profile;
+use vpn_core::parse::SubMeta;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Subscription {
@@ -14,6 +15,38 @@ pub struct Subscription {
     /// Included in automatic updates.
     #[serde(default = "yes")]
     pub auto: bool,
+    /// From the provider's headers on the last successful update.
+    #[serde(default)]
+    pub meta: SubMeta,
+}
+
+/// A limit worth warning about: days left before it expires, or percent of traffic used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Limit {
+    Expiring(u64),
+    Quota(u64),
+}
+
+pub const WARN_DAYS: u64 = 3;
+pub const WARN_PERCENT: u64 = 90;
+
+/// The limits a subscription is close to, now being `now_secs`.
+pub fn limits(meta: &SubMeta, now_secs: u64) -> Vec<Limit> {
+    let mut out = Vec::new();
+    if let Some(exp) = meta.expire {
+        let left = exp.saturating_sub(now_secs);
+        if left <= WARN_DAYS * 86_400 {
+            out.push(Limit::Expiring(left.div_ceil(86_400)));
+        }
+    }
+    if let Some(total) = meta.total.filter(|t| *t > 0) {
+        let used = meta.upload.unwrap_or(0).saturating_add(meta.download.unwrap_or(0));
+        let pct = (used as u128 * 100 / total as u128).min(999) as u64;
+        if pct >= WARN_PERCENT {
+            out.push(Limit::Quota(pct));
+        }
+    }
+    out
 }
 
 fn yes() -> bool {
@@ -98,8 +131,21 @@ mod tests {
     }
 
     #[test]
+    fn limits_warn_near_expiry_and_quota() {
+        let day = 86_400;
+        let now = 1_000 * day;
+        let m = |expire: Option<u64>, used: u64, total: Option<u64>| SubMeta { upload: Some(used / 2), download: Some(used - used / 2), total, expire, ..Default::default() };
+        assert_eq!(limits(&m(Some(now + 10 * day), 0, None), now), vec![]);
+        assert_eq!(limits(&m(Some(now + 2 * day + 5), 0, None), now), vec![Limit::Expiring(3)]);
+        assert_eq!(limits(&m(Some(now - day), 0, None), now), vec![Limit::Expiring(0)]);
+        assert_eq!(limits(&m(None, 89, Some(100)), now), vec![]);
+        assert_eq!(limits(&m(None, 95, Some(100)), now), vec![Limit::Quota(95)]);
+        assert_eq!(limits(&m(None, 50, None), now), vec![], "unlimited never warns");
+    }
+
+    #[test]
     fn names_are_unique() {
-        let a = Subscription { id: "1".into(), name: "example.com".into(), url: "https://example.com/a".into(), updated_at: None, error: None, auto: true };
+        let a = Subscription { id: "1".into(), name: "example.com".into(), url: "https://example.com/a".into(), updated_at: None, error: None, auto: true, meta: SubMeta::default() };
         assert_eq!(name_for("https://example.com/b", &[a]), "example.com 2");
         assert_eq!(name_for("not a url", &[]), "Subscription");
     }
