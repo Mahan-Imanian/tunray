@@ -119,16 +119,25 @@ export default function VpnApp() {
       if (!needle) return true
       return `${s.name} ${s.group} ${s.protocol} ${s.transport} ${s.security}`.toLowerCase().includes(needle)
     })
-    if (sortDelay) {
+    if (sortDelay === 1) {
+      // Fastest first, re-ranked as results arrive: working by delay, then servers still being tested, then the rest.
+      const since = testingNow?.started_at ?? 0
+      const tier = (s: Row) => {
+        if (busy && pending.has(s.id) && !(s.tested_at && s.tested_at > since)) return 1
+        if (s.result === 'ok' || s.result === 'slow') return 0
+        return s.result === 'untested' ? 2 : 3
+      }
+      r = [...r].sort((a, b) => tier(a) - tier(b) || (a.delay ?? 0) - (b.delay ?? 0))
+    } else if (sortDelay === -1) {
       r = [...r].sort((a, b) => {
         if (a.delay == null && b.delay == null) return 0
         if (a.delay == null) return 1
         if (b.delay == null) return -1
-        return (a.delay - b.delay) * sortDelay
+        return b.delay - a.delay
       })
     }
     return r
-  }, [inGroup, filter, q, sortDelay])
+  }, [inGroup, filter, q, sortDelay, busy, pending, testingNow?.started_at])
 
   // Until you pick a server, the list highlights the fastest working one, the same server the sidebar would connect to.
   const bestRow = rows.filter((r) => r.result === 'ok' || r.result === 'slow').sort((x, y) => (x.delay ?? 1e9) - (y.delay ?? 1e9))[0]
@@ -213,6 +222,7 @@ export default function VpnApp() {
     const list = ids ?? inGroup.map((s) => s.id)
     if (!list.length) return
     setPending(new Set(list))
+    setSortDelay(1)
     setAnnounce(list.length === 1 ? t('Testing 1 server') : t('Testing {n} servers', { n: list.length }))
     call({ type: 'test', ids: group || ids ? list : null, kind: 'real', concurrency: null }).catch(() => setPending(new Set()))
   }
