@@ -40,7 +40,11 @@ export function schedule() {
 
 /** Watches the page; call once. */
 export function startAutofit() {
-  new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true, characterData: true })
+  // Ticking clocks change every second and never need refitting; skipping them keeps an idle window idle.
+  const ticking = (n: Node) => !!(n.nodeType === 1 ? (n as Element) : n.parentElement)?.closest('time')
+  new MutationObserver((records) => {
+    if (records.some((r) => !ticking(r.target))) schedule()
+  }).observe(document.body, { childList: true, subtree: true, characterData: true })
   window.addEventListener('resize', schedule)
   document.addEventListener('scroll', schedule, { capture: true, passive: true })
   schedule()

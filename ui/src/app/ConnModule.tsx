@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { AlertTriangle, Monitor, Plug, Power, ShieldCheck } from 'lucide-react'
 import { Choice, StateGlyph } from './controls'
-import { useClock } from './useClock'
+import { SessionClock } from './SessionClock'
 import { ms, t } from './i18n'
 import { Fit } from './Fit'
-import { MODE_LABEL, fmtClock } from './pages/common'
+import { MODE_LABEL } from './pages/common'
 import type { Row } from './rows'
 import type { Conflict, Mode } from './types'
 
@@ -62,7 +62,6 @@ export function ConnModule(p: {
 }) {
   const { phase, server } = p
   const shown: Phase = p.switching ? 'on' : phase
-  const now = useClock(phase === 'on')
 
   const title = phase === 'connecting' ? (p.switching ? t('Switching…') : t('Connecting…')) : phase === 'on' ? t('Protected') : t('Not protected')
   const serverSub = phase === 'connecting' ? t('Checking it answers…') : phase === 'on' ? `${server?.security === 'REALITY' ? 'REALITY' : server?.protocol ?? ''} · ${server?.transport ?? ''} · ${ms(p.verifiedMs ?? server?.delay ?? '–')}` : server ? (server.delay != null ? t('Ready · {ms} ms', { ms: server.delay }) : t('Ready, not tested yet')) : t('Pick a server to connect')
@@ -73,9 +72,7 @@ export function ConnModule(p: {
       <StateGlyph state={phase === 'connecting' ? 'connecting' : phase} />
       <span className="cm-title">{title}</span>
       {phase === 'on' && p.since && (
-        <time className="cm-time" aria-label={t('Connected for')}>
-          {fmtClock(now - p.since)}
-        </time>
+        <SessionClock className="cm-time" since={p.since} />
       )}
     </div>
   )

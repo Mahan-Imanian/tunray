@@ -2,9 +2,9 @@ import { useMemo } from 'react'
 import { toast } from 'sonner'
 import { ArrowRight, Copy, Play, Power, Zap } from 'lucide-react'
 import { RES, SLOW_MS } from '../rows'
-import { MODE_LABEL, fmtClock, fmtTime, modeOf, type PageCtx } from './common'
+import { MODE_LABEL, fmtTime, modeOf, type PageCtx } from './common'
 import { PageHead, RoutePill } from './ui'
-import { useClock } from '../useClock'
+import { SessionClock } from '../SessionClock'
 import { Sparkline } from './Sparkline'
 import { StateGlyph } from '../controls'
 import { ms, t } from '../i18n'
@@ -16,7 +16,6 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
   const on = phase === 'on'
   const live = servers.find((s) => s.id === conn?.live_id)
   const target = servers.find((s) => s.id === conn?.target_id)
-  const now = useClock(on)
 
   const working = servers.filter((s) => s.result === 'ok' || s.result === 'slow')
   const fastest = [...working].sort((a, b) => (a.delay ?? 1e9) - (b.delay ?? 1e9))[0]
@@ -52,7 +51,7 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
           <div className="hero-top">
             <StateGlyph state={phase === 'connecting' ? 'connecting' : on ? 'on' : 'off'} size={16} />
             <div className="hero-title">{on ? t('Protected') : phase === 'connecting' ? t('Connecting…') : t('Not protected')}</div>
-            {on && conn?.since && <time className="hero-time" aria-label={t('Connected for')}>{fmtClock(now - conn.since)}</time>}
+            {on && conn?.since && <SessionClock className="hero-time" since={conn.since} />}
             <div style={{ flex: 1 }} />
             {on ? (
               <button className="btn ghost" onClick={ctx.disconnect}>

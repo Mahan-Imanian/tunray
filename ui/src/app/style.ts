@@ -839,4 +839,9 @@ export const CSS = `
 .hy-menu .mi-head small .ok { color:#5fe07a; }
 .hy-menu .mi-head small .slow { color:#ffb340; }
 .hy-menu .mi-head small .bad { color:#ff8a84; }
+
+/* Timers repaint on their own, not with the page around them. */
+.hy time.cm-time, .hy time.hero-time { contain:layout paint style; will-change:transform; }
+
+.hy .who b .live { flex:none; white-space:nowrap; }
 `
