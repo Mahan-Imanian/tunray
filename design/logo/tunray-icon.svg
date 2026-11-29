@@ -10,11 +10,11 @@
       <stop offset="0.42" stop-color="#fff" stop-opacity="0.06"/>
       <stop offset="0.6" stop-color="#fff" stop-opacity="0"/>
     </linearGradient>
-    <linearGradient id="rim" x1="0.15" y1="0.05" x2="0.85" y2="0.95">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.55"/>
-      <stop offset="0.45" stop-color="#ffffff" stop-opacity="0.10"/>
-      <stop offset="0.62" stop-color="#03403d" stop-opacity="0.10"/>
-      <stop offset="1" stop-color="#022e2c" stop-opacity="0.55"/>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.50"/>
+      <stop offset="0.35" stop-color="#ffffff" stop-opacity="0.08"/>
+      <stop offset="0.7" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#012826" stop-opacity="0.45"/>
     </linearGradient>
     <radialGradient id="glow" cx="0.3" cy="0.2" r="0.75">
       <stop offset="0" stop-color="#ffffff" stop-opacity="0.16"/>
@@ -24,22 +24,19 @@
       <stop offset="0" stop-color="#ffffff"/>
       <stop offset="1" stop-color="#d9f3ef"/>
     </linearGradient>
-    <filter id="tileShadow" x="-10%" y="-10%" width="120%" height="125%">
-      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#021f1e" flood-opacity="0.40"/>
-    </filter>
     <filter id="glyphShadow" x="-15%" y="-15%" width="135%" height="135%">
-      <feDropShadow dx="5" dy="9" stdDeviation="9" flood-color="#03403d" flood-opacity="0.55"/>
+      <feDropShadow dx="0" dy="8" stdDeviation="7" flood-color="#033b38" flood-opacity="0.45"/>
     </filter>
     <clipPath id="tile">
-      <rect x="56" y="44" width="912" height="912" rx="204"/>
+      <rect x="40" y="40" width="944" height="944" rx="212"/>
     </clipPath>
   </defs>
-  <rect x="56" y="44" width="912" height="912" rx="204" fill="url(#base)" filter="url(#tileShadow)"/>
+  <rect x="40" y="40" width="944" height="944" rx="212" fill="url(#base)"/>
   <g clip-path="url(#tile)">
-    <rect x="56" y="44" width="912" height="912" fill="url(#glow)"/>
-    <rect x="56" y="44" width="912" height="912" fill="url(#sheen)"/>
+    <rect x="40" y="40" width="944" height="944" fill="url(#glow)"/>
+    <rect x="40" y="40" width="944" height="944" fill="url(#sheen)"/>
   </g>
-  <rect x="60" y="48" width="904" height="904" rx="200" fill="none" stroke="url(#rim)" stroke-width="8"/>
-  <path transform="translate(512 500) scale(0.975) translate(-518 -512)" filter="url(#glyphShadow)" fill="url(#glyph)"
+  <rect x="46" y="46" width="932" height="932" rx="206" fill="none" stroke="url(#rim)" stroke-width="12"/>
+  <path transform="translate(512 512) scale(1.0) translate(-518 -512)" filter="url(#glyphShadow)" fill="url(#glyph)"
         d="M252 250H540C670 250 765 330 765 428C765 506 722 572 655 600L785 775H628L548 662V483H655V388H345V483H445V775H252Z"/>
 </svg>
