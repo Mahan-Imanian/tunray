@@ -235,6 +235,9 @@ impl Default for TunOptions {
     }
 }
 
+/// DNS-over-HTTPS servers VPN mode asks through the proxy, in order.
+pub const TUN_DOH: &[&str] = &["https://dns.google/dns-query", "https://cloudflare-dns.com/dns-query", "https://1.1.1.1/dns-query", "https://8.8.8.8/dns-query"];
+
 /// Private and link-local ranges that stay off the tunnel.
 pub const LAN_RANGES: &[&str] = &["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "224.0.0.0/4", "255.255.255.255/32", "fc00::/7", "fe80::/10", "ff00::/8"];
 
@@ -262,7 +265,8 @@ pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result
         "sniffing": { "enabled": true, "destOverride": ["http", "tls", "quic"], "routeOnly": true },
     }));
     cfg["outbounds"].as_array_mut().expect("outbounds").push(json!({ "tag": "dns-out", "protocol": "dns" }));
-    cfg["dns"] = json!({ "tag": "dns-internal", "servers": ["https://1.1.1.1/dns-query", "https://8.8.8.8/dns-query"], "queryStrategy": "UseIP" });
+    // DoH by name first: many servers refuse connections to bare IPs. The name is resolved by the server, not locally.
+    cfg["dns"] = json!({ "tag": "dns-internal", "servers": TUN_DOH, "queryStrategy": "UseIP" });
     let mut direct: Vec<&str> = vec!["127.0.0.0/8", "::1/128"];
     direct.extend(LAN_RANGES);
     cfg["routing"]["rules"] = json!([

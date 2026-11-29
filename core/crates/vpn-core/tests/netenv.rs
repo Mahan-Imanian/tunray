@@ -66,6 +66,7 @@ async fn registers_1_to_3_vpn_mode_config_is_valid_xray() {
     assert_eq!(tun["autoSystemRoutingTable"][0], "0.0.0.0/2", "register 5: leave the default route alone, and beat other VPNs' /1 routes");
     assert_eq!(tun["autoSystemWfpBlockLeak"][0], "dns", "register 3: block DNS outside the tunnel");
     assert_eq!(cfg["routing"]["rules"][0]["outboundTag"], "dns-out", "register 2: DNS is answered by Xray, not the packet path");
+    assert_eq!(cfg["dns"]["servers"][0], "https://dns.google/dns-query", "DoH by name first, for servers that refuse bare IPs");
     config_check_ok(&bin, &cfg).await;
 }
 

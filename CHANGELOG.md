@@ -18,6 +18,8 @@ versions may change behaviour and settings.
 - A server that doesn't answer now fails in about 7 seconds instead of 10 or more.
 - Updated SQLite in the v2rayN and NekoRay importers for RUSTSEC-2026-0459.
 - The window uses far less CPU while connected, and screen readers no longer read out the connection timer every second.
+- A server whose settings Xray refuses (for example VLESS or Trojan without TLS) no longer stops the whole test; it fails with Xray's reason and the rest are tested.
+- VPN mode now asks DNS over HTTPS by name first, so it works through servers that refuse connections to bare IP addresses.
 
 ## [0.1.0] - 2026-11-25
 
