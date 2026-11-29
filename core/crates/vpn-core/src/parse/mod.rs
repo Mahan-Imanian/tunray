@@ -18,6 +18,8 @@ pub struct ImportReport {
     pub profiles: Vec<Profile>,
     pub skipped: Vec<Skipped>,
     pub duplicates: usize,
+    /// Subscription addresses another app keeps, as (name, url), so they keep updating here.
+    pub subscriptions: Vec<(String, String)>,
 }
 
 pub(crate) fn scheme_of(line: &str) -> String {

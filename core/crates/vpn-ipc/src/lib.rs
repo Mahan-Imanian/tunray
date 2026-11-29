@@ -266,6 +266,15 @@ pub struct ImportSummary {
     pub added: usize,
     pub duplicates: usize,
     pub skipped: Vec<String>,
+    /// Every server this import added or already had, so the app can show and test them.
+    #[serde(default)]
+    pub ids: Vec<String>,
+    /// The group most of them are in.
+    #[serde(default)]
+    pub group: Option<String>,
+    /// Subscriptions brought over from another app.
+    #[serde(default)]
+    pub subscriptions: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

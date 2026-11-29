@@ -168,5 +168,15 @@ pub fn import(db: &Path) -> Result<ImportReport> {
     let subs: HashMap<String, String> =
         rows(&conn, "select * from SubItem").unwrap_or_default().into_iter().filter_map(|r| Some((r.get("Id")?.clone(), r.get("Remarks").cloned().unwrap_or_else(|| "Subscription".into())))).collect();
     let entries = rows(&conn, "select * from ProfileItem")?.iter().map(|r| Entry::new(to_link(r), r.get("Subid").and_then(|s| subs.get(s)).cloned().unwrap_or_else(|| "From v2rayN".into()))).collect();
-    Ok(report_from(entries, "v2rayN"))
+    let mut report = report_from(entries, "v2rayN");
+    report.subscriptions = rows(&conn, "select * from SubItem")
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|r| r.get("Enabled").is_none_or(|e| e != "0"))
+        .filter_map(|r| {
+            let url = r.get("Url")?.trim().to_string();
+            url.starts_with("http").then(|| (r.get("Remarks").cloned().unwrap_or_else(|| "Subscription".into()), url))
+        })
+        .collect();
+    Ok(report)
 }

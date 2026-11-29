@@ -489,13 +489,32 @@ impl Daemon {
                     self.broadcast_state().await;
                     bail!("{e}");
                 }
-                return Ok(ImportSummary { added: u.added, duplicates: u.total - u.added, skipped: Vec::new() });
+                let (ids, name) = {
+                    let inner = self.inner.lock().await;
+                    // The provider's title may have renamed the subscription on this first download.
+                    let name = inner.subs.iter().find(|s| s.id == id).map_or(u.name.clone(), |s| s.name.clone());
+                    (inner.profiles.iter().filter(|p| p.group == name).map(|p| p.id.clone()).collect(), name)
+                };
+                return Ok(ImportSummary { added: u.added, duplicates: u.total - u.added, skipped: Vec::new(), ids, group: Some(name), subscriptions: 0 });
             }
             ImportSource::App { app, path } => import_app(app, path).await?,
             ImportSource::V2rayn { path } => import_app("v2rayn".into(), path).await?,
         };
         let mut inner = self.inner.lock().await;
         let mut added = 0;
+        let ids: Vec<String> = report.profiles.iter().map(|p| p.id.clone()).collect();
+        let mut counts: HashMap<String, usize> = HashMap::new();
+        for p in &report.profiles {
+            *counts.entry(p.group.clone()).or_default() += 1;
+        }
+        let mut new_subs = 0;
+        for (name, url) in &report.subscriptions {
+            if !inner.subs.iter().any(|s| s.url == *url) {
+                let id = format!("s{:x}{new_subs}", now_ms());
+                inner.subs.push(Subscription { id, name: name.clone(), url: url.clone(), updated_at: None, error: None, auto: true, meta: Default::default() });
+                new_subs += 1;
+            }
+        }
         for p in report.profiles {
             if let Some(existing) = inner.profiles.iter_mut().find(|x| x.id == p.id) {
                 existing.name = p.name;
@@ -510,7 +529,8 @@ impl Daemon {
         self.persist(&inner);
         drop(inner);
         self.broadcast_state().await;
-        Ok(ImportSummary { added, duplicates: report.duplicates, skipped: report.skipped.iter().map(|s| format!("Line {}: {}", s.line, s.reason)).collect() })
+        let group = counts.into_iter().max_by_key(|(_, n)| *n).map(|(g, _)| g).filter(|g| !g.is_empty());
+        Ok(ImportSummary { added, duplicates: report.duplicates, skipped: report.skipped.iter().map(|s| format!("Line {}: {}", s.line, s.reason)).collect(), ids, group, subscriptions: new_subs })
     }
 
     pub async fn remove(self: &Arc<Self>, ids: Vec<String>) -> Result<()> {

@@ -121,7 +121,13 @@ pub fn import_install(inst: &Install) -> Result<ImportReport> {
         Layout::ThroneDb(db) => throne_entries(db, &fallback)?,
         Layout::LevelDb => bail!("{}", inst.note.clone().unwrap_or_default()),
     };
-    Ok(report_from(entries, &inst.name))
+    let mut report = report_from(entries, &inst.name);
+    report.subscriptions = match &inst.layout {
+        Layout::Json { groups, .. } => group_subscriptions(groups),
+        Layout::ThroneDb(db) => throne_subscriptions(db),
+        Layout::LevelDb => Vec::new(),
+    };
+    Ok(report)
 }
 
 fn read_json(p: &Path) -> std::result::Result<Value, String> {
@@ -151,6 +157,26 @@ fn group_names(dir: &Path) -> HashMap<i64, String> {
         }
     }
     m
+}
+
+/// Groups that are subscriptions carry their address in `url`.
+fn group_subscriptions(dir: &Path) -> Vec<(String, String)> {
+    let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
+    rd.flatten()
+        .filter(|e| is_profile_file(&e.path()))
+        .filter_map(|e| read_json(&e.path()).ok())
+        .filter_map(|v| {
+            let url = s(&v, "url");
+            url.starts_with("http").then(|| (s(&v, "name"), url))
+        })
+        .collect()
+}
+
+fn throne_subscriptions(db: &Path) -> Vec<(String, String)> {
+    let Ok(conn) = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX) else { return Vec::new() };
+    let Ok(mut st) = conn.prepare("select name, url from groups") else { return Vec::new() };
+    let Ok(rows) = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))) else { return Vec::new() };
+    rows.flatten().filter(|(_, u)| u.starts_with("http")).collect()
 }
 
 fn json_entries(profiles: &Path, groups: &Path, fallback: &str) -> Result<Vec<Entry>> {
