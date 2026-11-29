@@ -29,6 +29,10 @@ impl Session {
     }
 }
 
+/// How long one reachability check through a new session may take. Slow but working servers on
+/// filtered networks answered within 4.4 s in testing; a dead one should fail well inside 10 s.
+pub const VERIFY_TIMEOUT: Duration = Duration::from_millis(6500);
+
 pub async fn verify_through(socks_url: &str, probe_url: &str, timeout: Duration) -> Result<u32> {
     let client = reqwest::Client::builder().proxy(reqwest::Proxy::all(socks_url)?).timeout(timeout).build()?;
     let start = Instant::now();
@@ -86,7 +90,7 @@ pub async fn open_on(bin: &std::path::Path, profile: &Profile, probe_url: &str, 
     let config = connect_config_tuned(profile, &local, routing, tuning)?;
     config_check(bin, &config).await?;
     let supervisor = Supervisor::start(bin.to_path_buf(), config, SupervisorOptions { ready_port: Some(local.socks_port), ..Default::default() }).await?;
-    match verify_retry(&socks_url_of(&local), probe_url, 3, Duration::from_secs(8)).await {
+    match verify_retry(&socks_url_of(&local), probe_url, 3, VERIFY_TIMEOUT).await {
         Ok(ms) => Ok(Session { profile: profile.clone(), local, verified_ms: ms, supervisor }),
         Err(e) => {
             supervisor.stop().await;

@@ -10,6 +10,7 @@ versions may change behaviour and settings.
 ### Fixed
 
 - Xray no longer starts with a hidden console window.
+- A server that doesn't answer now fails in about 7 seconds instead of 10 or more.
 
 ## [0.1.0] - 2026-11-25
 
