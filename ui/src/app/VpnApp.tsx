@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { Toaster, toast } from 'sonner'
-import { Activity as ActivityIcon, AlertTriangle, ArrowDown, ArrowUp, ChevronsUpDown, ClipboardPaste, Database, Globe, LayoutDashboard, Link2, Loader2, Play, Plus, Power, Route, ScrollText, Search, SearchX, Server as ServerIcon, Settings2, Square, Trash2, X, Pencil, RefreshCw, Rss } from 'lucide-react'
+import { Activity as ActivityIcon, AlertTriangle, CheckCircle2, Info, XCircle, ArrowDown, ArrowUp, ChevronsUpDown, ClipboardPaste, Database, Globe, LayoutDashboard, Link2, Loader2, Play, Plus, Power, Route, ScrollText, Search, SearchX, Server as ServerIcon, Settings2, Square, Trash2, X, Pencil, RefreshCw, Rss } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { CSS } from './style'
 import { RES, ago, toRow, type Row } from './rows'
@@ -244,6 +244,10 @@ export default function VpnApp() {
       } else if (e.key.toLowerCase() === 'f' && page === 'servers') {
         e.preventDefault()
         searchRef.current?.focus()
+      } else if (e.key.toLowerCase() === 'a' && page === 'servers' && !(e.target instanceof Element && e.target.closest('input, textarea, [contenteditable="true"]'))) {
+        e.preventDefault()
+        setMulti(new Set(rows.map((r) => r.id)))
+        setBulkConfirm(false)
       }
     }
     const paste = (e: ClipboardEvent) => {
@@ -511,7 +515,23 @@ export default function VpnApp() {
   return (
     <div className="hy dark">
       <style>{CSS}</style>
-      <Toaster theme="dark" position={getLang() === 'fa' ? 'bottom-left' : 'bottom-right'} dir={getLang() === 'fa' ? 'rtl' : 'ltr'} />
+      <Toaster
+        theme="dark"
+        position={getLang() === 'fa' ? 'bottom-left' : 'bottom-right'}
+        dir={getLang() === 'fa' ? 'rtl' : 'ltr'}
+        visibleToasts={4}
+        gap={10}
+        offset={20}
+        closeButton
+        icons={{
+          success: <CheckCircle2 size={16} />,
+          error: <XCircle size={16} />,
+          warning: <AlertTriangle size={16} />,
+          info: <Info size={16} />,
+          loading: <Loader2 size={16} className="animate-spin" />,
+        }}
+        toastOptions={{ unstyled: true, classNames: { toast: 'tt', title: 'tt-title', description: 'tt-desc', actionButton: 'tt-act', cancelButton: 'tt-cancel', closeButton: 'tt-close', icon: 'tt-icon', content: 'tt-body' } }}
+      />
       <aside className="side" aria-label={t('Sidebar')}>
         <div className="brand" aria-hidden="true">
           <img src={logo} alt="" width={28} height={28} />

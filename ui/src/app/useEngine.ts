@@ -37,10 +37,11 @@ export function useEngine() {
           const f = e.level === 'error' ? toast.error : e.level === 'warning' || e.level === 'warn' ? toast.warning : e.level === 'success' ? toast.success : toast
           if (e.kind) {
             const failure = explainFailure(e)
-            f(failure.title, { description: failure.description })
+            // One toast per kind of failure: a repeat replaces it instead of stacking up.
+            f(failure.title, { id: `notice-${e.kind}`, description: failure.description })
             break
           }
-          f(e.title, { description: e.detail ?? undefined })
+          f(e.title, { id: `notice-${e.title}`, description: e.detail ?? undefined })
           break
         }
         case 'log':
@@ -91,7 +92,7 @@ export function useEngine() {
     try {
       return await backend.rpc<T>(req)
     } catch (e) {
-      if (!opts.quiet) toast.error(String(e))
+      if (!opts.quiet) toast.error(String(e), { id: `error-${String(e)}` })
       throw e
     }
   }, [])
