@@ -11,6 +11,7 @@ versions may change behaviour and settings.
 
 - Xray no longer starts with a hidden console window.
 - A server that doesn't answer now fails in about 7 seconds instead of 10 or more.
+- Updated SQLite in the v2rayN and NekoRay importers for RUSTSEC-2026-0459.
 
 ## [0.1.0] - 2026-11-25
 
