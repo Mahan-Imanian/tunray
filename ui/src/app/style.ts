@@ -219,7 +219,7 @@ export const CSS = `
 .hy .rule-act { color:var(--t1); font-weight:500; margin-right:6px; }
 .hy .rule-act::after { content:"·"; margin-left:6px; color:var(--t3); }
 .hy .pg .gh { font-size:12px; font-weight:500; color:var(--t2); margin:0 2px 6px; }
-.hy-menu { background:#2a2a2e !important; color:#f2f2f7 !important; border:0; box-shadow:0 12px 32px rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.1) !important; font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; font-size:13px; min-width:200px; }
+.hy-menu { --go:#32d74b; --busy:var(--accent-ink); background:#2a2a2e !important; color:#f2f2f7 !important; border:0; box-shadow:0 12px 32px rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.1) !important; font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; font-size:13px; min-width:200px; }
 .hy-menu [data-slot=dropdown-menu-item] { gap:8px; border-radius:6px; }
 .hy-menu [data-slot=dropdown-menu-item][data-highlighted] { background:rgba(255,255,255,.1); color:#fff; }
 .hy-menu [data-slot=dropdown-menu-separator] { background:rgba(255,255,255,.1); }
@@ -546,14 +546,14 @@ export const CSS = `
 .hy .sig .ms.untested, .hy .sig .ms.unsupported { color:var(--t3); font-weight:400; font-size:12px; }
 .hy .sig .ms.failed { color:#ff8a84; font-size:12px; }
 .hy .sig .ms.slow { color:#ffc266; }
-.hy .signal { flex:none; }
-.hy .signal rect { fill:rgba(255,255,255,.14); transition:fill .2s; }
-.hy .signal.good rect.on { fill:var(--go); }
-.hy .signal.fair rect.on { fill:#d6e05a; }
-.hy .signal.slow rect.on { fill:#ffc266; }
-.hy .signal.bad { color:#ff8a84; }
-.hy .signal.busy rect { animation:hy-bars 1s ease-in-out infinite; }
-.hy .signal.busy rect:nth-child(2) { animation-delay:.12s; } .hy .signal.busy rect:nth-child(3) { animation-delay:.24s; } .hy .signal.busy rect:nth-child(4) { animation-delay:.36s; }
+:is(.hy, .hy-menu) .signal { flex:none; }
+:is(.hy, .hy-menu) .signal rect { fill:rgba(255,255,255,.14); transition:fill .2s; }
+:is(.hy, .hy-menu) .signal.good rect.on { fill:var(--go); }
+:is(.hy, .hy-menu) .signal.fair rect.on { fill:#d6e05a; }
+:is(.hy, .hy-menu) .signal.slow rect.on { fill:#ffc266; }
+:is(.hy, .hy-menu) .signal.bad { color:#ff8a84; }
+:is(.hy, .hy-menu) .signal.busy rect { animation:hy-bars 1s ease-in-out infinite; }
+:is(.hy, .hy-menu) .signal.busy rect:nth-child(2) { animation-delay:.12s; } :is(.hy, .hy-menu) .signal.busy rect:nth-child(3) { animation-delay:.24s; } :is(.hy, .hy-menu) .signal.busy rect:nth-child(4) { animation-delay:.36s; }
 @keyframes hy-bars { 0%, 100% { fill:rgba(255,255,255,.14); } 50% { fill:var(--busy); } }
 .hy .who { display:flex; flex-direction:column; min-width:0; }
 .hy .who b { display:flex; align-items:center; gap:8px; font-weight:500; min-width:0; }
@@ -615,7 +615,7 @@ export const CSS = `
 .hy .row[aria-selected="true"] .row-btn.live { background:rgba(50,215,75,.14) !important; color:#5fe07a; }
 .hy .row[aria-selected="true"] .row-btn.live:hover { background:#2a2a2e !important; color:var(--t1); }
 .hy .row[aria-selected="true"] .live:not(.row-btn) { background:rgba(50,215,75,.16) !important; color:#5fe07a !important; }
-.hy .sigtile svg { transform:scale(1.35); }
+:is(.hy, .hy-menu) .sigtile svg { transform:scale(1.35); }
 
 /* ===== Right-to-left (Persian). Flex and grid mirror on their own; these are the physical offsets. ===== */
 :root[dir=rtl] .hy, :root[dir=rtl] .hy-dlg, :root[dir=rtl] .hy-menu, :root[dir=rtl] .hy-cmd { font-family:"Vazirmatn Variable","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; }
