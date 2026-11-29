@@ -629,6 +629,11 @@ export default function VpnApp() {
                   onClick={() => {
                     if (engineDown) return
                     if (subs.length) return void updateSubs(call, null)
+                    // Servers added from links, a QR code or another app have no address to download again.
+                    if (servers.length) {
+                      toast.info(t('Nothing to download'), { description: t('These servers were added from links, a QR code or another app, so there is no subscription to update. Testing them instead.') })
+                      return testIds(null)
+                    }
                     toast.info(t('No subscriptions yet'), { description: t('Paste your subscription address here once, and it updates from then on.') })
                     setAddOpen(true)
                   }}
