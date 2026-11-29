@@ -1,4 +1,5 @@
 mod daemon;
+mod diagnose;
 mod diagnostics;
 mod resilience;
 mod subs;

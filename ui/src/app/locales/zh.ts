@@ -470,6 +470,13 @@ const dict: Record<string, string> = {
   "Test delay": "测试延迟",
   "Copy name": "复制名称",
   "Show only {group}": "只看 {group}",
+  "{name} didn't answer": "{name} 没有响应",
+  "Couldn't start VPN mode through {name}": "无法通过 {name} 启动 VPN 模式",
+  "Your server isn't answering": "你的服务器没有响应",
+  "Your internet is down. Check Wi-Fi or mobile data, then try again.": "你的网络已断开。请检查 Wi-Fi 或移动数据，然后重试。",
+  "Your network only lets some sites through, which usually means whitelisting. Try a server behind a CDN, or another network.": "你的网络只放行部分网站，通常是白名单限制。请换用 CDN 后面的服务器，或换个网络。",
+  "Your internet works, so this server is blocked or offline. Try another server.": "你的网络正常，所以这台服务器被封锁或已离线。请换一台服务器。",
+  "When a connection fails, one direct check to the test address and to 1.1.1.1, to tell whether your internet, your network or the server is the problem.": "连接失败时，会直接检查一次测试地址和 1.1.1.1，用来判断问题出在你的网络、所在网络的限制还是服务器。",
 }
 
 export default dict

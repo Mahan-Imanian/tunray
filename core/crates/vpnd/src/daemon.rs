@@ -293,12 +293,21 @@ impl Daemon {
     }
 
     /// During automatic recovery each failed attempt is logged; only the outcome becomes a notice.
-    fn attempt_failed(&self, title: String, detail: String) {
-        if self.recovering.load(std::sync::atomic::Ordering::SeqCst) {
+    /// A connection failure the user should see, explained: it checks the network directly first, so
+    /// the app can say whether the internet, the network's filtering or the server is the problem.
+    /// While recovering on its own, failures only go to the log unless `always` is set.
+    fn failure(self: &Arc<Self>, kind: &'static str, server: String, kept: Option<String>, title: String, detail: String, always: bool) {
+        if !always && self.recovering.load(std::sync::atomic::Ordering::SeqCst) {
             self.push_log("warning", "app", format!("{title}: {detail}"));
-        } else {
-            self.notice("error", title, Some(detail));
+            return;
         }
+        let me = self.clone();
+        tokio::spawn(async move {
+            let probe = me.inner.lock().await.settings.probe_url.clone();
+            let d = crate::diagnose::run(&probe).await;
+            me.push_log("error", "app", format!("{title}: {detail} (direct check: {})", d.code()));
+            let _ = me.events.send(Event::Notice { level: "error".into(), title, detail: Some(detail), kind: Some(kind.into()), server: Some(server), kept, diagnosis: Some(d.code().into()) });
+        });
     }
 
     fn notice(&self, level: &str, title: impl Into<String>, detail: Option<String>) {
@@ -316,7 +325,7 @@ impl Daemon {
                 None => title.clone(),
             },
         );
-        let _ = self.events.send(Event::Notice { level: level.into(), title, detail });
+        let _ = self.events.send(Event::Notice { level: level.into(), title, detail, kind: None, server: None, kept: None, diagnosis: None });
     }
 
     fn persist(&self, inner: &Inner) {
@@ -677,7 +686,7 @@ impl Daemon {
                         inner.switching_from = None;
                         drop(inner);
                         me.push_log("error", "app", format!("Couldn't connect to {}: {error:#}", profile.name));
-                        me.attempt_failed(format!("Couldn't connect to {}", profile.name), plain_error(&format!("{error:#}")));
+                        me.failure("connect_failed", profile.name.clone(), None, format!("Couldn't connect to {}", profile.name), plain_error(&format!("{error:#}")), false);
                         me.broadcast_state().await;
                         return;
                     }
@@ -722,7 +731,7 @@ impl Daemon {
                         inner.switching_from = None;
                     }
                     me.push_log("error", "app", format!("Couldn't switch to {}: {error:#}", profile.name));
-                    me.attempt_failed(format!("{} didn't answer", profile.name), format!("Still connected through {back}. {}", plain_error(&format!("{error:#}"))));
+                    me.failure("switch_failed", profile.name.clone(), Some(back.clone()), format!("{} didn't answer", profile.name), format!("Still connected through {back}. {}", plain_error(&format!("{error:#}"))), false);
                 }
             }
             me.broadcast_state().await;
@@ -890,7 +899,7 @@ impl Daemon {
                 }
             }
             if !recovered {
-                self.notice("error", "Your server isn't answering", Some("The app keeps checking every 30 seconds. Check your network, or pick another server.".into()));
+                self.failure("server_down", name(&current), None, "Your server isn't answering".into(), "The app keeps checking every 30 seconds. Check your network, or pick another server.".into(), true);
             }
         }
         self.recovering.store(false, std::sync::atomic::Ordering::SeqCst);
@@ -1276,7 +1285,7 @@ impl Daemon {
                     inner.since = None;
                 }
                 self.push_log("error", "app", format!("VPN mode couldn't start through {}: {e:#}", profile.name));
-                self.attempt_failed(format!("Couldn't start VPN mode through {}", profile.name), plain_error(&format!("{e:#}")));
+                self.failure("vpn_failed", profile.name.clone(), None, format!("Couldn't start VPN mode through {}", profile.name), plain_error(&format!("{e:#}")), false);
             }
         }
         self.broadcast_state().await;

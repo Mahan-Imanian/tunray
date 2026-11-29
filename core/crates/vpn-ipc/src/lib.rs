@@ -269,7 +269,23 @@ pub enum Event {
     State { snapshot: Box<Snapshot> },
     TestResult { id: String, kind: TestKind, result: LastResult, done: usize, total: usize },
     TestFinished { kind: TestKind, ok: usize, total: usize, cancelled: bool },
-    Notice { level: String, title: String, detail: Option<String> },
+    Notice {
+        level: String,
+        title: String,
+        detail: Option<String>,
+        /// For failures the app explains in the user's language: "connect_failed", "switch_failed",
+        /// "vpn_failed" or "server_down", with the server names and where the problem likely is.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kind: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        server: Option<String>,
+        /// The server the connection stayed on after a failed switch.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kept: Option<String>,
+        /// "offline", "filtered" or "server".
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        diagnosis: Option<String>,
+    },
     Log { entry: LogLine },
     Activity { entries: Vec<ActivityEntry> },
     Health { point: HealthPoint },

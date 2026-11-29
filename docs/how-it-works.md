@@ -84,5 +84,18 @@ server you're connected to.
 ## Network requests
 
 TunRay connects to your servers, downloads your subscription addresses, and
-fetches the test address. It makes no other requests: no telemetry, accounts,
+fetches the test address. When a connection fails, it also makes one direct
+request to the test address and opens one TCP connection to `1.1.1.1:443`,
+outside the proxy, to tell whether your internet, your network's filtering or
+the server is the problem. It makes no other requests: no telemetry, accounts,
 IP lookups or update checks.
+
+## When a connection fails
+
+The failure message names the likely cause, in your language:
+
+| Direct test address | 1.1.1.1:443 | Message |
+|---|---|---|
+| answers | either | Your internet works, so this server is blocked or offline. |
+| no answer | answers | Your network only lets some sites through (whitelisting). |
+| no answer | no answer | Your internet is down. |

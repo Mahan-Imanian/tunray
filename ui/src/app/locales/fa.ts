@@ -470,6 +470,13 @@ const dict: Record<string, string> = {
   "Test delay": "تست تأخیر",
   "Copy name": "کپی نام",
   "Show only {group}": "فقط {group}",
+  "{name} didn't answer": "{name} پاسخ نداد",
+  "Couldn't start VPN mode through {name}": "حالت VPN از طریق {name} راه‌اندازی نشد",
+  "Your server isn't answering": "سرور شما پاسخ نمی‌دهد",
+  "Your internet is down. Check Wi-Fi or mobile data, then try again.": "اینترنت شما قطع است. وای‌فای یا داده‌ی موبایل را بررسی کنید و دوباره امتحان کنید.",
+  "Your network only lets some sites through, which usually means whitelisting. Try a server behind a CDN, or another network.": "شبکه‌ی شما فقط به برخی سایت‌ها اجازه‌ی عبور می‌دهد که معمولاً یعنی فهرست سفید. سروری پشت CDN یا شبکه‌ی دیگری را امتحان کنید.",
+  "Your internet works, so this server is blocked or offline. Try another server.": "اینترنت شما کار می‌کند، پس این سرور مسدود یا خاموش است. سرور دیگری را امتحان کنید.",
+  "When a connection fails, one direct check to the test address and to 1.1.1.1, to tell whether your internet, your network or the server is the problem.": "وقتی اتصال برقرار نمی‌شود، یک بررسی مستقیم به نشانی آزمایش و به 1.1.1.1 انجام می‌شود تا معلوم شود مشکل از اینترنت شما، شبکه یا سرور است.",
 }
 
 export default dict

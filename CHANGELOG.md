@@ -7,6 +7,10 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+### Added
+
+- When a connection fails, TunRay checks the network directly and says whether your internet is down, your network only lets some sites through, or the server is blocked or offline, in all four languages.
+
 ### Fixed
 
 - Xray no longer starts with a hidden console window.

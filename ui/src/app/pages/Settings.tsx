@@ -456,6 +456,10 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                 </li>
                 <li>
                   <Check size={14} aria-hidden />
+                  {t("When a connection fails, one direct check to the test address and to 1.1.1.1, to tell whether your internet, your network or the server is the problem.")}
+                </li>
+                <li>
+                  <Check size={14} aria-hidden />
                   {t('Copied logs hide IP addresses unless you turn that off.')}
                 </li>
                 <li className="no">

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { backend } from './backend'
+import { explainFailure } from './failures'
 import type { ActivityEntry, EngineEvent, LinkStatus, LogLine, Request, Snapshot } from './types'
 
 const MAX_LOGS = 2000
@@ -34,6 +35,11 @@ export function useEngine() {
         case 'notice': {
           if (e.level === 'success' || e.title === 'Disconnected') break
           const f = e.level === 'error' ? toast.error : e.level === 'warning' || e.level === 'warn' ? toast.warning : e.level === 'success' ? toast.success : toast
+          if (e.kind) {
+            const failure = explainFailure(e)
+            f(failure.title, { description: failure.description })
+            break
+          }
           f(e.title, { description: e.detail ?? undefined })
           break
         }

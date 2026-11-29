@@ -470,6 +470,13 @@ const dict: Record<string, string> = {
   "Test delay": "Проверить задержку",
   "Copy name": "Копировать имя",
   "Show only {group}": "Только {group}",
+  "{name} didn't answer": "{name} не ответил",
+  "Couldn't start VPN mode through {name}": "Не удалось включить режим VPN через {name}",
+  "Your server isn't answering": "Ваш сервер не отвечает",
+  "Your internet is down. Check Wi-Fi or mobile data, then try again.": "Интернет не работает. Проверьте Wi-Fi или мобильные данные и попробуйте снова.",
+  "Your network only lets some sites through, which usually means whitelisting. Try a server behind a CDN, or another network.": "Ваша сеть пропускает только некоторые сайты — скорее всего, это белые списки. Попробуйте сервер за CDN или другую сеть.",
+  "Your internet works, so this server is blocked or offline. Try another server.": "Интернет работает, значит этот сервер заблокирован или выключен. Попробуйте другой сервер.",
+  "When a connection fails, one direct check to the test address and to 1.1.1.1, to tell whether your internet, your network or the server is the problem.": "Если подключиться не удалось, выполняется одна прямая проверка тестового адреса и 1.1.1.1, чтобы понять, в чём проблема: в интернете, в сети или в сервере.",
 }
 
 export default dict

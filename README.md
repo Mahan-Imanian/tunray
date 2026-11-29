@@ -60,7 +60,10 @@ your network changes.
   every action, and the server list works with arrows, <kbd>Enter</kbd>,
   <kbd>F2</kbd> and <kbd>Del</kbd>.
 
-It stays on your PC: no accounts, no telemetry, no update checks.
+It stays on your PC: no accounts, no telemetry, no update checks. When a
+connection fails, TunRay checks the test address and `1.1.1.1` directly once,
+so it can tell you whether your internet, your network or the server is the
+problem.
 
 ## Screenshots
 
