@@ -84,6 +84,10 @@ export default function VpnApp() {
   const [q, setQ] = useState('')
   const [sortDelay, setSortDelay] = useState<0 | 1 | -1>(0)
   const [selPick, setSel] = useState<string | null>(null)
+  // Several servers picked with Ctrl A, Ctrl-click or Shift-click, for one action on all of them.
+  const [multi, setMulti] = useState<Set<string>>(new Set())
+  const [bulkConfirm, setBulkConfirm] = useState(false)
+  const [failedConfirm, setFailedConfirm] = useState(false)
 
   const [single, setSingle] = useState<string | null>(null)
   const [pending, setPending] = useState<Set<string>>(new Set())
@@ -144,6 +148,7 @@ export default function VpnApp() {
   // Until you pick a server, the list highlights the fastest working one, the same server the sidebar would connect to.
   const bestRow = rows.filter((r) => r.result === 'ok' || r.result === 'slow').sort((x, y) => (x.delay ?? 1e9) - (y.delay ?? 1e9))[0]
   const sel = rows.some((r) => r.id === selPick) ? selPick : (bestRow?.id ?? rows[0]?.id ?? null)
+  const picks = rows.filter((r) => multi.has(r.id)).map((r) => r.id)
   const shownMsg = rows.length === 0 ? t('No servers match') : t('{n} servers shown', { n: rows.length })
 
   useEffect(() => {
@@ -356,6 +361,8 @@ export default function VpnApp() {
     else if (e.key === 'ArrowUp') n = Math.max(0, i - 1)
     else if (e.key === 'Home') n = 0
     else if (e.key === 'End') n = ids.length - 1
+    else if (e.key === 'Escape' && multi.size) setMulti(new Set())
+    else if (e.key === 'Delete' && picks.length > 1) removePicked()
     else if (e.key === 'Enter' && sel) connect(sel, { fromList: true })
     else if (e.key === 'F2' && cur) {
       e.preventDefault()
@@ -412,11 +419,21 @@ export default function VpnApp() {
         data-id={s.id}
         role="option"
         aria-selected={isSel}
-        aria-label={[s.name, `${s.protocol} ${s.transport}`, s.delay != null ? t('{n} milliseconds', { n: s.delay }) : t('no delay measured'), r.t, isLive ? t('connected') : ''].filter(Boolean).join(t(', '))}
-        className={`row cols ${isSel ? 'active' : ''} ${isLive ? 'is-live' : ''}`}
+        aria-label={[s.name, `${s.protocol} ${s.transport}`, s.delay != null ? t('{n} milliseconds', { n: s.delay }) : t('no delay measured'), r.t, s.via_vpn ? t('only through another VPN') : '', isLive ? t('connected') : ''].filter(Boolean).join(t(', '))}
+        className={`row cols ${isSel ? 'active' : ''} ${isLive ? 'is-live' : ''} ${multi.has(s.id) ? 'picked' : ''} ${isTarget ? 'is-target' : ''}`}
         style={style}
-        onClick={() => {
-
+        onClick={(e) => {
+          if (e.ctrlKey || e.metaKey) {
+            const next = new Set(multi.size ? multi : sel ? [sel] : [])
+            if (next.has(s.id)) next.delete(s.id)
+            else next.add(s.id)
+            setMulti(next)
+          } else if (e.shiftKey && sel) {
+            const ids = rows.map((r) => r.id)
+            const [a, b] = [ids.indexOf(sel), ids.indexOf(s.id)].sort((x, y) => x - y)
+            setMulti(new Set(ids.slice(a, b + 1)))
+          } else if (multi.size) setMulti(new Set())
+          setBulkConfirm(false)
           setSel(s.id)
         }}
         onDoubleClick={() => connect(s.id, { fromList: true })}
@@ -776,6 +793,23 @@ export default function VpnApp() {
                       onAdd={() => setAddOpen(true)}
                     />
                   </ContextMenu>
+                )}
+                {picks.length > 1 && (
+                  <div className="bulk" role="toolbar" aria-label={t('{n} servers selected', { n: picks.length })}>
+                    <b>{t('{n} selected', { n: picks.length })}</b>
+                    <button className="btn ghost" disabled={busy} onClick={() => testIds(picks)}>
+                      <Play size={14} aria-hidden />
+                      {t('Test')}
+                    </button>
+                    <button className={`btn ghost danger${bulkConfirm ? ' armed' : ''}`} onClick={removePicked}>
+                      <Trash2 size={14} aria-hidden />
+                      {bulkConfirm ? t('Click again to remove {n}', { n: picks.length }) : t('Remove')}
+                    </button>
+                    <button className="btn ghost" onClick={() => setMulti(new Set())} aria-label={t('Clear selection')}>
+                      <X size={14} aria-hidden />
+                      <kbd>Esc</kbd>
+                    </button>
+                  </div>
                 )}
               </div>
 
