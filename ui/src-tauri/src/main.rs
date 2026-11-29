@@ -144,7 +144,16 @@ fn reveal_report(path: String) -> Result<(), String> {
     if !(name.starts_with("tunray-diagnostics-") && name.ends_with(".txt") && p.is_file()) {
         return Err("Not a diagnostics report".into());
     }
-    std::process::Command::new("explorer").arg(format!("/select,{}", p.display())).spawn().map(|_| ()).map_err(|e| e.to_string())
+    // Explorer wants /select,"path" as one raw argument; normal quoting breaks paths with spaces.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("explorer").raw_arg(format!("/select,\"{}\"", p.display())).spawn().map(|_| ()).map_err(|e| e.to_string())
+    }
+    #[cfg(not(windows))]
+    {
+        Err("Only on Windows".into())
+    }
 }
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";

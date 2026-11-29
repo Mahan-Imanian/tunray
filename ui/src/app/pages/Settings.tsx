@@ -512,7 +512,8 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                       setSavingReport(true)
                       try {
                         const r = await ctx.call<{ path: string }>({ type: 'save_diagnostics' })
-                        toast.success(t('Diagnostics saved'), { description: r.path.split(/[\\/]/).pop(), action: { label: t('Show in folder'), onClick: () => revealReport(r.path) } })
+                        revealReport(r.path)
+                        toast.success(t('Diagnostics saved'), { description: r.path, action: { label: t('Show in folder'), onClick: () => revealReport(r.path) } })
                       } catch {
                         // the call already showed why
                       } finally {
