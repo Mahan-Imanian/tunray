@@ -56,10 +56,15 @@ export default function VpnApp() {
   const [paletteOpen, setPaletteOpen] = useState(false)
   const servers = useMemo(() => (snap?.servers ?? []).map(toRow), [snap?.servers])
   const conn = snap?.conn
-  const phase = conn?.phase ?? 'off'
-  const on = phase === 'on'
+  const enginePhase = conn?.phase ?? 'off'
   const liveId = conn?.live_id ?? null
-  const target = conn?.target_id ?? null
+  const engineTarget = conn?.target_id ?? null
+  // Optimistic: a click shows "connecting" at once, before the engine's reply arrives.
+  const [optimistic, setOptimistic] = useState<string | null>(null)
+  const pendingClick = optimistic != null && !(enginePhase === 'connecting' && engineTarget === optimistic) && !(enginePhase === 'on' && liveId === optimistic)
+  const phase = pendingClick ? 'connecting' : enginePhase
+  const target = pendingClick && enginePhase !== 'connecting' ? optimistic : engineTarget
+  const on = phase === 'on' 
   const testingNow = snap?.testing ?? null
   const busy = testingNow != null
 
@@ -85,7 +90,6 @@ export default function VpnApp() {
   const [announce, setAnnounce] = useState('')
   const [addOpen, setAddOpen] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
-  const queued = useRef<string | null>(null)
   const removeFailedRef = useRef<() => void>(() => {})
   const [menuFor, setMenuFor] = useState<string | null>(null)
   const subs = snap?.subs ?? []
@@ -289,10 +293,12 @@ export default function VpnApp() {
   const connect = (id: string, opts: { fromList?: boolean } = {}) => {
     const s = servers.find((x) => x.id === id)
     if (!s) return
-    // A pick made while a switch is running is queued; the latest pick wins.
+    // A pick made while a switch is running is queued in the engine; the latest pick wins.
     if (phase === 'connecting') {
-      if (target !== id) queued.current = id
       setSel(id)
+      if (target === id) return
+      setOptimistic(id)
+      void call({ type: 'connect', id }, { quiet: true }).catch(() => setOptimistic(null))
       return
     }
     if (on && liveId === id) {
@@ -305,15 +311,29 @@ export default function VpnApp() {
       toast.warning(t("{name} can't be used yet", { name: s.name }), { description: t('This app does not support its protocol yet.') })
       return
     }
-    void call({ type: 'connect', id }).catch(() => {})
+    setOptimistic(id)
+    void call({ type: 'connect', id }).catch(() => setOptimistic(null))
   }
 
+  // The engine has taken over (or finished) once it reports this server; a stuck pick clears itself.
   useEffect(() => {
-    if (phase === 'connecting' || !queued.current) return
-    const id = queued.current
-    queued.current = null
-    if (!(phase === 'on' && liveId === id)) void call({ type: 'connect', id }).catch(() => {})
-  }, [phase, liveId, call])
+    if (!optimistic) return
+    if ((enginePhase === 'connecting' && engineTarget === optimistic) || (enginePhase === 'on' && liveId === optimistic)) return setOptimistic(null)
+    const t = setTimeout(() => setOptimistic(null), 30000)
+    return () => clearTimeout(t)
+  }, [optimistic, enginePhase, engineTarget, liveId])
+
+  const removePicked = () => {
+    if (!bulkConfirm) {
+      setBulkConfirm(true)
+      setTimeout(() => setBulkConfirm(false), 4000)
+      return
+    }
+    const ids = picks
+    setBulkConfirm(false)
+    setMulti(new Set())
+    void call({ type: 'remove', ids }).then(() => toast.success(t('Removed {n} servers', { n: ids.length })))
+  }
 
   const remove = (id: string) => {
     if (confirmRemove !== id) {
@@ -425,7 +445,8 @@ export default function VpnApp() {
               <span className="off-text">{t('Disconnect')}</span>
             </button>
           ) : (
-            <button className="row-btn" tabIndex={-1} onClick={(e) => (e.stopPropagation(), connect(s.id, { fromList: true }))}>
+            <button className={`row-btn${isTarget ? ' going' : ''}`} tabIndex={-1} onClick={(e) => (e.stopPropagation(), connect(s.id, { fromList: true }))}>
+              {isTarget && <Loader2 size={13} className="animate-spin" aria-hidden />}
               {isTarget ? t('Connecting…') : protectedNow ? t('Switch') : t('Connect')}
             </button>
           )}
