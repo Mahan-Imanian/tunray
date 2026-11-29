@@ -364,6 +364,13 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                 </div>
                 <div className="srow">
                   <span>
+                    <b>{t('Test servers when they are added')}</b>
+                    <small>{t('New servers from a link, QR code, subscription or another app are tested straight away, so the working ones rise to the top.')}</small>
+                  </span>
+                  <Switch checked={settings?.test_after_import ?? true} disabled={disabled} onCheckedChange={(v) => put({ test_after_import: v })} aria-label={t('Test servers when they are added')} className={SWITCH_CLS} />
+                </div>
+                <div className="srow">
+                  <span>
                     <b>{t('Remove failed servers after a test')}</b>
                     <small>{t('Once a full test finishes, servers that failed are removed. Skipped when none worked, so a dropped connection never empties your list.')}</small>
                   </span>

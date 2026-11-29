@@ -182,9 +182,25 @@ export default function VpnApp() {
     const id = toast.loading(source.from === 'url' ? t('Updating subscription…') : source.from === 'v2rayn' || source.from === 'app' ? t('Reading the other app…') : t('Adding servers…'))
     try {
       const r = await call<ImportSummary>({ type: 'import', source }, { quiet: true })
-      const bits = [r.duplicates ? t('{n} already in the list', { n: r.duplicates }) : '', r.skipped.length ? t('{n} skipped', { n: r.skipped.length }) : ''].filter(Boolean).join(t(', '))
+      const bits = [
+        r.subscriptions ? t('{n} subscriptions brought over', { n: r.subscriptions }) : '',
+        r.duplicates ? t('{n} already in the list', { n: r.duplicates }) : '',
+        r.skipped.length ? t('{n} skipped', { n: r.skipped.length }) : '',
+      ]
+        .filter(Boolean)
+        .join(t(', '))
       if (r.added === 0 && r.skipped.length && !r.duplicates) toast.error(t('Nothing was added'), { id, description: r.skipped[0] })
       else toast.success(r.added ? (r.added === 1 ? t('Added 1 server') : t('Added {n} servers', { n: r.added })) : t('Your list is up to date'), { id, description: bits || undefined })
+      // Show what came in, and test it unless that's turned off in Settings › Testing.
+      const ids = r.ids ?? []
+      if (ids.length) {
+        setPage('servers')
+        setFilter('all')
+        setQ('')
+        setGroup(r.group ?? null)
+        const s = await call<Settings>({ type: 'get_settings' }, { quiet: true }).catch(() => null)
+        if (s?.test_after_import !== false) testIds(ids)
+      }
       return true
     } catch (e) {
       toast.error(t("Couldn't add servers"), { id, description: String(e) })

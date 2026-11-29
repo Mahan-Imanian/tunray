@@ -67,6 +67,8 @@ pub struct Settings {
     pub vpn_dns: String,
     /// Remove servers that failed once a full real test finishes, if any server worked.
     pub remove_failed_after_test: bool,
+    /// Test newly imported servers straight away (the app runs the test).
+    pub test_after_import: bool,
 }
 
 impl Default for Settings {

@@ -72,6 +72,7 @@ export type Settings = {
   vpn_mode?: boolean
   vpn_dns?: string
   remove_failed_after_test?: boolean
+  test_after_import?: boolean
   last_server?: string | null
   presets?: Preset[]
 }
@@ -80,7 +81,7 @@ export type Conflict = { kind: 'vpn_adapter' | 'system_proxy'; name: string; det
 
 export type ImportSource = { from: 'text'; text: string } | { from: 'url'; url: string } | { from: 'v2rayn'; path: string | null } | { from: 'app'; app: string; path: string | null }
 export type DetectedApp = { app: string; name: string; path: string; profiles: number; skipped: number; note?: string | null }
-export type ImportSummary = { added: number; duplicates: number; skipped: string[] }
+export type ImportSummary = { added: number; duplicates: number; skipped: string[]; ids?: string[]; group?: string | null; subscriptions?: number }
 
 export type EngineEvent =
   | { type: 'state'; snapshot: Snapshot }
