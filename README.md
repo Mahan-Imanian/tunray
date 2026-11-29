@@ -34,7 +34,9 @@ your network changes.
 
 - **Real tests.** Every server is tested with a real request through Xray, not
   just a TCP ping, so a server that's blocked on your network shows as failed.
-  Tests run in parallel with live progress and can be stopped.
+  Tests run in parallel with live progress and can be stopped, and the list
+  re-ranks itself fastest first as results come in. Servers that fail can be
+  removed in one click, or automatically after each test.
 - **Connect only when it works.** TunRay says "Protected" only after a real
   request has gone through the server.
 - **Switch without breaking anything.** Double-click another server and
@@ -56,7 +58,9 @@ your network changes.
   for Iranian, Chinese and Russian sites and a short ad block list. Activity
   shows every site your apps reached and turns any of them into a rule.
 - **Imports from v2rayN and NekoRay** on the same PC without changing them,
-  and reads share links, base64 lists and whole Clash or sing-box configs.
+  and reads share links, base64 lists, whole Clash or sing-box configs, and QR
+  codes in a screenshot or photo (open it, drop it in, or paste it), which is
+  how servers come over from a phone app such as v2rayNG, Hiddify or NekoBox.
 - **Speaks English, فارسی, 中文 and Русский**, with a right-to-left layout for
   Persian.
 - **Keyboard first.** <kbd>Ctrl</kbd> <kbd>K</kbd> opens a command palette for
@@ -123,8 +127,9 @@ The installer isn't code-signed yet, so Windows SmartScreen will probably say
 
 ## Using it
 
-1. Add servers: paste links with <kbd>Ctrl</kbd> <kbd>V</kbd> anywhere, add a
-   subscription address, or import from v2rayN or NekoRay.
+1. Add servers: paste links or a QR code screenshot with <kbd>Ctrl</kbd>
+   <kbd>V</kbd> anywhere, add a subscription address, or import from v2rayN or
+   NekoRay.
 2. Press **Test all**. Working servers show their delay.
 3. Double-click a server, press <kbd>Enter</kbd>, or press **Connect** in the
    sidebar. The sidebar shows the path from this PC through the server.
@@ -142,7 +147,7 @@ group or remove it.
 | Connection | App ports, Whole PC or VPN mode; automatic recovery; connect when the app opens (last or fastest server); start with Windows in the tray; Windows proxy exceptions. |
 | Subscriptions | Update, rename or remove each one; update automatically every 6, 12 or 24 hours; download through the connection when the provider is blocked. |
 | Local ports | SOCKS5 (default 10880) and HTTP (default 10881) ports that stay the same across switches; ask for a password; share with other devices on your network. |
-| Testing | How many servers are tested at once, how long to wait, and the test address. |
+| Testing | How many servers are tested at once, how long to wait, the test address, and removing servers that failed after each test. |
 | Engine | The pinned Xray version and its hash check, multiplexing, and log detail. |
 | Help | Save a diagnostics report with addresses, names and IDs removed. |
 
@@ -199,8 +204,10 @@ should use the connection. VPN mode for games and apps that ignore proxy
 settings.
 
 **Can it run next to another VPN?**
-App ports and Whole PC can. VPN mode refuses to start while another VPN
-adapter is active, because two tunnels fight over the same traffic.
+App ports and Whole PC can, but TunRay warns while another VPN is connected,
+because traffic may take the wrong path. VPN mode refuses to start until it's
+off. The warning clears by itself within a few seconds of disconnecting the
+other VPN; one that's only installed or running, not connected, isn't flagged.
 
 **Where are my servers stored?**
 In `%LOCALAPPDATA%\app.tunray.desktop\` on your PC. Nothing is uploaded.

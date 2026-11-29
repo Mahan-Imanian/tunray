@@ -26,6 +26,11 @@ request succeeds, so a server whose TCP port answers but whose traffic is
 blocked shows as failed. You can change how many run at once, how long to
 wait, and the test address in Settings › Testing.
 
+While a test runs, the list ranks servers fastest first as results arrive.
+Settings › Testing can remove servers that failed once a full test finishes;
+that step is skipped when no server worked, so a dropped connection never
+empties the list.
+
 ## Connecting
 
 The engine writes an Xray config with local SOCKS5 and HTTP inbounds on fixed
@@ -57,6 +62,14 @@ stays and the window says why. A server picked during a switch is queued.
   that stop DNS leaking outside the tunnel. The service refuses to start while
   another VPN adapter is active, journals the one network setting it changes,
   and checks a real request through the tunnel before reporting success.
+
+## Other VPNs
+
+Every 3 seconds the engine checks the network adapters and the Windows proxy
+(read-only, about 15 ms). Another VPN counts only while its adapter is up, and
+another app's proxy only while it is set; an installed or running VPN app that
+isn't connected is ignored. When that changes, the window updates straight
+away.
 
 ## Staying connected
 
