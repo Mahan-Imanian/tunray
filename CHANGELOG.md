@@ -18,6 +18,10 @@ versions may change behaviour and settings.
 - After an import TunRay shows the new servers and tests them; Settings › Testing can turn the test off.
 - Importing from v2rayN, NekoRay or Throne also brings over their subscriptions, so Update keeps those servers current.
 - New installs start in VPN mode.
+- With another VPN connected, tests reach servers through your real network adapter, so results match your own connection, and connecting takes the same path. A server that only answers through the other VPN is retried that way and tagged "via VPN".
+- Select several servers with Ctrl A, Ctrl-click or Shift-click, then test or remove them together.
+- Automatic subscription updates can run on a custom number of hours.
+- The Iranian sites preset also covers large Iranian sites outside .ir, such as Digikala and Aparat.
 
 ### Fixed
 
@@ -36,6 +40,14 @@ versions may change behaviour and settings.
 - The installer closes TunRay and its engine before updating or uninstalling, so files are no longer locked, and refreshes the desktop icon.
 - The app icon is redrawn without a baked-in shadow, so its edges stay clean at desktop sizes.
 - The search field shows how many servers match.
+- Connecting shows on the server straight away, and picking another server while one is connecting queues it instead of showing an error.
+- Connecting is faster: Xray starts without a separate config check, which now only runs to explain a failed start.
+- Subscriptions download over every route at once and keep the first answer, and several update in parallel.
+- Rule changes now apply straight away in VPN mode too.
+- Saving a diagnostics report opens its folder; Show in folder works for paths with spaces.
+- The engine stops by itself when the app is gone and nothing is connected, instead of staying in the background.
+- Redesigned toasts, fields, switches and choice controls, and a clearer way to remove failed servers.
+- The icon has a deeper 3D look, the logo in the app no longer has a box around it, and the installer clears the Windows icon cache so the desktop shortcut updates.
 
 ## [0.1.0] - 2026-11-25
 

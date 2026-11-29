@@ -50,7 +50,8 @@ your network changes.
   after a crash) and VPN mode (every app, through a virtual adapter), which a
   new install starts in.
 - **Subscriptions that stay current.** Update with <kbd>Ctrl</kbd> <kbd>U</kbd>
-  or every 6, 12 or 24 hours. Servers keep their test results across updates.
+  or every 6, 12 or 24 hours, or any number of hours you set. Every download
+  route is tried at once, so a blocked provider doesn't slow it down. Servers keep their test results across updates.
   When the provider sends them, TunRay shows its title, traffic used, expiry
   date and support link, and warns 3 days before expiry and at 90% of the
   traffic.
@@ -70,7 +71,8 @@ your network changes.
   Persian.
 - **Keyboard first.** <kbd>Ctrl</kbd> <kbd>K</kbd> opens a command palette for
   every action, and the server list works with arrows, <kbd>Enter</kbd>,
-  <kbd>F2</kbd> and <kbd>Del</kbd>.
+  <kbd>F2</kbd> and <kbd>Del</kbd>. <kbd>Ctrl</kbd> <kbd>A</kbd> selects every
+  server shown, to test or remove them together.
 
 It stays on your PC: no accounts, no telemetry, no update checks. When a
 connection fails, TunRay checks the test address and `1.1.1.1` directly once,
@@ -216,10 +218,12 @@ up. Apps that count only the first request show roughly three to four times
 more for the same server.
 
 **Can it run next to another VPN?**
-App ports and Whole PC can, but TunRay warns while another VPN is connected,
-because traffic may take the wrong path. VPN mode refuses to start until it's
-off. The warning clears by itself within a few seconds of disconnecting the
-other VPN; one that's only installed or running, not connected, isn't flagged.
+App ports and Whole PC can. While another VPN is connected, TunRay tests and
+connects through your real network adapter, so results match your own
+connection, and servers that only work through the other VPN are tagged
+"via VPN". VPN mode refuses to start until the other VPN is off. The warning
+clears by itself within a few seconds of disconnecting it; a VPN that's only
+installed or running, not connected, isn't flagged.
 
 **Where are my servers stored?**
 In `%LOCALAPPDATA%\app.tunray.desktop\` on your PC. Nothing is uploaded.

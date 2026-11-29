@@ -36,6 +36,12 @@ Settings › Testing can remove servers that failed once a full test finishes;
 that step is skipped when no server worked, so a dropped connection never
 empties the list.
 
+When another VPN is connected, its adapter carries everything by default. TunRay
+then binds the test's server connections to your real adapter (Wi-Fi or
+Ethernet), so a result reflects your own connection, the one you'll have once
+that VPN is off. Servers that fail that way are retried through the other VPN
+and tagged "via VPN". Connecting takes the same path the test proved.
+
 Importing from v2rayN, NekoRay or Throne also brings over their subscription
 addresses, so Update keeps those servers current. Servers added from links or
 a QR code have nothing to download; Update tests them instead.
@@ -92,9 +98,10 @@ replacement answers. You can turn the switching off in Settings.
 
 ## Subscriptions
 
-A subscription is saved with its address. Updating downloads it again,
-through the live connection when that's allowed, falling back to a direct
-download. Servers it still lists keep their id and test results, new ones are
+A subscription is saved with its address. Updating downloads it over every
+route at once (the normal route, your real adapter when another VPN is on, and
+the live connection when that's allowed) and keeps the first answer. Several
+subscriptions update in parallel. Servers it still lists keep their id and test results, new ones are
 added in the provider's order, and ones it dropped are removed, except the
 server you're connected to.
 
