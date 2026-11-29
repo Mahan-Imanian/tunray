@@ -133,6 +133,17 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
   const probe = draft ?? settings?.probe_url ?? ''
   const [active, setActive] = useState<string>('language')
   const [savingReport, setSavingReport] = useState(false)
+  const autoHours = settings?.sub_auto_hours ?? 12
+  const presetHours = [0, 6, 12, 24].includes(autoHours)
+  const [customOpen, setCustomOpen] = useState(false)
+  const [hoursDraft, setHoursDraft] = useState<string | null>(null)
+  const showCustom = customOpen || !presetHours
+  const commitHours = () => {
+    if (hoursDraft == null) return
+    const h = Math.round(Number(hoursDraft))
+    setHoursDraft(null)
+    if (Number.isFinite(h) && h >= 1 && h <= 168 && h !== autoHours) put({ sub_auto_hours: h })
+  }
   const scroller = useRef<HTMLDivElement>(null)
   const mode = modeOf(ctx.snap?.conn)
   const vpnBlock = ctx.snap?.conflicts?.find((c) => c.blocks_tun)
@@ -291,17 +302,45 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     <b>{t('Update automatically')}</b>
                     <small>{t('Checks in the background while the app runs.')}</small>
                   </span>
-                  <Choice
-                    label={t('Update automatically')}
-                    value={String(settings?.sub_auto_hours ?? 12)}
-                    onChange={(v) => put({ sub_auto_hours: Number(v) })}
-                    items={[
-                      { value: '0', label: t('Off') },
-                      { value: '6', label: t('6 h') },
-                      { value: '12', label: t('12 h') },
-                      { value: '24', label: t('Daily') },
-                    ]}
-                  />
+                  <div className="auto-hours">
+                    <Choice
+                      label={t('Update automatically')}
+                      value={showCustom ? 'custom' : String(autoHours)}
+                      onChange={(v) => {
+                        if (v === 'custom') {
+                          setCustomOpen(true)
+                          setHoursDraft(String(presetHours && autoHours ? autoHours : 8))
+                          return
+                        }
+                        setCustomOpen(false)
+                        put({ sub_auto_hours: Number(v) })
+                      }}
+                      items={[
+                        { value: '0', label: t('Off') },
+                        { value: '6', label: t('6 h') },
+                        { value: '12', label: t('12 h') },
+                        { value: '24', label: t('Daily') },
+                        { value: 'custom', label: t('Custom') },
+                      ]}
+                    />
+                    {showCustom && (
+                      <label className="field hours">
+                        <input
+                          type="number"
+                          min={1}
+                          max={168}
+                          step={1}
+                          value={hoursDraft ?? String(autoHours || '')}
+                          disabled={disabled}
+                          aria-label={t('Hours between updates')}
+                          onChange={(e) => setHoursDraft(e.target.value)}
+                          onBlur={commitHours}
+                          onKeyDown={(e) => e.key === 'Enter' && commitHours()}
+                        />
+                        <span aria-hidden>{t('hours')}</span>
+                      </label>
+                    )}
+                  </div>
                 </div>
                 <label className="srow">
                   <span>
