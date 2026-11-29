@@ -157,6 +157,14 @@ pub async fn version_of(bin: &Path) -> Result<String> {
     Ok(v)
 }
 
+/// The innermost cause from Xray's "Failed to start: a > b > cause" line, or the whole output.
+pub fn rejection_reason(output: &str) -> String {
+    match output.lines().find(|l| l.contains("Failed to start")) {
+        Some(l) => l.rsplit(" > ").next().unwrap_or(l).trim_start_matches("infra/conf: ").trim().to_string(),
+        None => output.trim().to_string(),
+    }
+}
+
 pub async fn config_check(bin: &Path, config: &serde_json::Value) -> Result<()> {
     use tokio::io::AsyncWriteExt;
     let mut cmd = tokio::process::Command::new(bin);
@@ -169,7 +177,7 @@ pub async fn config_check(bin: &Path, config: &serde_json::Value) -> Result<()> 
     let out = tokio::time::timeout(std::time::Duration::from_secs(15), child.wait_with_output()).await.context("config check timed out")??;
     if !out.status.success() {
         let msg = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
-        bail!("Xray rejected the config: {}", msg.trim());
+        bail!("Xray rejected the config: {}", rejection_reason(&msg));
     }
     Ok(())
 }

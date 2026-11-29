@@ -84,6 +84,21 @@ pub async fn wait_port(port: u16, timeout: Duration) -> Result<()> {
     bail!("Xray did not open port {port} within {} ms", timeout.as_millis())
 }
 
+/// Like `wait_port`, but returns as soon as Xray exits instead of waiting out the timeout.
+pub async fn wait_port_or_exit(child: &mut Child, port: u16, timeout: Duration) -> Result<()> {
+    let start = Instant::now();
+    while start.elapsed() < timeout {
+        if tokio::net::TcpStream::connect(("127.0.0.1", port)).await.is_ok() {
+            return Ok(());
+        }
+        if let Ok(Some(status)) = child.try_wait() {
+            bail!("Xray stopped while starting ({status})");
+        }
+        tokio::time::sleep(Duration::from_millis(40)).await;
+    }
+    bail!("Xray did not open port {port} within {} ms", timeout.as_millis())
+}
+
 pub fn free_ports(n: usize) -> Result<Vec<u16>> {
     let listeners: Vec<std::net::TcpListener> = (0..n).map(|_| std::net::TcpListener::bind("127.0.0.1:0")).collect::<std::io::Result<_>>()?;
     Ok(listeners.iter().map(|l| l.local_addr().map(|a| a.port()).unwrap_or(0)).collect())

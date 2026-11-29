@@ -9,7 +9,8 @@ pub type CancelToken = CancellationToken;
 
 use crate::model::Profile;
 use crate::xray::config::{Credentials, test_config};
-use crate::xray::process::{free_ports, spawn, wait_port};
+use crate::xray::core::config_check;
+use crate::xray::process::{free_ports, spawn, wait_port_or_exit};
 
 pub const DEFAULT_PROBE: &str = "https://www.gstatic.com/generate_204";
 
@@ -108,27 +109,64 @@ async fn probe(port: u16, creds: &Credentials, opts: &TestOptions) -> Outcome {
     }
 }
 
+/// Servers whose settings Xray refuses to load, each with Xray's reason.
+async fn rejected(bin: &std::path::Path, profiles: &[Profile], creds: &Credentials) -> Vec<(String, String)> {
+    let checks: Vec<_> = profiles.iter().map(|p| (p.id.clone(), test_config(std::slice::from_ref(p), &[20000], creds).config)).collect();
+    let bin = bin.to_path_buf();
+    let found: Vec<Option<(String, String)>> = futures::stream::iter(checks)
+        .map(|(id, config)| {
+            let bin = bin.clone();
+            async move { config_check(&bin, &config).await.err().map(|e| (id, format!("{e:#}"))) }
+        })
+        .buffer_unordered(8)
+        .collect()
+        .await;
+    found.into_iter().flatten().collect()
+}
+
 pub async fn real_delay_all<F: FnMut(&TestResult)>(bin: &std::path::Path, profiles: &[Profile], opts: &TestOptions, cancel: &CancellationToken, mut on_result: F) -> Result<Vec<TestResult>> {
     let creds = Arc::new(Credentials::random());
-    let ports = free_ports(profiles.len())?;
-    let plan = test_config(profiles, &ports, &creds);
     let mut results = Vec::with_capacity(profiles.len());
-    let mut runnable = Vec::new();
-    for (id, port) in &plan.ports {
-        match port {
-            Some(p) => runnable.push((id.clone(), *p)),
-            None => {
-                let r = TestResult { id: id.clone(), outcome: Outcome::Unsupported { reason: "This protocol is not supported by the engine yet".into() } };
-                on_result(&r);
-                results.push(r);
+    let mut profiles = profiles.to_vec();
+    let mut checked = false;
+    let (mut child, runnable) = loop {
+        let ports = free_ports(profiles.len())?;
+        let plan = test_config(&profiles, &ports, &creds);
+        let mut runnable = Vec::new();
+        for (id, port) in &plan.ports {
+            match port {
+                Some(p) => runnable.push((id.clone(), *p)),
+                None if !checked => {
+                    let r = TestResult { id: id.clone(), outcome: Outcome::Unsupported { reason: "This protocol is not supported by the engine yet".into() } };
+                    on_result(&r);
+                    results.push(r);
+                }
+                None => {}
             }
         }
-    }
-    if runnable.is_empty() {
-        return Ok(results);
-    }
-    let mut child = spawn(bin, &plan.config).await?;
-    wait_port(runnable[0].1, Duration::from_secs(10)).await?;
+        if runnable.is_empty() {
+            return Ok(results);
+        }
+        let mut child = spawn(bin, &plan.config).await?;
+        let Err(e) = wait_port_or_exit(&mut child, runnable[0].1, Duration::from_secs(10)).await else { break (child, runnable) };
+        let _ = child.kill().await;
+        if checked || cancel.is_cancelled() {
+            return Err(e);
+        }
+        // One server Xray refuses stops the whole run, so take those out and test the rest.
+        checked = true;
+        profiles.retain(|p| runnable.iter().any(|(id, _)| *id == p.id));
+        let bad = rejected(bin, &profiles, &creds).await;
+        if bad.is_empty() {
+            return Err(e);
+        }
+        for (id, reason) in &bad {
+            let r = TestResult { id: id.clone(), outcome: Outcome::Failed { reason: reason.clone() } };
+            on_result(&r);
+            results.push(r);
+        }
+        profiles.retain(|p| !bad.iter().any(|(id, _)| *id == p.id));
+    };
 
     let mut stream = futures::stream::iter(runnable)
         .map(|(id, port)| {

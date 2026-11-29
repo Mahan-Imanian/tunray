@@ -200,3 +200,22 @@ async fn real_delay_test_reports_working_and_dead_servers() {
     assert!(matches!(get(&dead.id), Outcome::Failed { .. }), "{:?}", get(&dead.id));
     assert!(matches!(get(&hy2.id), Outcome::Unsupported { .. }));
 }
+
+#[tokio::test]
+async fn a_server_xray_refuses_does_not_stop_the_rest_of_the_test() {
+    let Some(bin) = xray() else { return };
+    let (_server, good) = local_vless_server(&bin).await;
+    let probe = format!("http://localhost:{}/", probe_server().await);
+    // Xray refuses plain VLESS to a public address.
+    let refused = parse_link(&format!("vless://{UUID}@203.0.113.20:80?security=none&type=tcp#plain")).unwrap();
+    let opts = TestOptions { probe_url: probe, timeout: Duration::from_secs(4), ..Default::default() };
+    let mut seen = 0;
+    let results = tester::real_delay_all(&bin, &[refused.clone(), good.clone()], &opts, &CancellationToken::new(), |_| seen += 1).await.unwrap();
+    assert_eq!(seen, 2);
+    let get = |id: &str| results.iter().find(|r| r.id == id).unwrap().outcome.clone();
+    assert!(matches!(get(&good.id), Outcome::Ok { .. }), "{:?}", get(&good.id));
+    match get(&refused.id) {
+        Outcome::Failed { reason } => assert!(reason.contains("prohibited"), "{reason}"),
+        o => panic!("{o:?}"),
+    }
+}
