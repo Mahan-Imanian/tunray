@@ -317,6 +317,8 @@ fn main() {
                 && let Some(wv) = w.app_handle().get_webview_window(w.label())
             {
                 api.prevent_close();
+                // Gone at once; whether to stay in the tray or quit is decided right after.
+                let _ = wv.hide();
                 let app = w.app_handle().clone();
                 tauri::async_runtime::spawn(async move {
                     let phase = call(&app.state::<Engine>(), json!({ "type": "get_state" }), Duration::from_millis(800))
