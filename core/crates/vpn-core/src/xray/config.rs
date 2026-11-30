@@ -104,9 +104,16 @@ fn stream(p: &Profile) -> Value {
         Security::None => {
             s.insert("security".into(), json!("none"));
         }
-        Security::Tls { sni, alpn, fingerprint, allow_insecure } => {
+        Security::Tls { sni, alpn, fingerprint, allow_insecure: _ } => {
             s.insert("security".into(), json!("tls"));
-            let mut t = json!({ "serverName": sni.clone().unwrap_or_else(|| p.address.clone()), "allowInsecure": allow_insecure });
+            // Xray 26 refuses "allowInsecure" outright, which made every server whose link had
+            // insecure=1 unusable. It's dropped; links can pin the certificate instead (pcs, vcn).
+            let mut t = json!({ "serverName": sni.clone().unwrap_or_else(|| p.address.clone()) });
+            for (key, field) in [("pcs", "pinnedPeerCertSha256"), ("vcn", "verifyPeerCertByName"), ("ech", "echConfigList")] {
+                if let Some(v) = p.extra.get(key).filter(|v| !v.is_empty()) {
+                    t[field] = json!(v);
+                }
+            }
             if !alpn.is_empty() {
                 t["alpn"] = json!(alpn);
             }
