@@ -26,7 +26,7 @@ export function Fit({ text, min = 0.82, className, title }: { text: string; min?
     }
   }, [text, min])
   return (
-    <span ref={ref} className={`fit${className ? ` ${className}` : ''}`} title={title ?? text}>
+    <span ref={ref} dir="auto" className={`fit${className ? ` ${className}` : ''}`} title={title ?? text}>
       {text}
     </span>
   )
