@@ -1,5 +1,7 @@
 // Filled from the English keys; anything missing shows in English.
 const dict: Record<string, string> = {
+  "Test the selected servers": "测试所选服务器",
+  "Select every server shown": "选择显示的全部服务器",
   "via VPN": "经 VPN",
   "only through another VPN": "仅通过另一个 VPN",
   "It only answered through the other VPN that is on, so it may not work once that VPN is off.": "它只通过另一个已开启的 VPN 响应，那个 VPN 关闭后可能无法使用。",

@@ -1,5 +1,7 @@
 // Filled from the English keys; anything missing shows in English.
 const dict: Record<string, string> = {
+  "Test the selected servers": "آزمون سرورهای انتخاب‌شده",
+  "Select every server shown": "انتخاب همهٔ سرورهای نمایش‌داده‌شده",
   "via VPN": "از راه VPN",
   "only through another VPN": "فقط از راه VPN دیگر",
   "It only answered through the other VPN that is on, so it may not work once that VPN is off.": "فقط از راه VPN دیگری که روشن است پاسخ داد، پس ممکن است وقتی آن VPN خاموش شود کار نکند.",
