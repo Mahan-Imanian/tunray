@@ -146,7 +146,7 @@ export function Subscriptions({ subs, call, disabled, onAdd }: { subs: SubView[]
                 >
                   <Pencil size={14} /> {t('Rename')}
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => void navigator.clipboard.writeText(s.url).then(() => toast.success(t('Address copied')))}>
+                <DropdownMenuItem onClick={() => void navigator.clipboard.writeText(s.url).then(() => toast(t('Address copied'), { duration: 1500 }))}>
                   <Copy size={14} /> {t('Copy address')}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />

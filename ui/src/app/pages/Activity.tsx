@@ -123,7 +123,7 @@ export default function Activity({ ctx }: { ctx: PageCtx }) {
                             <Ban size={14} /> {t('Block')}
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
-                          <DropdownMenuItem onClick={() => void navigator.clipboard.writeText(a.host).then(() => toast.success(t('Copied')))}>
+                          <DropdownMenuItem onClick={() => void navigator.clipboard.writeText(a.host).then(() => toast(t('Copied'), { duration: 1500 }))}>
                             <Copy size={14} /> {t('Copy site name')}
                           </DropdownMenuItem>
                         </DropdownMenuContent>

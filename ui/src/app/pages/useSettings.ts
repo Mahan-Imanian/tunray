@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { toast } from 'sonner'
 import type { Settings } from '../types'
 import type { PageCtx } from './common'
 
@@ -17,7 +16,8 @@ export function useSettings(ctx: PageCtx) {
       const { presets: _presets, ...body } = next
       const stored = await ctx.call<Settings>({ type: 'set_settings', settings: body as Settings })
       setSettings(stored)
-      if (done) toast.success(done)
+      // The control itself shows the new value, so a toast would only repeat it.
+      void done
       return true
     } catch {
       return false

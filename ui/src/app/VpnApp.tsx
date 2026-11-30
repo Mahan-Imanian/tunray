@@ -94,7 +94,6 @@ export default function VpnApp() {
   const [announce, setAnnounce] = useState('')
   const [addOpen, setAddOpen] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
-  const removeFailedRef = useRef<() => void>(() => {})
   const [menuFor, setMenuFor] = useState<string | null>(null)
   const subs = snap?.subs ?? []
   const [renaming, setRenaming] = useState<string | null>(null)
@@ -157,24 +156,18 @@ export default function VpnApp() {
       setPending(new Set())
       const one = single
       setSingle(null)
+      // The list already shows the outcome (counts, ranking, the clean-up chip), so only screen
+      // readers hear it; a toast would just cover the results.
       if (e.cancelled) {
-        toast(t('Test stopped'), { description: t('{ok} of {total} answered before you stopped it.', { ok: e.ok, total: e.total }) })
+        setAnnounce(t('{ok} of {total} answered before you stopped it.', { ok: e.ok, total: e.total }))
         return
       }
       if (one && e.total === 1) {
         const s = snap?.servers.find((x) => x.id === one)
         const name = s?.name ?? t('Server')
-        const msg = e.ok ? t('{name} works', { name }) : t('{name} still fails', { name })
-        if (e.ok) toast.success(msg)
-        else toast.error(msg)
-        setAnnounce(msg)
+        setAnnounce(e.ok ? t('{name} works', { name }) : t('{name} still fails', { name }))
         return
       }
-      const failedNow = (e.total - e.ok) > 0 && !e.removed
-      toast.success(t('Test finished: {ok} of {total} work', { ok: e.ok, total: e.total }), {
-        description: e.removed ? t('Removed {n} failed servers', { n: e.removed }) : e.ok ? t('The fastest are at the top.') : t('Check the subscription or try again later.'),
-        action: failedNow && e.ok ? { label: t('Remove failed'), onClick: () => removeFailedRef.current() } : undefined,
-      })
       setAnnounce(t('Test finished, {ok} of {total} work', { ok: e.ok, total: e.total }))
     }
   }, [onFinishRef, single, snap?.servers])
@@ -191,7 +184,10 @@ export default function VpnApp() {
         .filter(Boolean)
         .join(t(', '))
       if (r.added === 0 && r.skipped.length && !r.duplicates) toast.error(t('Nothing was added'), { id, description: r.skipped[0] })
-      else toast.success(r.added ? (r.added === 1 ? t('Added 1 server') : t('Added {n} servers', { n: r.added })) : t('Your list is up to date'), { id, description: bits || undefined })
+      else if (r.added === 0) toast(t('Your list is up to date'), { id, description: bits || undefined })
+      else if (r.skipped.length) toast(r.added === 1 ? t('Added 1 server') : t('Added {n} servers', { n: r.added }), { id, description: bits })
+      // New servers appear and start testing on screen, which says it better than a toast.
+      else toast.dismiss(id)
       // Show what came in, and test it unless that's turned off in Settings › Testing.
       const ids = r.ids ?? []
       if (ids.length) {
@@ -296,14 +292,10 @@ export default function VpnApp() {
     void call<number>({ type: 'remove_failed' })
       .then((n) => {
         const msg = t('Removed {n} failed servers', { n })
-        toast.success(msg, { description: t('Servers from a subscription come back on its next update if the provider still lists them.') })
         setAnnounce(msg)
       })
       .catch(() => {})
   }
-  useEffect(() => {
-    removeFailedRef.current = removeFailed
-  })
 
   const connect = (id: string, opts: { fromList?: boolean } = {}) => {
     const s = servers.find((x) => x.id === id)
@@ -347,7 +339,7 @@ export default function VpnApp() {
     const ids = picks
     setBulkConfirm(false)
     setMulti(new Set())
-    void call({ type: 'remove', ids }).then(() => toast.success(t('Removed {n} servers', { n: ids.length })))
+    void call({ type: 'remove', ids }).then(() => setAnnounce(t('Removed {n} servers', { n: ids.length })))
   }
 
   const remove = (id: string) => {
@@ -358,7 +350,7 @@ export default function VpnApp() {
     }
     setConfirmRemove(null)
     const s = servers.find((x) => x.id === id)
-    void call({ type: 'remove', ids: [id] }).then(() => toast(s ? t('Removed {name}', { name: s.name }) : t('Removed the server')))
+    void call({ type: 'remove', ids: [id] }).then(() => setAnnounce(s ? t('Removed {name}', { name: s.name }) : t('Removed the server')))
   }
 
   const typed = useRef('')
@@ -522,11 +514,12 @@ export default function VpnApp() {
       <style>{CSS}</style>
       <Toaster
         theme="dark"
-        position={getLang() === 'fa' ? 'bottom-left' : 'bottom-right'}
+        position="bottom-center"
         dir={getLang() === 'fa' ? 'rtl' : 'ltr'}
-        visibleToasts={4}
-        gap={10}
-        offset={20}
+        visibleToasts={2}
+        gap={8}
+        offset={24}
+        duration={3200}
         closeButton
         icons={{
           success: <CheckCircle2 size={16} />,
@@ -837,7 +830,7 @@ export default function VpnApp() {
                       onShowGroup={(g) => setGroup(g)}
                       onRemove={(id) => {
                         const name = servers.find((x) => x.id === id)?.name
-                        void call({ type: 'remove', ids: [id] }).then(() => toast(name ? t('Removed {name}', { name }) : t('Removed the server')))
+                        void call({ type: 'remove', ids: [id] }).then(() => setAnnounce(name ? t('Removed {name}', { name }) : t('Removed the server')))
                       }}
                       onTestAll={() => testIds(null)}
                       failedCount={busy ? 0 : failedIds.length}

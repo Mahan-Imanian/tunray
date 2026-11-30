@@ -82,7 +82,7 @@ export function ServerMenu(p: Props) {
         <Pencil /> {t('Rename')}
         <Key k="F2" />
       </ContextMenuItem>
-      <ContextMenuItem onClick={() => void navigator.clipboard.writeText(s.name).then(() => toast.success(t('Copied')))}>
+      <ContextMenuItem onClick={() => void navigator.clipboard.writeText(s.name).then(() => toast(t('Copied'), { duration: 1500 }))}>
         <Copy /> {t('Copy name')}
       </ContextMenuItem>
       <ContextMenuItem onClick={() => p.onShowGroup(s.group)}>

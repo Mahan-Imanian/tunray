@@ -983,6 +983,14 @@ export const CSS = `
 .hy [data-sonner-toast].tt [data-close-button] { position:static !important; transform:none !important; width:32px !important; height:32px !important; border:0 !important; border-radius:999px !important; background:transparent !important; color:var(--md-inverse-on-surface) !important; order:3; }
 .hy [data-sonner-toast].tt [data-close-button]:hover { background:color-mix(in srgb, transparent, var(--md-inverse-on-surface) 10%) !important; }
 
+/* Compact snackbar: one line when it fits, quick in and out. */
+.hy [data-sonner-toaster] { --width:420px !important; }
+.hy .tt { min-height:44px !important; padding:10px 8px 10px 16px !important; font-size:13.5px !important; line-height:19px !important; gap:10px !important; border-radius:10px !important; }
+.hy .tt-body { flex-direction:row !important; flex-wrap:wrap; align-items:baseline; column-gap:6px !important; row-gap:0 !important; }
+.hy .tt-desc { font-size:13px !important; }
+.hy .tt-title::after { content:""; }
+.hy .tt-icon svg { width:18px; height:18px; }
+
 /* Selected server: a flat tonal fill, as M3 lists show selection. */
 .hy .row[aria-selected="true"], .hy .list:focus-within .row[aria-selected="true"], :root[dir=rtl] .hy .row[aria-selected="true"], :root[dir=rtl] .hy .list:focus-within .row[aria-selected="true"] { background:color-mix(in srgb, transparent, var(--md-secondary-container) 70%) !important; }
 .hy .row[aria-selected="true"]::before { box-shadow:none !important; background:var(--md-primary) !important; border-radius:0 3px 3px 0; }

@@ -16,7 +16,9 @@ export async function updateSubs(call: Call, ids: string[] | null) {
     else {
       const what = added || removed ? t('{added} new, {removed} gone', { added, removed }) : t('No changes')
       const title = out.length === 1 ? t('{name} updated', { name: out[0].name }) : t('Subscriptions updated')
-      ;(failed.length ? toast.warning : toast.success)(title, { description: failed.length ? `${what} · ${t("{n} couldn't be reached", { n: failed.length })}` : what })
+      // Nothing changed and nothing failed: the spinner stopping says enough.
+      if (failed.length) toast.warning(title, { id: 'subs', description: `${what} · ${t("{n} couldn't be reached", { n: failed.length })}` })
+      else if (added || removed) toast(title, { id: 'subs', description: what })
     }
   } catch {
     // the call already explained it
