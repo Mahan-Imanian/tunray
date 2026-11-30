@@ -142,9 +142,23 @@ fn finish(mut p: Profile) -> Profile {
     p
 }
 
+/// Escapes "/" inside the password or UUID part. Some generators leave it raw, and a URL parser
+/// then ends the address at that "/", so the real host and port are lost.
+fn escape_userinfo(s: &str) -> std::borrow::Cow<'_, str> {
+    let Some(start) = s.find("://").map(|i| i + 3) else { return s.into() };
+    let end = s[start..].find(['?', '#']).map_or(s.len(), |i| start + i);
+    let Some(at) = s[start..end].rfind('@').map(|i| start + i) else { return s.into() };
+    if !s[start..at].contains('/') {
+        return s.into();
+    }
+    format!("{}{}{}", &s[..start], s[start..at].replace('/', "%2F"), &s[at..]).into()
+}
+
 pub fn parse_link(raw: &str) -> Result<Profile, LinkError> {
     let s = raw.trim();
     let scheme = s.split("://").next().unwrap_or("").to_ascii_lowercase();
+    let escaped = if matches!(scheme.as_str(), "vless" | "trojan" | "hysteria2" | "hy2") { escape_userinfo(s) } else { s.into() };
+    let s = escaped.as_ref();
     match scheme.as_str() {
         "vless" => parse_vless(s),
         "vmess" => parse_vmess(s),

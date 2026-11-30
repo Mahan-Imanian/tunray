@@ -114,3 +114,21 @@ fn subscription_headers_are_read() {
     assert_eq!((unlimited.total, unlimited.expire), (None, None));
     assert_eq!(SubMeta::from_headers(|_| None), SubMeta::default());
 }
+
+#[test]
+fn names_lose_hidden_direction_controls_but_keep_flags_and_emoji() {
+    let p = vpn_core::parse::parse_link("trojan://pw@203.0.113.40:443?security=tls&sni=a.example.com#%E2%80%AE%F0%9F%87%AE%F0%9F%87%B7%20Tehran%20%20%E2%80%8B%D8%B3%D8%B1%D9%88%D8%B1").unwrap();
+    assert_eq!(p.name, "\u{1F1EE}\u{1F1F7} Tehran \u{0633}\u{0631}\u{0648}\u{0631}");
+    let family = vpn_core::parse::parse_link("trojan://pw@203.0.113.41:443?security=tls&sni=a.example.com#%F0%9F%91%A8%E2%80%8D%F0%9F%91%A9").unwrap();
+    assert_eq!(family.name, "\u{1F468}\u{200D}\u{1F469}", "the zero-width joiner in emoji stays");
+}
+
+#[test]
+fn a_raw_slash_in_the_password_does_not_lose_the_host() {
+    let p = vpn_core::parse::parse_link("hy2://abcdefghijklmno/pqrstuvw@203.0.113.60:20000/?sni=hy.example.com&obfs=salamander&obfs-password=x#hop").unwrap();
+    assert_eq!((p.address.as_str(), p.port), ("203.0.113.60", 20000));
+    match p.protocol {
+        vpn_core::model::Protocol::Hysteria2 { password, .. } => assert_eq!(password, "abcdefghijklmno/pqrstuvw"),
+        other => panic!("{other:?}"),
+    }
+}
