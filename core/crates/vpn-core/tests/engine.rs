@@ -190,7 +190,8 @@ async fn real_delay_test_reports_working_and_dead_servers() {
     let (_server, good) = local_vless_server(&bin).await;
     let dead = dead_profile();
     let probe = format!("http://localhost:{}/", probe_server().await);
-    let hy2 = parse_link("hy2://pass@203.0.113.16:8443?sni=hy.example.com#hy2").unwrap();
+    // An obfuscation Xray has no mask for is still reported as not supported.
+    let hy2 = parse_link("hy2://pass@203.0.113.16:8443?sni=hy.example.com&obfs=unknown-mask&obfs-password=x#hy2").unwrap();
     let opts = TestOptions { probe_url: probe, timeout: Duration::from_secs(4), ..Default::default() };
     let mut seen = 0;
     let results = tester::real_delay_all(&bin, &[good.clone(), dead.clone(), hy2.clone()], &opts, &CancellationToken::new(), |_| seen += 1).await.unwrap();
@@ -232,4 +233,17 @@ async fn configs_that_go_around_another_vpn_are_valid_xray() {
     let cfg = vpn_core::xray::config::connect_config_tuned(&p, &local, &vpn_core::routing::Routing::default(), &tuning).unwrap();
     assert_eq!(cfg["outbounds"][0]["streamSettings"]["sockopt"]["interface"], "Wi-Fi");
     config_check(&bin, &cfg).await.expect("Xray rejected the connect config with an interface");
+}
+
+#[tokio::test]
+async fn hysteria2_links_make_valid_xray_configs() {
+    let Some(bin) = xray() else { return };
+    for link in ["hy2://secret@203.0.113.50:443?sni=hy.example.com&insecure=1#plain", "hysteria2://secret@203.0.113.51:8443?sni=hy.example.com&obfs=salamander&obfs-password=mask#obfs"] {
+        let p = parse_link(link).unwrap();
+        let local = LocalInbound { socks_port: 20510, http_port: 20511, creds: Credentials::random(), system_port: None, allow_lan: false, auth: true };
+        let cfg = connect_config(&p, &local).unwrap();
+        assert_eq!(cfg["outbounds"][0]["protocol"], "hysteria");
+        assert_eq!(cfg["outbounds"][0]["streamSettings"]["network"], "hysteria");
+        config_check(&bin, &cfg).await.unwrap_or_else(|e| panic!("{}: {e:#}", p.name));
+    }
 }

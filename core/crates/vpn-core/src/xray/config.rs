@@ -159,7 +159,18 @@ pub fn outbound(p: &Profile, tag: &str) -> Result<Value, ConfigError> {
                 "mtu": mtu.unwrap_or(1420),
             },
         }),
-        Protocol::Hysteria2 { .. } => return Err(ConfigError::Unsupported("Hysteria2")),
+        Protocol::Hysteria2 { password, obfs, obfs_password } => {
+            // Xray runs Hysteria2 as the "hysteria" protocol, version 2, over its own QUIC transport.
+            let mut st = stream(p);
+            st["network"] = json!("hysteria");
+            st["hysteriaSettings"] = json!({ "version": 2, "auth": password });
+            match (obfs.as_deref(), obfs_password) {
+                (None | Some("") | Some("none"), _) => {}
+                (Some("salamander"), Some(pw)) => st["finalmask"] = json!({ "udp": [{ "type": "salamander", "settings": { "password": pw } }] }),
+                _ => return Err(ConfigError::Unsupported("This Hysteria2 obfuscation")),
+            }
+            json!({ "protocol": "hysteria", "settings": { "version": 2, "address": p.address, "port": p.port }, "streamSettings": st })
+        }
     };
     let mut o = o;
     o["tag"] = json!(tag);
@@ -183,7 +194,7 @@ fn inbound_pair(local: &LocalInbound) -> [Value; 2] {
 
 fn mux_allowed(p: &Profile) -> bool {
     let vision = matches!(&p.protocol, Protocol::Vless { flow: Some(f), .. } if !f.is_empty());
-    !vision && !matches!(p.transport, Transport::Xhttp { .. }) && !matches!(p.protocol, Protocol::Wireguard { .. })
+    !vision && !matches!(p.transport, Transport::Xhttp { .. }) && !matches!(p.protocol, Protocol::Wireguard { .. } | Protocol::Hysteria2 { .. })
 }
 
 pub fn connect_config(p: &Profile, local: &LocalInbound) -> Result<Value, ConfigError> {
