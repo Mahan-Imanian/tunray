@@ -230,7 +230,14 @@ fn to_last(o: &Outcome) -> Option<LastResult> {
 
 impl Daemon {
     pub fn new(data: PathBuf, cores: CoreStore) -> Arc<Self> {
-        let profiles = std::fs::read(data.join("profiles.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let mut profiles: Vec<Profile> = std::fs::read(data.join("profiles.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        // Names saved before they were cleaned on import; the id doesn't depend on the name.
+        for p in &mut profiles {
+            let clean = vpn_core::parse::clean_name(&p.name);
+            if !clean.is_empty() {
+                p.name = clean;
+            }
+        }
         let results = std::fs::read(data.join("results.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let mut settings: Settings = std::fs::read(data.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         settings.routing.refresh_presets();

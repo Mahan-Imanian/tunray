@@ -2,7 +2,7 @@ mod link;
 
 use std::time::Duration;
 
-pub use link::{LinkError, decode_b64, parse_link};
+pub use link::{LinkError, clean_name, decode_b64, parse_link};
 
 use crate::model::Profile;
 

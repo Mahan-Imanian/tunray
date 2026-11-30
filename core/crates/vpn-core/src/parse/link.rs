@@ -125,7 +125,16 @@ fn host_port(u: &Url) -> Result<(String, u16), LinkError> {
 }
 
 fn name_of(u: &Url, fallback: &str) -> String {
-    u.fragment().map(pct).filter(|s| !s.trim().is_empty()).unwrap_or_else(|| fallback.to_string())
+    u.fragment().map(|f| clean_name(&pct(f))).filter(|s| !s.is_empty()).unwrap_or_else(|| fallback.to_string())
+}
+
+/// A server name as people should see it: no invisible control or direction-override characters
+/// (they reverse or hide the text around them), single spaces, at most 120 characters. The
+/// zero-width joiner stays, because emoji sequences need it.
+pub fn clean_name(s: &str) -> String {
+    let hidden = |c: char| c.is_control() || matches!(c, '\u{200B}' | '\u{200C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{2060}' | '\u{FEFF}');
+    let kept: String = s.chars().map(|c| if c.is_whitespace() { ' ' } else { c }).filter(|c| !hidden(*c)).collect();
+    kept.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(120).collect()
 }
 
 fn finish(mut p: Profile) -> Profile {
@@ -220,7 +229,7 @@ fn parse_vmess(s: &str) -> Result<Profile, LinkError> {
     let extra = v.as_object().map(|o| o.iter().filter(|(k, _)| !known.contains(&k.as_str())).map(|(k, val)| (k.clone(), val.to_string())).collect()).unwrap_or_default();
     Ok(finish(Profile {
         id: String::new(),
-        name: get("ps").unwrap_or_else(|| address.clone()),
+        name: get("ps").map(|n| clean_name(&n)).filter(|n| !n.is_empty()).unwrap_or_else(|| address.clone()),
         transport: transport_from(&q)?,
         security: security_from(&q, &address)?,
         protocol: Protocol::Vmess { id, alter_id: get("aid").and_then(|a| a.parse().ok()).unwrap_or(0), security: get("scy").unwrap_or_else(|| "auto".into()) },
@@ -259,7 +268,7 @@ fn parse_ss(s: &str) -> Result<Profile, LinkError> {
     }
     Ok(finish(Profile {
         id: String::new(),
-        name: frag.map(pct).filter(|s| !s.is_empty()).unwrap_or_else(|| address.clone()),
+        name: frag.map(|f| clean_name(&pct(f))).filter(|s| !s.is_empty()).unwrap_or_else(|| address.clone()),
         transport: Transport::Tcp { header: None, host: None, path: None },
         security: Security::None,
         protocol: Protocol::Shadowsocks { method: method.to_string(), password: password.to_string() },
