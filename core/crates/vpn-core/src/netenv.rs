@@ -114,10 +114,12 @@ pub fn conflicts(adapters: &[Adapter], foreign_proxy: Option<&str>) -> Vec<Confl
     out
 }
 
-/// While another VPN is connected, the real network adapter (Wi-Fi or Ethernet) that tests and
-/// downloads can bind to, so they reach servers the way they will once that VPN is off.
+/// While any VPN adapter is up (another app's, or TunRay's own in VPN mode), the real network
+/// adapter (Wi-Fi or Ethernet) that tests and downloads can bind to, so they reach servers the way
+/// a plain connection would rather than through that tunnel.
 pub fn physical_adapter(adapters: &[Adapter]) -> Option<String> {
-    if !adapters.iter().any(|a| a.up && is_tunnel(a) && a.ipv4.iter().any(|(ip, _)| !ip.is_link_local())) {
+    let tunnel = |a: &Adapter| a.up && (is_tunnel(a) || a.name == OWN_ADAPTER) && a.ipv4.iter().any(|(ip, _)| !ip.is_link_local());
+    if !adapters.iter().any(tunnel) {
         return None;
     }
     let usable = |a: &&Adapter| {

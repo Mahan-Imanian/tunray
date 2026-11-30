@@ -113,3 +113,10 @@ fn tests_bind_to_wifi_only_while_another_vpn_is_connected() {
     assert_eq!(vpn_core::netenv::physical_adapter(&[hyperv.clone(), wifi.clone(), hs]), Some("Wi-Fi".into()));
     assert_eq!(vpn_core::netenv::physical_adapter(&[hyperv, wifi]), None, "no other VPN: nothing to go around");
 }
+
+#[test]
+fn tests_also_go_around_tunrays_own_vpn_mode() {
+    let wifi = adapter("Wi-Fi", "Intel(R) Wi-Fi 6 AX200", 71, [192, 168, 1, 20], 24);
+    let ours = adapter("TunRay", "Wintun Userspace Tunnel", 53, [172, 19, 0, 1], 30);
+    assert_eq!(vpn_core::netenv::physical_adapter(&[wifi, ours]), Some("Wi-Fi".into()));
+}
