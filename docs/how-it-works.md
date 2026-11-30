@@ -36,11 +36,12 @@ Settings › Testing can remove servers that failed once a full test finishes;
 that step is skipped when no server worked, so a dropped connection never
 empties the list.
 
-When another VPN is connected, its adapter carries everything by default. TunRay
-then binds the test's server connections to your real adapter (Wi-Fi or
-Ethernet), so a result reflects your own connection, the one you'll have once
+When another VPN is connected, or TunRay's own VPN mode is on, a tunnel adapter
+carries everything by default. TunRay then binds the test's server connections
+to your real adapter (Wi-Fi or Ethernet), so a result reflects your own connection, the one you'll have once
 that VPN is off. Servers that fail that way are retried through the other VPN
-and tagged "via VPN". Connecting takes the same path the test proved.
+and tagged "via VPN". Connecting takes the same path the test proved. While a connect or switch
+runs, a test in progress starts no new probes, so the switch isn't slowed down.
 
 Importing from v2rayN, NekoRay or Throne also brings over their subscription
 addresses, so Update keeps those servers current. Servers added from links or

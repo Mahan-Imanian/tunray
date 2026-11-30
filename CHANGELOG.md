@@ -18,6 +18,10 @@ versions may change behaviour and settings.
 - After an import TunRay shows the new servers and tests them; Settings › Testing can turn the test off.
 - Importing from v2rayN, NekoRay or Throne also brings over their subscriptions, so Update keeps those servers current.
 - New installs start in VPN mode.
+- Hysteria2 servers now work, including salamander obfuscation and passwords with a raw "/" in the link.
+- Links that pin the server certificate (pcs, vcn) or use Encrypted Client Hello (ech) pass those settings to Xray.
+- Flag emoji in server names show as flags; Windows has no flag emoji, so TunRay brings a small font for just those.
+- Ctrl T tests the selected servers.
 - With another VPN connected, tests reach servers through your real network adapter, so results match your own connection, and connecting takes the same path. A server that only answers through the other VPN is retried that way and tagged "via VPN".
 - Select several servers with Ctrl A, Ctrl-click or Shift-click, then test or remove them together.
 - Automatic subscription updates can run on a custom number of hours.
@@ -40,6 +44,13 @@ versions may change behaviour and settings.
 - The installer closes TunRay and its engine before updating or uninstalling, so files are no longer locked, and refreshes the desktop icon.
 - The app icon is redrawn without a baked-in shadow, so its edges stay clean at desktop sizes.
 - The search field shows how many servers match.
+- Servers whose links ask for insecure TLS no longer fail outright: Xray 26 refuses that setting, so it is left out and the server is checked normally.
+- Switching servers while a test runs is no longer slowed down: the test holds new probes until the switch is done.
+- Disconnecting while a connect is still running stays disconnected; before, the connect could turn it back on.
+- Tests also go around TunRay's own VPN mode, not only other VPNs, so results always reflect a plain connection.
+- Server names lose hidden direction-control characters that reversed or hid text, and mixed Persian and English names display in the right order.
+- Closing the window hides it at once.
+- Controls follow Material 3: switches, segmented buttons, filled fields, a search bar and snackbars, without glows.
 - Connecting shows on the server straight away, and picking another server while one is connecting queues it instead of showing an error.
 - Connecting is faster: Xray starts without a separate config check, which now only runs to explain a failed start.
 - Subscriptions download over every route at once and keep the first answer, and several update in parallel.

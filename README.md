@@ -71,7 +71,8 @@ your network changes.
   Persian.
 - **Keyboard first.** <kbd>Ctrl</kbd> <kbd>K</kbd> opens a command palette for
   every action, and the server list works with arrows, <kbd>Enter</kbd>,
-  <kbd>F2</kbd> and <kbd>Del</kbd>. <kbd>Ctrl</kbd> <kbd>A</kbd> selects every
+  <kbd>F2</kbd> and <kbd>Del</kbd>. <kbd>Ctrl</kbd> <kbd>T</kbd> tests the
+  selected servers and <kbd>Ctrl</kbd> <kbd>A</kbd> selects every
   server shown, to test or remove them together.
 
 It stays on your PC: no accounts, no telemetry, no update checks. When a
@@ -166,12 +167,14 @@ group or remove it.
 | VMess | TCP, WebSocket, gRPC, XHTTP, HTTPUpgrade, mKCP | TLS, none |
 | Trojan | TCP, WebSocket, gRPC | TLS, REALITY |
 | Shadowsocks | TCP | none |
+| Hysteria2 | QUIC, with salamander obfuscation | TLS |
 | WireGuard | UDP | built in |
 
-Links: `vless://`, `vmess://`, `trojan://`, `ss://`, `wireguard://`.
+Links: `vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria2://` (and
+`hy2://`), `wireguard://`.
 Subscriptions: plain or base64 link lists, as served by most providers and
 panels such as 3x-ui and Marzban. You can also paste a whole Clash (Mihomo)
-YAML or sing-box JSON config. Hysteria2 links are listed but can't be used yet.
+YAML or sing-box JSON config.
 
 ## How it works
 
@@ -236,7 +239,8 @@ phone or PC at this PC's address and the HTTP or SOCKS5 port.
 
 - VPN mode has had one full live run through the service, on Windows 11
   only. It's unavailable if TunRay is installed outside Program Files.
-- Hysteria2 servers are listed but can't be tested or used yet.
+- Hysteria2 links with port hopping (a port range) aren't supported yet and
+  are skipped on import.
 - Newer NekoBox builds keep their profiles in a database TunRay can't read;
   paste their share links instead.
 - The translations haven't been reviewed by native speakers yet. Server names
@@ -270,7 +274,9 @@ hashes. `npx tauri build` writes the installer to
 ## Credits
 
 TunRay is built on [Xray-core](https://github.com/XTLS/Xray-core) (MPL-2.0),
-[Wintun](https://www.wintun.net) and [Tauri](https://tauri.app). Not
+[Wintun](https://www.wintun.net) and [Tauri](https://tauri.app). Flag emoji use
+the Twemoji Country Flags font, with artwork from
+[Twemoji](https://github.com/twitter/twemoji) (CC-BY 4.0). Not
 affiliated with Project X or the authors of v2rayN or NekoRay.
 
 ## License
