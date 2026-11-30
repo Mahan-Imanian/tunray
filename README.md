@@ -58,6 +58,9 @@ your network changes.
 - **Recovers by itself.** After sleep, a network change or two missed checks,
   TunRay reconnects, then moves to the fastest working server, without
   dropping the current connection until a replacement answers.
+- **Tells you without opening it.** A Windows notification says when it
+  connects, switches or disconnects while the window is out of sight, and the
+  tray icon is in colour only while you're protected.
 - **Rules.** Send sites direct, through the proxy, or block them, with presets
   for Iranian, Chinese and Russian sites and a short ad block list. Activity
   shows every site your apps reached and turns any of them into a rule.

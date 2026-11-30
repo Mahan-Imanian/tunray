@@ -22,6 +22,7 @@ versions may change behaviour and settings.
 - Links that pin the server certificate (pcs, vcn) or use Encrypted Client Hello (ech) pass those settings to Xray.
 - Flag emoji in server names show as flags; Windows has no flag emoji, so TunRay brings a small font for just those.
 - Ctrl T tests the selected servers.
+- A Windows notification says when TunRay connects, switches or disconnects while its window is out of sight, and the tray icon turns from grey to colour when protected, with the server in its tooltip and a Disconnect item in its menu.
 - With another VPN connected, tests reach servers through your real network adapter, so results match your own connection, and connecting takes the same path. A server that only answers through the other VPN is retried that way and tagged "via VPN".
 - Select several servers with Ctrl A, Ctrl-click or Shift-click, then test or remove them together.
 - Automatic subscription updates can run on a custom number of hours.
@@ -51,6 +52,7 @@ versions may change behaviour and settings.
 - Server names lose hidden direction-control characters that reversed or hid text, and mixed Persian and English names display in the right order.
 - Closing the window hides it at once.
 - Controls follow Material 3: switches, segmented buttons, filled fields, a search bar and snackbars, without glows.
+- Far fewer toasts: results the window already shows (finished tests, saved settings, removed servers, a successful import) no longer pop one up. The rest are short, compact and at most two at a time.
 - Connecting shows on the server straight away, and picking another server while one is connecting queues it instead of showing an error.
 - Connecting is faster: Xray starts without a separate config check, which now only runs to explain a failed start.
 - Subscriptions download over every route at once and keep the first answer, and several update in parallel.
