@@ -922,7 +922,6 @@ impl Daemon {
             s.stop().await;
             self.notice("info", "Disconnected", Some("Traffic now goes out directly".into()));
         }
-        self.broadcast_state().await;
         Ok(())
     }
 
