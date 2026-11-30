@@ -485,6 +485,8 @@ impl Daemon {
 
     async fn broadcast_state(&self) {
         let snap = self.snapshot().await;
+        let connecting = snap.conn.phase == ConnPhase::Connecting;
+        self.hold_tests.send_if_modified(|h| std::mem::replace(h, connecting) != connecting);
         let _ = self.events.send(Event::State { snapshot: Box::new(snap) });
         self.queue_kick.notify_one();
     }
@@ -653,7 +655,13 @@ impl Daemon {
             if let Some(name) = &interface {
                 me.push_log("info", "app", format!("Another VPN is on, so servers are tested through {name} directly"));
             }
-            let opts = TestOptions { concurrency: concurrency.unwrap_or(test_cfg.0), timeout: std::time::Duration::from_secs(test_cfg.1), probe_url: test_cfg.2, interface };
+            let opts = TestOptions {
+                concurrency: concurrency.unwrap_or(test_cfg.0),
+                timeout: std::time::Duration::from_secs(test_cfg.1),
+                probe_url: test_cfg.2,
+                interface,
+                hold: Some(me.hold_tests.subscribe()),
+            };
             let send = |r: &tester::TestResult| {
                 let _ = tx.send(r.clone());
             };
@@ -755,6 +763,7 @@ impl Daemon {
             inner.phase = ConnPhase::Connecting;
             inner.target = Some(id.clone());
             inner.switching_from = inner.session.as_ref().map(|s| s.profile.id.clone());
+            let _ = self.hold_tests.send(true);
             (profile, inner.session.take(), inner.want_system_proxy, inner.settings.routing.clone(), inner.settings.probe_url.clone())
         };
         let (vpn_mode, service) = {

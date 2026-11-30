@@ -38,11 +38,14 @@ pub struct TestOptions {
     pub probe_url: String,
     /// While another VPN is on: the real adapter to test from, so results match the PC without it.
     pub interface: Option<String>,
+    /// While this reads true (a connect is running), no new probe starts, so the connect isn't
+    /// slowed down by the test.
+    pub hold: Option<tokio::sync::watch::Receiver<bool>>,
 }
 
 impl Default for TestOptions {
     fn default() -> Self {
-        Self { concurrency: 16, timeout: Duration::from_secs(6), probe_url: DEFAULT_PROBE.to_string(), interface: None }
+        Self { concurrency: 16, timeout: Duration::from_secs(6), probe_url: DEFAULT_PROBE.to_string(), interface: None, hold: None }
     }
 }
 
@@ -235,6 +238,9 @@ async fn pass(
             let opts = opts.clone();
             let cancel = cancel.clone();
             async move {
+                if let Some(mut hold) = opts.hold.clone() {
+                    let _ = tokio::select! { r = hold.wait_for(|h| !*h) => r.map(|_| ()), _ = cancel.cancelled() => Ok(()) };
+                }
                 let outcome = tokio::select! { o = probe(port, &creds, &opts) => o, _ = cancel.cancelled() => Outcome::Cancelled };
                 TestResult { id, outcome, via_vpn: false }
             }
