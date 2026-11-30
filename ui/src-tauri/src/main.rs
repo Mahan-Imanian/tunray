@@ -16,6 +16,80 @@ use tokio::sync::{Mutex, mpsc, oneshot};
 
 static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
+/// The connection as the tray and notifications last showed it.
+#[derive(Clone, Default, PartialEq)]
+struct Shown {
+    on: bool,
+    server: Option<String>,
+}
+
+static SHOWN: std::sync::Mutex<Option<Shown>> = std::sync::Mutex::new(None);
+
+/// True when the window can't be seen right now: closed to the tray, minimised, or behind others.
+fn in_background(app: &AppHandle) -> bool {
+    match app.get_webview_window("main") {
+        Some(w) => !w.is_visible().unwrap_or(false) || w.is_minimized().unwrap_or(false) || !w.is_focused().unwrap_or(false),
+        None => true,
+    }
+}
+
+fn notify(app: &AppHandle, title: &str, body: &str) {
+    use tauri_plugin_notification::NotificationExt;
+    let _ = app.notification().builder().title(title).body(body).show();
+}
+
+/// Keeps the tray icon, its tooltip and its menu in step with the connection, and tells the user
+/// with a Windows notification when it changes while the window is out of sight.
+fn on_state(app: &AppHandle, snap: &Value) {
+    let conn = &snap["conn"];
+    let on = conn["phase"].as_str() == Some("on");
+    let live = conn["live_id"].as_str();
+    let server = live.and_then(|id| snap["servers"].as_array()?.iter().find(|s| s["id"].as_str() == Some(id))?["name"].as_str().map(String::from));
+    let now = Shown { on, server: if on { server.clone() } else { None } };
+    let before = {
+        let mut g = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
+        if g.as_ref() == Some(&now) {
+            return;
+        }
+        g.replace(now.clone())
+    };
+    let name = server.unwrap_or_else(|| "the server".into());
+    if let Some(tray) = app.tray_by_id("main") {
+        let tip = if on { format!("TunRay · Protected through {name}") } else { "TunRay · Not protected".into() };
+        let _ = tray.set_tooltip(Some(&tip));
+        let icon = if on { app.default_window_icon().cloned() } else { tauri::image::Image::from_bytes(include_bytes!("../icons/tray-off.png")).ok() };
+        if let Some(icon) = icon {
+            let _ = tray.set_icon(Some(icon));
+        }
+    }
+    if let Some(item) = app.try_state::<TrayItems>() {
+        let _ = item.disconnect.set_enabled(on);
+    }
+    // The first state after start isn't news, and a window in front already shows it.
+    let Some(before) = before else { return };
+    if !in_background(app) {
+        return;
+    }
+    let mode = if conn["vpn_mode"].as_bool() == Some(true) {
+        "VPN mode"
+    } else if conn["system_proxy"].as_bool() == Some(true) {
+        "Whole PC"
+    } else {
+        "App ports"
+    };
+    let ms = conn["verified_ms"].as_u64().map(|m| format!(" · {m} ms")).unwrap_or_default();
+    match (before.on, on) {
+        (false, true) => notify(app, &format!("Connected to {name}"), &format!("Protected · {mode}{ms}")),
+        (true, true) => notify(app, &format!("Switched to {name}"), &format!("Still protected · {mode}{ms}")),
+        (true, false) => notify(app, "TunRay disconnected", "Traffic now goes out directly, without the VPN."),
+        (false, false) => {}
+    }
+}
+
+struct TrayItems {
+    disconnect: MenuItem<tauri::Wry>,
+}
+
 type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Value>>>>;
 
 struct Engine {
@@ -100,6 +174,9 @@ async fn run(app: AppHandle) {
                     let _ = w.send(msg);
                 }
             } else if let Some(ev) = msg.get("event") {
+                if ev["type"].as_str() == Some("state") {
+                    on_state(&app, &ev["snapshot"]);
+                }
                 let _ = app.emit("vpnd-event", ev);
             }
         }
@@ -312,6 +389,7 @@ fn main() {
     START.get_or_init(std::time::Instant::now);
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))
+        .plugin(tauri_plugin_notification::init())
         .on_window_event(|w, e| {
             if let WindowEvent::CloseRequested { api, .. } = e
                 && let Some(wv) = w.app_handle().get_webview_window(w.label())
@@ -351,14 +429,22 @@ fn main() {
                 }
             }
             let open = MenuItem::with_id(app, "open", "Open TunRay", true, None::<&str>)?;
+            let disconnect = MenuItem::with_id(app, "disconnect", "Disconnect", false, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit (disconnects)", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &quit_item])?;
-            let mut tray = TrayIconBuilder::with_id("main").tooltip("TunRay").menu(&menu).show_menu_on_left_click(false);
-            if let Some(icon) = app.default_window_icon() {
-                tray = tray.icon(icon.clone());
+            let menu = Menu::with_items(app, &[&open, &disconnect, &quit_item])?;
+            app.manage(TrayItems { disconnect });
+            let mut tray = TrayIconBuilder::with_id("main").tooltip("TunRay · Not protected").menu(&menu).show_menu_on_left_click(false);
+            if let Ok(icon) = tauri::image::Image::from_bytes(include_bytes!("../icons/tray-off.png")) {
+                tray = tray.icon(icon);
             }
             tray.on_menu_event(|app, e| match e.id.as_ref() {
                 "open" => show_main(app),
+                "disconnect" => {
+                    let app = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let _ = call(&app.state::<Engine>(), json!({ "type": "disconnect" }), Duration::from_secs(5)).await;
+                    });
+                }
                 "quit" => {
                     tauri::async_runtime::spawn(quit(app.clone()));
                 }

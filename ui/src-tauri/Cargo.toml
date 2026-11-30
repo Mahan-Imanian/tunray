@@ -7,7 +7,8 @@ edition = "2024"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon"] }
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-notification = "2"
 tauri-plugin-single-instance = "2"
 webview2-com = "0.39"
 windows = "0.62"
