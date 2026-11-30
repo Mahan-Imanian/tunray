@@ -32,6 +32,8 @@ const shortcuts = (): [string[], string][] => [
   [['Ctrl', 'F'], t('Search the list')],
   [['Ctrl', 'V'], t('Add servers from the clipboard')],
   [['Ctrl', 'U'], t('Update subscriptions')],
+  [['Ctrl', 'T'], t('Test the selected servers')],
+  [['Ctrl', 'A'], t('Select every server shown')],
   [['↑', '↓'], t('Move through servers')],
   [['Enter'], t('Connect to the selected server')],
   [['Ctrl', 'Enter'], t('Add what you pasted')],

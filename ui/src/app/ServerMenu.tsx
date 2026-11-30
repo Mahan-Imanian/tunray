@@ -75,6 +75,7 @@ export function ServerMenu(p: Props) {
       )}
       <ContextMenuItem disabled={p.busy || s.result === 'unsupported'} onClick={() => p.onTest(s.id)}>
         <Gauge /> {p.busy ? t('Testing…') : t('Test delay')}
+        {!p.busy && <Key k="Ctrl T" />}
       </ContextMenuItem>
       <ContextMenuSeparator />
       <ContextMenuItem onClick={() => p.onRename(s)}>

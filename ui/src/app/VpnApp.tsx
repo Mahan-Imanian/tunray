@@ -244,6 +244,11 @@ export default function VpnApp() {
       } else if (e.key.toLowerCase() === 'f' && page === 'servers') {
         e.preventDefault()
         searchRef.current?.focus()
+      } else if (e.key.toLowerCase() === 't' && page === 'servers' && !busy) {
+        // Ctrl T tests what's selected: several picked servers, or the highlighted one.
+        e.preventDefault()
+        if (picks.length > 1) testIds(picks)
+        else if (sel) testIds([sel])
       } else if (e.key.toLowerCase() === 'a' && page === 'servers' && !(e.target instanceof Element && e.target.closest('input, textarea, [contenteditable="true"]'))) {
         e.preventDefault()
         setMulti(new Set(rows.map((r) => r.id)))
