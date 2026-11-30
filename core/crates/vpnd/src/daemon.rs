@@ -198,6 +198,11 @@ pub struct Daemon {
     inner: Mutex<Inner>,
     /// Woken on every state change, so a queued pick starts as soon as the current connect ends.
     queue_kick: tokio::sync::Notify,
+    /// Bumped by every connect and disconnect. A connect that finishes after being overtaken
+    /// throws its result away instead of turning the connection back on.
+    conn_gen: std::sync::atomic::AtomicU64,
+    /// True while a connect runs, so a test running at the same time holds new probes back.
+    hold_tests: tokio::sync::watch::Sender<bool>,
     pub events: broadcast::Sender<Event>,
     data: PathBuf,
     cores: CoreStore,
@@ -242,6 +247,8 @@ impl Daemon {
         let (events, _) = broadcast::channel(1024);
         Arc::new(Self {
             queue_kick: tokio::sync::Notify::new(),
+            conn_gen: std::sync::atomic::AtomicU64::new(0),
+            hold_tests: tokio::sync::watch::channel(false).0,
             inner: Mutex::new(Inner {
                 queued: None,
                 profiles,
@@ -789,6 +796,7 @@ impl Daemon {
                 bail!("The engine failed its integrity check: {e:#}");
             }
         };
+        let generation = self.conn_gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
         let me = self.clone();
         tokio::spawn(async move {
             let had_session = current.is_some();
@@ -797,6 +805,9 @@ impl Daemon {
                 None => match connect::open_on(&bin, &profile, &probe, local, &routing, &tuning).await {
                     Ok(s) => SwitchOutcome::Switched(s),
                     Err(error) => {
+                        if me.conn_gen.load(std::sync::atomic::Ordering::SeqCst) != generation {
+                            return;
+                        }
                         let mut inner = me.inner.lock().await;
                         inner.phase = ConnPhase::Off;
                         inner.target = None;
@@ -809,6 +820,14 @@ impl Daemon {
                     }
                 },
             };
+            // Overtaken by a disconnect or another pick: stop what this connect holds and leave the state alone.
+            if me.conn_gen.load(std::sync::atomic::Ordering::SeqCst) != generation {
+                match outcome {
+                    SwitchOutcome::Switched(s) => s.stop().await,
+                    SwitchOutcome::KeptCurrent { current, .. } => current.stop().await,
+                }
+                return;
+            }
             match outcome {
                 SwitchOutcome::Switched(s) => {
                     let events = s.supervisor.events.subscribe();
@@ -868,15 +887,20 @@ impl Daemon {
             h.clear();
         }
         let _ = self.sysproxy.restore();
+        // Overtakes any connect still running, so it can't turn the connection back on.
+        self.conn_gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let session = {
             let mut inner = self.inner.lock().await;
             inner.phase = ConnPhase::Off;
             inner.target = None;
             inner.switching_from = None;
             inner.since = None;
+            inner.queued = None;
             inner.vpn.take().map(|_| ()).into_iter().for_each(drop);
             inner.session.take()
         };
+        // The window shows "off" first; the cores stop right after.
+        self.broadcast_state().await;
         let _ = self.svc_stop_if_running().await;
         if let Some(s) = session {
             s.stop().await;
@@ -1391,6 +1415,7 @@ impl Daemon {
     /// VPN mode connect. One adapter at a time, so this is break-before-make: the proxy session
     /// or previous VPN server stops first.
     async fn connect_vpn(self: &Arc<Self>, profile: Profile, current: Option<Session>, routing: Routing, reopen: bool) {
+        let generation = self.conn_gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
         if let Some(s) = current {
             let _ = self.sysproxy.restore();
             s.stop().await;
@@ -1403,7 +1428,14 @@ impl Daemon {
             let _ = self.svc_call(vpn_svc::proto::Request::Stop).await;
         }
         let req = vpn_svc::proto::Request::Start { profile: Box::new(profile.clone()), routing, dns: Some(dns), mtu: None, probe: Some(probe) };
-        match self.svc_call(req).await {
+        let result = self.svc_call(req).await;
+        if self.conn_gen.load(std::sync::atomic::Ordering::SeqCst) != generation {
+            if result.is_ok() {
+                let _ = self.svc_call(vpn_svc::proto::Request::Stop).await;
+            }
+            return;
+        }
+        match result {
             Ok(st) => {
                 let ms = st.get("verified_ms").and_then(serde_json::Value::as_u64).unwrap_or(0) as u32;
                 {
