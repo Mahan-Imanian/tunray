@@ -1,0 +1,219 @@
+# TunRay user guide
+
+Everything TunRay does, in the order you'll meet it. For what happens under
+the hood, see [How TunRay works](how-it-works.md). If something isn't working,
+start with [Troubleshooting](troubleshooting.md).
+
+- [Install](#install)
+- [Add servers](#add-servers)
+- [Test servers](#test-servers)
+- [Connect](#connect)
+- [Choose who uses the connection](#choose-who-uses-the-connection)
+- [Subscriptions](#subscriptions)
+- [Rules](#rules)
+- [Activity and logs](#activity-and-logs)
+- [Local ports](#local-ports)
+- [Tray and notifications](#tray-and-notifications)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+- [Your data](#your-data)
+- [Uninstall](#uninstall)
+
+## Install
+
+Download from [Releases](https://github.com/Mahan-Imanian/tunray/releases/latest):
+
+| File | Use it when |
+|---|---|
+| `TunRay_<version>_x64-setup.exe` | You want everything, including VPN mode. Installs for all users and asks for administrator rights once. |
+| `TunRay_<version>_x64-portable.zip` | You can't install software. App ports and Whole PC work; VPN mode needs the installer. |
+| `SHA256SUMS.txt` | You want to check a download. |
+
+Check a download in PowerShell and compare the result with the matching line
+in `SHA256SUMS.txt`:
+
+```powershell
+Get-FileHash .\TunRay_*_x64-setup.exe -Algorithm SHA256
+```
+
+The installer isn't code-signed yet, so Windows SmartScreen may say
+**"Windows protected your PC"**. Choose **More info**, then **Run anyway**.
+
+Installing over an older version is fine: the installer closes TunRay and its
+engine first (putting the Windows proxy back if it was on), then replaces the
+files. Your servers and settings are kept.
+
+## Add servers
+
+TunRay doesn't come with servers. Bring your own, or links from a provider.
+Press **Add servers** (or <kbd>Ctrl</kbd> <kbd>V</kbd> anywhere) and pick where
+they are:
+
+- **Links or subscription.** Paste share links (`vless://`, `vmess://`,
+  `trojan://`, `ss://`, `hysteria2://` or `hy2://`, `wireguard://`), a base64
+  list, a whole Clash (Mihomo) YAML or sing-box JSON config, or an `https://`
+  subscription address. The box tells you what it recognised before you add it.
+- **QR code.** Open, drop or paste a screenshot or photo. Every QR code in the
+  image comes in. On Windows, <kbd>Win</kbd> <kbd>Shift</kbd> <kbd>S</kbd> then
+  <kbd>Ctrl</kbd> <kbd>V</kbd> is the quickest way.
+- **Another app.** v2rayN, NekoRay and Throne on this PC are found
+  automatically. TunRay only reads them, and their subscriptions come along.
+- **Your phone.** In v2rayNG, Hiddify or NekoBox, share a server as a QR code
+  (or export links to the clipboard), send it to the PC, and paste it here.
+
+After an import, TunRay shows the new servers and tests them. You can turn
+the automatic test off in **Settings › Testing**.
+
+## Test servers
+
+**Test all** (or **Test group** when a group is selected) checks every server
+with a real request through Xray. A server whose port answers but whose traffic
+is blocked shows as failed, not as working.
+
+- The list ranks itself fastest first while the test runs.
+- Delay is the faster of two requests over one open connection, the way v2rayN
+  measures it, so numbers compare across apps.
+- While another VPN is connected, tests go out through your real network
+  adapter, so results match your own connection. A server that only answers
+  through the other VPN is tagged **via VPN**.
+- <kbd>Ctrl</kbd> <kbd>T</kbd> tests the selected server, or every selected
+  server after <kbd>Ctrl</kbd> <kbd>A</kbd>, Ctrl-click or Shift-click.
+- **Clean up** next to the filters removes every server whose last test failed,
+  except the one you're connected to. **Settings › Testing** can do this after
+  each test instead; it's skipped when nothing worked, so a dropped connection
+  never empties your list.
+
+The test address, how many servers run at once and how long to wait are in
+**Settings › Testing**.
+
+## Connect
+
+Double-click a server, press <kbd>Enter</kbd>, or press **Connect** in the
+sidebar. Without a selection, the sidebar connects to the fastest working
+server.
+
+TunRay says **Protected** only after a real request has gone through the
+server. To switch, double-click another server: TunRay proves it first and
+moves over on the same local ports. If the new server doesn't answer, you stay
+on the old one and see why. Picking several servers quickly is fine; the last
+pick wins.
+
+When the connection stops answering (after sleep, a network change or two
+missed checks), TunRay reconnects, then moves to the fastest working server,
+keeping the current connection until a replacement answers. Turn the moving
+off with **Settings › Connection › Recover on its own**.
+
+## Choose who uses the connection
+
+Pick one in the sidebar:
+
+| Mode | What goes through the server | Notes |
+|---|---|---|
+| **VPN** | Every app, through a virtual network adapter. | The default for new installs. Needs the installer (it runs through the TunRay service). Won't start while another VPN is connected. DNS is answered through the server, and DNS outside the tunnel is blocked. |
+| **Whole PC** | Apps that follow the Windows proxy setting: browsers and most apps. | The previous proxy setting comes back on disconnect, and after a crash on the next start. |
+| **Apps** | Only apps you point at the local SOCKS5 or HTTP port. | See [Local ports](#local-ports). |
+
+If another VPN is connected, TunRay shows its name in the sidebar. App ports
+and Whole PC still work; VPN mode waits until it's off.
+
+## Subscriptions
+
+A subscription is a provider address TunRay downloads again to keep the list
+current. Add one by pasting its `https://` address in **Add servers**.
+
+- **Update** in the toolbar (or <kbd>Ctrl</kbd> <kbd>U</kbd>) downloads all of
+  them. When you have no subscriptions, Update tests your servers instead.
+- Automatic updates run every 6, 12 or 24 hours, or a custom number of hours,
+  in **Settings › Subscriptions**. A provider's own interval wins for its
+  subscription.
+- Every route is tried at once: the normal route, your real adapter when
+  another VPN is on, and your live connection when **Download through the
+  connection** is on. The first answer wins.
+- Servers keep their test results across updates. Servers the provider dropped
+  are removed, except the one you're connected to.
+- When the provider sends them, the subscription shows its title, traffic
+  used, expiry date and support links, and warns 3 days before expiry and at
+  90% of the traffic.
+
+## Rules
+
+**Rules** decides which sites go through the server, go direct, or are blocked.
+
+- **Presets:** Iranian sites (sites under `.ir` and large Iranian sites on
+  other domains such as Digikala and Aparat), Chinese sites (`.cn`), Russian
+  sites (`.ru`, `.рф`) and a short ad and tracker block list.
+- **Your own rules:** type a site or address. `example.com` covers the site
+  and its subdomains. You can also write `full:example.com` (that name only),
+  `keyword:example` (any name containing it), or an IP address or range such
+  as `10.0.0.0/8`.
+- **Check a site** tells you which rule a site would match.
+- Rule changes apply straight away, in every mode.
+
+## Activity and logs
+
+**Activity** lists every site your apps reached this session and how it was
+routed. The menu on a site's row turns it into a rule. **Logs** shows the engine's
+messages; you can copy them or save a diagnostics report from
+**Settings › Help**, which removes server names, addresses, IDs and IP
+addresses so it's safe to share.
+
+## Local ports
+
+| Setting | Default | What it does |
+|---|---|---|
+| SOCKS5 port | `10880` | For apps with a SOCKS proxy setting, such as Telegram. |
+| HTTP port | `10881` | For browsers, terminals and apps with an HTTP proxy setting. |
+| Ask for a password | On | Apps need the username and password from the copied address, so nothing on this PC uses the connection without you knowing. |
+| Share with other devices | Off | Listens on your network, so a phone or another PC can use this PC's address and port. |
+
+The ports stay the same when you switch servers, so apps pointed at them keep
+working. **Overview** shows the addresses to copy.
+
+## Tray and notifications
+
+- The tray icon is in colour while you're protected and grey when you aren't.
+  Hover it to see the server; right-click for **Open TunRay**, **Disconnect**
+  and **Quit**.
+- When TunRay connects, switches or disconnects while its window is out of
+  sight, a Windows notification tells you.
+- Closing the window quits TunRay when you're not connected. While connected
+  it stays in the tray so the connection stays up.
+- **Settings › Connection** can start TunRay with Windows (quietly, in the
+  tray) and connect when it opens, to the last or the fastest server.
+
+## Keyboard shortcuts
+
+| Keys | Action |
+|---|---|
+| <kbd>Ctrl</kbd> <kbd>K</kbd> | Search or run any command |
+| <kbd>Ctrl</kbd> <kbd>1</kbd> … <kbd>6</kbd> | Switch pages |
+| <kbd>Ctrl</kbd> <kbd>F</kbd> | Search the list |
+| <kbd>Ctrl</kbd> <kbd>V</kbd> | Add servers from the clipboard (links or a QR code image) |
+| <kbd>Ctrl</kbd> <kbd>U</kbd> | Update subscriptions |
+| <kbd>Ctrl</kbd> <kbd>T</kbd> | Test the selected servers |
+| <kbd>Ctrl</kbd> <kbd>A</kbd> | Select every server shown |
+| <kbd>↑</kbd> <kbd>↓</kbd> | Move through servers |
+| <kbd>Enter</kbd> | Connect to the selected server |
+| <kbd>F2</kbd> | Rename the selected server |
+| <kbd>Del</kbd> | Remove the selected server (press twice) |
+| <kbd>Ctrl</kbd> <kbd>Enter</kbd> | Add what you pasted |
+| <kbd>Esc</kbd> | Clear a search or selection, or close a dialog |
+
+## Your data
+
+| Where | What |
+|---|---|
+| `%LOCALAPPDATA%\app.tunray.desktop\` | Servers, subscriptions, settings, test results, the local-port password and a small rotating log. |
+| `%ProgramData%\TunRay\` | The service's copy of Xray and its VPN-mode config. Only SYSTEM and Administrators can write here. |
+
+TunRay has no accounts, telemetry or update checks. It connects to your
+servers, downloads your subscriptions, and fetches the test address. When a
+connection fails it also makes one direct request to the test address and one
+TCP connection to `1.1.1.1:443`, to tell whether your internet, your network
+or the server is the problem.
+
+## Uninstall
+
+Use **Settings › Apps** in Windows, or run `uninstall.exe` in the install
+folder. The uninstaller closes TunRay, removes the VPN-mode service, and puts
+the Windows proxy back if TunRay had changed it. Your servers in
+`%LOCALAPPDATA%\app.tunray.desktop\` stay unless you delete that folder.

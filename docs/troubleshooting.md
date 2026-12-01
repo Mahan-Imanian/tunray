@@ -1,0 +1,110 @@
+# Troubleshooting
+
+Find what you see, then try the steps in order. If none of them help,
+[open an issue](https://github.com/Mahan-Imanian/tunray/issues/new/choose) and
+attach a diagnostics report (**Settings › Help › Save report**). The report
+removes server names, addresses, IDs and IP addresses, so it's safe to share.
+Please don't paste share links or subscription addresses into an issue.
+
+## Installing
+
+**"Windows protected your PC" when running the installer.**
+The installer isn't code-signed yet. Choose **More info**, then **Run anyway**.
+Only download TunRay from this repository's
+[Releases](https://github.com/Mahan-Imanian/tunray/releases) page, and check the
+file against `SHA256SUMS.txt` (see the [user guide](user-guide.md#install)).
+
+**The portable build won't open.**
+It needs Microsoft Edge WebView2, which Windows 11 includes. On Windows 10,
+install the
+[WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), or
+use the installer, which installs it for you.
+
+**The desktop shortcut still shows an old icon after updating.**
+Windows caches shortcut icons. The installer refreshes the cache; if the old
+icon stays, sign out and back in.
+
+## Servers and tests
+
+**Every server fails the test.**
+1. Check that the internet works without TunRay. When a connection fails,
+   TunRay checks this itself and says whether your internet is down, your
+   network only lets some sites through, or the server is the problem.
+2. Change the test address in **Settings › Testing**. If the default one is
+   blocked where you are, every server looks dead.
+3. Raise **Give up after** in **Settings › Testing** for slow servers.
+4. Update the subscription. Providers change server addresses and keys.
+
+**A server works in another app but fails in TunRay.**
+Open **Logs** right after the test and look for the server's error.
+- *"REALITY: received real certificate"*: the server's REALITY settings (public
+  key, short ID or SNI) don't match what the link says, or something on the way
+  intercepts the connection. Update the link from your provider.
+- *"Xray rejected the config"*: Xray itself refuses the server's settings, for
+  example VLESS or Trojan without TLS to a public address, which Xray 26 no
+  longer allows. The message names the setting.
+- *Time-outs*: the server is blocked on your network or offline.
+
+If the other app uses a different Xray version, behaviour can differ. TunRay
+pins one Xray version and checks its hash (see **Settings › Engine**).
+
+**TunRay's delay is lower or higher than another app's.**
+TunRay counts the faster of two requests over the same connection, as v2rayN
+does. Apps that count only the first request also include the time to open the
+tunnel, which shows roughly three to four times more for the same server.
+
+**A server is tagged "via VPN".**
+It failed through your real network adapter and only answered through another
+VPN that's connected. It may stop working once that VPN is off.
+
+**A link was skipped on import.**
+The import message gives the reason for each skipped line, for example a
+missing port or password. Hysteria2 links with port hopping (a port range)
+aren't supported yet.
+
+## Connecting
+
+**"Couldn't connect" or "didn't answer".**
+The message says whether the server, your network or your internet is the
+likely cause. Test the server again, then try another one. With automatic
+recovery on, TunRay moves to the fastest working server by itself.
+
+**VPN mode won't start: "Another VPN is active".**
+Two tunnels fight over the same traffic, so VPN mode waits until the other VPN
+disconnects. App ports and Whole PC work next to it. The warning in the sidebar
+clears by itself a few seconds after the other VPN disconnects.
+
+**VPN mode isn't available.**
+VPN mode runs through the TunRay service, which only the installer sets up. It
+isn't available in the portable build, or if TunRay is installed outside
+Program Files.
+
+**"A local port is already taken by another app".**
+Another program uses port 10880 or 10881. Pick other ports in
+**Settings › Local ports**.
+
+**Websites don't load after TunRay closed unexpectedly (Whole PC mode).**
+TunRay saves the previous Windows proxy setting before changing it and puts it
+back on the next start. Open TunRay once and it restores the setting. You can
+also turn off **Use a proxy server** in Windows Settings › Network & internet ›
+Proxy.
+
+## Subscriptions
+
+**"Couldn't download it".**
+TunRay tries every route at once: directly, around another VPN that's on, and
+through your live connection when **Download through the connection** is on in
+**Settings › Subscriptions**. If all fail, the provider may be down or the
+address may have changed. Copy the address from your provider again.
+
+**Update says "Nothing to download".**
+Your servers came from links, a QR code or another app, so there's no
+subscription address to download again. TunRay tests them instead.
+
+## Still stuck
+
+Save a diagnostics report and
+[open an issue](https://github.com/Mahan-Imanian/tunray/issues/new/choose) with
+what you did, what you expected and what happened. Security problems go to
+[private reporting](https://github.com/Mahan-Imanian/tunray/security/advisories/new)
+instead.
