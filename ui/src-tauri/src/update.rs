@@ -24,6 +24,9 @@ struct Prefs {
     check: bool,
     #[serde(default)]
     skip: Option<String>,
+    /// The version put off with Later, and when (Unix seconds), so it waits a day even across restarts.
+    #[serde(default)]
+    later: Option<(String, u64)>,
 }
 
 fn yes() -> bool {
@@ -32,7 +35,7 @@ fn yes() -> bool {
 
 impl Default for Prefs {
     fn default() -> Self {
-        Self { check: true, skip: None }
+        Self { check: true, skip: None, later: None }
     }
 }
 
@@ -55,7 +58,6 @@ pub struct Updates {
     prefs: StdMutex<Prefs>,
     found: Mutex<Option<Update>>,
     downloaded: Mutex<Option<(String, Vec<u8>)>>,
-    later: StdMutex<Option<(String, Instant)>>,
     notified: StdMutex<Option<String>>,
     busy: AtomicBool,
     /// What happened to an update started before this launch: (version it went to, whether it worked).
@@ -107,8 +109,8 @@ impl Updates {
         if self.prefs().skip.as_deref() == Some(version) {
             return false;
         }
-        let later = self.later.lock().unwrap_or_else(|e| e.into_inner());
-        !matches!(&*later, Some((v, at)) if v == version && at.elapsed() < LATER)
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        !matches!(&self.prefs().later, Some((v, at)) if v == version && now.saturating_sub(*at) < LATER.as_secs())
     }
 }
 
@@ -232,7 +234,7 @@ pub async fn update_check(app: AppHandle, ups: State<'_, Updates>) -> Result<Opt
     let info = found.as_ref().map(Info::of);
     *ups.found.lock().await = found;
     if let Some(i) = &info {
-        *ups.later.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        ups.save(|p| p.later = None);
         if ups.prefs().skip.as_deref() == Some(i.version.as_str()) {
             ups.save(|p| p.skip = None);
         }
@@ -247,7 +249,8 @@ pub fn update_skip(ups: State<'_, Updates>, version: String) {
 
 #[tauri::command]
 pub fn update_later(ups: State<'_, Updates>, version: String) {
-    *ups.later.lock().unwrap_or_else(|e| e.into_inner()) = Some((version, Instant::now()));
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    ups.save(|p| p.later = Some((version, now)));
 }
 
 struct Busy<'a>(&'a AtomicBool);
