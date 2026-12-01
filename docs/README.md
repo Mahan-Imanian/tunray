@@ -12,6 +12,7 @@
 - [How TunRay works](how-it-works.md): the window, the engine and the service,
   how tests, connecting, switching, recovery and VPN mode work, and every
   network request TunRay makes.
+- [Benchmark](benchmark.md): TunRay and v2rayN timed side by side, and how.
 - [Contributing](../CONTRIBUTING.md): building from source, checks to run, and
   how to send a change.
 - [Security policy](../SECURITY.md): reporting a vulnerability privately.

@@ -9,7 +9,8 @@
 
 Paste a share link, a subscription or a QR code. TunRay tests every server for
 real from where you are, connects through the one that works, and keeps you
-connected when the network changes.
+connected when the network changes. Sites you choose, like your bank, skip the
+VPN with one click.
 
 [![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)
@@ -33,6 +34,16 @@ Most Xray clients show you a list and leave the rest to you. TunRay is built
 around the questions you actually have: which of my servers works right now,
 which is fastest, and am I really protected?
 
+- **Fast from the engine up.** The engine is written in Rust and keeps Xray
+  ready before you click. Side by side with v2rayN 7.25.6 on the same PC, it
+  tested 20 servers in 0.15 s (v2rayN: 1.7 s), connected in under 35 ms, and
+  switched servers with a 16–23 ms gap (v2rayN: about 0.7 s).
+  [How it was measured](docs/benchmark.md).
+- **Your bank sees you, not your VPN.** Pick a site in Activity and choose
+  **Always direct**: from then on it skips the VPN and sees your own IP, which
+  is what banking, tax and government sites expect. A preset does this for
+  .ir sites and large Iranian sites like Digikala and Aparat, and it works in
+  every mode, VPN mode included.
 - **It tests the way you'll use it.** Every server gets a real request through
   Xray, not a TCP ping, so a server that's blocked on your network shows as
   failed. Results stay honest while another VPN is on: tests go out through
@@ -122,8 +133,8 @@ The [user guide](docs/user-guide.md) covers every setting.
 **Rules and visibility**
 - Send sites direct, through the server, or block them. Presets for Iranian,
   Chinese and Russian sites and a short ad block list.
-- **Activity** lists every site your apps reached and turns any of them into a
-  rule.
+- **Activity** lists every site your apps reached; one click makes any of them
+  always direct, always proxied or blocked.
 - When a connection fails, TunRay says whether your internet, your network or
   the server is the problem.
 
