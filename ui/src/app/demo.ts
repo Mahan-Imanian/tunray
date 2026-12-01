@@ -105,7 +105,6 @@ export function createDemoBackend(): Backend {
   })
   const pushState = () => emit({ type: 'state', snapshot: snap() })
   const outcome = (s: ServerView): LastResult => {
-    if (s.protocol === 'Hysteria2') return { result: 'unsupported', reason: "Hysteria2 isn't supported by this engine build yet" }
     const h = [...s.id].reduce((a, c) => a + c.charCodeAt(0), 0)
     if (Math.random() < 0.12) return { result: 'failed', reason: 'Timed out after 6 s' }
     return { result: 'ok', ms: 90 + ((h * 37 + Math.floor(Math.random() * 60)) % 400) }
