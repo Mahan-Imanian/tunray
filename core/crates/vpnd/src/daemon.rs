@@ -505,9 +505,9 @@ impl Daemon {
                 };
                 let u = self.update_sub(&id).await;
                 if let Some(e) = u.error {
-                    // A subscription that never downloaded isn't worth keeping.
+                    // A subscription that never downloaded isn't worth keeping, unless the first download is still running.
                     let mut inner = self.inner.lock().await;
-                    if inner.subs.iter().any(|s| s.id == id && s.updated_at.is_none()) {
+                    if e != "Already updating" && inner.subs.iter().any(|s| s.id == id && s.updated_at.is_none()) {
                         inner.subs.retain(|s| s.id != id);
                         self.persist(&inner);
                     }
@@ -560,7 +560,11 @@ impl Daemon {
     }
 
     pub async fn remove(self: &Arc<Self>, ids: Vec<String>) -> Result<()> {
-        let live = { self.inner.lock().await.session.as_ref().map(|s| s.profile.id.clone()) };
+        // In VPN mode the live server is held in `vpn`, not `session`.
+        let live = {
+            let inner = self.inner.lock().await;
+            inner.session.as_ref().map(|s| s.profile.id.clone()).or_else(|| inner.vpn.as_ref().map(|(p, _)| p.id.clone()))
+        };
         if live.as_ref().is_some_and(|l| ids.contains(l)) {
             self.disconnect().await?;
         }
@@ -576,7 +580,7 @@ impl Daemon {
     pub async fn remove_failed(self: &Arc<Self>) -> Result<usize> {
         let ids: Vec<String> = {
             let inner = self.inner.lock().await;
-            let live = inner.session.as_ref().map(|s| s.profile.id.clone());
+            let live = inner.session.as_ref().map(|s| s.profile.id.clone()).or_else(|| inner.vpn.as_ref().map(|(p, _)| p.id.clone()));
             inner
                 .profiles
                 .iter()
@@ -698,7 +702,13 @@ impl Daemon {
     fn watch_session(self: &Arc<Self>, mut events: broadcast::Receiver<CoreEvent>, id: String) {
         let me = self.clone();
         tokio::spawn(async move {
-            while let Ok(ev) = events.recv().await {
+            loop {
+                // A burst of log lines can lag the channel; skip ahead instead of ending the watcher.
+                let ev = match events.recv().await {
+                    Ok(ev) => ev,
+                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(broadcast::error::RecvError::Closed) => break,
+                };
                 match ev {
                     CoreEvent::GaveUp { reason } => {
                         let still_live = me.inner.lock().await.session.as_ref().is_some_and(|s| s.profile.id == id);
@@ -740,7 +750,7 @@ impl Daemon {
     }
 
     pub async fn connect(self: &Arc<Self>, id: String, reopen: bool) -> Result<()> {
-        let (profile, current, sys, routing, probe) = {
+        let (profile, current, sys, routing, probe, generation) = {
             let mut inner = self.inner.lock().await;
             inner.recover_failed_open = false;
             // A second pick during a connect isn't an error: it runs right after, and the latest pick wins.
@@ -758,7 +768,9 @@ impl Daemon {
             inner.target = Some(id.clone());
             inner.switching_from = inner.session.as_ref().map(|s| s.profile.id.clone());
             let _ = self.hold_tests.send(true);
-            (profile, inner.session.take(), inner.want_system_proxy, inner.settings.routing.clone(), inner.settings.probe_url.clone())
+            // Bumped under the lock, like disconnect does, so whichever comes later always wins.
+            let generation = self.conn_gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            (profile, inner.session.take(), inner.want_system_proxy, inner.settings.routing.clone(), inner.settings.probe_url.clone(), generation)
         };
         let (vpn_mode, service) = {
             let inner = self.inner.lock().await;
@@ -770,7 +782,7 @@ impl Daemon {
         }
         if vpn_mode && service != "missing" {
             let me = self.clone();
-            tokio::spawn(async move { me.connect_vpn(profile, current, routing, reopen).await });
+            tokio::spawn(async move { me.connect_vpn(profile, current, routing, reopen, generation).await });
             return Ok(());
         }
         // Leaving VPN mode: the adapter goes first so the proxy session can take over.
@@ -784,6 +796,13 @@ impl Daemon {
         let via_vpn = self.inner.lock().await.results.get(&profile.id).is_some_and(|r| r.via_vpn);
         if !via_vpn {
             tuning.interface = tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().ok().and_then(|a| vpn_core::netenv::physical_adapter(&a))).await.ok().flatten();
+        }
+        if self.conn_gen.load(std::sync::atomic::Ordering::SeqCst) != generation {
+            // A disconnect or another pick came in while the adapter was looked up.
+            if let Some(c) = current {
+                c.stop().await;
+            }
+            return Ok(());
         }
         self.broadcast_state().await;
         let bin = match self.cores.active_binary() {
@@ -799,7 +818,6 @@ impl Daemon {
                 bail!("The engine failed its integrity check: {e:#}");
             }
         };
-        let generation = self.conn_gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
         let me = self.clone();
         tokio::spawn(async move {
             let had_session = current.is_some();
@@ -838,6 +856,12 @@ impl Daemon {
                     let ms = s.verified_ms;
                     {
                         let mut inner = me.inner.lock().await;
+                        // Checked again under the lock: a disconnect may have slipped in after the check above.
+                        if me.conn_gen.load(std::sync::atomic::Ordering::SeqCst) != generation {
+                            drop(inner);
+                            s.stop().await;
+                            return;
+                        }
                         inner.session = Some(s);
                         inner.phase = ConnPhase::On;
                         inner.target = None;
@@ -890,10 +914,10 @@ impl Daemon {
             h.clear();
         }
         let _ = self.sysproxy.restore();
-        // Overtakes any connect still running, so it can't turn the connection back on.
-        self.conn_gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let session = {
             let mut inner = self.inner.lock().await;
+            // Overtakes any connect still running, so it can't turn the connection back on.
+            self.conn_gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             inner.phase = ConnPhase::Off;
             inner.target = None;
             inner.switching_from = None;
@@ -1281,8 +1305,9 @@ impl Daemon {
             next.connect_on_launch = "off".into();
         }
         next.bypass = next.bypass.split([';', ',', '\n']).map(str::trim).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(";");
-        if !(next.probe_url.starts_with("https://") || next.probe_url.starts_with("http://")) {
-            bail!("The test address has to start with https:// or http://");
+        let probe_ok = url::Url::parse(&next.probe_url).is_ok_and(|u| matches!(u.scheme(), "https" | "http") && u.host_str().is_some_and(|h| !h.is_empty()));
+        if !probe_ok {
+            bail!("The test address has to be a full web address, such as https://www.gstatic.com/generate_204");
         }
         let (routing_changed, live) = {
             let mut inner = self.inner.lock().await;
@@ -1299,6 +1324,8 @@ impl Daemon {
             }
             // The system proxy has its own switch; a settings object fetched earlier must not undo it.
             next.system_proxy = inner.want_system_proxy;
+            // Same for VPN mode, which set_vpn_mode owns.
+            next.vpn_mode = o.vpn_mode;
             inner.settings = next.clone();
             self.persist(&inner);
             // VPN mode holds its server outside `session`, so rule changes have to reach it too.
@@ -1410,8 +1437,7 @@ impl Daemon {
     }
 
     /// One adapter at a time, so this is break-before-make: the proxy session or previous VPN server stops first.
-    async fn connect_vpn(self: &Arc<Self>, profile: Profile, current: Option<Session>, routing: Routing, reopen: bool) {
-        let generation = self.conn_gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+    async fn connect_vpn(self: &Arc<Self>, profile: Profile, current: Option<Session>, routing: Routing, reopen: bool, generation: u64) {
         if let Some(s) = current {
             let _ = self.sysproxy.restore();
             s.stop().await;
@@ -1426,7 +1452,13 @@ impl Daemon {
         let req = vpn_svc::proto::Request::Start { profile: Box::new(profile.clone()), routing, dns: Some(dns), mtu: None, probe: Some(probe) };
         let result = self.svc_call(req).await;
         if self.conn_gen.load(std::sync::atomic::Ordering::SeqCst) != generation {
-            if result.is_ok() {
+            // A newer VPN-mode connect replaces this session itself; a Stop sent now would land after its
+            // Start and tear it down. Otherwise nothing else will remove this adapter.
+            let newer_vpn = {
+                let inner = self.inner.lock().await;
+                inner.settings.vpn_mode && inner.phase == ConnPhase::Connecting
+            };
+            if result.is_ok() && !newer_vpn {
                 let _ = self.svc_call(vpn_svc::proto::Request::Stop).await;
             }
             return;
@@ -1574,7 +1606,7 @@ impl Daemon {
                 if report.profiles.is_empty() {
                     Err(if report.skipped.is_empty() { "The subscription is empty".to_string() } else { format!("No usable servers in it ({} lines skipped)", report.skipped.len()) })
                 } else {
-                    let live = inner.session.as_ref().map(|s| s.profile.id.clone());
+                    let live = inner.session.as_ref().map(|s| s.profile.id.clone()).or_else(|| inner.vpn.as_ref().map(|(p, _)| p.id.clone()));
                     let m = subs::merge(&mut inner.profiles, &sub.name, report.profiles, live.as_deref());
                     let ids: std::collections::HashSet<String> = inner.profiles.iter().map(|p| p.id.clone()).collect();
                     inner.results.retain(|k, _| ids.contains(k));
@@ -1722,7 +1754,7 @@ impl Daemon {
 
     pub async fn rename_server(self: &Arc<Self>, id: String, name: String) -> Result<()> {
         let name = name.trim().to_string();
-        if name.is_empty() || name.len() > 120 {
+        if name.is_empty() || name.chars().count() > 120 {
             bail!("Give the server a name of up to 120 characters");
         }
         let mut inner = self.inner.lock().await;

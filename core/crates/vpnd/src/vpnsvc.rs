@@ -46,6 +46,8 @@ impl SvcLink {
             for (_, reply) in waiting {
                 let _ = reply.send(Err(anyhow!("The VPN-mode service closed the connection")));
             }
+            // The service is gone, and Xray and the adapter with it: report VPN mode as stopped.
+            on_event(Event::Status { status: vpn_svc::proto::Status { error: Some("The VPN-mode service stopped".into()), ..Default::default() } });
         });
         Ok(Self { tx })
     }
