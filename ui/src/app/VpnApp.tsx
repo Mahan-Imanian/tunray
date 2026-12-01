@@ -16,6 +16,7 @@ import { updateSubs } from './subsActions'
 import { Fit } from './Fit'
 import { ServerMenu } from './ServerMenu'
 import { AddDialog } from './AddDialog'
+import { UpdateDialog } from './UpdateDialog'
 import { imageOf, sourceFor } from './importing'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import logo from '../assets/tunray.png'
@@ -103,6 +104,7 @@ export default function VpnApp() {
     if (next && next !== old) void call({ type: 'rename_server', id, name: next }).catch(() => {})
   }
   const searchRef = useRef<HTMLInputElement>(null)
+  const testRequested = useRef(false)
   const listRef = useRef<HTMLDivElement>(null)
 
   const groups = useMemo(() => {
@@ -222,26 +224,31 @@ export default function VpnApp() {
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return
-      if (e.key.toLowerCase() === 'k') {
+      // e.code, not e.key: on a Persian or Russian layout Ctrl K reports a non-Latin letter.
+      const letter = e.code.startsWith('Key') ? e.code.slice(3).toLowerCase() : ''
+      const digit = /^(Digit|Numpad)d$/.test(e.code) ? Number(e.code.slice(-1)) : NaN
+      if (letter === 'k') {
         e.preventDefault()
         setPaletteOpen((v) => !v)
         return
       }
-      const n = Number(e.key)
+      // An open dialog keeps the keyboard to itself.
+      if (addOpen || paletteOpen || document.querySelector('[role="dialog"]')) return
+      const n = digit
       if (n >= 1 && n <= PAGES.length) {
         e.preventDefault()
         setPage(PAGES[n - 1])
-      } else if (e.key.toLowerCase() === 'u') {
+      } else if (letter === 'u') {
         e.preventDefault()
         void updateSubs(call, null)
-      } else if (e.key.toLowerCase() === 'f' && page === 'servers') {
+      } else if (letter === 'f' && page === 'servers') {
         e.preventDefault()
         searchRef.current?.focus()
-      } else if (e.key.toLowerCase() === 't' && page === 'servers' && !busy) {
+      } else if (letter === 't' && page === 'servers' && !busy) {
         e.preventDefault()
         if (picks.length > 1) testIds(picks)
         else if (sel) testIds([sel])
-      } else if (e.key.toLowerCase() === 'a' && page === 'servers' && !(e.target instanceof Element && e.target.closest('input, textarea, [contenteditable="true"]'))) {
+      } else if (letter === 'a' && page === 'servers' && !(e.target instanceof Element && e.target.closest('input, textarea, [contenteditable="true"]'))) {
         e.preventDefault()
         setMulti(new Set(rows.map((r) => r.id)))
         setBulkConfirm(false)
@@ -249,7 +256,7 @@ export default function VpnApp() {
     }
     const paste = (e: ClipboardEvent) => {
       const el = e.target as HTMLElement | null
-      if (el && (el.closest('input, textarea, [contenteditable="true"]') || addOpen)) return
+      if (el && (el.closest('input, textarea, [contenteditable="true"]') || addOpen || paletteOpen || document.querySelector('[role="dialog"]'))) return
       const text = e.clipboardData?.getData('text') ?? ''
       if (!text.trim()) {
         const img = imageOf(e.clipboardData?.items)
@@ -270,13 +277,19 @@ export default function VpnApp() {
   })
 
   const testIds = (ids: string[] | null) => {
-    if (busy) return
+    // busy turns true only when the engine reports the test, so a quick second click is held here.
+    if (busy || testRequested.current) return
     const list = ids ?? inGroup.map((s) => s.id)
     if (!list.length) return
     setPending(new Set(list))
     setSortDelay(1)
     setAnnounce(list.length === 1 ? t('Testing 1 server') : t('Testing {n} servers', { n: list.length }))
-    call({ type: 'test', ids: group || ids ? list : null, kind: 'real', concurrency: null }).catch(() => setPending(new Set()))
+    testRequested.current = true
+    call({ type: 'test', ids: group || ids ? list : null, kind: 'real', concurrency: null })
+      .catch(() => setPending(new Set()))
+      .finally(() => {
+        testRequested.current = false
+      })
   }
 
   const stopTest = () => void call({ type: 'cancel_test' }).catch(() => {})
@@ -332,10 +345,26 @@ export default function VpnApp() {
       setTimeout(() => setBulkConfirm(false), 4000)
       return
     }
-    const ids = picks
+    // The connected server is kept: removing it would drop the connection as a side effect.
+    const ids = picks.filter((id) => id !== liveId)
+    const kept = ids.length < picks.length
     setBulkConfirm(false)
     setMulti(new Set())
+    if (kept) toast(t('Kept the server you are connected to'), { description: t('Disconnect first to remove it.'), duration: 3000 })
+    if (!ids.length) return
     void call({ type: 'remove', ids }).then(() => setAnnounce(t('Removed {n} servers', { n: ids.length })))
+  }
+
+  // Removing the live server disconnects, so it asks first instead of doing it silently.
+  const removeOne = (id: string) => {
+    const name = servers.find((x) => x.id === id)?.name
+    const go = () => void call({ type: 'remove', ids: [id] }).then(() => setAnnounce(name ? t('Removed {name}', { name }) : t('Removed the server')))
+    if (id !== liveId) return go()
+    toast(t('You are connected to {name}', { name: name ?? '' }), {
+      description: t('Removing it disconnects you.'),
+      action: { label: t('Disconnect and remove'), onClick: go },
+      duration: 6000,
+    })
   }
 
   const remove = (id: string) => {
@@ -345,8 +374,7 @@ export default function VpnApp() {
       return
     }
     setConfirmRemove(null)
-    const s = servers.find((x) => x.id === id)
-    void call({ type: 'remove', ids: [id] }).then(() => setAnnounce(s ? t('Removed {name}', { name: s.name }) : t('Removed the server')))
+    removeOne(id)
   }
 
   const typed = useRef('')
@@ -822,10 +850,7 @@ export default function VpnApp() {
                         setRenaming(s.id)
                       }}
                       onShowGroup={(g) => setGroup(g)}
-                      onRemove={(id) => {
-                        const name = servers.find((x) => x.id === id)?.name
-                        void call({ type: 'remove', ids: [id] }).then(() => setAnnounce(name ? t('Removed {name}', { name }) : t('Removed the server')))
-                      }}
+                      onRemove={removeOne}
                       onTestAll={() => testIds(null)}
                       failedCount={busy ? 0 : failedIds.length}
                       onRemoveFailed={removeFailed}
@@ -992,6 +1017,7 @@ export default function VpnApp() {
         setMode={setMode}
       />
       <AddDialog open={addOpen} onOpenChange={setAddOpen} onImport={runImport} onImage={importQr} demo={kind === 'demo'} call={call} />
+      <UpdateDialog />
     </div>
   )
 }

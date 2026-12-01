@@ -51,13 +51,13 @@ export function Palette(p: Props) {
             <Command.Empty>{t('Nothing matches.')}</Command.Empty>
             <Command.Group heading={t('Connection')}>
               {p.phase === 'on' ? (
-                <Command.Item value="disconnect stop" onSelect={run(p.disconnect)}>
+                <Command.Item value="disconnect stop" keywords={[t('Disconnect')]} onSelect={run(p.disconnect)}>
                   <Power size={15} />
                   {t('Disconnect')}
                 </Command.Item>
               ) : (
                 p.fastest && (
-                  <Command.Item value={`connect fastest ${p.fastest.name}`} onSelect={run(() => p.connect(p.fastest!.id))}>
+                  <Command.Item value={`connect fastest ${p.fastest.name}`} keywords={[t('Connect to the fastest')]} onSelect={run(() => p.connect(p.fastest!.id))}>
                     <Zap size={15} />
                     {t('Connect to the fastest')}
                     <span className="cmd-meta">
@@ -66,47 +66,47 @@ export function Palette(p: Props) {
                   </Command.Item>
                 )
               )}
-              <Command.Item value="mode app ports" onSelect={run(() => p.setMode('ports'))}>
+              <Command.Item value="mode app ports" keywords={[t('Use App ports')]} onSelect={run(() => p.setMode('ports'))}>
                 <Plug size={15} />
                 {t('Use App ports')}
                 {p.mode === 'ports' && <span className="cmd-meta">{t('Current')}</span>}
               </Command.Item>
-              <Command.Item value="mode whole pc system proxy" onSelect={run(() => p.setMode('system'))}>
+              <Command.Item value="mode whole pc system proxy" keywords={[t('Use Whole PC')]} onSelect={run(() => p.setMode('system'))}>
                 <Monitor size={15} />
                 {t('Use Whole PC')}
                 {p.mode === 'system' && <span className="cmd-meta">{t('Current')}</span>}
               </Command.Item>
-              <Command.Item value="mode vpn tun adapter every app" onSelect={run(() => p.setMode('vpn'))}>
+              <Command.Item value="mode vpn tun adapter every app" keywords={[t('Use VPN mode')]} onSelect={run(() => p.setMode('vpn'))}>
                 <ShieldCheck size={15} />
                 {t('Use VPN mode')}
                 {p.mode === 'vpn' && <span className="cmd-meta">{t('Current')}</span>}
               </Command.Item>
             </Command.Group>
             <Command.Group heading={t('Servers')}>
-              <Command.Item value="test all servers" onSelect={run(p.testAll)}>
+              <Command.Item value="test all servers" keywords={[t('Test all servers')]} onSelect={run(p.testAll)}>
                 <Play size={15} />
                 {t('Test all servers')}
               </Command.Item>
               {p.failedCount > 0 && (
-                <Command.Item value="remove failed servers delete clean" onSelect={run(p.removeFailed)}>
+                <Command.Item value="remove failed servers delete clean" keywords={[t('Remove {n} failed', { n: p.failedCount })]} onSelect={run(p.removeFailed)}>
                   <Trash2 size={15} />
                   {t('Remove {n} failed', { n: p.failedCount })}
                 </Command.Item>
               )}
-              <Command.Item value="add servers paste subscription import" onSelect={run(p.addServers)}>
+              <Command.Item value="add servers paste subscription import" keywords={[t('Add servers')]} onSelect={run(p.addServers)}>
                 <Plus size={15} />
                 {t('Add servers')}
                 <kbd className="cmd-key">Ctrl V</kbd>
               </Command.Item>
               {p.subCount > 0 && (
-                <Command.Item value="update subscriptions refresh" onSelect={run(p.updateSubs)}>
+                <Command.Item value="update subscriptions refresh" keywords={[t('Update subscriptions')]} onSelect={run(p.updateSubs)}>
                   <RefreshCw size={15} />
                   {t('Update subscriptions')}
                   <kbd className="cmd-key">Ctrl U</kbd>
                 </Command.Item>
               )}
               {working.map((s) => (
-                <Command.Item key={s.id} value={`connect ${s.name} ${s.group} ${s.protocol} ${s.transport}`} onSelect={run(() => p.connect(s.id))} disabled={p.liveId === s.id}>
+                <Command.Item key={s.id} value={`connect ${s.name} ${s.group} ${s.protocol} ${s.transport}`} keywords={[t('Connect to {name}', { name: s.name })]} onSelect={run(() => p.connect(s.id))} disabled={p.liveId === s.id}>
                   <Gauge size={15} />
                   {p.liveId === s.id ? t('Connected to {name}', { name: s.name }) : t('Connect to {name}', { name: s.name })}
                   <span className="cmd-meta">
