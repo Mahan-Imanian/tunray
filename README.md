@@ -72,6 +72,7 @@ Get-FileHash .\TunRay_*_x64-setup.exe -Algorithm SHA256
 ```
 
 **Requirements:** Windows 10 or 11, 64-bit, and Microsoft Edge WebView2.
+Keep the folder the installer suggests (Program Files): VPN mode only runs from there.
 Windows 11 includes WebView2; on Windows 10 the installer adds it if it's
 missing. Every change is built and tested on Windows Server 2022 and 2025,
 which share their core with Windows 10 21H2 and Windows 11 24H2.

@@ -76,8 +76,17 @@ clears by itself a few seconds after the other VPN disconnects.
 
 **VPN mode isn't available.**
 VPN mode runs through the TunRay service, which only the installer sets up. It
-isn't available in the portable build, or if TunRay is installed outside
-Program Files.
+isn't available in the portable build. When the service can't be reached,
+TunRay says why:
+
+- *Needs TunRay installed in Program Files*: the service only runs from a
+  folder Windows protects. Run the installer again and keep the folder it
+  suggests.
+- *The service isn't installed*: run the installer again; it sets the service
+  up and says so if that fails.
+- *Installed but stopped*: TunRay tries to start it by itself. If that fails,
+  restart your PC; if it keeps happening, run the installer again and send a
+  diagnostics report, which shows the service's state.
 
 **"A local port is already taken by another app".**
 Another program uses port 10880 or 10881. Pick other ports in
