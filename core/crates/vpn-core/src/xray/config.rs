@@ -218,7 +218,9 @@ pub fn connect_config_tuned(p: &Profile, local: &LocalInbound, routing: &crate::
     if tuning.mux && mux_allowed(p) {
         proxy["mux"] = json!({ "enabled": true, "concurrency": 8 });
     }
-    if let Some(name) = &tuning.interface {
+    if let Some(name) = &tuning.interface
+        && !on_local_network(&p.address)
+    {
         proxy["streamSettings"]["sockopt"]["interface"] = json!(name);
     }
     if let Some(port) = local.system_port {
@@ -300,6 +302,19 @@ pub fn test_config(profiles: &[Profile], free: &[u16], creds: &Credentials) -> T
     test_config_via(profiles, free, creds, None)
 }
 
+/// A server on this PC or the local network. Binding to the real adapter, as is done around another VPN, buys nothing
+/// there and stalls: Windows drops the first attempt to a loopback address from a bound socket and retries after ~3 s.
+pub fn on_local_network(address: &str) -> bool {
+    if address.eq_ignore_ascii_case("localhost") {
+        return true;
+    }
+    match address.trim_matches(|c| c == '[' || c == ']').parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(ip)) => ip.is_loopback() || ip.is_private() || ip.is_link_local(),
+        Ok(std::net::IpAddr::V6(ip)) => ip.is_loopback() || ip.is_unique_local() || ip.is_unicast_link_local(),
+        Err(_) => false,
+    }
+}
+
 pub fn test_config_via(profiles: &[Profile], free: &[u16], creds: &Credentials, iface: Option<&str>) -> TestPlan {
     let mut inbounds = Vec::new();
     let mut outbounds = Vec::new();
@@ -310,7 +325,9 @@ pub fn test_config_via(profiles: &[Profile], free: &[u16], creds: &Credentials, 
         let out_tag = format!("o{i}");
         match outbound(p, &out_tag) {
             Ok(mut o) => {
-                if let Some(name) = iface {
+                if let Some(name) = iface
+                    && !on_local_network(&p.address)
+                {
                     o["streamSettings"]["sockopt"]["interface"] = json!(name);
                 }
                 let Some(port) = free.next() else {
