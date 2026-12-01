@@ -141,3 +141,11 @@ fn bare_scheme_words_are_rejected_not_panics() {
     let report = import_text("ss\nvmess\n");
     assert!(report.profiles.is_empty());
 }
+
+#[test]
+fn non_ascii_hosts_become_punycode() {
+    let p = parse_link(&format!("vless://{UUID}@例子.测试:443?security=tls&sni=example.com&type=tcp#idn")).unwrap();
+    assert_eq!(p.address, "xn--fsqu00a.xn--0zwm56d");
+    let v6 = parse_link(&format!("vless://{UUID}@[2001:db8::1]:443?security=tls&sni=example.com&type=tcp#v6")).unwrap();
+    assert_eq!(v6.address, "2001:db8::1");
+}
