@@ -16,7 +16,7 @@ import { updateSubs } from './subsActions'
 import { Fit } from './Fit'
 import { ServerMenu } from './ServerMenu'
 import { AddDialog } from './AddDialog'
-import { UpdateDialog } from './UpdateDialog'
+import { UpdateOutcome, UpdatePill } from './UpdateUI'
 import { imageOf, sourceFor } from './importing'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import logo from '../assets/tunray.png'
@@ -559,10 +559,13 @@ export default function VpnApp() {
         toastOptions={{ unstyled: true, classNames: { toast: 'tt', title: 'tt-title', description: 'tt-desc', actionButton: 'tt-act', cancelButton: 'tt-cancel', closeButton: 'tt-close', icon: 'tt-icon', content: 'tt-body' } }}
       />
       <aside className="side" aria-label={t('Sidebar')}>
-        <div className="brand" aria-hidden="true">
-          <img src={logo} alt="" width={28} height={28} />
-          <span className="wm">TunRay</span>
+        <div className="brand">
+          <img src={logo} alt="" width={28} height={28} aria-hidden />
+          <span className="wm" aria-hidden>
+            TunRay
+          </span>
           {kind === 'demo' && <span className="demo">{t('Demo data')}</span>}
+          <UpdatePill />
         </div>
         <button className="cmdk-btn" onClick={() => setPaletteOpen(true)}>
           <Search size={14} aria-hidden />
@@ -1025,7 +1028,7 @@ export default function VpnApp() {
         setMode={setMode}
       />
       <AddDialog open={addOpen} onOpenChange={setAddOpen} onImport={runImport} onImage={importQr} demo={kind === 'demo'} call={call} />
-      <UpdateDialog />
+      <UpdateOutcome call={call} engineReady={link.connected && snap != null} />
     </div>
   )
 }

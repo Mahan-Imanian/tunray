@@ -15,18 +15,13 @@ const FIRST_CHECK: Duration = Duration::from_secs(60);
 const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 const CHECK_TIMEOUT: Duration = Duration::from_secs(20);
 const STALL: Duration = Duration::from_secs(45);
-const LATER: Duration = Duration::from_secs(24 * 60 * 60);
 const RELEASES: &str = "https://github.com/Mahan-Imanian/tunray/releases";
 
 #[derive(Serialize, Deserialize, Clone)]
 struct Prefs {
+    /// Check, download in the background, and install on restart. The name predates the background download.
     #[serde(default = "yes")]
     check: bool,
-    #[serde(default)]
-    skip: Option<String>,
-    /// The version put off with Later, and when (Unix seconds), so it waits a day even across restarts.
-    #[serde(default)]
-    later: Option<(String, u64)>,
 }
 
 fn yes() -> bool {
@@ -35,7 +30,7 @@ fn yes() -> bool {
 
 impl Default for Prefs {
     fn default() -> Self {
-        Self { check: true, skip: None, later: None }
+        Self { check: true }
     }
 }
 
@@ -53,15 +48,62 @@ impl Info {
     }
 }
 
+/// Where the update stands, as the window shows it.
+#[derive(Serialize, Clone, Default)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum Phase {
+    #[default]
+    Idle,
+    Checking,
+    UpToDate {
+        at: u64,
+    },
+    Downloading {
+        info: Info,
+        done: u64,
+        total: Option<u64>,
+    },
+    /// Downloaded and signature-checked; installs on restart.
+    Ready {
+        info: Info,
+    },
+    /// The portable build can't install updates, so it only links to the download.
+    Available {
+        info: Info,
+    },
+    Failed {
+        message: String,
+    },
+}
+
+/// Left behind when TunRay restarts to install, so the next launch can say how it went and reconnect.
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum Marker {
+    Full {
+        version: String,
+        reconnect: Option<String>,
+    },
+    /// What 0.2.2 wrote: just the version.
+    Version(String),
+}
+
+#[derive(Serialize, Clone)]
+struct Outcome {
+    version: String,
+    ok: bool,
+    reconnect: Option<String>,
+}
+
 #[derive(Default)]
 pub struct Updates {
     prefs: StdMutex<Prefs>,
+    phase: StdMutex<Phase>,
     found: Mutex<Option<Update>>,
     downloaded: Mutex<Option<(String, Vec<u8>)>>,
     notified: StdMutex<Option<String>>,
     busy: AtomicBool,
-    /// What happened to an update started before this launch: (version it went to, whether it worked).
-    outcome: StdMutex<Option<(String, bool)>>,
+    outcome: StdMutex<Option<Outcome>>,
 }
 
 fn prefs_path() -> PathBuf {
@@ -73,13 +115,20 @@ fn marker_path() -> PathBuf {
     prefs_path().with_file_name("update-pending.json")
 }
 
+fn now_secs() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
 impl Updates {
     /// `current` is this build's version. A marker left by an update tells whether that update landed.
     pub fn load(current: &str) -> Self {
         let prefs = std::fs::read(prefs_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        let outcome = std::fs::read(marker_path()).ok().and_then(|b| serde_json::from_slice::<String>(&b).ok()).map(|to| {
-            let ok = to == current;
-            (to, ok)
+        let outcome = std::fs::read(marker_path()).ok().and_then(|b| serde_json::from_slice::<Marker>(&b).ok()).map(|m| {
+            let (version, reconnect) = match m {
+                Marker::Full { version, reconnect } => (version, reconnect),
+                Marker::Version(version) => (version, None),
+            };
+            Outcome { ok: version == current, version, reconnect }
         });
         let _ = std::fs::remove_file(marker_path());
         Self { prefs: StdMutex::new(prefs), outcome: StdMutex::new(outcome), ..Default::default() }
@@ -88,6 +137,14 @@ impl Updates {
     /// True right after an update, so a copy started with --tray still shows its window.
     pub fn just_updated(&self) -> bool {
         self.outcome.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+    }
+
+    /// The version waiting for a restart, for the tray menu.
+    pub fn ready_version(&self) -> Option<String> {
+        match &*self.phase.lock().unwrap_or_else(|e| e.into_inner()) {
+            Phase::Ready { info } => Some(info.version.clone()),
+            _ => None,
+        }
     }
 
     fn prefs(&self) -> Prefs {
@@ -104,14 +161,16 @@ impl Updates {
         let _ = std::fs::write(path, serde_json::to_vec(&*p).unwrap_or_default());
     }
 
-    /// Whether the offer for this version should be shown now: not skipped, and not put off in the last day.
-    fn wanted(&self, version: &str) -> bool {
-        if self.prefs().skip.as_deref() == Some(version) {
-            return false;
-        }
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        !matches!(&self.prefs().later, Some((v, at)) if v == version && now.saturating_sub(*at) < LATER.as_secs())
+    fn phase(&self) -> Phase {
+        self.phase.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
+}
+
+fn set_phase(app: &AppHandle, phase: Phase) {
+    let ups = app.state::<Updates>();
+    *ups.phase.lock().unwrap_or_else(|e| e.into_inner()) = phase.clone();
+    let _ = app.emit("update-state", &phase);
+    crate::refresh_tray_update(app);
 }
 
 /// The portable zip has no uninstaller next to the exe, and the installer can't update it in place.
@@ -168,89 +227,7 @@ async fn find(app: &AppHandle) -> Result<Option<Update>, String> {
     {
         return Ok(found);
     }
-    Err("Couldn't reach GitHub to check for updates. Check your connection and try again.".into())
-}
-
-async fn background_check(app: &AppHandle) {
-    let ups = app.state::<Updates>();
-    if !ups.prefs().check || ups.busy.load(Ordering::Relaxed) {
-        return;
-    }
-    let Ok(Some(u)) = find(app).await else { return };
-    // An install may have started while the check was running; leave it alone.
-    if ups.busy.load(Ordering::Relaxed) {
-        return;
-    }
-    let info = Info::of(&u);
-    *ups.found.lock().await = Some(u);
-    if !ups.wanted(&info.version) {
-        return;
-    }
-    let _ = app.emit("update-available", &info);
-    if in_background(app) {
-        let mut seen = ups.notified.lock().unwrap_or_else(|e| e.into_inner());
-        if seen.as_deref() != Some(&info.version) {
-            *seen = Some(info.version.clone());
-            notify(app, &format!("TunRay {} is available", info.version), "Open TunRay to install it.");
-        }
-    }
-}
-
-pub fn start(app: AppHandle) {
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(FIRST_CHECK).await;
-        loop {
-            background_check(&app).await;
-            tokio::time::sleep(EVERY).await;
-        }
-    });
-}
-
-#[tauri::command]
-pub async fn update_state(app: AppHandle, ups: State<'_, Updates>) -> Result<Value, String> {
-    let found = ups.found.lock().await.as_ref().map(Info::of);
-    let busy = ups.busy.load(Ordering::Relaxed);
-    let show = busy || found.as_ref().is_some_and(|f| ups.wanted(&f.version));
-    Ok(json!({
-        "current": app.package_info().version.to_string(),
-        "check": ups.prefs().check,
-        "portable": portable(),
-        "found": found,
-        "show": show,
-        "busy": busy,
-        "outcome": ups.outcome.lock().unwrap_or_else(|e| e.into_inner()).take().map(|(v, ok)| json!({ "version": v, "ok": ok })),
-    }))
-}
-
-#[tauri::command]
-pub fn update_set_check(ups: State<'_, Updates>, enabled: bool) {
-    ups.save(|p| p.check = enabled);
-}
-
-/// A check the user asked for: it ignores a skipped version and any "later".
-#[tauri::command]
-pub async fn update_check(app: AppHandle, ups: State<'_, Updates>) -> Result<Option<Info>, String> {
-    let found = find(&app).await?;
-    let info = found.as_ref().map(Info::of);
-    *ups.found.lock().await = found;
-    if let Some(i) = &info {
-        ups.save(|p| p.later = None);
-        if ups.prefs().skip.as_deref() == Some(i.version.as_str()) {
-            ups.save(|p| p.skip = None);
-        }
-    }
-    Ok(info)
-}
-
-#[tauri::command]
-pub fn update_skip(ups: State<'_, Updates>, version: String) {
-    ups.save(|p| p.skip = Some(version));
-}
-
-#[tauri::command]
-pub fn update_later(ups: State<'_, Updates>, version: String) {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    ups.save(|p| p.later = Some((version, now)));
+    Err("Couldn't reach GitHub. Check your connection and try again.".into())
 }
 
 struct Busy<'a>(&'a AtomicBool);
@@ -262,6 +239,7 @@ impl Drop for Busy<'_> {
 }
 
 async fn download(app: &AppHandle, u: &Update) -> Result<Vec<u8>, String> {
+    let info = Info::of(u);
     let last = AtomicU64::new(0);
     let started = Instant::now();
     let mut done = 0u64;
@@ -274,7 +252,7 @@ async fn download(app: &AppHandle, u: &Update) -> Result<Vec<u8>, String> {
             let step = total.map(|t| (t / 100).max(1)).unwrap_or(256 * 1024);
             if done - shown >= step || Some(done) == total {
                 shown = done;
-                let _ = app.emit("update-progress", json!({ "done": done, "total": total }));
+                set_phase(app, Phase::Downloading { info: info.clone(), done, total });
             }
         },
         || {},
@@ -290,9 +268,8 @@ async fn download(app: &AppHandle, u: &Update) -> Result<Vec<u8>, String> {
     };
     tokio::select! {
         r = fetch => r.map_err(|e| {
-            let e = e.to_string();
-            if e.to_lowercase().contains("signature") {
-                "The download didn't match TunRay's signature, so it wasn't installed.".to_string()
+            if e.to_string().to_lowercase().contains("signature") {
+                "The download didn't match TunRay's signature, so it was thrown away.".to_string()
             } else {
                 "The download didn't finish. Check your connection and try again.".to_string()
             }
@@ -301,52 +278,130 @@ async fn download(app: &AppHandle, u: &Update) -> Result<Vec<u8>, String> {
     }
 }
 
-/// Downloads (or reuses) the new installer, checks its signature and starts it. On success the app exits and the
-/// installer opens it again; if Windows' permission prompt is declined, the app keeps running.
-#[tauri::command]
-pub async fn update_install(app: AppHandle, ups: State<'_, Updates>) -> Result<(), String> {
-    let r = install(&app, &ups).await;
-    // A window reopened from the tray during the download didn't start this call, so it hears the outcome here.
-    if let Err(e) = &r {
-        let _ = app.emit("update-failed", json!({ "error": e }));
-    }
-    r
-}
-
-async fn install(app: &AppHandle, ups: &Updates) -> Result<(), String> {
-    if portable() {
-        return Err("This copy runs without installing, so it can't update itself. Download the new version from GitHub.".into());
-    }
+/// Checks, and when a new version is out downloads it so a restart can install it. Shared by the background loop
+/// and Check now; `quiet` keeps a background failure from showing as an error.
+async fn refresh(app: &AppHandle, quiet: bool) {
+    let ups = app.state::<Updates>();
     if ups.busy.swap(true, Ordering::Relaxed) {
-        return Err("An update is already downloading.".into());
+        return;
     }
     let _busy = Busy(&ups.busy);
-    // Work on a copy so the state stays readable while the download runs.
-    let mut u = ups.found.lock().await.clone().ok_or("Check for updates again, then try once more.")?;
-    let version = u.version.clone();
-    let cached = ups.downloaded.lock().await.as_ref().filter(|(v, _)| *v == version).map(|(_, b)| b.clone());
-    let bytes = match cached {
-        Some(b) => b,
-        None => {
-            let bytes = match download(app, &u).await {
-                Ok(b) => b,
-                Err(e) => {
-                    // Direct download failed: try once more through TunRay if a server is connected.
-                    let Some(p) = local_proxy(app).await else { return Err(e) };
-                    let Some(via) = check_once(app, Some(p)).await.ok().flatten() else { return Err(e) };
-                    let b = download(app, &via).await?;
-                    u = via;
-                    b
-                }
-            };
-            *ups.downloaded.lock().await = Some((version.clone(), bytes.clone()));
-            bytes
+    let before = ups.phase();
+    if !quiet {
+        set_phase(app, Phase::Checking);
+    }
+    let found = match find(app).await {
+        Ok(f) => f,
+        Err(message) => {
+            set_phase(app, if quiet { before } else { Phase::Failed { message } });
+            return;
         }
     };
-    let _ = app.emit("update-installing", json!({ "version": version }));
-    let _ = std::fs::write(marker_path(), serde_json::to_vec(&version).unwrap_or_default());
+    let Some(mut u) = found else {
+        set_phase(app, Phase::UpToDate { at: now_secs() });
+        return;
+    };
+    let info = Info::of(&u);
+    *ups.found.lock().await = Some(u.clone());
+    if portable() {
+        set_phase(app, Phase::Available { info });
+        return;
+    }
+    let have = ups.downloaded.lock().await.as_ref().is_some_and(|(v, _)| *v == info.version);
+    if !have {
+        set_phase(app, Phase::Downloading { info: info.clone(), done: 0, total: None });
+        let bytes = match download(app, &u).await {
+            Ok(b) => b,
+            Err(e) => {
+                // Direct download failed: try once more through TunRay if a server is connected.
+                let retry = match local_proxy(app).await {
+                    Some(p) => check_once(app, Some(p)).await.ok().flatten(),
+                    None => None,
+                };
+                match retry {
+                    Some(via) => match download(app, &via).await {
+                        Ok(b) => {
+                            u = via;
+                            b
+                        }
+                        Err(e) => return set_phase(app, if quiet { before } else { Phase::Failed { message: e } }),
+                    },
+                    None => return set_phase(app, if quiet { before } else { Phase::Failed { message: e } }),
+                }
+            }
+        };
+        *ups.found.lock().await = Some(u);
+        *ups.downloaded.lock().await = Some((info.version.clone(), bytes));
+    }
+    set_phase(app, Phase::Ready { info: info.clone() });
+    if in_background(app) {
+        let mut seen = ups.notified.lock().unwrap_or_else(|e| e.into_inner());
+        if seen.as_deref() != Some(&info.version) {
+            *seen = Some(info.version.clone());
+            notify(app, &format!("TunRay {} is ready", info.version), "Restart TunRay from the tray menu to update.");
+        }
+    }
+}
+
+pub fn start(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(FIRST_CHECK).await;
+        loop {
+            let ups = app.state::<Updates>();
+            if ups.prefs().check && !matches!(ups.phase(), Phase::Ready { .. }) {
+                refresh(&app, true).await;
+            }
+            tokio::time::sleep(EVERY).await;
+        }
+    });
+}
+
+#[tauri::command]
+pub fn update_state(app: AppHandle, ups: State<'_, Updates>) -> Value {
+    json!({
+        "current": app.package_info().version.to_string(),
+        "auto": ups.prefs().check,
+        "portable": portable(),
+        "phase": ups.phase(),
+        "outcome": ups.outcome.lock().unwrap_or_else(|e| e.into_inner()).take(),
+    })
+}
+
+#[tauri::command]
+pub fn update_set_auto(ups: State<'_, Updates>, enabled: bool) {
+    ups.save(|p| p.check = enabled);
+}
+
+/// Check now: also downloads what it finds, so the next step is just a restart.
+#[tauri::command]
+pub async fn update_check(app: AppHandle) {
+    refresh(&app, false).await;
+}
+
+/// Installs the downloaded update: TunRay closes, the installer runs and opens TunRay again. If Windows' permission
+/// prompt is declined, TunRay keeps running and the update stays ready.
+pub async fn restart(app: &AppHandle) -> Result<(), String> {
+    let ups = app.state::<Updates>();
+    let Phase::Ready { info } = ups.phase() else { return Err("No update is ready yet.".into()) };
+    let u = ups.found.lock().await.clone().ok_or("No update is ready yet.")?;
+    let bytes = ups.downloaded.lock().await.as_ref().filter(|(v, _)| *v == info.version).map(|(_, b)| b.clone()).ok_or("No update is ready yet.")?;
+    // Reconnect to the same server once the new version opens.
+    let reconnect = call(&app.state::<Engine>(), json!({ "type": "get_state" }), Duration::from_secs(2))
+        .await
+        .ok()
+        .filter(|s| s.pointer("/conn/phase").and_then(Value::as_str) == Some("on"))
+        .and_then(|s| s.pointer("/conn/live_id").and_then(Value::as_str).map(String::from));
+    let marker = Marker::Full { version: info.version.clone(), reconnect };
+    let _ = std::fs::write(marker_path(), serde_json::to_vec(&marker).unwrap_or_default());
+    let _ = app.emit("update-restarting", &info.version);
     let r = u.install(&bytes);
     // Only reached when the installer didn't start, for example when the permission prompt was declined.
     let _ = std::fs::remove_file(marker_path());
+    let _ = app.emit("update-state", &ups.phase());
     r.map_err(|_| "The installer didn't start. If Windows asked for permission, choose Yes to update.".to_string())
+}
+
+#[tauri::command]
+pub async fn update_restart(app: AppHandle) -> Result<(), String> {
+    restart(&app).await
 }

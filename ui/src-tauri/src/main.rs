@@ -87,6 +87,27 @@ fn on_state(app: &AppHandle, snap: &Value) {
 
 struct TrayItems {
     disconnect: MenuItem<tauri::Wry>,
+    menu: Menu<tauri::Wry>,
+    update: MenuItem<tauri::Wry>,
+    update_shown: AtomicBool,
+}
+
+/// Shows "Restart to update" at the top of the tray menu while a downloaded update waits, and removes it otherwise.
+fn refresh_tray_update(app: &AppHandle) {
+    let (Some(items), Some(ups)) = (app.try_state::<TrayItems>(), app.try_state::<update::Updates>()) else { return };
+    match ups.ready_version() {
+        Some(v) => {
+            let _ = items.update.set_text(format!("Restart to update to {v}"));
+            if !items.update_shown.swap(true, Ordering::Relaxed) {
+                let _ = items.menu.insert(&items.update, 0);
+            }
+        }
+        None => {
+            if items.update_shown.swap(false, Ordering::Relaxed) {
+                let _ = items.menu.remove(&items.update);
+            }
+        }
+    }
 }
 
 type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Value>>>>;
@@ -421,11 +442,9 @@ fn main() {
             get_autostart,
             set_autostart,
             update::update_state,
-            update::update_set_check,
+            update::update_set_auto,
             update::update_check,
-            update::update_skip,
-            update::update_later,
-            update::update_install
+            update::update_restart
         ])
         .setup(|app| {
             if let Some(path) = std::env::var_os("VPN_TRACE") {
@@ -447,8 +466,9 @@ fn main() {
             let open = MenuItem::with_id(app, "open", "Open TunRay", true, None::<&str>)?;
             let disconnect = MenuItem::with_id(app, "disconnect", "Disconnect", false, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit (disconnects)", true, None::<&str>)?;
+            let update_item = MenuItem::with_id(app, "update", "Restart to update", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &disconnect, &quit_item])?;
-            app.manage(TrayItems { disconnect });
+            app.manage(TrayItems { disconnect, menu: menu.clone(), update: update_item, update_shown: AtomicBool::new(false) });
             let mut tray = TrayIconBuilder::with_id("main").tooltip("TunRay · Not protected").menu(&menu).show_menu_on_left_click(false);
             if let Ok(icon) = tauri::image::Image::from_bytes(include_bytes!("../icons/tray-off.png")) {
                 tray = tray.icon(icon);
@@ -463,6 +483,14 @@ fn main() {
                 }
                 "quit" => {
                     tauri::async_runtime::spawn(quit(app.clone()));
+                }
+                "update" => {
+                    let app = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        if let Err(e) = update::restart(&app).await {
+                            notify(&app, "TunRay didn't update", &e);
+                        }
+                    });
                 }
                 _ => {}
             })
