@@ -154,7 +154,9 @@ fn escape_userinfo(s: &str) -> std::borrow::Cow<'_, str> {
 
 pub fn parse_link(raw: &str) -> Result<Profile, LinkError> {
     let s = raw.trim();
-    let scheme = s.split("://").next().unwrap_or("").to_ascii_lowercase();
+    // The parsers below slice past "scheme://", so a bare word like "vmess" must stop here.
+    let Some((scheme, _)) = s.split_once("://") else { return Err(LinkError::Malformed("no scheme".into())) };
+    let scheme = scheme.to_ascii_lowercase();
     let escaped = if matches!(scheme.as_str(), "vless" | "trojan" | "hysteria2" | "hy2") { escape_userinfo(s) } else { s.into() };
     let s = escaped.as_ref();
     match scheme.as_str() {

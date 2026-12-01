@@ -132,3 +132,12 @@ fn a_raw_slash_in_the_password_does_not_lose_the_host() {
         other => panic!("{other:?}"),
     }
 }
+
+#[test]
+fn bare_scheme_words_are_rejected_not_panics() {
+    for s in ["ss", "SS", "vmess", "VMESS", "vless", "trojan", "hy2", "wg"] {
+        assert!(parse_link(s).is_err(), "{s}");
+    }
+    let report = import_text("ss\nvmess\n");
+    assert!(report.profiles.is_empty());
+}
