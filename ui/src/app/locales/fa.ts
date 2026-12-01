@@ -601,6 +601,8 @@ const dict: Record<string, string> = {
   "You are connected to {name}": "به {name} وصل هستید",
   "Removing it disconnects you.": "حذف آن اتصال شما را قطع می‌کند.",
   "Disconnect and remove": "قطع اتصال و حذف",
+  "Reconnecting to the engine…": "در حال اتصال دوباره به موتور…",
+  "Remove {n} failed servers from every group?": "{n} سرور ناموفق از همهٔ گروه‌ها حذف شود؟",
 }
 
 export default dict

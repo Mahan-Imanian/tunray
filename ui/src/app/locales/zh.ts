@@ -601,6 +601,8 @@ const dict: Record<string, string> = {
   "You are connected to {name}": "你正连接到 {name}",
   "Removing it disconnects you.": "删除它会断开连接。",
   "Disconnect and remove": "断开并删除",
+  "Reconnecting to the engine…": "正在重新连接引擎…",
+  "Remove {n} failed servers from every group?": "要从所有分组中删除 {n} 个失败的服务器吗？",
 }
 
 export default dict

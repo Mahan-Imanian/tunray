@@ -601,6 +601,8 @@ const dict: Record<string, string> = {
   "You are connected to {name}": "Вы подключены к {name}",
   "Removing it disconnects you.": "Удаление отключит вас.",
   "Disconnect and remove": "Отключить и удалить",
+  "Reconnecting to the engine…": "Переподключение к движку…",
+  "Remove {n} failed servers from every group?": "Удалить {n} неработающих серверов из всех групп?",
 }
 
 export default dict

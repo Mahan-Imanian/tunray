@@ -226,7 +226,7 @@ export default function VpnApp() {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return
       // e.code, not e.key: on a Persian or Russian layout Ctrl K reports a non-Latin letter.
       const letter = e.code.startsWith('Key') ? e.code.slice(3).toLowerCase() : ''
-      const digit = /^(Digit|Numpad)d$/.test(e.code) ? Number(e.code.slice(-1)) : NaN
+      const digit = /^(Digit|Numpad)\d$/.test(e.code) ? Number(e.code.slice(-1)) : NaN
       if (letter === 'k') {
         e.preventDefault()
         setPaletteOpen((v) => !v)
@@ -296,6 +296,11 @@ export default function VpnApp() {
 
   // Servers whose last real test failed; the engine keeps the one you're connected to.
   const failedIds = servers.filter((s) => s.result === 'failed' && s.id !== snap?.conn.live_id).map((s) => s.id)
+  // The palette and the menu go through the same confirm as the chip.
+  const askRemoveFailed = () => {
+    setPage('servers')
+    setFailedConfirm(true)
+  }
   const removeFailed = () => {
     if (busy || !failedIds.length) return
     void call<number>({ type: 'remove_failed' })
@@ -501,7 +506,8 @@ export default function VpnApp() {
   const conflicts = snap?.conflicts ?? []
   const picked = servers.find((s) => s.id === selPick)
   const fastestWorking = [...servers].filter((s) => s.result === 'ok' || s.result === 'slow').sort((x, y) => (x.delay ?? 1e9) - (y.delay ?? 1e9))[0]
-  const chosen = picked ?? fastestWorking ?? servers.find((s) => s.id === sel)
+  // The highlighted row is what Connect uses; the rest only covers an empty or filtered-out list.
+  const chosen = servers.find((s) => s.id === sel) ?? picked ?? fastestWorking
   const errorCount = useMemo(() => logs.filter((l) => l.level === 'error').length, [logs])
   // Whole PC first, then leaving VPN mode, so the reconnect after it already has the right ports.
   const setMode = async (m: Mode) => {
@@ -620,6 +626,7 @@ export default function VpnApp() {
           mode={modeOf(conn)}
           conflicts={conflicts}
           disabled={engineDown}
+          linkLost={!link.connected && snap != null}
           compact={page === 'overview'}
           onConnect={() => {
             const target = chosen
@@ -747,7 +754,7 @@ export default function VpnApp() {
                   {failedConfirm ? (
                     <>
                       <span className="clean-q">
-                        <b>{t('Remove {n} failed servers?', { n: failedIds.length })}</b>
+                        <b>{group ? t('Remove {n} failed servers from every group?', { n: failedIds.length }) : t('Remove {n} failed servers?', { n: failedIds.length })}</b>
                         <small>{t('The one you are connected to stays. Subscription servers come back on its next update.')}</small>
                       </span>
                       <button className="btn ghost" onClick={() => setFailedConfirm(false)}>
@@ -819,7 +826,8 @@ export default function VpnApp() {
                           role="listbox"
                           aria-label={t('Server list')}
                           tabIndex={0}
-                          aria-activedescendant={cur ? `hy-${cur.id}` : undefined}
+                          // In a long list only rendered rows exist, so point at the row only while it is on screen.
+                          aria-activedescendant={cur && (!big || virtual.getVirtualItems().some((v) => rows[v.index]?.id === cur.id)) ? `hy-${cur.id}` : undefined}
                           onKeyDown={onKey}
                           onContextMenu={(e) => {
                             const id = (e.target as HTMLElement).closest<HTMLElement>('[data-id]')?.dataset.id ?? null
@@ -853,7 +861,7 @@ export default function VpnApp() {
                       onRemove={removeOne}
                       onTestAll={() => testIds(null)}
                       failedCount={busy ? 0 : failedIds.length}
-                      onRemoveFailed={removeFailed}
+                      onRemoveFailed={askRemoveFailed}
                       onAdd={() => setAddOpen(true)}
                     />
                   </ContextMenu>
@@ -1010,7 +1018,7 @@ export default function VpnApp() {
         disconnect={() => void call({ type: 'disconnect' }).catch(() => {})}
         testAll={() => testIds(null)}
         failedCount={busy ? 0 : failedIds.length}
-        removeFailed={removeFailed}
+        removeFailed={askRemoveFailed}
         addServers={() => setAddOpen(true)}
         subCount={snap?.subs?.length ?? 0}
         updateSubs={() => void updateSubs(call, null)}
