@@ -109,7 +109,7 @@ pub async fn measure_delay(client: &reqwest::Client, url: &str) -> Result<Result
     if !status.is_success() {
         return Ok(Err(status.as_u16()));
     }
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    tokio::time::sleep(Duration::from_millis(10)).await;
     let start = Instant::now();
     let again = match client.get(url).send().await {
         Ok(r) if r.status().is_success() => {
@@ -153,21 +153,25 @@ async fn rejected(bin: &std::path::Path, profiles: &[Profile], creds: &Credentia
 
 pub async fn real_delay_all<F: FnMut(&TestResult) + Send>(bin: &std::path::Path, profiles: &[Profile], opts: &TestOptions, cancel: &CancellationToken, mut on_result: F) -> Result<Vec<TestResult>> {
     let Some(iface) = opts.interface.as_deref() else { return pass(bin, profiles, opts, None, cancel, &mut on_result).await };
-    // Another VPN is on: test from the real adapter first, and retry only what failed through that VPN.
+    // Another VPN is on: the real adapter decides, and the other VPN is the fallback. Both run at once, so a server that
+    // fails directly costs one timeout instead of two; direct successes still show as soon as they arrive.
     let mut failed = Vec::new();
-    let mut first = pass(bin, profiles, opts, Some(iface), cancel, &mut |r: &TestResult| {
+    let mut on_direct = |r: &TestResult| {
         if matches!(r.outcome, Outcome::Failed { .. }) {
             failed.push(r.id.clone());
         } else {
             on_result(r);
         }
-    })
-    .await?;
+    };
+    let mut ignore = |_: &TestResult| {};
+    let direct = pass(bin, profiles, opts, Some(iface), cancel, &mut on_direct);
+    let through_vpn = pass(bin, profiles, opts, None, cancel, &mut ignore);
+    let (first, second) = tokio::join!(direct, through_vpn);
+    let mut first = first?;
+    let second = second.unwrap_or_default();
     if failed.is_empty() {
         return Ok(first);
     }
-    let retry: Vec<Profile> = profiles.iter().filter(|p| failed.contains(&p.id)).cloned().collect();
-    let second = if cancel.is_cancelled() { Vec::new() } else { pass(bin, &retry, opts, None, cancel, &mut |_| {}).await.unwrap_or_default() };
     for r in first.iter_mut().filter(|r| failed.contains(&r.id)) {
         if let Some(s) = second.iter().find(|s| s.id == r.id && matches!(s.outcome, Outcome::Ok { .. })) {
             r.outcome = s.outcome.clone();
