@@ -137,12 +137,16 @@ pub async fn switch_on(bin: &std::path::Path, current: Session, next: &Profile, 
         Err(error) => return SwitchOutcome::KeptCurrent { current, error },
     };
     current.stop().await;
-    match start_on(bin, next, local, routing, tuning, trial.verified_ms).await {
-        Ok(s) => {
-            trial.stop().await;
-            SwitchOutcome::Switched(s)
+    // The old Xray can take a moment to release its ports, so taking them back is retried briefly.
+    for attempt in 0..4 {
+        if attempt > 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
         }
-        // The fixed ports could not be taken back (another app grabbed one): keep the proven trial.
-        Err(_) => SwitchOutcome::Switched(trial),
+        if let Ok(s) = start_on(bin, next, local.clone(), routing, tuning, trial.verified_ms).await {
+            trial.stop().await;
+            return SwitchOutcome::Switched(s);
+        }
     }
+    // The fixed ports could not be taken back (another app grabbed one): keep the proven trial.
+    SwitchOutcome::Switched(trial)
 }
