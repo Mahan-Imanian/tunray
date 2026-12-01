@@ -27,7 +27,7 @@ body:
     attributes:
       label: TunRay version
       description: Shown in Settings › About.
-      placeholder: 0.2.0
+      placeholder: 0.2.1
     validations:
       required: true
   - type: input

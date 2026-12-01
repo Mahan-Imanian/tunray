@@ -7,6 +7,32 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-01
+
+### Added
+
+- Updates from inside the app. Every 6 hours TunRay checks GitHub for a new version and asks before installing it; the download must carry TunRay's signature, and the app opens again on the new version. Later, Skip this version, Check now and a switch to turn checks off are in the dialog and in Settings › About. If GitHub is blocked and you are connected, the check goes through your server.
+
+### Fixed
+
+- Settings › About showed version 0.1.0; it now shows the version you have.
+- A line that was only a protocol name, such as "ss" or "vmess", crashed the engine when pasted or found in a subscription. It is now skipped.
+- Hysteria2 servers work in VPN mode; before, the service refused them even though tests passed.
+- Changing any setting while VPN mode was on could quietly turn VPN mode off.
+- A custom test address without a host could blank the Settings page; the engine now rejects it.
+- Pressing Disconnect while a connect was still starting could be undone by that connect, and in VPN mode a cancelled connect could stop the next one.
+- If the VPN-mode service stops, the window no longer keeps showing "Protected".
+- Activity and Logs no longer stop updating after a burst of connections.
+- In VPN mode, removing failed servers or updating a subscription could remove the server you were connected to.
+- Importing the same subscription twice at once could delete it.
+- IPv6 ranges in rules now apply, WireGuard servers with IPv6 addresses connect, and Shadowsocks servers that need a plugin are marked as unsupported instead of failing.
+- Keyboard shortcuts work on Persian and Russian keyboard layouts, and no longer act behind an open dialog.
+- A quick double click on Test no longer shows an error and clears the progress.
+- Removing the server you are connected to asks first instead of disconnecting silently; bulk remove keeps it.
+- The command palette can be searched in Persian, Chinese and Russian.
+- Server names can be up to 120 characters in any script; Persian names were cut at about 60.
+- An update that is cancelled halfway no longer removes the VPN-mode service.
+
 ## [0.2.0] - 2026-12-01
 
 ### Added
@@ -86,6 +112,7 @@ versions may change behaviour and settings.
   multiplexing and log detail.
 - A diagnostics report with addresses, names and IDs removed.
 
-[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Mahan-Imanian/tunray/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Mahan-Imanian/tunray/releases/tag/v0.1.0
