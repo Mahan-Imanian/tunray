@@ -6,6 +6,8 @@ pub mod proto;
 #[cfg(windows)]
 pub mod client;
 #[cfg(windows)]
+pub mod scm;
+#[cfg(windows)]
 pub mod secure;
 
 pub const SERVICE_NAME: &str = "TunRaySvc";

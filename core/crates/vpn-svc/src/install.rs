@@ -72,6 +72,15 @@ pub fn install() -> Result<()> {
         command: None,
         actions: Some(vec![restart(5), restart(30)]),
     })?;
+    // Signed-in users may start it (RP for IU); the rest is Windows' default. The app uses this to bring back a
+    // service that stopped, without asking for administrator rights.
+    let sc = std::env::var_os("SystemRoot").map(|r| std::path::PathBuf::from(r).join("System32").join("sc.exe")).unwrap_or_else(|| "sc.exe".into());
+    let sddl = "D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWRPLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)";
+    match std::process::Command::new(sc).args(["sdset", SERVICE_NAME, sddl]).output() {
+        Ok(o) if o.status.success() => {}
+        Ok(o) => eprintln!("Could not let users start the service: {}", String::from_utf8_lossy(&o.stdout).trim()),
+        Err(e) => eprintln!("Could not let users start the service: {e}"),
+    }
     svc.start::<&str>(&[]).context("starting the service")?;
     println!("Installed and started {SERVICE_NAME}.");
     Ok(())

@@ -25,6 +25,8 @@
   Pop $0
   ${If} $0 != 0
     DetailPrint "The VPN-mode service could not be installed (exit code $0). App ports and Whole PC still work."
+    IfSilent +2
+    MessageBox MB_ICONEXCLAMATION|MB_OK "TunRay is installed, but its VPN-mode service couldn't be set up (error $0).$\r$\n$\r$\nApp ports and Whole PC work. VPN mode needs TunRay in Program Files: run the installer again and keep the folder it suggests."
   ${EndIf}
   ; Windows keeps showing a shortcut's old icon until its icon cache is refreshed.
   ; Sysnative reaches the 64-bit tool from this 32-bit installer.

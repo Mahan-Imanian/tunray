@@ -1213,7 +1213,17 @@ impl Daemon {
         let _ = writeln!(r, "\n[Connection]");
         let live = snap.conn.live_id.as_ref().and_then(|id| profiles.iter().position(|p| &p.id == id)).map(|i| format!("server {}", i + 1)).unwrap_or_else(|| "none".into());
         let _ = writeln!(r, "Phase:         {:?}, via {live}", snap.conn.phase);
-        let _ = writeln!(r, "Mode:          {}", if snap.conn.system_proxy { "Whole PC (Windows proxy)" } else { "App ports" });
+        let mode = if snap.conn.vpn_mode {
+            "VPN mode"
+        } else if snap.conn.system_proxy {
+            "Whole PC (Windows proxy)"
+        } else {
+            "App ports"
+        };
+        let _ = writeln!(r, "Mode:          {mode}");
+        let service = tokio::task::spawn_blocking(vpn_svc::scm::query).await.map(|s| s.to_string()).unwrap_or_else(|_| "unknown".into());
+        let in_pf = std::env::current_exe().ok().is_some_and(|e| vpn_svc::secure::in_program_files(&e));
+        let _ = writeln!(r, "VPN service:   {service}; installed in Program Files: {}", if in_pf { "yes" } else { "no" });
         let _ = writeln!(r, "Routing:       {} with {} active rule(s)", snap.routing_mode, snap.rule_count);
         let _ = writeln!(r, "Auto recovery: {}", if settings.auto_switch { "on" } else { "off" });
         let probe_host = url::Url::parse(&settings.probe_url).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
@@ -1359,17 +1369,42 @@ impl Daemon {
         if let Some(l) = guard.as_ref().filter(|l| l.alive()) {
             return Ok(l.clone());
         }
+        let link = match self.svc_connect().await {
+            Ok(l) => l,
+            Err(first) => {
+                // The pipe isn't there. Ask Windows why; a stopped service is started and tried once more.
+                let state = tokio::task::spawn_blocking(vpn_svc::scm::query).await.unwrap_or(vpn_svc::scm::SvcState::Unknown("query failed".into()));
+                let started = matches!(state, vpn_svc::scm::SvcState::Stopped { .. } | vpn_svc::scm::SvcState::Starting)
+                    && (state == vpn_svc::scm::SvcState::Starting || tokio::task::spawn_blocking(vpn_svc::scm::start).await.is_ok_and(|r| r.is_ok()));
+                let mut link = None;
+                if started {
+                    for _ in 0..40 {
+                        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+                        if let Ok(l) = self.svc_connect().await {
+                            link = Some(l);
+                            break;
+                        }
+                    }
+                }
+                match link {
+                    Some(l) => l,
+                    None => bail!("{}", explain_service(&state, &first)),
+                }
+            }
+        };
+        *guard = Some(link.clone());
+        Ok(link)
+    }
+
+    async fn svc_connect(self: &Arc<Self>) -> Result<Arc<crate::vpnsvc::SvcLink>> {
         let weak = Arc::downgrade(self);
-        let link = Arc::new(
+        Ok(Arc::new(
             crate::vpnsvc::SvcLink::connect(move |ev| {
                 let Some(d) = weak.upgrade() else { return };
                 tokio::spawn(async move { d.on_svc_event(ev).await });
             })
-            .await
-            .map_err(|e| anyhow::anyhow!("VPN mode needs the TunRay service, which the installer sets up. Reinstall the app to add it. ({e:#})"))?,
-        );
-        *guard = Some(link.clone());
-        Ok(link)
+            .await?,
+        ))
     }
 
     async fn svc_call(self: &Arc<Self>, req: vpn_svc::proto::Request) -> Result<serde_json::Value> {
@@ -1794,4 +1829,22 @@ async fn import_app(app: String, path: Option<String>) -> Result<ImportReport> {
 pub async fn detect_apps() -> Vec<DetectedApp> {
     let found = tokio::task::spawn_blocking(vpn_core::apps::detect).await.unwrap_or_default();
     found.into_iter().map(|d| DetectedApp { app: d.app.to_string(), name: d.name, path: d.path.display().to_string(), profiles: d.profiles, skipped: d.skipped, note: d.note }).collect()
+}
+
+/// Why VPN mode can't reach its service, in words that say what to do.
+fn explain_service(state: &vpn_svc::scm::SvcState, err: &anyhow::Error) -> String {
+    use vpn_svc::scm::SvcState;
+    let in_program_files = std::env::current_exe().ok().is_some_and(|e| vpn_svc::secure::in_program_files(&e));
+    match state {
+        SvcState::NotInstalled if !in_program_files => {
+            "VPN mode needs TunRay installed in Program Files, where Windows protects its files. Run the installer again and keep the folder it suggests.".into()
+        }
+        SvcState::NotInstalled => "The TunRay service isn't installed. Run the TunRay installer again to add it.".into(),
+        SvcState::Stopped { exit_code } if *exit_code != 0 => {
+            format!("The TunRay service is installed but stopped with Windows error {exit_code} and didn't start again. Restart your PC; if it keeps happening, run the installer again.")
+        }
+        SvcState::Stopped { .. } | SvcState::Starting => "The TunRay service is installed but didn't start. Restart your PC; if it keeps happening, run the installer again.".into(),
+        SvcState::Running => format!("The TunRay service is running but didn't answer ({err:#}). Try again in a moment."),
+        SvcState::Unknown(e) => format!("VPN mode needs the TunRay service, which the installer sets up. Run the installer again to add it. ({e}; {err:#})"),
+    }
 }
