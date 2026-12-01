@@ -7,6 +7,17 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-01
+
+### Changed
+
+- Much faster, measured side by side with v2rayN 7.25.6 on the same PC: testing 20 servers takes about 0.15 s instead of 4 s, connecting under 35 ms instead of about 0.3 s, and a switch leaves a 16–23 ms gap instead of about 50 ms. The details are in docs/benchmark.md.
+  - Waiting for Xray to open its port no longer costs 500 ms: Windows retries a connection to a closed local port, so each check is now capped.
+  - The engine keeps two Xray processes started and waiting, so connects, switches and tests skip the 250 ms Windows takes to start one.
+  - With another VPN on, the fallback test through that VPN runs at the same time as the direct one, so an unreachable server costs one timeout instead of two.
+  - Servers on this PC or the local network are no longer bound to the real network adapter, which stalled them for about 3 s.
+- Updates download in the background and install when you restart. An Update button appears next to the TunRay name and a Restart to update item in the tray once a version is ready; TunRay restarts into it in a few seconds and reconnects to the server you were on. Settings › About shows the download, what's new and the Update automatically switch. The update dialog is gone.
+
 ## [0.2.2] - 2026-12-01
 
 ### Fixed
@@ -129,7 +140,8 @@ versions may change behaviour and settings.
   multiplexing and log detail.
 - A diagnostics report with addresses, names and IDs removed.
 
-[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.3...HEAD
+[0.2.3]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Mahan-Imanian/tunray/compare/v0.1.0...v0.2.0
