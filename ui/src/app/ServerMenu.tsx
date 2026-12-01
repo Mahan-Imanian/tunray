@@ -25,7 +25,6 @@ type Props = {
 
 const Key = ({ k }: { k: string }) => <span className="mi-key">{k}</span>
 
-/** Right-click menu for the server list: everything you can do to one server, with its shortcut. */
 export function ServerMenu(p: Props) {
   const s = p.server
   if (!s) {

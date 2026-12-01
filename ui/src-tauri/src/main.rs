@@ -16,7 +16,6 @@ use tokio::sync::{Mutex, mpsc, oneshot};
 
 static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
-/// The connection as the tray and notifications last showed it.
 #[derive(Clone, Default, PartialEq)]
 struct Shown {
     on: bool,
@@ -25,7 +24,6 @@ struct Shown {
 
 static SHOWN: std::sync::Mutex<Option<Shown>> = std::sync::Mutex::new(None);
 
-/// True when the window can't be seen right now: closed to the tray, minimised, or behind others.
 fn in_background(app: &AppHandle) -> bool {
     match app.get_webview_window("main") {
         Some(w) => !w.is_visible().unwrap_or(false) || w.is_minimized().unwrap_or(false) || !w.is_focused().unwrap_or(false),
@@ -38,8 +36,7 @@ fn notify(app: &AppHandle, title: &str, body: &str) {
     let _ = app.notification().builder().title(title).body(body).show();
 }
 
-/// Keeps the tray icon, its tooltip and its menu in step with the connection, and tells the user
-/// with a Windows notification when it changes while the window is out of sight.
+/// Keeps the tray in step with the connection and notifies only when it changes while the window is out of sight.
 fn on_state(app: &AppHandle, snap: &Value) {
     let conn = &snap["conn"];
     let on = conn["phase"].as_str() == Some("on");
@@ -237,7 +234,6 @@ const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_NAME: &str = "TunRay";
 const OLD_RUN_NAME: &str = "vpn-app";
 
-/// Whether the app starts with Windows (into the tray).
 #[tauri::command]
 fn get_autostart() -> bool {
     winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).open_subkey(RUN_KEY).and_then(|k| k.get_value::<String, _>(RUN_NAME)).is_ok()
@@ -309,14 +305,12 @@ fn set_background(w: &WebviewWindow, background: bool) {
 /// Bumped whenever the window is shown or hidden, so a stale unload timer does nothing.
 static HIDE_GEN: AtomicU64 = AtomicU64::new(0);
 
-/// How long a window closed to the tray keeps its web view before it is unloaded to free memory.
 fn unload_after() -> Duration {
     let secs = std::env::var("VPN_TRAY_UNLOAD_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(300);
     Duration::from_secs(secs)
 }
 
-/// Sizes a new window to fit the screen it opens on, above the taskbar, and centres it there:
-/// 1280 x 800 where that fits, smaller on small or scaled-up screens, so nothing is cut off.
+/// Fits a new window above the taskbar of its screen, centred: 1280 x 800 where that fits, smaller on small or scaled screens.
 fn fit_to_screen(w: &WebviewWindow) {
     use tauri::{PhysicalPosition, PhysicalSize};
     let Some(m) = w.current_monitor().ok().flatten().or_else(|| w.primary_monitor().ok().flatten()) else { return };

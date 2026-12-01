@@ -84,7 +84,6 @@ export default function VpnApp() {
   const [q, setQ] = useState('')
   const [sortDelay, setSortDelay] = useState<0 | 1 | -1>(0)
   const [selPick, setSel] = useState<string | null>(null)
-  // Several servers picked with Ctrl A, Ctrl-click or Shift-click, for one action on all of them.
   const [multi, setMulti] = useState<Set<string>>(new Set())
   const [bulkConfirm, setBulkConfirm] = useState(false)
   const [failedConfirm, setFailedConfirm] = useState(false)
@@ -156,8 +155,7 @@ export default function VpnApp() {
       setPending(new Set())
       const one = single
       setSingle(null)
-      // The list already shows the outcome (counts, ranking, the clean-up chip), so only screen
-      // readers hear it; a toast would just cover the results.
+      // The list already shows the outcome, so only screen readers hear it; a toast would cover the results.
       if (e.cancelled) {
         setAnnounce(t('{ok} of {total} answered before you stopped it.', { ok: e.ok, total: e.total }))
         return
@@ -188,7 +186,6 @@ export default function VpnApp() {
       else if (r.skipped.length) toast(r.added === 1 ? t('Added 1 server') : t('Added {n} servers', { n: r.added }), { id, description: bits })
       // New servers appear and start testing on screen, which says it better than a toast.
       else toast.dismiss(id)
-      // Show what came in, and test it unless that's turned off in Settings › Testing.
       const ids = r.ids ?? []
       if (ids.length) {
         setPage('servers')
@@ -241,7 +238,6 @@ export default function VpnApp() {
         e.preventDefault()
         searchRef.current?.focus()
       } else if (e.key.toLowerCase() === 't' && page === 'servers' && !busy) {
-        // Ctrl T tests what's selected: several picked servers, or the highlighted one.
         e.preventDefault()
         if (picks.length > 1) testIds(picks)
         else if (sel) testIds([sel])
@@ -372,7 +368,6 @@ export default function VpnApp() {
       setRenaming(cur.id)
     } else if (e.key === 'Delete' && sel) remove(sel)
     else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && /\S/.test(e.key)) {
-      // Type the start of a name to jump to it, like a file list.
       const now = Date.now()
       typed.current = now - typedAt.current < 800 ? typed.current + e.key.toLowerCase() : e.key.toLowerCase()
       typedAt.current = now
@@ -477,7 +472,6 @@ export default function VpnApp() {
 
   const conflicts = snap?.conflicts ?? []
   const picked = servers.find((s) => s.id === selPick)
-  // The sidebar connects to the server you picked; if you never picked one, to the fastest working one.
   const fastestWorking = [...servers].filter((s) => s.result === 'ok' || s.result === 'slow').sort((x, y) => (x.delay ?? 1e9) - (y.delay ?? 1e9))[0]
   const chosen = picked ?? fastestWorking ?? servers.find((s) => s.id === sel)
   const errorCount = useMemo(() => logs.filter((l) => l.level === 'error').length, [logs])

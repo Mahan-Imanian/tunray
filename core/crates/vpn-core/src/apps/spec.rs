@@ -3,8 +3,7 @@ use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use serde_json::Value;
 use url::form_urlencoded;
 
-/// One outbound read from another app's config, normalised so every source shares a single
-/// link builder and the link parser stays the only place that understands protocols.
+/// Normalised outbound from another app, so the link parser stays the only place that understands protocols.
 #[derive(Debug, Default, Clone)]
 pub struct Spec {
     /// vless, vmess, trojan, ss or hysteria2.
@@ -146,7 +145,6 @@ impl Spec {
     }
 }
 
-/// String view of a JSON or YAML scalar; numbers and booleans become their text form.
 pub fn s(v: &Value, key: &str) -> String {
     match v.get(key) {
         Some(Value::String(x)) => x.clone(),

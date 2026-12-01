@@ -5,9 +5,8 @@ use std::time::Duration;
 
 use vpn_core::netenv::Adapter;
 
-/// What to try, in order, when the live server stops answering: the same server again first
-/// (after sleep or a network change a fresh connection usually fixes it), then servers that passed
-/// their last test, fastest first. `candidates` pairs each server with its last good delay.
+/// The same server first (after sleep or a network change a fresh connection usually fixes it), then servers that passed
+/// their last test, fastest first.
 pub fn fallback_order(current: &str, candidates: &[(String, Option<u32>)], max: usize) -> Vec<String> {
     let mut rest: Vec<&(String, Option<u32>)> = candidates.iter().filter(|(id, ms)| id != current && ms.is_some()).collect();
     rest.sort_by_key(|(_, ms)| ms.unwrap_or(u32::MAX));

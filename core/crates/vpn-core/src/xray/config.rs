@@ -29,9 +29,7 @@ pub struct LocalInbound {
     pub http_port: u16,
     pub creds: Credentials,
     pub system_port: Option<u16>,
-    /// Listen on every interface so other devices on the network can use the ports.
     pub allow_lan: bool,
-    /// Require the credentials on the SOCKS and HTTP ports.
     pub auth: bool,
 }
 
@@ -45,7 +43,6 @@ impl LocalInbound {
     }
 }
 
-/// Connection options that apply to every session.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Tuning {
     /// Multiplex connections over one. Skipped where Xray doesn't allow it (Vision flow, XHTTP).
@@ -106,8 +103,7 @@ fn stream(p: &Profile) -> Value {
         }
         Security::Tls { sni, alpn, fingerprint, allow_insecure: _ } => {
             s.insert("security".into(), json!("tls"));
-            // Xray 26 refuses "allowInsecure" outright, which made every server whose link had
-            // insecure=1 unusable. It's dropped; links can pin the certificate instead (pcs, vcn).
+            // Xray 26 refuses "allowInsecure" outright, so it's dropped; links can pin the certificate instead (pcs, vcn).
             let mut t = json!({ "serverName": sni.clone().unwrap_or_else(|| p.address.clone()) });
             for (key, field) in [("pcs", "pinnedPeerCertSha256"), ("vcn", "verifyPeerCertByName"), ("ech", "echConfigList")] {
                 if let Some(v) = p.extra.get(key).filter(|v| !v.is_empty()) {
@@ -235,11 +231,9 @@ pub fn connect_config_tuned(p: &Profile, local: &LocalInbound, routing: &crate::
     }))
 }
 
-/// Routes for VPN mode: four /2 blocks per family. They leave the default route alone (register 5) and,
-/// being more specific than the /1 pairs other VPNs install, win over them without any metric games.
+/// Four /2 blocks per family: the default route stays alone, and they beat the /1 pairs other VPNs install without metric games.
 pub const TUN_ROUTES: &[&str] = &["0.0.0.0/2", "64.0.0.0/2", "128.0.0.0/2", "192.0.0.0/2", "::/2", "4000::/2", "8000::/2", "c000::/2"];
 
-/// Options for VPN mode (Xray's own TUN).
 #[derive(Debug, Clone)]
 pub struct TunOptions {
     pub subnet: (std::net::Ipv4Addr, u8),
@@ -247,8 +241,7 @@ pub struct TunOptions {
     pub mtu: u16,
     /// Block DNS outside the tunnel with WFP. Off when chaining, so the other VPN's own lookups keep working.
     pub block_leaks: bool,
-    /// Pin Xray's own connections to this adapter instead of the physical one. Set when chaining through
-    /// another VPN that the user keeps running; `None` means the physical adapter ("auto").
+    /// Pin Xray's own connections to this adapter when chaining through another VPN; `None` means the physical adapter.
     pub outbound_interface: Option<String>,
 }
 
@@ -258,16 +251,12 @@ impl Default for TunOptions {
     }
 }
 
-/// DNS-over-HTTPS servers VPN mode asks through the proxy, in order.
 pub const TUN_DOH: &[&str] = &["https://dns.google/dns-query", "https://cloudflare-dns.com/dns-query", "https://1.1.1.1/dns-query", "https://8.8.8.8/dns-query"];
 
-/// Private and link-local ranges that stay off the tunnel.
 pub const LAN_RANGES: &[&str] = &["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "224.0.0.0/4", "255.255.255.255/32", "fc00::/7", "fe80::/10", "ff00::/8"];
 
-/// VPN mode: the authenticated local ports stay (the connect probe uses them) and a TUN inbound is added.
-/// Xray writes the routes, binds its own sockets to the physical adapter so they never loop into the
-/// tunnel (register 1), answers DNS itself over DoH through the proxy (register 2) and blocks DNS
-/// outside the tunnel with WFP filters that it removes on exit (register 3).
+/// The authenticated local ports stay (the connect probe uses them). Xray binds its sockets to the physical adapter so they never
+/// loop into the tunnel, answers DNS over DoH through the proxy, and blocks outside DNS with WFP filters it removes on exit.
 pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result<Value, ConfigError> {
     let mut cfg = connect_config(p, &LocalInbound { system_port: None, ..local.clone() })?;
     let gateway = std::net::Ipv4Addr::from(u32::from(tun.subnet.0) + 1);
@@ -309,7 +298,6 @@ pub fn test_config(profiles: &[Profile], free: &[u16], creds: &Credentials) -> T
     test_config_via(profiles, free, creds, None)
 }
 
-/// Like `test_config`, with every server reached through one network adapter when `iface` is set.
 pub fn test_config_via(profiles: &[Profile], free: &[u16], creds: &Credentials, iface: Option<&str>) -> TestPlan {
     let mut inbounds = Vec::new();
     let mut outbounds = Vec::new();

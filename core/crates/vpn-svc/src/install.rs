@@ -45,8 +45,7 @@ pub fn install() -> Result<()> {
         name: OsString::from(SERVICE_NAME),
         display_name: OsString::from(DISPLAY_NAME),
         service_type: ServiceType::OWN_PROCESS,
-        // Automatic so it puts back any setting left by a crash at boot, before VPN mode is
-        // needed again, and so the engine never has to start it (which would need admin rights).
+        // Automatic so it restores crash leftovers at boot, and the engine never needs admin rights to start it.
         start_type: ServiceStartType::AutoStart,
         error_control: ServiceErrorControl::Normal,
         executable_path: exe,

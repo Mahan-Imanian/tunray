@@ -35,7 +35,6 @@ const pages = (): [Page, string, typeof Server, string][] => [
   ['settings', t('Settings'), Settings2, 'Ctrl 6'],
 ]
 
-/** Ctrl K: everything the app can do, by typing. */
 export function Palette(p: Props) {
   const run = (f: () => void) => () => {
     p.onOpenChange(false)

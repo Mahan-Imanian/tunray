@@ -16,7 +16,6 @@ function arrows<T extends string>(e: KeyboardEvent, items: Item<T>[], value: T, 
   ;(e.currentTarget.parentElement?.querySelector(`[data-v="${n.value}"]`) as HTMLElement | null)?.focus()
 }
 
-/** Filter tabs: text with a count and a sliding underline. Used wherever a list is narrowed. */
 export function Tabs<T extends string>({ items, value, onChange, label }: { items: Item<T>[]; value: T; onChange: (v: T) => void; label: string }) {
   const id = useId()
   return (
@@ -40,7 +39,6 @@ export function Tabs<T extends string>({ items, value, onChange, label }: { item
   )
 }
 
-/** A real choice between a few options (mode, action). */
 export function Choice<T extends string>({ items, value, onChange, label, disabled, full }: { items: Item<T>[]; value: T; onChange: (v: T) => void; label: string; disabled?: boolean; full?: boolean }) {
   const id = useId()
   return (
@@ -82,7 +80,6 @@ export function StateGlyph({ state, size = 12 }: { state: 'off' | 'connecting' |
         <path d="M6 1.2a4.8 4.8 0 0 1 4.8 4.8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
       </svg>
     )
-  // Off is a ready state, not a failure: a solid disc with a power mark, as complete as the check.
   return (
     <svg className="glyph off" width={s} height={s} viewBox="0 0 12 12" aria-hidden>
       <circle cx="6" cy="6" r="6" fill="currentColor" />

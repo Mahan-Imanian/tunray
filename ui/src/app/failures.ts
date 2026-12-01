@@ -18,7 +18,6 @@ const WHY = {
   server: () => t('Your internet works, so this server is blocked or offline. Try another server.'),
 } as const
 
-/** A connection failure in the user's language: what failed, and whether the internet, the network or the server is to blame. */
 export function explainFailure(e: Notice) {
   if (e.kind === 'sub_expiring' && e.amount === 0) return { title: t('{name} has expired', { name: e.server ?? '' }), description: t('Renew it with your provider to keep using its servers.') }
   const title = e.kind ? t(TITLES[e.kind](), { name: e.server ?? '', n: e.amount ?? 0 }) : e.title

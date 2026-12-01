@@ -17,7 +17,6 @@ function size(bytes: number) {
   return bytes >= GB ? `${(bytes / GB).toFixed(bytes >= 100 * GB ? 0 : 1)} GB` : `${Math.max(0, Math.round(bytes / 1024 ** 2))} MB`
 }
 
-/** Traffic used and time left, as the provider reports them; amber once it's near a limit. */
 function Usage({ info }: { info: SubInfo }) {
   const [now] = useState(Date.now)
   const used = (info.upload ?? 0) + (info.download ?? 0)

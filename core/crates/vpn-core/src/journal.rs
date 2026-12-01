@@ -1,9 +1,7 @@
-//! Write-ahead journal for system changes that VPN mode depends on (register 4).
+//! Write-ahead journal for system changes VPN mode depends on.
 //!
-//! Xray removes its own routes, WFP filters and Wintun adapter when it exits, even after a crash.
-//! What it restores only on a clean stop is the "weak host send" setting it changes on the physical
-//! adapter. Each change is written and flushed here before it is made, so if the engine is killed
-//! the next start puts the previous values back.
+//! Xray removes its routes, WFP filters and Wintun adapter even after a crash, but restores "weak host send" only on a clean
+//! stop, so each change is flushed here first and the next start puts the previous values back.
 
 use std::path::PathBuf;
 
@@ -46,8 +44,7 @@ impl Journal {
         Ok(())
     }
 
-    /// Records the current value before anything changes it. The first value recorded for a
-    /// setting wins, so a repeated call can't overwrite the user's original with ours.
+    /// The first value recorded wins, so a repeated call can't overwrite the user's original with ours.
     pub fn remember_weak_host_send(&self, ops: &dyn SystemOps, luid: u64, ipv6: bool) -> Result<()> {
         let mut changes = self.pending();
         if changes.iter().any(|c| matches!(c, Change::WeakHostSend { luid: l, ipv6: v, .. } if *l == luid && *v == ipv6)) {
@@ -58,8 +55,7 @@ impl Journal {
         self.write(&changes)
     }
 
-    /// Puts every recorded setting back, newest first, then clears the journal. Entries that fail
-    /// stay in the journal so the next start tries again. Returns what was restored.
+    /// Restores newest first. Entries that fail stay so the next start tries again.
     pub fn restore(&self, ops: &dyn SystemOps) -> Result<Vec<Change>> {
         let changes = self.pending();
         let mut done = Vec::new();
@@ -110,7 +106,7 @@ impl SystemOps for WindowsOps {
         Ok(Self::row(luid, ipv6)?.WeakHostSend)
     }
 
-    /// Needs administrator rights; the engine only calls it once it runs as the service (M3).
+    /// Needs administrator rights; only the service calls it.
     fn set_weak_host_send(&self, luid: u64, ipv6: bool, enabled: bool) -> Result<()> {
         use windows_sys::Win32::NetworkManagement::IpHelper::{GetIpInterfaceEntry, InitializeIpInterfaceEntry, MIB_IPINTERFACE_ROW, SetIpInterfaceEntry};
         use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_INET6};

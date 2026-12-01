@@ -20,7 +20,6 @@ function conflictDetail(c: Conflict) {
   return t('Another app has set a Windows proxy. TunRay puts it back when you disconnect.')
 }
 
-/** The most important warning in the app, so it gets a row of its own with the details one click away. */
 function ConflictRow({ conflicts }: { conflicts: Conflict[] }) {
   const [open, setOpen] = useState(false)
   if (!conflicts.length) return null
@@ -45,11 +44,7 @@ function ConflictRow({ conflicts }: { conflicts: Conflict[] }) {
   )
 }
 
-/**
- * The connection, drawn as the path traffic takes: this PC, the server, the internet.
- * One explicit button connects; the mode control only chooses who uses the connection.
- * On Overview, which shows the full route itself, the sidebar keeps only a compact status row.
- */
+// On Overview, which draws the full route itself, the sidebar keeps only a compact status row.
 export function ConnModule(p: {
   phase: Phase
   switching: boolean

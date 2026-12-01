@@ -8,7 +8,7 @@ use super::spec::{Spec, b, header, list, port, s};
 /// Outbound types that route traffic but are not servers; they are left out quietly.
 const NOT_SERVERS: &[&str] = &["selector", "urltest", "direct", "block", "dns", "loadbalance", "fallback"];
 
-/// One sing-box outbound as a spec. Ok(None) for selectors and other non-server outbounds.
+/// Ok(None) for selectors and other non-server outbounds.
 pub fn spec_of(o: &Value) -> std::result::Result<Option<Spec>, String> {
     let kind = s(o, "type").to_ascii_lowercase();
     if NOT_SERVERS.contains(&kind.as_str()) {

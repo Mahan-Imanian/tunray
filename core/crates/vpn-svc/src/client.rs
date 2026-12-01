@@ -1,5 +1,3 @@
-//! A small client for the service pipe, for vpnctl and the engine.
-
 use std::os::windows::io::RawHandle;
 use std::time::Duration;
 
@@ -28,8 +26,7 @@ pub struct Reply {
     pub data: Value,
 }
 
-/// Opens with exactly the rights the pipe grants interactive users; plain GENERIC_WRITE would
-/// ask for FILE_CREATE_PIPE_INSTANCE too and be refused.
+/// Asks only for the rights the pipe grants users; GENERIC_WRITE would add FILE_CREATE_PIPE_INSTANCE and be refused.
 /// Returned as an integer so no raw pointer is held across an await (keeps the future Send).
 fn open_raw(name: &str) -> std::io::Result<usize> {
     let w = crate::secure::wide(name);
@@ -42,9 +39,7 @@ fn open_raw(name: &str) -> std::io::Result<usize> {
 }
 
 impl Client {
-    /// Connects to the service. With `require_admin_owner` (always, outside of debugging) the pipe
-    /// must belong to SYSTEM or Administrators, so a pipe another user created under the same name
-    /// never receives server credentials.
+    /// With `require_admin_owner` the pipe must belong to SYSTEM or Administrators, so a pipe another user squats never gets credentials.
     pub async fn connect(require_admin_owner: bool) -> Result<Self> {
         let mut tries = 0;
         let raw = loop {
@@ -84,7 +79,7 @@ impl Client {
         Ok(serde_json::from_slice(&self.buf)?)
     }
 
-    /// Sends a request and waits for its reply. Events that arrive meanwhile go to `on_event`.
+    /// Events that arrive while waiting go to `on_event`.
     pub async fn request(&mut self, req: Request, mut on_event: impl FnMut(Event)) -> Result<Reply> {
         let id = self.send(req).await?;
         loop {

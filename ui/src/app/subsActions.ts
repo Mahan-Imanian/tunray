@@ -4,7 +4,6 @@ import { t } from './i18n'
 
 type Call = <T = unknown>(req: Request, opts?: { quiet?: boolean }) => Promise<T>
 
-/** Updates subscriptions and says what changed in one toast. */
 export async function updateSubs(call: Call, ids: string[] | null) {
   try {
     const out = await call<SubUpdate[]>({ type: 'update_subs', ids })

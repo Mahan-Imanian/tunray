@@ -1,5 +1,4 @@
-//! Read-only view of the network environment: adapters, other VPN or proxy apps, and a free
-//! subnet for our TUN adapter. Nothing here changes the system.
+//! Read-only view of adapters, other VPN or proxy apps, and a free subnet for our TUN adapter.
 
 use std::net::Ipv4Addr;
 
@@ -75,7 +74,6 @@ const VPN_BRANDS: &[(&str, &str)] = &[
     ("mihomo", "Clash"),
 ];
 
-/// The VPN's product name when the adapter shows it, otherwise the adapter's own name.
 pub fn vpn_label(a: &Adapter) -> String {
     let text = format!("{} {}", a.name, a.description).to_lowercase();
     VPN_BRANDS.iter().find(|(w, _)| text.contains(w)).map(|(_, l)| l.to_string()).unwrap_or_else(|| a.name.clone())
@@ -89,9 +87,7 @@ pub fn is_tunnel(a: &Adapter) -> bool {
     TUNNEL_WORDS.iter().any(|w| text.contains(w)) || (a.if_type == IF_TYPE_TUNNEL && a.ipv4.iter().any(|(ip, _)| !ip.is_link_local()))
 }
 
-/// Combines what was found into plain-language conflicts. `foreign_proxy` is a Windows proxy
-/// that another app set (host:port), if any. Another VPN or proxy app that is only running, with
-/// no active adapter and no Windows proxy, isn't in the way, so it isn't listed.
+/// An app that is only running, with no active adapter and no Windows proxy, isn't in the way, so it isn't listed.
 pub fn conflicts(adapters: &[Adapter], foreign_proxy: Option<&str>) -> Vec<Conflict> {
     let mut out = Vec::new();
     for a in adapters.iter().filter(|a| a.up && is_tunnel(a)) {
@@ -114,9 +110,7 @@ pub fn conflicts(adapters: &[Adapter], foreign_proxy: Option<&str>) -> Vec<Confl
     out
 }
 
-/// While any VPN adapter is up (another app's, or TunRay's own in VPN mode), the real network
-/// adapter (Wi-Fi or Ethernet) that tests and downloads can bind to, so they reach servers the way
-/// a plain connection would rather than through that tunnel.
+/// The physical adapter (Wi-Fi or Ethernet) that tests and downloads bind to while any VPN adapter is up.
 pub fn physical_adapter(adapters: &[Adapter]) -> Option<String> {
     let tunnel = |a: &Adapter| a.up && (is_tunnel(a) || a.name == OWN_ADAPTER) && a.ipv4.iter().any(|(ip, _)| !ip.is_link_local());
     if !adapters.iter().any(tunnel) {
@@ -130,8 +124,7 @@ pub fn physical_adapter(adapters: &[Adapter]) -> Option<String> {
     adapters.iter().filter(usable).min_by_key(|a| if a.if_type == 6 || a.if_type == 71 { 0 } else { 1 }).map(|a| a.name.clone())
 }
 
-/// The other VPN's adapter that VPN mode can chain through: exactly one active tunnel with a real
-/// address. With two or more, VPN mode refuses rather than guess.
+/// Exactly one active tunnel with a real address; with two or more, VPN mode refuses rather than guess.
 pub fn chain_adapter(adapters: &[Adapter]) -> Option<Adapter> {
     let mut up = adapters.iter().filter(|a| a.up && is_tunnel(a) && a.ipv4.iter().any(|(ip, _)| !ip.is_link_local()));
     match (up.next(), up.next()) {
@@ -204,13 +197,12 @@ pub fn adapters() -> anyhow::Result<Vec<Adapter>> {
     Ok(out)
 }
 
-/// True when this process runs with administrator rights, which VPN mode needs.
 #[cfg(windows)]
 pub fn is_elevated() -> bool {
     unsafe { windows_sys::Win32::UI::Shell::IsUserAnAdmin() != 0 }
 }
 
-/// Scans the system. `our_proxy` is true while this app owns the Windows proxy setting.
+/// `our_proxy` is true while this app owns the Windows proxy setting.
 #[cfg(windows)]
 pub fn scan(our_proxy: bool) -> Vec<Conflict> {
     let adapters = adapters().unwrap_or_default();

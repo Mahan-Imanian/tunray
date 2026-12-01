@@ -33,7 +33,6 @@ export const ACTION_LABEL: Record<RuleAction, string> = {
   },
 }
 
-/** Colours for a route, shared by Rules and Activity so a route always looks the same. */
 export const ROUTE: Record<string, { label: string; bg: string; fg: string }> = {
   proxy: { get label() { return t('Proxy') }, bg: 'rgba(62,201,190,.14)', fg: '#8fe3da' },
   direct: { get label() { return t('Direct') }, bg: 'rgba(50,215,75,.14)', fg: '#5fe07a' },
@@ -70,7 +69,6 @@ export function describeMatcher(m: string): { main: string; sub: string } {
   return { main: m, sub: m.endsWith('/32') || m.endsWith('/128') ? t('this address') : t('this address range') }
 }
 
-/** The two connection modes, named the same everywhere. */
 export const MODE_LABEL = {
   get ports() {
     return t('App ports')
@@ -87,7 +85,6 @@ export function modeOf(conn: { system_proxy: boolean; vpn_mode?: boolean } | nul
   return conn?.vpn_mode ? 'vpn' : conn?.system_proxy ? 'system' : 'ports'
 }
 
-/** Session clock, 02:14:09, used in the sidebar and on Overview. */
 export function fmtClock(ms: number) {
   const s = Math.max(0, Math.floor(ms / 1000))
   const p = (n: number) => String(n).padStart(2, '0')

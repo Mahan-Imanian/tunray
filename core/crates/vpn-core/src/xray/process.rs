@@ -26,8 +26,7 @@ pub enum CoreEvent {
     GaveUp { reason: String },
 }
 
-/// Every Xray child joins one Job Object that kills its members when the job handle closes,
-/// so Xray cannot outlive the engine even after a force-kill.
+/// Every Xray child joins a kill-on-close Job Object, so Xray can't outlive the engine even after a force-kill.
 #[cfg(windows)]
 mod job {
     use std::sync::OnceLock;
@@ -99,8 +98,7 @@ pub async fn wait_port_or_exit(child: &mut Child, port: u16, timeout: Duration) 
     bail!("Xray did not open port {port} within {} ms", timeout.as_millis())
 }
 
-/// A short-lived local proxy whose connections leave through one network adapter, for downloads
-/// that should go around another VPN. It stops when dropped.
+/// A short-lived local proxy that leaves through one adapter, for downloads that should bypass another VPN. Stops on drop.
 pub struct BoundProxy {
     _child: Child,
     pub url: String,

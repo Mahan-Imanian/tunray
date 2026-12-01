@@ -5,7 +5,6 @@ import zh from './locales/zh'
 
 export type Lang = 'en' | 'fa' | 'zh' | 'ru'
 
-/** Each language's own name, shown in the picker. */
 export const LANGS: { id: Lang; name: string; dir: 'ltr' | 'rtl' }[] = [
   { id: 'en', name: 'English', dir: 'ltr' },
   { id: 'fa', name: 'فارسی', dir: 'rtl' },
@@ -55,7 +54,6 @@ export function getLang() {
   return lang
 }
 
-/** Translates English text, filling {name} placeholders. */
 export function t(text: string, vars?: Record<string, string | number>) {
   const out = lang === 'en' ? text : (DICTS[lang][text] ?? text)
   const filled = vars ? out.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : out
@@ -67,7 +65,6 @@ export function ms(n: string | number) {
   return lang === 'fa' ? `⁦${n} ms⁩` : `${n} ms`
 }
 
-/** Re-renders a component when the language changes. */
 export function useLang() {
   return useSyncExternalStore(
     (f) => {

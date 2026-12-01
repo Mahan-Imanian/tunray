@@ -128,9 +128,8 @@ fn name_of(u: &Url, fallback: &str) -> String {
     u.fragment().map(|f| clean_name(&pct(f))).filter(|s| !s.is_empty()).unwrap_or_else(|| fallback.to_string())
 }
 
-/// A server name as people should see it: no invisible control or direction-override characters
-/// (they reverse or hide the text around them), single spaces, at most 120 characters. The
-/// zero-width joiner stays, because emoji sequences need it.
+/// Strips control and direction-override characters (they can reverse or hide text), collapses spaces and caps at 120
+/// characters. The zero-width joiner stays, because emoji sequences need it.
 pub fn clean_name(s: &str) -> String {
     let hidden = |c: char| c.is_control() || matches!(c, '\u{200B}' | '\u{200C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{2060}' | '\u{FEFF}');
     let kept: String = s.chars().map(|c| if c.is_whitespace() { ' ' } else { c }).filter(|c| !hidden(*c)).collect();
@@ -142,8 +141,7 @@ fn finish(mut p: Profile) -> Profile {
     p
 }
 
-/// Escapes "/" inside the password or UUID part. Some generators leave it raw, and a URL parser
-/// then ends the address at that "/", so the real host and port are lost.
+/// Some generators leave "/" raw in the password or UUID, and a URL parser then cuts the host and port off.
 fn escape_userinfo(s: &str) -> std::borrow::Cow<'_, str> {
     let Some(start) = s.find("://").map(|i| i + 3) else { return s.into() };
     let end = s[start..].find(['?', '#']).map_or(s.len(), |i| start + i);

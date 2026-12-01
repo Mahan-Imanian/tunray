@@ -11,7 +11,6 @@ fn local_app_data() -> PathBuf {
     std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
 }
 
-/// Where the engine keeps servers, results and the system-proxy journal.
 /// Moves data from the old folder, which a per-user install would now use as its program folder.
 pub fn data_dir() -> PathBuf {
     let dir = local_app_data().join(DATA_DIR_NAME);

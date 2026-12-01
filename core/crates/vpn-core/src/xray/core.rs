@@ -93,7 +93,6 @@ impl CoreStore {
         Ok(bin)
     }
 
-    /// Checks the Wintun driver next to a core before VPN mode may start.
     pub fn verify_wintun(&self, version: &str) -> Result<PathBuf> {
         let dll = self.root.join(version).join("wintun.dll");
         let actual = sha256_cached(&dll).context("wintun.dll is missing, so VPN mode cannot start")?;

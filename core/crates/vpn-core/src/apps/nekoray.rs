@@ -201,7 +201,6 @@ fn json_entries(profiles: &Path, groups: &Path, fallback: &str) -> Result<Vec<En
         .collect())
 }
 
-/// One classic NekoRay profile (`type` plus `bean`) as a spec.
 pub fn spec_of(v: &Value) -> std::result::Result<Spec, String> {
     let kind = s(v, "type").to_ascii_lowercase();
     let bean = v.get("bean").ok_or("profile has no bean")?;

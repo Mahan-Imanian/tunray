@@ -24,7 +24,6 @@ struct Results {
     ping: Option<LastResult>,
     real: Option<LastResult>,
     tested_at: Option<u64>,
-    /// The last real test only got through another VPN that was on, not the real adapter.
     #[serde(default)]
     via_vpn: bool,
 }
@@ -45,14 +44,11 @@ pub struct Settings {
     pub test_concurrency: usize,
     pub test_timeout_secs: u64,
     pub probe_url: String,
-    /// Switch to the next working server when the live one stops answering.
     pub auto_switch: bool,
     /// Fixed local ports, kept across switches so apps pointed at them carry on.
     pub socks_port: u16,
     pub http_port: u16,
-    /// Ask for a username and password on the local ports.
     pub local_auth: bool,
-    /// Let other devices on the network use the local ports.
     pub allow_lan: bool,
     pub mux: bool,
     pub log_level: String,
@@ -60,7 +56,6 @@ pub struct Settings {
     pub bypass: String,
     /// Hours between automatic subscription updates; 0 turns them off.
     pub sub_auto_hours: u32,
-    /// Download subscriptions through the live connection when there is one.
     pub sub_via_proxy: bool,
     /// "off", "last" or "fastest".
     pub connect_on_launch: String,
@@ -70,7 +65,6 @@ pub struct Settings {
     pub vpn_dns: String,
     /// Remove servers that failed once a full real test finishes, if any server worked.
     pub remove_failed_after_test: bool,
-    /// Test newly imported servers straight away (the app runs the test).
     pub test_after_import: bool,
 }
 
@@ -187,7 +181,6 @@ struct Inner {
     creds: Credentials,
     /// The Windows proxy port, picked once per run so it stays put across switches.
     system_port: Option<u16>,
-    /// The server VPN mode runs through, while it runs.
     vpn: Option<(Profile, u32)>,
     vpn_service: &'static str,
     /// Ports used instead of the ones in Settings because another app held them: (asked, used).
@@ -198,8 +191,7 @@ pub struct Daemon {
     inner: Mutex<Inner>,
     /// Woken on every state change, so a queued pick starts as soon as the current connect ends.
     queue_kick: tokio::sync::Notify,
-    /// Bumped by every connect and disconnect. A connect that finishes after being overtaken
-    /// throws its result away instead of turning the connection back on.
+    /// Bumped by every connect and disconnect, so an overtaken connect throws its result away instead of reconnecting.
     conn_gen: std::sync::atomic::AtomicU64,
     /// True while a connect runs, so a test running at the same time holds new probes back.
     hold_tests: tokio::sync::watch::Sender<bool>,
@@ -325,10 +317,7 @@ impl Daemon {
         let _ = self.events.send(Event::Log { entry });
     }
 
-    /// During automatic recovery each failed attempt is logged; only the outcome becomes a notice.
-    /// A connection failure the user should see, explained: it checks the network directly first, so
-    /// the app can say whether the internet, the network's filtering or the server is the problem.
-    /// While recovering on its own, failures only go to the log unless `always` is set.
+    /// Explains a failure after checking the network directly. While recovering on its own, it only logs unless `always` is set.
     fn failure(self: &Arc<Self>, kind: &'static str, server: String, kept: Option<String>, title: String, detail: String, always: bool) {
         if !always && self.recovering.load(std::sync::atomic::Ordering::SeqCst) {
             self.push_log("warning", "app", format!("{title}: {detail}"));
@@ -479,7 +468,6 @@ impl Daemon {
         changed
     }
 
-    /// Nothing to keep running for: not connected, not connecting, no VPN mode and no test.
     pub async fn is_idle(&self) -> bool {
         let inner = self.inner.lock().await;
         inner.phase == ConnPhase::Off && inner.vpn.is_none() && inner.testing.is_none() && inner.updating.is_empty()
@@ -585,7 +573,6 @@ impl Daemon {
         Ok(())
     }
 
-    /// Removes servers whose last real test failed, except the live one, and returns how many went.
     pub async fn remove_failed(self: &Arc<Self>) -> Result<usize> {
         let ids: Vec<String> = {
             let inner = self.inner.lock().await;
@@ -984,7 +971,6 @@ impl Daemon {
         }
     }
 
-    /// One reachability check through the live session. None when nothing is connected.
     async fn probe_once(&self) -> Option<Option<u32>> {
         let (url, probe, vpn) = {
             let inner = self.inner.lock().await;
@@ -1003,7 +989,6 @@ impl Daemon {
         Some(ms)
     }
 
-    /// Starts a connection and waits until it is verified or has failed.
     async fn connect_wait(self: &Arc<Self>, id: String, reopen: bool) -> bool {
         if self.connect(id.clone(), reopen).await.is_err() {
             return false;
@@ -1075,8 +1060,7 @@ impl Daemon {
         self.recovering.store(false, std::sync::atomic::Ordering::SeqCst);
     }
 
-    /// Background work, once a second: push activity, check the connection every 30 s, and notice
-    /// sleep and network changes so the connection recovers without the user (M4).
+    /// Once a second: push activity, check the connection every 30 s, and notice sleep and network changes.
     pub fn start_background(self: &Arc<Self>) {
         let q = self.clone();
         tokio::spawn(async move {
@@ -1184,7 +1168,6 @@ impl Daemon {
         });
     }
 
-    /// Builds the shareable report and saves it to the Downloads folder. Returns the file path.
     pub async fn save_diagnostics(&self) -> Result<String> {
         use std::fmt::Write as _;
         let snap = self.snapshot().await;
@@ -1276,7 +1259,7 @@ impl Daemon {
         v
     }
 
-    /// Checks and stores new settings. Rule changes reconnect a live session so they apply at once.
+    /// Rule changes reconnect a live session so they apply at once.
     pub async fn set_settings(self: &Arc<Self>, value: serde_json::Value) -> Result<serde_json::Value> {
         let mut next: Settings = serde_json::from_value(value).context("those settings are not in a shape the engine understands")?;
         for r in &mut next.routing.rules {
@@ -1340,7 +1323,6 @@ impl Daemon {
         Ok(self.settings().await)
     }
 
-    /// The service link, connected on first use and again after it drops.
     async fn svc_link(self: &Arc<Self>) -> Result<Arc<crate::vpnsvc::SvcLink>> {
         let mut guard = self.svc.lock().await;
         if let Some(l) = guard.as_ref().filter(|l| l.alive()) {
@@ -1427,8 +1409,7 @@ impl Daemon {
         Ok(())
     }
 
-    /// VPN mode connect. One adapter at a time, so this is break-before-make: the proxy session
-    /// or previous VPN server stops first.
+    /// One adapter at a time, so this is break-before-make: the proxy session or previous VPN server stops first.
     async fn connect_vpn(self: &Arc<Self>, profile: Profile, current: Option<Session>, routing: Routing, reopen: bool) {
         let generation = self.conn_gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
         if let Some(s) = current {
@@ -1487,8 +1468,7 @@ impl Daemon {
         self.broadcast_state().await;
     }
 
-    /// The local ports for the next session, from Settings. On a first connect a port another app
-    /// already holds is swapped for a free one, with a note, instead of failing.
+    /// On a first connect, a port another app already holds is swapped for a free one instead of failing.
     async fn local_for(&self, system_proxy: bool, connected: bool) -> (LocalInbound, Tuning) {
         let mut inner = self.inner.lock().await;
         let s = inner.settings.clone();
@@ -1553,8 +1533,7 @@ impl Daemon {
         }
     }
 
-    /// Downloads one subscription and merges it. Tries through the live connection first when that's
-    /// allowed, then directly, so a blocked provider and a dead server both still work.
+    /// Tries through the live connection first when allowed, then directly, so a blocked provider and a dead server both work.
     pub async fn update_sub(self: &Arc<Self>, id: &str) -> SubUpdate {
         let (sub, proxy) = {
             let mut inner = self.inner.lock().await;

@@ -40,7 +40,7 @@ pub enum Request {
         dns: Option<String>,
         #[serde(default)]
         mtu: Option<u16>,
-        /// The address the tunnel is checked against; the app's test address. Google's when absent.
+        /// The address the tunnel is checked against; Google's when absent.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         probe: Option<String>,
     },
@@ -89,11 +89,9 @@ pub struct Status {
     pub profile: Option<String>,
     pub verified_ms: Option<u32>,
     pub adapter: Option<String>,
-    /// Why the last start failed or why VPN mode stopped on its own.
     pub error: Option<String>,
 }
 
-/// A start request after every check passed.
 #[derive(Debug, Clone)]
 pub struct StartPlan {
     pub profile: Profile,
@@ -236,8 +234,7 @@ pub fn validate_start(profile: &Profile, routing: &Routing, dns: Option<&str>, m
     Ok(StartPlan { profile: profile.clone(), routing, dns, mtu, probe })
 }
 
-/// Reads one line without letting a client grow the buffer past `max`. Returns false at the end
-/// of the stream.
+/// Reads one line without letting a client grow the buffer past `max`. False at the end of the stream.
 pub async fn read_line_capped<R: tokio::io::AsyncBufRead + Unpin>(r: &mut R, buf: &mut Vec<u8>, max: usize) -> std::io::Result<bool> {
     use tokio::io::AsyncBufReadExt;
     buf.clear();

@@ -21,7 +21,6 @@ const CSS = `
 .cx .demo { display:flex; flex-direction:column; gap:16px; }
 .cx button { font:inherit; color:inherit; }
 
-/* ---------- A: Route (Linear calm, levels not boxes) ---------- */
 .a .mod { padding:12px 10px 10px; }
 .a .st { display:flex; align-items:center; gap:8px; font-weight:600; font-size:14px; }
 .a .st i { width:8px; height:8px; border-radius:50%; background:#62666d; }
@@ -65,7 +64,6 @@ const CSS = `
 .a .tog::after { content:""; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:#f2f2f7; }
 .a .tog.on { background:#0b63ce; } .a .tog.on::after { left:16px; }
 
-/* ---------- B: Instrument (Raycast-for-Windows pro tool) ---------- */
 .b .side { background:linear-gradient(#1e1e20,#19191b); box-shadow:inset 0 0 0 1px #ffffff12; border-radius:8px; }
 .b .mod { border-radius:8px; background:#111113; box-shadow:inset 0 0 0 1px #ffffff14, inset 0 1px 0 #ffffff0a; overflow:hidden; }
 .b .bar { display:flex; align-items:center; gap:8px; padding:8px 10px; border-bottom:1px solid #ffffff10; font-size:11px; color:#8e8e95; letter-spacing:.02em; }
@@ -101,7 +99,6 @@ const CSS = `
 .b .tog::after { content:""; position:absolute; top:2px; left:2px; width:12px; height:12px; border-radius:3px; background:#f2f2f7; }
 .b .tog.on { background:#0b63ce; } .b .tog.on::after { left:16px; }
 
-/* ---------- C: Layers (state as a stack of checks, mode as radio cards) ---------- */
 .c .side { background:#151517; border-radius:14px; }
 .c .mod { padding:12px; border-radius:12px; background:radial-gradient(120% 90% at 0% 0%, var(--tint) 0%, transparent 60%), #1b1b1e; box-shadow:0 1px 0 #ffffff0a inset, 0 10px 24px #0006; }
 .c .mod.off { --tint:#ff69611f; } .c .mod.connecting { --tint:#4c9dff24; } .c .mod.on { --tint:#32d74b26; }

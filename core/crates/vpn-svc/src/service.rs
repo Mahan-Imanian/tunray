@@ -1,5 +1,3 @@
-//! Service-manager entry point and the console mode.
-
 use std::ffi::OsString;
 use std::time::Duration;
 

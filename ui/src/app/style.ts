@@ -225,10 +225,8 @@ export const CSS = `
 .hy-menu [data-slot=dropdown-menu-item][data-highlighted] { background:rgba(255,255,255,.1); color:#fff; }
 .hy-menu [data-slot=dropdown-menu-separator] { background:rgba(255,255,255,.1); }
 
-/* ===== Route system (critic round 4: levels and hairlines, the connection as a path) ===== */
 .hy { --hair:rgba(255,255,255,.08); --hair-row:rgba(255,255,255,.05); --t3:#8a8f98; --off:#6b6b72; --go:#32d74b; --busy:var(--accent-ink); }
 
-/* connection module */
 .hy .cm { margin-top:12px; padding:14px 6px 2px; border-top:1px solid var(--hair); display:flex; flex-direction:column; gap:10px; }
 .hy .cm-head { display:flex; align-items:center; gap:8px; }
 .hy .cm-title { font-size:16px; line-height:20px; font-weight:600; letter-spacing:-.1px; }
@@ -261,7 +259,6 @@ export const CSS = `
 .hy .cm-btn:disabled { opacity:.5; cursor:default; }
 .hy .cm .heads { padding-top:2px; border-top:0; }
 
-/* choice: a real choice between a few options */
 .hy .choice { display:inline-grid; grid-auto-flow:column; padding:2px; border-radius:8px; background:#111113; box-shadow:inset 0 0 0 1px rgba(255,255,255,.06); }
 .hy .choice.full { display:grid; grid-auto-columns:1fr; }
 .hy .choice button { position:relative; height:28px; padding:0 12px; border:0; background:none; border-radius:6px; cursor:pointer; color:var(--t2); font-weight:500; white-space:nowrap; }
@@ -272,7 +269,6 @@ export const CSS = `
 .hy .choice[aria-disabled] { opacity:.55; }
 .hy .choice button:disabled { cursor:default; }
 
-/* tabs: narrowing a list */
 .hy .row2 { padding-bottom:0; }
 .hy .tabs { display:flex; gap:22px; align-self:stretch; }
 .hy .tabs button { position:relative; height:36px; padding:0 1px; border:0; background:none; cursor:pointer; color:var(--t2); font-weight:500; display:inline-flex; align-items:center; white-space:nowrap; }
@@ -284,7 +280,6 @@ export const CSS = `
 .hy .tabs button:focus-visible { outline-offset:-2px; border-radius:4px; }
 .hy .body, .hy .table { border-top-color:var(--hair); }
 
-/* surfaces: levels and hairlines, no boxes */
 .hy .card { background:none; box-shadow:none; border-radius:0; padding:20px 0 4px; border-top:1px solid var(--hair); }
 .hy .card-h { margin-bottom:14px; }
 .hy .card-h h2, .hy .gh, .hy .pg .gh { font-size:13px; line-height:18px; font-weight:600; color:var(--t1); margin:0; }
@@ -302,7 +297,6 @@ export const CSS = `
 .hy .insp { gap:20px; }
 .hy .insp .grp { margin-top:2px; }
 
-/* overview */
 .hy .ov { column-gap:40px; row-gap:0; gap:0 40px; }
 .hy .ov .card { padding:20px 0 24px; }
 .hy .hero, .hy .hero.on { background:none; box-shadow:none; padding:4px 0 24px; border-top:0; }
@@ -328,14 +322,13 @@ export const CSS = `
 .hy .meter { margin-top:14px; height:6px; border-radius:3px; }
 .hy .stats b { font-size:22px; line-height:28px; letter-spacing:-.3px; }
 
-/* switches at the Windows 11 size, 40 x 20 */
+/* Windows 11 switch size, 40 x 20 */
 .hy [data-slot=switch], .hy-dlg [data-slot=switch] { width:40px !important; height:20px !important; }
 .hy [data-slot=switch-thumb] { width:16px !important; height:16px !important; translate:1px 0 !important; }
 .hy [data-slot=switch][data-checked] [data-slot=switch-thumb] { translate:21px 0 !important; }
 :root[dir=rtl] .hy [data-slot=switch-thumb] { translate:-1px 0 !important; }
 :root[dir=rtl] .hy [data-slot=switch][data-checked] [data-slot=switch-thumb] { translate:-21px 0 !important; }
 
-/* critic round 2 */
 .hy .cm.compact { gap:8px; padding-bottom:6px; }
 .hy .cm-btn.busy { background:#2a2a2e; color:#c7c7cc; opacity:1; }
 .hy .cm-btn.busy .glyph { color:#c7c7cc; }
@@ -358,12 +351,10 @@ export const CSS = `
 .hy [data-sonner-toast][data-type=warning] [data-icon] { color:#ffc266; }
 .hy [data-sonner-toast][data-type=info] [data-icon] { color:#8fe3da; }
 
-/* ===== Layout: fill the window exactly, adapt from 960 px to full screen ===== */
 .hy { box-sizing:border-box; height:100vh; height:100dvh; min-height:0; overflow:hidden; }
 .hy .side { overflow:hidden; }
 .hy nav { min-height:48px; }
 .hy .main { min-height:0; }
-/* Reading pages keep a comfortable width on big screens; tables use the full width. */
 .hy .pg:not(.flat) > * { width:100%; max-width:1440px; margin-right:auto; }
 .hy .pg:not(.flat) > .bar { padding-left:20px; padding-right:20px; }
 @media (min-width: 1600px) {
@@ -390,7 +381,6 @@ export const CSS = `
   .hy .bar { padding-top:14px; }
 }
 
-/* ===== Text: pretty wrapping everywhere, balanced headings, no overflowing tokens ===== */
 .hy { text-wrap:pretty; overflow-wrap:break-word; hyphens:manual; font-kerning:normal; text-rendering:optimizeLegibility; }
 .hy h1, .hy h2, .hy h3, .hy .hero-title, .hy .cm-title, .hy .ih h2, .hy .onb h2 { text-wrap:balance; }
 .hy p, .hy small, .hy .card-empty, .hy .sub, .hy .cm-hint, .hy .cw-detail, .hy .prose { text-wrap:pretty; }
@@ -398,7 +388,6 @@ export const CSS = `
 .hy .ih h2 { overflow-wrap:anywhere; }
 .hy-dlg, .hy-menu { text-wrap:pretty; overflow-wrap:break-word; }
 
-/* ===== Settings: section rail + content ===== */
 .hy .set .bar { border-bottom:1px solid var(--hair); }
 .hy .set-body { flex:1; min-height:0; display:flex; }
 .hy .set-nav { width:200px; flex:none; padding:16px 12px; display:flex; flex-direction:column; gap:2px; border-right:1px solid var(--hair); overflow:auto; }
@@ -467,7 +456,6 @@ export const CSS = `
   .hy .srow { flex-wrap:wrap; }
 }
 
-/* ===== Ready state: calm and complete, not dashed and hollow ===== */
 .hy { --rest:#45454b; --rest-node:#8a8f98; }
 .hy .glyph.off { color:#a1a1a8; }
 .hy .route.off::before { background:var(--rest); }
@@ -478,7 +466,6 @@ export const CSS = `
 .hy .hroute.off li:nth-child(2)::before { background:#c7c7cc; box-shadow:0 0 0 3px var(--panel), 0 0 0 4px var(--rest); }
 .hy .route li::before, .hy .hroute li::before, .hy .route::before, .hy .hroute li::after { transition:background-color .25s ease, box-shadow .25s ease; }
 
-/* ===== Scrollbars: thin, rounded, no arrow buttons; quiet until you reach for them ===== */
 .hy ::-webkit-scrollbar, .hy-dlg ::-webkit-scrollbar, .hy-menu ::-webkit-scrollbar { width:12px; height:12px; }
 .hy ::-webkit-scrollbar-track, .hy ::-webkit-scrollbar-corner, .hy-dlg ::-webkit-scrollbar-track { background:transparent; }
 .hy ::-webkit-scrollbar-button, .hy-dlg ::-webkit-scrollbar-button { display:none; width:0; height:0; }
@@ -488,7 +475,6 @@ export const CSS = `
 .hy ::-webkit-scrollbar-thumb:active { background-color:rgba(255,255,255,.36); }
 
 .hy .glyph { display:block; }
-/* The horizontal route runs node to node, behind the nodes, like the vertical one. */
 .hy .hroute li:not(:last-child)::after { left:5px; right:-5px; }
 .hy .hroute li::before { z-index:1; }
 
@@ -502,7 +488,6 @@ export const CSS = `
 .hy .cm-head .glyph { margin-top:1px; }
 .hy .hero-top .glyph { margin-top:3px; }
 
-/* Every node on the route is the same shape; the state colours them all alike. */
 .hy .route li::before, .hy .route li.srv::before, .hy .route.off li.srv::before, .hy .route.on li::before, .hy .route.on li.srv::before, .hy .route.connecting li.srv::before,
 .hy .hroute li::before, .hy .hroute li:nth-child(2)::before, .hy .hroute.off li:nth-child(2)::before, .hy .hroute.on li::before, .hy .hroute.on li:nth-child(2)::before, .hy .hroute.connecting li:nth-child(2)::before { box-shadow:none; background:var(--rest-node); }
 .hy .route.on li::before, .hy .route.on li.srv::before, .hy .hroute.on li::before, .hy .hroute.on li:nth-child(2)::before { background:var(--go); }
@@ -513,7 +498,6 @@ export const CSS = `
 .hy .spark-tip { position:absolute; top:-6px; transform:translate(-50%,-100%); padding:4px 8px; border-radius:6px; background:#2a2a2e; box-shadow:0 4px 12px rgba(0,0,0,.4), inset 0 0 0 1px rgba(255,255,255,.1); font-size:12px; white-space:nowrap; pointer-events:none; display:flex; gap:8px; }
 .hy .spark-tip span { color:var(--t2); }
 
-/* ===== Command palette ===== */
 .hy .cmdk-btn { display:flex; align-items:center; gap:8px; height:32px; margin:0 0 10px; padding:0 8px 0 10px; border:0; border-radius:8px; background:rgba(255,255,255,.05); box-shadow:inset 0 0 0 1px var(--hair); color:var(--t2); cursor:pointer; text-align:left; transition:background-color .16s, color .16s; }
 .hy .cmdk-btn:hover { background:rgba(255,255,255,.08); color:var(--t1); }
 .hy .cmdk-btn span { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -532,7 +516,6 @@ export const CSS = `
 .hy-cmd .cmd-key { margin-left:auto; font-size:11px; color:#a1a1a8; padding:1px 6px; border-radius:4px; box-shadow:inset 0 0 0 1px rgba(255,255,255,.18); white-space:nowrap; }
 .hy-cmd ::-webkit-scrollbar { width:12px; } .hy-cmd ::-webkit-scrollbar-thumb { border-radius:8px; border:3px solid transparent; background-clip:padding-box; background-color:rgba(255,255,255,.14); }
 
-/* ===== Server selector: signal, name, tags, one-click action ===== */
 .hy .cols { grid-template-columns:104px minmax(0,1fr) 236px 116px; column-gap:12px; }
 .hy .thead.cols { padding:0 18px; }
 .hy .thead.cols > span:first-child { justify-self:start; }
@@ -579,12 +562,10 @@ export const CSS = `
   .hy .row-btn { min-width:80px; }
 }
 
-/* ===== Choice: a clear selected state ===== */
 .hy .choice { background:transparent; box-shadow:inset 0 0 0 1px var(--hair); }
 .hy .choice .th { background:rgba(62,201,190,.16); box-shadow:inset 0 0 0 1px rgba(62,201,190,.5); }
 .hy .choice button[aria-checked="true"] { color:#d3f5f1; }
 
-/* ===== Fields: an inset well, precise focus, room for an action ===== */
 .hy .field, .hy .search { height:34px; border-radius:9px; background:#111113; box-shadow:inset 0 0 0 1px rgba(255,255,255,.08), inset 0 1px 2px rgba(0,0,0,.35); transition:box-shadow .16s; }
 .hy .field:hover, .hy .search:hover { box-shadow:inset 0 0 0 1px rgba(255,255,255,.14), inset 0 1px 2px rgba(0,0,0,.35); }
 .hy .field:focus-within, .hy .search:focus-within { box-shadow:inset 0 0 0 1px var(--accent-ink), 0 0 0 3px rgba(62,201,190,.22); }
@@ -594,7 +575,6 @@ export const CSS = `
 .hy-dlg textarea { background:#111113 !important; box-shadow:inset 0 0 0 1px rgba(255,255,255,.08), inset 0 1px 2px rgba(0,0,0,.35) !important; }
 .hy-dlg textarea:focus { box-shadow:inset 0 0 0 1px var(--accent-ink), 0 0 0 3px rgba(62,201,190,.22) !important; }
 
-/* ===== Test address presets ===== */
 .hy .srow.col { flex-direction:column; align-items:stretch; gap:12px; }
 .hy .probes { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; }
 .hy .probe-opt { display:flex; flex-direction:column; align-items:flex-start; gap:2px; padding:10px 12px; border:0; border-radius:10px; background:rgba(255,255,255,.035); box-shadow:inset 0 0 0 1px var(--hair); color:var(--t1); text-align:left; cursor:pointer; transition:background-color .16s, box-shadow .16s; min-width:0; }
@@ -605,7 +585,6 @@ export const CSS = `
 .hy .probe-custom { display:flex; gap:8px; }
 @media (max-width: 1180px) { .hy .probes { grid-template-columns:repeat(2, minmax(0,1fr)); } }
 
-/* ===== Local ports as endpoints ===== */
 .hy .endpoints { display:flex; flex-direction:column; gap:8px; }
 .hy .endpoint { display:flex; align-items:center; gap:12px; padding:8px 8px 8px 12px; border-radius:10px; background:#111113; box-shadow:inset 0 0 0 1px rgba(255,255,255,.07); }
 .hy .ep-proto { font-size:11px; font-weight:600; letter-spacing:.02em; padding:2px 7px; border-radius:5px; background:rgba(62,201,190,.14); color:#8fe3da; min-width:56px; text-align:center; }
@@ -618,7 +597,7 @@ export const CSS = `
 .hy .row[aria-selected="true"] .live:not(.row-btn) { background:rgba(50,215,75,.16) !important; color:#5fe07a !important; }
 :is(.hy, .hy-menu) .sigtile svg { transform:scale(1.35); }
 
-/* ===== Right-to-left (Persian). Flex and grid mirror on their own; these are the physical offsets. ===== */
+/* Right-to-left: flex and grid mirror on their own; these are the physical offsets. */
 :root[dir=rtl] .hy, :root[dir=rtl] .hy-dlg, :root[dir=rtl] .hy-menu, :root[dir=rtl] .hy-cmd { font-family:"TunRay Flags","Vazirmatn Variable","TunRay Flags","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; }
 :root[dir=rtl] .hy .route { margin:0 4px 0 0; padding:0 18px 0 0; }
 :root[dir=rtl] .hy .route li::before { left:auto; right:-19px; }
@@ -646,7 +625,6 @@ export const CSS = `
 :root[dir=rtl] .hy code, :root[dir=rtl] .hy .mono, :root[dir=rtl] .hy .field input[spellcheck=false], :root[dir=rtl] .hy .lx, :root[dir=rtl] .hy .sig .ms, :root[dir=rtl] .hy .tags i, :root[dir=rtl] .hy kbd, :root[dir=rtl] .hy .cm-time, :root[dir=rtl] .hy .hero-time { direction:ltr; unicode-bidi:isolate; }
 :root[dir=rtl] .hy .logs .tbody { direction:ltr; }
 
-/* ===== Add servers: other apps ===== */
 .hy-dlg .dlg-hint { font-size:12px; color:#8a8f98; }
 .hy-dlg .apps { border-top:1px solid rgba(255,255,255,.08); padding-top:12px; display:flex; flex-direction:column; gap:8px; }
 .hy-dlg .apps-h { font-size:13px; font-weight:600; }
@@ -664,7 +642,6 @@ export const CSS = `
 .hy-dlg .apps-none { font-size:12px; color:#8a8f98; white-space:nowrap; }
 .hy-dlg .btn.small { height:28px; padding:0 12px; font-size:12px; }
 
-/* ===== Server list: flat rows on hairlines; selection is a quiet full-width tint, no slide ===== */
 .hy .list { padding:0; }
 .hy .row { border-radius:0; padding:0 18px; }
 .hy .row::after { content:""; position:absolute; inset-inline:18px; bottom:0; height:1px; background:rgba(255,255,255,.055); pointer-events:none; }
@@ -677,7 +654,6 @@ export const CSS = `
 .hy .list:focus-visible .row.active { box-shadow:inset 0 0 0 2px var(--accent-ink); }
 .hy .row-btn { transition:opacity .08s, background-color .12s; transform:none !important; }
 
-/* ===== Settings: subscriptions, ports, exceptions ===== */
 .hy .subs { display:flex; flex-direction:column; }
 .hy .subs-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding-bottom:8px; }
 .hy .subs-list { list-style:none; margin:0; padding:0; border-top:1px solid var(--hair-row); }
@@ -697,28 +673,24 @@ export const CSS = `
 .hy .bypass { width:100%; min-height:56px; resize:vertical; border:0; border-radius:9px; padding:8px 12px; background:#111113; box-shadow:inset 0 0 0 1px rgba(255,255,255,.08), inset 0 1px 2px rgba(0,0,0,.35); color:var(--t1); font:12px/18px "Cascadia Mono",Consolas,monospace; outline:none; direction:ltr; }
 .hy .bypass:focus { box-shadow:inset 0 0 0 1px var(--accent-ink), 0 0 0 3px rgba(62,201,190,.22); }
 
-/* ===== Server details: rename in place ===== */
 .hy .ih-name { display:flex; align-items:center; gap:4px; min-width:0; }
 .hy .ih-name > span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
 .hy .ih-edit { width:24px; height:24px; opacity:0; transition:opacity .1s; }
 .hy .ih:hover .ih-edit, .hy .ih-edit:focus-visible { opacity:1; }
 .hy .ih-rename { width:100%; height:30px; padding:0 8px; margin:-2px 0 0 -8px; border:0; border-radius:7px; background:#111113; box-shadow:inset 0 0 0 1px var(--accent-ink); color:var(--t1); font:600 17px/22px inherit; font-family:inherit; outline:none; }
 
-/* ===== Sidebar mode switch: three equal parts that always fit; long names wrap in the details title ===== */
 .hy .cm .choice.full { grid-template-columns:repeat(3, minmax(0,1fr)); grid-auto-flow:row; }
 .hy .cm .choice button { padding:0 4px; font-size:12px; min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .hy .ih-name { align-items:flex-start; }
 .hy .ih-name > span { white-space:normal; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; unicode-bidi:plaintext; }
 .hy .who b .nm-t, .hy .sub-who b, .hy .cm .route b, .hy .cm .route small { unicode-bidi:plaintext; }
 
-/* ===== Narrow windows: headings stay on one line ===== */
 .hy .bar h1, .hy .card-h h2, .hy .gh { white-space:nowrap; }
 .hy .bar > div:first-child { min-width:0; flex:0 1 auto; }
 .hy .set-nav button { white-space:nowrap; }
 .hy .set-nav { width:auto; min-width:184px; max-width:220px; }
 @media (max-width:1100px) { .hy .bar .btn kbd { display:none; } }
 
-/* ===== Fitted labels: shrink first, ellipsis last ===== */
 .hy .fit { display:block; min-width:0; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; unicode-bidi:plaintext; }
 .hy .who b { display:flex; align-items:center; gap:6px; min-width:0; }
 .hy .who b .fit { flex:0 1 auto; }
@@ -726,7 +698,6 @@ export const CSS = `
 .hy .cm .route b .fit { display:block; }
 .hy .nav.sub .gname { flex:1; }
 
-/* ===== Selected server: a clear accent edge and a tint that stays when focus moves ===== */
 .hy .row[aria-selected="true"], .hy .list:focus-within .row[aria-selected="true"] { background:linear-gradient(90deg, rgba(62,201,190,.16), rgba(62,201,190,.07) 55%, rgba(62,201,190,.05)); }
 :root[dir=rtl] .hy .row[aria-selected="true"], :root[dir=rtl] .hy .list:focus-within .row[aria-selected="true"] { background:linear-gradient(270deg, rgba(62,201,190,.16), rgba(62,201,190,.07) 55%, rgba(62,201,190,.05)); }
 .hy .row[aria-selected="true"]::before { content:""; position:absolute; inset-block:0; inset-inline-start:0; width:3px; background:var(--accent-ink); box-shadow:0 0 12px rgba(62,201,190,.55); }
@@ -736,7 +707,6 @@ export const CSS = `
 .hy .row.is-live:not([aria-selected="true"])::before { content:""; position:absolute; inset-block:14px; inset-inline-start:0; width:3px; border-radius:0 3px 3px 0; background:#32d74b; }
 :root[dir=rtl] .hy .row.is-live:not([aria-selected="true"])::before { border-radius:3px 0 0 3px; }
 
-/* ===== Sidebar mode switch: icon over label, three equal parts ===== */
 .hy .cm .choice.full { grid-template-columns:repeat(3, minmax(0,1fr)); padding:3px; border-radius:10px; gap:2px; }
 .hy .cm .choice button { height:48px; padding:0 2px; border-radius:8px; font-size:11.5px; line-height:14px; overflow:visible; }
 .hy .cm .choice .th { border-radius:8px; }
@@ -745,7 +715,6 @@ export const CSS = `
 .hy .cm .choice button svg { opacity:.75; transition:opacity .15s; }
 .hy .cm .choice button[aria-checked="true"] svg { opacity:1; color:var(--accent-ink); }
 
-/* ===== Sidebar: subscription groups get an update button on hover ===== */
 .hy .nav-sub-wrap { position:relative; }
 .hy .nav-sub-wrap .sub-glyph { color:#ffad5c; }
 .hy .sub-upd { position:absolute; inset-inline-end:6px; top:50%; translate:0 -50%; width:24px; height:24px; border:0; border-radius:6px; display:grid; place-items:center; background:#2a2a2e; color:var(--t1); cursor:pointer; opacity:0; transition:opacity .12s; }
@@ -754,7 +723,6 @@ export const CSS = `
 .hy .sub-upd:disabled { cursor:default; color:var(--t2); }
 .hy .nav-sub-wrap:hover .cnt, .hy .nav-sub-wrap:has(.sub-upd:disabled) .cnt { visibility:hidden; }
 
-/* ===== Toolbars give way in narrow windows: the subtitle and search shrink, Update keeps only its icon ===== */
 .hy .bar > div:first-child .sub, .hy .bar > div:first-child p { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .hy .bar .search { flex:0 1 240px; min-width:150px; }
 .hy .bar .btn { flex:none; white-space:nowrap; }
@@ -763,10 +731,8 @@ export const CSS = `
 .hy .card-h .btn.link { flex:none; white-space:nowrap; }
 @media (max-width:1180px) { .hy .bar .btn.upd .lbl { display:none; } .hy .bar .btn.upd { padding:0 10px; } }
 
-/* Fitted labels that are blocks keep to the reading side in right-to-left. */
 :root[dir=rtl] .hy .nav.sub .gname, :root[dir=rtl] .hy .cm .route b .fit, :root[dir=rtl] .hy .sub-who .fit { text-align:right; }
 
-/* The search gives up width before the page title and its counts do. */
 .hy .bar > div:first-child { flex:0 0.15 auto; }
 .hy .kv span:first-child { white-space:nowrap; }
 
@@ -774,7 +740,6 @@ export const CSS = `
 
 .hy .brand img { width:26px; height:26px; flex:none; display:block; }
 
-/* ===== Brand: one teal taken from the logo, Manrope for the wordmark and display type ===== */
 :root { --accent:#0a7b77; --accent-hover:#0b8681; --accent-ink:#3ec9be; --display:"TunRay Flags","Manrope Variable","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif; }
 .hy .brand { gap:10px; padding:2px 8px 14px; }
 .hy .brand img { width:30px; height:30px; filter:drop-shadow(0 2px 6px rgba(0,0,0,.45)); }
@@ -793,13 +758,11 @@ export const CSS = `
 .hy .about-mark small { color:var(--t2); font-size:12px; }
 :root[dir=rtl] .hy .bar h1, :root[dir=rtl] .hy .set-sec h2, :root[dir=rtl] .hy .hero-title, :root[dir=rtl] .hy .cm-title, :root[dir=rtl] .hy .onb h2, :root[dir=rtl] .hy .ih h2 { font-family:"TunRay Flags","Vazirmatn Variable",var(--display); letter-spacing:0; }
 
-/* Right-to-left dialogs: close button on the left, links and paths left to right. */
 :root[dir=rtl] .hy-dlg [data-slot=dialog-close] { right:auto; left:16px; }
 :root[dir=rtl] .hy-dlg [data-slot=dialog-header], :root[dir=rtl] .hy-dlg [data-slot=dialog-title] { padding-left:28px; }
 .hy-dlg textarea { direction:ltr; text-align:left; }
 .hy-dlg .apps-who small { unicode-bidi:plaintext; }
 
-/* ===== Test all: sized to its label; while testing it shows the count and a hairline progress edge ===== */
 .hy .btn.test { width:auto; min-width:112px; justify-content:center; position:relative; overflow:hidden; }
 .hy .btn.test.busy { background:rgba(62,201,190,.12); color:#d3f5f1; }
 .hy .btn.test.busy:hover { background:rgba(62,201,190,.18); }
@@ -807,7 +770,6 @@ export const CSS = `
 .hy .btn.test .track { position:absolute; inset-inline:0; bottom:0; width:auto; height:2px; border-radius:0; background:rgba(255,255,255,.06); }
 .hy .btn.test .track i { border-radius:0; }
 
-/* ===== Choices: a quiet track with a raised neutral thumb; teal marks only the chosen icon ===== */
 .hy .choice { background:#111113; box-shadow:inset 0 1px 2px rgba(0,0,0,.4), inset 0 0 0 1px rgba(255,255,255,.05); }
 .hy .choice .th { background:#2e2e33; box-shadow:0 1px 2px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.07), inset 0 1px 0 rgba(255,255,255,.06); }
 .hy .choice button { color:#b4b4bb; }
@@ -821,7 +783,6 @@ export const CSS = `
 .hy .cm .choice button:hover:not(:disabled) svg { color:#c7c7cc; }
 .hy .cm .choice button[aria-checked="true"] svg { color:var(--accent-ink); }
 
-/* ===== Menus: the app's own surface, a server header, shortcuts on the end ===== */
 .hy-menu { min-width:240px; padding:5px !important; border-radius:11px !important; background:#242428 !important; box-shadow:0 18px 44px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.09) !important; }
 .hy-menu [data-slot=context-menu-item], .hy-menu [data-slot=dropdown-menu-item] { height:32px; gap:10px; padding:0 10px; border-radius:7px; font-size:13px; color:#e9e9ee; cursor:default; }
 .hy-menu [data-slot=context-menu-item] svg, .hy-menu [data-slot=dropdown-menu-item] svg { width:15px; height:15px; color:#9a9aa2; flex:none; }
@@ -847,13 +808,11 @@ export const CSS = `
 
 .hy .who b .live { flex:none; white-space:nowrap; }
 
-/* ===== Subscription usage from the provider ===== */
 .hy .sub-usage { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--t2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .hy .sub-usage.near-limit { color:#ffc266; }
 .hy .sub-meter { width:64px; height:4px; border-radius:2px; background:rgba(255,255,255,.1); overflow:hidden; flex:none; }
 .hy .sub-meter i { display:block; height:100%; background:var(--accent-ink); border-radius:2px; }
 .hy .sub-usage.near-limit .sub-meter i { background:#ffc266; }
-/* Add servers: sources on the left, the chosen source on the right. */
 .hy-dlg.add-dlg { width:min(720px, calc(100% - 32px)) !important; max-width:none !important; padding:0 !important; gap:0 !important; overflow:hidden; }
 .add-dlg .add-head { padding:20px 22px 14px; display:flex; flex-direction:column; gap:4px; border-bottom:1px solid rgba(255,255,255,.07); }
 .add-dlg .add-body { display:grid; grid-template-columns:212px minmax(0,1fr); min-height:340px; }
@@ -910,7 +869,6 @@ export const CSS = `
   --md-ease:cubic-bezier(.2,0,0,1); --md-ease-emph:cubic-bezier(.05,.7,.1,1);
 }
 
-/* Filled text field */
 .hy .field { background:var(--md-surface-highest) !important; border-radius:4px 4px 0 0 !important; box-shadow:inset 0 -1px 0 var(--md-on-surface-variant) !important; transition:box-shadow .15s var(--md-ease), background-color .15s var(--md-ease) !important; }
 .hy .field:hover { background:color-mix(in srgb, var(--md-surface-highest), var(--md-on-surface) 8%) !important; box-shadow:inset 0 -1px 0 var(--md-on-surface) !important; }
 .hy .field:focus-within { box-shadow:inset 0 -2px 0 var(--md-primary) !important; }
@@ -924,12 +882,10 @@ export const CSS = `
 .hy .field.hours input { width:46px; background:none; border:0; outline:none; font:inherit; font-size:14px; font-variant-numeric:tabular-nums; text-align:end; }
 .hy .field.hours span { color:var(--md-on-surface-variant); font-size:12px; }
 
-/* Search bar */
 .hy .search { background:var(--md-surface-high) !important; border-radius:999px !important; box-shadow:none !important; padding:0 14px !important; transition:background-color .15s var(--md-ease) !important; }
 .hy .search:hover { background:color-mix(in srgb, var(--md-surface-high), var(--md-on-surface) 8%) !important; }
 .hy .search:focus-within { background:var(--md-surface-highest) !important; box-shadow:inset 0 0 0 2px var(--md-primary) !important; }
 
-/* Segmented buttons */
 .hy .choice { display:inline-flex !important; gap:0 !important; padding:0 !important; border-radius:999px !important; background:transparent !important; box-shadow:inset 0 0 0 1px var(--md-outline) !important; overflow:hidden; }
 .hy .choice button { height:36px !important; padding:0 14px !important; border-radius:0 !important; color:var(--md-on-surface) !important; font-weight:500; letter-spacing:.01em; display:inline-flex; align-items:center; gap:6px; transition:background-color .2s var(--md-ease), color .2s var(--md-ease); }
 .hy .choice button + button { box-shadow:inset 1px 0 0 var(--md-outline); }
@@ -941,7 +897,6 @@ export const CSS = `
 .hy .choice button:focus-visible { outline:3px solid var(--md-primary); outline-offset:-3px; box-shadow:none; }
 @keyframes md-check { from { width:0; opacity:0; } to { width:14px; opacity:1; } }
 
-/* Switch */
 .hy [data-slot=switch], .hy-dlg [data-slot=switch] { width:52px !important; height:32px !important; border:0 !important; border-radius:999px !important; background:var(--md-surface-highest) !important; box-shadow:inset 0 0 0 2px var(--md-outline) !important; transition:background-color .2s var(--md-ease), box-shadow .2s var(--md-ease) !important; }
 .hy [data-slot=switch][data-checked], .hy-dlg [data-slot=switch][data-checked] { background:var(--md-primary) !important; box-shadow:none !important; }
 .hy [data-slot=switch-thumb], .hy-dlg [data-slot=switch-thumb] { width:16px !important; height:16px !important; background:var(--md-outline) !important; box-shadow:none !important; translate:8px 0 !important; transition:translate .3s var(--md-ease-emph), width .2s var(--md-ease), height .2s var(--md-ease), background-color .2s var(--md-ease) !important; }
@@ -955,7 +910,6 @@ export const CSS = `
 .hy [data-slot=switch]:focus-visible { outline:3px solid var(--md-primary); outline-offset:2px; box-shadow:inset 0 0 0 2px var(--md-outline) !important; }
 .hy [data-slot=switch][data-checked]:focus-visible { box-shadow:none !important; }
 
-/* Snackbars (toasts) */
 .hy [data-sonner-toaster] { --width:380px; }
 .hy .tt { position:relative; display:flex; align-items:center; gap:12px; width:var(--width); min-height:48px; padding:12px 16px; border-radius:8px; color:var(--md-inverse-on-surface); font:14px/20px "TunRay Flags","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; background:var(--md-inverse-surface); box-shadow:0 3px 6px rgba(0,0,0,.3), 0 6px 18px rgba(0,0,0,.25); }
 .hy .tt-icon { flex:none; width:20px; height:20px; margin:0; display:grid; place-items:center; color:var(--md-inverse-on-surface); }
@@ -971,7 +925,6 @@ export const CSS = `
 .hy .tt-close:hover { background:color-mix(in srgb, transparent, var(--md-inverse-on-surface) 10%); opacity:1; }
 .hy .tt-close svg { width:14px; height:14px; }
 
-/* The sidebar's mode picker keeps its stacked icon and label, in the same M3 tonal style. */
 .hy .cm .choice.full { display:grid !important; grid-template-columns:repeat(3, minmax(0,1fr)) !important; border-radius:16px !important; }
 .hy .cm .choice.full button { height:52px !important; padding:0 2px !important; flex-direction:column; justify-content:center; font-size:11.5px; }
 .hy .cm .choice.full button::before { display:none; }
@@ -983,7 +936,6 @@ export const CSS = `
 .hy [data-sonner-toast].tt [data-close-button] { position:static !important; transform:none !important; width:32px !important; height:32px !important; border:0 !important; border-radius:999px !important; background:transparent !important; color:var(--md-inverse-on-surface) !important; order:3; }
 .hy [data-sonner-toast].tt [data-close-button]:hover { background:color-mix(in srgb, transparent, var(--md-inverse-on-surface) 10%) !important; }
 
-/* Compact snackbar: one line when it fits, quick in and out. */
 .hy [data-sonner-toaster] { --width:420px !important; }
 .hy .tt { min-height:44px !important; padding:10px 8px 10px 16px !important; font-size:13.5px !important; line-height:19px !important; gap:10px !important; border-radius:10px !important; }
 .hy .tt-body { flex-direction:row !important; flex-wrap:wrap; align-items:baseline; column-gap:6px !important; row-gap:0 !important; }
@@ -991,17 +943,14 @@ export const CSS = `
 .hy .tt-title::after { content:""; }
 .hy .tt-icon svg { width:18px; height:18px; }
 
-/* Settings rows: a wide segmented control moves under its label instead of running off the edge. */
 .hy .srow { flex-wrap:wrap; row-gap:10px; }
 .hy .srow > span:first-child { flex:1 1 280px; }
 .hy .srow > .choice, .hy .srow > .auto-hours { flex:0 1 auto; max-width:100%; }
 .hy .srow .choice button { padding:0 12px !important; }
 
-/* Selected server: a flat tonal fill, as M3 lists show selection. */
 .hy .row[aria-selected="true"], .hy .list:focus-within .row[aria-selected="true"], :root[dir=rtl] .hy .row[aria-selected="true"], :root[dir=rtl] .hy .list:focus-within .row[aria-selected="true"] { background:color-mix(in srgb, transparent, var(--md-secondary-container) 70%) !important; }
 .hy .row[aria-selected="true"]::before { box-shadow:none !important; background:var(--md-primary) !important; border-radius:0 3px 3px 0; }
 
-/* Remove failed servers */
 .hy .clean { margin-inline-start:auto; display:flex; align-items:center; gap:8px; }
 .hy .clean-chip { display:inline-flex; align-items:center; gap:7px; height:30px; padding:0 12px 0 6px; border:0; border-radius:999px; background:rgba(255,105,97,.1); box-shadow:inset 0 0 0 1px rgba(255,105,97,.28); color:#ffb1ab; font:inherit; font-size:12.5px; font-weight:500; cursor:pointer; transition:background-color .15s, box-shadow .15s, color .15s; }
 .hy .clean-chip:hover { background:rgba(255,105,97,.18); box-shadow:inset 0 0 0 1px rgba(255,105,97,.5); color:#ffd2ce; }
@@ -1015,7 +964,6 @@ export const CSS = `
 .hy .btn.danger-solid:hover { background:#f0625a; }
 @keyframes hy-pop { from { opacity:0; transform:scale(.97); } to { opacity:1; transform:none; } }
 
-/* Connecting: the chosen row shows it straight away. */
 .hy .row.is-target .bgh { background:linear-gradient(90deg, transparent, rgba(62,201,190,.16), transparent) !important; background-size:200% 100% !important; animation:hy-sweep 1.1s linear infinite; opacity:1 !important; }
 .hy .row.is-target .row-btn { opacity:1; transform:none; }
 .hy .row-btn.going { display:inline-flex; align-items:center; justify-content:center; gap:6px; background:rgba(62,201,190,.16); color:#8fe3da; box-shadow:inset 0 0 0 1px rgba(62,201,190,.4); }
@@ -1025,7 +973,6 @@ export const CSS = `
 
 .hy .via-note { margin:2px 0 0; font-size:12px; line-height:17px; color:#ffc266; }
 
-/* Several servers picked */
 .hy .row.picked .bgh { background:rgba(62,201,190,.1) !important; opacity:1 !important; box-shadow:inset 3px 0 0 var(--md-primary); }
 .hy .listwrap { position:relative; }
 .hy .bulk { position:absolute; left:50%; bottom:14px; transform:translateX(-50%); display:flex; align-items:center; gap:6px; padding:6px 6px 6px 14px; border-radius:14px; background:linear-gradient(180deg,#2a2a2e,#202023); box-shadow:0 16px 36px rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.1); z-index:5; animation:hy-rise .2s ease-out; }

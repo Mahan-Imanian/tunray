@@ -15,7 +15,6 @@ fn parse_yaml(text: &str) -> Result<Value> {
     serde_json::to_value(y).context("YAML has values that can't be read")
 }
 
-/// One Clash proxy entry as a spec.
 pub fn spec_of(p: &Value) -> std::result::Result<Spec, String> {
     let kind = s(p, "type").to_ascii_lowercase();
     let mut sp = Spec { name: s(p, "name"), server: s(p, "server"), port: port(p, "port"), ..Default::default() };

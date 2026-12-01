@@ -1,5 +1,3 @@
-//! The service's named pipe.
-
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
@@ -95,7 +93,6 @@ fn create(attrs: &SecurityAttributes, first: bool) -> std::io::Result<NamedPipeS
     unsafe { ServerOptions::new().first_pipe_instance(first).reject_remote_clients(true).create_with_security_attributes_raw(PIPE_NAME, attrs.as_ptr() as *mut _) }
 }
 
-/// Serves the pipe until `cancel` fires.
 pub async fn run(ctrl: Arc<Controller>, cancel: CancellationToken) -> Result<()> {
     let attrs = SecurityAttributes::from_sddl(PIPE_SDDL)?;
     let mut server = create(&attrs, true).with_context(|| format!("{PIPE_NAME} is already in use; is the service already running?"))?;

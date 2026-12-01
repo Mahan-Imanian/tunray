@@ -1,6 +1,3 @@
-//! User routing: rules that send sites through the proxy, directly, or nowhere, plus the
-//! matcher that tells the Activity page which rule a connection hit.
-
 use std::net::IpAddr;
 
 use serde::{Deserialize, Serialize};
@@ -35,7 +32,6 @@ pub struct Rule {
     pub action: Action,
     #[serde(default = "yes")]
     pub enabled: bool,
-    /// Set when the rule came from a preset, so the UI can group and explain it.
     #[serde(default)]
     pub preset: Option<String>,
 }
@@ -70,8 +66,7 @@ pub struct Preset {
     pub action: Action,
 }
 
-/// Presets that need no downloaded rule files. Country presets match the country's own domain,
-/// which is honest about what they cover: sites under .ir, .cn or .ru, not every local service.
+/// Presets that need no rule files. Country presets match only the country's own domain (.ir, .cn, .ru).
 pub const PRESETS: &[Preset] = &[
     Preset {
         id: "iran",
@@ -175,7 +170,6 @@ fn ip_in(ip: IpAddr, cidr: &str) -> bool {
     }
 }
 
-/// True when the matcher covers this host (a domain name or an IP address).
 pub fn matches(matcher: &str, host: &str) -> bool {
     let host = host.trim_end_matches('.').to_lowercase();
     if let Ok(ip) = host.trim_matches(['[', ']']).parse::<IpAddr>() {
@@ -206,7 +200,7 @@ impl Routing {
         self.rules.iter().filter(move |r| r.enabled && self.mode == Mode::Rules)
     }
 
-    /// The first enabled rule that covers this host, the same order Xray uses.
+    /// The first enabled rule that covers this host, in the order Xray uses.
     pub fn matching(&self, host: &str) -> Option<&Rule> {
         self.active().find(|r| matches(&r.matcher, host))
     }

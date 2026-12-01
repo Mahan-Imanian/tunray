@@ -1,4 +1,3 @@
-/** Reads every QR code in an image (a screenshot, a photo of a phone screen) and returns their texts. */
 export async function readQrCodes(image: Blob): Promise<string[]> {
   const { default: jsQR } = await import('jsqr')
   const bitmap = await createImageBitmap(image)

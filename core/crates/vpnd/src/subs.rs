@@ -12,15 +12,12 @@ pub struct Subscription {
     pub updated_at: Option<u64>,
     #[serde(default)]
     pub error: Option<String>,
-    /// Included in automatic updates.
     #[serde(default = "yes")]
     pub auto: bool,
-    /// From the provider's headers on the last successful update.
     #[serde(default)]
     pub meta: SubMeta,
 }
 
-/// A limit worth warning about: days left before it expires, or percent of traffic used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Limit {
     Expiring(u64),
@@ -30,7 +27,6 @@ pub enum Limit {
 pub const WARN_DAYS: u64 = 3;
 pub const WARN_PERCENT: u64 = 90;
 
-/// The limits a subscription is close to, now being `now_secs`.
 pub fn limits(meta: &SubMeta, now_secs: u64) -> Vec<Limit> {
     let mut out = Vec::new();
     if let Some(exp) = meta.expire {

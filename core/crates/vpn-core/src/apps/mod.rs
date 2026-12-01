@@ -15,7 +15,6 @@ pub use spec::Spec;
 
 use crate::parse::{ImportReport, Skipped, parse_link, scheme_of};
 
-/// One profile found in another app: a share link, or the reason it could not become one.
 pub struct Entry {
     pub link: Result<String, String>,
     pub group: String,
@@ -27,7 +26,6 @@ impl Entry {
     }
 }
 
-/// Parses each entry's link, tags it with the entry's group and drops duplicates.
 pub fn report_from(entries: Vec<Entry>, source: &str) -> ImportReport {
     let mut report = ImportReport::default();
     let mut seen = HashSet::new();
@@ -71,14 +69,10 @@ pub fn detect_text(text: &str) -> Option<ImportReport> {
 pub struct DetectedApp {
     /// The key to pass back when importing: v2rayn or nekoray.
     pub app: &'static str,
-    /// Display name, e.g. "NekoBox" or "Clash Verge Rev".
     pub name: String,
     pub path: PathBuf,
-    /// Profiles that would be imported.
     pub profiles: usize,
-    /// Profiles that would be skipped (unsupported types, broken entries).
     pub skipped: usize,
-    /// Why nothing can be read from this install, when that is the case.
     pub note: Option<String>,
 }
 
@@ -89,7 +83,6 @@ fn counted(app: &'static str, name: String, path: PathBuf, r: Result<ImportRepor
     }
 }
 
-/// Every supported app found on this PC, with what an import would bring in.
 pub fn detect() -> Vec<DetectedApp> {
     let mut out = Vec::new();
     for db in crate::v2rayn::default_db_paths().into_iter().filter(|p| p.exists()) {

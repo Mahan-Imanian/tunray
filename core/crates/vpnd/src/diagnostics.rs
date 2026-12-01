@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 
 use vpn_core::model::Profile;
 
-/// Replaces IPv4 and IPv6 addresses and UUIDs with placeholders.
 pub fn scrub_tokens(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for word in s.split_inclusive(|c: char| c.is_whitespace() || "()[]{}\"',;=<>".contains(c)) {
@@ -22,7 +21,6 @@ pub fn scrub_tokens(s: &str) -> String {
 
 fn scrub_word(w: &str) -> String {
     let bare = w.trim_matches(|c: char| c == '.' || c == ':');
-    // host:port or ip:port, keep the port
     let (host, port) = match bare.rsplit_once(':') {
         Some((h, p)) if !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()) && !h.contains("::") => (h, Some(p)),
         _ => (bare, None),
@@ -43,7 +41,6 @@ fn scrub_word(w: &str) -> String {
     w.to_string()
 }
 
-/// Every string a server's settings carry that could identify it: name, address, SNI, host, path.
 fn secrets_of(p: &Profile) -> Vec<String> {
     fn walk(v: &serde_json::Value, out: &mut Vec<String>) {
         match v {
@@ -81,8 +78,7 @@ fn secrets_of(p: &Profile) -> Vec<String> {
     out
 }
 
-/// Removes server names, addresses, hostnames and IDs from a log line. Server names become
-/// "server N" so a reader can still follow which one a line is about.
+/// Server names become "server N" so a reader can still follow which one a line is about.
 pub fn scrub_line(line: &str, profiles: &[Profile]) -> String {
     let mut s = line.to_string();
     for (i, p) in profiles.iter().enumerate() {
@@ -155,7 +151,6 @@ impl LogFile {
         }
     }
 
-    /// The last `n` lines across the current and previous file.
     pub fn tail(&self, n: usize) -> Vec<String> {
         let mut lines: Vec<String> = Vec::new();
         for p in [self.path.with_extension("1.log"), self.path.clone()] {

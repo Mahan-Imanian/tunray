@@ -29,8 +29,7 @@ impl Session {
     }
 }
 
-/// How long one reachability check through a new session may take. Slow but working servers on
-/// filtered networks answered within 4.4 s in testing; a dead one should fail well inside 10 s.
+/// Slow but working servers on filtered networks answered within 4.4 s in testing; dead ones fail well inside 10 s.
 pub const VERIFY_TIMEOUT: Duration = Duration::from_millis(6500);
 
 pub async fn verify_through(socks_url: &str, probe_url: &str, timeout: Duration) -> Result<u32> {
@@ -41,9 +40,7 @@ pub async fn verify_through(socks_url: &str, probe_url: &str, timeout: Duration)
     }
 }
 
-/// A first request through a fresh core often fails on its TLS or REALITY handshake while the
-/// outbound warms up, so one quick miss is not a verdict. A timeout is: waiting again rarely helps
-/// and only delays the answer. Returns the last error after `attempts` misses.
+/// A fresh core's first TLS or REALITY handshake often fails while it warms up, so quick misses are retried but timeouts are not.
 pub async fn verify_retry(socks_url: &str, probe_url: &str, attempts: u32, timeout: Duration) -> Result<u32> {
     let mut last = None;
     for i in 0..attempts.max(1) {
@@ -83,7 +80,6 @@ pub async fn open_routed(bin: &std::path::Path, profile: &Profile, probe_url: &s
     open_on(bin, profile, probe_url, local, routing, &Tuning::default()).await
 }
 
-/// Starts a core on exactly these local ports and returns once a real request has gone through it.
 pub async fn open_on(bin: &std::path::Path, profile: &Profile, probe_url: &str, local: LocalInbound, routing: &Routing, tuning: &Tuning) -> Result<Session> {
     let config = connect_config_tuned(profile, &local, routing, tuning)?;
     // Starting straight away saves a separate `xray -test` run; only a failed start is checked, to say why.
@@ -130,9 +126,7 @@ pub async fn switch_routed(bin: &std::path::Path, current: Session, next: &Profi
     }
 }
 
-/// Moves a live connection to another server and keeps the same local ports, so apps pointed at
-/// them carry on. The new server is proven on spare ports first; the current session only stops
-/// once that has passed, and the gap is one core start.
+/// Keeps the local ports. The new server is proven on spare ports first; the live session stops only once it has passed.
 pub async fn switch_on(bin: &std::path::Path, current: Session, next: &Profile, probe_url: &str, local: LocalInbound, routing: &Routing, tuning: &Tuning) -> SwitchOutcome {
     let spare = match free_ports(2) {
         Ok(p) => LocalInbound::loopback(p[0], p[1], local.creds.clone()),

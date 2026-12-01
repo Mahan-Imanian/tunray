@@ -9,7 +9,6 @@ type Source = 'paste' | 'qr' | 'apps' | 'phone'
 
 const PROTOCOL: Record<string, string> = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', ss: 'Shadowsocks', hy2: 'Hysteria2', hysteria2: 'Hysteria2', wireguard: 'WireGuard', wg: 'WireGuard' }
 
-/** Says what the pasted text looks like before anything is sent to the engine. */
 function describe(text: string): { ok: boolean; label: string } | null {
   const s = text.trim()
   if (!s) return null
@@ -63,7 +62,6 @@ export function AddDialog({
 
   useEffect(() => {
     if (!open) return
-    // Only installs that hold servers this app can bring over are offered.
     call<DetectedApp[]>({ type: 'detect_apps' }, { quiet: true })
       .then((list) => setApps(list.filter((a) => !a.note && a.profiles > 0)))
       .catch(() => setApps([]))

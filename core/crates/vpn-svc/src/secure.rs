@@ -1,5 +1,3 @@
-//! Security descriptors, the service's own data folder, and owner checks.
-
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
@@ -14,10 +12,8 @@ use windows_sys::Win32::Security::{
 };
 use windows_sys::Win32::Storage::FileSystem::CreateDirectoryW;
 
-/// SYSTEM and Administrators get full control. Interactive users may connect, read and write,
-/// but not create pipe instances (FILE_CREATE_PIPE_INSTANCE, 0x4, is left out of 0x12018B), so
-/// no other user can stand up a fake server beside ours. The owner (OW) needs that right to open
-/// further instances; when run as a service the owner is SYSTEM or Administrators anyway.
+/// Users may connect, read and write but not create pipe instances (FILE_CREATE_PIPE_INSTANCE, 0x4, is left out of 0x12018B),
+/// so no other user can stand up a fake server beside ours. The owner (OW) keeps that right; as a service it is SYSTEM or Administrators.
 pub const PIPE_SDDL: &str = "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;OW)(A;;0x12018b;;;IU)";
 
 /// The data folder: SYSTEM and Administrators only, not even readable by users, because the
@@ -97,14 +93,12 @@ fn path_owned_by_admin(p: &Path) -> Result<bool> {
     owner_result(rc, owner, sd)
 }
 
-/// `%ProgramData%\TunRay`.
 pub fn data_dir() -> PathBuf {
     std::env::var_os("ProgramData").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\ProgramData")).join("TunRay")
 }
 
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
 
-/// The data folder, only when it is a real folder owned by SYSTEM or Administrators.
 pub fn trusted_data_dir() -> Option<PathBuf> {
     use std::os::windows::fs::MetadataExt;
     let dir = data_dir();
@@ -112,9 +106,8 @@ pub fn trusted_data_dir() -> Option<PathBuf> {
     (meta.is_dir() && meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT == 0 && path_owned_by_admin(&dir).unwrap_or(false)).then_some(dir)
 }
 
-/// Makes sure the data folder exists, is a real folder, is owned by SYSTEM or Administrators and
-/// carries our protected ACL. Any users can create folders in ProgramData, so a folder someone
-/// planted there (or a junction) is moved aside and a fresh one is created with the ACL already set.
+/// Any user can create folders in ProgramData, so a planted folder (or junction) is moved aside and a fresh one is created
+/// with our ACL already set.
 pub fn prepare_data_dir() -> Result<PathBuf> {
     use std::os::windows::fs::MetadataExt;
     let dir = data_dir();

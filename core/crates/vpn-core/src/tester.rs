@@ -38,8 +38,7 @@ pub struct TestOptions {
     pub probe_url: String,
     /// While another VPN is on: the real adapter to test from, so results match the PC without it.
     pub interface: Option<String>,
-    /// While this reads true (a connect is running), no new probe starts, so the connect isn't
-    /// slowed down by the test.
+    /// While true (a connect is running), no new probe starts, so the connect isn't slowed down.
     pub hold: Option<tokio::sync::watch::Receiver<bool>>,
 }
 
@@ -99,9 +98,8 @@ fn classify(e: &reqwest::Error) -> String {
     format!("Request failed: {e}")
 }
 
-/// Delay the way other clients report it: the first request must succeed, then a second one goes
-/// over the same open connection and the faster of the two counts. The first alone also pays for
-/// opening the tunnel and two TLS handshakes, which made the same server read several times slower.
+/// Delay as other clients report it: the faster of two requests on one connection, since the first also pays for
+/// the tunnel and TLS handshakes.
 pub async fn measure_delay(client: &reqwest::Client, url: &str) -> Result<Result<u32, u16>, reqwest::Error> {
     let start = Instant::now();
     let r = client.get(url).send().await?;
@@ -139,7 +137,6 @@ async fn probe(port: u16, creds: &Credentials, opts: &TestOptions) -> Outcome {
     }
 }
 
-/// Servers whose settings Xray refuses to load, each with Xray's reason.
 async fn rejected(bin: &std::path::Path, profiles: &[Profile], creds: &Credentials) -> Vec<(String, String)> {
     let checks: Vec<_> = profiles.iter().map(|p| (p.id.clone(), test_config(std::slice::from_ref(p), &[20000], creds).config)).collect();
     let bin = bin.to_path_buf();

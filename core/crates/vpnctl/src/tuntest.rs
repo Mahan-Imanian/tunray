@@ -1,7 +1,5 @@
-//! Live VPN-mode test, run elevated and hidden. A dead-man switch ends it on its own: the test stops
-//! when the heartbeat file goes stale (the caller only refreshes it while the internet works through
-//! the tunnel), when `control` says "stop" or "crash", or at the time limit. Afterwards it restores
-//! the journal as a fresh start would and checks that nothing is left behind.
+//! Live VPN-mode test, run elevated and hidden. It stops itself when the heartbeat file goes stale, when `control` says
+//! "stop" or "crash", or at the time limit, then restores the journal and checks that nothing is left behind.
 
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime};

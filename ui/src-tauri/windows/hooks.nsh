@@ -1,9 +1,7 @@
-; Installs the VPN-mode service (tunray-svc.exe) after the files are copied and removes it before
-; they are deleted. The installer is per-machine, so these run as administrator.
+; Installs the VPN-mode service after the files are copied and removes it before they are deleted (runs as admin).
 
-; Stops a running TunRay before files are replaced or removed, so nothing is locked. It first asks
-; the engine to shut down, which disconnects and puts the Windows proxy back, then closes whatever
-; is left. The encoded command writes {"type":"shutdown"} to the engine's pipe for this user.
+; Stops a running TunRay before files change: asks the engine to shut down (restoring the Windows proxy), then kills what is left.
+; The encoded command writes {"type":"shutdown"} to the engine's pipe for this user.
 !macro TUNRAY_STOP_APP
   nsExec::Exec 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand JABwAD0AWwBJAE8ALgBQAGkAcABlAHMALgBOAGEAbQBlAGQAUABpAHAAZQBDAGwAaQBlAG4AdABTAHQAcgBlAGEAbQBdADoAOgBuAGUAdwAoACIALgAiACwAIgB0AHUAbgByAGEAeQAuACIAKwAoACQAZQBuAHYAOgBVAFMARQBSAE4AQQBNAEUAIAAtAHIAZQBwAGwAYQBjAGUAIAAiAFsAXgBBAC0AWgBhAC0AegAwAC0AOQBdACIALAAiAF8AIgApACwAMwApADsAdAByAHkAewAkAHAALgBDAG8AbgBuAGUAYwB0ACgAMQA1ADAAMAApADsAJAB3AD0AWwBJAE8ALgBTAHQAcgBlAGEAbQBXAHIAaQB0AGUAcgBdADoAOgBuAGUAdwAoACQAcAApADsAJAB3AC4AQQB1AHQAbwBGAGwAdQBzAGgAPQAxADsAJAB3AC4AVwByAGkAdABlAEwAaQBuAGUAKAAiAHsAIgAiAGkAZAAiACIAOgAxACwAIgAiAHIAZQBxACIAIgA6AHsAIgAiAHQAeQBwAGUAIgAiADoAIgAiAHMAaAB1AHQAZABvAHcAbgAiACIAfQB9ACIAKQA7AHMAbABlAGUAcAAgADIALgA1AH0AYwBhAHQAYwBoAHsAfQA='
   Pop $0

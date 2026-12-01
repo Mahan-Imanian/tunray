@@ -57,8 +57,7 @@ pub async fn fetch_subscription(url: &str, proxy: Option<&str>) -> anyhow::Resul
     Ok(fetch_subscription_meta(url, proxy).await?.0)
 }
 
-/// What a provider says about a subscription in its response headers, as 3x-ui, Marzban, Remnawave
-/// and most panels send them. Every field is optional.
+/// Provider headers as 3x-ui, Marzban, Remnawave and most panels send them; every field is optional.
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct SubMeta {
     pub upload: Option<u64>,

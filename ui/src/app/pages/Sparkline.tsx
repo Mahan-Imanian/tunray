@@ -3,7 +3,6 @@ import type { HealthPoint } from '../types'
 import { fmtTime } from './common'
 import { ms, t } from '../i18n'
 
-/** Health over time: a light SVG line with a hover readout. Missed checks break the line. */
 export function Sparkline({ points, height = 84 }: { points: HealthPoint[]; height?: number }) {
   const id = useId()
   const [hover, setHover] = useState<number | null>(null)

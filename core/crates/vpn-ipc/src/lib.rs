@@ -121,7 +121,6 @@ pub struct ServerView {
     pub ping: Option<LastResult>,
     pub real: Option<LastResult>,
     pub tested_at: Option<u64>,
-    /// The last test only got through another VPN that was on.
     #[serde(default)]
     pub via_vpn: bool,
 }
@@ -169,7 +168,6 @@ pub struct CoreView {
     pub error: Option<String>,
 }
 
-/// One site the app has sent traffic to during this run, built from Xray's access log.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ActivityEntry {
     pub host: String,
@@ -181,7 +179,6 @@ pub struct ActivityEntry {
     pub count: u64,
     pub first: u64,
     pub last: u64,
-    /// The user rule that matched, if any.
     pub rule: Option<String>,
 }
 
@@ -235,7 +232,6 @@ pub struct SubView {
     pub auto: bool,
     pub count: usize,
     pub updating: bool,
-    /// What the provider reports in its response headers, when it does.
     #[serde(default)]
     pub info: Option<SubInfo>,
 }
@@ -269,13 +265,10 @@ pub struct ImportSummary {
     pub added: usize,
     pub duplicates: usize,
     pub skipped: Vec<String>,
-    /// Every server this import added or already had, so the app can show and test them.
     #[serde(default)]
     pub ids: Vec<String>,
-    /// The group most of them are in.
     #[serde(default)]
     pub group: Option<String>,
-    /// Subscriptions brought over from another app.
     #[serde(default)]
     pub subscriptions: usize,
 }
@@ -286,11 +279,8 @@ pub struct DetectedApp {
     pub app: String,
     pub name: String,
     pub path: String,
-    /// Profiles an import would add or update.
     pub profiles: usize,
-    /// Profiles that would be skipped as unsupported or broken.
     pub skipped: usize,
-    /// Set when nothing can be read from this install, with the reason.
     pub note: Option<String>,
 }
 
@@ -312,7 +302,6 @@ pub enum Event {
         ok: usize,
         total: usize,
         cancelled: bool,
-        /// Servers removed afterwards because they failed (Settings › Testing).
         #[serde(default)]
         removed: usize,
     },
@@ -320,13 +309,11 @@ pub enum Event {
         level: String,
         title: String,
         detail: Option<String>,
-        /// For failures the app explains in the user's language: "connect_failed", "switch_failed",
-        /// "vpn_failed" or "server_down", with the server names and where the problem likely is.
+        /// Codes the app explains in the user's language: "connect_failed", "switch_failed", "vpn_failed" or "server_down".
         #[serde(default, skip_serializing_if = "Option::is_none")]
         kind: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         server: Option<String>,
-        /// The server the connection stayed on after a failed switch.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         kept: Option<String>,
         /// "offline", "filtered" or "server".

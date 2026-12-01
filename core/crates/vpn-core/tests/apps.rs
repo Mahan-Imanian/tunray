@@ -56,7 +56,6 @@ fn nekoray_json_profiles_keep_groups_and_reality() {
     let h = r.profiles.iter().find(|p| p.name == "neko-hy2").unwrap();
     assert!(matches!(&h.protocol, Protocol::Hysteria2 { obfs_password, .. } if obfs_password.as_deref() == Some("ob")));
 
-    // The profiles folder itself, and the config folder, resolve to the same install.
     assert_eq!(vpn_core::apps::import("nekoray", Some(&cfg.join("profiles"))).unwrap().profiles.len(), 4);
     assert_eq!(vpn_core::apps::import("nekoray", Some(&cfg)).unwrap().profiles.len(), 4);
     let _ = std::fs::remove_dir_all(root);

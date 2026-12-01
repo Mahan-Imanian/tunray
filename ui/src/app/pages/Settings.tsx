@@ -43,7 +43,6 @@ const shortcuts = (): [string[], string][] => [
 const CONCURRENCY = [1, 2, 4, 8, 12, 16, 24, 32, 48, 64]
 const SWITCH_CLS = 'data-checked:bg-[var(--accent)] data-unchecked:bg-[#6b6b72] dark:data-unchecked:bg-[#6b6b72]'
 
-/** A port number that saves when you leave the field or press Enter. */
 function PortField({ label, value, disabled, onCommit }: { label: string; value: number; disabled: boolean; onCommit: (v: number) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
   const commit = () => {
@@ -59,7 +58,6 @@ function PortField({ label, value, disabled, onCommit }: { label: string; value:
   )
 }
 
-/** Free text that saves on blur, for the Windows proxy exceptions. */
 function BypassField({ value, disabled, onCommit }: { value: string; disabled: boolean; onCommit: (v: string) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
   return (
@@ -153,7 +151,6 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
   const core = ctx.snap?.core
   const disabled = !settings || saving || ctx.engineDown
 
-  // Highlight the section in view, like a table of contents.
   useEffect(() => {
     const root = scroller.current
     if (!root) return
