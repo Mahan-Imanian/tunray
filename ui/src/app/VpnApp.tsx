@@ -19,6 +19,7 @@ import { AddDialog } from './AddDialog'
 import { UpdateOutcome, UpdatePill } from './UpdateUI'
 import { imageOf, sourceFor } from './importing'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import logo from '../assets/tunray.png'
 import { modeOf, type Page, type PageCtx } from './pages/common'
 
@@ -753,13 +754,35 @@ export default function VpnApp() {
                 items={(['all', 'working', 'untested', 'failed'] as Filter[]).map((f) => ({ value: f, label: LABEL[f], count: counts[f], tone: f === 'failed' ? ('error' as const) : undefined }))}
               />
               {failedIds.length > 0 && !busy && (
-                <div className={`clean${failedConfirm ? ' open' : ''}`}>
-                  {failedConfirm ? (
-                    <>
-                      <span className="clean-q">
-                        <b>{group ? t('Remove {n} failed servers from every group?', { n: failedIds.length }) : t('Remove {n} failed servers?', { n: failedIds.length })}</b>
-                        <small>{t('The one you are connected to stays. Subscription servers come back on its next update.')}</small>
-                      </span>
+                <Popover open={failedConfirm} onOpenChange={setFailedConfirm}>
+                  <PopoverTrigger
+                    render={
+                      <button className="clean-btn" aria-disabled={engineDown} aria-label={failedIds.length === 1 ? t('Remove 1 failed server') : t('Remove {n} failed servers', { n: failedIds.length })}>
+                        <Trash2 size={14} aria-hidden />
+                        {failedIds.length === 1 ? t('Remove 1 failed') : t('Remove {n} failed', { n: failedIds.length })}
+                      </button>
+                    }
+                  />
+                  <PopoverContent align="end" sideOffset={8} className="hy-dlg clean-pop dark">
+                    <b className="clean-pop-t">
+                      {failedIds.length === 1 ? t('Remove 1 failed server?') : group ? t('Remove {n} failed servers from every group?', { n: failedIds.length }) : t('Remove {n} failed servers?', { n: failedIds.length })}
+                    </b>
+                    <ul className="clean-pop-list">
+                      {failedIds.slice(0, 4).map((id) => {
+                        const sv = servers.find((x) => x.id === id)
+                        return (
+                          <li key={id}>
+                            <span className="clean-dot" aria-hidden />
+                            <span className="clean-name">{sv?.name ?? id}</span>
+                            <small>{sv?.group}</small>
+                          </li>
+                        )
+                      })}
+                      {failedIds.length > 4 && <li className="clean-more">{t('and {n} more', { n: failedIds.length - 4 })}</li>}
+                    </ul>
+                    <small className="clean-pop-note">{t('Their last test failed. The server you are connected to stays, and subscription servers come back on the next update.')}</small>
+                    <div className="dlg-foot">
+                      <span style={{ flex: 1 }} />
                       <button className="btn ghost" onClick={() => setFailedConfirm(false)}>
                         {t('Cancel')}
                       </button>
@@ -772,19 +795,11 @@ export default function VpnApp() {
                         }}
                       >
                         <Trash2 size={14} aria-hidden />
-                        {t('Remove {n}', { n: failedIds.length })}
+                        {t('Remove')}
                       </button>
-                    </>
-                  ) : (
-                    <button className="clean-chip" onClick={() => setFailedConfirm(true)} aria-disabled={engineDown} title={t('Remove every server whose last test failed, except the one you are connected to')}>
-                      <span className="clean-n">{failedIds.length}</span>
-                      {t('failed')}
-                      <span className="clean-sep" aria-hidden />
-                      <Trash2 size={13} aria-hidden />
-                      {t('Clean up')}
-                    </button>
-                  )}
-                </div>
+                    </div>
+                  </PopoverContent>
+                </Popover>
               )}
             </div>
 

@@ -17,6 +17,8 @@ versions may change behaviour and settings.
   - With another VPN on, the fallback test through that VPN runs at the same time as the direct one, so an unreachable server costs one timeout instead of two.
   - Servers on this PC or the local network are no longer bound to the real network adapter, which stalled them for about 3 s.
 - Updates download in the background and install when you restart. An Update button appears next to the TunRay name and a Restart to update item in the tray once a version is ready; TunRay restarts into it in a few seconds and reconnects to the server you were on. Settings › About shows the download, what's new and the Update automatically switch. The update dialog is gone.
+- Removing failed servers asks in a small popover that lists them by name, instead of a banner that pushed the list down, and says "1 failed server" correctly.
+- A redesigned Add servers window: a Paste from clipboard button with the supported formats, links kept one per line, a button that says how many servers it adds, and tidier sources.
 
 ## [0.2.2] - 2026-12-01
 

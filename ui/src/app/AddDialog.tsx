@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { ClipboardPaste, Database, ImageUp, Loader2, QrCode, Smartphone } from 'lucide-react'
+import { CheckCircle2, CircleAlert, ClipboardPaste, Database, ImageUp, Loader2, QrCode, Smartphone, X } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { t } from './i18n'
 import { imageOf, sourceFor } from './importing'
@@ -9,7 +9,7 @@ type Source = 'paste' | 'qr' | 'apps' | 'phone'
 
 const PROTOCOL: Record<string, string> = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', ss: 'Shadowsocks', hy2: 'Hysteria2', hysteria2: 'Hysteria2', wireguard: 'WireGuard', wg: 'WireGuard' }
 
-function describe(text: string): { ok: boolean; label: string } | null {
+function describe(text: string): { ok: boolean; label: string; links?: number } | null {
   const s = text.trim()
   if (!s) return null
   if (/^https?:\/\/\S+$/i.test(s)) return { ok: true, label: t('A subscription address. It updates by itself from now on.') }
@@ -23,17 +23,19 @@ function describe(text: string): { ok: boolean; label: string } | null {
   const total = [...counts.values()].reduce((a, b) => a + b, 0)
   if (total) {
     const kinds = [...counts.entries()].map(([k, n]) => `${PROTOCOL[k] ?? k} ${n}`).join(' · ')
-    return { ok: true, label: `${total === 1 ? t('1 link') : t('{n} links', { n: total })} · ${kinds}` }
+    return { ok: true, label: `${total === 1 ? t('1 link') : t('{n} links', { n: total })} · ${kinds}`, links: total }
   }
   if (/^[A-Za-z0-9+/=_\-\s]{40,}$/.test(s)) return { ok: true, label: t('A base64 server list') }
   return { ok: false, label: t("This doesn't look like server links yet.") }
 }
 
+const FORMATS = ['vless://', 'vmess://', 'trojan://', 'ss://', 'hy2://', 'https://', 'base64', 'Clash', 'sing-box']
+
 const SOURCES = (): [Source, typeof QrCode, string, string][] => [
-  ['paste', ClipboardPaste, t('Links or subscription'), t('Share links, an https:// address, base64, Clash or sing-box')],
-  ['qr', QrCode, t('QR code'), t('A screenshot or photo of the code')],
-  ['apps', Database, t('Another app'), t('v2rayN, NekoRay or Throne on this PC')],
-  ['phone', Smartphone, t('Your phone'), t('From v2rayNG, Hiddify or NekoBox')],
+  ['paste', ClipboardPaste, t('Links or subscription'), t('Share links, a subscription or a config')],
+  ['qr', QrCode, t('QR code'), t('A screenshot or a photo')],
+  ['apps', Database, t('Another app'), t('v2rayN, NekoRay or Throne')],
+  ['phone', Smartphone, t('Your phone'), t('v2rayNG, Hiddify or NekoBox')],
 ]
 
 export function AddDialog({
@@ -56,6 +58,7 @@ export function AddDialog({
   const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [apps, setApps] = useState<DetectedApp[] | null>(null)
+  const [clipHint, setClipHint] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
   const textRef = useRef<HTMLTextAreaElement>(null)
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
@@ -87,6 +90,20 @@ export function AddDialog({
 
   const seen = describe(text)
   const src = seen?.ok ? sourceFor(text) : null
+  const addLabel = src?.from === 'url' ? t('Add subscription') : seen?.links === 1 ? t('Add 1 server') : seen?.links ? t('Add {n} servers', { n: seen.links }) : t('Add servers')
+  // Reading the clipboard can be refused; Ctrl V always works, so the hint points there.
+  const pasteClipboard = async () => {
+    try {
+      const clip = (await navigator.clipboard.readText()).trim()
+      if (clip) {
+        setText(clip)
+        setClipHint('')
+      } else setClipHint(t('There is no text on the clipboard. For a QR code screenshot, press Ctrl V.'))
+    } catch {
+      setClipHint(t('Press Ctrl V to paste.'))
+    }
+    requestAnimationFrame(() => textRef.current?.focus())
+  }
   const sources = SOURCES()
   const appCount = apps?.length ?? 0
 
@@ -162,7 +179,7 @@ export function AddDialog({
       >
         <div className="add-head">
           <DialogTitle>{t('Add servers')}</DialogTitle>
-          <DialogDescription>{t('Pick where your servers are. Ctrl V works anywhere here, for links or a screenshot of a QR code.')}</DialogDescription>
+          <DialogDescription>{t('Links, a subscription, a QR code or another app. Ctrl V works anywhere here.')}</DialogDescription>
         </div>
         <div className="add-body">
           <div className="add-rail" role="tablist" aria-orientation="vertical" aria-label={t('Where your servers are')}>
@@ -181,7 +198,9 @@ export function AddDialog({
                 onClick={() => setSource(id)}
                 onKeyDown={(e) => onRailKey(e, i)}
               >
-                <Icon size={17} aria-hidden />
+                <span className="add-src-ico" aria-hidden>
+                  <Icon size={16} />
+                </span>
                 <span className="add-src-t">
                   <b>
                     {title}
@@ -196,27 +215,61 @@ export function AddDialog({
           <div className="add-panel" role="tabpanel" id={`add-panel-${source}`} aria-labelledby={`add-tab-${source}`}>
             {source === 'paste' && (
               <>
-                <textarea
-                  ref={textRef}
-                  autoFocus
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && src) void submit(src)
-                  }}
-                  placeholder={'vless://…\ntrojan://…\nhttps://provider.example/sub'}
-                  aria-label={t('Links or subscription address')}
-                  aria-describedby="add-seen"
-                  spellCheck={false}
-                />
+                <div className={`add-editor${text ? ' filled' : ''}`}>
+                  <textarea
+                    ref={textRef}
+                    autoFocus
+                    value={text}
+                    onChange={(e) => {
+                      setText(e.target.value)
+                      setClipHint('')
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && src) void submit(src)
+                    }}
+                    aria-label={t('Links or subscription address')}
+                    aria-describedby="add-seen"
+                    spellCheck={false}
+                  />
+                  {!text && (
+                    <div className="add-empty" onClick={() => textRef.current?.focus()}>
+                      <span className="add-empty-ico" aria-hidden>
+                        <ClipboardPaste size={20} />
+                      </span>
+                      <b>{t('Paste links or a subscription address')}</b>
+                      <span className="add-formats" aria-label={t('Supported formats')}>
+                        {FORMATS.map((x) => (
+                          <code key={x}>{x}</code>
+                        ))}
+                      </span>
+                      <button
+                        className="btn tonal"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          void pasteClipboard()
+                        }}
+                      >
+                        <ClipboardPaste size={14} aria-hidden />
+                        {t('Paste from clipboard')}
+                      </button>
+                      <small aria-live="polite">{clipHint || t('Or press Ctrl V, or type them in.')}</small>
+                    </div>
+                  )}
+                </div>
                 <div className="add-foot">
                   <span id="add-seen" className={`add-seen${seen ? (seen.ok ? ' ok' : ' no') : ''}`} aria-live="polite">
+                    {seen && (seen.ok ? <CheckCircle2 size={14} aria-hidden /> : <CircleAlert size={14} aria-hidden />)}
                     {seen ? seen.label : t('One link per line, or a whole subscription.')}
                   </span>
-                  <button className="btn primary" disabled={!src || busy} onClick={() => src && void submit(src)}>
+                  {text && (
+                    <button className="btn ghost" onClick={() => setText('')}>
+                      <X size={14} aria-hidden />
+                      {t('Clear')}
+                    </button>
+                  )}
+                  <button className="btn primary" disabled={!src || busy} onClick={() => src && void submit(src)} aria-keyshortcuts="Control+Enter">
                     {busy && <Loader2 size={14} className="animate-spin" aria-hidden />}
-                    {src?.from === 'url' ? t('Add subscription') : t('Add')}
-                    <kbd>Ctrl Enter</kbd>
+                    {addLabel}
                   </button>
                 </div>
               </>
