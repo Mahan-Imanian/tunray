@@ -14,11 +14,10 @@
 
 !macro NSIS_HOOK_PREINSTALL
   !insertmacro TUNRAY_STOP_APP
-  ; An upgrade must stop the old service first, or tunray-svc.exe stays locked.
-  ${If} ${FileExists} "$INSTDIR\tunray-svc.exe"
-    nsExec::ExecToLog '"$INSTDIR\tunray-svc.exe" uninstall'
-    Pop $0
-  ${EndIf}
+  ; Stop, not uninstall: tunray-svc.exe is unlocked, but the service survives an update cancelled halfway.
+  ; POSTINSTALL reconfigures and starts it. Stopping also restores VPN-mode network settings.
+  nsExec::Exec 'powershell.exe -NoProfile -NonInteractive -Command "Stop-Service -Name TunRaySvc -Force -ErrorAction SilentlyContinue"'
+  Pop $0
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
