@@ -7,6 +7,14 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-02
+
+### Fixed
+
+- VPN mode could fail with "The VPN-mode service isn't running" (seen on Windows 10). TunRay now asks Windows what is wrong with its service: a stopped service is started again without administrator rights, and otherwise the message says whether the service is missing, stopped with an error, or TunRay is installed outside Program Files, which VPN mode needs.
+- The installer says so in a dialog when the VPN-mode service can't be set up, instead of only in its details log.
+- Diagnostics reports show VPN mode as the mode, the service's state and whether TunRay is installed in Program Files.
+
 ## [0.2.3] - 2026-12-01
 
 ### Changed
@@ -142,7 +150,8 @@ versions may change behaviour and settings.
   multiplexing and log detail.
 - A diagnostics report with addresses, names and IDs removed.
 
-[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.4...HEAD
+[0.2.4]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.0...v0.2.1

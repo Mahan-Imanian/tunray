@@ -1,27 +1,31 @@
-TunRay 0.2.3 is much faster at testing, connecting and switching, and now updates itself in the background.
+TunRay 0.2.4 fixes VPN mode failing with "The VPN-mode service isn't running", seen on Windows 10, and brings everything from 0.2.3.
 
-**Highlights**
+**Fixed in 0.2.4**
 
-- **Tests in a blink.** 20 servers are tested in about 0.15 s, down from 4 s. Side by side with v2rayN 7.25.6 on the same PC, v2rayN took 1.7 s.
-- **Connects in under 35 ms.** The engine keeps Xray started and waiting, so connecting no longer pays for starting a process.
-- **Switches with a 16–23 ms gap.** v2rayN's gap on the same PC was about 0.7 s.
+- **VPN mode recovers its service.** If the TunRay service is stopped, TunRay starts it again by itself, without administrator rights. If it can't, the message says why: the service isn't installed, it stopped with a Windows error, or TunRay is installed outside Program Files, which VPN mode needs.
+- **The installer speaks up.** If it can't set up the VPN-mode service, it says so in a dialog instead of only in its details log.
+- **Clearer diagnostics.** Reports now show VPN mode, the service's state and whether TunRay is installed in Program Files.
+
+**New in 0.2.3**
+
+- **Much faster.** 20 servers are tested in about 0.15 s, connecting takes under 35 ms, and a switch leaves a 16–23 ms gap. Side by side with v2rayN 7.25.6 on the same PC, v2rayN took 1.7 s to test and left about 0.7 s while switching. How it was measured is in [docs/benchmark.md](https://github.com/Mahan-Imanian/tunray/blob/main/docs/benchmark.md).
 - **Updates itself.** New versions download in the background and are checked against TunRay's signature. Click Update next to the TunRay name, or Restart to update in the tray, and TunRay restarts into the new version and reconnects you.
-- **Dead servers cost one timeout, not two,** when another VPN is on.
+- **Redesigned Add servers** with a Paste from clipboard button, and a calmer way to remove failed servers that lists them by name first.
 
-How the speed was measured is in [docs/benchmark.md](https://github.com/Mahan-Imanian/tunray/blob/main/docs/benchmark.md). The full list is in the [changelog](https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md#023---2026-12-01).
+The full list is in the [changelog](https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md).
 
-**Updating:** 0.2.1 and 0.2.2 offer this version themselves. 0.2.0 can't update itself, so install it once with the installer below.
+**Updating:** 0.2.1 and later offer this version themselves. 0.2.0 can't update itself, so install it once with the installer below. If VPN mode said its service wasn't running, installing this version also lets TunRay restart the service by itself from now on.
 
 **Which file do I need?**
 
 | File | What it is |
 |---|---|
-| `TunRay_0.2.3_x64-setup.exe` | The installer. Most people want this one. It also installs the service VPN mode needs, and it is what updates use. |
-| `TunRay_0.2.3_x64-portable.zip` | Runs from any folder without installing. App ports and Whole PC work; VPN mode needs the installer. It can't update itself and links to the download instead. |
+| `TunRay_0.2.4_x64-setup.exe` | The installer. Most people want this one. It also installs the service VPN mode needs, and it is what updates use. Keep the folder it suggests (Program Files) so VPN mode works. |
+| `TunRay_0.2.4_x64-portable.zip` | Runs from any folder without installing. App ports and Whole PC work; VPN mode needs the installer. It can't update itself and links to the download instead. |
 | `SHA256SUMS.txt` | Checksums for both. |
 | `latest.json` | Used by updates. You don't need to download it. |
 
-The installer isn't code-signed yet, so Windows may say "Windows protected your PC". Choose **More info**, then **Run anyway**. Updates are checked against TunRay's own update key before they install.
+Windows 10 and 11, 64-bit. The installer isn't code-signed yet, so Windows may say "Windows protected your PC". Choose **More info**, then **Run anyway**. Updates are checked against TunRay's own update key before they install.
 
 **Known limitations**
 
