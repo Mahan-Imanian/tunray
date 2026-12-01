@@ -49,3 +49,7 @@ These are the areas where a vulnerability would matter most:
   Administrators.
 - **Bundled binaries.** Xray and Wintun are checked against pinned SHA-256
   hashes before every start.
+
+Leaks count as vulnerabilities too: traffic or DNS queries that leave outside
+the tunnel in VPN mode, sites reaching the network outside the rules you set,
+or the Windows proxy left pointing at TunRay after it stops.

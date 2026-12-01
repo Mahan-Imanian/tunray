@@ -58,6 +58,8 @@ body:
         - Trojan
         - Shadowsocks
         - VMess
+        - Hysteria2
+        - WireGuard
         - Other
   - type: textarea
     id: report

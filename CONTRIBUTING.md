@@ -85,7 +85,8 @@ a PC without another VPN running. Say in the pull request what you tried.
 | `core/crates/vpnctl/` | A command-line front end for testing the engine. |
 | `ui/src/app/` | The React UI. `locales/` holds the translations, keyed by the English text. |
 | `ui/src-tauri/` | The Tauri shell: tray, window lifecycle, installer hooks. |
-| `docs/` | Technical documentation and README images. |
+| `docs/` | The user guide, troubleshooting, how it works, and README images. `docs/design/` holds the plan and the design research behind the UI. |
+| `site/` | The landing page. |
 
 ## Pull requests
 
