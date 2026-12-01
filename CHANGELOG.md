@@ -7,6 +7,8 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-01
+
 ### Added
 
 - When a connection fails, TunRay checks the network directly and says whether your internet is down, your network only lets some sites through, or the server is blocked or offline, in all four languages.
@@ -61,6 +63,7 @@ versions may change behaviour and settings.
 - The engine stops by itself when the app is gone and nothing is connected, instead of staying in the background.
 - Redesigned toasts, fields, switches and choice controls, and a clearer way to remove failed servers.
 - The icon has a deeper 3D look, the logo in the app no longer has a box around it, and the installer clears the Windows icon cache so the desktop shortcut updates.
+- Rule presets show their names in Persian, Chinese and Russian, and the Persian text uses one term for each thing throughout.
 
 ## [0.1.0] - 2026-11-25
 
@@ -83,5 +86,6 @@ versions may change behaviour and settings.
   multiplexing and log detail.
 - A diagnostics report with addresses, names and IDs removed.
 
-[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Mahan-Imanian/tunray/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Mahan-Imanian/tunray/releases/tag/v0.1.0
