@@ -107,6 +107,23 @@ export const CSS = `
 .hy-dlg .btn.primary:disabled { opacity:.45; cursor:default; }
 .hy-dlg kbd { font:inherit; font-size:11px; opacity:.8; padding:1px 5px; border-radius:4px; box-shadow:inset 0 0 0 1px rgba(255,255,255,.3); }
 .hy-dlg :focus-visible { outline:2px solid var(--accent-ink); outline-offset:2px; }
+.hy-dlg.upd-dlg { width:min(480px, calc(100% - 32px)) !important; max-width:none !important; }
+.upd-dlg .upd-head { display:flex; gap:12px; align-items:flex-start; padding-inline-end:24px; }
+.upd-dlg .upd-head > div { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.upd-dlg .upd-ic { flex:none; margin-top:1px; color:var(--accent-ink); }
+.upd-dlg .upd-list li::marker { color:var(--accent-ink); }
+.upd-dlg .upd-list { list-style:disc; margin:0; padding:10px 12px 10px 30px; border-radius:10px; background:rgba(255,255,255,.04); box-shadow:inset 0 0 0 1px var(--line); display:flex; flex-direction:column; gap:6px; color:#d1d1d6; line-height:18px; }
+.upd-dlg .upd-prog { display:flex; flex-direction:column; gap:8px; }
+.upd-dlg .upd-prog small { color:#a1a1a8; display:inline-flex; align-items:center; gap:6px; font-variant-numeric:tabular-nums; }
+.upd-dlg .upd-bar { height:6px; border-radius:3px; background:rgba(255,255,255,.08); overflow:hidden; }
+.upd-dlg .upd-bar span { display:block; height:100%; border-radius:3px; background:var(--accent-ink); transition:width .2s linear; }
+.upd-dlg .upd-bar span.indet { animation:upd-slide 1.2s ease-in-out infinite; }
+@keyframes upd-slide { from { transform:translateX(-100%) } to { transform:translateX(340%) } }
+.upd-dlg .upd-err { margin:0; padding:10px 12px; border-radius:10px; background:rgba(255,69,58,.1); color:#ff9f97; line-height:18px; }
+.upd-dlg .btn.link { background:none; padding:0 8px; color:#a1a1a8; }
+.upd-dlg .btn.link:hover { color:#f2f2f7; background:rgba(255,255,255,.06); }
+@media (prefers-reduced-motion: reduce) { .upd-dlg .upd-bar span { transition:none; } .upd-dlg .upd-bar span.indet { animation:none; width:100% !important; opacity:.5; } }
+
 
 .hy .nav.sub { height:28px; padding-left:30px; font-size:12.5px; color:var(--t2); }
 .hy .nav.sub svg { width:14px; height:14px; }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { getAutostart, revealReport, setAutostart } from '../backend'
+import { getAutostart, openUpdate, revealReport, setAutostart, updates, type UpdateState } from '../backend'
 import { Cable, Check, Cpu, FileDown, Gauge, Info, Keyboard, Languages, LifeBuoy, Lock, Monitor, Plug, Rss, ShieldCheck, Waypoints, X } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { Choice, StateGlyph } from '../controls'
@@ -41,6 +41,14 @@ const shortcuts = (): [string[], string][] => [
 ]
 
 const CONCURRENCY = [1, 2, 4, 8, 12, 16, 24, 32, 48, 64]
+const probeHost = (u: string) => {
+  try {
+    return new URL(u).host || u
+  } catch {
+    return u
+  }
+}
+
 const SWITCH_CLS = 'data-checked:bg-[var(--accent)] data-unchecked:bg-[#6b6b72] dark:data-unchecked:bg-[#6b6b72]'
 
 function PortField({ label, value, disabled, onCommit }: { label: string; value: number; disabled: boolean; onCommit: (v: number) => void }) {
@@ -187,6 +195,27 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
   useEffect(() => {
     void getAutostart().then(setAuto)
   }, [])
+  const [upd, setUpd] = useState<UpdateState | null>(null)
+  const [checking, setChecking] = useState(false)
+  const [updNote, setUpdNote] = useState('')
+  useEffect(() => {
+    if (updates.available) void updates.state().then(setUpd).catch(() => {})
+  }, [])
+  const checkNow = async () => {
+    setChecking(true)
+    setUpdNote('')
+    try {
+      const found = await updates.check()
+      if (found) {
+        setUpdNote(t('TunRay {v} is available', { v: found.version }))
+        openUpdate(found)
+      } else setUpdNote(t('You have the latest version.'))
+    } catch (e) {
+      setUpdNote(String(e))
+    } finally {
+      setChecking(false)
+    }
+  }
   const put = (patch: Partial<SettingsT>, done?: string) => settings && save({ ...settings, ...patch }, done)
   const subs = ctx.snap?.subs ?? []
 
@@ -431,7 +460,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     })}
                     <button className="probe-opt" role="radio" aria-checked={!!settings && !PROBES.some((pr) => pr.url === settings.probe_url) || draft != null} disabled={disabled} onClick={() => setProbe(probe || 'https://')}>
                       <b>{t('Custom')}</b>
-                      <small>{settings && !PROBES.some((pr) => pr.url === settings.probe_url) ? new URL(settings.probe_url).host : t('your own address')}</small>
+                      <small>{settings && !PROBES.some((pr) => pr.url === settings.probe_url) ? probeHost(settings.probe_url) : t('your own address')}</small>
                     </button>
                   </div>
                   {(draft != null || (settings && !PROBES.some((pr) => pr.url === settings.probe_url))) && (
@@ -514,9 +543,13 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                   <Check size={14} aria-hidden />
                   {t('Copied logs hide IP addresses unless you turn that off.')}
                 </li>
+                <li>
+                  <Check size={14} aria-hidden />
+                  {t('Checks GitHub for a new version every 6 hours. You can turn this off under About.')}
+                </li>
                 <li className="no">
                   <X size={14} aria-hidden />
-                  {t('No IP-lookup services, no analytics, no update checks.')}
+                  {t('No IP-lookup services and no analytics.')}
                 </li>
               </ul>
             </Section>
@@ -571,9 +604,39 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                 <img src={logo} alt="" width={52} height={52} />
                 <span>
                   <b>TunRay</b>
-                  <small>{t('Version {v}', { v: '0.1.0' })} · GPL-3.0</small>
+                  <small>{t('Version {v}', { v: upd?.current ?? __APP_VERSION__ })} · GPL-3.0</small>
                 </span>
               </div>
+              {upd && (
+                <div className="srows">
+                  <label className="srow">
+                    <span>
+                      <b>{t('Check for updates')}</b>
+                      <small>{t('Looks for a new version on GitHub every 6 hours and asks before installing it.')}</small>
+                    </span>
+                    <Switch
+                      checked={upd.check}
+                      onCheckedChange={(v) =>
+                        void updates
+                          .setCheck(v)
+                          .then(() => setUpd({ ...upd, check: v }))
+                          .catch(() => toast.error(t("Couldn't save that setting")))
+                      }
+                      aria-label={t('Check for updates')}
+                      className={SWITCH_CLS}
+                    />
+                  </label>
+                  <div className="srow">
+                    <span>
+                      <b>{t('Check now')}</b>
+                      <small aria-live="polite">{updNote || (upd.portable ? t('This copy runs without installing; updates come as a new zip.') : t('Updates install in about a minute and keep your servers and settings.'))}</small>
+                    </span>
+                    <button className="btn ghost" disabled={checking} onClick={() => void checkNow()}>
+                      {checking ? t('Checking…') : t('Check now')}
+                    </button>
+                  </div>
+                </div>
+              )}
             </Section>
           </div>
         </div>

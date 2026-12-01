@@ -73,3 +73,40 @@ export function mark(stage: 'paint' | 'servers') {
   if (!isTauri) return
   void import('@tauri-apps/api/core').then(({ invoke }) => invoke('app_ready', { stage, origin: performance.timeOrigin })).catch(() => {})
 }
+
+export type UpdateInfo = { version: string; notes: string; date: string | null; url: string }
+export type UpdateState = { current: string; check: boolean; portable: boolean; found: UpdateInfo | null; show: boolean; busy: boolean; outcome: { version: string; ok: boolean } | null }
+
+async function shell<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  const { invoke } = await import('@tauri-apps/api/core')
+  return invoke<T>(cmd, args)
+}
+
+export const updates = {
+  available: isTauri,
+  state: () => shell<UpdateState>('update_state'),
+  setCheck: (enabled: boolean) => shell<void>('update_set_check', { enabled }),
+  check: () => shell<UpdateInfo | null>('update_check'),
+  skip: (version: string) => shell<void>('update_skip', { version }),
+  later: (version: string) => shell<void>('update_later', { version }),
+  install: () => shell<void>('update_install'),
+  on: <T,>(name: 'update-available' | 'update-progress' | 'update-installing' | 'update-failed', cb: (p: T) => void) => {
+    let off: (() => void) | null = null
+    let dead = false
+    void import('@tauri-apps/api/event').then(({ listen }) =>
+      listen<T>(name, (e) => cb(e.payload)).then((u) => {
+        if (dead) u()
+        else off = u
+      }),
+    )
+    return () => {
+      dead = true
+      off?.()
+    }
+  },
+}
+
+/** Asks the update dialog to open, from anywhere in the app. */
+export function openUpdate(info: UpdateInfo) {
+  window.dispatchEvent(new CustomEvent<UpdateInfo>('tunray:update', { detail: info }))
+}

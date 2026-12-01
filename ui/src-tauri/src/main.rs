@@ -14,6 +14,8 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::windows::named_pipe::ClientOptions;
 use tokio::sync::{Mutex, mpsc, oneshot};
 
+mod update;
+
 static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
 #[derive(Clone, Default, PartialEq)]
@@ -384,6 +386,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .on_window_event(|w, e| {
             if let WindowEvent::CloseRequested { api, .. } = e
                 && let Some(wv) = w.app_handle().get_webview_window(w.label())
@@ -406,7 +409,22 @@ fn main() {
             }
         })
         .manage(Engine { next: AtomicU64::new(1), tx: Mutex::new(None), pending: Arc::default(), connected: AtomicBool::new(false) })
-        .invoke_handler(tauri::generate_handler![rpc, link_status, app_ready, reveal_report, open_link, get_autostart, set_autostart])
+        .manage(update::Updates::load(env!("CARGO_PKG_VERSION")))
+        .invoke_handler(tauri::generate_handler![
+            rpc,
+            link_status,
+            app_ready,
+            reveal_report,
+            open_link,
+            get_autostart,
+            set_autostart,
+            update::update_state,
+            update::update_set_check,
+            update::update_check,
+            update::update_skip,
+            update::update_later,
+            update::update_install
+        ])
         .setup(|app| {
             if let Some(path) = std::env::var_os("VPN_TRACE") {
                 use std::io::Write;
@@ -415,10 +433,12 @@ fn main() {
                 }
             }
             tauri::async_runtime::spawn(run(app.handle().clone()));
+            update::start(app.handle().clone());
             // Started with Windows: stay in the tray until the user opens the window.
             if let Some(w) = app.get_webview_window("main") {
                 fit_to_screen(&w);
-                if !std::env::args().any(|a| a == "--tray") {
+                let updated = app.state::<update::Updates>().just_updated();
+                if updated || !std::env::args().any(|a| a == "--tray") {
                     let _ = w.show();
                 }
             }
