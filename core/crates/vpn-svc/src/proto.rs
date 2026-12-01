@@ -167,7 +167,6 @@ pub fn validate_profile(p: &Profile) -> Result<(), String> {
         return Err("The server has too many extra fields".into());
     }
     match &p.protocol {
-        Protocol::Hysteria2 { .. } => return Err("Hysteria2 isn't supported by the Xray engine in this build yet".into()),
         Protocol::Wireguard { address, reserved, .. } if address.len() > 8 || reserved.as_ref().is_some_and(|r| r.len() > 3) => {
             return Err("The WireGuard settings are out of range".into());
         }
@@ -373,10 +372,10 @@ mod tests {
     }
 
     #[test]
-    fn rejects_unsupported_protocols() {
+    fn accepts_hysteria2() {
         let mut p = profile();
         p.protocol = Protocol::Hysteria2 { password: "x".into(), obfs: None, obfs_password: None };
-        assert!(validate_profile(&p).is_err());
+        assert!(validate_profile(&p).is_ok());
     }
 
     #[test]
