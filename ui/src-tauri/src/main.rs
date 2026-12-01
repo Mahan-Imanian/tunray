@@ -125,6 +125,8 @@ async fn open_pipe(spawn: bool) -> Result<tokio::net::windows::named_pipe::Named
     let mut spawned = !spawn;
     for _ in 0..240 {
         match ClientOptions::new().open(&name) {
+            // Another account could create this name first; only an engine running as this user is trusted.
+            Ok(c) if !vpn_ipc::win::pipe_server_is_same_user(&c) => return Err("Another account on this PC is holding TunRay's engine connection".into()),
             Ok(c) => return Ok(c),
             Err(e) if e.raw_os_error() == Some(231) => {}
             Err(_) if !spawned => {

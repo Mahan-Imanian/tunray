@@ -162,13 +162,31 @@ async fn serve_client(daemon: Arc<Daemon>, pipe: NamedPipeServer) {
     CLIENTS.fetch_sub(1, Ordering::SeqCst);
 }
 
+/// Only this user and SYSTEM may open the pipe; the default would let other accounts read state, including the
+/// local proxy password. The SID is named rather than OW because an elevated engine's pipe is owned by Administrators.
+fn pipe_attrs() -> Option<vpn_svc::secure::SecurityAttributes> {
+    let sid = vpn_ipc::win::current_user_sid()?;
+    vpn_svc::secure::SecurityAttributes::from_sddl(&format!("D:P(A;;GA;;;SY)(A;;GA;;;{sid})")).ok()
+}
+
+fn create_pipe(name: &str, first: bool, attrs: Option<&vpn_svc::secure::SecurityAttributes>) -> std::io::Result<NamedPipeServer> {
+    let mut o = ServerOptions::new();
+    o.first_pipe_instance(first).reject_remote_clients(true);
+    match attrs {
+        // SAFETY: the attributes outlive the call, and CreateNamedPipeW copies the descriptor.
+        Some(a) => unsafe { o.create_with_security_attributes_raw(name, a.as_ptr() as *mut _) },
+        None => o.create(name),
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let data = data_dir();
     std::fs::create_dir_all(&data)?;
     tracing_subscriber::fmt().with_env_filter(std::env::var("VPN_LOG").unwrap_or_else(|_| "info".into())).with_ansi(false).with_writer(std::io::stderr).init();
     let name = pipe_name();
-    let first = match ServerOptions::new().first_pipe_instance(true).reject_remote_clients(true).create(&name) {
+    let attrs = pipe_attrs();
+    let first = match create_pipe(&name, true, attrs.as_ref()) {
         Ok(p) => p,
         Err(e) => {
             tracing::info!("another vpnd already owns {name}: {e}");
@@ -202,7 +220,7 @@ async fn main() -> Result<()> {
                     continue;
                 }
                 let connected = server;
-                server = ServerOptions::new().reject_remote_clients(true).create(&name)?;
+                server = create_pipe(&name, false, attrs.as_ref())?;
                 tokio::spawn(serve_client(daemon.clone(), connected));
             }
         }

@@ -1,5 +1,8 @@
 use serde::{Deserialize, Serialize};
 
+#[cfg(windows)]
+pub mod win;
+
 pub const PROTOCOL_VERSION: u32 = 1;
 
 pub fn pipe_name() -> String {

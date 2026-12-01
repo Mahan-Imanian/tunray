@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
@@ -13,6 +14,11 @@ use vpn_svc::secure::{PIPE_SDDL, SecurityAttributes};
 use crate::vpn::Controller;
 
 const MAX_CLIENTS: usize = 8;
+
+/// Log lines list every site the VPN session reaches, so they go only to the client that started it,
+/// not to every user on the PC who has the pipe open.
+static LOG_OWNER: AtomicU64 = AtomicU64::new(0);
+static NEXT_CLIENT: AtomicU64 = AtomicU64::new(1);
 
 async fn handle(ctrl: Arc<Controller>, req: Request) -> (bool, Value) {
     let r: Result<Value> = async {
@@ -34,6 +40,7 @@ async fn handle(ctrl: Arc<Controller>, req: Request) -> (bool, Value) {
 }
 
 async fn serve_client(ctrl: Arc<Controller>, pipe: NamedPipeServer, _permit: tokio::sync::OwnedSemaphorePermit) {
+    let me = NEXT_CLIENT.fetch_add(1, Ordering::Relaxed);
     let (read, mut write) = tokio::io::split(pipe);
     let (tx, mut rx) = mpsc::channel::<String>(256);
     let writer = tokio::spawn(async move {
@@ -49,6 +56,9 @@ async fn serve_client(ctrl: Arc<Controller>, pipe: NamedPipeServer, _permit: tok
         loop {
             match events.recv().await {
                 Ok(event) => {
+                    if matches!(event, vpn_svc::proto::Event::Log { .. }) && LOG_OWNER.load(Ordering::Relaxed) != me {
+                        continue;
+                    }
                     let Ok(s) = serde_json::to_string(&ServerMessage::Push { event }) else { continue };
                     // A slow client loses log lines rather than holding up the service.
                     if let Err(mpsc::error::TrySendError::Closed(_)) = ev_tx.try_send(s) {
@@ -77,6 +87,10 @@ async fn serve_client(ctrl: Arc<Controller>, pipe: NamedPipeServer, _permit: tok
         let c = ctrl.clone();
         let tx = tx.clone();
         tokio::spawn(async move {
+            // Set before starting, since Xray logs while the session comes up.
+            if matches!(msg.req, Request::Start { .. }) {
+                LOG_OWNER.store(me, Ordering::Relaxed);
+            }
             let (ok, data) = handle(c, msg.req).await;
             if let Ok(s) = serde_json::to_string(&ServerMessage::Reply { id: msg.id, ok, data }) {
                 let _ = tx.send(s).await;
