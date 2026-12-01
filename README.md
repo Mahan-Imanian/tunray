@@ -145,8 +145,9 @@ The [user guide](docs/user-guide.md) covers every setting.
   <kbd>Enter</kbd> connects, <kbd>F2</kbd> renames, <kbd>Del</kbd> removes.
 - Diagnostics reports with server names, addresses, IDs and IP addresses
   removed, safe to share.
-- Updates from inside the app: when a new version is out, TunRay asks before
-  installing it, checks its signature, and opens again on the new version.
+- Keeps itself up to date: new versions download in the background and are
+  checked against TunRay's signature, and one click restarts into them and
+  reconnects you.
 
 ## Supported servers
 

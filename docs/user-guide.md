@@ -201,17 +201,22 @@ working. **Overview** shows the addresses to copy.
 
 ## Updates
 
-Every 6 hours TunRay checks GitHub for a new version. When one is out it asks
-first: **Update now** downloads it, checks that it is signed with TunRay's
-key, then closes TunRay, installs the update and opens it again, which takes
-about a minute and disconnects for a moment. Windows asks for permission
-because TunRay installs for all users. **Later** asks again the next day, and
-**Skip this version** waits for the one after it.
+TunRay keeps itself up to date. Every 6 hours it checks GitHub, and when a new
+version is out it downloads it in the background and checks that it is signed
+with TunRay's key. Nothing interrupts you: an **Update** button appears next to
+the TunRay name at the top of the sidebar, and **Restart to update** appears in
+the tray menu.
+
+Click either one when it suits you. TunRay closes, installs the update and
+opens again in a few seconds, then reconnects to the server you were on.
+Windows asks for permission because TunRay installs for all users; if you say
+no, nothing changes and the update stays ready.
 
 If GitHub is blocked on your network and you are connected, the check and the
-download go through your server. **Settings › About** has **Check now** and the
-switch that turns the checks off. The portable zip can't update itself; it
-links to the download instead.
+download go through your server. **Settings › About** shows where the update
+stands, with **Check now**, what's new, and **Update automatically**, which
+turns the background checks off. The portable zip can't update itself; it
+shows the new version and links to the download.
 
 ## Your data
 

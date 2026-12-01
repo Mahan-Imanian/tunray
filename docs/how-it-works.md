@@ -130,8 +130,9 @@ request to the test address and opens one TCP connection to `1.1.1.1:443`,
 outside the proxy, to tell whether your internet, your network's filtering or
 the server is the problem. Every 6 hours it asks GitHub for
 `releases/latest/download/latest.json` to see whether a newer version is out
-(off with Settings › About › Check for updates); an update is installed only
-if its signature matches the key built into the app. It makes no other
+(off with Settings › About › Update automatically). A new version is downloaded
+in the background and installed only if its signature matches the key built
+into the app, when you choose Restart to update. It makes no other
 requests: no telemetry, accounts or IP lookups.
 
 ## When a connection fails
