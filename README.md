@@ -271,6 +271,20 @@ the Twemoji Country Flags font, with artwork from
 [Twemoji](https://github.com/twitter/twemoji) (CC-BY 4.0). Not affiliated with
 Project X or the authors of v2rayN or NekoRay.
 
+## Code signing policy
+
+The installer isn't code-signed yet. Signing through the SignPath Foundation's
+free programme for open-source projects is planned; this section will name the
+certificate once it's in place.
+
+- Author, reviewer and release approver:
+  [Mahan-Imanian](https://github.com/Mahan-Imanian). Pull requests from anyone
+  else are reviewed before they merge, and every release is approved by hand.
+- Privacy: TunRay doesn't send information to any system you didn't add,
+  apart from the connection checks described in
+  [Your data](docs/user-guide.md#your-data). It has no accounts, telemetry or
+  update checks.
+
 ## License
 
 [GPL-3.0](LICENSE).
