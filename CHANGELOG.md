@@ -7,6 +7,23 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-01
+
+### Fixed
+
+- Ctrl 1 to Ctrl 6 stopped switching pages in 0.2.1.
+- When the window loses its link to the engine, the sidebar says it is reconnecting instead of still showing "Protected".
+- The Connect button uses the server highlighted in the list, even when a filter or group hides your earlier pick.
+- Remove failed servers from the command palette or the right-click menu asks first, like the button, and says when it covers every group.
+- Rule numbers and the move arrows ignore the preset rules hidden from the list.
+- The count of new lines in Logs keeps working after 2,000 lines.
+- Dates and times follow the app's language.
+- Server addresses in non-Latin scripts are converted so Xray can resolve them.
+- Switching servers in Whole PC mode no longer turns the Windows proxy off when the old ports take a moment to free up.
+- On a PC with several accounts, other accounts can no longer read TunRay's engine connection or VPN-mode activity log, and the app only talks to an engine running as you.
+- Later in the update dialog waits a day even if TunRay restarts.
+- SHA256SUMS.txt uses Unix line endings, so sha256sum -c works.
+
 ## [0.2.1] - 2026-12-01
 
 ### Added
@@ -112,7 +129,8 @@ versions may change behaviour and settings.
   multiplexing and log detail.
 - A diagnostics report with addresses, names and IDs removed.
 
-[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Mahan-Imanian/tunray/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Mahan-Imanian/tunray/releases/tag/v0.1.0

@@ -1,24 +1,24 @@
-TunRay 0.2.1 adds updates from inside the app and fixes the bugs a full review of 0.2.0 turned up.
+TunRay 0.2.2 fixes the Ctrl 1 to Ctrl 6 shortcuts that 0.2.1 broke, and the rest of the issues from the 0.2.0 review.
 
 **Highlights**
 
-- **Updates from inside the app.** TunRay checks GitHub for a new version every 6 hours and asks before installing it. The download must carry TunRay's signature, and the app opens again on the new version. Later, Skip this version, Check now and a switch to turn checks off are in the dialog and in Settings › About.
-- **Hysteria2 in VPN mode.** Hysteria2 servers now work in VPN mode too, not only with App ports and Whole PC.
-- **No more engine crash** on a line that is only a protocol name, such as "ss" or "vmess", pasted or in a subscription.
-- **VPN mode stays on** when you change other settings, and Disconnect always wins over a connect that is still starting.
-- **Shortcuts on Persian and Russian keyboards.** Ctrl K, Ctrl T and the rest now work whatever the keyboard layout.
-- **Safer removing.** Removing the server you are connected to asks first, and bulk remove and subscription updates keep it.
+- **Ctrl 1 to Ctrl 6 switch pages again,** on any keyboard layout.
+- **Clearer state.** If the window loses its link to the engine, the sidebar says it is reconnecting instead of still showing "Protected".
+- **Connect uses the highlighted server,** even when a filter or group hides your earlier pick.
+- **Safer on shared PCs.** Other accounts on the same PC can no longer read TunRay's engine connection or VPN-mode activity log.
+- **Whole PC mode keeps the Windows proxy on** when switching servers, even if the old ports take a moment to free up.
+- **Server addresses in non-Latin scripts** now work.
 
-The full list is in the [changelog](https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md#021---2026-12-01).
+The full list is in the [changelog](https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md#022---2026-12-01).
 
-**Updating from 0.2.0:** 0.2.0 can't update itself, so install this version once with the installer below. From 0.2.1 on, TunRay offers each new version itself.
+**Updating:** 0.2.1 offers this version itself. 0.2.0 can't update itself, so install it once with the installer below.
 
 **Which file do I need?**
 
 | File | What it is |
 |---|---|
-| `TunRay_0.2.1_x64-setup.exe` | The installer. Most people want this one. It also installs the service VPN mode needs, and it is what in-app updates use. |
-| `TunRay_0.2.1_x64-portable.zip` | Runs from any folder without installing. App ports and Whole PC work; VPN mode needs the installer. It can't update itself and links to the download instead. |
+| `TunRay_0.2.2_x64-setup.exe` | The installer. Most people want this one. It also installs the service VPN mode needs, and it is what in-app updates use. |
+| `TunRay_0.2.2_x64-portable.zip` | Runs from any folder without installing. App ports and Whole PC work; VPN mode needs the installer. It can't update itself and links to the download instead. |
 | `SHA256SUMS.txt` | Checksums for both. |
 | `latest.json` | Used by in-app updates. You don't need to download it. |
 
