@@ -991,6 +991,12 @@ export const CSS = `
 .hy .tt-title::after { content:""; }
 .hy .tt-icon svg { width:18px; height:18px; }
 
+/* Settings rows: a wide segmented control moves under its label instead of running off the edge. */
+.hy .srow { flex-wrap:wrap; row-gap:10px; }
+.hy .srow > span:first-child { flex:1 1 280px; }
+.hy .srow > .choice, .hy .srow > .auto-hours { flex:0 1 auto; max-width:100%; }
+.hy .srow .choice button { padding:0 12px !important; }
+
 /* Selected server: a flat tonal fill, as M3 lists show selection. */
 .hy .row[aria-selected="true"], .hy .list:focus-within .row[aria-selected="true"], :root[dir=rtl] .hy .row[aria-selected="true"], :root[dir=rtl] .hy .list:focus-within .row[aria-selected="true"] { background:color-mix(in srgb, transparent, var(--md-secondary-container) 70%) !important; }
 .hy .row[aria-selected="true"]::before { box-shadow:none !important; background:var(--md-primary) !important; border-radius:0 3px 3px 0; }
