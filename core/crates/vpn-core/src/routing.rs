@@ -210,7 +210,8 @@ impl Routing {
     pub fn xray_rules(&self) -> Vec<Value> {
         self.active()
             .map(|r| {
-                let key = if r.matcher.contains('/') && !r.matcher.contains(':') { "ip" } else { "domain" };
+                let is_cidr = r.matcher.split_once('/').is_some_and(|(ip, _)| ip.parse::<std::net::IpAddr>().is_ok());
+                let key = if is_cidr { "ip" } else { "domain" };
                 json!({ "type": "field", key: [r.matcher], "outboundTag": r.action.outbound() })
             })
             .collect()

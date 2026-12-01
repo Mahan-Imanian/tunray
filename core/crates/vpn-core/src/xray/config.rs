@@ -147,6 +147,8 @@ pub fn outbound(p: &Profile, tag: &str) -> Result<Value, ConfigError> {
             "settings": { "servers": [{ "address": p.address, "port": p.port, "password": password }] },
             "streamSettings": stream(p),
         }),
+        // Xray has no SIP003 plugins (obfs-local, v2ray-plugin); without one the server can only fail.
+        Protocol::Shadowsocks { .. } if p.extra.get("plugin").is_some_and(|v| !v.trim().is_empty()) => return Err(ConfigError::Unsupported("Shadowsocks plugins")),
         Protocol::Shadowsocks { method, password } => json!({
             "protocol": "shadowsocks",
             "settings": { "servers": [{ "address": p.address, "port": p.port, "method": method, "password": password }] },
@@ -157,7 +159,7 @@ pub fn outbound(p: &Profile, tag: &str) -> Result<Value, ConfigError> {
             "settings": {
                 "secretKey": secret_key,
                 "address": if address.is_empty() { vec!["172.16.0.2/32".to_string()] } else { address.clone() },
-                "peers": [{ "publicKey": peer_public_key, "endpoint": format!("{}:{}", p.address, p.port) }],
+                "peers": [{ "publicKey": peer_public_key, "endpoint": if p.address.contains(':') { format!("[{}]:{}", p.address, p.port) } else { format!("{}:{}", p.address, p.port) } }],
                 "reserved": reserved.clone().unwrap_or_default(),
                 "mtu": mtu.unwrap_or(1420),
             },
