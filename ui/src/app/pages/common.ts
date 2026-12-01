@@ -1,4 +1,4 @@
-import { t } from '../i18n'
+import { getLang, t } from '../i18n'
 import type { Row } from '../rows'
 import type { ActivityEntry, LogLine, Request, RuleAction, Snapshot, Mode } from '../types'
 
@@ -92,7 +92,7 @@ export function fmtClock(ms: number) {
 }
 
 export function fmtTime(t: number) {
-  return new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+  return new Date(t).toLocaleTimeString(getLang(), { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
 }
 
 export function fmtDuration(ms: number) {

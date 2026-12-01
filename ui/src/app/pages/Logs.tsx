@@ -31,7 +31,8 @@ export default function Logs({ ctx }: { ctx: PageCtx }) {
   const [q, setQ] = useState('')
   const [follow, setFollow] = useState(true)
   const [hideAddr, setHideAddr] = useState(true)
-  const [seen, setSeen] = useState(ctx.logs.length)
+  // The last line you had seen, not a count: the log is capped, so its length stops growing.
+  const [seen, setSeen] = useState<(typeof ctx.logs)[number] | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const rows = useMemo(() => {
     let re: RegExp | null = null
@@ -52,9 +53,9 @@ export default function Logs({ ctx }: { ctx: PageCtx }) {
     if (follow && rows.length) virtual.scrollToIndex(rows.length - 1, { align: 'end' })
   }, [rows.length, follow, virtual])
   useEffect(() => {
-    if (follow) setSeen(ctx.logs.length)
-  }, [follow, ctx.logs.length])
-  const unseen = follow ? 0 : ctx.logs.length - seen
+    if (follow) setSeen(ctx.logs.at(-1) ?? null)
+  }, [follow, ctx.logs])
+  const unseen = follow ? 0 : ctx.logs.length - 1 - (seen ? ctx.logs.lastIndexOf(seen) : -1)
 
   const onScroll = () => {
     const el = listRef.current

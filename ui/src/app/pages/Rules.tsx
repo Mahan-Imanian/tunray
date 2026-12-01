@@ -28,10 +28,13 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
     if (await setRules([...rules, { id: '', match: text, action, enabled: true }], ctx.snap?.conn.phase === 'on' ? t('Rule added and applied') : t('Rule added'))) setDraft('')
   }
 
+  // Swaps with the next rule of your own; preset rules are hidden here and keep their place.
   const move = (r: Rule, dir: -1 | 1) => {
+    const u = userRules.indexOf(r)
+    const other = userRules[u + dir]
+    if (!other) return
     const i = rules.indexOf(r)
-    const j = i + dir
-    if (j < 0 || j >= rules.length) return
+    const j = rules.indexOf(other)
     const next = [...rules]
     ;[next[i], next[j]] = [next[j], next[i]]
     void setRules(next)
@@ -108,7 +111,7 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
             <ol className="rules">
               {userRules.map((r) => {
                 const d = describeMatcher(r.match)
-                const i = rules.indexOf(r)
+                const i = userRules.indexOf(r)
                 return (
                   <li key={r.id} className={r.enabled ? '' : 'off'}>
                     <span className="rn">{i + 1}</span>
@@ -121,7 +124,7 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
                       <button className="icon-btn" aria-label={t('Move {site} up', { site: d.main })} disabled={i === 0 || saving} onClick={() => move(r, -1)}>
                         <ArrowUp size={14} />
                       </button>
-                      <button className="icon-btn" aria-label={t('Move {site} down', { site: d.main })} disabled={i === rules.length - 1 || saving} onClick={() => move(r, 1)}>
+                      <button className="icon-btn" aria-label={t('Move {site} down', { site: d.main })} disabled={i === userRules.length - 1 || saving} onClick={() => move(r, 1)}>
                         <ArrowDown size={14} />
                       </button>
                       <Switch checked={r.enabled} disabled={saving} onCheckedChange={(v) => void setRules(rules.map((x) => (x === r ? { ...x, enabled: v } : x)))} aria-label={t('Use the rule for {site}', { site: d.main })} className="data-checked:bg-[var(--accent)] data-unchecked:bg-[#6b6b72] dark:data-unchecked:bg-[#6b6b72]" />

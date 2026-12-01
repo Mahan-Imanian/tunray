@@ -1,4 +1,4 @@
-import { t } from './i18n'
+import { getLang, t } from './i18n'
 import type { ServerView } from './types'
 
 export type Result = 'ok' | 'slow' | 'failed' | 'untested' | 'unsupported'
@@ -36,5 +36,5 @@ export function ago(at: number | null) {
   if (s < 60) return t('just now')
   if (s < 3600) return t('{n} min ago', { n: Math.round(s / 60) })
   if (s < 86400) return t('{n} h ago', { n: Math.round(s / 3600) })
-  return new Date(at).toLocaleDateString()
+  return new Date(at).toLocaleDateString(getLang())
 }
