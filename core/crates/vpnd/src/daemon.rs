@@ -1086,6 +1086,10 @@ impl Daemon {
 
     /// Once a second: push activity, check the connection every 30 s, and notice sleep and network changes.
     pub fn start_background(self: &Arc<Self>) {
+        // Have Xray processes ready before the first connect or test.
+        if let Ok((_, bin)) = self.cores.active_binary() {
+            vpn_core::xray::process::prewarm(&bin);
+        }
         let q = self.clone();
         tokio::spawn(async move {
             loop {

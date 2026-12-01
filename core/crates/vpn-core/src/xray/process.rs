@@ -57,15 +57,56 @@ mod job {
     }
 }
 
-pub async fn spawn(bin: &std::path::Path, config: &serde_json::Value) -> Result<Child> {
+/// Starts Xray waiting for its config on stdin; it does nothing until the config arrives.
+fn start_waiting(bin: &std::path::Path) -> Result<Child> {
     let mut cmd = Command::new(bin);
     cmd.args(["run", "-config", "stdin:"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     hide_window(&mut cmd);
-    let mut child = cmd.spawn().with_context(|| format!("starting {}", bin.display()))?;
+    let child = cmd.spawn().with_context(|| format!("starting {}", bin.display()))?;
     #[cfg(windows)]
     if !job::adopt(&child) {
         tracing::warn!("could not tie Xray to the engine's job object");
     }
+    Ok(child)
+}
+
+/// Xray processes already started and waiting for a config. From an engine without a console, as the installed one
+/// runs, Windows takes ~250 ms to create each process; keeping two ready moves that wait off connects, switches and tests.
+static SPARES: std::sync::Mutex<Vec<(PathBuf, Child)>> = std::sync::Mutex::new(Vec::new());
+const SPARES_WANTED: usize = 2;
+
+fn take_spare(bin: &std::path::Path) -> Option<Child> {
+    let mut spares = SPARES.lock().unwrap_or_else(|e| e.into_inner());
+    // A spare that exited, or one for another Xray version, is no use.
+    spares.retain_mut(|(b, c)| b == bin && matches!(c.try_wait(), Ok(None)));
+    spares.pop().map(|(_, c)| c)
+}
+
+/// Tops the spares back up in the background.
+pub fn prewarm(bin: &std::path::Path) {
+    let Ok(handle) = tokio::runtime::Handle::try_current() else { return };
+    let bin = bin.to_path_buf();
+    handle.clone().spawn_blocking(move || {
+        let _rt = handle.enter();
+        loop {
+            let have = SPARES.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|(b, _)| *b == bin).count();
+            if have >= SPARES_WANTED {
+                return;
+            }
+            match start_waiting(&bin) {
+                Ok(c) => SPARES.lock().unwrap_or_else(|e| e.into_inner()).push((bin.clone(), c)),
+                Err(_) => return,
+            }
+        }
+    });
+}
+
+pub async fn spawn(bin: &std::path::Path, config: &serde_json::Value) -> Result<Child> {
+    let mut child = match take_spare(bin) {
+        Some(c) => c,
+        None => start_waiting(bin)?,
+    };
+    prewarm(bin);
     let mut stdin = child.stdin.take().context("no stdin")?;
     stdin.write_all(&serde_json::to_vec(config)?).await?;
     drop(stdin);
@@ -75,10 +116,12 @@ pub async fn spawn(bin: &std::path::Path, config: &serde_json::Value) -> Result<
 pub async fn wait_port(port: u16, timeout: Duration) -> Result<()> {
     let start = Instant::now();
     while start.elapsed() < timeout {
-        if tokio::net::TcpStream::connect(("127.0.0.1", port)).await.is_ok() {
+        // On Windows a connect to a closed local port is retried for ~500 ms before it fails, so each try is capped and
+        // repeated instead; once Xray listens, the connect completes in well under a millisecond.
+        if let Ok(Ok(_)) = tokio::time::timeout(Duration::from_millis(25), tokio::net::TcpStream::connect(("127.0.0.1", port))).await {
             return Ok(());
         }
-        tokio::time::sleep(Duration::from_millis(40)).await;
+        tokio::time::sleep(Duration::from_millis(10)).await;
     }
     bail!("Xray did not open port {port} within {} ms", timeout.as_millis())
 }
@@ -87,13 +130,14 @@ pub async fn wait_port(port: u16, timeout: Duration) -> Result<()> {
 pub async fn wait_port_or_exit(child: &mut Child, port: u16, timeout: Duration) -> Result<()> {
     let start = Instant::now();
     while start.elapsed() < timeout {
-        if tokio::net::TcpStream::connect(("127.0.0.1", port)).await.is_ok() {
+        // Capped for the same reason as in wait_port.
+        if let Ok(Ok(_)) = tokio::time::timeout(Duration::from_millis(25), tokio::net::TcpStream::connect(("127.0.0.1", port))).await {
             return Ok(());
         }
         if let Ok(Some(status)) = child.try_wait() {
             bail!("Xray stopped while starting ({status})");
         }
-        tokio::time::sleep(Duration::from_millis(40)).await;
+        tokio::time::sleep(Duration::from_millis(10)).await;
     }
     bail!("Xray did not open port {port} within {} ms", timeout.as_millis())
 }
