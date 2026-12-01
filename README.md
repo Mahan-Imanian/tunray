@@ -43,7 +43,7 @@ which is fastest, and am I really protected?
 - **It looks after the connection.** After sleep, a network change or missed
   checks it reconnects, then moves to the fastest working server without
   dropping you first.
-- **It stays on your PC.** No accounts, telemetry or update checks.
+- **It stays on your PC.** No accounts or telemetry. The only request of its own is a check for new versions on GitHub, which you can turn off.
 
 ## Download
 
@@ -134,6 +134,8 @@ The [user guide](docs/user-guide.md) covers every setting.
   <kbd>Enter</kbd> connects, <kbd>F2</kbd> renames, <kbd>Del</kbd> removes.
 - Diagnostics reports with server names, addresses, IDs and IP addresses
   removed, safe to share.
+- Updates from inside the app: when a new version is out, TunRay asks before
+  installing it, checks its signature, and opens again on the new version.
 
 ## Supported servers
 
@@ -282,8 +284,8 @@ certificate once it's in place.
   else are reviewed before they merge, and every release is approved by hand.
 - Privacy: TunRay doesn't send information to any system you didn't add,
   apart from the connection checks described in
-  [Your data](docs/user-guide.md#your-data). It has no accounts, telemetry or
-  update checks.
+  [Your data](docs/user-guide.md#your-data), and a check for new versions on
+  GitHub every 6 hours that you can turn off. It has no accounts or telemetry.
 
 ## License
 

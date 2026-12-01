@@ -15,6 +15,7 @@ start with [Troubleshooting](troubleshooting.md).
 - [Local ports](#local-ports)
 - [Tray and notifications](#tray-and-notifications)
 - [Keyboard shortcuts](#keyboard-shortcuts)
+- [Updates](#updates)
 - [Your data](#your-data)
 - [Uninstall](#uninstall)
 
@@ -198,6 +199,20 @@ working. **Overview** shows the addresses to copy.
 | <kbd>Ctrl</kbd> <kbd>Enter</kbd> | Add what you pasted |
 | <kbd>Esc</kbd> | Clear a search or selection, or close a dialog |
 
+## Updates
+
+Every 6 hours TunRay checks GitHub for a new version. When one is out it asks
+first: **Update now** downloads it, checks that it is signed with TunRay's
+key, then closes TunRay, installs the update and opens it again, which takes
+about a minute and disconnects for a moment. Windows asks for permission
+because TunRay installs for all users. **Later** asks again the next day, and
+**Skip this version** waits for the one after it.
+
+If GitHub is blocked on your network and you are connected, the check and the
+download go through your server. **Settings › About** has **Check now** and the
+switch that turns the checks off. The portable zip can't update itself; it
+links to the download instead.
+
 ## Your data
 
 | Where | What |
@@ -205,11 +220,12 @@ working. **Overview** shows the addresses to copy.
 | `%LOCALAPPDATA%\app.tunray.desktop\` | Servers, subscriptions, settings, test results, the local-port password and a small rotating log. |
 | `%ProgramData%\TunRay\` | The service's copy of Xray and its VPN-mode config. Only SYSTEM and Administrators can write here. |
 
-TunRay has no accounts, telemetry or update checks. It connects to your
-servers, downloads your subscriptions, and fetches the test address. When a
-connection fails it also makes one direct request to the test address and one
-TCP connection to `1.1.1.1:443`, to tell whether your internet, your network
-or the server is the problem.
+TunRay has no accounts or telemetry. It connects to your servers, downloads
+your subscriptions, and fetches the test address. When a connection fails it
+also makes one direct request to the test address and one TCP connection to
+`1.1.1.1:443`, to tell whether your internet, your network or the server is
+the problem. It also checks GitHub for new versions, as described in
+[Updates](#updates).
 
 ## Uninstall
 
