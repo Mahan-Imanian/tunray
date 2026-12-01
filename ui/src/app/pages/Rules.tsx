@@ -42,7 +42,7 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
     const p = presets.find((x) => x.id === id)
     if (!p) return
     const rest = rules.filter((r) => r.preset !== id)
-    void setRules(on ? [...rest, ...p.matchers.map((m) => ({ id: '', match: m, action: p.action, enabled: true, preset: id }))] : rest, on ? t('{name}: on', { name: p.name }) : t('{name}: off', { name: p.name }))
+    void setRules(on ? [...rest, ...p.matchers.map((m) => ({ id: '', match: m, action: p.action, enabled: true, preset: id }))] : rest, on ? t('{name}: on', { name: t(p.name) }) : t('{name}: off', { name: t(p.name) }))
   }
 
   const verdict = useMemo(() => {
@@ -56,7 +56,7 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
     const hit = rules.find((r) => r.enabled && matches(r.match, host))
     if (hit) {
       const preset = presets.find((p) => p.id === hit.preset)
-      return { route: hit.action, why: preset ? t('Matched by the preset “{name}”.', { name: preset.name }) : t('Matched by your rule for {site}.', { site: describeMatcher(hit.match).main }) }
+      return { route: hit.action, why: preset ? t('Matched by the preset “{name}”.', { name: t(preset.name) }) : t('Matched by your rule for {site}.', { site: describeMatcher(hit.match).main }) }
     }
     return { route: 'proxy', why: t('No rule matches, so it goes through the proxy.') }
   }, [probe, rules, mode, presets])
@@ -145,10 +145,10 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
             {presets.map((p) => (
               <label className="preset" key={p.id}>
                 <span>
-                  <b>{p.name}</b>
-                  <small>{p.description}</small>
+                  <b>{t(p.name)}</b>
+                  <small>{t(p.description)}</small>
                 </span>
-                <Switch checked={presetOn(p.id)} disabled={saving || !settings} onCheckedChange={(v) => togglePreset(p.id, v)} aria-label={p.name} className="data-checked:bg-[var(--accent)] data-unchecked:bg-[#6b6b72] dark:data-unchecked:bg-[#6b6b72]" />
+                <Switch checked={presetOn(p.id)} disabled={saving || !settings} onCheckedChange={(v) => togglePreset(p.id, v)} aria-label={t(p.name)} className="data-checked:bg-[var(--accent)] data-unchecked:bg-[#6b6b72] dark:data-unchecked:bg-[#6b6b72]" />
               </label>
             ))}
           </div>

@@ -1,4 +1,3 @@
-// Filled from the English keys; anything missing shows in English.
 const dict: Record<string, string> = {
   "Test the selected servers": "Проверить выбранные серверы",
   "Select every server shown": "Выбрать все показанные серверы",
@@ -564,6 +563,10 @@ const dict: Record<string, string> = {
   "expires in {n} days": "истекает через {n} дн.",
   "Traffic used": "Израсходованный трафик",
   "A desktop client for your own Xray servers.": "Настольный клиент для ваших собственных серверов Xray.",
+  "Iranian sites go direct": "Иранские сайты напрямую",
+  "Sites ending in .ir, and large Iranian sites on other domains such as Digikala and Aparat, skip the proxy, so local banking, shopping and government sites work.": "Сайты на .ir и крупные иранские сайты на других доменах, например Digikala и Aparat, открываются в обход прокси, чтобы работали местные банки, магазины и госсайты.",
+  "Block common ad and tracking hosts": "Блокировать основные рекламные и трекинговые хосты",
+  "A short built-in list of the largest ad and tracking networks.": "Короткий встроенный список крупнейших рекламных и трекинговых сетей.",
 }
 
 export default dict

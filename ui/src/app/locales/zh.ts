@@ -1,4 +1,3 @@
-// Filled from the English keys; anything missing shows in English.
 const dict: Record<string, string> = {
   "Test the selected servers": "测试所选服务器",
   "Select every server shown": "选择显示的全部服务器",
@@ -564,6 +563,10 @@ const dict: Record<string, string> = {
   "expires in {n} days": "{n} 天后到期",
   "Traffic used": "已用流量",
   "A desktop client for your own Xray servers.": "用于你自己的 Xray 服务器的桌面客户端。",
+  "Iranian sites go direct": "伊朗网站直连",
+  "Sites ending in .ir, and large Iranian sites on other domains such as Digikala and Aparat, skip the proxy, so local banking, shopping and government sites work.": "以 .ir 结尾的网站，以及 Digikala、Aparat 等其他域名上的大型伊朗网站不走代理，让本地银行、购物和政府网站正常使用。",
+  "Block common ad and tracking hosts": "拦截常见广告和跟踪主机",
+  "A short built-in list of the largest ad and tracking networks.": "内置的简短列表，包含最大的广告和跟踪网络。",
 }
 
 export default dict
