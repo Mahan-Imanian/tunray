@@ -15,7 +15,7 @@ Static HTML prototypes for the app's screens, built on the shared tokens. Open `
 
 ## Compared with Mullvad and Proton VPN
 
-The measured values are in `../docs/research/vpn-ui-measurements.md`.
+The measured values are in `../docs/design/research/vpn-ui-measurements.md`.
 
 - **Window:** close to Proton's (default 1016 x 659, home content capped at 856 px). Mullvad is a fixed 320 x 568 tray popover.
 - **Headline:** 36 px, larger than Proton's 28 px card title or Mullvad's 18 px status line. That's deliberate, since the status sentence is the one bold element.

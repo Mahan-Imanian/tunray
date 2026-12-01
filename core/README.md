@@ -2,7 +2,7 @@
 
 The engine for TunRay, written in Rust. It imports server links and subscriptions, tests servers through Xray-core, and opens a verified connection with authenticated local SOCKS5 and HTTP ports.
 
-Status: proxy, Whole PC and VPN modes are wired to the desktop app. VPN mode runs through the `tunray-svc` service and hasn't had a full live run yet. See `../docs/plan.md`.
+Status: proxy, Whole PC and VPN modes are wired to the desktop app. VPN mode runs through the `tunray-svc` service and has had one full live run, on Windows 11. See `../docs/design/plan.md`.
 
 ## Layout
 
