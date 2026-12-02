@@ -30,5 +30,5 @@ export function explainFailure(e: Notice) {
   const parts: string[] = []
   if (e.kept) parts.push(t('Still connected through {name}', { name: e.kept }) + '.')
   if (e.diagnosis) parts.push(WHY[e.diagnosis]())
-  return { title, description: parts.join(' ') || e.detail || undefined }
+  return { title, description: parts.join(' ') || (e.detail ? t(e.detail) : undefined) }
 }

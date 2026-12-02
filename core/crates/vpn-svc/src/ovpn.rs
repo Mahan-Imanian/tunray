@@ -174,6 +174,7 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
         });
     }
 
+    let signed_in = auth.is_some();
     let run = OvpnRun { events, adapter: Some(adapter), kill: Some(kill_tx), exited, mgmt: (port, pass), work: work.to_path_buf(), remote };
     let outcome = tokio::time::timeout(READY_TIMEOUT, async {
         let mut exited = run.exited.clone();
@@ -181,7 +182,9 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
             tokio::select! {
                 s = state_rx.recv() => match s {
                     Some(LineState::Ready) => return Ok(()),
-                    Some(LineState::AuthFailed) => bail!("The OpenVPN server refused the username or password"),
+                    Some(LineState::AuthFailed) if signed_in => bail!("{}", vpn_svc::proto::OVPN_AUTH_REFUSED),
+                    // Without a sign-in this usually means the server is full or wants one it didn't ask for in the config.
+                    Some(LineState::AuthFailed) => bail!("{}", vpn_svc::proto::OVPN_TURNED_AWAY),
                     Some(LineState::Fatal(why)) => bail!("OpenVPN stopped: {why}"),
                     Some(LineState::Remote(_)) => {}
                     None => bail!("OpenVPN exited before connecting"),
@@ -200,7 +203,7 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
         let last = tail.lock().ok().and_then(|t| t.iter().rev().find(|l| l.contains("rror") || l.contains("TLS") || l.contains("failed")).or(t.last()).cloned());
         run.stop().await;
         return Err(match last {
-            Some(l) => e.context(format!("last OpenVPN line: {}", l.trim())),
+            Some(l) => anyhow::anyhow!("{e:#} (OpenVPN's last line: {})", l.trim()),
             None => e,
         });
     }

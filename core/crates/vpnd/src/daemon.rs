@@ -1840,7 +1840,23 @@ impl Daemon {
                         amount: None,
                     });
                 } else {
-                    self.failure("vpn_failed", profile.name.clone(), None, format!("Couldn't start VPN mode through {}", profile.name), plain_error(&format!("{e:#}")), false);
+                    // OpenVPN's own reasons say more than a check of the network would.
+                    let own = [
+                        vpn_svc::proto::OVPN_AUTH_REFUSED,
+                        vpn_svc::proto::OVPN_TURNED_AWAY,
+                        "OpenVPN stopped:",
+                        "needs a username and password",
+                        "OpenVPN config isn't allowed",
+                        "saved password can't be read",
+                    ]
+                    .iter()
+                    .find(|m| text.contains(*m));
+                    match own {
+                        Some(_) if is_ovpn => {
+                            self.notice("error", format!("Couldn't start VPN mode through {}", profile.name), Some(text.split(" (OpenVPN's last line").next().unwrap_or(&text).to_string()))
+                        }
+                        _ => self.failure("vpn_failed", profile.name.clone(), None, format!("Couldn't start VPN mode through {}", profile.name), plain_error(&format!("{e:#}")), false),
+                    }
                 }
             }
         }

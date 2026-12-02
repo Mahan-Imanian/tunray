@@ -24,6 +24,9 @@ pub const MTU_RANGE: std::ops::RangeInclusive<u16> = 1280..=9000;
 /// Part of a Start error when a firewall refused traffic from the VPN adapter; the engine looks for it.
 pub const FIREWALL_BLOCKED: &str = "A firewall blocked traffic through the VPN adapter";
 /// Part of a Start error when the server answered through Xray but apps' traffic didn't make it through the adapter.
+/// OpenVPN refusals, matched by the engine so the notice keeps them instead of a guess about the network.
+pub const OVPN_AUTH_REFUSED: &str = "The OpenVPN server refused the username or password";
+pub const OVPN_TURNED_AWAY: &str = "The OpenVPN server turned the connection down. It may be full, or it may need a username and password";
 /// Starts the error of a quick start whose check failed after it went live.
 pub const QUICK_CHECK_FAILED: &str = "The server stopped answering after VPN mode went live";
 pub const ADAPTER_TRAFFIC_FAILED: &str = "Traffic did not pass through the VPN adapter";
