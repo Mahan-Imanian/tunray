@@ -1,7 +1,8 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { Toaster, toast } from 'sonner'
-import { Activity as ActivityIcon, AlertTriangle, CheckCircle2, Info, XCircle, ArrowDown, ArrowUp, ChevronsUpDown, ClipboardPaste, Database, Globe, LayoutDashboard, Link2, Loader2, Play, Plus, Power, Route, ScrollText, Search, SearchX, Server as ServerIcon, Settings2, Square, Trash2, X, Pencil, RefreshCw, Rss } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Info, XCircle, ArrowDown, ArrowUp, ChevronsUpDown, ClipboardPaste, Database, Globe, LayoutDashboard, Link2, Loader2, Play, Plus, Power, ScrollText, Search, SearchX, Square, Trash2, X, Pencil, RefreshCw, Rss } from 'lucide-react'
+import { ArrowsRightLeftIcon, Cog6ToothIcon, ServerStackIcon, SignalIcon } from '@heroicons/react/24/outline'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { CSS } from './style'
 import { RES, ago, toRow, type Row } from './rows'
@@ -616,7 +617,7 @@ export default function VpnApp() {
             {t('Overview')}
           </button>
           <button className="nav" aria-current={page === 'servers' && group == null ? 'page' : undefined} onClick={() => (setPage('servers'), setGroup(null))}>
-            <ServerIcon />
+            <ServerStackIcon aria-hidden />
             {t('Servers')}
             <span className="cnt">{servers.length}</span>
           </button>
@@ -638,13 +639,13 @@ export default function VpnApp() {
             )
           })}
           <button className="nav" aria-current={page === 'rules' ? 'page' : undefined} onClick={() => setPage('rules')}>
-            <Route />
+            <ArrowsRightLeftIcon aria-hidden />
             {t('Rules')}
             {(snap?.rule_count ?? 0) > 0 && snap?.routing_mode !== 'global' && <span className="cnt">{snap?.rule_count}</span>}
             {snap?.routing_mode === 'global' && <span className="cnt">{t('Global')}</span>}
           </button>
           <button className="nav" aria-current={page === 'activity' ? 'page' : undefined} onClick={() => setPage('activity')}>
-            <ActivityIcon />
+            <SignalIcon aria-hidden />
             {t('Activity')}
             {activity.size > 0 && <span className="cnt">{activity.size}</span>}
           </button>
@@ -654,7 +655,7 @@ export default function VpnApp() {
             {errorCount > 0 && <span className="cnt err" aria-label={t('Errors: {n}', { n: errorCount })}>{errorCount}</span>}
           </button>
           <button className="nav" aria-current={page === 'settings' ? 'page' : undefined} onClick={() => setPage('settings')} style={{ marginTop: 'auto' }}>
-            <Settings2 />
+            <Cog6ToothIcon aria-hidden />
             {t('Settings')}
           </button>
         </nav>
