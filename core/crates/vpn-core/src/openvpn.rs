@@ -25,6 +25,10 @@ pub fn runtime_config(clean: &str, adapter: &str, mgmt_port: u16, mgmt_file: &st
     c.push_str("\n\n# Added by TunRay\n");
     c.push_str("dev tun\nwindows-driver wintun\n");
     c.push_str(&format!("dev-node \"{adapter}\"\n"));
+    // The address through IP Helper rather than netsh: OpenVPN's netsh calls (address, DNS, WINS) stalled for about
+    // 2.8 s before the tunnel was ready. Lookups don't rely on the adapter's DNS list; a lookup rule sends them to the
+    // tunnel's resolver.
+    c.push_str("ip-win32 ipapi\n");
     c.push_str("verb 3\n");
     c.push_str(&format!("management 127.0.0.1 {mgmt_port} \"{mgmt_file}\"\n"));
     if let Some(f) = auth_file {
@@ -37,9 +41,7 @@ pub fn runtime_config(clean: &str, adapter: &str, mgmt_port: u16, mgmt_file: &st
     for d in dns {
         c.push_str(&format!("dhcp-option DNS {d}\n"));
     }
-    // DNS outside the tunnel is blocked, except next to another VPN: Windows asks that VPN's resolver first when its
-    // adapter ranks as high as TunRay's, and a blocked query there stalled every new name for about 12 s in testing.
-    // Its resolver answers through its own tunnel, not in the clear.
+    // DNS outside the tunnel is blocked.
     if block_outside_dns {
         c.push_str("block-outside-dns\n");
     }

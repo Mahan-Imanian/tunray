@@ -57,6 +57,8 @@ pub struct Controller {
     status: std::sync::Mutex<Status>,
     session: Mutex<Option<Session>>,
     generation: std::sync::atomic::AtomicU64,
+    /// Staging copies and hashes the cores; a start and the warm-up at launch never do it at once.
+    staging: std::sync::Mutex<()>,
     pub events: broadcast::Sender<Event>,
 }
 
@@ -90,8 +92,30 @@ impl Controller {
             Err(e) => (None, Some(format!("{e:#}"))),
         };
         let (events, _) = broadcast::channel(1024);
-        let c = Arc::new(Self { elevated, data, data_error, source_cores: source_cores(), status: Default::default(), session: Mutex::new(None), generation: Default::default(), events });
+        let c = Arc::new(Self {
+            elevated,
+            data,
+            data_error,
+            source_cores: source_cores(),
+            status: Default::default(),
+            session: Mutex::new(None),
+            generation: Default::default(),
+            staging: Default::default(),
+            events,
+        });
         c.recover();
+        // Copying and hashing the cores takes about half a second the first time; done now, a first connect skips it.
+        if c.elevated && c.data.is_some() {
+            let me = c.clone();
+            std::thread::spawn(move || {
+                if let Some(d) = me.data.clone() {
+                    let t0 = std::time::Instant::now();
+                    let core = me.stage_core(&d).is_ok();
+                    let ovpn = me.stage_openvpn(&d).is_ok();
+                    tracing::info!("cores staged ahead of time in {} ms (Xray {core}, OpenVPN {ovpn})", t0.elapsed().as_millis());
+                }
+            });
+        }
         c
     }
 
@@ -259,7 +283,13 @@ impl Controller {
         }
     }
 
+    fn stage_openvpn(&self, data: &Path) -> Result<PathBuf> {
+        let _guard = self.staging.lock().unwrap_or_else(|e| e.into_inner());
+        crate::ovpn::stage(&self.source_cores, data, copy_if_changed)
+    }
+
     fn stage_core(&self, data: &Path) -> Result<PathBuf> {
+        let _guard = self.staging.lock().unwrap_or_else(|e| e.into_inner());
         let root = data.join("bin");
         for (version, _) in PINNED {
             let src = self.source_cores.join(version);
@@ -379,7 +409,7 @@ impl Controller {
         // wintun.dll is checked with the Xray core it ships with.
         let xray = self.stage_core(data)?;
         let wintun = xray.parent().context("The Xray core folder is missing")?.join("wintun.dll");
-        let bin = crate::ovpn::stage(&self.source_cores, data, copy_if_changed)?;
+        let bin = self.stage_openvpn(data)?;
         remove_stale_adapters();
         tracing::info!("OpenVPN staged in {} ms", t0.elapsed().as_millis());
         let creds = auth.as_ref().map(|a| (a.username.clone(), a.password.clone()));
@@ -388,7 +418,7 @@ impl Controller {
         let run = crate::ovpn::start(&bin, &wintun, &data.join(OPENVPN_DIR), config, creds, &dns).await?;
         tracing::info!("OpenVPN connected at {} ms", t0.elapsed().as_millis());
         wait_for_lookups(&plan.probe).await;
-        let checked = if plan.quick { wait_adapter().await.map(|()| 0) } else { through_adapter(&plan.probe).await };
+        let checked = if plan.quick { wait_adapter().await.map(|()| 0) } else { tcp_through_adapter(&dns).await };
         match checked {
             Ok(ms) => Ok((Engine::OpenVpn(run), ms, None)),
             Err(e) => {
@@ -464,7 +494,20 @@ async fn wait_for_lookups(probe: &str) {
     let mut last = String::new();
     while t0.elapsed() < Duration::from_secs(10) {
         let h = host.clone();
-        match tokio::task::spawn_blocking(move || std::net::ToSocketAddrs::to_socket_addrs(&(h.as_str(), 443))).await {
+        let ta = std::time::Instant::now();
+        let r = tokio::task::spawn_blocking(move || std::net::ToSocketAddrs::to_socket_addrs(&(h.as_str(), 443))).await;
+        if ta.elapsed() > Duration::from_millis(300) {
+            tracing::info!(
+                "a lookup through the tunnel took {} ms: {}",
+                ta.elapsed().as_millis(),
+                match &r {
+                    Ok(Ok(_)) => "ok".to_string(),
+                    Ok(Err(e)) => e.to_string(),
+                    Err(e) => e.to_string(),
+                }
+            );
+        }
+        match r {
             Ok(Ok(a)) if a.len() > 0 => {
                 tracing::info!("lookups through the tunnel work after {} ms", t0.elapsed().as_millis());
                 return;
@@ -472,9 +515,37 @@ async fn wait_for_lookups(probe: &str) {
             Ok(Err(e)) => last = e.to_string(),
             _ => {}
         }
-        tokio::time::sleep(Duration::from_millis(250)).await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
     }
     tracing::warn!("lookups through the tunnel still fail after 10 s: {last}");
+}
+
+/// For OpenVPN: TCP handshakes to the tunnel's resolver on port 443 and 53, which only succeed if traffic passes
+/// through the adapter. The time is one round trip through the tunnel.
+async fn tcp_through_adapter(dns: &[String]) -> Result<u32> {
+    wait_adapter().await?;
+    let host = dns.first().and_then(|d| d.parse::<std::net::IpAddr>().ok()).unwrap_or(std::net::IpAddr::from([1, 1, 1, 1]));
+    let mut last = None;
+    for attempt in 0..6 {
+        if attempt > 0 {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+        for port in [443u16, 53] {
+            let t = std::time::Instant::now();
+            match tokio::time::timeout(Duration::from_secs(3), tokio::net::TcpStream::connect((host, port))).await {
+                Ok(Ok(_)) => {
+                    tracing::info!("traffic passed through the VPN adapter");
+                    return Ok(t.elapsed().as_millis() as u32);
+                }
+                Ok(Err(e)) if e.raw_os_error() == Some(10013) => {
+                    return Err(anyhow::Error::from(e).context(vpn_svc::proto::FIREWALL_BLOCKED).context(vpn_svc::proto::ADAPTER_TRAFFIC_FAILED));
+                }
+                Ok(Err(e)) => last = Some(anyhow::Error::from(e)),
+                Err(_) => last = Some(anyhow::anyhow!("no answer from {host}:{port} through the tunnel")),
+            }
+        }
+    }
+    Err(last.unwrap_or_else(|| anyhow::anyhow!("no answer through the tunnel")).context(vpn_svc::proto::ADAPTER_TRAFFIC_FAILED))
 }
 
 async fn wait_adapter() -> Result<()> {

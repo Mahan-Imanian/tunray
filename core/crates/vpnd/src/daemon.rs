@@ -1740,9 +1740,9 @@ impl Daemon {
         let is_ovpn = matches!(profile.protocol, vpn_core::model::Protocol::OpenVpn { .. });
         let first = if direct || is_ovpn { None } else { other.clone() };
         let wire = plain_sign_in(&profile);
-        // As in the proxy connect, a server that passed a test minutes ago goes live once the adapter is up and is
-        // checked right after. Not next to another VPN, whose firewall needs the full check to be named.
-        let fresh = if other.is_none() { self.fresh_result(&profile.id).await } else { None };
+        // Next to another VPN, Xray servers take the full check so its firewall gets named; an OpenVPN server that just
+        // connected alongside it has already shown it gets through.
+        let fresh = if other.is_none() || is_ovpn { self.fresh_result(&profile.id).await } else { None };
         let start = |wire: &Profile, interface: Option<String>| vpn_svc::proto::Request::Start {
             profile: Box::new(wire.clone()),
             routing: routing.clone(),

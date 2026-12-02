@@ -24,6 +24,8 @@ const REMOTE: &str = "remote.txt";
 struct Adapter {
     handle: usize,
     close: unsafe extern "system" fn(*mut core::ffi::c_void),
+    /// The adapter's network LUID, for setting its interface options directly.
+    luid: u64,
 }
 
 impl Drop for Adapter {
@@ -46,15 +48,20 @@ fn create_adapter(wintun: &Path, name: &str) -> Result<Adapter> {
         if lib.is_null() {
             bail!("wintun.dll couldn't be loaded: {}", std::io::Error::last_os_error());
         }
+        type GetLuid = unsafe extern "system" fn(*mut core::ffi::c_void, *mut u64);
         let create = GetProcAddress(lib, c"WintunCreateAdapter".as_ptr().cast()).context("wintun.dll has no WintunCreateAdapter")?;
         let close = GetProcAddress(lib, c"WintunCloseAdapter".as_ptr().cast()).context("wintun.dll has no WintunCloseAdapter")?;
+        let get_luid = GetProcAddress(lib, c"WintunGetAdapterLUID".as_ptr().cast()).context("wintun.dll has no WintunGetAdapterLUID")?;
         let create: Create = std::mem::transmute(create);
         let close: Close = std::mem::transmute(close);
+        let get_luid: GetLuid = std::mem::transmute(get_luid);
         let h = create(wide(name.as_ref()).as_ptr(), wide("TunRay".as_ref()).as_ptr(), std::ptr::null());
         if h.is_null() {
             bail!("The VPN adapter couldn't be created: {}", std::io::Error::last_os_error());
         }
-        Ok(Adapter { handle: h as usize, close })
+        let mut luid = 0u64;
+        get_luid(h, &mut luid);
+        Ok(Adapter { handle: h as usize, close, luid })
     }
 }
 
@@ -107,7 +114,14 @@ pub fn recover(work: &Path) {
 
 pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth: Option<(String, String)>, dns: &[String]) -> Result<OvpnRun> {
     std::fs::create_dir_all(work)?;
+    // The lookup rule goes in while OpenVPN connects (PowerShell takes about a second, and Windows a moment more to
+    // apply it), so lookups work as soon as the tunnel is up. Until then 1.1.1.1 answers over the normal route.
+    let dns_rule = {
+        let dns = dns.to_vec();
+        std::thread::spawn(move || send_dns_to_tunnel(&dns))
+    };
     let adapter = create_adapter(wintun, netenv::OWN_ADAPTER)?;
+    prepare_adapter(adapter.luid);
     let pass = random_secret();
     std::fs::write(work.join(MGMT), format!("{pass}\n"))?;
     let auth_path = match &auth {
@@ -222,8 +236,7 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
             None => e,
         });
     }
-    prefer_tunnel_dns();
-    send_dns_to_tunnel(dns);
+    let _ = dns_rule.join();
     // The sign-in file is only read at connect and renegotiation; it stays in the protected folder until stop.
     Ok(run)
 }
@@ -267,25 +280,42 @@ pub fn restore_dns() {
     let _ = powershell(&script);
 }
 
-/// The lowest metric on TunRay's adapter makes it the first route and the first resolver Windows tries among normal
-/// adapters. The adapter goes away on stop, and with it the setting.
-fn prefer_tunnel_dns() {
-    for family in ["ipv4", "ipv6"] {
-        let mut cmd = std::process::Command::new(std::env::var("SystemRoot").map(|r| format!("{r}\\System32\\netsh.exe")).unwrap_or_else(|_| "netsh.exe".into()));
-        cmd.args(["interface", family, "set", "interface", netenv::OWN_ADAPTER, "metric=1"]);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x0800_0000);
-        }
-        if let Ok(o) = cmd.output()
-            && !o.status.success()
-            && family == "ipv4"
-        {
-            tracing::warn!("couldn't give the VPN adapter priority for DNS: {}", String::from_utf8_lossy(&o.stdout).trim());
+/// Set on the fresh adapter before OpenVPN gives it an address, straight through IP Helper (netsh took about 2.5 s
+/// here). The lowest metric makes it the first route and the first resolver Windows tries among normal adapters.
+/// Duplicate address detection is off, as WireGuard does on its adapters: with it on, Windows held the new tunnel
+/// address as tentative and every lookup failed for about 3 s after OpenVPN was ready. The adapter goes away on stop,
+/// and with it both settings.
+#[cfg(windows)]
+fn prepare_adapter(luid: u64) {
+    use windows_sys::Win32::NetworkManagement::IpHelper::{GetIpInterfaceEntry, InitializeIpInterfaceEntry, MIB_IPINTERFACE_ROW, SetIpInterfaceEntry};
+    use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_INET6};
+    for family in [AF_INET, AF_INET6] {
+        // SAFETY: the row is initialised by Windows, filled for this adapter's LUID, and only passed back to Windows.
+        unsafe {
+            let mut row: MIB_IPINTERFACE_ROW = std::mem::zeroed();
+            InitializeIpInterfaceEntry(&mut row);
+            row.Family = family;
+            row.InterfaceLuid.Value = luid;
+            if GetIpInterfaceEntry(&mut row) != 0 {
+                continue;
+            }
+            row.UseAutomaticMetric = false;
+            row.Metric = 1;
+            row.DadTransmits = 0;
+            if family == AF_INET {
+                // Windows rejects an IPv4 row whose SitePrefixLength isn't 0.
+                row.SitePrefixLength = 0;
+            }
+            let rc = SetIpInterfaceEntry(&mut row);
+            if rc != 0 && family == AF_INET {
+                tracing::warn!("couldn't set the VPN adapter's priority and address check: error {rc}");
+            }
         }
     }
 }
+
+#[cfg(not(windows))]
+fn prepare_adapter(_luid: u64) {}
 
 impl OvpnRun {
     /// A clean stop through the management socket, so OpenVPN removes its routes; a kill if it doesn't answer.
