@@ -1,4 +1,5 @@
 mod link;
+pub mod ovpn;
 
 use std::time::Duration;
 
@@ -20,6 +21,8 @@ pub struct ImportReport {
     pub duplicates: usize,
     /// Subscription addresses another app keeps, as (name, url), so they keep updating here.
     pub subscriptions: Vec<(String, String)>,
+    /// Things left out that aren't whole servers, such as OpenVPN options dropped for safety.
+    pub notes: Vec<String>,
 }
 
 pub(crate) fn scheme_of(line: &str) -> String {
@@ -30,6 +33,9 @@ pub fn import_text(input: &str) -> ImportReport {
     let text = input.trim();
     if let Some(r) = crate::apps::detect_text(text) {
         return r;
+    }
+    if ovpn::looks_like_ovpn(text) {
+        return import_ovpn(text, None);
     }
     let body = if text.contains("://") { text.to_string() } else { decode_b64(text).and_then(|b| String::from_utf8(b).ok()).unwrap_or_else(|| text.to_string()) };
     let mut report = ImportReport::default();
@@ -49,6 +55,19 @@ pub fn import_text(input: &str) -> ImportReport {
             }
             Err(e) => report.skipped.push(Skipped { line: i + 1, scheme: scheme_of(line), reason: e.to_string() }),
         }
+    }
+    report
+}
+
+/// One OpenVPN config as an import report, so it goes through the same path as links.
+pub fn import_ovpn(text: &str, name: Option<&str>) -> ImportReport {
+    let mut report = ImportReport::default();
+    match ovpn::parse_ovpn(text, name) {
+        Ok(o) => {
+            report.notes = o.dropped;
+            report.profiles.push(o.profile);
+        }
+        Err(e) => report.skipped.push(Skipped { line: 1, scheme: "openvpn".into(), reason: e.to_string() }),
     }
     report
 }

@@ -1,0 +1,168 @@
+use vpn_core::model::{Protocol, Transport};
+use vpn_core::parse::import_text;
+use vpn_core::parse::ovpn::{OvpnError, looks_like_ovpn, parse_ovpn, verify_clean};
+
+const CLIENT: &str = "client
+dev tun
+proto tcp
+remote vpn.example.net 443
+cipher AES-128-CBC
+auth SHA1
+resolv-retry infinite
+nobind
+persist-key
+persist-tun
+verb 3
+<ca>
+-----BEGIN CERTIFICATE-----
+MIIBszCCAVmgAwIBAgIUSynthetic
+-----END CERTIFICATE-----
+</ca>
+<cert>
+-----BEGIN CERTIFICATE-----
+MIIBszCCAVmgAwIBAgIUSyntheticCert
+-----END CERTIFICATE-----
+</cert>
+<key>
+-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49Synthetic
+-----END PRIVATE KEY-----
+</key>
+";
+
+fn config_of(text: &str) -> String {
+    match parse_ovpn(text, Some("Test")).unwrap().profile.protocol {
+        Protocol::OpenVpn { config, .. } => config,
+        p => panic!("not OpenVPN: {p:?}"),
+    }
+}
+
+#[test]
+fn a_client_config_becomes_one_openvpn_server() {
+    let o = parse_ovpn(CLIENT, Some("Tokyo")).unwrap();
+    assert_eq!(o.profile.name, "Tokyo");
+    assert_eq!(o.profile.address, "vpn.example.net");
+    assert_eq!(o.profile.port, 443);
+    assert!(matches!(o.profile.transport, Transport::Tcp { .. }));
+    assert_eq!(o.profile.protocol.name(), "OpenVPN");
+    let cfg = config_of(CLIENT);
+    for kept in ["remote vpn.example.net 443", "cipher AES-128-CBC", "<ca>", "</key>", "MIGHAgEAMBMGByqGSM49Synthetic"] {
+        assert!(cfg.contains(kept), "missing {kept} in {cfg}");
+    }
+    // TunRay sets these itself.
+    assert!(!cfg.contains("dev tun") && !cfg.contains("verb 3"), "{cfg}");
+    assert!(o.dropped.iter().any(|d| d.starts_with("dev:")) && o.dropped.iter().any(|d| d.starts_with("verb:")));
+}
+
+#[test]
+fn commands_files_and_control_are_stripped() {
+    let evil = format!(
+        "{CLIENT}script-security 2\nup \"C:\\\\Windows\\\\System32\\\\cmd.exe /c calc\"\ndown evil.bat\nroute-up x.bat\nplugin evil.dll\nmanagement 0.0.0.0 7505\nlog C:\\\\Windows\\\\x.log\nlog-append y.log\nstatus s.txt\nwritepid p.txt\ncd C:\\\\\nconfig other.ovpn\ntls-verify v.bat\nauth-user-pass-verify a.bat via-env\nsetenv PATH x\nwindows-driver tap-windows6\ndev-node Ethernet\nsomething-new 1\n<script>\nrm -rf\n</script>\n"
+    );
+    let o = parse_ovpn(&evil, None).unwrap();
+    let Protocol::OpenVpn { config, .. } = &o.profile.protocol else { panic!() };
+    for gone in [
+        "script-security",
+        "up ",
+        "down ",
+        "route-up",
+        "plugin",
+        "management",
+        "log ",
+        "log-append",
+        "status",
+        "writepid",
+        "cd ",
+        "config ",
+        "tls-verify",
+        "auth-user-pass-verify",
+        "setenv",
+        "windows-driver",
+        "dev-node",
+        "something-new",
+        "<script>",
+        "calc",
+        "rm -rf",
+    ] {
+        assert!(!config.lines().any(|l| l.starts_with(gone.trim_end()) && (gone.ends_with(' ') == l.starts_with(gone) || !gone.ends_with(' '))), "{gone} survived:\n{config}");
+    }
+    for d in ["script-security", "up", "down", "plugin", "management", "log", "status", "tls-verify", "setenv"] {
+        assert!(o.dropped.iter().any(|x| x == &format!("{d}: runs commands or writes files")), "{d} not reported: {:?}", o.dropped);
+    }
+    assert!(o.dropped.iter().any(|x| x.starts_with("something-new:")));
+    assert!(o.dropped.iter().any(|x| x.starts_with("<script>:")));
+}
+
+#[test]
+fn file_references_must_be_inline() {
+    let t = "client\nremote a.example 1194\nca ca.crt\n";
+    assert_eq!(parse_ovpn(t, None).unwrap_err(), OvpnError::FileReference("ca".into()));
+    let t = "client\nremote a.example 1194\nhttp-proxy proxy.example 8080 creds.txt\n";
+    assert_eq!(parse_ovpn(t, None).unwrap_err(), OvpnError::FileReference("http-proxy".into()));
+    let t = "client\nremote a.example 1194\ntls-auth [inline] 1\n<tls-auth>\nkey\n</tls-auth>\n";
+    assert!(config_of(t).contains("tls-auth [inline] 1"));
+}
+
+#[test]
+fn server_tap_and_static_key_configs_are_refused() {
+    assert_eq!(parse_ovpn("server 10.8.0.0 255.255.255.0\nremote a 1\n", None).unwrap_err(), OvpnError::ServerConfig);
+    assert_eq!(parse_ovpn("client\ndev tap\nremote a.example 1194\n", None).unwrap_err(), OvpnError::Tap);
+    assert_eq!(parse_ovpn("remote a.example 1194\nsecret [inline]\n", None).unwrap_err(), OvpnError::StaticKey);
+    assert_eq!(parse_ovpn("client\ndev tun\n", None).unwrap_err(), OvpnError::NoRemote);
+    assert_eq!(parse_ovpn("client\nremote a.example 1194\n<ca>\nx\n", None).unwrap_err(), OvpnError::Unclosed("ca".into()));
+    assert!(matches!(parse_ovpn("client\nremote a.example 99999\n", None).unwrap_err(), OvpnError::BadValue(_)));
+    assert!(matches!(parse_ovpn("client\nremote a.exa$(cmd) 1194\n", None).unwrap_err(), OvpnError::BadValue(_)));
+}
+
+#[test]
+fn auth_user_pass_is_noted_and_inline_details_are_taken_out() {
+    let o = parse_ovpn("client\nremote a.example 1194 udp\nauth-user-pass\n", None).unwrap();
+    let Protocol::OpenVpn { config, auth, needs_auth } = &o.profile.protocol else { panic!() };
+    assert!(*needs_auth && auth.is_none() && !config.contains("auth-user-pass"));
+    assert!(matches!(o.profile.transport, Transport::Udp));
+
+    let o = parse_ovpn("client\nremote a.example 1194\nauth-user-pass\n<auth-user-pass>\nalice\ns3cret\n</auth-user-pass>\n", None).unwrap();
+    let Protocol::OpenVpn { config, auth, needs_auth } = &o.profile.protocol else { panic!() };
+    assert!(*needs_auth);
+    assert_eq!(auth.as_ref().map(|a| (a.username.as_str(), a.password.as_str())), Some(("alice", "s3cret")));
+    assert!(!config.contains("s3cret") && !config.contains("alice"));
+}
+
+#[test]
+fn connection_blocks_are_sanitised_too() {
+    let t = "client\n<connection>\nremote one.example 1194 udp\nup evil.bat\n</connection>\n<connection>\nremote two.example 443 tcp\n</connection>\n";
+    let o = parse_ovpn(t, None).unwrap();
+    assert_eq!(o.profile.address, "one.example");
+    let Protocol::OpenVpn { config, .. } = &o.profile.protocol else { panic!() };
+    assert!(config.contains("remote two.example 443 tcp") && !config.contains("evil"));
+    assert!(o.dropped.contains(&"up: runs commands or writes files".to_string()));
+}
+
+#[test]
+fn the_service_check_accepts_clean_configs_only() {
+    let clean = config_of(CLIENT);
+    assert!(verify_clean(&clean).is_ok());
+    assert!(verify_clean(&format!("{clean}up evil.bat\n")).is_err());
+    assert!(verify_clean(&format!("{clean}ca other.crt\n")).is_err());
+}
+
+#[test]
+fn pasted_configs_are_told_apart_from_links() {
+    assert!(looks_like_ovpn(CLIENT));
+    assert!(!looks_like_ovpn("vless://id@host:443?remote=1#x"));
+    let r = import_text(CLIENT);
+    assert_eq!(r.profiles.len(), 1);
+    assert!(r.notes.iter().any(|n| n.starts_with("dev:")));
+    let bad = import_text("client\nremote a.example 1194\nca ca.crt\n");
+    assert!(bad.profiles.is_empty() && bad.skipped[0].reason.contains("inline"));
+}
+
+#[test]
+fn ids_ignore_saved_sign_in_details() {
+    let mut a = parse_ovpn("client\nremote a.example 1194\nauth-user-pass\n", None).unwrap().profile;
+    let before = a.compute_id();
+    if let Protocol::OpenVpn { auth, .. } = &mut a.protocol {
+        *auth = Some(vpn_core::model::OvpnAuth { username: "u".into(), password: "p".into() });
+    }
+    assert_eq!(a.compute_id(), before);
+}

@@ -6,6 +6,7 @@ pub mod netenv;
 pub mod parse;
 pub mod paths;
 pub mod routing;
+pub mod secret;
 pub mod sysproxy;
 pub mod tester;
 pub mod v2rayn;

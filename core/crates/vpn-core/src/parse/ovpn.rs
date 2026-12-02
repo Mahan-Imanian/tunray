@@ -1,0 +1,445 @@
+//! OpenVPN client configs (.ovpn). The service runs OpenVPN as SYSTEM, so a config is reduced to an allow-list of
+//! client directives: anything that runs commands, reads or writes files, or takes control of OpenVPN is dropped and
+//! reported, and file references must be inline. The service sanitises again before every start.
+
+use std::collections::BTreeMap;
+use std::fmt;
+
+use crate::model::{OvpnAuth, Profile, Protocol, Security, Transport};
+
+const MAX_CONFIG: usize = 256 * 1024;
+const MAX_LINE: usize = 4096;
+
+/// Directives kept as they are (their arguments are still checked for control characters).
+const SAFE: &[&str] = &[
+    "client",
+    "tls-client",
+    "pull",
+    "nobind",
+    "persist-key",
+    "persist-tun",
+    "resolv-retry",
+    "remote-random",
+    "remote-random-hostname",
+    "cipher",
+    "data-ciphers",
+    "data-ciphers-fallback",
+    "ncp-ciphers",
+    "auth",
+    "auth-nocache",
+    "key-direction",
+    "remote-cert-tls",
+    "remote-cert-ku",
+    "remote-cert-eku",
+    "verify-x509-name",
+    "ns-cert-type",
+    "tls-version-min",
+    "tls-version-max",
+    "tls-cipher",
+    "tls-ciphersuites",
+    "tls-groups",
+    "tls-cert-profile",
+    "peer-fingerprint",
+    "comp-lzo",
+    "compress",
+    "allow-compression",
+    "mute",
+    "mute-replay-warnings",
+    "ping",
+    "ping-restart",
+    "ping-exit",
+    "keepalive",
+    "connect-retry",
+    "connect-retry-max",
+    "connect-timeout",
+    "server-poll-timeout",
+    "hand-window",
+    "tran-window",
+    "tls-timeout",
+    "reneg-sec",
+    "reneg-bytes",
+    "reneg-pkts",
+    "tun-mtu",
+    "tun-mtu-extra",
+    "link-mtu",
+    "mssfix",
+    "fragment",
+    "sndbuf",
+    "rcvbuf",
+    "float",
+    "port",
+    "rport",
+    "explicit-exit-notify",
+    "redirect-gateway",
+    "redirect-private",
+    "route",
+    "route-ipv6",
+    "route-metric",
+    "route-delay",
+    "route-method",
+    "block-outside-dns",
+    "block-ipv6",
+    "dhcp-option",
+    "pull-filter",
+    "ignore-unknown-option",
+    "push-peer-info",
+    "tun-ipv6",
+    "http-proxy-option",
+    "inactive",
+    "key-method",
+    "proto",
+    "remote",
+    "auth-retry",
+];
+
+/// Directives that take a file; only the inline form (`[inline]` or a `<tag>` block) can work, and only these.
+const INLINE_FILES: &[&str] = &["ca", "cert", "key", "tls-auth", "tls-crypt", "tls-crypt-v2", "extra-certs", "pkcs12", "crl-verify"];
+
+/// Dropped with "runs commands or writes files" so the import report says why.
+const DANGEROUS: &[&str] = &[
+    "script-security",
+    "up",
+    "down",
+    "route-up",
+    "route-pre-down",
+    "ipchange",
+    "tls-verify",
+    "auth-user-pass-verify",
+    "client-connect",
+    "client-disconnect",
+    "learn-address",
+    "plugin",
+    "log",
+    "log-append",
+    "status",
+    "writepid",
+    "cd",
+    "chroot",
+    "config",
+    "daemon",
+    "service",
+    "askpass",
+    "tmp-dir",
+    "syslog",
+    "replay-persist",
+    "tls-export-cert",
+    "machine-readable-output",
+    "echo",
+    "setenv",
+    "setenv-safe",
+    "up-delay",
+    "down-pre",
+    "up-restart",
+    "x509-track",
+    "tls-export-cert",
+];
+
+/// Set by TunRay itself, so a config's own value is dropped.
+const OWNED: &[&str] = &["dev", "dev-type", "dev-node", "windows-driver", "verb", "register-dns", "lladdr", "mtu-test", "disable-dco"];
+
+const SERVER_ONLY: &[&str] = &["server", "server-bridge", "mode", "ifconfig-pool", "client-to-client", "duplicate-cn", "push", "dh"];
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum OvpnError {
+    TooLarge,
+    NoRemote,
+    ServerConfig,
+    StaticKey,
+    Tap,
+    FileReference(String),
+    BadValue(String),
+    Unclosed(String),
+}
+
+impl fmt::Display for OvpnError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            OvpnError::TooLarge => write!(f, "The OpenVPN config is too large"),
+            OvpnError::NoRemote => write!(f, "The OpenVPN config names no server (no `remote` line)"),
+            OvpnError::ServerConfig => write!(f, "This is an OpenVPN server config, not a client config"),
+            OvpnError::StaticKey => write!(f, "OpenVPN static-key configs aren't supported"),
+            OvpnError::Tap => write!(f, "OpenVPN TAP (bridged) configs aren't supported; only `dev tun` works"),
+            OvpnError::FileReference(d) => write!(f, "`{d}` points to a separate file; put its contents inline in the .ovpn file"),
+            OvpnError::BadValue(d) => write!(f, "`{d}` has a value TunRay can't use"),
+            OvpnError::Unclosed(t) => write!(f, "The <{t}> block is never closed"),
+        }
+    }
+}
+
+impl std::error::Error for OvpnError {}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct OvpnImport {
+    pub profile: Profile,
+    /// Directives left out, as "name: reason", for the import report.
+    pub dropped: Vec<String>,
+}
+
+/// A loose check, so pasted text can be told apart from share links.
+pub fn looks_like_ovpn(text: &str) -> bool {
+    let mut remote = false;
+    let mut client = false;
+    for l in text.lines().map(str::trim) {
+        let first = l.split_whitespace().next().unwrap_or("").trim_start_matches("--").to_ascii_lowercase();
+        remote |= first == "remote";
+        client |= matches!(first.as_str(), "client" | "tls-client" | "<ca>" | "dev" | "proto");
+    }
+    remote && client && !text.contains("://")
+}
+
+struct Out {
+    lines: Vec<String>,
+    dropped: Vec<String>,
+    remotes: Vec<(String, Option<u16>, Option<String>)>,
+    proto: Option<String>,
+    port: Option<u16>,
+    needs_auth: bool,
+    auth: Option<OvpnAuth>,
+    has_client: bool,
+}
+
+fn drop_note(out: &mut Out, name: &str, why: &str) {
+    let note = format!("{name}: {why}");
+    if !out.dropped.contains(&note) {
+        out.dropped.push(note);
+    }
+}
+
+fn clean_arg(s: &str) -> bool {
+    !s.chars().any(|c| c.is_control()) && s.len() <= MAX_LINE
+}
+
+fn valid_host(h: &str) -> bool {
+    !h.is_empty() && h.len() <= 253 && h.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '_' | '[' | ']'))
+}
+
+/// Quoted arguments are kept whole; OpenVPN's own quoting rules are close enough for the checks here.
+fn split_args(line: &str) -> Vec<String> {
+    let mut args = Vec::new();
+    let mut cur = String::new();
+    let mut quote: Option<char> = None;
+    for c in line.chars() {
+        match (quote, c) {
+            (Some(q), c) if c == q => quote = None,
+            (Some(_), c) => cur.push(c),
+            (None, '"' | '\'') => quote = Some(c),
+            (None, c) if c.is_whitespace() => {
+                if !cur.is_empty() {
+                    args.push(std::mem::take(&mut cur));
+                }
+            }
+            (None, c) => cur.push(c),
+        }
+    }
+    if !cur.is_empty() {
+        args.push(cur);
+    }
+    args
+}
+
+fn directive(out: &mut Out, raw: &str, in_connection: bool) -> Result<(), OvpnError> {
+    let args = split_args(raw);
+    let Some(first) = args.first() else { return Ok(()) };
+    let name = first.trim_start_matches("--").to_ascii_lowercase();
+    let rest = &args[1..];
+    if !rest.iter().all(|a| clean_arg(a)) {
+        return Err(OvpnError::BadValue(name));
+    }
+    let keep = |out: &mut Out| out.lines.push(std::iter::once(name.clone()).chain(rest.iter().map(|a| quote(a))).collect::<Vec<_>>().join(" "));
+    match name.as_str() {
+        n if SERVER_ONLY.contains(&n) => Err(OvpnError::ServerConfig),
+        "secret" => Err(OvpnError::StaticKey),
+        "dev" | "dev-type" if rest.first().is_some_and(|d| d.to_ascii_lowercase().starts_with("tap")) => Err(OvpnError::Tap),
+        n if OWNED.contains(&n) => {
+            drop_note(out, n, "set by TunRay");
+            Ok(())
+        }
+        n if DANGEROUS.contains(&n) || n.starts_with("management") => {
+            drop_note(out, n, "runs commands or writes files");
+            Ok(())
+        }
+        "auth-user-pass" => {
+            // The service supplies its own file at connect time.
+            out.needs_auth = true;
+            Ok(())
+        }
+        "static-challenge" | "auth-token-user" => {
+            drop_note(out, &name, "needs an interactive prompt TunRay doesn't offer");
+            Ok(())
+        }
+        n if INLINE_FILES.contains(&n) => match rest.first().map(String::as_str) {
+            Some("[inline]") => {
+                keep(out);
+                Ok(())
+            }
+            _ => Err(OvpnError::FileReference(name)),
+        },
+        "http-proxy" | "socks-proxy" => {
+            // A third argument is a credentials file (or a mode for http-proxy); files can't work.
+            match rest.get(2).map(|s| s.to_ascii_lowercase()) {
+                None => {}
+                Some(m) if name == "http-proxy" && matches!(m.as_str(), "auto" | "auto-nct" | "none") => {}
+                Some(_) => return Err(OvpnError::FileReference(name)),
+            }
+            if !rest.first().is_some_and(|h| valid_host(h)) {
+                return Err(OvpnError::BadValue(name));
+            }
+            keep(out);
+            Ok(())
+        }
+        "remote" => {
+            let host = rest.first().ok_or(OvpnError::BadValue(name.clone()))?;
+            if !valid_host(host) {
+                return Err(OvpnError::BadValue(name));
+            }
+            let port = match rest.get(1) {
+                Some(p) => Some(p.parse::<u16>().map_err(|_| OvpnError::BadValue(name.clone()))?),
+                None => None,
+            };
+            out.remotes.push((host.clone(), port, rest.get(2).cloned()));
+            keep(out);
+            Ok(())
+        }
+        "proto" => {
+            let p = rest.first().map(|s| s.to_ascii_lowercase()).unwrap_or_default();
+            if !matches!(p.as_str(), "udp" | "udp4" | "udp6" | "tcp" | "tcp4" | "tcp6" | "tcp-client" | "tcp4-client" | "tcp6-client") {
+                return Err(OvpnError::BadValue(name));
+            }
+            if !in_connection && out.proto.is_none() {
+                out.proto = Some(p);
+            }
+            keep(out);
+            Ok(())
+        }
+        "port" | "rport" => {
+            let p = rest.first().and_then(|p| p.parse::<u16>().ok()).ok_or(OvpnError::BadValue(name.clone()))?;
+            if !in_connection {
+                out.port = Some(p);
+            }
+            keep(out);
+            Ok(())
+        }
+        "auth-retry" => {
+            // "interact" would wait on a management prompt; failing fast is what TunRay wants.
+            out.lines.push("auth-retry none".into());
+            Ok(())
+        }
+        n if SAFE.contains(&n) => {
+            out.has_client |= matches!(n, "client" | "tls-client");
+            keep(out);
+            Ok(())
+        }
+        n => {
+            drop_note(out, n, "not on TunRay's list of safe options");
+            Ok(())
+        }
+    }
+}
+
+fn quote(a: &str) -> String {
+    if a.is_empty() || a.chars().any(|c| c.is_whitespace() || c == '"' || c == '\'') { format!("\"{}\"", a.replace('\\', "\\\\").replace('"', "\\\"")) } else { a.to_string() }
+}
+
+const BLOCKS: &[&str] = &["ca", "cert", "key", "tls-auth", "tls-crypt", "tls-crypt-v2", "extra-certs", "pkcs12", "peer-fingerprint", "crl-verify"];
+
+fn walk(out: &mut Out, text: &str, in_connection: bool) -> Result<(), OvpnError> {
+    let mut lines = text.lines();
+    while let Some(line) = lines.next() {
+        if line.len() > MAX_LINE {
+            return Err(OvpnError::TooLarge);
+        }
+        let t = line.trim();
+        if t.is_empty() || t.starts_with('#') || t.starts_with(';') {
+            continue;
+        }
+        if let Some(tag) = t.strip_prefix('<').and_then(|r| r.strip_suffix('>')).filter(|r| !r.starts_with('/')) {
+            let tag = tag.trim().to_ascii_lowercase();
+            let close = format!("</{tag}>");
+            let mut body = Vec::new();
+            let mut closed = false;
+            for l in lines.by_ref() {
+                if l.trim().eq_ignore_ascii_case(&close) {
+                    closed = true;
+                    break;
+                }
+                body.push(l.trim_end());
+            }
+            if !closed {
+                return Err(OvpnError::Unclosed(tag));
+            }
+            if body.iter().any(|l| l.chars().any(|c| c.is_control() && c != '\t')) {
+                return Err(OvpnError::BadValue(tag));
+            }
+            match tag.as_str() {
+                "connection" if !in_connection => {
+                    let mut inner = Out { lines: Vec::new(), dropped: Vec::new(), remotes: Vec::new(), proto: None, port: None, needs_auth: false, auth: None, has_client: false };
+                    walk(&mut inner, &body.join("\n"), true)?;
+                    out.dropped.extend(inner.dropped);
+                    out.remotes.extend(inner.remotes);
+                    out.lines.push("<connection>".into());
+                    out.lines.extend(inner.lines);
+                    out.lines.push("</connection>".into());
+                }
+                "auth-user-pass" => {
+                    // Inline sign-in details: taken out of the config and stored protected by the engine.
+                    let mut it = body.iter().map(|l| l.trim()).filter(|l| !l.is_empty());
+                    if let (Some(u), Some(p)) = (it.next(), it.next()) {
+                        out.auth = Some(OvpnAuth { username: u.to_string(), password: p.to_string() });
+                    }
+                    out.needs_auth = true;
+                }
+                t if BLOCKS.contains(&t) => {
+                    out.lines.push(format!("<{t}>"));
+                    out.lines.extend(body.iter().map(|l| l.to_string()));
+                    out.lines.push(format!("</{t}>"));
+                }
+                t => drop_note(out, &format!("<{t}>"), "not on TunRay's list of safe options"),
+            }
+            continue;
+        }
+        directive(out, t, in_connection)?;
+    }
+    Ok(())
+}
+
+/// Parses and sanitises a client config. `name` is usually the file name without `.ovpn`.
+pub fn parse_ovpn(text: &str, name: Option<&str>) -> Result<OvpnImport, OvpnError> {
+    let text = text.trim_start_matches('\u{feff}');
+    if text.len() > MAX_CONFIG {
+        return Err(OvpnError::TooLarge);
+    }
+    let text = text.replace("\r\n", "\n");
+    let mut out = Out { lines: Vec::new(), dropped: Vec::new(), remotes: Vec::new(), proto: None, port: None, needs_auth: false, auth: None, has_client: false };
+    walk(&mut out, &text, false)?;
+    let (host, rport, rproto) = out.remotes.first().cloned().ok_or(OvpnError::NoRemote)?;
+    if !out.has_client {
+        out.lines.insert(0, "client".into());
+    }
+    let proto = rproto.or(out.proto.clone()).unwrap_or_else(|| "udp".into()).to_ascii_lowercase();
+    let port = rport.or(out.port).unwrap_or(1194);
+    let transport = if proto.starts_with("tcp") { Transport::Tcp { header: None, host: None, path: None } } else { Transport::Udp };
+    let config = out.lines.join("\n") + "\n";
+    let display = name.map(str::trim).filter(|n| !n.is_empty()).map(String::from).unwrap_or_else(|| format!("OpenVPN {host}"));
+    let mut profile = Profile {
+        id: String::new(),
+        name: display,
+        address: host,
+        port,
+        protocol: Protocol::OpenVpn { config, auth: out.auth, needs_auth: out.needs_auth },
+        transport,
+        security: Security::Tls { sni: None, alpn: Vec::new(), fingerprint: None, allow_insecure: false },
+        extra: BTreeMap::new(),
+        group: String::new(),
+    };
+    profile.id = profile.compute_id();
+    Ok(OvpnImport { profile, dropped: out.dropped })
+}
+
+/// The service's check: the config it was handed must already be clean, so sanitising it changes nothing.
+pub fn verify_clean(config: &str) -> Result<(), OvpnError> {
+    let again = parse_ovpn(config, None)?;
+    match &again.profile.protocol {
+        Protocol::OpenVpn { config: c, .. } if c.trim() == config.trim() && again.dropped.is_empty() => Ok(()),
+        _ => Err(OvpnError::BadValue("config".into())),
+    }
+}

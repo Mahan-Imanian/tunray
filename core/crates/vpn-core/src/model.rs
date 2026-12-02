@@ -6,12 +6,53 @@ use sha2::{Digest, Sha256};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Protocol {
-    Vless { id: String, flow: Option<String>, encryption: String },
-    Vmess { id: String, alter_id: u32, security: String },
-    Trojan { password: String },
-    Shadowsocks { method: String, password: String },
-    Hysteria2 { password: String, obfs: Option<String>, obfs_password: Option<String> },
-    Wireguard { secret_key: String, peer_public_key: String, address: Vec<String>, reserved: Option<Vec<u8>>, mtu: Option<u32> },
+    Vless {
+        id: String,
+        flow: Option<String>,
+        encryption: String,
+    },
+    Vmess {
+        id: String,
+        alter_id: u32,
+        security: String,
+    },
+    Trojan {
+        password: String,
+    },
+    Shadowsocks {
+        method: String,
+        password: String,
+    },
+    Hysteria2 {
+        password: String,
+        obfs: Option<String>,
+        obfs_password: Option<String>,
+    },
+    Wireguard {
+        secret_key: String,
+        peer_public_key: String,
+        address: Vec<String>,
+        reserved: Option<Vec<u8>>,
+        mtu: Option<u32>,
+    },
+    /// An OpenVPN client config, already sanitised (see `parse::ovpn`), run by the service in VPN mode only.
+    #[serde(rename = "openvpn")]
+    OpenVpn {
+        config: String,
+        /// Needed when the config has `auth-user-pass`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        auth: Option<OvpnAuth>,
+        #[serde(default)]
+        needs_auth: bool,
+    },
+}
+
+/// The password is DPAPI-protected at rest (`dpapi:` + base64, see `secret`); the engine unprotects it only to hand it
+/// to the service.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OvpnAuth {
+    pub username: String,
+    pub password: String,
 }
 
 impl Protocol {
@@ -23,6 +64,7 @@ impl Protocol {
             Protocol::Shadowsocks { .. } => "Shadowsocks",
             Protocol::Hysteria2 { .. } => "Hysteria2",
             Protocol::Wireguard { .. } => "WireGuard",
+            Protocol::OpenVpn { .. } => "OpenVPN",
         }
     }
 }
@@ -92,6 +134,12 @@ impl Profile {
 
     pub fn compute_id(&self) -> String {
         let mut h = Sha256::new();
+        // An OpenVPN server is its config; saved sign-in details don't make it a different server.
+        if let Protocol::OpenVpn { config, .. } = &self.protocol {
+            h.update(b"openvpn:");
+            h.update(config.as_bytes());
+            return hex::encode(&h.finalize()[..6]);
+        }
         h.update(serde_json::to_vec(&(&self.address, self.port, &self.protocol, &self.transport, &self.security)).unwrap_or_default());
         hex::encode(&h.finalize()[..6])
     }

@@ -6,6 +6,9 @@ use crate::model::{Profile, Protocol, Security, Transport};
 pub enum ConfigError {
     #[error("{0} is not supported by the Xray engine in this build yet")]
     Unsupported(&'static str),
+    /// OpenVPN runs as its own program through the service, never inside Xray.
+    #[error("OpenVPN servers work in VPN mode only. Turn on VPN mode to use this server.")]
+    OpenVpnNeedsVpnMode,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -132,6 +135,7 @@ fn stream(p: &Profile) -> Value {
 
 pub fn outbound(p: &Profile, tag: &str) -> Result<Value, ConfigError> {
     let o = match &p.protocol {
+        Protocol::OpenVpn { .. } => return Err(ConfigError::OpenVpnNeedsVpnMode),
         Protocol::Vless { id, flow, encryption } => json!({
             "protocol": "vless",
             "settings": { "vnext": [{ "address": p.address, "port": p.port, "users": [{ "id": id, "encryption": encryption, "flow": flow.clone().unwrap_or_default() }] }] },
