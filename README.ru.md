@@ -37,6 +37,12 @@
 | `TunRay_<version>_x64-portable.zip` | Портативная версия, без установки. Режимы «Порты» и «Весь ПК» работают, а для режима VPN и OpenVPN нужен установщик. |
 | `SHA256SUMS.txt` | Контрольные суммы обоих файлов, чтобы проверить загрузку. |
 
+Или установите через winget, он скачает тот же установщик:
+
+```powershell
+winget install MahanImanian.TunRay
+```
+
 Требования: Windows 10 или 11, 64-бит.
 
 > У установщика пока нет цифровой подписи, поэтому Windows может показать «Windows protected your PC». Нажмите **More info**, затем **Run anyway**. Скачивайте TunRay только со страницы [Releases](https://github.com/Mahan-Imanian/tunray/releases) этого репозитория.

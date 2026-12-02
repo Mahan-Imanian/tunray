@@ -39,6 +39,12 @@
 | `TunRay_<version>_x64-portable.zip` | نسخهٔ قابل حمل، بدون نصب. حالت‌های «برنامه‌ها» و «کل سیستم» کار می‌کنند؛ حالت VPN به نصب‌کننده نیاز دارد. |
 | `SHA256SUMS.txt` | هش هر دو فایل برای بررسی صحت دانلود. |
 
+یا با winget نصب کنید (همان نصب‌کننده را دانلود می‌کند):
+
+```powershell
+winget install MahanImanian.TunRay
+```
+
 نیازمندی‌ها: ویندوز ۱۰ یا ۱۱، ۶۴ بیتی.
 
 > نصب‌کننده هنوز امضای دیجیتال ندارد، پس ممکن است ویندوز پیام «Windows protected your PC» نشان دهد. روی **More info** و سپس **Run anyway** بزنید. TunRay را فقط از صفحهٔ [Releases](https://github.com/Mahan-Imanian/tunray/releases) همین مخزن دانلود کنید.

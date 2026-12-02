@@ -73,6 +73,12 @@ then check the download in PowerShell against `SHA256SUMS.txt`:
 Get-FileHash .\TunRay_*_x64-setup.exe -Algorithm SHA256
 ```
 
+Or install it with winget, which downloads the same installer from this page:
+
+```powershell
+winget install MahanImanian.TunRay
+```
+
 **Requirements:** Windows 10 or 11, 64-bit, and Microsoft Edge WebView2.
 Keep the folder the installer suggests (Program Files): VPN mode only runs from there.
 Windows 11 includes WebView2; on Windows 10 the installer adds it if it's

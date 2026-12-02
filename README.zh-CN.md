@@ -37,6 +37,12 @@
 | `TunRay_<version>_x64-portable.zip` | 便携版，免安装。「应用」和「整台电脑」模式可以用，VPN 模式和 OpenVPN 需要安装版。 |
 | `SHA256SUMS.txt` | 两个文件的校验值，用来核对下载是否完整。 |
 
+也可以用 winget 安装，装的是同一个安装程序：
+
+```powershell
+winget install MahanImanian.TunRay
+```
+
 系统要求：Windows 10 或 11，64 位。
 
 > 安装程序暂时还没有代码签名，Windows 可能会提示「Windows protected your PC」。点 **More info**，再点 **Run anyway** 即可。请只从本仓库的 [Releases](https://github.com/Mahan-Imanian/tunray/releases) 页面下载 TunRay。
