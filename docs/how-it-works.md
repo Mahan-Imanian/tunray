@@ -38,10 +38,12 @@ empties the list.
 
 When another VPN is connected, or TunRay's own VPN mode is on, a tunnel adapter
 carries everything by default. TunRay then binds the test's server connections
-to your real adapter (Wi-Fi or Ethernet), so a result reflects your own connection, the one you'll have once
-that VPN is off. Servers that fail that way are retried through the other VPN
-and tagged "via VPN". Connecting takes the same path the test proved. While a connect or switch
-runs, a test in progress starts no new probes, so the switch isn't slowed down.
+to your real adapter (Wi-Fi or Ethernet), so a result reflects your own
+connection, the one you'll have once that VPN is off. Servers that haven't
+answered that way after 150 ms are also tested through the other VPN, and the
+ones that only work through it are tagged "via VPN". Connecting takes the same
+path the test proved. While a connect or switch runs, a test in progress starts
+no new probes, so the switch isn't slowed down.
 
 Importing from v2rayN, NekoRay or Throne also brings over their subscription
 addresses, so Update keeps those servers current. Servers added from links or

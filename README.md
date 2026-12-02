@@ -5,12 +5,12 @@
   <img alt="TunRay" src="docs/assets/wordmark-light.png" width="340">
 </picture>
 
-**A fast Xray client for Windows, for the servers you already have.**
+**A fast Xray and OpenVPN client for Windows, for the servers you already have.**
 
-Paste a share link, a subscription or a QR code. TunRay tests every server for
-real from where you are, connects through the one that works, and keeps you
-connected when the network changes. Sites you choose, like your bank, skip the
-VPN with one click.
+Paste a share link, a subscription or a QR code, or drop an `.ovpn` file.
+TunRay tests every server for real from where you are, connects through the
+one that works, and keeps you connected when the network changes. Sites you
+choose, like your bank, skip the VPN with one click.
 
 [![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)
@@ -35,10 +35,10 @@ around the questions you actually have: which of my servers works right now,
 which is fastest, and am I really protected?
 
 - **Fast from the engine up.** The engine is written in Rust and keeps Xray
-  ready before you click. Side by side with v2rayN 7.25.6 on the same PC, it
-  tested 20 servers in 0.15 s (v2rayN: 1.7 s), connected in under 35 ms, and
-  switched servers with a 16–23 ms gap (v2rayN: about 0.7 s).
-  [How it was measured](docs/benchmark.md).
+  ready before you click. On the same PC it tested 20 servers in 0.08 to
+  0.12 s, where v2rayN 8.0.2 took 1.4 to 2.3 s and Throne 0.27 to 0.29 s. A
+  switch left a 12 to 18 ms gap, against about 0.75 s in v2rayN and 0.23 s in
+  Throne. [How it was measured](docs/benchmark.md).
 - **Your bank sees you, not your VPN.** Pick a site in Activity and choose
   **Always direct**: from then on it skips the VPN and sees your own IP, which
   is what banking, tax and government sites expect. A preset does this for
@@ -61,7 +61,7 @@ which is fastest, and am I really protected?
 | File | What it is |
 |---|---|
 | `TunRay_<version>_x64-setup.exe` | **The installer.** Most people want this one. Installs for all users, asks for administrator rights once, and sets up the small service VPN mode needs. |
-| `TunRay_<version>_x64-portable.zip` | Runs from any folder without installing. App ports and Whole PC work; VPN mode needs the installer. |
+| `TunRay_<version>_x64-portable.zip` | Runs from any folder without installing. App ports and Whole PC work, but VPN mode and OpenVPN need the installer. |
 | `SHA256SUMS.txt` | Checksums for both. |
 
 Get them from [**Releases**](https://github.com/Mahan-Imanian/tunray/releases/latest),
@@ -128,10 +128,10 @@ The [user guide](docs/user-guide.md) covers every setting.
 - Share links, base64 lists, whole Clash (Mihomo) or sing-box configs,
   subscription addresses, and QR codes in a screenshot or photo.
 - OpenVPN `.ovpn` files, dropped on the window or opened (several at once),
-  or pasted. They run in VPN mode through a bundled OpenVPN 2.6.23. Options that run programs, read
-  or write files or take control of OpenVPN are removed and listed, and a
-  username and password, where asked, are kept encrypted for your Windows
-  account.
+  or pasted. They run in VPN mode through a bundled OpenVPN 2.6.23 and connect
+  in about 2 s. Options that run programs, read or write files or take control
+  of OpenVPN are removed and listed, and a username and password, where asked,
+  are kept encrypted for your Windows account.
 - Imports from v2rayN, NekoRay and Throne on the same PC, subscriptions
   included, without changing them.
 - Subscriptions update on demand (<kbd>Ctrl</kbd> <kbd>U</kbd>) or every few
@@ -248,8 +248,8 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
 
 ## Known limitations
 
-- VPN mode has had one full live run through the service, on Windows 11 only.
-  It's unavailable if TunRay is installed outside Program Files.
+- VPN mode has been run live on one Windows 10 PC and one Windows 11 PC so
+  far. It's unavailable if TunRay is installed outside Program Files.
 - Hysteria2 links with port hopping (a port range) aren't supported yet and
   are skipped on import.
 - OpenVPN servers work in VPN mode only, and only client configs with
