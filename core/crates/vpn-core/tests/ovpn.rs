@@ -177,11 +177,37 @@ mod reachability {
     }
 
     #[tokio::test]
-    async fn tcp_servers_count_as_reachable_not_as_a_tunnel_delay() {
+    async fn tcp_servers_are_pinged_with_an_openvpn_hello() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = l.local_addr().unwrap().port();
-        tokio::spawn(async move { while l.accept().await.is_ok() {} });
+        tokio::spawn(async move {
+            if let Ok((mut s, _)) = l.accept().await {
+                let mut buf = [0u8; 16];
+                s.read_exact(&mut buf).await.unwrap();
+                // A 14-byte client reset, framed with its length, as OpenVPN sends it over TCP.
+                assert_eq!((u16::from_be_bytes([buf[0], buf[1]]), buf[2] >> 3), (14, 7));
+                let _ = s.write_all(&[0, 3, 8 << 3, 1, 2]).await;
+            }
+        });
         assert!(matches!(reach_openvpn(&server("tcp", port, ""), Duration::from_secs(2)).await, Outcome::Reachable { .. }));
+    }
+
+    #[tokio::test]
+    async fn a_handshake_alone_is_not_a_ping() {
+        // A local proxy or another VPN can accept the connection without any server behind it.
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let mut keep = Vec::new();
+            while let Ok((s, _)) = l.accept().await {
+                keep.push(s);
+            }
+        });
+        assert!(matches!(reach_openvpn(&server("tcp", port, ""), Duration::from_secs(1)).await, Outcome::Failed { .. }));
+        // With tls-auth the server ignores a bare hello, so the handshake time is all there is.
+        let signed = server("tcp", port, "tls-auth [inline] 1\n<tls-auth>\nsynthetic\n</tls-auth>\n");
+        assert!(matches!(reach_openvpn(&signed, Duration::from_secs(1)).await, Outcome::Reachable { .. }));
     }
 
     #[tokio::test]

@@ -127,17 +127,19 @@ pub async fn reach_openvpn(p: &Profile, timeout: Duration) -> Outcome {
         Err(_) => return Outcome::Failed { reason: "Name lookup timed out".into() },
     };
     let start = Instant::now();
+    let signed_packets = config.lines().any(|l| l.starts_with("tls-auth") || l.starts_with("tls-crypt") || l.starts_with("<tls-auth>") || l.starts_with("<tls-crypt"));
+    // P_CONTROL_HARD_RESET_CLIENT_V2 (opcode 7, key 0), a random session id, no acks, message packet id 0. A server
+    // answers with P_CONTROL_HARD_RESET_SERVER_V2 (opcode 8), unless it wants tls-auth or tls-crypt on every packet.
+    let mut reset = vec![7u8 << 3];
+    reset.extend(rand::random::<[u8; 8]>());
+    reset.extend([0u8; 5]);
     if matches!(p.transport, crate::model::Transport::Udp) {
-        if config.lines().any(|l| l.starts_with("tls-auth") || l.starts_with("tls-crypt") || l.starts_with("<tls-auth>") || l.starts_with("<tls-crypt")) {
+        if signed_packets {
             return Outcome::Unsupported { reason: "This UDP OpenVPN server can only be checked by connecting".into() };
         }
         let bind = if addr.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" };
         let Ok(sock) = tokio::net::UdpSocket::bind(bind).await else { return Outcome::Failed { reason: "No local UDP socket".into() } };
-        // P_CONTROL_HARD_RESET_CLIENT_V2 (opcode 7, key 0), a random session id, no acks, message packet id 0.
-        let mut pkt = vec![7u8 << 3];
-        pkt.extend(rand::random::<[u8; 8]>());
-        pkt.extend([0u8; 5]);
-        if sock.send_to(&pkt, addr).await.is_err() {
+        if sock.send_to(&reset, addr).await.is_err() {
             return Outcome::Failed { reason: "The packet couldn't be sent".into() };
         }
         let mut buf = [0u8; 1500];
@@ -147,9 +149,29 @@ pub async fn reach_openvpn(p: &Profile, timeout: Duration) -> Outcome {
             _ => Outcome::Failed { reason: "No answer: blocked or offline".into() },
         };
     }
-    match tokio::time::timeout(timeout, tokio::net::TcpStream::connect(addr)).await {
-        Ok(Ok(_)) => Outcome::Reachable { ms: start.elapsed().as_millis() as u32 },
-        Ok(Err(e)) => Outcome::Failed { reason: format!("No answer on port {}: {}", p.port, e.kind()) },
+    let mut stream = match tokio::time::timeout(timeout, tokio::net::TcpStream::connect(addr)).await {
+        Ok(Ok(s)) => s,
+        Ok(Err(e)) => return Outcome::Failed { reason: format!("No answer on port {}: {}", p.port, e.kind()) },
+        Err(_) => return Outcome::Failed { reason: "No answer: blocked or offline".into() },
+    };
+    let connect_ms = start.elapsed().as_millis() as u32;
+    if signed_packets {
+        return Outcome::Reachable { ms: connect_ms };
+    }
+    // The ping is the server's own answer to an OpenVPN hello, not the TCP handshake: another VPN or a local proxy can
+    // complete the handshake itself in a few milliseconds (Hotspot Shield showed 2 ms).
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut framed = (reset.len() as u16).to_be_bytes().to_vec();
+    framed.extend(&reset);
+    let sent = Instant::now();
+    if stream.write_all(&framed).await.is_err() {
+        return Outcome::Reachable { ms: connect_ms };
+    }
+    let mut head = [0u8; 3];
+    match tokio::time::timeout(timeout.min(Duration::from_secs(4)), stream.read_exact(&mut head)).await {
+        Ok(Ok(_)) if head[2] >> 3 == 8 => Outcome::Reachable { ms: sent.elapsed().as_millis() as u32 },
+        Ok(Ok(_)) => Outcome::Failed { reason: "Something answered, but not an OpenVPN server".into() },
+        Ok(Err(_)) => Outcome::Failed { reason: "The server closed the connection".into() },
         Err(_) => Outcome::Failed { reason: "No answer: blocked or offline".into() },
     }
 }
