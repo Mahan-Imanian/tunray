@@ -77,7 +77,8 @@ export default function VpnApp() {
   useEffect(() => {
     if (snap && !marked.current) {
       marked.current = true
-      mark('servers')
+      // After the frame with this state is on screen: the window opens on it.
+      requestAnimationFrame(() => requestAnimationFrame(() => mark('servers')))
       // Load the other pages while idle, so switching to them never waits on a download.
       const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 300))
       idle(() => void Promise.all([import('./pages/Overview'), import('./pages/Rules'), import('./pages/Activity'), import('./pages/Logs'), import('./pages/Settings')]))

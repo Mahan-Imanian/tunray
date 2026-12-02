@@ -17,6 +17,8 @@ use tokio::sync::{Mutex, mpsc, oneshot};
 mod update;
 
 static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+/// The window waits, hidden, until the page has drawn its first real state; then it opens on the right page.
+static SHOW_WHEN_READY: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Default, PartialEq)]
 struct Shown {
@@ -215,7 +217,15 @@ async fn run(app: AppHandle) {
 
 /// Start-up stages from the page. Set VPN_TRACE to a file path to log how long each stage took.
 #[tauri::command]
-fn app_ready(stage: String, origin: Option<f64>) {
+fn app_ready(app: AppHandle, stage: String, origin: Option<f64>) {
+    trace(&stage, origin);
+    if stage == "servers" && SHOW_WHEN_READY.swap(false, Ordering::SeqCst) {
+        show_main(&app);
+        trace("shown", None);
+    }
+}
+
+fn trace(stage: &str, origin: Option<f64>) {
     if let Some(path) = std::env::var_os("VPN_TRACE") {
         use std::io::Write;
         let ms = START.get().map(|t| t.elapsed().as_millis()).unwrap_or(0);
@@ -460,7 +470,17 @@ fn main() {
                 fit_to_screen(&w);
                 let updated = app.state::<update::Updates>().just_updated();
                 if updated || !std::env::args().any(|a| a == "--tray") {
-                    let _ = w.show();
+                    // Shown once the page has drawn the engine's first state, so it never opens blank or on a
+                    // placeholder page. If that takes longer than 4 s, it opens anyway (the page says it's starting).
+                    SHOW_WHEN_READY.store(true, Ordering::SeqCst);
+                    let handle = app.handle().clone();
+                    tauri::async_runtime::spawn(async move {
+                        tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+                        if SHOW_WHEN_READY.swap(false, Ordering::SeqCst) {
+                            show_main(&handle);
+                            trace("shown after the 4 s wait", None);
+                        }
+                    });
                 }
             }
             let open = MenuItem::with_id(app, "open", "Open TunRay", true, None::<&str>)?;
