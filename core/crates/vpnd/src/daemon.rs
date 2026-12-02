@@ -576,6 +576,9 @@ impl Daemon {
             ImportSource::V2rayn { path } => import_app("v2rayn".into(), path).await?,
         };
         let mut report = report;
+        for n in &report.notes {
+            self.push_log("info", "app", format!("Import left out {n}"));
+        }
         for p in &mut report.profiles {
             if let vpn_core::model::Protocol::OpenVpn { auth, .. } = &mut p.protocol
                 && let Some(a) = auth

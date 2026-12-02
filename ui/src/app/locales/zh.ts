@@ -668,6 +668,8 @@ const dict: Record<string, string> = {
   "An OpenVPN .ovpn file": "一个 OpenVPN .ovpn 文件",
   "Drop an .ovpn file here": "把 .ovpn 文件拖到这里",
   "Change sign-in": "更改登录信息",
+  "Online": "在线",
+  "Ping": "延迟",
 }
 
 export default dict

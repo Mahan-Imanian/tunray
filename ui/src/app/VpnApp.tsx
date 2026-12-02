@@ -124,7 +124,7 @@ export default function VpnApp() {
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase()
     let r = inGroup.filter((s) => {
-      if (filter === 'working' && !(s.result === 'ok' || s.result === 'slow')) return false
+      if (filter === 'working' && !(s.result === 'ok' || s.result === 'slow' || s.result === 'reachable')) return false
       if (filter === 'untested' && s.result !== 'untested') return false
       if (filter === 'failed' && !(s.result === 'failed' || s.result === 'unsupported')) return false
       if (!needle) return true
@@ -136,7 +136,7 @@ export default function VpnApp() {
       const tier = (s: Row) => {
         if (busy && pending.has(s.id) && !(s.tested_at && s.tested_at > since)) return 1
         // Servers that only answered through another VPN come after those that work on their own.
-        if (s.result === 'ok' || s.result === 'slow') return s.via_vpn ? 2 : 0
+        if (s.result === 'ok' || s.result === 'slow' || s.result === 'reachable') return s.via_vpn ? 2 : 0
         return s.result === 'untested' ? 3 : 4
       }
       r = [...r].sort((a, b) => tier(a) - tier(b) || (a.delay ?? 0) - (b.delay ?? 0))
@@ -181,9 +181,6 @@ export default function VpnApp() {
     const id = toast.loading(source.from === 'url' ? t('Updating subscription…') : source.from === 'v2rayn' || source.from === 'app' ? t('Reading the other app…') : t('Adding servers…'))
     try {
       const r = await call<ImportSummary>({ type: 'import', source }, { quiet: true })
-      const notes = (r.notes ?? []).filter((n) => !n.endsWith(': set by TunRay') && !n.endsWith("a server option; clients don't use it"))
-      if (r.added > 0 && notes.length) toast.success(r.added === 1 ? t('Added 1 server') : t('Added {n} servers', { n: r.added }), { description: t('Left out for safety or because it does nothing here: {list}', { list: notes.map((n) => n.split(':')[0]).join(', ') }), duration: 9000 })
-      else if (notes.length) toast.info(t('Some options were left out'), { description: notes.slice(0, 6).join('\n'), duration: 9000 })
       const bits = [
         r.subscriptions ? t('{n} subscriptions brought over', { n: r.subscriptions }) : '',
         r.duplicates ? t('{n} already in the list', { n: r.duplicates }) : '',
@@ -284,10 +281,17 @@ export default function VpnApp() {
     }
     const drop = (e: DragEvent) => {
       if (addOpen) return
+      // A config file is imported, a screenshot is read as a QR code, as in the Add servers window.
       const file = configFileOf(e.dataTransfer?.files)
-      if (!file) return
+      if (file) {
+        e.preventDefault()
+        void fileSource(file).then(runImport)
+        return
+      }
+      const img = imageOf(e.dataTransfer?.items)
+      if (!img) return
       e.preventDefault()
-      void fileSource(file).then(runImport)
+      void importQr(img)
     }
     window.addEventListener('keydown', k)
     window.addEventListener('paste', paste)
@@ -453,7 +457,7 @@ export default function VpnApp() {
 
   const counts: Record<Filter, number> = {
     all: inGroup.length,
-    working: inGroup.filter((s) => s.result === 'ok' || s.result === 'slow').length,
+    working: inGroup.filter((s) => s.result === 'ok' || s.result === 'slow' || s.result === 'reachable').length,
     untested: inGroup.filter((s) => s.result === 'untested').length,
     failed: inGroup.filter((s) => s.result === 'failed' || s.result === 'unsupported').length,
   }
@@ -1026,12 +1030,7 @@ export default function VpnApp() {
                       <div>
                         <div className="gh">{t('Performance')}</div>
                         <div className="grp">
-                          {cur.result === 'reachable' ? (
-                            <div className="kv"><span>{t('Reachable')}</span><span>{cur.reachMs != null ? ms(cur.reachMs) : '—'}</span></div>
-                          ) : (
-                            <div className="kv"><span>{t('Delay')}</span><span>{cur.delay != null ? ms(cur.delay) : '—'}</span></div>
-                          )}
-                          {cur.result === 'reachable' && <p className="only-note">{t('The server answers at its address. The delay through the tunnel shows after you connect.')}</p>}
+                          <div className="kv"><span>{cur.result === 'reachable' ? t('Ping') : t('Delay')}</span><span>{cur.delay != null ? ms(cur.delay) : '—'}</span></div>
                           {cur.via_vpn && (cur.result === 'ok' || cur.result === 'slow') && <p className="via-note">{t('It only answered through the other VPN that is on, so it may not work once that VPN is off.')}</p>}
                           <div className="kv"><span>{t('TCP ping')}</span><span>{cur.pingMs != null ? ms(cur.pingMs) : '—'}</span></div>
                           <div className="kv"><span>{t('Last tested')}</span><span>{ago(cur.tested_at)}</span></div>
