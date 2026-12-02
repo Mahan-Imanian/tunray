@@ -82,11 +82,14 @@ is blocked shows as failed, not as working.
 - While another VPN is connected, tests go out through your real network
   adapter, so results match your own connection. A server that only answers
   through the other VPN is tagged **via VPN**.
-- OpenVPN servers can't be tested through Xray. They get a reachability check
-  instead: the time to open a TCP connection, or for UDP servers the reply to
-  an OpenVPN reset packet. It shows as **Reachable** and says nothing about
-  the tunnel; the delay through it shows after you connect. UDP servers that
-  use tls-auth or tls-crypt can only be checked by connecting.
+- OpenVPN servers can't be tested through Xray, so they get a ping instead:
+  the time the server takes to answer an OpenVPN hello. It shows as **Online**
+  with that ping (**Ping** in the details), and the delay through the tunnel
+  replaces it once you connect. A TCP handshake alone doesn't count, since
+  another VPN or a local proxy can complete one with no server behind it.
+  Servers that use tls-auth or tls-crypt ignore a bare hello: over TCP their
+  ping is the handshake time, and over UDP they can only be checked by
+  connecting.
 - <kbd>Ctrl</kbd> <kbd>T</kbd> tests the selected server, or every selected
   server after <kbd>Ctrl</kbd> <kbd>A</kbd>, Ctrl-click or Shift-click.
 - **Clean up** next to the filters removes every server whose last test failed,

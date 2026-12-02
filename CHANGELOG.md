@@ -10,7 +10,8 @@ versions may change behaviour and settings.
 ### Added
 
 - OpenVPN servers: `.ovpn` files dropped on the window, opened from the new Config file source in Add servers, or pasted. They run in VPN mode through a bundled OpenVPN 2.6.23 on TunRay's Wintun adapter. Options that run programs, read or write files, or take control of OpenVPN are removed on import and listed; the service checks the config again before every start. Usernames and passwords are asked for when a server needs them and stored with Windows DPAPI.
-- OpenVPN servers get a reachability check in tests (TCP connect time, or an OpenVPN reset packet for UDP), shown as Reachable rather than as a delay through the tunnel.
+- OpenVPN servers are pinged in tests: the time the server takes to answer an OpenVPN hello, shown with the server as Online. The delay through the tunnel replaces it after a connect.
+- Dropping an .ovpn file or a QR screenshot works in the installed app, on the main window and in Add servers; the window used to take the drop before the page saw it.
 - Older `.ovpn` files are brought up to OpenVPN 2.6: a `cipher` the server needs joins `data-ciphers` and becomes the fallback, `ns-cert-type` becomes `remote-cert-tls`, and a certificate without its key (or a key without its certificate) is left out with a note instead of stopping OpenVPN. Servers imported by an earlier build are sanitised again before each connect.
 - In VPN mode an OpenVPN server connects in about 2 s (23 s in the first build): lookups go straight to the tunnel's resolver, the tunnel address skips Windows' duplicate-address wait, OpenVPN sets it through IP Helper instead of slow netsh calls, the check is one TCP round trip through the tunnel, and the binaries are checked when the service starts.
 - THIRD-PARTY-NOTICES.md, installed with the app, and the OpenVPN source attached to each release.

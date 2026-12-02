@@ -109,8 +109,9 @@ The [user guide](docs/user-guide.md) covers every setting.
 - With another VPN connected, tests go around it; servers that only answer
   through it are tagged **via VPN**.
 - **Clean up** removes servers that failed, by hand or after every test.
-- OpenVPN servers get a reachability check (they answer at their address),
-  shown as **Reachable**, not as a delay through the tunnel.
+- OpenVPN servers are tested with a ping: the time the server takes to answer
+  an OpenVPN hello, shown as **Online** with that ping. The delay through the
+  tunnel replaces it once you connect.
 
 **Connecting**
 - Three modes: **VPN** (every app, through a virtual adapter and a Windows
