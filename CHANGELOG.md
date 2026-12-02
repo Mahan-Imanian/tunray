@@ -21,6 +21,7 @@ versions may change behaviour and settings.
 
 ### Changed
 
+- TunRay is now source available under the PolyForm Shield License 1.0.0 instead of GPL-3.0. You can still use, read, build and change it, but not use its code to offer a competing product. Versions up to 0.2.4 stay under GPL-3.0.
 - Testing is about twice as fast. 20 working servers are tested in 81 to 120 ms instead of about 180 ms. TunRay notices Xray is ready within 2 ms instead of up to 35 ms, and with another VPN on, the fallback test through that VPN only starts for servers that haven't answered directly within 150 ms.
 - Connecting or switching to a server that passed a test in the last 30 minutes takes about 0.1 s. TunRay goes live first and checks right after. If the check fails, it goes back to the server you were on, or disconnects, and says so.
 - VPN mode starts and switches much faster. Windows could leave TunRay's adapter in an error state for about 15 s on each start (seen on Windows 10). TunRay now clears the leftover adapter first, which takes under 30 ms, and a recently tested server goes live in 0.5 to 1.5 s.

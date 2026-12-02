@@ -21,6 +21,8 @@ TunRay 0.2.5 adds OpenVPN, tests servers about twice as fast as 0.2.4, and fixes
 - The window used to open blank or on the wrong page for a moment. It now opens straight on your servers.
 - Dropping files on the installed app didn't work. It does now, on the main window and in Add servers.
 
+**New licence:** from this version TunRay is source available under the [PolyForm Shield License 1.0.0](https://github.com/Mahan-Imanian/tunray/blob/main/LICENSE). Using it, reading the code and changing it for yourself stay free. Using its code to offer a competing app is not allowed. 0.2.4 and earlier stay under GPL-3.0.
+
 The full list is in the [changelog](https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md).
 
 **Updating:** 0.2.1 and later offer this version themselves. 0.2.0 can't update itself, so install it once with the installer below.
