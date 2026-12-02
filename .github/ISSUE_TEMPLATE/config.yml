@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Ask a question
+    url: https://github.com/Mahan-Imanian/tunray/discussions
+    about: Setup help and how-to questions go to Discussions. Issues are for bugs and feature requests.
   - name: Report a security vulnerability
     url: https://github.com/Mahan-Imanian/tunray/security/advisories/new
     about: Please report security problems privately, not as an issue.
