@@ -6,6 +6,10 @@
 
 <!-- Commands you ran, what you checked by hand, screenshots for UI changes (from the demo backend). -->
 
+## How I used AI
+
+<!-- Which AI tools you used and what for, or "None". AI must not write the change or this description for you. See CONTRIBUTING.md. -->
+
 ## Checklist
 
 - [ ] `cargo fmt --all -- --check`, clippy and `cargo test --workspace` pass in `core/`

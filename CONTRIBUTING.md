@@ -98,6 +98,22 @@ a PC without another VPN running. Say in the pull request what you tried.
 - New UI text goes through `t()` and needs an entry in each file in
   `ui/src/app/locales/`. Corrections from native speakers are very welcome.
 
+## Using AI tools
+
+AI tools can help you along the way, for example to understand a part of the
+code, track down a bug or review what you wrote. Two rules apply:
+
+- **Say honestly how you used AI.** Fill in "How I used AI" in the pull
+  request: which tool, and what it did for you. If you didn't use any, write
+  "None". An honest answer never counts against a pull request. A missing or
+  misleading one gets it closed.
+- **AI must not write your pull request for you.** The change and the words
+  describing it, including your replies to review, have to be your own work.
+  Pull requests written by an AI tool will be closed.
+
+You're answerable for every line you send, so only send code you understand
+and have tested yourself.
+
 ## Ground rules
 
 TunRay never sends anything about you or your servers anywhere except to your
