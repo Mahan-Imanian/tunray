@@ -109,6 +109,8 @@ The [user guide](docs/user-guide.md) covers every setting.
 - With another VPN connected, tests go around it; servers that only answer
   through it are tagged **via VPN**.
 - **Clean up** removes servers that failed, by hand or after every test.
+- OpenVPN servers get a reachability check (they answer at their address),
+  shown as **Reachable**, not as a delay through the tunnel.
 
 **Connecting**
 - Three modes: **VPN** (every app, through a virtual adapter and a Windows
@@ -124,6 +126,13 @@ The [user guide](docs/user-guide.md) covers every setting.
 **Servers and subscriptions**
 - Share links, base64 lists, whole Clash (Mihomo) or sing-box configs,
   subscription addresses, and QR codes in a screenshot or photo.
+- OpenVPN `.ovpn` files, dropped on the window, opened or pasted. They run in
+  VPN mode through a bundled OpenVPN 2.6.23. Options that run programs, read
+  or write files or take control of OpenVPN are removed and listed, and a
+  username and password, where asked, are kept encrypted for your Windows
+  account.
+- NPV Tunnel `.npvt` files when they are plain data; locked ones aren't
+  decrypted, and TunRay asks for the share link instead.
 - Imports from v2rayN, NekoRay and Throne on the same PC, subscriptions
   included, without changing them.
 - Subscriptions update on demand (<kbd>Ctrl</kbd> <kbd>U</kbd>) or every few
@@ -160,12 +169,14 @@ The [user guide](docs/user-guide.md) covers every setting.
 | Shadowsocks | TCP | none |
 | Hysteria2 | QUIC, with salamander obfuscation | TLS |
 | WireGuard | UDP | built in |
+| OpenVPN (VPN mode only) | UDP, TCP | TLS |
 
 Links: `vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria2://` (and
 `hy2://`), `wireguard://`. Subscriptions: plain or base64 link lists, as
 served by most providers and panels such as 3x-ui and Marzban. Links that pin
 the server certificate (`pcs`, `vcn`) or use Encrypted Client Hello (`ech`)
-pass those settings to Xray.
+pass those settings to Xray. OpenVPN: client `.ovpn` configs with `dev tun`
+and their certificates and keys inline.
 
 ## Screenshots
 
@@ -242,6 +253,13 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
   It's unavailable if TunRay is installed outside Program Files.
 - Hysteria2 links with port hopping (a port range) aren't supported yet and
   are skipped on import.
+- OpenVPN servers work in VPN mode only, and only client configs with
+  `dev tun` and inline certificates and keys. Rules (direct and blocked sites)
+  apply to Xray servers, not to OpenVPN. A connection through OpenVPN with
+  traffic passing has not been seen yet: on the test PC (Windows 10 with
+  Windscribe connected) Windscribe's firewall blocked VPN mode, so tests
+  reached "Initialization Sequence Completed" but not traffic.
+- Locked NPV Tunnel files can't be read.
 - Newer NekoBox builds keep their profiles in a database TunRay can't read;
   paste their share links instead.
 - The translations haven't been reviewed by native speakers yet. Server names
@@ -249,7 +267,8 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
 
 ## Building from source
 
-Needs Rust (MSVC toolchain), Node 24 and WebView2. From the repository root:
+Needs Rust (MSVC toolchain), Node 24, WebView2, and Python 3 for reading the
+OpenVPN installer. From the repository root:
 
 ```powershell
 ./scripts/fetch-cores.ps1
@@ -267,8 +286,8 @@ npm install
 npx tauri dev
 ```
 
-`fetch-cores.ps1` downloads the pinned Xray and Wintun and checks their
-hashes. `npx tauri build` writes the installer to
+`fetch-cores.ps1` downloads the pinned Xray, Wintun and OpenVPN and checks
+their hashes. `npx tauri build` writes the installer to
 `ui/src-tauri/target/release/bundle/nsis/`. Tests, checks and the project
 layout are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -284,7 +303,9 @@ writes a diagnostics file with those removed. Security problems go through
 ## Credits
 
 TunRay is built on [Xray-core](https://github.com/XTLS/Xray-core) (MPL-2.0),
-[Wintun](https://www.wintun.net) and [Tauri](https://tauri.app). Flag emoji use
+[Wintun](https://www.wintun.net), [OpenVPN](https://openvpn.net/community/)
+(GPLv2, shipped as a separate program; see
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)) and [Tauri](https://tauri.app). Flag emoji use
 the Twemoji Country Flags font, with artwork from
 [Twemoji](https://github.com/twitter/twemoji) (CC-BY 4.0). Not affiliated with
 Project X or the authors of v2rayN or NekoRay.

@@ -83,6 +83,32 @@ stays and the window says why. A server picked during a switch is queued.
   reporting success. The portable build has no service, so it connects with
   the app ports instead and says so.
 
+## OpenVPN servers
+
+OpenVPN servers don't go through Xray. The service runs OpenVPN 2.6.23 itself
+(the official Windows build, every file checked against a pinned SHA-256):
+
+1. The engine sanitises the `.ovpn` on import, keeping an allow-list of client
+   options and inline certificates and keys. Options that run programs, read
+   or write files, or control OpenVPN (`up`, `script-security`, `plugin`,
+   `management`, `log` and the like) are dropped. The service checks the
+   config again before every start, since it runs OpenVPN as SYSTEM.
+2. The service makes TunRay's Wintun adapter with the same pinned
+   `wintun.dll` Xray uses, and starts OpenVPN on it with
+   `windows-driver wintun`. ovpn-dco, OpenVPN's own driver, isn't used: it
+   only handles AEAD ciphers and many free servers use AES-CBC.
+3. TunRay adds a management socket on 127.0.0.1 with a random password, used
+   only to stop OpenVPN cleanly, and the sign-in file when the server asks for
+   one. These files sit in the service's protected folder and are deleted on
+   stop.
+4. VPN mode reports success after OpenVPN prints "Initialization Sequence
+   Completed" and a real request has gone through the adapter. On stop or a
+   crash TunRay removes the adapter and the host route OpenVPN added to reach
+   its server.
+
+Sign-in passwords are protected with Windows DPAPI for your account; the engine
+unprotects one only to hand it to the service over its admin-only pipe.
+
 ## Other VPNs
 
 Every 3 seconds the engine checks the network adapters and the Windows proxy

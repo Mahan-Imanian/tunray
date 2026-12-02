@@ -99,6 +99,30 @@ back on the next start. Open TunRay once and it restores the setting. You can
 also turn off **Use a proxy server** in Windows Settings › Network & internet ›
 Proxy.
 
+## OpenVPN
+
+**"OpenVPN servers work in VPN mode only".**
+App ports and Whole PC run through Xray, which can't carry OpenVPN. Switch the
+mode to VPN, then connect.
+
+**"points to a separate file; put its contents inline".**
+The `.ovpn` names a certificate or key file (`ca ca.crt`). Open the config in
+a text editor and paste each file's contents between `<ca>` and `</ca>` (or
+`<cert>`, `<key>`, `<tls-auth>`, `<tls-crypt>`), then import it again.
+
+**"The OpenVPN server refused the username or password".**
+Choose **Sign-in › Change** in the server details and enter them again.
+
+**"The OpenVPN server turned the connection down".**
+The server said no without being asked for a sign-in. Free servers do this when
+they're full; try again later or pick another. If your provider gave you a
+username and password, add them under **Sign-in**.
+
+**Some options were left out.**
+TunRay removed options that would run programs or write files, and listed
+them. Servers almost never need them. If a server only works with one of them,
+it can't be used in TunRay.
+
 ## Subscriptions
 
 **"Couldn't download it".**

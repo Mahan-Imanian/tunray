@@ -53,6 +53,13 @@ they are:
   `trojan://`, `ss://`, `hysteria2://` or `hy2://`, `wireguard://`), a base64
   list, a whole Clash (Mihomo) YAML or sing-box JSON config, or an `https://`
   subscription address. The box tells you what it recognised before you add it.
+- **Config file.** Drop or open an OpenVPN `.ovpn` file (pasting its text in
+  the box above works too), or an NPV Tunnel `.npvt` file. Dropping a file
+  anywhere on the main window also works. OpenVPN options that run programs,
+  read or write files or take control of OpenVPN are removed, and TunRay lists
+  what it left out. A config that points to separate certificate or key files
+  is refused; put their contents inline. A locked NPV Tunnel file can't be
+  read, so copy the share link from NPV Tunnel and paste it instead.
 - **QR code.** Open, drop or paste a screenshot or photo. Every QR code in the
   image comes in. On Windows, <kbd>Win</kbd> <kbd>Shift</kbd> <kbd>S</kbd> then
   <kbd>Ctrl</kbd> <kbd>V</kbd> is the quickest way.
@@ -76,6 +83,11 @@ is blocked shows as failed, not as working.
 - While another VPN is connected, tests go out through your real network
   adapter, so results match your own connection. A server that only answers
   through the other VPN is tagged **via VPN**.
+- OpenVPN servers can't be tested through Xray. They get a reachability check
+  instead: the time to open a TCP connection, or for UDP servers the reply to
+  an OpenVPN reset packet. It shows as **Reachable** and says nothing about
+  the tunnel; the delay through it shows after you connect. UDP servers that
+  use tls-auth or tls-crypt can only be checked by connecting.
 - <kbd>Ctrl</kbd> <kbd>T</kbd> tests the selected server, or every selected
   server after <kbd>Ctrl</kbd> <kbd>A</kbd>, Ctrl-click or Shift-click.
 - **Clean up** next to the filters removes every server whose last test failed,
@@ -92,10 +104,19 @@ Double-click a server, press <kbd>Enter</kbd>, or press **Connect** in the
 sidebar. Without a selection, the sidebar connects to the fastest working
 server.
 
-TunRay says **Protected** only after a real request has gone through the
-server. To switch, double-click another server: TunRay proves it first and
-moves over on the same local ports. If the new server doesn't answer, you stay
-on the old one and see why. Picking several servers quickly is fine; the last
+TunRay says **Protected** once a real request has gone through the server. A
+server that passed a test in the last 30 minutes goes live at once and is
+checked right after; if it doesn't answer, TunRay goes back to the server you
+were on and says so. Any other server is proven first: to switch, double-click
+it, and TunRay moves over on the same local ports. If the new server doesn't
+answer, you stay on the old one and see why.
+
+**OpenVPN servers** connect in VPN mode only; in App ports or Whole PC, TunRay
+says so instead of trying. If the server asks for a username and password,
+TunRay asks once and keeps the password encrypted for your Windows account;
+**Sign-in** in the server details changes it. In VPN mode you can switch
+between an OpenVPN server and any other server; TunRay stops one before it
+starts the other. Picking several servers quickly is fine; the last
 pick wins.
 
 When the connection stops answering (after sleep, a network change or two
