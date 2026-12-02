@@ -21,7 +21,8 @@
         "minHeight": 600,
         "backgroundColor": "#141416",
         "visible": false,
-        "additionalBrowserArgs": "--in-process-gpu --disable-background-networking --disable-component-update --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection"
+        "additionalBrowserArgs": "--in-process-gpu --disable-background-networking --disable-component-update --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection",
+        "dragDropEnabled": false
       }
     ],
     "security": {
