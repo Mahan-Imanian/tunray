@@ -383,8 +383,11 @@ impl Controller {
         remove_stale_adapters();
         tracing::info!("OpenVPN staged in {} ms", t0.elapsed().as_millis());
         let creds = auth.as_ref().map(|a| (a.username.clone(), a.password.clone()));
-        let run = crate::ovpn::start(&bin, &wintun, &data.join(OPENVPN_DIR), config, creds).await?;
+        // The VPN DNS setting (1.1.1.1 unless changed), the same resolver VPN mode uses with Xray.
+        let dns = vec![plan.dns.map(|d| d.to_string()).unwrap_or_else(|| "1.1.1.1".into())];
+        let run = crate::ovpn::start(&bin, &wintun, &data.join(OPENVPN_DIR), config, creds, &dns).await?;
         tracing::info!("OpenVPN connected at {} ms", t0.elapsed().as_millis());
+        wait_for_lookups(&plan.probe).await;
         let checked = if plan.quick { wait_adapter().await.map(|()| 0) } else { through_adapter(&plan.probe).await };
         match checked {
             Ok(ms) => Ok((Engine::OpenVpn(run), ms, None)),
@@ -450,6 +453,28 @@ async fn verify(local: &LocalInbound, probe: &str) -> Result<u32> {
             },
         }
     }
+}
+
+/// OpenVPN reports ready before Windows has taken up the tunnel's resolver; a request sent at once failed with "No
+/// such host is known". This waits, up to 10 s, until the system resolver answers for the test address, and logs how
+/// long that took. A resolver that never answers is left for the traffic check to report.
+async fn wait_for_lookups(probe: &str) {
+    let Some(host) = probe.split("://").nth(1).and_then(|r| r.split(['/', ':', '?']).next()).map(str::to_string) else { return };
+    let t0 = std::time::Instant::now();
+    let mut last = String::new();
+    while t0.elapsed() < Duration::from_secs(10) {
+        let h = host.clone();
+        match tokio::task::spawn_blocking(move || std::net::ToSocketAddrs::to_socket_addrs(&(h.as_str(), 443))).await {
+            Ok(Ok(a)) if a.len() > 0 => {
+                tracing::info!("lookups through the tunnel work after {} ms", t0.elapsed().as_millis());
+                return;
+            }
+            Ok(Err(e)) => last = e.to_string(),
+            _ => {}
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    tracing::warn!("lookups through the tunnel still fail after 10 s: {last}");
 }
 
 async fn wait_adapter() -> Result<()> {

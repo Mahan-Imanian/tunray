@@ -20,7 +20,7 @@ pub fn dir_name() -> String {
 
 /// TunRay's own lines, after the sanitised config: its Wintun adapter, the management socket used only to stop
 /// OpenVPN cleanly, the sign-in file, and every route through the tunnel.
-pub fn runtime_config(clean: &str, adapter: &str, mgmt_port: u16, mgmt_file: &str, auth_file: Option<&str>) -> String {
+pub fn runtime_config(clean: &str, adapter: &str, mgmt_port: u16, mgmt_file: &str, auth_file: Option<&str>, dns: &[String], block_outside_dns: bool) -> String {
     let mut c = clean.trim_end().to_string();
     c.push_str("\n\n# Added by TunRay\n");
     c.push_str("dev tun\nwindows-driver wintun\n");
@@ -33,7 +33,16 @@ pub fn runtime_config(clean: &str, adapter: &str, mgmt_port: u16, mgmt_file: &st
     if !clean.lines().any(|l| l.trim_start().starts_with("redirect-gateway")) {
         c.push_str("redirect-gateway def1\n");
     }
-    c.push_str("block-outside-dns\n");
+    // The tunnel gets a resolver of its own even when the server pushes none.
+    for d in dns {
+        c.push_str(&format!("dhcp-option DNS {d}\n"));
+    }
+    // DNS outside the tunnel is blocked, except next to another VPN: Windows asks that VPN's resolver first when its
+    // adapter ranks as high as TunRay's, and a blocked query there stalled every new name for about 12 s in testing.
+    // Its resolver answers through its own tunnel, not in the clear.
+    if block_outside_dns {
+        c.push_str("block-outside-dns\n");
+    }
     c
 }
 
@@ -87,11 +96,13 @@ mod tests {
 
     #[test]
     fn runtime_lines_come_after_the_config() {
-        let c = runtime_config("client\nremote a 1\n", "TunRay", 7505, "C:\\p\\m.txt", Some("C:\\p\\a.txt"));
+        let c = runtime_config("client\nremote a 1\n", "TunRay", 7505, "C:\\p\\m.txt", Some("C:\\p\\a.txt"), &["1.1.1.1".into()], true);
         assert!(c.starts_with("client\nremote a 1"));
-        for l in ["windows-driver wintun", "dev-node \"TunRay\"", "management 127.0.0.1 7505", "auth-user-pass \"C:\\p\\a.txt\"", "redirect-gateway def1", "block-outside-dns"] {
+        for l in
+            ["windows-driver wintun", "dev-node \"TunRay\"", "management 127.0.0.1 7505", "auth-user-pass \"C:\\p\\a.txt\"", "redirect-gateway def1", "dhcp-option DNS 1.1.1.1", "block-outside-dns"]
+        {
             assert!(c.contains(l), "{l}");
         }
-        assert!(!runtime_config("redirect-gateway def1 bypass-dhcp\n", "TunRay", 1, "m", None).contains("auth-user-pass"));
+        assert!(!runtime_config("redirect-gateway def1 bypass-dhcp\n", "TunRay", 1, "m", None, &[], false).contains("auth-user-pass"));
     }
 }

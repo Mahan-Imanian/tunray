@@ -1821,8 +1821,15 @@ impl Daemon {
                 }
                 self.push_log("error", "app", format!("VPN mode couldn't start through {}: {e:#}", profile.name));
                 let text = format!("{e:#}");
-                // The server answered, but apps' traffic couldn't use the adapter: with another VPN on, that VPN is why.
-                if text.contains(vpn_svc::proto::FIREWALL_BLOCKED) || (other.is_some() && text.contains(vpn_svc::proto::ADAPTER_TRAFFIC_FAILED)) {
+                // Only a refusal Windows reported as a firewall (WSAEACCES) is called one. Other adapter failures next to
+                // another VPN only say that VPN may be the reason, since a slow or failing resolver looks the same.
+                if !text.contains(vpn_svc::proto::FIREWALL_BLOCKED)
+                    && let Some(name) = other.as_ref().filter(|_| text.contains(vpn_svc::proto::ADAPTER_TRAFFIC_FAILED))
+                {
+                    let detail =
+                        format!("The server answered, but traffic didn't pass through TunRay's adapter. If {name} has a firewall or kill switch on, turn it off or disconnect {name}, then try again.");
+                    self.notice("error", format!("Couldn't start VPN mode through {}", profile.name), Some(detail));
+                } else if text.contains(vpn_svc::proto::FIREWALL_BLOCKED) {
                     // Not the server's fault, so no server diagnosis: the way out is on this PC.
                     let (title, detail) = match &other {
                         Some(name) => (

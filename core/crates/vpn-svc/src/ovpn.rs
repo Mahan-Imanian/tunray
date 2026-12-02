@@ -96,14 +96,16 @@ fn remove_host_route(ip: &str) {
 pub fn recover(work: &Path) {
     if let Ok(ip) = std::fs::read_to_string(work.join(REMOTE)) {
         remove_host_route(ip.trim());
-        tracing::warn!("removed the host route an earlier OpenVPN session left");
+        // A session that ended this way may also have left its lookup rule.
+        restore_dns();
+        tracing::warn!("removed the host route and lookup rule an earlier OpenVPN session left");
     }
     for f in [CONFIG, MGMT, AUTH, REMOTE] {
         let _ = std::fs::remove_file(work.join(f));
     }
 }
 
-pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth: Option<(String, String)>) -> Result<OvpnRun> {
+pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth: Option<(String, String)>, dns: &[String]) -> Result<OvpnRun> {
     std::fs::create_dir_all(work)?;
     let adapter = create_adapter(wintun, netenv::OWN_ADAPTER)?;
     let pass = random_secret();
@@ -117,7 +119,7 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
     };
     let port = free_ports(1)?[0];
     // Bare names: OpenVPN runs in this folder, and its config treats backslashes in quoted paths as escapes.
-    let text = openvpn::runtime_config(clean, netenv::OWN_ADAPTER, port, MGMT, auth_path.as_ref().map(|_| AUTH));
+    let text = openvpn::runtime_config(clean, netenv::OWN_ADAPTER, port, MGMT, auth_path.as_ref().map(|_| AUTH), dns, true);
     std::fs::write(work.join(CONFIG), text)?;
 
     let mut cmd = tokio::process::Command::new(bin_dir.join("openvpn.exe"));
@@ -147,6 +149,19 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
                     if t.len() > 12 {
                         t.remove(0);
                     }
+                }
+                // The lines that explain a failure go to svc.log too, where diagnostics can find them later.
+                if ["ERROR", "WARNING", "AUTH", "Options error", "PUSH: Received", "Initialization Sequence", "TLS Error", "fatal"].iter().any(|m| l.contains(m)) {
+                    tracing::info!("openvpn: {}", l.split("PUSH_REPLY,").next().unwrap_or(&l).trim());
+                }
+                // What the server pushed for routing, without the rest of the reply (it can carry an auth token).
+                if let Some(reply) = l.split("PUSH_REPLY,").nth(1) {
+                    let routing: Vec<&str> = reply
+                        .trim_end_matches(['\'', ' '])
+                        .split(',')
+                        .filter(|o| o.starts_with("route") || o.starts_with("redirect") || o.starts_with("dhcp-option DNS") || o.starts_with("ifconfig") || o.starts_with("block"))
+                        .collect();
+                    tracing::info!("openvpn pushed: {}", routing.join(", "));
                 }
                 let _ = events.send(CoreEvent::Log(format!("[openvpn] {l}")));
             }
@@ -207,8 +222,69 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
             None => e,
         });
     }
+    prefer_tunnel_dns();
+    send_dns_to_tunnel(dns);
     // The sign-in file is only read at connect and renegotiation; it stays in the protected folder until stop.
     Ok(run)
+}
+
+const NRPT_COMMENT: &str = "TunRay VPN mode";
+
+fn powershell(script: &str) -> Option<std::process::Output> {
+    let exe = std::env::var("SystemRoot").map(|r| format!("{r}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe")).unwrap_or_else(|_| "powershell.exe".into());
+    let mut cmd = std::process::Command::new(exe);
+    cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    cmd.output().ok()
+}
+
+/// block-outside-dns drops DNS on every other adapter, but Windows still asks another adapter's resolver first when
+/// it ranks as high as TunRay's (another VPN's does), and waits about 12 s before trying the tunnel. A Name Resolution
+/// Policy rule for every name sends lookups straight to the tunnel's resolver, as OpenVPN's own Windows service
+/// does. Removed on stop, and on the service's next start after a crash.
+fn send_dns_to_tunnel(dns: &[String]) {
+    let servers: Vec<&String> = dns.iter().filter(|d| d.parse::<std::net::IpAddr>().is_ok()).collect();
+    if servers.is_empty() {
+        return;
+    }
+    let list = servers.iter().map(|s| format!("'{s}'")).collect::<Vec<_>>().join(",");
+    let script = format!(
+        "Get-DnsClientNrptRule | Where-Object Comment -eq '{NRPT_COMMENT}' | Remove-DnsClientNrptRule -Force; Add-DnsClientNrptRule -Namespace '.' -NameServers {list} -Comment '{NRPT_COMMENT}'; Clear-DnsClientCache"
+    );
+    match powershell(&script) {
+        Some(o) if o.status.success() => tracing::info!("lookups go to the tunnel's resolver"),
+        Some(o) => tracing::warn!("couldn't send lookups to the tunnel's resolver: {}", String::from_utf8_lossy(&o.stderr).trim()),
+        None => tracing::warn!("couldn't run PowerShell to set the tunnel's resolver"),
+    }
+}
+
+pub fn restore_dns() {
+    let script = format!("$r = Get-DnsClientNrptRule | Where-Object Comment -eq '{NRPT_COMMENT}'; if ($r) {{ $r | Remove-DnsClientNrptRule -Force; Clear-DnsClientCache }}");
+    let _ = powershell(&script);
+}
+
+/// The lowest metric on TunRay's adapter makes it the first route and the first resolver Windows tries among normal
+/// adapters. The adapter goes away on stop, and with it the setting.
+fn prefer_tunnel_dns() {
+    for family in ["ipv4", "ipv6"] {
+        let mut cmd = std::process::Command::new(std::env::var("SystemRoot").map(|r| format!("{r}\\System32\\netsh.exe")).unwrap_or_else(|_| "netsh.exe".into()));
+        cmd.args(["interface", family, "set", "interface", netenv::OWN_ADAPTER, "metric=1"]);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        if let Ok(o) = cmd.output()
+            && !o.status.success()
+            && family == "ipv4"
+        {
+            tracing::warn!("couldn't give the VPN adapter priority for DNS: {}", String::from_utf8_lossy(&o.stdout).trim());
+        }
+    }
 }
 
 impl OvpnRun {
@@ -226,6 +302,7 @@ impl OvpnRun {
                 remove_host_route(&ip);
             }
         }
+        restore_dns();
         drop(self.adapter.take());
         for f in [CONFIG, MGMT, AUTH, REMOTE] {
             let _ = std::fs::remove_file(self.work.join(f));
