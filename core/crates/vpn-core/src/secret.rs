@@ -38,7 +38,7 @@ pub fn unprotect(stored: &str) -> Result<String> {
     // SAFETY: as in protect().
     unsafe {
         if CryptUnprotectData(&input, std::ptr::null_mut(), std::ptr::null(), std::ptr::null(), std::ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut output) == 0 {
-            bail!("The saved password can't be read on this Windows account; enter it again");
+            bail!("The saved password can't be read on this Windows account. Please enter it again");
         }
         let bytes = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
         LocalFree(output.pbData.cast());

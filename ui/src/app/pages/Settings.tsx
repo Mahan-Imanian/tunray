@@ -246,7 +246,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     <ShieldCheck size={18} aria-hidden />
                   </span>
                   <b>{t('VPN mode')}</b>
-                  <small>{otherVpn ? t("Every app, through a virtual adapter. {name} is on; if its firewall or kill switch is on, VPN mode can't start.", { name: otherVpn.name }) : vpnMissing ? t('Every app, through a virtual adapter. Needs the TunRay service, which the installer adds.') : t('Every app, through a virtual adapter, including games and apps without proxy settings.')}</small>
+                  <small>{otherVpn ? t("Every app, through a virtual adapter. {name} is on, and if its firewall or kill switch is on too, VPN mode won't start.", { name: otherVpn.name }) : vpnMissing ? t('Every app, through a virtual adapter. Needs the TunRay service, which the installer adds.') : t('Every app, through a virtual adapter, including games and apps without proxy settings.')}</small>
                   <i className="tile-mark" aria-hidden>
                     <Check size={12} />
                   </i>
@@ -297,7 +297,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                 <div className="srow col">
                   <span>
                     <b>{t('Windows proxy exceptions')}</b>
-                    <small>{t('Addresses that skip the proxy in Whole PC mode. Separate them with semicolons; * matches anything.')}</small>
+                    <small>{t('Addresses that skip the proxy in Whole PC mode. Separate them with semicolons, and use * to match anything.')}</small>
                   </span>
                   <BypassField value={settings?.bypass ?? ''} disabled={disabled} onCommit={(v) => put({ bypass: v }, t('Exceptions saved'))} />
                 </div>
@@ -501,7 +501,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                 <div className="srow">
                   <span>
                     <b>{t('Closing the window')}</b>
-                    <small>{t('Quits the app when you are not connected. While connected it stays in the tray so the connection stays up; quit from the tray menu to disconnect.')}</small>
+                    <small>{t("Quits the app when you're not connected. While you're connected it stays in the tray to keep the connection up. To disconnect, quit from the tray menu.")}</small>
                   </span>
                 </div>
               </div>

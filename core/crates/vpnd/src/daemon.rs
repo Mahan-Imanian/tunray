@@ -1348,7 +1348,7 @@ impl Daemon {
 
                 let now = Instant::now();
                 if crate::resilience::slept(now - last_tick) {
-                    me.push_log("info", "app", "The PC woke up; checking the connection".into());
+                    me.push_log("info", "app", "Your PC woke up, so TunRay is checking the connection".into());
                     trigger = Some("after the PC woke up");
                     next_health = now + Duration::from_secs(3);
                     next_net = now + Duration::from_secs(5);
@@ -1365,7 +1365,7 @@ impl Daemon {
                         && *old != sig
                         && me.inner.lock().await.phase == ConnPhase::On
                     {
-                        me.push_log("info", "app", "The network changed; checking the connection".into());
+                        me.push_log("info", "app", "The network changed, so TunRay is checking the connection".into());
                         trigger = Some("after the network changed");
                         next_health = now + Duration::from_secs(3);
                     }
@@ -2180,9 +2180,9 @@ fn explain_service(state: &vpn_svc::scm::SvcState, err: &anyhow::Error) -> Strin
         }
         SvcState::NotInstalled => "The TunRay service isn't installed. Run the TunRay installer again to add it.".into(),
         SvcState::Stopped { exit_code } if *exit_code != 0 => {
-            format!("The TunRay service is installed but stopped with Windows error {exit_code} and didn't start again. Restart your PC; if it keeps happening, run the installer again.")
+            format!("The TunRay service is installed but stopped with Windows error {exit_code} and didn't start again. Restart your PC. If that doesn't fix it, run the installer again.")
         }
-        SvcState::Stopped { .. } | SvcState::Starting => "The TunRay service is installed but didn't start. Restart your PC; if it keeps happening, run the installer again.".into(),
+        SvcState::Stopped { .. } | SvcState::Starting => "The TunRay service is installed but didn't start. Restart your PC. If that doesn't fix it, run the installer again.".into(),
         SvcState::Running => format!("The TunRay service is running but didn't answer ({err:#}). Try again in a moment."),
         SvcState::Unknown(e) => format!("VPN mode needs the TunRay service, which the installer sets up. Run the installer again to add it. ({e}; {err:#})"),
     }

@@ -103,7 +103,7 @@ pub fn uninstall() -> Result<()> {
         if !journal.pending().is_empty() {
             let _ = journal.restore(&vpn_core::journal::WindowsOps);
             if !journal.pending().is_empty() {
-                eprintln!("Some network settings could not be restored; keeping {}", dir.display());
+                eprintln!("Some network settings couldn't be put back, so {} is kept", dir.display());
                 return Ok(());
             }
         }

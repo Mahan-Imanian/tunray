@@ -278,7 +278,7 @@ impl Controller {
             // Not teardown(): it would abort this very task.
             s.engine.stop().await;
             self.restore();
-            tracing::warn!("Xray stopped repeatedly; VPN mode is off");
+            tracing::warn!("Xray kept stopping, so VPN mode is off");
             self.set_status(Status { error: Some(format!("VPN mode turned off: {reason}")), ..Default::default() });
         }
     }
@@ -310,7 +310,7 @@ impl Controller {
 
     async fn bring_up(&self, plan: &StartPlan) -> Result<(Engine, u32, Option<LocalInbound>)> {
         if !self.elevated {
-            bail!("VPN mode needs the TunRay service, which runs with administrator rights; this copy runs without them");
+            bail!("VPN mode needs the TunRay service, which runs with administrator rights, and this copy of TunRay doesn't have it");
         }
         let Some(data) = self.data.clone() else {
             bail!("The service could not secure its data folder: {}", self.data_error.as_deref().unwrap_or("unknown error"));

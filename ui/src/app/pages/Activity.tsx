@@ -95,7 +95,7 @@ export default function Activity({ ctx }: { ctx: PageCtx }) {
                     <span>
                       <RoutePill route={a.outbound} />
                     </span>
-                    <span className={rule ? 'tr' : 'tr muted'} title={ruleAction && ruleAction !== a.outbound ? t('This rule was added after the last request; new requests follow it.') : undefined}>
+                    <span className={rule ? 'tr' : 'tr muted'} title={ruleAction && ruleAction !== a.outbound ? t('This rule was added after the last request. New requests will follow it.') : undefined}>
                       {rule ? (
                         <>
                           {ruleAction && <span className="rule-act">{ACTION_LABEL[ruleAction]}</span>}

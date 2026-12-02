@@ -16,7 +16,7 @@ function conflictLabel(c: Conflict) {
 }
 
 function conflictDetail(c: Conflict) {
-  if (c.kind === 'vpn_adapter') return t("Using TunRay over another VPN can slow traffic or send it the wrong way, and VPN mode can't start while it's on. Disconnect it there; this warning goes away by itself.")
+  if (c.kind === 'vpn_adapter') return t("Running TunRay on top of {name} can slow things down or send some traffic the wrong way. If {name}'s firewall or kill switch is on, VPN mode won't start at all. Disconnect {name} and this message goes away on its own.", { name: c.name })
   return t('Another app has set a Windows proxy. TunRay puts it back when you disconnect.')
 }
 

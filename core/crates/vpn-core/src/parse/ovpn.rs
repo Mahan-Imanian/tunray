@@ -162,11 +162,11 @@ impl fmt::Display for OvpnError {
             OvpnError::NoRemote => write!(f, "The OpenVPN config names no server (no `remote` line)"),
             OvpnError::ServerConfig => write!(f, "This is an OpenVPN server config, not a client config"),
             OvpnError::StaticKey => write!(f, "OpenVPN static-key configs aren't supported"),
-            OvpnError::Tap => write!(f, "OpenVPN TAP (bridged) configs aren't supported; only `dev tun` works"),
+            OvpnError::Tap => write!(f, "This is a TAP (bridged) OpenVPN config, and TunRay only works with `dev tun` ones"),
             OvpnError::FileReference(d) => write!(f, "`{d}` points to a separate file; put its contents inline in the .ovpn file"),
             OvpnError::BadValue(d) => write!(f, "`{d}` has a value TunRay can't use"),
             OvpnError::Unclosed(t) => write!(f, "The <{t}> block is never closed"),
-            OvpnError::NotClean => write!(f, "The config wasn't sanitised by TunRay; import the .ovpn file again"),
+            OvpnError::NotClean => write!(f, "TunRay hasn't checked this config yet. Import the .ovpn file again"),
         }
     }
 }
