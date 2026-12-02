@@ -15,6 +15,7 @@ versions may change behaviour and settings.
 - Older `.ovpn` files are brought up to OpenVPN 2.6: a `cipher` the server needs joins `data-ciphers` and becomes the fallback, `ns-cert-type` becomes `remote-cert-tls`, and a certificate without its key (or a key without its certificate) is left out with a note instead of stopping OpenVPN. Servers imported by an earlier build are sanitised again before each connect.
 - In VPN mode an OpenVPN server connects in about 2 s (23 s in the first build): lookups go straight to the tunnel's resolver, the tunnel address skips Windows' duplicate-address wait, OpenVPN sets it through IP Helper instead of slow netsh calls, the check is one TCP round trip through the tunnel, and the binaries are checked when the service starts.
 - THIRD-PARTY-NOTICES.md, installed with the app, and the OpenVPN source attached to each release.
+- Several `.ovpn` files or QR screenshots can be dropped or opened at once, on the main window or in Add servers. They're added one after another and summed up in one message.
 - About credits Mahan Imanian as the creator, with a link to their GitHub profile.
 
 ### Changed

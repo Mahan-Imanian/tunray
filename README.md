@@ -127,8 +127,8 @@ The [user guide](docs/user-guide.md) covers every setting.
 **Servers and subscriptions**
 - Share links, base64 lists, whole Clash (Mihomo) or sing-box configs,
   subscription addresses, and QR codes in a screenshot or photo.
-- OpenVPN `.ovpn` files, dropped on the window, opened or pasted. They run in
-  VPN mode through a bundled OpenVPN 2.6.23. Options that run programs, read
+- OpenVPN `.ovpn` files, dropped on the window or opened (several at once),
+  or pasted. They run in VPN mode through a bundled OpenVPN 2.6.23. Options that run programs, read
   or write files or take control of OpenVPN are removed and listed, and a
   username and password, where asked, are kept encrypted for your Windows
   account.

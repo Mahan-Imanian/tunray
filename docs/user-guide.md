@@ -53,9 +53,10 @@ they are:
   `trojan://`, `ss://`, `hysteria2://` or `hy2://`, `wireguard://`), a base64
   list, a whole Clash (Mihomo) YAML or sing-box JSON config, or an `https://`
   subscription address. The box tells you what it recognised before you add it.
-- **Config file.** Drop or open an OpenVPN `.ovpn` file (pasting its text in
-  the box above works too). Dropping it anywhere on the main window also
-  works. OpenVPN options that run programs,
+- **Config file.** Drop or open one or more OpenVPN `.ovpn` files at once
+  (pasting a config's text in the box above works too). Dropping them anywhere
+  on the main window also works, and several screenshots of QR codes can come
+  in the same way. OpenVPN options that run programs,
   read or write files or take control of OpenVPN are removed, and TunRay lists
   what it left out. A config that points to separate certificate or key files
   is refused; put their contents inline.
