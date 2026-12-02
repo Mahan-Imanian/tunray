@@ -28,7 +28,7 @@ jobs:
           cp site/* _site/
           cp docs/assets/demo.gif docs/assets/social-preview.png _site/assets/
           cp ui/src-tauri/icons/128x128.png _site/assets/icon-128.png
-          cp docs/screenshots/menu.png docs/screenshots/overview.png docs/screenshots/activity.png _site/screenshots/
+          for s in menu overview activity add rules persian; do cp "docs/screenshots/$s.png" _site/screenshots/; done
 
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
