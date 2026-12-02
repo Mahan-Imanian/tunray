@@ -18,7 +18,7 @@ import { Fit } from './Fit'
 import { ServerMenu } from './ServerMenu'
 import { AddDialog } from './AddDialog'
 import { UpdateOutcome, UpdatePill } from './UpdateUI'
-import { configFileOf, fileSource, imageOf, sourceFor } from './importing'
+import { fileSource, imageOf, importable, sourceFor } from './importing'
 import { AuthDialog } from './AuthDialog'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -179,20 +179,45 @@ export default function VpnApp() {
     }
   }, [onFinishRef, single, snap?.servers])
 
-  const runImport = async (source: ImportSource) => {
+  const runImport = (source: ImportSource) => runImports([source])
+  // Several sources (files dropped or picked together) are added one after another and summed up in one toast.
+  const runImports = async (sources: ImportSource[]) => {
+    const source = sources[0]
+    if (!source) return false
     const id = toast.loading(source.from === 'url' ? t('Updating subscription…') : source.from === 'v2rayn' || source.from === 'app' ? t('Reading the other app…') : t('Adding servers…'))
-    try {
-      const r = await call<ImportSummary>({ type: 'import', source }, { quiet: true })
+    const r: ImportSummary = { added: 0, duplicates: 0, skipped: [], ids: [], subscriptions: 0 }
+    const groups = new Set<string | null>()
+    const failed: string[] = []
+    for (const s of sources) {
+      try {
+        const one = await call<ImportSummary>({ type: 'import', source: s }, { quiet: true })
+        r.added += one.added
+        r.duplicates += one.duplicates
+        r.skipped.push(...one.skipped)
+        r.ids!.push(...(one.ids ?? []))
+        r.subscriptions! += one.subscriptions ?? 0
+        if (one.ids?.length) groups.add(one.group ?? null)
+      } catch (e) {
+        failed.push(String(e).replace(/^Error: /, ''))
+      }
+    }
+    if (failed.length === sources.length) {
+      toast.error(t("Couldn't add servers"), { id, description: t(failed[0]) })
+      return false
+    }
+    {
       const bits = [
         r.subscriptions ? t('{n} subscriptions brought over', { n: r.subscriptions }) : '',
         r.duplicates ? t('{n} already in the list', { n: r.duplicates }) : '',
         r.skipped.length ? t('{n} skipped', { n: r.skipped.length }) : '',
+        failed.length === 1 ? t("1 file couldn't be added") : failed.length ? t("{n} files couldn't be added", { n: failed.length }) : '',
       ]
         .filter(Boolean)
         .join(t(', '))
-      if (r.added === 0 && r.skipped.length && !r.duplicates) toast.error(t('Nothing was added'), { id, description: t(r.skipped[0]) })
+      if (r.added === 0 && r.skipped.length && !r.duplicates && !failed.length) toast.error(t('Nothing was added'), { id, description: t(r.skipped[0]) })
+      else if (r.added === 0 && failed.length) toast.error(t('Nothing was added'), { id, description: bits })
       else if (r.added === 0) toast(t('Your list is up to date'), { id, description: bits || undefined })
-      else if (r.skipped.length) toast(r.added === 1 ? t('Added 1 server') : t('Added {n} servers', { n: r.added }), { id, description: bits })
+      else if (r.skipped.length || failed.length) toast(r.added === 1 ? t('Added 1 server') : t('Added {n} servers', { n: r.added }), { id, description: bits })
       // New servers appear and start testing on screen, which says it better than a toast.
       else toast.dismiss(id)
       const ids = r.ids ?? []
@@ -200,36 +225,45 @@ export default function VpnApp() {
         setPage('servers')
         setFilter('all')
         setQ('')
-        setGroup(r.group ?? null)
+        // Servers that landed in different groups are shown together under All.
+        setGroup(groups.size === 1 ? [...groups][0] : null)
         const s = await call<Settings>({ type: 'get_settings' }, { quiet: true }).catch(() => null)
         if (s?.test_after_import !== false) testIds(ids)
         const fresh = await call<{ servers: ServerViewLite[] }>({ type: 'get_state' }, { quiet: true }).catch(() => null)
         const ask = fresh?.servers.find((x) => ids.includes(x.id) && x.needs_auth && !x.has_auth)
         if (ask) setAuthFor({ id: ask.id, name: ask.name, then: false })
       }
-      return true
-    } catch (e) {
-      toast.error(t("Couldn't add servers"), { id, description: t(String(e).replace(/^Error: /, '')) })
-      return false
     }
+    return true
   }
 
-  const importQr = async (image: Blob) => {
-    const id = toast.loading(t('Reading the QR code…'))
-    try {
-      const { readQrCodes } = await import('./qr')
-      const codes = await readQrCodes(image)
-      if (!codes.length) {
-        toast.error(t('No QR code found in that image'), { id, description: t('Try a sharper screenshot, or crop it closer to the code.') })
-        return false
+  // Every config file and image among them: configs are imported, the QR codes in the images come in as links.
+  const importFiles = async (files: Blob[]) => {
+    const { configs, images: named } = importable(files.filter((f): f is File => f instanceof File))
+    // A pasted screenshot arrives as a plain Blob with no file name.
+    const images: Blob[] = [...named, ...files.filter((f) => !(f instanceof File) && f.type.startsWith('image/'))]
+    if (!configs.length && !images.length) return false
+    const sources = await Promise.all(configs.map(fileSource))
+    if (images.length) {
+      const id = toast.loading(t('Reading the QR code…'))
+      try {
+        const { readQrCodes } = await import('./qr')
+        const codes = (await Promise.all(images.map(readQrCodes))).flat()
+        if (codes.length) {
+          toast.dismiss(id)
+          sources.push(sourceFor(codes.join('\n')))
+        } else if (!sources.length) {
+          toast.error(t('No QR code found in that image'), { id, description: t('Try a sharper screenshot, or crop it closer to the code.') })
+          return false
+        } else toast.dismiss(id)
+      } catch (e) {
+        toast.error(t("Couldn't read that image"), { id, description: String(e) })
+        if (!sources.length) return false
       }
-      toast.dismiss(id)
-      return runImport(sourceFor(codes.join('\n')))
-    } catch (e) {
-      toast.error(t("Couldn't read that image"), { id, description: String(e) })
-      return false
     }
+    return runImports(sources)
   }
+  const importQr = (image: Blob) => importFiles([image])
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -285,12 +319,10 @@ export default function VpnApp() {
     // A config file is imported, a screenshot is read as a QR code; either closes Add servers once it worked.
     const drop = (e: DragEvent) => {
       if (e.defaultPrevented) return
-      const file = configFileOf(e.dataTransfer?.files)
-      const img = file ? null : imageOf(e.dataTransfer?.items)
-      if (!file && !img) return
+      const { configs, images } = importable(e.dataTransfer?.files)
+      if (!configs.length && !images.length) return
       e.preventDefault()
-      const done = file ? fileSource(file).then(runImport) : importQr(img as Blob)
-      void done.then((ok) => ok && setAddOpen(false))
+      void importFiles([...configs, ...images]).then((ok) => ok && setAddOpen(false))
     }
     window.addEventListener('keydown', k)
     window.addEventListener('paste', paste)
@@ -1105,7 +1137,7 @@ export default function VpnApp() {
           }
         }}
       />
-      <AddDialog open={addOpen} onOpenChange={setAddOpen} onImport={runImport} onImage={importQr} demo={kind === 'demo'} call={call} />
+      <AddDialog open={addOpen} onOpenChange={setAddOpen} onImport={runImport} onFiles={importFiles} demo={kind === 'demo'} call={call} />
       <UpdateOutcome call={call} engineReady={link.connected && snap != null} />
     </div>
   )

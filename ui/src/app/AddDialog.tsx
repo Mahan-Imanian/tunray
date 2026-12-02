@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { CheckCircle2, CircleAlert, ClipboardPaste, Database, FileUp, ImageUp, Loader2, QrCode, Smartphone, X } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { t } from './i18n'
-import { configFileOf, fileSource, imageOf, sourceFor } from './importing'
+import { imageOf, importable, sourceFor } from './importing'
 import type { DetectedApp, ImportSource, Request } from './types'
 
 type Source = 'paste' | 'file' | 'qr' | 'apps' | 'phone'
@@ -44,14 +44,15 @@ export function AddDialog({
   open,
   onOpenChange,
   onImport,
-  onImage,
+  onFiles,
   demo,
   call,
 }: {
   open: boolean
   onOpenChange: (v: boolean) => void
   onImport: (s: ImportSource) => Promise<boolean>
-  onImage: (image: Blob) => Promise<boolean>
+  /** Config files and images, as many as were dropped or picked at once. */
+  onFiles: (files: Blob[]) => Promise<boolean>
   demo: boolean
   call: <T>(req: Request, opts?: { quiet?: boolean }) => Promise<T>
 }) {
@@ -59,6 +60,7 @@ export function AddDialog({
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
+  const [dragMany, setDragMany] = useState(false)
   const [apps, setApps] = useState<DetectedApp[] | null>(null)
   const [clipHint, setClipHint] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
@@ -80,16 +82,12 @@ export function AddDialog({
       onOpenChange(false)
     }
   }
-  const fromImage = async (img: Blob | null | undefined) => {
-    if (!img || busy) return
+  const fromFiles = async (files: Blob[]) => {
+    if (!files.length || busy) return
     setBusy(true)
-    finish(await onImage(img))
+    finish(await onFiles(files))
   }
-  const fromFile = async (file: File | null | undefined) => {
-    if (!file || busy) return
-    setBusy(true)
-    finish(await onImport(await fileSource(file)))
-  }
+  const fromImage = (img: Blob | null | undefined) => fromFiles(img ? [img] : [])
   const submit = async (s: ImportSource) => {
     if (busy) return
     setBusy(true)
@@ -134,11 +132,12 @@ export function AddDialog({
         ref={fileRef}
         type="file"
         accept="image/png,image/jpeg,image/webp,image/bmp,image/gif"
+        multiple
         hidden
         onChange={(e) => {
-          const f = e.target.files?.[0]
+          const files = [...(e.target.files ?? [])]
           e.target.value = ''
-          void fromImage(f)
+          void fromFiles(files)
         }}
       />
     </>
@@ -161,6 +160,7 @@ export function AddDialog({
           e.dataTransfer.dropEffect = 'copy'
           if (!dragging) {
             setDragging(true)
+            setDragMany(files.length > 1)
             // An image is read as a QR code; anything else is taken as a config file.
             const want: Source = files.some((i) => i.type.startsWith('image/')) ? 'qr' : 'file'
             if (source !== want) setSource(want)
@@ -171,16 +171,10 @@ export function AddDialog({
         }}
         onDrop={(e) => {
           setDragging(false)
-          const config = configFileOf(e.dataTransfer.files)
-          if (config) {
-            e.preventDefault()
-            void fromFile(config)
-            return
-          }
-          const img = imageOf(e.dataTransfer.items)
-          if (!img) return
+          const { configs, images } = importable(e.dataTransfer.files)
+          if (!configs.length && !images.length) return
           e.preventDefault()
-          void fromImage(img)
+          void fromFiles([...configs, ...images])
         }}
         onPaste={(e) => {
           // Ctrl V works on every source: an image is read as a QR code, text lands in the paste box.
@@ -298,21 +292,22 @@ export function AddDialog({
             {source === 'file' && (
               <div className="add-drop">
                 <FileUp size={34} aria-hidden />
-                <b>{busy ? t('Reading the file…') : dragging ? t('Release to add it') : t('Drop an .ovpn file here')}</b>
+                <b>{busy ? t('Reading the file…') : dragging ? (dragMany ? t('Release to add them') : t('Release to add it')) : t('Drop one or more .ovpn files here')}</b>
                 <span className="add-file-note">{t('OpenVPN servers run in VPN mode only. Options that run programs or write files are removed for safety, and TunRay lists them.')}</span>
                 <button className="btn ghost" disabled={busy} onClick={() => configRef.current?.click()}>
                   <FileUp size={15} aria-hidden />
-                  {t('Open file')}
+                  {t('Open files')}
                 </button>
                 <input
                   ref={configRef}
                   type="file"
                   accept=".ovpn,.conf,.txt"
+                  multiple
                   hidden
                   onChange={(e) => {
-                    const f = e.target.files?.[0]
+                    const files = [...(e.target.files ?? [])]
                     e.target.value = ''
-                    void fromFile(f)
+                    void fromFiles(files)
                   }}
                 />
               </div>

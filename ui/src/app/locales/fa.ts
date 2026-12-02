@@ -677,6 +677,11 @@ const dict: Record<string, string> = {
   "Made with": "ساخته‌شده با",
   "for everyone, everywhere": "برای همه، در هر جای جهان",
   "love": "عشق",
+  "Drop one or more .ovpn files here": "یک یا چند فایل .ovpn را اینجا رها کنید",
+  "Open files": "باز کردن فایل‌ها",
+  "Release to add them": "رها کنید تا همه اضافه شوند",
+  "1 file couldn't be added": "۱ فایل اضافه نشد",
+  "{n} files couldn't be added": "{n} فایل اضافه نشد",
 }
 
 export default dict

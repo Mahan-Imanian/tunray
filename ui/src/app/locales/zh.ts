@@ -677,6 +677,11 @@ const dict: Record<string, string> = {
   "Made with": "用",
   "for everyone, everywhere": "为世界各地的每一个人打造",
   "love": "爱",
+  "Drop one or more .ovpn files here": "把一个或多个 .ovpn 文件拖到这里",
+  "Open files": "打开文件",
+  "Release to add them": "松开即可全部添加",
+  "1 file couldn't be added": "有 1 个文件没能添加",
+  "{n} files couldn't be added": "有 {n} 个文件没能添加",
 }
 
 export default dict

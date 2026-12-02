@@ -12,10 +12,12 @@ export function sourceFor(text: string): ImportSource {
 
 const CONFIG_EXT = /\.(ovpn|conf|txt)$/i
 
-/** An .ovpn or text file among dropped files; images are read as QR codes instead. */
-export function configFileOf(files: FileList | undefined): File | null {
-  for (const f of files ?? []) if (CONFIG_EXT.test(f.name)) return f
-  return null
+/** The files TunRay can import: .ovpn or text configs, and images to read QR codes from. */
+export function importable(files: FileList | File[] | undefined): { configs: File[]; images: File[] } {
+  const list = [...(files ?? [])]
+  const configs = list.filter((f) => CONFIG_EXT.test(f.name))
+  const images = list.filter((f) => !CONFIG_EXT.test(f.name) && f.type.startsWith('image/'))
+  return { configs, images }
 }
 
 /** Files go to the engine as base64, so any text encoding arrives intact. */
