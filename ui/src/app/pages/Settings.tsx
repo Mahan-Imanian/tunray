@@ -586,7 +586,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                 <img src={logo} alt="" width={52} height={52} />
                 <span>
                   <b>TunRay</b>
-                  <small>{t('Version {v}', { v: upd?.current ?? __APP_VERSION__ })} · GPL-3.0</small>
+                  <small>{t('Version {v}', { v: upd?.current ?? __APP_VERSION__ })} · PolyForm Shield 1.0.0</small>
                 </span>
               </div>
               <div className="about-credit">

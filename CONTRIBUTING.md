@@ -106,5 +106,6 @@ that add telemetry, accounts, remote configuration or third-party lookups
 won't be merged.
 
 By contributing you agree that your work is released under the
-[GPL-3.0](LICENSE), and that you'll follow the
-[Code of Conduct](CODE_OF_CONDUCT.md).
+[PolyForm Shield License 1.0.0](LICENSE) like the rest of TunRay, that the
+maintainer may also release it under other terms in the future, and that
+you'll follow the [Code of Conduct](CODE_OF_CONDUCT.md).

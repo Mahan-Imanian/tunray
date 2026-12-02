@@ -15,7 +15,7 @@ choose, like your bank, skip the VPN with one click.
 [![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Mahan-Imanian/tunray/total?label=downloads&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases)
-[![License: GPL-3.0](https://img.shields.io/github/license/Mahan-Imanian/tunray?color=3ec9be)](LICENSE)
+[![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-3ec9be)](LICENSE)
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-1c1c1e?logo=windows)
 
 [**Download**](https://github.com/Mahan-Imanian/tunray/releases/latest) ·
@@ -309,9 +309,8 @@ Project X or the authors of v2rayN or NekoRay.
 
 ## Code signing policy
 
-The installer isn't code-signed yet. Signing through the SignPath Foundation's
-free programme for open-source projects is planned; this section will name the
-certificate once it's in place.
+The installer isn't code-signed yet. This section will name the certificate
+once there is one.
 
 - Author, reviewer and release approver:
   [Mahan-Imanian](https://github.com/Mahan-Imanian). Pull requests from anyone
@@ -323,4 +322,11 @@ certificate once it's in place.
 
 ## License
 
-[GPL-3.0](LICENSE).
+TunRay is source available under the [PolyForm Shield License 1.0.0](LICENSE).
+You can use it, read the code, build it and change it, at home or at work. What
+the licence doesn't allow is using TunRay's code to offer a product that
+competes with it, free or paid, such as a renamed copy of the app.
+
+Versions up to and including 0.2.4 were released under GPL-3.0, and those
+releases stay under GPL-3.0. Bundled components keep their own licences, listed
+in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
