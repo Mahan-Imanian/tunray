@@ -17,9 +17,19 @@ pub const DEFAULT_PROBE: &str = "https://www.gstatic.com/generate_204";
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "result", rename_all = "lowercase")]
 pub enum Outcome {
-    Ok { ms: u32 },
-    Failed { reason: String },
-    Unsupported { reason: String },
+    Ok {
+        ms: u32,
+    },
+    /// The server answered at its address; nothing went through a tunnel. Used for OpenVPN servers.
+    Reachable {
+        ms: u32,
+    },
+    Failed {
+        reason: String,
+    },
+    Unsupported {
+        reason: String,
+    },
     Cancelled,
 }
 
@@ -100,6 +110,66 @@ fn classify(e: &reqwest::Error) -> String {
 
 /// Delay as other clients report it: the faster of two requests on one connection, since the first also pays for
 /// the tunnel and TLS handshakes.
+/// OpenVPN servers can't be tested through Xray, so this only shows the server answers at its address: the TCP
+/// connect time, or for UDP the reply to an OpenVPN reset packet. UDP servers with tls-auth or tls-crypt drop
+/// unauthenticated packets, so they can only be checked by connecting.
+pub async fn reach_openvpn(p: &Profile, timeout: Duration) -> Outcome {
+    let config = match &p.protocol {
+        crate::model::Protocol::OpenVpn { config, .. } => config,
+        _ => return Outcome::Unsupported { reason: "Not an OpenVPN server".into() },
+    };
+    let addr = match tokio::time::timeout(timeout, tokio::net::lookup_host((p.address.as_str(), p.port))).await {
+        Ok(Ok(mut a)) => match a.next() {
+            Some(a) => a,
+            None => return Outcome::Failed { reason: "The server name did not resolve".into() },
+        },
+        Ok(Err(_)) => return Outcome::Failed { reason: "The server name did not resolve".into() },
+        Err(_) => return Outcome::Failed { reason: "Name lookup timed out".into() },
+    };
+    let start = Instant::now();
+    if matches!(p.transport, crate::model::Transport::Udp) {
+        if config.lines().any(|l| l.starts_with("tls-auth") || l.starts_with("tls-crypt") || l.starts_with("<tls-auth>") || l.starts_with("<tls-crypt")) {
+            return Outcome::Unsupported { reason: "This UDP OpenVPN server can only be checked by connecting".into() };
+        }
+        let bind = if addr.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" };
+        let Ok(sock) = tokio::net::UdpSocket::bind(bind).await else { return Outcome::Failed { reason: "No local UDP socket".into() } };
+        // P_CONTROL_HARD_RESET_CLIENT_V2 (opcode 7, key 0), a random session id, no acks, message packet id 0.
+        let mut pkt = vec![7u8 << 3];
+        pkt.extend(rand::random::<[u8; 8]>());
+        pkt.extend([0u8; 5]);
+        if sock.send_to(&pkt, addr).await.is_err() {
+            return Outcome::Failed { reason: "The packet couldn't be sent".into() };
+        }
+        let mut buf = [0u8; 1500];
+        return match tokio::time::timeout(timeout, sock.recv_from(&mut buf)).await {
+            Ok(Ok((n, _))) if n > 0 && buf[0] >> 3 == 8 => Outcome::Reachable { ms: start.elapsed().as_millis() as u32 },
+            Ok(Ok(_)) => Outcome::Failed { reason: "Something answered, but not an OpenVPN server".into() },
+            _ => Outcome::Failed { reason: "No answer: blocked or offline".into() },
+        };
+    }
+    match tokio::time::timeout(timeout, tokio::net::TcpStream::connect(addr)).await {
+        Ok(Ok(_)) => Outcome::Reachable { ms: start.elapsed().as_millis() as u32 },
+        Ok(Err(e)) => Outcome::Failed { reason: format!("No answer on port {}: {}", p.port, e.kind()) },
+        Err(_) => Outcome::Failed { reason: "No answer: blocked or offline".into() },
+    }
+}
+
+/// Every OpenVPN server in the list, a few at a time.
+pub async fn reach_openvpn_all<F: FnMut(&TestResult) + Send>(profiles: &[Profile], opts: &TestOptions, cancel: &CancellationToken, mut on_result: F) {
+    use futures::StreamExt;
+    let mut s = futures::stream::iter(profiles.iter().cloned().map(|p| {
+        let timeout = opts.timeout;
+        async move {
+            let outcome = tokio::select! { o = reach_openvpn(&p, timeout) => o, _ = cancel.cancelled() => Outcome::Cancelled };
+            TestResult { id: p.id.clone(), outcome, via_vpn: false }
+        }
+    }))
+    .buffer_unordered(opts.concurrency.clamp(1, 32));
+    while let Some(r) = s.next().await {
+        on_result(&r);
+    }
+}
+
 pub async fn measure_delay(client: &reqwest::Client, url: &str) -> Result<Result<u32, u16>, reqwest::Error> {
     let start = Instant::now();
     let r = client.get(url).send().await?;

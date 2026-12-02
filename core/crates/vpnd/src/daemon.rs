@@ -130,6 +130,17 @@ pub fn plain_error(e: &str) -> String {
     why.to_string()
 }
 
+/// The profile as the service gets it: an OpenVPN password unprotected, only for that hand-over.
+fn plain_sign_in(p: &Profile) -> Result<Profile> {
+    let mut p = p.clone();
+    if let vpn_core::model::Protocol::OpenVpn { auth: Some(a), .. } = &mut p.protocol
+        && vpn_core::secret::is_protected(&a.password)
+    {
+        a.password = vpn_core::secret::unprotect(&a.password)?;
+    }
+    Ok(p)
+}
+
 /// How long a passed test lets a connect go live before its check.
 const FRESH_RESULT_MS: u64 = 30 * 60 * 1000;
 const MAX_LOGS: usize = 2000;
@@ -226,6 +237,7 @@ pub struct Daemon {
 fn to_last(o: &Outcome) -> Option<LastResult> {
     match o {
         Outcome::Ok { ms } => Some(LastResult::Ok { ms: *ms }),
+        Outcome::Reachable { ms } => Some(LastResult::Reachable { ms: *ms }),
         Outcome::Failed { reason } => Some(LastResult::Failed { reason: reason.clone() }),
         Outcome::Unsupported { reason } => Some(LastResult::Unsupported { reason: reason.clone() }),
         Outcome::Cancelled => None,
@@ -412,6 +424,9 @@ impl Daemon {
                     real: r.real,
                     tested_at: r.tested_at,
                     via_vpn: r.via_vpn,
+                    vpn_only: matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }),
+                    needs_auth: matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { needs_auth: true, .. }),
+                    has_auth: matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { auth: Some(_), .. }),
                 }
             })
             .collect();
@@ -502,6 +517,22 @@ impl Daemon {
     pub async fn import(self: &Arc<Self>, source: ImportSource) -> Result<ImportSummary> {
         let report: ImportReport = match source {
             ImportSource::Text { text } => import_text(&text),
+            ImportSource::File { name, base64 } => {
+                use base64::Engine;
+                let bytes = base64::engine::general_purpose::STANDARD.decode(base64.trim()).context("The file couldn't be read")?;
+                if bytes.len() > 4 * 1024 * 1024 {
+                    bail!("The file is too large to be a server list");
+                }
+                let lower = name.to_ascii_lowercase();
+                let stem = std::path::Path::new(&name).file_stem().map(|s| s.to_string_lossy().to_string());
+                if lower.ends_with(".npvt") {
+                    vpn_core::parse::npvt::import_npvt(&bytes)
+                } else if lower.ends_with(".ovpn") || lower.ends_with(".conf") {
+                    vpn_core::parse::import_ovpn(&String::from_utf8_lossy(&bytes), stem.as_deref())
+                } else {
+                    import_text(&String::from_utf8_lossy(&bytes))
+                }
+            }
             ImportSource::Url { url } => {
                 let url = url.trim().to_string();
                 let id = {
@@ -534,11 +565,23 @@ impl Daemon {
                     let name = inner.subs.iter().find(|s| s.id == id).map_or(u.name.clone(), |s| s.name.clone());
                     (inner.profiles.iter().filter(|p| p.group == name).map(|p| p.id.clone()).collect(), name)
                 };
-                return Ok(ImportSummary { added: u.added, duplicates: u.total - u.added, skipped: Vec::new(), ids, group: Some(name), subscriptions: 0 });
+                return Ok(ImportSummary { added: u.added, duplicates: u.total - u.added, skipped: Vec::new(), ids, group: Some(name), subscriptions: 0, notes: Vec::new() });
             }
             ImportSource::App { app, path } => import_app(app, path).await?,
             ImportSource::V2rayn { path } => import_app("v2rayn".into(), path).await?,
         };
+        let mut report = report;
+        for p in &mut report.profiles {
+            if let vpn_core::model::Protocol::OpenVpn { auth, .. } = &mut p.protocol
+                && let Some(a) = auth
+                && !vpn_core::secret::is_protected(&a.password)
+            {
+                match vpn_core::secret::protect(&a.password) {
+                    Ok(p) => a.password = p,
+                    Err(_) => *auth = None,
+                }
+            }
+        }
         let mut inner = self.inner.lock().await;
         let mut added = 0;
         let ids: Vec<String> = report.profiles.iter().map(|p| p.id.clone()).collect();
@@ -569,7 +612,31 @@ impl Daemon {
         drop(inner);
         self.broadcast_state().await;
         let group = counts.into_iter().max_by_key(|(_, n)| *n).map(|(g, _)| g).filter(|g| !g.is_empty());
-        Ok(ImportSummary { added, duplicates: report.duplicates, skipped: report.skipped.iter().map(|s| format!("Line {}: {}", s.line, s.reason)).collect(), ids, group, subscriptions: new_subs })
+        Ok(ImportSummary {
+            added,
+            duplicates: report.duplicates,
+            skipped: report.skipped.iter().map(|s| if s.scheme == "openvpn" || s.scheme == "npvt" { s.reason.clone() } else { format!("Line {}: {}", s.line, s.reason) }).collect(),
+            ids,
+            group,
+            subscriptions: new_subs,
+            notes: report.notes,
+        })
+    }
+
+    pub async fn set_server_auth(self: &Arc<Self>, id: String, username: String, password: String) -> Result<()> {
+        let username = username.trim().to_string();
+        if username.is_empty() || username.len() > 512 || password.len() > 512 {
+            bail!("Enter a username and a password of up to 512 characters");
+        }
+        let protected = vpn_core::secret::protect(&password)?;
+        let mut inner = self.inner.lock().await;
+        let p = inner.profiles.iter_mut().find(|p| p.id == id).context("That server no longer exists")?;
+        let vpn_core::model::Protocol::OpenVpn { auth, .. } = &mut p.protocol else { bail!("Only OpenVPN servers take a username and password") };
+        *auth = Some(vpn_core::model::OvpnAuth { username, password: protected });
+        self.persist(&inner);
+        drop(inner);
+        self.broadcast_state().await;
+        Ok(())
     }
 
     pub async fn remove(self: &Arc<Self>, ids: Vec<String>) -> Result<()> {
@@ -678,16 +745,24 @@ impl Daemon {
             let send = |r: &tester::TestResult| {
                 let _ = tx.send(r.clone());
             };
+            // OpenVPN servers get their own reachability check; Xray can't run them.
+            let (ovpn, xray): (Vec<Profile>, Vec<Profile>) = profiles.iter().cloned().partition(|p| matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }));
+            let ovpn_task = {
+                let (tx, opts, cancel) = (tx.clone(), opts.clone(), cancel.clone());
+                tokio::spawn(async move { tester::reach_openvpn_all(&ovpn, &opts, &cancel, |r| drop(tx.send(r.clone()))).await })
+            };
             let failed = match kind {
+                _ if xray.is_empty() => None,
                 TestKind::Ping => {
-                    tester::tcp_ping_all(&profiles, &opts, &cancel, send).await;
+                    tester::tcp_ping_all(&xray, &opts, &cancel, send).await;
                     None
                 }
                 TestKind::Real => match bin {
-                    Ok(bin) => tester::real_delay_all(&bin, &profiles, &opts, &cancel, send).await.err(),
+                    Ok(bin) => tester::real_delay_all(&bin, &xray, &opts, &cancel, send).await.err(),
                     Err(e) => Some(e),
                 },
             };
+            let _ = ovpn_task.await;
             drop(tx);
             let ok = updater.await.unwrap_or(0);
             let total = profiles.len();
@@ -776,6 +851,14 @@ impl Daemon {
                 return Ok(());
             }
             let profile = inner.profiles.iter().find(|p| p.id == id).cloned().context("That server no longer exists")?;
+            if let vpn_core::model::Protocol::OpenVpn { needs_auth, auth, .. } = &profile.protocol {
+                if !inner.settings.vpn_mode || inner.vpn_service == "missing" {
+                    bail!("OpenVPN servers work in VPN mode only. Turn on VPN mode to use this server.");
+                }
+                if *needs_auth && auth.is_none() {
+                    bail!("This OpenVPN server needs a username and password");
+                }
+            }
             if !reopen && inner.session.as_ref().is_some_and(|s| s.profile.id == id) {
                 return Ok(());
             }
@@ -1157,9 +1240,12 @@ impl Daemon {
         let (current, candidates, auto, names) = {
             let inner = self.inner.lock().await;
             let current = inner.session.as_ref().map(|s| s.profile.id.clone()).or_else(|| inner.vpn.as_ref().map(|v| v.0.id.clone()));
+            // Outside VPN mode an OpenVPN server can't take over.
+            let vpn_mode = inner.settings.vpn_mode;
             let candidates: Vec<(String, Option<u32>)> = inner
                 .profiles
                 .iter()
+                .filter(|p| vpn_mode || !matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }))
                 .map(|p| {
                     (
                         p.id.clone(),
@@ -1351,6 +1437,7 @@ impl Daemon {
         for (i, s) in snap.servers.iter().enumerate() {
             let last = match &s.real {
                 Some(LastResult::Ok { ms }) => format!("works, {ms} ms"),
+                Some(LastResult::Reachable { ms }) => format!("reachable, {ms} ms"),
                 Some(LastResult::Failed { reason }) => format!("failed: {}", crate::diagnostics::scrub_line(reason, &profiles)),
                 Some(LastResult::Unsupported { reason }) => format!("unsupported: {reason}"),
                 None => "not tested".into(),
@@ -1610,7 +1697,14 @@ impl Daemon {
             inner.session.as_ref().map(|s| s.profile.id.clone()).or_else(|| inner.vpn.as_ref().map(|v| v.0.id.clone()))
         };
         if let Some(id) = live {
-            self.connect(id, true).await?;
+            let ovpn = self.inner.lock().await.profiles.iter().any(|p| p.id == id && matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }));
+            if ovpn && !enabled {
+                // An OpenVPN server can't carry on as a proxy, so leaving VPN mode ends the connection.
+                self.disconnect().await?;
+                self.notice("info", "Disconnected", Some("OpenVPN servers work in VPN mode only".into()));
+            } else {
+                self.connect(id, true).await?;
+            }
         }
         self.broadcast_state().await;
         Ok(())
@@ -1637,12 +1731,15 @@ impl Daemon {
         // while that VPN was up; otherwise through the VPN, whose kill switch may block the real adapter. The other
         // way is the fallback.
         let direct = self.inner.lock().await.results.get(&profile.id).is_some_and(|r| r.direct_around_vpn);
-        let first = if direct { None } else { other.clone() };
+        // OpenVPN picks its own route to its server; chaining through another VPN's adapter is an Xray feature.
+        let is_ovpn = matches!(profile.protocol, vpn_core::model::Protocol::OpenVpn { .. });
+        let first = if direct || is_ovpn { None } else { other.clone() };
+        let wire = plain_sign_in(&profile);
         // As in the proxy connect, a server that passed a test minutes ago goes live once the adapter is up and is
         // checked right after. Not next to another VPN, whose firewall needs the full check to be named.
         let fresh = if other.is_none() { self.fresh_result(&profile.id).await } else { None };
-        let start = |interface: Option<String>| vpn_svc::proto::Request::Start {
-            profile: Box::new(profile.clone()),
+        let start = |wire: &Profile, interface: Option<String>| vpn_svc::proto::Request::Start {
+            profile: Box::new(wire.clone()),
             routing: routing.clone(),
             dns: Some(dns.clone()),
             mtu: None,
@@ -1651,17 +1748,22 @@ impl Daemon {
             quick: fresh.is_some(),
         };
         let blocked = |r: &Result<serde_json::Value>| r.as_ref().is_err_and(|e| format!("{e:#}").contains(vpn_svc::proto::FIREWALL_BLOCKED));
-        let mut result = self.svc_call(start(first.clone())).await;
+        let mut result = match &wire {
+            Ok(w) => self.svc_call(start(w, first.clone())).await,
+            Err(e) => Err(anyhow::anyhow!("{e:#}")),
+        };
         // Both ways send apps' traffic through TunRay's adapter, so a firewall that refused one refuses the other.
         if result.is_err()
             && !blocked(&result)
+            && !is_ovpn
+            && let Ok(w) = &wire
             && let Some(name) = other.clone()
             && self.conn_gen.load(std::sync::atomic::Ordering::SeqCst) == generation
         {
             let second = if first.is_some() { None } else { Some(name.clone()) };
             let how = if second.is_some() { format!("through {name}") } else { format!("around {name}") };
             self.push_log("info", "app", format!("VPN mode didn't start that way, trying {how}"));
-            result = self.svc_call(start(second)).await;
+            result = self.svc_call(start(w, second)).await;
         }
         if self.conn_gen.load(std::sync::atomic::Ordering::SeqCst) != generation {
             // A newer VPN-mode connect replaces this session itself; a Stop sent now would land after its

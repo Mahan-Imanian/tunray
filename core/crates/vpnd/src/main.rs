@@ -99,6 +99,10 @@ async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Value) 
                 daemon.rename_server(id, name).await?;
                 serde_json::Value::Null
             }
+            Request::SetServerAuth { id, username, password } => {
+                daemon.set_server_auth(id, username, password).await?;
+                serde_json::Value::Null
+            }
             Request::ClearLogs => {
                 daemon.clear_logs();
                 serde_json::Value::Null

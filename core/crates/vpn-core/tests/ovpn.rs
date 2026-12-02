@@ -166,3 +166,50 @@ fn ids_ignore_saved_sign_in_details() {
     }
     assert_eq!(a.compute_id(), before);
 }
+
+mod reachability {
+    use std::time::Duration;
+    use vpn_core::parse::ovpn::parse_ovpn;
+    use vpn_core::tester::{Outcome, reach_openvpn};
+
+    fn server(proto: &str, port: u16, extra: &str) -> vpn_core::model::Profile {
+        parse_ovpn(&format!("client\nproto {proto}\nremote 127.0.0.1 {port}\n{extra}"), None).unwrap().profile
+    }
+
+    #[tokio::test]
+    async fn tcp_servers_count_as_reachable_not_as_a_tunnel_delay() {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        tokio::spawn(async move { while l.accept().await.is_ok() {} });
+        assert!(matches!(reach_openvpn(&server("tcp", port, ""), Duration::from_secs(2)).await, Outcome::Reachable { .. }));
+    }
+
+    #[tokio::test]
+    async fn udp_servers_answer_the_reset_packet() {
+        let s = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let port = s.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let mut buf = [0u8; 64];
+            if let Ok((n, from)) = s.recv_from(&mut buf).await {
+                // A real server answers a client reset (opcode 7) with a server reset (opcode 8).
+                assert_eq!((n, buf[0] >> 3), (14, 7));
+                let _ = s.send_to(&[8 << 3, 1, 2, 3], from).await;
+            }
+        });
+        assert!(matches!(reach_openvpn(&server("udp", port, ""), Duration::from_secs(2)).await, Outcome::Reachable { .. }));
+    }
+
+    #[tokio::test]
+    async fn udp_with_tls_auth_is_not_guessed_at() {
+        let p = server("udp", 1194, "tls-auth [inline] 1\n<tls-auth>\nsynthetic\n</tls-auth>\n");
+        assert!(matches!(reach_openvpn(&p, Duration::from_secs(1)).await, Outcome::Unsupported { .. }));
+    }
+
+    #[tokio::test]
+    async fn a_closed_port_fails() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        drop(l);
+        assert!(matches!(reach_openvpn(&server("tcp", port, ""), Duration::from_secs(2)).await, Outcome::Failed { .. }));
+    }
+}

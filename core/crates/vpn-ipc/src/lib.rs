@@ -23,6 +23,11 @@ pub enum ImportSource {
     Text {
         text: String,
     },
+    /// A file picked or dropped in the window, as base64: .ovpn, .npvt, or a text file of links.
+    File {
+        name: String,
+        base64: String,
+    },
     Url {
         url: String,
     },
@@ -101,15 +106,31 @@ pub enum Request {
         id: String,
         name: String,
     },
+    /// Sign-in details for an OpenVPN server; the password is stored protected for this Windows account.
+    SetServerAuth {
+        id: String,
+        username: String,
+        password: String,
+    },
     Shutdown,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "result", rename_all = "lowercase")]
 pub enum LastResult {
-    Ok { ms: u32 },
-    Failed { reason: String },
-    Unsupported { reason: String },
+    Ok {
+        ms: u32,
+    },
+    /// Answered at its address only (OpenVPN servers); not a delay through the tunnel.
+    Reachable {
+        ms: u32,
+    },
+    Failed {
+        reason: String,
+    },
+    Unsupported {
+        reason: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -126,6 +147,14 @@ pub struct ServerView {
     pub tested_at: Option<u64>,
     #[serde(default)]
     pub via_vpn: bool,
+    /// OpenVPN servers run in VPN mode only.
+    #[serde(default)]
+    pub vpn_only: bool,
+    /// An OpenVPN server that asks for a username and password, and whether they are saved.
+    #[serde(default)]
+    pub needs_auth: bool,
+    #[serde(default)]
+    pub has_auth: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -274,6 +303,9 @@ pub struct ImportSummary {
     pub group: Option<String>,
     #[serde(default)]
     pub subscriptions: usize,
+    /// Things left out that aren't whole servers, such as OpenVPN options dropped for safety.
+    #[serde(default)]
+    pub notes: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

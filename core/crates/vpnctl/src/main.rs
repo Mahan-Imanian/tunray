@@ -114,6 +114,7 @@ fn pick<'a>(profiles: &'a [Profile], target: &str) -> Result<&'a Profile> {
 fn describe(o: &Outcome) -> String {
     match o {
         Outcome::Ok { ms } => format!("{ms} ms"),
+        Outcome::Reachable { ms } => format!("reachable, {ms} ms (not through a tunnel)"),
         Outcome::Failed { reason } => format!("failed: {reason}"),
         Outcome::Unsupported { reason } => format!("skipped: {reason}"),
         Outcome::Cancelled => "cancelled".into(),
