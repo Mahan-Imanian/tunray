@@ -154,6 +154,11 @@ fn parse_access(line: &str) -> Option<(String, String, u16, String, String)> {
 
 fn log_level(line: &str) -> &'static str {
     let l = line.to_ascii_lowercase();
+    // VPN mode asks several DoH servers at once, so one of them missing isn't an error; a lookup that fails on all of
+    // them is logged without a server URL and still counts.
+    if l.contains("app/dns: failed to retrieve response") && l.contains("> post \"") {
+        return "debug";
+    }
     if l.contains("[error]") || l.contains("failed") {
         "error"
     } else if l.contains("[warning]") {
@@ -2047,5 +2052,17 @@ fn explain_service(state: &vpn_svc::scm::SvcState, err: &anyhow::Error) -> Strin
         SvcState::Stopped { .. } | SvcState::Starting => "The TunRay service is installed but didn't start. Restart your PC; if it keeps happening, run the installer again.".into(),
         SvcState::Running => format!("The TunRay service is running but didn't answer ({err:#}). Try again in a moment."),
         SvcState::Unknown(e) => format!("VPN mode needs the TunRay service, which the installer sets up. Run the installer again to add it. ({e}; {err:#})"),
+    }
+}
+
+#[cfg(test)]
+mod log_level_tests {
+    use super::log_level;
+
+    #[test]
+    fn one_doh_server_missing_is_not_an_error() {
+        assert_eq!(log_level(r#"[Error] app/dns: failed to retrieve response for www.google.com. > Post "https://dns.quad9.net/dns-query": context deadline exceeded"#), "debug");
+        assert_eq!(log_level("[Error] app/dns: failed to retrieve response for www.google.com. > context deadline exceeded"), "error");
+        assert_eq!(log_level("[Warning] core: something"), "warning");
     }
 }
