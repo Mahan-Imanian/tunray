@@ -253,10 +253,9 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
   are skipped on import.
 - OpenVPN servers work in VPN mode only, and only client configs with
   `dev tun` and inline certificates and keys. Rules (direct and blocked sites)
-  apply to Xray servers, not to OpenVPN. A connection through OpenVPN with
-  traffic passing has not been seen yet: on the test PC (Windows 10 with
-  Windscribe connected) Windscribe's firewall blocked VPN mode, so tests
-  reached "Initialization Sequence Completed" but not traffic.
+  apply to Xray servers, not to OpenVPN. Another VPN whose firewall or kill
+  switch is on (Windscribe's, for one) blocks OpenVPN in VPN mode, as it does
+  Xray.
 - Newer NekoBox builds keep their profiles in a database TunRay can't read;
   paste their share links instead.
 - The translations haven't been reviewed by native speakers yet. Server names
