@@ -278,21 +278,18 @@ export default function VpnApp() {
       void runImport(sourceFor(text))
     }
     const over = (e: DragEvent) => {
-      if (!addOpen && [...(e.dataTransfer?.items ?? [])].some((i) => i.kind === 'file')) e.preventDefault()
+      if ([...(e.dataTransfer?.items ?? [])].some((i) => i.kind === 'file')) e.preventDefault()
     }
+    // A drop anywhere counts, also on the dimmed area around Add servers. A drop the panel already took is skipped.
+    // A config file is imported, a screenshot is read as a QR code; either closes Add servers once it worked.
     const drop = (e: DragEvent) => {
-      if (addOpen) return
-      // A config file is imported, a screenshot is read as a QR code, as in the Add servers window.
+      if (e.defaultPrevented) return
       const file = configFileOf(e.dataTransfer?.files)
-      if (file) {
-        e.preventDefault()
-        void fileSource(file).then(runImport)
-        return
-      }
-      const img = imageOf(e.dataTransfer?.items)
-      if (!img) return
+      const img = file ? null : imageOf(e.dataTransfer?.items)
+      if (!file && !img) return
       e.preventDefault()
-      void importQr(img)
+      const done = file ? fileSource(file).then(runImport) : importQr(img as Blob)
+      void done.then((ok) => ok && setAddOpen(false))
     }
     window.addEventListener('keydown', k)
     window.addEventListener('paste', paste)

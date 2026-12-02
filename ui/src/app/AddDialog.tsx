@@ -155,9 +155,15 @@ export function AddDialog({
       <DialogContent
         className={`hy-dlg add-dlg dark${dragging ? ' dropping' : ''}`}
         onDragOver={(e) => {
-          if ([...e.dataTransfer.items].some((i) => i.kind === 'file')) {
-            e.preventDefault()
+          const files = [...e.dataTransfer.items].filter((i) => i.kind === 'file')
+          if (!files.length) return
+          e.preventDefault()
+          e.dataTransfer.dropEffect = 'copy'
+          if (!dragging) {
             setDragging(true)
+            // An image is read as a QR code; anything else is taken as a config file.
+            const want: Source = files.some((i) => i.type.startsWith('image/')) ? 'qr' : 'file'
+            if (source !== want) setSource(want)
           }
         }}
         onDragLeave={(e) => {
@@ -292,7 +298,7 @@ export function AddDialog({
             {source === 'file' && (
               <div className="add-drop">
                 <FileUp size={34} aria-hidden />
-                <b>{busy ? t('Reading the file…') : t('Drop an .ovpn file here')}</b>
+                <b>{busy ? t('Reading the file…') : dragging ? t('Release to add it') : t('Drop an .ovpn file here')}</b>
                 <span className="add-file-note">{t('OpenVPN servers run in VPN mode only. Options that run programs or write files are removed for safety, and TunRay lists them.')}</span>
                 <button className="btn ghost" disabled={busy} onClick={() => configRef.current?.click()}>
                   <FileUp size={15} aria-hidden />
@@ -315,7 +321,7 @@ export function AddDialog({
             {source === 'qr' && (
               <div className="add-drop">
                 <QrCode size={34} aria-hidden />
-                <b>{busy ? t('Reading the QR code…') : t('Drop a screenshot or photo of the code here')}</b>
+                <b>{busy ? t('Reading the QR code…') : dragging ? t('Release to read the code') : t('Drop a screenshot or photo of the code here')}</b>
                 <span>{t('Or paste it with Ctrl V. Several codes in one image all come in.')}</span>
                 {openImage}
                 <small>{t('Windows: press Win Shift S, select the code, then Ctrl V here.')}</small>

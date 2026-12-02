@@ -670,6 +670,8 @@ const dict: Record<string, string> = {
   "Change sign-in": "Изменить данные входа",
   "Online": "В сети",
   "Ping": "Пинг",
+  "Release to add it": "Отпустите, чтобы добавить",
+  "Release to read the code": "Отпустите, чтобы прочитать код",
 }
 
 export default dict

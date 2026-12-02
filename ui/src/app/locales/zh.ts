@@ -670,6 +670,8 @@ const dict: Record<string, string> = {
   "Change sign-in": "更改登录信息",
   "Online": "在线",
   "Ping": "延迟",
+  "Release to add it": "松开即可添加",
+  "Release to read the code": "松开即可识别二维码",
 }
 
 export default dict
