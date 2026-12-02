@@ -666,8 +666,6 @@ const dict: Record<string, string> = {
   "OpenVPN servers run in VPN mode only.": "Серверы OpenVPN работают только в режиме VPN.",
   "OpenVPN servers work in VPN mode only. Turn on VPN mode to use this server.": "Серверы OpenVPN работают только в режиме VPN. Включите режим VPN, чтобы использовать этот сервер.",
   "This OpenVPN server needs a username and password": "Этому серверу OpenVPN нужны имя пользователя и пароль",
-  "Add": "Добавить",
-  "Save": "Сохранить",
 }
 
 export default dict

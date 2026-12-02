@@ -666,8 +666,6 @@ const dict: Record<string, string> = {
   "OpenVPN servers run in VPN mode only.": "OpenVPN 服务器只能在 VPN 模式下使用。",
   "OpenVPN servers work in VPN mode only. Turn on VPN mode to use this server.": "OpenVPN 服务器只能在 VPN 模式下使用。请打开 VPN 模式来使用此服务器。",
   "This OpenVPN server needs a username and password": "此 OpenVPN 服务器需要用户名和密码",
-  "Add": "添加",
-  "Save": "保存",
 }
 
 export default dict
