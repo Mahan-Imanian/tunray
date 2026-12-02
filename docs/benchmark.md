@@ -1,18 +1,33 @@
-# Benchmark: TunRay and v2rayN
+# Benchmark: TunRay, v2rayN and Throne
 
-Measured on 1 December 2026 on one Windows 11 PC, comparing TunRay 0.2.3 with
-v2rayN 7.25.6, both with Xray-core 26.11.9.
+Measured on 2 December 2026 on one Windows 11 PC. TunRay 0.2.5 against
+v2rayN 8.0.2 (the newest release, marked pre-release on GitHub), v2rayN 7.25.6
+(the newest stable one) and Throne 1.4.6 (NekoRay's continuation, since NekoRay
+itself stopped at 4.0.1 in 2024). TunRay and both v2rayN versions ran Xray-core
+26.11.9. Throne runs its own sing-box based core.
 
 ## Results
 
-Each number is the range over three runs.
+Each number is the range over the runs listed in brackets.
 
-| What | TunRay 0.2.3 | v2rayN 7.25.6 | TunRay 0.2.2 |
-|---|---|---|---|
-| Test 20 working servers | 151–159 ms | 1,702–2,394 ms | 4,043–4,060 ms |
-| Test 20 working and 5 unreachable servers | 6,132–6,151 ms | 6,589–7,195 ms | 14,869–14,946 ms |
-| Gap with no connection while switching servers | 16–23 ms | 681–708 ms | 46–55 ms |
-| Connect, from the command to the first request that gets through | 7–31 ms | not measured | 269–351 ms |
+| What | TunRay 0.2.5 | v2rayN 8.0.2 | v2rayN 7.25.6 | Throne 1.4.6 |
+|---|---|---|---|---|
+| Test 20 working servers | 81–120 ms (6) | 1,399–2,266 ms (6) | 1,403–2,163 ms (6) | 268–288 ms (5) |
+| Test 20 working and 5 unreachable servers | 6,209–6,239 ms (3) | 6,481–7,181 ms (3) | 6,447–7,217 ms (3) | 5,283–5,317 ms (3) |
+| Gap with no connection while switching servers | 12–18 ms (6) | 740–778 ms (3) | 729–760 ms (3) | 216–249 ms (3) |
+| Connect, from the command to the first request that gets through | 17–69 ms (3) | not measured | not measured | 254–273 ms (3) |
+
+What that means in practice:
+
+- Testing working servers, TunRay is 12 to 28 times faster than v2rayN and 2 to
+  3.6 times faster than Throne.
+- Switching, TunRay's gap is 40 to 65 times shorter than v2rayN's and 12 to 21
+  times shorter than Throne's.
+- With unreachable servers in the list, every client waits for its timeout:
+  6 s for TunRay, 5 s for Throne. v2rayN is set to 10 s but finished in 6.4
+  to 7.2 s. Throne is fastest in that row because it gives up a second sooner.
+  TunRay keeps 6 s so that slow but working servers, like one 740 ms away, aren't
+  marked as failed.
 
 v2rayN's connect time isn't listed because it has no simple "disconnect": it
 starts its core with the app, so only its switch could be timed the same way.
@@ -23,39 +38,47 @@ starts its core with the app, so only its switch could be timed the same way.
   (aes-128-gcm) servers on 127.0.0.1. Five more pointed at unreachable
   addresses in 198.51.100.0/24. Keeping the servers local takes the internet
   out of the result, so the numbers show what each client adds.
-- **Test page.** Both clients' server tests used
+- **Test page.** Every client's server test used
   `http://bench.test:18080/generate_204`, and the connect and switch probe used
   `http://example.com:18080/generate_204`. The local server mapped both names
-  to a page on the same PC, so every request went through Xray and the server,
-  never straight to the page.
-- **Same servers, same order.** Both clients imported the same 25 share links.
-  Each used its own default settings: TunRay tests 16 servers at a time with a
-  6 s timeout, v2rayN 10 at a time with a 10 s timeout.
-- **Testing.** TunRay: from the test request until the engine reported the test
-  finished. v2rayN: from pressing Ctrl R on all selected servers until its
-  speed-test core exited, then its saved results were read to confirm every
-  server had a result.
+  to a page on the same PC, so every request went through the client's core and
+  the server, never straight to the page.
+- **Same servers, same order.** Every client imported the same 25 share links
+  and kept its own default settings. TunRay tests 16 servers at a time with a
+  6 s timeout, v2rayN 10 at a time with 10 s, and Throne 10 at a time with 5 s.
+- **Testing.**
+  - TunRay: from the test request until the engine reported the test finished.
+  - v2rayN: from pressing Ctrl R on the selected servers until its speed-test
+    core exited. Its saved results were then read to confirm every server had
+    one.
+  - Throne: from pressing its URL test shortcut until the "URL test finished"
+    line in its log.
 - **Connect and switch.** A probe sent a fresh request through the client's
-  local SOCKS port every 10 ms. Connect time is from the moment the command
+  local proxy port every 10 ms. Connect time runs from the moment the command
   fired to the first request that got through. The switch gap is the longest
   run of failed requests while moving between two servers.
 - **Another VPN was on** (Hotspot Shield) for all runs. TunRay tests around
   another VPN through the real network adapter, with that VPN as a fallback.
+- Throne's default local port, 2080, sits in a range Windows reserves on this
+  PC, so Throne couldn't start a server until its port was moved to 12080.
 
-## What changed between 0.2.2 and 0.2.3
+## What changed in 0.2.5
 
-- Waiting for Xray's port took about 500 ms because a connection to a closed
-  local port on Windows is retried before it fails. Each check is now capped at
-  25 ms.
-- Starting a process from the background engine costs Windows about 250 ms, so
-  the engine keeps two Xray processes started and waiting for a config.
-- Servers on this PC or the local network are no longer bound to the real
-  adapter when another VPN is on; that stalled each connection for about 3 s.
-- The fallback test through another VPN runs at the same time as the direct
-  test instead of after it, so an unreachable server costs one timeout, not two.
+Testing 20 servers took 171–198 ms in TunRay 0.2.4 on the same setup. Four
+changes brought it to 81–120 ms:
+
+- TunRay waited for Xray's port in steps of about 35 ms, because on Windows a
+  connection to a local port that isn't open yet hangs instead of failing. It
+  now starts a new try every 2 ms, so it notices Xray is ready almost at once.
+- With another VPN on, the fallback test through that VPN ran for every server
+  at the same time as the direct test, doubling the work. It now starts after
+  150 ms, only for servers that haven't answered directly yet.
+- A probe waited 10 ms between its two requests. It no longer does.
+- The test no longer waits for its Xray process to finish closing before it
+  reports the results.
 
 ## Limits
 
 One PC, one network setup and one protocol. Results on other hardware, with
 other protocols or with remote servers will differ, and real servers add their
-own network delay to every number for both clients.
+own network delay to every number, for every client.
