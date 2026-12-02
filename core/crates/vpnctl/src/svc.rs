@@ -19,6 +19,8 @@ pub enum SvcCmd {
         dns: Option<String>,
         #[arg(long)]
         mtu: Option<u16>,
+        #[arg(long, help = "Send the tunnel through this adapter, for example another VPN's")]
+        interface: Option<String>,
     },
     /// Turn VPN mode off
     Stop,
@@ -29,10 +31,10 @@ pub async fn run(cmd: SvcCmd, any_owner: bool, pick: impl FnOnce(&str) -> Result
         SvcCmd::Hello => Request::Hello,
         SvcCmd::Status => Request::Status,
         SvcCmd::Stop => Request::Stop,
-        SvcCmd::Start { target, dns, mtu } => Request::Start { profile: Box::new(pick(&target)?), routing: Default::default(), dns, mtu, probe: None },
+        SvcCmd::Start { target, dns, mtu, interface } => Request::Start { profile: Box::new(pick(&target)?), routing: Default::default(), dns, mtu, probe: None, interface },
     };
     let mut client = Client::connect(!any_owner).await?;
-    let reply = client.request(req, |_| {}).await?;
+    let reply = client.request(req, |m| eprintln!("{}", serde_json::to_string(&m).unwrap_or_default())).await?;
     if !reply.ok {
         bail!("{}", reply.data["message"].as_str().unwrap_or("the service refused the request"));
     }

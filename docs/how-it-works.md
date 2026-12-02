@@ -75,8 +75,10 @@ stays and the window says why. A server picked during a switch is queued.
 - **VPN mode.** The service runs Xray's TUN inbound. Xray adds the routes,
   binds its own connections to the physical adapter so they can't loop, answers
   DNS over DoH through the proxy, and adds Windows Filtering Platform rules
-  that stop DNS leaking outside the tunnel. The service refuses to start while
-  another VPN adapter is active, journals the one network setting it changes,
+  that stop DNS leaking outside the tunnel. With another VPN connected, Xray
+  leaves through that VPN's adapter (or around it, when a test showed the
+  server answers that way) while local-network traffic keeps using the real
+  adapter. It journals the one network setting it changes,
   and checks a real request to your test address through the tunnel before
   reporting success. The portable build has no service, so it connects with
   the app ports instead and says so.
@@ -86,8 +88,15 @@ stays and the window says why. A server picked during a switch is queued.
 Every 3 seconds the engine checks the network adapters and the Windows proxy
 (read-only, about 15 ms). Another VPN counts only while its adapter is up, and
 another app's proxy only while it is set; an installed or running VPN app that
-isn't connected is ignored. When that changes, the window updates straight
-away.
+isn't connected is ignored. Dial-up VPNs (IKEv2, SSTP, L2TP, PPTP) count too:
+Windows reports which dial-up connections are VPNs, so broadband PPPoE doesn't.
+When that changes, the window updates straight away.
+
+Some VPNs, Windscribe among them, run a firewall that only lets traffic out
+through their own adapter. App ports and Whole PC still work, because apps
+reach TunRay over loopback and Xray leaves through that VPN. VPN mode can't:
+the firewall refuses connections from TunRay's adapter, and the service stops
+at the second refusal and names the VPN instead of blaming the server.
 
 ## Staying connected
 

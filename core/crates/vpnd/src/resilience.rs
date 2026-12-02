@@ -33,7 +33,7 @@ mod tests {
     use std::net::Ipv4Addr;
 
     fn adapter(name: &str, up: bool, ip: [u8; 4], if_type: u32) -> Adapter {
-        Adapter { luid: 0, name: name.into(), description: String::new(), if_type, up, ipv4: vec![(Ipv4Addr::from(ip), 24)] }
+        Adapter { luid: 0, name: name.into(), description: String::new(), if_type, up, ipv4: vec![(Ipv4Addr::from(ip), 24)], dialup_vpn: false }
     }
 
     #[test]

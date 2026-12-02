@@ -69,10 +69,11 @@ The message says whether the server, your network or your internet is the
 likely cause. Test the server again, then try another one. With automatic
 recovery on, TunRay moves to the fastest working server by itself.
 
-**VPN mode won't start: "Another VPN is active".**
-Two tunnels fight over the same traffic, so VPN mode waits until the other VPN
-disconnects. App ports and Whole PC work next to it. The warning in the sidebar
-clears by itself a few seconds after the other VPN disconnects.
+**VPN mode won't start: "Windscribe blocks VPN mode" (or another VPN's name).**
+That VPN's firewall or kill switch only lets traffic out through its own
+adapter, so it refuses traffic from TunRay's. Turn that firewall off in the
+VPN's settings, or disconnect it, then try again. App ports and Whole PC work
+next to it as they are.
 
 **VPN mode isn't available.**
 VPN mode runs through the TunRay service, which only the installer sets up. It

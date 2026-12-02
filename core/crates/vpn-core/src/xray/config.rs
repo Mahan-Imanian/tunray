@@ -247,11 +247,13 @@ pub struct TunOptions {
     pub block_leaks: bool,
     /// Pin Xray's own connections to this adapter when chaining through another VPN; `None` means the physical adapter.
     pub outbound_interface: Option<String>,
+    /// When chaining, local-network traffic leaves through this physical adapter instead of the other VPN.
+    pub lan_interface: Option<String>,
 }
 
 impl Default for TunOptions {
     fn default() -> Self {
-        Self { subnet: (std::net::Ipv4Addr::new(172, 19, 0, 0), 30), dns: vec!["1.1.1.1".into(), "8.8.8.8".into()], mtu: 1500, block_leaks: true, outbound_interface: None }
+        Self { subnet: (std::net::Ipv4Addr::new(172, 19, 0, 0), 30), dns: vec!["1.1.1.1".into(), "8.8.8.8".into()], mtu: 1500, block_leaks: true, outbound_interface: None, lan_interface: None }
     }
 }
 
@@ -285,10 +287,17 @@ pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result
     cfg["dns"] = json!({ "tag": "dns-internal", "servers": TUN_DOH, "queryStrategy": "UseIP" });
     let mut direct: Vec<&str> = vec!["127.0.0.0/8", "::1/128"];
     direct.extend(LAN_RANGES);
+    let lan_tag = match &tun.lan_interface {
+        Some(lan) => {
+            cfg["outbounds"].as_array_mut().expect("outbounds").push(json!({ "tag": "lan", "protocol": "freedom", "streamSettings": { "sockopt": { "interface": lan } } }));
+            "lan"
+        }
+        None => "direct",
+    };
     cfg["routing"]["rules"] = json!([
         { "type": "field", "inboundTag": ["in-tun"], "network": "udp", "port": "53", "outboundTag": "dns-out" },
         { "type": "field", "inboundTag": ["dns-internal"], "outboundTag": "proxy" },
-        { "type": "field", "ip": direct, "outboundTag": "direct" },
+        { "type": "field", "ip": direct, "outboundTag": lan_tag },
     ]);
     Ok(cfg)
 }

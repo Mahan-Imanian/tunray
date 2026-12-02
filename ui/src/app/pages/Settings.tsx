@@ -156,7 +156,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
   }
   const scroller = useRef<HTMLDivElement>(null)
   const mode = modeOf(ctx.snap?.conn)
-  const vpnBlock = ctx.snap?.conflicts?.find((c) => c.blocks_tun)
+  const otherVpn = ctx.snap?.conflicts?.find((c) => c.kind === 'vpn_adapter')
   const vpnMissing = ctx.snap?.conn.vpn_service === 'missing'
   const core = ctx.snap?.core
   const disabled = !settings || saving || ctx.engineDown
@@ -246,7 +246,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     <ShieldCheck size={18} aria-hidden />
                   </span>
                   <b>{t('VPN mode')}</b>
-                  <small>{vpnBlock ? t("Every app, through a virtual adapter. Turn off {name} first; two VPNs can't run at once.", { name: vpnBlock.name }) : vpnMissing ? t('Every app, through a virtual adapter. Needs the TunRay service, which the installer adds.') : t('Every app, through a virtual adapter, including games and apps without proxy settings.')}</small>
+                  <small>{otherVpn ? t("Every app, through a virtual adapter. {name} is on; if its firewall or kill switch is on, VPN mode can't start.", { name: otherVpn.name }) : vpnMissing ? t('Every app, through a virtual adapter. Needs the TunRay service, which the installer adds.') : t('Every app, through a virtual adapter, including games and apps without proxy settings.')}</small>
                   <i className="tile-mark" aria-hidden>
                     <Check size={12} />
                   </i>

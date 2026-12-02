@@ -21,6 +21,10 @@ const MAX_EXTRA_BYTES: usize = 16 * 1024;
 const MAX_EXTRA_DEPTH: usize = 8;
 const MAX_RULES: usize = 5000;
 pub const MTU_RANGE: std::ops::RangeInclusive<u16> = 1280..=9000;
+/// Part of a Start error when a firewall refused traffic from the VPN adapter; the engine looks for it.
+pub const FIREWALL_BLOCKED: &str = "A firewall blocked traffic through the VPN adapter";
+/// Part of a Start error when the server answered through Xray but apps' traffic didn't make it through the adapter.
+pub const ADAPTER_TRAFFIC_FAILED: &str = "Traffic did not pass through the VPN adapter";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ClientMessage {
@@ -43,6 +47,9 @@ pub enum Request {
         /// The address the tunnel is checked against; Google's when absent.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         probe: Option<String>,
+        /// Another VPN's adapter to send the tunnel through, when that VPN blocks the physical adapter.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        interface: Option<String>,
     },
     Stop,
     Status,
@@ -99,6 +106,7 @@ pub struct StartPlan {
     pub dns: Option<IpAddr>,
     pub mtu: Option<u16>,
     pub probe: String,
+    pub interface: Option<String>,
 }
 
 fn check_strings(v: &Value, path: &str) -> Result<(), String> {
@@ -207,7 +215,7 @@ pub fn validate_routing(r: &Routing) -> Result<Routing, String> {
     Ok(out)
 }
 
-pub fn validate_start(profile: &Profile, routing: &Routing, dns: Option<&str>, mtu: Option<u16>, probe: Option<&str>) -> Result<StartPlan, String> {
+pub fn validate_start(profile: &Profile, routing: &Routing, dns: Option<&str>, mtu: Option<u16>, probe: Option<&str>, interface: Option<&str>) -> Result<StartPlan, String> {
     validate_profile(profile)?;
     let routing = validate_routing(routing)?;
     let dns = match dns.map(str::trim).filter(|s| !s.is_empty()) {
@@ -230,7 +238,12 @@ pub fn validate_start(profile: &Profile, routing: &Routing, dns: Option<&str>, m
         Some(s) if s.len() <= 512 && !s.chars().any(char::is_control) && (s.starts_with("https://") || s.starts_with("http://")) => s.to_string(),
         Some(_) => return Err("The test address must be a web address".into()),
     };
-    Ok(StartPlan { profile: profile.clone(), routing, dns, mtu, probe })
+    let interface = match interface.map(str::trim).filter(|s| !s.is_empty()) {
+        None => None,
+        Some(s) if s.len() <= 256 && !s.chars().any(char::is_control) => Some(s.to_string()),
+        Some(_) => return Err("The adapter name isn't valid".into()),
+    };
+    Ok(StartPlan { profile: profile.clone(), routing, dns, mtu, probe, interface })
 }
 
 /// Reads one line without letting a client grow the buffer past `max`. False at the end of the stream.
@@ -311,12 +324,12 @@ mod tests {
 
     #[test]
     fn accepts_a_normal_start() {
-        let plan = validate_start(&profile(), &Routing::default(), Some("1.1.1.1"), Some(1400), None).unwrap();
+        let plan = validate_start(&profile(), &Routing::default(), Some("1.1.1.1"), Some(1400), None, None).unwrap();
         assert_eq!(plan.dns, Some("1.1.1.1".parse().unwrap()));
         assert_eq!(plan.probe, vpn_core::tester::DEFAULT_PROBE);
-        assert!(validate_start(&profile(), &Routing::default(), None, None, Some("https://cp.cloudflare.com/generate_204")).is_ok());
-        assert!(validate_start(&profile(), &Routing::default(), None, None, Some("file:///C:/x")).is_err());
-        assert!(validate_start(&profile(), &Routing::default(), Some(""), None, None).unwrap().dns.is_none());
+        assert!(validate_start(&profile(), &Routing::default(), None, None, Some("https://cp.cloudflare.com/generate_204"), None).is_ok());
+        assert!(validate_start(&profile(), &Routing::default(), None, None, Some("file:///C:/x"), None).is_err());
+        assert!(validate_start(&profile(), &Routing::default(), Some(""), None, None, None).unwrap().dns.is_none());
     }
 
     #[test]
@@ -395,12 +408,12 @@ mod tests {
     fn dns_and_mtu_are_checked() {
         let p = profile();
         let r = Routing::default();
-        assert!(validate_start(&p, &r, Some("dns.google"), None, None).is_err());
-        assert!(validate_start(&p, &r, Some("0.0.0.0"), None, None).is_err());
-        assert!(validate_start(&p, &r, Some("1.1.1.1\n"), None, None).is_ok());
-        assert!(validate_start(&p, &r, None, Some(100), None).is_err());
-        assert!(validate_start(&p, &r, None, Some(65000), None).is_err());
-        assert!(validate_start(&p, &r, None, Some(1500), None).is_ok());
+        assert!(validate_start(&p, &r, Some("dns.google"), None, None, None).is_err());
+        assert!(validate_start(&p, &r, Some("0.0.0.0"), None, None, None).is_err());
+        assert!(validate_start(&p, &r, Some("1.1.1.1\n"), None, None, None).is_ok());
+        assert!(validate_start(&p, &r, None, Some(100), None, None).is_err());
+        assert!(validate_start(&p, &r, None, Some(65000), None, None).is_err());
+        assert!(validate_start(&p, &r, None, Some(1500), None, None).is_ok());
     }
 
     #[tokio::test]

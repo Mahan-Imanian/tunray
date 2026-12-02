@@ -3,11 +3,11 @@ use std::net::Ipv4Addr;
 use vpn_core::netenv::{Adapter, ConflictKind, conflicts, pick_tun_subnet};
 
 fn adapter(name: &str, description: &str, if_type: u32, ip: [u8; 4], prefix: u8) -> Adapter {
-    Adapter { luid: 0, name: name.into(), description: description.into(), if_type, up: true, ipv4: vec![(Ipv4Addr::from(ip), prefix)] }
+    Adapter { luid: 0, name: name.into(), description: description.into(), if_type, up: true, ipv4: vec![(Ipv4Addr::from(ip), prefix)], dialup_vpn: false }
 }
 
 #[test]
-fn register_5_another_vpn_adapter_blocks_tun() {
+fn register_5_another_vpn_adapter_is_reported_but_does_not_block_tun() {
     let found = conflicts(
         &[
             adapter("Wi-Fi", "Intel Wireless-AC 9560", 71, [192, 168, 1, 20], 24),
@@ -18,7 +18,7 @@ fn register_5_another_vpn_adapter_blocks_tun() {
         Some("127.0.0.1:10808"),
     );
     let kinds: Vec<_> = found.iter().map(|c| (c.kind, c.blocks_tun)).collect();
-    assert_eq!(kinds, vec![(ConflictKind::VpnAdapter, true), (ConflictKind::SystemProxy, false)], "{found:#?}");
+    assert_eq!(kinds, vec![(ConflictKind::VpnAdapter, false), (ConflictKind::SystemProxy, false)], "{found:#?}");
     assert_eq!(found[0].name, "Hotspot Shield");
 }
 

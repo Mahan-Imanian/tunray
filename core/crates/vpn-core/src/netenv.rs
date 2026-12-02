@@ -12,6 +12,9 @@ pub struct Adapter {
     pub if_type: u32,
     pub up: bool,
     pub ipv4: Vec<(Ipv4Addr, u8)>,
+    /// A dial-up connection Windows reports as a VPN (IKEv2, SSTP, L2TP, PPTP), as opposed to broadband (PPPoE).
+    #[serde(default)]
+    pub dialup_vpn: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -80,11 +83,41 @@ pub fn vpn_label(a: &Adapter) -> String {
 }
 
 pub fn is_tunnel(a: &Adapter) -> bool {
+    if a.dialup_vpn {
+        return true;
+    }
     let text = format!("{} {}", a.name, a.description).to_lowercase();
     if a.name == OWN_ADAPTER || VIRTUAL_OK.iter().any(|w| text.contains(w)) {
         return false;
     }
     TUNNEL_WORDS.iter().any(|w| text.contains(w)) || (a.if_type == IF_TYPE_TUNNEL && a.ipv4.iter().any(|(ip, _)| !ip.is_link_local()))
+}
+
+/// Names of connected dial-up entries whose device type is "vpn". PPPoE broadband is also dial-up but reports "pppoe".
+#[cfg(windows)]
+fn ras_vpn_names() -> Vec<String> {
+    use windows_sys::Win32::NetworkManagement::Rras::{RASCONNW, RasEnumConnectionsW};
+    let mut conns: Vec<RASCONNW> = (0..16)
+        .map(|_| {
+            // SAFETY: RASCONNW is plain data; zeroed is a valid start, and dwSize tells Windows which version this is.
+            let mut c: RASCONNW = unsafe { std::mem::zeroed() };
+            c.dwSize = std::mem::size_of::<RASCONNW>() as u32;
+            c
+        })
+        .collect();
+    let mut bytes = (conns.len() * std::mem::size_of::<RASCONNW>()) as u32;
+    let mut count = 0u32;
+    // SAFETY: the buffer holds `conns.len()` entries and `bytes` says so.
+    if unsafe { RasEnumConnectionsW(conns.as_mut_ptr(), &mut bytes, &mut count) } != 0 {
+        return Vec::new();
+    }
+    let text = |w: &[u16]| String::from_utf16_lossy(&w[..w.iter().position(|&c| c == 0).unwrap_or(w.len())]);
+    conns.iter().take(count as usize).filter(|c| text(&c.szDeviceType).eq_ignore_ascii_case("vpn")).map(|c| text(&c.szEntryName)).collect()
+}
+
+/// The other VPN's adapter, to chain through when its firewall blocks the physical adapter.
+pub fn other_vpn(adapters: &[Adapter]) -> Option<String> {
+    adapters.iter().find(|a| a.up && is_tunnel(a) && a.ipv4.iter().any(|(ip, _)| !ip.is_link_local())).map(|a| a.name.clone())
 }
 
 /// An app that is only running, with no active adapter and no Windows proxy, isn't in the way, so it isn't listed.
@@ -95,8 +128,11 @@ pub fn conflicts(adapters: &[Adapter], foreign_proxy: Option<&str>) -> Vec<Confl
         out.push(Conflict {
             kind: ConflictKind::VpnAdapter,
             name: vpn_label(a),
-            detail: format!("Another VPN is connected ({}{addr}). Using TunRay over it can slow traffic or send it the wrong way, and VPN mode can't start while it's on.", a.description),
-            blocks_tun: true,
+            detail: format!(
+                "Another VPN is connected ({}{addr}). TunRay works alongside it: tests go around it where they can, and connections go through it when that is the only way out.",
+                a.description
+            ),
+            blocks_tun: false,
         });
     }
     if let Some(server) = foreign_proxy {
@@ -175,6 +211,7 @@ pub fn adapters() -> anyhow::Result<Vec<Adapter>> {
             String::from_utf16_lossy(std::slice::from_raw_parts(p, n))
         }
     };
+    let vpn_dialups = ras_vpn_names();
     let mut out = Vec::new();
     let mut cur = buf.as_ptr() as *const IP_ADAPTER_ADDRESSES_LH;
     while !cur.is_null() {
@@ -191,7 +228,9 @@ pub fn adapters() -> anyhow::Result<Vec<Adapter>> {
             }
             u = ua.Next;
         }
-        out.push(Adapter { luid: unsafe { a.Luid.Value }, name: wide(a.FriendlyName), description: wide(a.Description), if_type: a.IfType, up: a.OperStatus == 1, ipv4 });
+        let name = wide(a.FriendlyName);
+        let dialup_vpn = a.IfType == IF_TYPE_PPP && vpn_dialups.iter().any(|n| n.eq_ignore_ascii_case(&name));
+        out.push(Adapter { luid: unsafe { a.Luid.Value }, name, description: wide(a.Description), if_type: a.IfType, up: a.OperStatus == 1, ipv4, dialup_vpn });
         cur = a.Next;
     }
     Ok(out)

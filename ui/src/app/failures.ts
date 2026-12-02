@@ -7,6 +7,7 @@ const TITLES = {
   connect_failed: () => "Couldn't connect to {name}",
   switch_failed: () => "{name} didn't answer",
   vpn_failed: () => "Couldn't start VPN mode through {name}",
+  vpn_blocked: () => '{name} blocks VPN mode',
   server_down: () => "Your server isn't answering",
   sub_expiring: () => '{name} expires in {n} days',
   sub_quota: () => '{name} has used {n}% of its traffic',
@@ -20,6 +21,10 @@ const WHY = {
 
 export function explainFailure(e: Notice) {
   if (e.kind === 'sub_expiring' && e.amount === 0) return { title: t('{name} has expired', { name: e.server ?? '' }), description: t('Renew it with your provider to keep using its servers.') }
+  if (e.kind === 'vpn_blocked') {
+    if (!e.server) return { title: t('A firewall blocks VPN mode'), description: t("A firewall or security app on this PC refused traffic through TunRay's adapter. Whole PC and App ports still work.") }
+    return { title: t(TITLES.vpn_blocked(), { name: e.server }), description: t("{name}'s firewall only lets traffic out through its own adapter. To use VPN mode, turn off its firewall or kill switch, or disconnect it. Whole PC and App ports work alongside it.", { name: e.server }) }
+  }
   const title = e.kind ? t(TITLES[e.kind](), { name: e.server ?? '', n: e.amount ?? 0 }) : e.title
   if (e.kind === 'sub_expiring' || e.kind === 'sub_quota') return { title, description: t('Renew it with your provider to keep using its servers.') }
   const parts: string[] = []

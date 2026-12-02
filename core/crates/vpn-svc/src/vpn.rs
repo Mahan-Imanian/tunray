@@ -135,7 +135,7 @@ impl Controller {
             }
             Err(e) => {
                 self.restore();
-                tracing::warn!("VPN mode did not start");
+                tracing::warn!("VPN mode did not start: {e:#}");
                 self.set_status(Status { error: Some(format!("{e:#}")), ..Default::default() });
                 Err(e)
             }
@@ -223,13 +223,16 @@ impl Controller {
         let Some(data) = self.data.clone() else {
             bail!("The service could not secure its data folder: {}", self.data_error.as_deref().unwrap_or("unknown error"));
         };
-        if let Some(c) = netenv::scan(false).into_iter().find(|c| c.blocks_tun) {
+        if plan.interface.is_none()
+            && let Some(c) = netenv::scan(false).into_iter().find(|c| c.blocks_tun)
+        {
             bail!("Another VPN ({}) is active. Turn it off to use VPN mode, or use App ports / Whole PC.", c.name);
         }
         let adapters = netenv::adapters()?;
         if adapters.iter().any(|a| a.name == netenv::OWN_ADAPTER && a.up) {
             bail!("The TunRay adapter is already up in another process, so VPN mode can't start twice");
         }
+        let t0 = std::time::Instant::now();
         let bin = self.stage_core(&data)?;
         let phys = physical(&adapters);
         let used: Vec<_> = adapters.iter().flat_map(|a| a.ipv4.clone()).collect();
@@ -246,7 +249,16 @@ impl Controller {
 
         let ports = free_ports(2)?;
         let local = LocalInbound::loopback(ports[0], ports[1], Credentials::random());
-        let mut opts = TunOptions { subnet, block_leaks: true, outbound_interface: None, ..Default::default() };
+        // Chaining through another VPN: Xray leaves through its adapter, LAN traffic through the physical one, and the
+        // DNS leak block stays off so that VPN's own lookups keep working.
+        let chained = plan.interface.is_some();
+        let mut opts = TunOptions {
+            subnet,
+            block_leaks: !chained,
+            outbound_interface: plan.interface.clone(),
+            lan_interface: if chained { phys.first().map(|a| a.name.clone()) } else { None },
+            ..Default::default()
+        };
         if let Some(ip) = plan.dns {
             opts.dns = vec![ip.to_string()];
         }
@@ -261,8 +273,10 @@ impl Controller {
         }
         std::fs::write(data.join(CONFIG_FILE), serde_json::to_vec_pretty(&cfg)?)?;
         config_check(&bin, &cfg).await?;
+        tracing::info!("core checked in {} ms{}", t0.elapsed().as_millis(), if chained { ", chained through another VPN" } else { "" });
 
         let supervisor = Supervisor::start(bin, cfg, SupervisorOptions { max_restarts: 3, ready_port: Some(local.socks_port), ..Default::default() }).await?;
+        tracing::info!("Xray started at {} ms", t0.elapsed().as_millis());
         match verify(&local, &plan.probe).await {
             Ok(ms) => Ok((supervisor, ms)),
             Err(e) => {
@@ -286,6 +300,8 @@ where
     for i in 0..times {
         match f().await {
             Ok(v) => return Ok(v),
+            // A firewall refusing twice won't change its mind; waiting it out only delays the message.
+            Err(e) if i >= 1 && format!("{e:#}").contains(vpn_svc::proto::FIREWALL_BLOCKED) => return Err(e),
             Err(e) => last = Some(e),
         }
         if i + 1 < times {
@@ -300,6 +316,7 @@ where
 async fn verify(local: &LocalInbound, probe: &str) -> Result<u32> {
     let socks = format!("socks5h://{}:{}@127.0.0.1:{}", local.creds.user, local.creds.pass, local.socks_port);
     vpn_core::connect::verify_retry(&socks, probe, 3, Duration::from_secs(8)).await.context("The server did not answer through Xray")?;
+    tracing::info!("the server answered through Xray");
 
     let mut up = false;
     for _ in 0..30 {
@@ -312,12 +329,17 @@ async fn verify(local: &LocalInbound, probe: &str) -> Result<u32> {
     if !up {
         bail!("Xray's VPN adapter did not come up");
     }
+    tracing::info!("the VPN adapter is up");
     let client = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(8)).build()?;
     retry(4, Duration::from_secs(2), || {
         let client = client.clone();
         async move {
             let start = std::time::Instant::now();
-            let r = client.get(probe).send().await?;
+            let r = client.get(probe).send().await.map_err(|e| {
+                let e = anyhow::Error::from(e);
+                // WSAEACCES: a firewall, usually another VPN's kill switch, refuses connections from this adapter.
+                if format!("{e:#}").contains("os error 10013") { e.context(vpn_svc::proto::FIREWALL_BLOCKED) } else { e }
+            })?;
             if !r.status().is_success() {
                 bail!("the probe returned HTTP {}", r.status().as_u16());
             }
@@ -325,5 +347,5 @@ async fn verify(local: &LocalInbound, probe: &str) -> Result<u32> {
         }
     })
     .await
-    .context("Traffic did not pass through the VPN adapter")
+    .context(vpn_svc::proto::ADAPTER_TRAFFIC_FAILED)
 }

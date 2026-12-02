@@ -26,6 +26,9 @@ struct Results {
     tested_at: Option<u64>,
     #[serde(default)]
     via_vpn: bool,
+    /// Answered from the real adapter while another VPN was on, so that VPN's kill switch doesn't block it.
+    #[serde(default)]
+    direct_around_vpn: bool,
 }
 
 struct Testing {
@@ -615,6 +618,12 @@ impl Daemon {
         let bin = self.cores.active_binary().map(|(_, b)| b);
         let me = self.clone();
         tokio::spawn(async move {
+            // With another VPN on, test from the real adapter, so results hold once that VPN is off.
+            let interface = tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().ok().and_then(|a| vpn_core::netenv::physical_adapter(&a))).await.ok().flatten();
+            if let Some(name) = &interface {
+                me.push_log("info", "app", format!("Another VPN is on, so servers are tested through {name} directly"));
+            }
+            let around = interface.is_some();
             let (tx, mut rx) = mpsc::unbounded_channel::<tester::TestResult>();
             let updater = {
                 let me = me.clone();
@@ -634,6 +643,7 @@ impl Daemon {
                                 TestKind::Real => {
                                     e.real = Some(last.clone());
                                     e.via_vpn = r.via_vpn;
+                                    e.direct_around_vpn = around && !r.via_vpn && matches!(last, LastResult::Ok { .. });
                                 }
                             }
                             e.tested_at = Some(now_ms());
@@ -648,11 +658,6 @@ impl Daemon {
                     ok
                 })
             };
-            // With another VPN on, test from the real adapter, so results hold once that VPN is off.
-            let interface = tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().ok().and_then(|a| vpn_core::netenv::physical_adapter(&a))).await.ok().flatten();
-            if let Some(name) = &interface {
-                me.push_log("info", "app", format!("Another VPN is on, so servers are tested through {name} directly"));
-            }
             let opts = TestOptions {
                 concurrency: concurrency.unwrap_or(test_cfg.0),
                 timeout: std::time::Duration::from_secs(test_cfg.1),
@@ -791,10 +796,10 @@ impl Daemon {
             let _ = self.svc_call(vpn_svc::proto::Request::Stop).await;
         }
         let (local, mut tuning) = self.local_for(sys, current.is_some()).await;
-        // Connect the way the test reached it: around another VPN that's on, unless the server only
-        // answered through that VPN.
-        let via_vpn = self.inner.lock().await.results.get(&profile.id).is_some_and(|r| r.via_vpn);
-        if !via_vpn {
+        // Connect the way the test reached it: around another VPN only when the server answered that way while
+        // the VPN was on; otherwise through it.
+        let direct = self.inner.lock().await.results.get(&profile.id).is_some_and(|r| r.direct_around_vpn);
+        if direct {
             tuning.interface = tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().ok().and_then(|a| vpn_core::netenv::physical_adapter(&a))).await.ok().flatten();
         }
         if self.conn_gen.load(std::sync::atomic::Ordering::SeqCst) != generation {
@@ -821,9 +826,25 @@ impl Daemon {
         let me = self.clone();
         tokio::spawn(async move {
             let had_session = current.is_some();
+            // Around another VPN first; when its kill switch blocks the real adapter, through it instead.
+            let unbound = Tuning { interface: None, ..tuning.clone() };
             let outcome = match current {
-                Some(cur) => connect::switch_on(&bin, cur, &profile, &probe, local, &routing, &tuning).await,
-                None => match connect::open_on(&bin, &profile, &probe, local, &routing, &tuning).await {
+                Some(cur) => match connect::switch_on(&bin, cur, &profile, &probe, local.clone(), &routing, &tuning).await {
+                    SwitchOutcome::KeptCurrent { current, .. } if tuning.interface.is_some() && me.conn_gen.load(std::sync::atomic::Ordering::SeqCst) == generation => {
+                        connect::switch_on(&bin, current, &profile, &probe, local, &routing, &unbound).await
+                    }
+                    other => other,
+                },
+                None => match async {
+                    match connect::open_on(&bin, &profile, &probe, local.clone(), &routing, &tuning).await {
+                        Err(_) if tuning.interface.is_some() && me.conn_gen.load(std::sync::atomic::Ordering::SeqCst) == generation => {
+                            connect::open_on(&bin, &profile, &probe, local, &routing, &unbound).await
+                        }
+                        r => r,
+                    }
+                }
+                .await
+                {
                     Ok(s) => SwitchOutcome::Switched(s),
                     Err(error) => {
                         if me.conn_gen.load(std::sync::atomic::Ordering::SeqCst) != generation {
@@ -1488,8 +1509,33 @@ impl Daemon {
         if had {
             let _ = self.svc_call(vpn_svc::proto::Request::Stop).await;
         }
-        let req = vpn_svc::proto::Request::Start { profile: Box::new(profile.clone()), routing, dns: Some(dns), mtu: None, probe: Some(probe) };
-        let result = self.svc_call(req).await;
+        let other = tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().ok().and_then(|a| vpn_core::netenv::other_vpn(&a))).await.ok().flatten();
+        // With another VPN on, go the way the last test proved: the real adapter only if the server answered there
+        // while that VPN was up; otherwise through the VPN, whose kill switch may block the real adapter. The other
+        // way is the fallback.
+        let direct = self.inner.lock().await.results.get(&profile.id).is_some_and(|r| r.direct_around_vpn);
+        let first = if direct { None } else { other.clone() };
+        let start = |interface: Option<String>| vpn_svc::proto::Request::Start {
+            profile: Box::new(profile.clone()),
+            routing: routing.clone(),
+            dns: Some(dns.clone()),
+            mtu: None,
+            probe: Some(probe.clone()),
+            interface,
+        };
+        let blocked = |r: &Result<serde_json::Value>| r.as_ref().is_err_and(|e| format!("{e:#}").contains(vpn_svc::proto::FIREWALL_BLOCKED));
+        let mut result = self.svc_call(start(first.clone())).await;
+        // Both ways send apps' traffic through TunRay's adapter, so a firewall that refused one refuses the other.
+        if result.is_err()
+            && !blocked(&result)
+            && let Some(name) = other.clone()
+            && self.conn_gen.load(std::sync::atomic::Ordering::SeqCst) == generation
+        {
+            let second = if first.is_some() { None } else { Some(name.clone()) };
+            let how = if second.is_some() { format!("through {name}") } else { format!("around {name}") };
+            self.push_log("info", "app", format!("VPN mode didn't start that way, trying {how}"));
+            result = self.svc_call(start(second)).await;
+        }
         if self.conn_gen.load(std::sync::atomic::Ordering::SeqCst) != generation {
             // A newer VPN-mode connect replaces this session itself; a Stop sent now would land after its
             // Start and tear it down. Otherwise nothing else will remove this adapter.
@@ -1533,7 +1579,35 @@ impl Daemon {
                     inner.since = None;
                 }
                 self.push_log("error", "app", format!("VPN mode couldn't start through {}: {e:#}", profile.name));
-                self.failure("vpn_failed", profile.name.clone(), None, format!("Couldn't start VPN mode through {}", profile.name), plain_error(&format!("{e:#}")), false);
+                let text = format!("{e:#}");
+                // The server answered, but apps' traffic couldn't use the adapter: with another VPN on, that VPN is why.
+                if text.contains(vpn_svc::proto::FIREWALL_BLOCKED) || (other.is_some() && text.contains(vpn_svc::proto::ADAPTER_TRAFFIC_FAILED)) {
+                    // Not the server's fault, so no server diagnosis: the way out is on this PC.
+                    let (title, detail) = match &other {
+                        Some(name) => (
+                            format!("{name} blocks VPN mode"),
+                            format!(
+                                "{name}'s firewall only lets traffic out through its own adapter. To use VPN mode, turn off its firewall or kill switch, or disconnect it. Whole PC and App ports work alongside it."
+                            ),
+                        ),
+                        None => {
+                            ("A firewall blocks VPN mode".to_string(), "A firewall or security app on this PC refused traffic through TunRay's adapter. Whole PC and App ports still work.".to_string())
+                        }
+                    };
+                    self.push_log("error", "app", format!("{title}: {detail}"));
+                    let _ = self.events.send(Event::Notice {
+                        level: "error".into(),
+                        title,
+                        detail: Some(detail),
+                        kind: Some("vpn_blocked".into()),
+                        server: other.clone(),
+                        kept: None,
+                        diagnosis: None,
+                        amount: None,
+                    });
+                } else {
+                    self.failure("vpn_failed", profile.name.clone(), None, format!("Couldn't start VPN mode through {}", profile.name), plain_error(&format!("{e:#}")), false);
+                }
             }
         }
         self.broadcast_state().await;
