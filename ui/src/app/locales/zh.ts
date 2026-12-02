@@ -668,6 +668,8 @@ const dict: Record<string, string> = {
   "This OpenVPN server needs a username and password": "此 OpenVPN 服务器需要用户名和密码",
   "The OpenVPN server refused the username or password": "OpenVPN 服务器拒绝了用户名或密码",
   "The OpenVPN server turned the connection down. It may be full, or it may need a username and password": "OpenVPN 服务器拒绝了连接。它可能已满，或需要用户名和密码",
+  "Left out for safety or because it does nothing here: {list}": "出于安全或因在此无用而省略：{list}",
+  "{name} is connected. If its firewall or kill switch is on, it blocks VPN mode and this server can't connect until you turn that off or disconnect it.": "{name} 已连接。如果它的防火墙或断网保护已开启，会阻止 VPN 模式，在你关闭它或断开连接之前，此服务器无法连接。",
 }
 
 export default dict

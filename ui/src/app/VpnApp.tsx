@@ -181,8 +181,9 @@ export default function VpnApp() {
     const id = toast.loading(source.from === 'url' ? t('Updating subscription…') : source.from === 'v2rayn' || source.from === 'app' ? t('Reading the other app…') : t('Adding servers…'))
     try {
       const r = await call<ImportSummary>({ type: 'import', source }, { quiet: true })
-      const notes = r.notes ?? []
-      if (notes.length) toast.info(t('Some options were left out'), { description: notes.slice(0, 6).join('\n') + (notes.length > 6 ? '\n…' : ''), duration: 9000 })
+      const notes = (r.notes ?? []).filter((n) => !n.endsWith(': set by TunRay') && !n.endsWith("a server option; clients don't use it"))
+      if (r.added > 0 && notes.length) toast.success(r.added === 1 ? t('Added 1 server') : t('Added {n} servers', { n: r.added }), { description: t('Left out for safety or because it does nothing here: {list}', { list: notes.map((n) => n.split(':')[0]).join(', ') }), duration: 9000 })
+      else if (notes.length) toast.info(t('Some options were left out'), { description: notes.slice(0, 6).join('\n'), duration: 9000 })
       const bits = [
         r.subscriptions ? t('{n} subscriptions brought over', { n: r.subscriptions }) : '',
         r.duplicates ? t('{n} already in the list', { n: r.duplicates }) : '',
@@ -538,6 +539,7 @@ export default function VpnApp() {
   }
 
   const conflicts = snap?.conflicts ?? []
+  const otherVpn = conflicts.find((c) => c.kind === 'vpn_adapter')?.name ?? null
   const picked = servers.find((s) => s.id === selPick)
   const fastestWorking = [...servers].filter((s) => s.result === 'ok' || s.result === 'slow').sort((x, y) => (x.delay ?? 1e9) - (y.delay ?? 1e9))[0]
   // The highlighted row is what Connect uses; the rest only covers an empty or filtered-out list.
@@ -1052,6 +1054,7 @@ export default function VpnApp() {
                           )}
                         </div>
                         {cur.vpn_only && <p className="only-note">{t('OpenVPN servers run in VPN mode only.')}</p>}
+                        {cur.vpn_only && otherVpn && <p className="only-note warn">{t('{name} is connected. If its firewall or kill switch is on, it blocks VPN mode and this server can\'t connect until you turn that off or disconnect it.', { name: otherVpn })}</p>}
                       </div>
                       {!(liveId === cur.id && protectedNow) && (
                         <button className="btn ghost danger" onClick={() => remove(cur.id)}>

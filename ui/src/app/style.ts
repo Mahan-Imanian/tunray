@@ -1070,4 +1070,5 @@ export const CSS = `
 .auth-err { color:#ff8a84; font-size:12px; margin:0; }
 .hy .only-note { margin:6px 0 0; font-size:12px; line-height:17px; color:#a1a1a8; }
 .add-dlg .add-file-note { font-size:12px; line-height:17px; color:#a1a1a8; max-width:420px; }
+.hy .only-note.warn { color:#ffc266; }
 `

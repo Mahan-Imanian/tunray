@@ -668,6 +668,8 @@ const dict: Record<string, string> = {
   "This OpenVPN server needs a username and password": "Этому серверу OpenVPN нужны имя пользователя и пароль",
   "The OpenVPN server refused the username or password": "Сервер OpenVPN не принял имя пользователя или пароль",
   "The OpenVPN server turned the connection down. It may be full, or it may need a username and password": "Сервер OpenVPN отклонил подключение. Возможно, он переполнен или требует имя пользователя и пароль",
+  "Left out for safety or because it does nothing here: {list}": "Не перенесено ради безопасности или потому что здесь не нужно: {list}",
+  "{name} is connected. If its firewall or kill switch is on, it blocks VPN mode and this server can't connect until you turn that off or disconnect it.": "{name} подключён. Если у него включён брандмауэр или kill switch, он блокирует режим VPN, и этот сервер не подключится, пока вы его не выключите или не отключите.",
 }
 
 export default dict
