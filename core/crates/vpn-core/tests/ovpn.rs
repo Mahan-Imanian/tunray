@@ -213,3 +213,19 @@ mod reachability {
         assert!(matches!(reach_openvpn(&server("tcp", port, ""), Duration::from_secs(2)).await, Outcome::Failed { .. }));
     }
 }
+
+#[test]
+fn a_certificate_without_its_key_is_left_out() {
+    // A shape seen in shared configs: a CA, a lone <cert> and inline sign-in details.
+    let t = "client\nremote a.example 8443 tcp-client\nclient-cert-not-required\n<ca>\nsynthetic-ca\n</ca>\n<cert>\nsynthetic-cert\n</cert>\n<auth-user-pass>\nu\np\n</auth-user-pass>\n";
+    let o = parse_ovpn(t, None).unwrap();
+    let Protocol::OpenVpn { config, auth, .. } = &o.profile.protocol else { panic!() };
+    assert!(!config.contains("<cert>") && !config.contains("synthetic-cert"), "{config}");
+    assert!(config.contains("<ca>") && auth.is_some());
+    assert!(o.dropped.contains(&"<cert>: has no matching <key>, so it isn't used".to_string()), "{:?}", o.dropped);
+    assert!(o.dropped.contains(&"client-cert-not-required: a server option; clients don't use it".to_string()));
+    assert!(verify_clean(config).is_ok());
+    // A full pair stays.
+    let pair = "client\nremote a.example 1194\n<cert>\nc\n</cert>\n<key>\nk\n</key>\n";
+    assert!(config_of(pair).contains("<cert>") && config_of(pair).contains("<key>"));
+}

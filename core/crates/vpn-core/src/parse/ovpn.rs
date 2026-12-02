@@ -137,6 +137,9 @@ const DANGEROUS: &[&str] = &[
 /// Set by TunRay itself, so a config's own value is dropped.
 const OWNED: &[&str] = &["dev", "dev-type", "dev-node", "windows-driver", "verb", "register-dns", "lladdr", "mtu-test", "disable-dco"];
 
+/// Server options that turn up in client configs. Clients don't use them, so they're dropped with that reason.
+const SERVER_OPTIONS: &[&str] = &["client-cert-not-required", "verify-client-cert", "username-as-common-name", "ifconfig-pool-persist", "max-clients", "keepalive-server", "topology"];
+
 const SERVER_ONLY: &[&str] = &["server", "server-bridge", "mode", "ifconfig-pool", "client-to-client", "duplicate-cn", "push", "dh"];
 
 #[derive(Debug, Clone, PartialEq)]
@@ -248,6 +251,10 @@ fn directive(out: &mut Out, raw: &str, in_connection: bool) -> Result<(), OvpnEr
     let keep = |out: &mut Out| out.lines.push(std::iter::once(name.clone()).chain(rest.iter().map(|a| quote(a))).collect::<Vec<_>>().join(" "));
     match name.as_str() {
         n if SERVER_ONLY.contains(&n) => Err(OvpnError::ServerConfig),
+        n if SERVER_OPTIONS.contains(&n) => {
+            drop_note(out, n, "a server option; clients don't use it");
+            Ok(())
+        }
         "secret" => Err(OvpnError::StaticKey),
         "dev" | "dev-type" if rest.first().is_some_and(|d| d.to_ascii_lowercase().starts_with("tap")) => Err(OvpnError::Tap),
         n if OWNED.contains(&n) => {
@@ -402,6 +409,22 @@ fn walk(out: &mut Out, text: &str, in_connection: bool) -> Result<(), OvpnError>
     Ok(())
 }
 
+fn strip_block(lines: &mut Vec<String>, tag: &str) {
+    let (open, close) = (format!("<{tag}>"), format!("</{tag}>"));
+    let mut out = Vec::with_capacity(lines.len());
+    let mut skipping = false;
+    for l in lines.drain(..) {
+        if l == open {
+            skipping = true;
+        } else if skipping && l == close {
+            skipping = false;
+        } else if !skipping && !l.starts_with(&format!("{tag} [inline]")) {
+            out.push(l);
+        }
+    }
+    *lines = out;
+}
+
 /// Parses and sanitises a client config. `name` is usually the file name without `.ovpn`.
 pub fn parse_ovpn(text: &str, name: Option<&str>) -> Result<OvpnImport, OvpnError> {
     let text = text.trim_start_matches('\u{feff}');
@@ -411,6 +434,16 @@ pub fn parse_ovpn(text: &str, name: Option<&str>) -> Result<OvpnImport, OvpnErro
     let text = text.replace("\r\n", "\n");
     let mut out = Out { lines: Vec::new(), dropped: Vec::new(), remotes: Vec::new(), proto: None, port: None, needs_auth: false, auth: None, has_client: false };
     walk(&mut out, &text, false)?;
+    // OpenVPN refuses a certificate without its key (or a key without its certificate). Other clients ignore the odd
+    // one out, and such configs sign in with a username and password, so the lone half is left out.
+    let has = |out: &Out, tag: &str| out.lines.iter().any(|l| l == &format!("<{tag}>") || l.starts_with(&format!("{tag} [inline]")));
+    let pkcs12 = has(&out, "pkcs12");
+    for (half, other) in [("cert", "key"), ("key", "cert")] {
+        if !pkcs12 && has(&out, half) && !has(&out, other) {
+            strip_block(&mut out.lines, half);
+            drop_note(&mut out, &format!("<{half}>"), &format!("has no matching <{other}>, so it isn't used"));
+        }
+    }
     let (host, rport, rproto) = out.remotes.first().cloned().ok_or(OvpnError::NoRemote)?;
     if !out.has_client {
         out.lines.insert(0, "client".into());
