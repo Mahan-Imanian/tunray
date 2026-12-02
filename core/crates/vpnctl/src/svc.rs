@@ -21,6 +21,8 @@ pub enum SvcCmd {
         mtu: Option<u16>,
         #[arg(long, help = "Send the tunnel through this adapter, for example another VPN's")]
         interface: Option<String>,
+        #[arg(long, help = "Report success once the adapter is up and check right after")]
+        quick: bool,
     },
     /// Turn VPN mode off
     Stop,
@@ -31,7 +33,7 @@ pub async fn run(cmd: SvcCmd, any_owner: bool, pick: impl FnOnce(&str) -> Result
         SvcCmd::Hello => Request::Hello,
         SvcCmd::Status => Request::Status,
         SvcCmd::Stop => Request::Stop,
-        SvcCmd::Start { target, dns, mtu, interface } => Request::Start { profile: Box::new(pick(&target)?), routing: Default::default(), dns, mtu, probe: None, interface },
+        SvcCmd::Start { target, dns, mtu, interface, quick } => Request::Start { profile: Box::new(pick(&target)?), routing: Default::default(), dns, mtu, probe: None, interface, quick },
     };
     let mut client = Client::connect(!any_owner).await?;
     let reply = client.request(req, |m| eprintln!("{}", serde_json::to_string(&m).unwrap_or_default())).await?;

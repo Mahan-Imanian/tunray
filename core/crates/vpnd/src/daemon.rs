@@ -130,6 +130,8 @@ pub fn plain_error(e: &str) -> String {
     why.to_string()
 }
 
+/// How long a passed test lets a connect go live before its check.
+const FRESH_RESULT_MS: u64 = 10 * 60 * 1000;
 const MAX_LOGS: usize = 2000;
 const MAX_HOSTS: usize = 1000;
 const MAX_HEALTH: usize = 60;
@@ -185,6 +187,8 @@ struct Inner {
     /// The Windows proxy port, picked once per run so it stays put across switches.
     system_port: Option<u16>,
     vpn: Option<(Profile, u32)>,
+    /// The server to go back to if a quick VPN-mode start fails its check.
+    vpn_prev: Option<String>,
     vpn_service: &'static str,
     /// Ports used instead of the ones in Settings because another app held them: (asked, used).
     port_fallback: Option<((u16, u16), (u16, u16))>,
@@ -270,6 +274,7 @@ impl Daemon {
                 creds,
                 system_port: None,
                 vpn: None,
+                vpn_prev: None,
                 vpn_service: "unknown",
                 port_fallback: None,
             }),
@@ -828,39 +833,66 @@ impl Daemon {
             let had_session = current.is_some();
             // Around another VPN first; when its kill switch blocks the real adapter, through it instead.
             let unbound = Tuning { interface: None, ..tuning.clone() };
-            let outcome = match current {
-                Some(cur) => match connect::switch_on(&bin, cur, &profile, &probe, local.clone(), &routing, &tuning).await {
-                    SwitchOutcome::KeptCurrent { current, .. } if tuning.interface.is_some() && me.conn_gen.load(std::sync::atomic::Ordering::SeqCst) == generation => {
-                        connect::switch_on(&bin, current, &profile, &probe, local, &routing, &unbound).await
+            // A server that passed a test a few minutes ago goes live at once, in about 100 ms instead of a round of
+            // handshakes; the check runs right after and undoes the switch if the server stopped answering.
+            let fresh = me.fresh_result(&profile.id).await;
+            let mut current = current;
+            let mut early = None;
+            let mut unverified_from: Option<Option<String>> = None;
+            if let Some(ms) = fresh {
+                let prev = current.as_ref().map(|c| c.profile.id.clone());
+                if let Some(c) = current.take() {
+                    c.stop().await;
+                }
+                // The old core can take a moment to release the ports, as in a checked switch.
+                for attempt in 0..4 {
+                    if attempt > 0 {
+                        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
                     }
-                    other => other,
-                },
-                None => match async {
-                    match connect::open_on(&bin, &profile, &probe, local.clone(), &routing, &tuning).await {
-                        Err(_) if tuning.interface.is_some() && me.conn_gen.load(std::sync::atomic::Ordering::SeqCst) == generation => {
-                            connect::open_on(&bin, &profile, &probe, local, &routing, &unbound).await
-                        }
-                        r => r,
+                    if let Ok(s) = connect::start_on(&bin, &profile, local.clone(), &routing, &tuning, ms).await {
+                        early = Some(s);
+                        unverified_from = Some(prev);
+                        break;
                     }
                 }
-                .await
-                {
-                    Ok(s) => SwitchOutcome::Switched(s),
-                    Err(error) => {
-                        if me.conn_gen.load(std::sync::atomic::Ordering::SeqCst) != generation {
+            }
+            let outcome = if let Some(s) = early {
+                SwitchOutcome::Switched(s)
+            } else {
+                match current {
+                    Some(cur) => match connect::switch_on(&bin, cur, &profile, &probe, local.clone(), &routing, &tuning).await {
+                        SwitchOutcome::KeptCurrent { current, .. } if tuning.interface.is_some() && me.conn_gen.load(std::sync::atomic::Ordering::SeqCst) == generation => {
+                            connect::switch_on(&bin, current, &profile, &probe, local, &routing, &unbound).await
+                        }
+                        other => other,
+                    },
+                    None => match async {
+                        match connect::open_on(&bin, &profile, &probe, local.clone(), &routing, &tuning).await {
+                            Err(_) if tuning.interface.is_some() && me.conn_gen.load(std::sync::atomic::Ordering::SeqCst) == generation => {
+                                connect::open_on(&bin, &profile, &probe, local, &routing, &unbound).await
+                            }
+                            r => r,
+                        }
+                    }
+                    .await
+                    {
+                        Ok(s) => SwitchOutcome::Switched(s),
+                        Err(error) => {
+                            if me.conn_gen.load(std::sync::atomic::Ordering::SeqCst) != generation {
+                                return;
+                            }
+                            let mut inner = me.inner.lock().await;
+                            inner.phase = ConnPhase::Off;
+                            inner.target = None;
+                            inner.switching_from = None;
+                            drop(inner);
+                            me.push_log("error", "app", format!("Couldn't connect to {}: {error:#}", profile.name));
+                            me.failure("connect_failed", profile.name.clone(), None, format!("Couldn't connect to {}", profile.name), plain_error(&format!("{error:#}")), false);
+                            me.broadcast_state().await;
                             return;
                         }
-                        let mut inner = me.inner.lock().await;
-                        inner.phase = ConnPhase::Off;
-                        inner.target = None;
-                        inner.switching_from = None;
-                        drop(inner);
-                        me.push_log("error", "app", format!("Couldn't connect to {}: {error:#}", profile.name));
-                        me.failure("connect_failed", profile.name.clone(), None, format!("Couldn't connect to {}", profile.name), plain_error(&format!("{error:#}")), false);
-                        me.broadcast_state().await;
-                        return;
-                    }
-                },
+                    },
+                }
             };
             // Overtaken by a disconnect or another pick: stop what this connect holds and leave the state alone.
             if me.conn_gen.load(std::sync::atomic::Ordering::SeqCst) != generation {
@@ -875,6 +907,7 @@ impl Daemon {
                     let events = s.supervisor.events.subscribe();
                     let name = s.profile.name.clone();
                     let ms = s.verified_ms;
+                    let socks = s.socks_url();
                     {
                         let mut inner = me.inner.lock().await;
                         // Checked again under the lock: a disconnect may have slipped in after the check above.
@@ -894,14 +927,22 @@ impl Daemon {
                             inner.settings.last_server = Some(profile.id.clone());
                             me.persist(&inner);
                         }
-                        let e = inner.results.entry(profile.id.clone()).or_default();
-                        e.real = Some(LastResult::Ok { ms });
-                        e.tested_at = Some(now_ms());
+                        // An unchecked start keeps the test's time, so it can't keep itself fresh.
+                        if unverified_from.is_none() {
+                            let e = inner.results.entry(profile.id.clone()).or_default();
+                            e.real = Some(LastResult::Ok { ms });
+                            e.tested_at = Some(now_ms());
+                        }
                     }
                     me.watch_session(events, profile.id.clone());
                     me.apply_system_proxy().await;
                     if !reopen {
-                        me.notice("success", format!("Connected to {name}"), Some(format!("Verified in {ms} ms")));
+                        let detail = if unverified_from.is_some() { format!("{ms} ms in the last test") } else { format!("Verified in {ms} ms") };
+                        me.notice("success", format!("Connected to {name}"), Some(detail));
+                    }
+                    if let Some(prev) = unverified_from {
+                        let me = me.clone();
+                        tokio::spawn(async move { me.check_unverified(profile, socks, probe, prev, generation).await });
                     }
                 }
                 SwitchOutcome::KeptCurrent { current, error } => {
@@ -928,6 +969,58 @@ impl Daemon {
             me.broadcast_state().await;
         });
         Ok(())
+    }
+
+    /// The latency of a passed test from the last few minutes, which lets a connect go live before its check.
+    async fn fresh_result(&self, id: &str) -> Option<u32> {
+        self.inner.lock().await.results.get(id).and_then(|r| match (&r.real, r.tested_at) {
+            (Some(LastResult::Ok { ms }), Some(at)) if now_ms().saturating_sub(at) < FRESH_RESULT_MS => Some(*ms),
+            _ => None,
+        })
+    }
+
+    /// The check after an unchecked start. A pass refreshes the result; a miss brings back the previous server (checked
+    /// as usual), or disconnects when there was none.
+    async fn check_unverified(self: &Arc<Self>, profile: Profile, socks: String, probe: String, prev: Option<String>, generation: u64) {
+        let r = connect::verify_retry(&socks, &probe, 3, connect::VERIFY_TIMEOUT).await;
+        let mut inner = self.inner.lock().await;
+        let current = self.conn_gen.load(std::sync::atomic::Ordering::SeqCst) == generation && inner.session.as_ref().is_some_and(|s| s.profile.id == profile.id);
+        if !current {
+            return;
+        }
+        match r {
+            Ok(ms) => {
+                let e = inner.results.entry(profile.id.clone()).or_default();
+                e.real = Some(LastResult::Ok { ms });
+                e.tested_at = Some(now_ms());
+                if let Some(s) = inner.session.as_mut() {
+                    s.verified_ms = ms;
+                }
+                drop(inner);
+                self.broadcast_state().await;
+            }
+            Err(error) => {
+                let why = plain_error(&format!("{error:#}"));
+                let back = prev.filter(|p| *p != profile.id).and_then(|p| inner.profiles.iter().find(|x| x.id == p).map(|x| (x.id.clone(), x.name.clone())));
+                let e = inner.results.entry(profile.id.clone()).or_default();
+                e.real = Some(LastResult::Failed { reason: why.clone() });
+                e.tested_at = Some(now_ms());
+                drop(inner);
+                self.push_log("error", "app", format!("{} didn't answer after connecting: {error:#}", profile.name));
+                match back {
+                    Some((id, name)) => {
+                        self.failure("switch_failed", profile.name.clone(), Some(name.clone()), format!("{} didn't answer", profile.name), format!("Back on {name}. {why}"), false);
+                        // Through the queue, which runs it like any pick and keeps this task out of connect's own.
+                        self.inner.lock().await.queued = Some(id);
+                        self.queue_kick.notify_one();
+                    }
+                    None => {
+                        let _ = self.disconnect().await;
+                        self.failure("connect_failed", profile.name.clone(), None, format!("Couldn't connect to {}", profile.name), why, false);
+                    }
+                }
+            }
+        }
     }
 
     pub async fn disconnect(self: &Arc<Self>) -> Result<()> {
@@ -1455,17 +1548,39 @@ impl Daemon {
             vpn_svc::proto::Event::Log { line } => self.on_core_line(line).await,
             vpn_svc::proto::Event::Status { status } => {
                 if !status.running && status.phase == vpn_svc::proto::Phase::Idle {
-                    let dropped = {
+                    let quick_failed = status.error.as_deref().is_some_and(|e| e.starts_with(vpn_svc::proto::QUICK_CHECK_FAILED));
+                    let (dropped, back) = {
                         let mut inner = self.inner.lock().await;
-                        let was = inner.phase == ConnPhase::On && inner.vpn.is_some();
-                        if was {
-                            inner.vpn = None;
+                        let was = (inner.phase == ConnPhase::On).then(|| inner.vpn.take()).flatten();
+                        let prev = inner.vpn_prev.take();
+                        if was.is_some() {
                             inner.phase = ConnPhase::Off;
                             inner.since = None;
                         }
-                        was
+                        let back = match (&was, quick_failed) {
+                            (Some((p, _)), true) => {
+                                let e = inner.results.entry(p.id.clone()).or_default();
+                                e.real = Some(LastResult::Failed { reason: "It stopped answering".into() });
+                                e.tested_at = Some(now_ms());
+                                prev.and_then(|id| inner.profiles.iter().find(|x| x.id == id).map(|x| (x.id.clone(), x.name.clone())))
+                            }
+                            _ => None,
+                        };
+                        (was, back)
                     };
-                    if dropped {
+                    if let (Some((p, _)), true) = (&dropped, quick_failed) {
+                        let why = plain_error(status.error.as_deref().unwrap_or_default());
+                        self.push_log("error", "app", format!("{} didn't answer after VPN mode went live: {}", p.name, status.error.as_deref().unwrap_or_default()));
+                        match back {
+                            Some((id, name)) => {
+                                self.failure("switch_failed", p.name.clone(), Some(name.clone()), format!("{} didn't answer", p.name), format!("Back on {name}. {why}"), false);
+                                self.inner.lock().await.queued = Some(id);
+                                self.queue_kick.notify_one();
+                            }
+                            None => self.failure("connect_failed", p.name.clone(), None, format!("Couldn't connect to {}", p.name), why, false),
+                        }
+                        self.broadcast_state().await;
+                    } else if dropped.is_some() {
                         self.notice("error", "VPN mode stopped", status.error.or(Some("The engine behind it stopped".into())));
                         self.broadcast_state().await;
                     }
@@ -1498,23 +1613,29 @@ impl Daemon {
 
     /// One adapter at a time, so this is break-before-make: the proxy session or previous VPN server stops first.
     async fn connect_vpn(self: &Arc<Self>, profile: Profile, current: Option<Session>, routing: Routing, reopen: bool, generation: u64) {
+        let prev = match &current {
+            Some(s) => Some(s.profile.id.clone()),
+            None => self.inner.lock().await.vpn.as_ref().map(|(p, _)| p.id.clone()),
+        };
         if let Some(s) = current {
             let _ = self.sysproxy.restore();
             s.stop().await;
         }
-        let (dns, probe, had) = {
+        // A running VPN-mode session isn't stopped first: the service replaces it in one step, without the settle time a
+        // full stop needs.
+        let (dns, probe) = {
             let inner = self.inner.lock().await;
-            (inner.settings.vpn_dns.clone(), inner.settings.probe_url.clone(), inner.vpn.is_some())
+            (inner.settings.vpn_dns.clone(), inner.settings.probe_url.clone())
         };
-        if had {
-            let _ = self.svc_call(vpn_svc::proto::Request::Stop).await;
-        }
         let other = tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().ok().and_then(|a| vpn_core::netenv::other_vpn(&a))).await.ok().flatten();
         // With another VPN on, go the way the last test proved: the real adapter only if the server answered there
         // while that VPN was up; otherwise through the VPN, whose kill switch may block the real adapter. The other
         // way is the fallback.
         let direct = self.inner.lock().await.results.get(&profile.id).is_some_and(|r| r.direct_around_vpn);
         let first = if direct { None } else { other.clone() };
+        // As in the proxy connect, a server that passed a test minutes ago goes live once the adapter is up and is
+        // checked right after. Not next to another VPN, whose firewall needs the full check to be named.
+        let fresh = if other.is_none() { self.fresh_result(&profile.id).await } else { None };
         let start = |interface: Option<String>| vpn_svc::proto::Request::Start {
             profile: Box::new(profile.clone()),
             routing: routing.clone(),
@@ -1522,6 +1643,7 @@ impl Daemon {
             mtu: None,
             probe: Some(probe.clone()),
             interface,
+            quick: fresh.is_some(),
         };
         let blocked = |r: &Result<serde_json::Value>| r.as_ref().is_err_and(|e| format!("{e:#}").contains(vpn_svc::proto::FIREWALL_BLOCKED));
         let mut result = self.svc_call(start(first.clone())).await;
@@ -1550,23 +1672,28 @@ impl Daemon {
         }
         match result {
             Ok(st) => {
-                let ms = st.get("verified_ms").and_then(serde_json::Value::as_u64).unwrap_or(0) as u32;
+                let ms = fresh.unwrap_or_else(|| st.get("verified_ms").and_then(serde_json::Value::as_u64).unwrap_or(0) as u32);
                 {
                     let mut inner = self.inner.lock().await;
                     inner.vpn = Some((profile.clone(), ms));
+                    inner.vpn_prev = if fresh.is_some() { prev.filter(|p| *p != profile.id) } else { None };
                     inner.phase = ConnPhase::On;
                     inner.target = None;
                     inner.switching_from = None;
                     inner.since = Some(now_ms());
                     inner.vpn_service = "ready";
                     inner.settings.last_server = Some(profile.id.clone());
-                    let e = inner.results.entry(profile.id.clone()).or_default();
-                    e.real = Some(LastResult::Ok { ms });
-                    e.tested_at = Some(now_ms());
+                    // A quick start keeps the test's time, so it can't keep itself fresh.
+                    if fresh.is_none() {
+                        let e = inner.results.entry(profile.id.clone()).or_default();
+                        e.real = Some(LastResult::Ok { ms });
+                        e.tested_at = Some(now_ms());
+                    }
                     self.persist(&inner);
                 }
                 if !reopen {
-                    self.notice("success", format!("Connected to {}", profile.name), Some(format!("VPN mode, verified in {ms} ms")));
+                    let detail = if fresh.is_some() { format!("VPN mode, {ms} ms in the last test") } else { format!("VPN mode, verified in {ms} ms") };
+                    self.notice("success", format!("Connected to {}", profile.name), Some(detail));
                 }
             }
             Err(e) => {

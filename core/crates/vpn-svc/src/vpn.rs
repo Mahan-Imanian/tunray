@@ -11,7 +11,7 @@ use tokio::sync::{Mutex, broadcast};
 use vpn_core::journal::{Journal, SystemOps, WindowsOps};
 use vpn_core::netenv;
 use vpn_core::xray::config::{Credentials, LocalInbound, TunOptions, tun_config};
-use vpn_core::xray::core::{CoreStore, PINNED, config_check, sha256_file};
+use vpn_core::xray::core::{CoreStore, PINNED, config_check, sha256_cached};
 use vpn_core::xray::process::{CoreEvent, Supervisor, SupervisorOptions, free_ports};
 use vpn_svc::proto::{Event, Phase, StartPlan, Status};
 
@@ -48,8 +48,8 @@ fn physical(adapters: &[netenv::Adapter]) -> Vec<netenv::Adapter> {
 }
 
 fn copy_if_changed(src: &Path, dst: &Path) -> Result<()> {
-    let want = sha256_file(src)?;
-    if dst.exists() && sha256_file(dst).ok().as_deref() == Some(want.as_str()) {
+    let want = sha256_cached(src)?;
+    if dst.exists() && sha256_cached(dst).ok().as_deref() == Some(want.as_str()) {
         return Ok(());
     }
     let tmp = dst.with_extension("tmp");
@@ -118,16 +118,19 @@ impl Controller {
     pub async fn start(self: &Arc<Self>, plan: StartPlan) -> Result<Status> {
         let mut slot = self.session.lock().await;
         if let Some(s) = slot.take() {
-            self.teardown(s).await;
+            self.teardown(s, true).await;
         }
         let name = plan.profile.name.clone();
         self.set_status(Status { phase: Phase::Starting, profile: Some(name.clone()), ..Default::default() });
         let r = self.bring_up(&plan).await;
         match r {
-            Ok((supervisor, verified_ms)) => {
+            Ok((supervisor, verified_ms, local)) => {
                 let generation = self.generation.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
                 let monitor = self.monitor(&supervisor, generation);
                 *slot = Some(Session { generation, supervisor, monitor });
+                if plan.quick {
+                    self.check_after_start(generation, local, plan.probe.clone());
+                }
                 let s = Status { running: true, phase: Phase::Running, profile: Some(name), verified_ms: Some(verified_ms), adapter: Some(netenv::OWN_ADAPTER.into()), error: None };
                 self.set_status(s.clone());
                 tracing::info!("VPN mode is on");
@@ -145,20 +148,50 @@ impl Controller {
     pub async fn stop(&self) -> Status {
         let mut slot = self.session.lock().await;
         if let Some(s) = slot.take() {
-            self.teardown(s).await;
+            self.teardown(s, false).await;
             self.set_status(Status::default());
         }
         self.status()
     }
 
-    async fn teardown(&self, s: Session) {
+    /// The check a quick start skipped. A miss stops this session, unless another has replaced it meanwhile.
+    fn check_after_start(self: &Arc<Self>, generation: u64, local: LocalInbound, probe: String) {
+        let me = self.clone();
+        tokio::spawn(async move {
+            match verify(&local, &probe).await {
+                Ok(ms) => {
+                    tracing::info!("VPN mode passed its check after going live, in {ms} ms");
+                    let mut s = me.status();
+                    if s.running {
+                        s.verified_ms = Some(ms);
+                        me.set_status(s);
+                    }
+                }
+                Err(e) => {
+                    let mut slot = me.session.lock().await;
+                    if slot.as_ref().is_some_and(|s| s.generation == generation)
+                        && let Some(s) = slot.take()
+                    {
+                        me.teardown(s, false).await;
+                        tracing::warn!("VPN mode failed its check after going live: {e:#}");
+                        me.set_status(Status { error: Some(format!("{}: {e:#}", vpn_svc::proto::QUICK_CHECK_FAILED)), ..Default::default() });
+                    }
+                }
+            }
+        });
+    }
+
+    async fn teardown(&self, s: Session, replacing: bool) {
         s.monitor.abort();
         let mut st = self.status();
         st.phase = Phase::Stopping;
         self.set_status(st);
         s.supervisor.stop().await;
-        // Give Windows a moment to remove the adapter before the setting is written back.
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        // Give Windows a moment to remove the adapter before the setting is written back; a replacing session sets it
+        // again at once, so it skips the wait.
+        if !replacing {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
         self.restore();
         tracing::info!("VPN mode is off");
     }
@@ -216,7 +249,7 @@ impl Controller {
         bail!("No pinned Xray core was found next to the service")
     }
 
-    async fn bring_up(&self, plan: &StartPlan) -> Result<(Supervisor, u32)> {
+    async fn bring_up(&self, plan: &StartPlan) -> Result<(Supervisor, u32, LocalInbound)> {
         if !self.elevated {
             bail!("VPN mode needs the TunRay service, which runs with administrator rights; this copy runs without them");
         }
@@ -234,6 +267,7 @@ impl Controller {
         }
         let t0 = std::time::Instant::now();
         let bin = self.stage_core(&data)?;
+        remove_stale_adapters();
         let phys = physical(&adapters);
         let used: Vec<_> = adapters.iter().flat_map(|a| a.ipv4.clone()).collect();
         let subnet = netenv::pick_tun_subnet(&used).context("No free private subnet was found for the VPN adapter")?;
@@ -272,13 +306,28 @@ impl Controller {
             rules.extend(plan.routing.xray_rules());
         }
         std::fs::write(data.join(CONFIG_FILE), serde_json::to_vec_pretty(&cfg)?)?;
-        config_check(&bin, &cfg).await?;
-        tracing::info!("core checked in {} ms{}", t0.elapsed().as_millis(), if chained { ", chained through another VPN" } else { "" });
+        tracing::info!("core staged in {} ms{}", t0.elapsed().as_millis(), if chained { ", chained through another VPN" } else { "" });
 
-        let supervisor = Supervisor::start(bin, cfg, SupervisorOptions { max_restarts: 3, ready_port: Some(local.socks_port), ..Default::default() }).await?;
+        // Started straight away; `xray -test` only runs to explain a start that failed.
+        let supervisor = match Supervisor::start(bin.clone(), cfg.clone(), SupervisorOptions { max_restarts: 3, ready_port: Some(local.socks_port), ..Default::default() }).await {
+            Ok(s) => s,
+            Err(e) => {
+                config_check(&bin, &cfg).await?;
+                return Err(e);
+            }
+        };
         tracing::info!("Xray started at {} ms", t0.elapsed().as_millis());
+        if plan.quick {
+            return match wait_adapter().await {
+                Ok(()) => Ok((supervisor, 0, local)),
+                Err(e) => {
+                    supervisor.stop().await;
+                    Err(e)
+                }
+            };
+        }
         match verify(&local, &plan.probe).await {
-            Ok(ms) => Ok((supervisor, ms)),
+            Ok(ms) => Ok((supervisor, ms, local)),
             Err(e) => {
                 supervisor.stop().await;
                 Err(e)
@@ -315,23 +364,49 @@ where
 /// the new routes send through the TUN adapter.
 async fn verify(local: &LocalInbound, probe: &str) -> Result<u32> {
     let socks = format!("socks5h://{}:{}@127.0.0.1:{}", local.creds.user, local.creds.pass, local.socks_port);
-    vpn_core::connect::verify_retry(&socks, probe, 3, Duration::from_secs(8)).await.context("The server did not answer through Xray")?;
-    tracing::info!("the server answered through Xray");
-
-    let mut up = false;
-    for _ in 0..30 {
-        if netenv::adapters().unwrap_or_default().iter().any(|a| a.name == netenv::OWN_ADAPTER && a.up) {
-            up = true;
-            break;
+    let server = vpn_core::connect::verify_retry(&socks, probe, 3, Duration::from_secs(8));
+    let adapter = through_adapter(probe);
+    tokio::pin!(server, adapter);
+    let mut server_ok = false;
+    loop {
+        tokio::select! {
+            r = &mut adapter => {
+                return match r {
+                    Ok(ms) => {
+                        tracing::info!("traffic passed through the VPN adapter");
+                        Ok(ms)
+                    }
+                    // The server not answering explains the adapter failing too, and is the more useful message.
+                    Err(e) if !server_ok => match server.await {
+                        Err(s) => Err(s.context("The server did not answer through Xray")),
+                        Ok(_) => Err(e),
+                    },
+                    Err(e) => Err(e),
+                };
+            }
+            r = &mut server, if !server_ok => match r {
+                Ok(_) => server_ok = true,
+                Err(e) => return Err(e.context("The server did not answer through Xray")),
+            },
         }
-        tokio::time::sleep(Duration::from_millis(500)).await;
     }
-    if !up {
-        bail!("Xray's VPN adapter did not come up");
+}
+
+async fn wait_adapter() -> Result<()> {
+    for _ in 0..150 {
+        if netenv::adapters().unwrap_or_default().iter().any(|a| a.name == netenv::OWN_ADAPTER && a.up) {
+            tracing::info!("the VPN adapter is up");
+            return Ok(());
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    tracing::info!("the VPN adapter is up");
-    let client = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(8)).build()?;
-    retry(4, Duration::from_secs(2), || {
+    bail!("Xray's VPN adapter did not come up")
+}
+
+async fn through_adapter(probe: &str) -> Result<u32> {
+    wait_adapter().await?;
+    let client = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(6)).build()?;
+    retry(4, Duration::from_millis(500), || {
         let client = client.clone();
         async move {
             let start = std::time::Instant::now();
@@ -349,3 +424,51 @@ async fn verify(local: &LocalInbound, probe: &str) -> Result<u32> {
     .await
     .context(vpn_svc::proto::ADAPTER_TRAFFIC_FAILED)
 }
+
+/// Removes TunRay's adapter device left from an earlier session. Windows keeps it, disconnected, after Xray closes the
+/// adapter; reviving it on Windows 10 can sit in an error state for about 15 s before Wintun gives up and creates a new
+/// one. A fresh device comes up at once. Only devices that aren't present are touched, so a live adapter is safe.
+#[cfg(windows)]
+fn remove_stale_adapters() {
+    use windows_sys::Win32::Devices::DeviceAndDriverInstallation::*;
+    let t0 = std::time::Instant::now();
+    // SAFETY: plain SetupAPI calls on a device list this function owns and destroys before returning; buffers are sized
+    // and passed with their lengths.
+    unsafe {
+        let devs = SetupDiGetClassDevsW(&GUID_DEVCLASS_NET, std::ptr::null(), std::ptr::null_mut(), 0);
+        if devs == 0 || devs == -1 {
+            return;
+        }
+        let mut removed = 0;
+        let mut i = 0;
+        loop {
+            let mut info: SP_DEVINFO_DATA = std::mem::zeroed();
+            info.cbSize = std::mem::size_of::<SP_DEVINFO_DATA>() as u32;
+            if SetupDiEnumDeviceInfo(devs, i, &mut info) == 0 {
+                break;
+            }
+            i += 1;
+            let mut buf = [0u16; 256];
+            let ok = SetupDiGetDeviceRegistryPropertyW(devs, &info, SPDRP_FRIENDLYNAME, std::ptr::null_mut(), buf.as_mut_ptr().cast(), (buf.len() * 2) as u32, std::ptr::null_mut());
+            if ok == 0 {
+                continue;
+            }
+            let name = String::from_utf16_lossy(&buf[..buf.iter().position(|&c| c == 0).unwrap_or(buf.len())]);
+            if !name.starts_with(netenv::OWN_ADAPTER) {
+                continue;
+            }
+            let (mut status, mut problem) = (0u32, 0u32);
+            let present = CM_Get_DevNode_Status(&mut status, &mut problem, info.DevInst, 0) == CR_SUCCESS;
+            if !present && SetupDiRemoveDevice(devs, &mut info) != 0 {
+                removed += 1;
+            }
+        }
+        SetupDiDestroyDeviceInfoList(devs);
+        if removed > 0 {
+            tracing::info!("removed {removed} leftover adapter device(s) in {} ms", t0.elapsed().as_millis());
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn remove_stale_adapters() {}

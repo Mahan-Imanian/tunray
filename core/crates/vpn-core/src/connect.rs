@@ -81,6 +81,7 @@ pub async fn open_routed(bin: &std::path::Path, profile: &Profile, probe_url: &s
 }
 
 pub async fn open_on(bin: &std::path::Path, profile: &Profile, probe_url: &str, local: LocalInbound, routing: &Routing, tuning: &Tuning) -> Result<Session> {
+    let t0 = Instant::now();
     let config = connect_config_tuned(profile, &local, routing, tuning)?;
     // Starting straight away saves a separate `xray -test` run; only a failed start is checked, to say why.
     let supervisor = match Supervisor::start(bin.to_path_buf(), config.clone(), SupervisorOptions { ready_port: Some(local.socks_port), ..Default::default() }).await {
@@ -90,7 +91,10 @@ pub async fn open_on(bin: &std::path::Path, profile: &Profile, probe_url: &str, 
             return Err(e);
         }
     };
-    match verify_retry(&socks_url_of(&local), probe_url, 3, VERIFY_TIMEOUT).await {
+    let ready = t0.elapsed().as_millis();
+    let verified = verify_retry(&socks_url_of(&local), probe_url, 3, VERIFY_TIMEOUT).await;
+    tracing::debug!("open_on: xray ready {ready} ms, verified at {} ms", t0.elapsed().as_millis());
+    match verified {
         Ok(ms) => Ok(Session { profile: profile.clone(), local, verified_ms: ms, supervisor }),
         Err(e) => {
             supervisor.stop().await;
@@ -100,7 +104,7 @@ pub async fn open_on(bin: &std::path::Path, profile: &Profile, probe_url: &str, 
 }
 
 /// Starts a core without the reachability check, for a server that just passed one with the same config.
-async fn start_on(bin: &std::path::Path, profile: &Profile, local: LocalInbound, routing: &Routing, tuning: &Tuning, verified_ms: u32) -> Result<Session> {
+pub async fn start_on(bin: &std::path::Path, profile: &Profile, local: LocalInbound, routing: &Routing, tuning: &Tuning, verified_ms: u32) -> Result<Session> {
     let config = connect_config_tuned(profile, &local, routing, tuning)?;
     let supervisor = Supervisor::start(bin.to_path_buf(), config, SupervisorOptions { ready_port: Some(local.socks_port), ..Default::default() }).await?;
     Ok(Session { profile: profile.clone(), local, verified_ms, supervisor })
@@ -142,7 +146,9 @@ pub async fn switch_on(bin: &std::path::Path, current: Session, next: &Profile, 
         if attempt > 0 {
             tokio::time::sleep(std::time::Duration::from_millis(250)).await;
         }
+        let t = Instant::now();
         if let Ok(s) = start_on(bin, next, local.clone(), routing, tuning, trial.verified_ms).await {
+            tracing::debug!("switch_on: fixed ports retaken in {} ms (attempt {attempt})", t.elapsed().as_millis());
             trial.stop().await;
             return SwitchOutcome::Switched(s);
         }
