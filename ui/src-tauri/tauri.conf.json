@@ -43,7 +43,15 @@
     ],
     "resources": {
       "../../core/cores/26.11.9/xray.exe": "cores/26.11.9/xray.exe",
-      "../../core/cores/26.11.9/wintun.dll": "cores/26.11.9/wintun.dll"
+      "../../core/cores/26.11.9/wintun.dll": "cores/26.11.9/wintun.dll",
+      "../../core/cores/openvpn-2.6.23/openvpn.exe": "cores/openvpn-2.6.23/openvpn.exe",
+      "../../core/cores/openvpn-2.6.23/libcrypto-3-x64.dll": "cores/openvpn-2.6.23/libcrypto-3-x64.dll",
+      "../../core/cores/openvpn-2.6.23/libssl-3-x64.dll": "cores/openvpn-2.6.23/libssl-3-x64.dll",
+      "../../core/cores/openvpn-2.6.23/libpkcs11-helper-1.dll": "cores/openvpn-2.6.23/libpkcs11-helper-1.dll",
+      "../../core/cores/openvpn-2.6.23/legacy.dll": "cores/openvpn-2.6.23/legacy.dll",
+      "../../core/cores/openvpn-2.6.23/vcruntime140.dll": "cores/openvpn-2.6.23/vcruntime140.dll",
+      "../../core/cores/openvpn-2.6.23/LICENSE.txt": "cores/openvpn-2.6.23/LICENSE.txt",
+      "../../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md"
     },
     "windows": {
       "nsis": {
