@@ -1,4 +1,5 @@
-export type LastResult = { result: 'ok'; ms: number } | { result: 'failed'; reason: string } | { result: 'unsupported'; reason: string }
+/** `reachable`: the server answered at its address (OpenVPN servers); nothing went through a tunnel. */
+export type LastResult = { result: 'ok'; ms: number } | { result: 'reachable'; ms: number } | { result: 'failed'; reason: string } | { result: 'unsupported'; reason: string }
 export type TestKind = 'ping' | 'real'
 
 export type ServerView = {
@@ -14,6 +15,11 @@ export type ServerView = {
   tested_at: number | null
   /** The last test only got through another VPN that was on. */
   via_vpn?: boolean
+  /** OpenVPN servers run in VPN mode only. */
+  vpn_only?: boolean
+  /** An OpenVPN server that asks for a username and password, and whether they are saved. */
+  needs_auth?: boolean
+  has_auth?: boolean
 }
 
 export type ConnView = {
@@ -81,9 +87,9 @@ export type Settings = {
 
 export type Conflict = { kind: 'vpn_adapter' | 'system_proxy'; name: string; detail: string; blocks_tun: boolean }
 
-export type ImportSource = { from: 'text'; text: string } | { from: 'url'; url: string } | { from: 'v2rayn'; path: string | null } | { from: 'app'; app: string; path: string | null }
+export type ImportSource = { from: 'text'; text: string } | { from: 'file'; name: string; base64: string } | { from: 'url'; url: string } | { from: 'v2rayn'; path: string | null } | { from: 'app'; app: string; path: string | null }
 export type DetectedApp = { app: string; name: string; path: string; profiles: number; skipped: number; note?: string | null }
-export type ImportSummary = { added: number; duplicates: number; skipped: string[]; ids?: string[]; group?: string | null; subscriptions?: number }
+export type ImportSummary = { added: number; duplicates: number; skipped: string[]; ids?: string[]; group?: string | null; subscriptions?: number; notes?: string[] }
 
 export type EngineEvent =
   | { type: 'state'; snapshot: Snapshot }
@@ -118,6 +124,7 @@ export type Request =
   | { type: 'edit_sub'; id: string; name?: string | null; url?: string | null; auto?: boolean | null }
   | { type: 'remove_sub'; id: string; servers: boolean }
   | { type: 'rename_server'; id: string; name: string }
+  | { type: 'set_server_auth'; id: string; username: string; password: string }
 
 export type LinkStatus = { connected: boolean; error?: string; reconnected?: boolean }
 

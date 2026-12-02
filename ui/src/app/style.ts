@@ -1059,4 +1059,15 @@ export const CSS = `
 @keyframes hy-rise { from { opacity:0; transform:translate(-50%, 8px); } to { opacity:1; transform:translate(-50%, 0); } }
 /* Server names: their own direction (Persian or English) and isolated from the text around them. */
 .hy .who b, .hy .ih-name, .hy-menu .mi-head b, .hy .cm-server, .hy .nm-t { unicode-bidi:isolate; }
+/* OpenVPN: sign-in dialog, VPN-mode-only note, file source. */
+.auth-dlg { max-width:420px !important; }
+.auth-dlg [data-slot=dialog-title] { display:flex; align-items:center; gap:8px; }
+.auth-form { display:flex; flex-direction:column; gap:12px; }
+.auth-form label { display:flex; flex-direction:column; gap:6px; font-size:12px; color:#a1a1a8; }
+.auth-form input { height:34px; border-radius:8px; border:0; padding:0 10px; background:rgba(255,255,255,.06); box-shadow:inset 0 0 0 1px var(--line); color:#f2f2f7; font:13px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; outline:none; }
+.auth-form input:focus { box-shadow:inset 0 0 0 2px var(--accent-ink); }
+.auth-form .add-foot { justify-content:flex-end; display:flex; gap:10px; }
+.auth-err { color:#ff8a84; font-size:12px; margin:0; }
+.hy .only-note { margin:6px 0 0; font-size:12px; line-height:17px; color:#a1a1a8; }
+.add-dlg .add-file-note { font-size:12px; line-height:17px; color:#a1a1a8; max-width:420px; }
 `

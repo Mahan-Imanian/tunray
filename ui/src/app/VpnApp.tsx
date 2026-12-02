@@ -17,7 +17,8 @@ import { Fit } from './Fit'
 import { ServerMenu } from './ServerMenu'
 import { AddDialog } from './AddDialog'
 import { UpdateOutcome, UpdatePill } from './UpdateUI'
-import { imageOf, sourceFor } from './importing'
+import { configFileOf, fileSource, imageOf, sourceFor } from './importing'
+import { AuthDialog } from './AuthDialog'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import logo from '../assets/tunray.png'
@@ -29,7 +30,9 @@ const ActivityPage = lazy(() => import('./pages/Activity'))
 const LogsPage = lazy(() => import('./pages/Logs'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
 const PAGES: Page[] = ['overview', 'servers', 'rules', 'activity', 'logs', 'settings']
-import type { ImportSource, ImportSummary, Mode, Settings } from './types'
+import type { ImportSource, ImportSummary, Mode, ServerView, Settings } from './types'
+
+type ServerViewLite = Pick<ServerView, 'id' | 'name' | 'needs_auth' | 'has_auth'>
 
 type Filter = 'all' | 'working' | 'untested' | 'failed'
 const SPRING = { type: 'spring' as const, visualDuration: 0.35, bounce: 0.12 }
@@ -94,6 +97,7 @@ export default function VpnApp() {
   const [pending, setPending] = useState<Set<string>>(new Set())
   const [announce, setAnnounce] = useState('')
   const [addOpen, setAddOpen] = useState(false)
+  const [authFor, setAuthFor] = useState<{ id: string; name: string; then: boolean } | null>(null)
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
   const [menuFor, setMenuFor] = useState<string | null>(null)
   const subs = snap?.subs ?? []
@@ -177,6 +181,8 @@ export default function VpnApp() {
     const id = toast.loading(source.from === 'url' ? t('Updating subscription…') : source.from === 'v2rayn' || source.from === 'app' ? t('Reading the other app…') : t('Adding servers…'))
     try {
       const r = await call<ImportSummary>({ type: 'import', source }, { quiet: true })
+      const notes = r.notes ?? []
+      if (notes.length) toast.info(t('Some options were left out'), { description: notes.slice(0, 6).join('\n') + (notes.length > 6 ? '\n…' : ''), duration: 9000 })
       const bits = [
         r.subscriptions ? t('{n} subscriptions brought over', { n: r.subscriptions }) : '',
         r.duplicates ? t('{n} already in the list', { n: r.duplicates }) : '',
@@ -184,7 +190,7 @@ export default function VpnApp() {
       ]
         .filter(Boolean)
         .join(t(', '))
-      if (r.added === 0 && r.skipped.length && !r.duplicates) toast.error(t('Nothing was added'), { id, description: r.skipped[0] })
+      if (r.added === 0 && r.skipped.length && !r.duplicates) toast.error(t('Nothing was added'), { id, description: t(r.skipped[0]) })
       else if (r.added === 0) toast(t('Your list is up to date'), { id, description: bits || undefined })
       else if (r.skipped.length) toast(r.added === 1 ? t('Added 1 server') : t('Added {n} servers', { n: r.added }), { id, description: bits })
       // New servers appear and start testing on screen, which says it better than a toast.
@@ -197,10 +203,13 @@ export default function VpnApp() {
         setGroup(r.group ?? null)
         const s = await call<Settings>({ type: 'get_settings' }, { quiet: true }).catch(() => null)
         if (s?.test_after_import !== false) testIds(ids)
+        const fresh = await call<{ servers: ServerViewLite[] }>({ type: 'get_state' }, { quiet: true }).catch(() => null)
+        const ask = fresh?.servers.find((x) => ids.includes(x.id) && x.needs_auth && !x.has_auth)
+        if (ask) setAuthFor({ id: ask.id, name: ask.name, then: false })
       }
       return true
     } catch (e) {
-      toast.error(t("Couldn't add servers"), { id, description: String(e) })
+      toast.error(t("Couldn't add servers"), { id, description: t(String(e).replace(/^Error: /, '')) })
       return false
     }
   }
@@ -269,11 +278,25 @@ export default function VpnApp() {
       e.preventDefault()
       void runImport(sourceFor(text))
     }
+    const over = (e: DragEvent) => {
+      if (!addOpen && [...(e.dataTransfer?.items ?? [])].some((i) => i.kind === 'file')) e.preventDefault()
+    }
+    const drop = (e: DragEvent) => {
+      if (addOpen) return
+      const file = configFileOf(e.dataTransfer?.files)
+      if (!file) return
+      e.preventDefault()
+      void fileSource(file).then(runImport)
+    }
     window.addEventListener('keydown', k)
     window.addEventListener('paste', paste)
+    window.addEventListener('dragover', over)
+    window.addEventListener('drop', drop)
     return () => {
       window.removeEventListener('keydown', k)
       window.removeEventListener('paste', paste)
+      window.removeEventListener('dragover', over)
+      window.removeEventListener('drop', drop)
     }
   })
 
@@ -331,6 +354,16 @@ export default function VpnApp() {
     if (s.result === 'unsupported') {
       setSel(id)
       toast.warning(t("{name} can't be used yet", { name: s.name }), { description: t('This app does not support its protocol yet.') })
+      return
+    }
+    if (s.vpn_only && modeOf(conn) !== 'vpn') {
+      setSel(id)
+      toast.warning(t('OpenVPN servers work in VPN mode only'), { description: t('Turn on VPN mode to use {name}. App ports and Whole PC run through Xray, which can\'t carry OpenVPN.', { name: s.name }) })
+      return
+    }
+    if (s.needs_auth && !s.has_auth) {
+      setSel(id)
+      setAuthFor({ id, name: s.name, then: true })
       return
     }
     setOptimistic(id)
@@ -472,7 +505,7 @@ export default function VpnApp() {
         <span className="bgh" />
         <span className="sig" aria-hidden>
           <Signal delay={s.delay} result={tst ? 'testing' : s.result} />
-          <span className={`ms ${s.result}`}>{tst ? t('testing') : s.delay != null ? ms(s.delay) : s.result === 'failed' ? t('failed') : s.result === 'unsupported' ? t('n/a') : t('not tested')}</span>
+          <span className={`ms ${s.result}`}>{tst ? t('testing') : s.delay != null ? ms(s.delay) : s.result === 'reachable' ? t('reachable') : s.result === 'failed' ? t('failed') : s.result === 'unsupported' ? t('n/a') : t('not tested')}</span>
         </span>
         <span className="who" aria-hidden>
           <b>
@@ -990,7 +1023,12 @@ export default function VpnApp() {
                       <div>
                         <div className="gh">{t('Performance')}</div>
                         <div className="grp">
-                          <div className="kv"><span>{t('Delay')}</span><span>{cur.delay != null ? ms(cur.delay) : '—'}</span></div>
+                          {cur.result === 'reachable' ? (
+                            <div className="kv"><span>{t('Reachable')}</span><span>{cur.reachMs != null ? ms(cur.reachMs) : '—'}</span></div>
+                          ) : (
+                            <div className="kv"><span>{t('Delay')}</span><span>{cur.delay != null ? ms(cur.delay) : '—'}</span></div>
+                          )}
+                          {cur.result === 'reachable' && <p className="only-note">{t('The server answers at its address. The delay through the tunnel shows after you connect.')}</p>}
                           {cur.via_vpn && (cur.result === 'ok' || cur.result === 'slow') && <p className="via-note">{t('It only answered through the other VPN that is on, so it may not work once that VPN is off.')}</p>}
                           <div className="kv"><span>{t('TCP ping')}</span><span>{cur.pingMs != null ? ms(cur.pingMs) : '—'}</span></div>
                           <div className="kv"><span>{t('Last tested')}</span><span>{ago(cur.tested_at)}</span></div>
@@ -1004,7 +1042,16 @@ export default function VpnApp() {
                           <div className="kv"><span>{t('Security')}</span><span>{cur.security === 'none' ? t('None') : cur.security}</span></div>
                           <div className="kv"><span>{t('Port')}</span><span>{cur.port}</span></div>
                           <div className="kv"><span>{t('Group')}</span><span>{cur.group}</span></div>
+                          {cur.needs_auth && (
+                            <div className="kv">
+                              <span>{t('Sign-in')}</span>
+                              <button className="btn ghost small" onClick={() => setAuthFor({ id: cur.id, name: cur.name, then: false })}>
+                                {cur.has_auth ? t('Change') : t('Add')}
+                              </button>
+                            </div>
+                          )}
                         </div>
+                        {cur.vpn_only && <p className="only-note">{t('OpenVPN servers run in VPN mode only.')}</p>}
                       </div>
                       {!(liveId === cur.id && protectedNow) && (
                         <button className="btn ghost danger" onClick={() => remove(cur.id)}>
@@ -1041,6 +1088,20 @@ export default function VpnApp() {
         subCount={snap?.subs?.length ?? 0}
         updateSubs={() => void updateSubs(call, null)}
         setMode={setMode}
+      />
+      <AuthDialog
+        server={authFor}
+        call={call}
+        onClose={() => setAuthFor(null)}
+        onSaved={(id) => {
+          const then = authFor?.then
+          setAuthFor(null)
+          toast.success(t('Sign-in details saved'))
+          if (then) {
+            setOptimistic(id)
+            void call({ type: 'connect', id }).catch(() => setOptimistic(null))
+          }
+        }}
       />
       <AddDialog open={addOpen} onOpenChange={setAddOpen} onImport={runImport} onImage={importQr} demo={kind === 'demo'} call={call} />
       <UpdateOutcome call={call} engineReady={link.connected && snap != null} />

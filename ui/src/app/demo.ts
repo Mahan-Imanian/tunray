@@ -13,6 +13,7 @@ const seed: [string, string, string, string, string, number][] = [
   ['Tokyo Hysteria', 'Backup provider', 'Hysteria2', 'UDP', 'TLS', 443],
   ['Istanbul XHTTP', 'Added by hand', 'VLESS', 'XHTTP', 'REALITY', 8443],
   ['Dubai CDN', 'Added by hand', 'VLESS', 'WebSocket', 'TLS', 2083],
+  ['Tokyo OpenVPN', 'Added by hand', 'OpenVPN', 'TCP', 'TLS', 443],
 ]
 
 const PROTO: Record<string, string> = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', ss: 'Shadowsocks', hy2: 'Hysteria2', hysteria2: 'Hysteria2' }
@@ -50,6 +51,7 @@ export function createDemoBackend(): Backend {
     ping: null,
     real: null,
     tested_at: null,
+    ...(protocol === 'OpenVPN' ? { vpn_only: true, needs_auth: true, has_auth: false } : {}),
   }))
   if (want > seed.length) servers.forEach((s, i) => (s.name = `${s.name} ${i + 1}`))
   const conn: Snapshot['conn'] = { phase: 'off', live_id: null, target_id: null, verified_ms: null, since: null, socks: null, http: null, system_proxy: false }
@@ -157,7 +159,7 @@ export function createDemoBackend(): Backend {
         log('error', 'app', `Couldn't reach ${s.name}: still connected through ${prev.name}`)
       } else {
         Object.assign(conn, { phase: 'off', live_id: null, since: null, verified_ms: null })
-        emit({ type: 'notice', level: 'error', title: t("Couldn't connect to {name}", { name: s.name }), detail: res.reason })
+        emit({ type: 'notice', level: 'error', title: t("Couldn't connect to {name}", { name: s.name }), detail: 'reason' in res ? res.reason : null })
       }
     } else {
       s.real = res
@@ -171,6 +173,7 @@ export function createDemoBackend(): Backend {
   async function importServers(r: Req<'import'>): Promise<ImportSummary> {
     if (r.source.from === 'v2rayn' || r.source.from === 'app') throw new Error('Importing from v2rayN works in the desktop app')
     if (r.source.from === 'url') throw new Error('Subscriptions are fetched by the engine in the desktop app')
+    if (r.source.from === 'file') throw new Error('Config files are read by the engine in the desktop app')
     let added = 0
     const skipped: string[] = []
     for (const l of r.source.text.split(/\s+/).filter(Boolean)) {
@@ -267,6 +270,13 @@ export function createDemoBackend(): Backend {
         if (i < 0) throw new Error('That subscription no longer exists')
         const [x] = subs.splice(i, 1)
         if (req.servers) for (let k = servers.length - 1; k >= 0; k--) if (servers[k].group === x.name && servers[k].id !== conn.live_id) servers.splice(k, 1)
+        pushState()
+        return null
+      }
+      case 'set_server_auth': {
+        const v = servers.find((x) => x.id === req.id)
+        if (!v) throw new Error('That server no longer exists')
+        v.has_auth = true
         pushState()
         return null
       }

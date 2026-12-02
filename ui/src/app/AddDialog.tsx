@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { CheckCircle2, CircleAlert, ClipboardPaste, Database, ImageUp, Loader2, QrCode, Smartphone, X } from 'lucide-react'
+import { CheckCircle2, CircleAlert, ClipboardPaste, Database, FileUp, ImageUp, Loader2, QrCode, Smartphone, X } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { t } from './i18n'
-import { imageOf, sourceFor } from './importing'
+import { configFileOf, fileSource, imageOf, sourceFor } from './importing'
 import type { DetectedApp, ImportSource, Request } from './types'
 
-type Source = 'paste' | 'qr' | 'apps' | 'phone'
+type Source = 'paste' | 'file' | 'qr' | 'apps' | 'phone'
 
 const PROTOCOL: Record<string, string> = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', ss: 'Shadowsocks', hy2: 'Hysteria2', hysteria2: 'Hysteria2', wireguard: 'WireGuard', wg: 'WireGuard' }
 
@@ -15,6 +15,7 @@ function describe(text: string): { ok: boolean; label: string; links?: number } 
   if (/^https?:\/\/\S+$/i.test(s)) return { ok: true, label: t('A subscription address. It updates by itself from now on.') }
   if (/^\s*proxies\s*:/m.test(s)) return { ok: true, label: t('A Clash config') }
   if (/"outbounds"\s*:/.test(s)) return { ok: true, label: t('A sing-box config') }
+  if (/^\s*remote\s+\S+/m.test(s) && (/^\s*client\s*$/m.test(s) || /<ca>/.test(s)) && !s.includes('://')) return { ok: true, label: t('An OpenVPN config. It runs in VPN mode.'), links: 1 }
   const counts = new Map<string, number>()
   for (const m of s.matchAll(/(^|\s)([a-z][a-z0-9+]{1,15}):\/\//gim)) {
     const k = m[2].toLowerCase()
@@ -29,10 +30,11 @@ function describe(text: string): { ok: boolean; label: string; links?: number } 
   return { ok: false, label: t("This doesn't look like server links yet.") }
 }
 
-const FORMATS = ['vless://', 'vmess://', 'trojan://', 'ss://', 'hy2://', 'https://', 'base64', 'Clash', 'sing-box']
+const FORMATS = ['vless://', 'vmess://', 'trojan://', 'ss://', 'hy2://', 'https://', 'base64', 'Clash', 'sing-box', '.ovpn']
 
 const SOURCES = (): [Source, typeof QrCode, string, string][] => [
   ['paste', ClipboardPaste, t('Links or subscription'), t('Share links, a subscription or a config')],
+  ['file', FileUp, t('Config file'), t('OpenVPN .ovpn or NPV Tunnel .npvt')],
   ['qr', QrCode, t('QR code'), t('A screenshot or a photo')],
   ['apps', Database, t('Another app'), t('v2rayN, NekoRay or Throne')],
   ['phone', Smartphone, t('Your phone'), t('v2rayNG, Hiddify or NekoBox')],
@@ -60,6 +62,7 @@ export function AddDialog({
   const [apps, setApps] = useState<DetectedApp[] | null>(null)
   const [clipHint, setClipHint] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
+  const configRef = useRef<HTMLInputElement>(null)
   const textRef = useRef<HTMLTextAreaElement>(null)
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
 
@@ -81,6 +84,11 @@ export function AddDialog({
     if (!img || busy) return
     setBusy(true)
     finish(await onImage(img))
+  }
+  const fromFile = async (file: File | null | undefined) => {
+    if (!file || busy) return
+    setBusy(true)
+    finish(await onImport(await fileSource(file)))
   }
   const submit = async (s: ImportSource) => {
     if (busy) return
@@ -147,7 +155,7 @@ export function AddDialog({
       <DialogContent
         className={`hy-dlg add-dlg dark${dragging ? ' dropping' : ''}`}
         onDragOver={(e) => {
-          if ([...e.dataTransfer.items].some((i) => i.type.startsWith('image/'))) {
+          if ([...e.dataTransfer.items].some((i) => i.kind === 'file')) {
             e.preventDefault()
             setDragging(true)
           }
@@ -157,6 +165,12 @@ export function AddDialog({
         }}
         onDrop={(e) => {
           setDragging(false)
+          const config = configFileOf(e.dataTransfer.files)
+          if (config) {
+            e.preventDefault()
+            void fromFile(config)
+            return
+          }
           const img = imageOf(e.dataTransfer.items)
           if (!img) return
           e.preventDefault()
@@ -273,6 +287,30 @@ export function AddDialog({
                   </button>
                 </div>
               </>
+            )}
+
+            {source === 'file' && (
+              <div className="add-drop">
+                <FileUp size={34} aria-hidden />
+                <b>{busy ? t('Reading the file…') : t('Drop an .ovpn or .npvt file here')}</b>
+                <span className="add-file-note">{t('OpenVPN servers run in VPN mode only. Options that run programs or write files are removed for safety, and TunRay lists them.')}</span>
+                <button className="btn ghost" disabled={busy} onClick={() => configRef.current?.click()}>
+                  <FileUp size={15} aria-hidden />
+                  {t('Open file')}
+                </button>
+                <input
+                  ref={configRef}
+                  type="file"
+                  accept=".ovpn,.conf,.npvt,.txt"
+                  hidden
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    e.target.value = ''
+                    void fromFile(f)
+                  }}
+                />
+                <small>{t('Locked NPV Tunnel files can\'t be read. Copy the share link from NPV Tunnel and paste it instead.')}</small>
+              </div>
             )}
 
             {source === 'qr' && (
