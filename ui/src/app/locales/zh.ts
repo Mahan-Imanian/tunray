@@ -640,14 +640,9 @@ const dict: Record<string, string> = {
   "v2rayNG, Hiddify or NekoBox": "v2rayNG、Hiddify 或 NekoBox",
   "An OpenVPN config. It runs in VPN mode.": "一个 OpenVPN 配置，在 VPN 模式下运行。",
   "Config file": "配置文件",
-  "OpenVPN .ovpn or NPV Tunnel .npvt": "OpenVPN 的 .ovpn 或 NPV Tunnel 的 .npvt",
   "Reading the file…": "正在读取文件…",
-  "Drop an .ovpn or .npvt file here": "把 .ovpn 或 .npvt 文件拖到这里",
   "OpenVPN servers run in VPN mode only. Options that run programs or write files are removed for safety, and TunRay lists them.": "OpenVPN 服务器只能在 VPN 模式下使用。会运行程序或写入文件的选项会出于安全考虑被移除，TunRay 会列出它们。",
   "Open file": "打开文件",
-  "Locked NPV Tunnel files can't be read. Copy the share link from NPV Tunnel and paste it instead.": "无法读取已锁定的 NPV Tunnel 文件。请在 NPV Tunnel 中复制分享链接，然后粘贴到这里。",
-  "This NPV Tunnel file is locked or in a format TunRay can't read. Copy the share link from NPV Tunnel and paste it here instead.": "此 NPV Tunnel 文件已锁定，或者是 TunRay 无法读取的格式。请在 NPV Tunnel 中复制分享链接，然后粘贴到这里。",
-  "The NPV Tunnel file has no server TunRay can connect": "这个 NPV Tunnel 文件里没有 TunRay 能连接的服务器",
   "Sign in to {name}": "登录 {name}",
   "This OpenVPN server asks for a username and password. TunRay keeps the password encrypted for your Windows account.": "此 OpenVPN 服务器需要用户名和密码。TunRay 会为你的 Windows 账户加密保存密码。",
   "Username": "用户名",
@@ -670,6 +665,8 @@ const dict: Record<string, string> = {
   "The OpenVPN server turned the connection down. It may be full, or it may need a username and password": "OpenVPN 服务器拒绝了连接。它可能已满，或需要用户名和密码",
   "Left out for safety or because it does nothing here: {list}": "出于安全或因在此无用而省略：{list}",
   "{name} is connected. If its firewall or kill switch is on, it blocks VPN mode and this server can't connect until you turn that off or disconnect it.": "{name} 已连接。如果它的防火墙或断网保护已开启，会阻止 VPN 模式，在你关闭它或断开连接之前，此服务器无法连接。",
+  "An OpenVPN .ovpn file": "一个 OpenVPN .ovpn 文件",
+  "Drop an .ovpn file here": "把 .ovpn 文件拖到这里",
 }
 
 export default dict

@@ -532,9 +532,7 @@ impl Daemon {
                 }
                 let lower = name.to_ascii_lowercase();
                 let stem = std::path::Path::new(&name).file_stem().map(|s| s.to_string_lossy().to_string());
-                if lower.ends_with(".npvt") {
-                    vpn_core::parse::npvt::import_npvt(&bytes)
-                } else if lower.ends_with(".ovpn") || lower.ends_with(".conf") {
+                if lower.ends_with(".ovpn") || lower.ends_with(".conf") {
                     vpn_core::parse::import_ovpn(&String::from_utf8_lossy(&bytes), stem.as_deref())
                 } else {
                     import_text(&String::from_utf8_lossy(&bytes))
@@ -622,7 +620,7 @@ impl Daemon {
         Ok(ImportSummary {
             added,
             duplicates: report.duplicates,
-            skipped: report.skipped.iter().map(|s| if s.scheme == "openvpn" || s.scheme == "npvt" { s.reason.clone() } else { format!("Line {}: {}", s.line, s.reason) }).collect(),
+            skipped: report.skipped.iter().map(|s| if s.scheme == "openvpn" { s.reason.clone() } else { format!("Line {}: {}", s.line, s.reason) }).collect(),
             ids,
             group,
             subscriptions: new_subs,

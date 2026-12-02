@@ -10,15 +10,15 @@ export function sourceFor(text: string): ImportSource {
   return /^https?:\/\/\S+$/i.test(s) ? { from: 'url', url: s } : { from: 'text', text: s }
 }
 
-const CONFIG_EXT = /\.(ovpn|conf|npvt|txt)$/i
+const CONFIG_EXT = /\.(ovpn|conf|txt)$/i
 
-/** An .ovpn, .npvt or text file among dropped files; images are read as QR codes instead. */
+/** An .ovpn or text file among dropped files; images are read as QR codes instead. */
 export function configFileOf(files: FileList | undefined): File | null {
   for (const f of files ?? []) if (CONFIG_EXT.test(f.name)) return f
   return null
 }
 
-/** Files go to the engine as base64, so binary ones (locked .npvt) arrive intact. */
+/** Files go to the engine as base64, so any text encoding arrives intact. */
 export async function fileSource(file: File): Promise<ImportSource> {
   const bytes = new Uint8Array(await file.arrayBuffer())
   let bin = ''

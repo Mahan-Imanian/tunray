@@ -54,12 +54,11 @@ they are:
   list, a whole Clash (Mihomo) YAML or sing-box JSON config, or an `https://`
   subscription address. The box tells you what it recognised before you add it.
 - **Config file.** Drop or open an OpenVPN `.ovpn` file (pasting its text in
-  the box above works too), or an NPV Tunnel `.npvt` file. Dropping a file
-  anywhere on the main window also works. OpenVPN options that run programs,
+  the box above works too). Dropping it anywhere on the main window also
+  works. OpenVPN options that run programs,
   read or write files or take control of OpenVPN are removed, and TunRay lists
   what it left out. A config that points to separate certificate or key files
-  is refused; put their contents inline. A locked NPV Tunnel file can't be
-  read, so copy the share link from NPV Tunnel and paste it instead.
+  is refused; put their contents inline.
 - **QR code.** Open, drop or paste a screenshot or photo. Every QR code in the
   image comes in. On Windows, <kbd>Win</kbd> <kbd>Shift</kbd> <kbd>S</kbd> then
   <kbd>Ctrl</kbd> <kbd>V</kbd> is the quickest way.

@@ -23,7 +23,7 @@ pub enum ImportSource {
     Text {
         text: String,
     },
-    /// A file picked or dropped in the window, as base64: .ovpn, .npvt, or a text file of links.
+    /// A file picked or dropped in the window, as base64: .ovpn, or a text file of links.
     File {
         name: String,
         base64: String,

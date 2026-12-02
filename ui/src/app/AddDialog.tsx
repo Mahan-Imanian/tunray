@@ -34,7 +34,7 @@ const FORMATS = ['vless://', 'vmess://', 'trojan://', 'ss://', 'hy2://', 'https:
 
 const SOURCES = (): [Source, typeof QrCode, string, string][] => [
   ['paste', ClipboardPaste, t('Links or subscription'), t('Share links, a subscription or a config')],
-  ['file', FileUp, t('Config file'), t('OpenVPN .ovpn or NPV Tunnel .npvt')],
+  ['file', FileUp, t('Config file'), t('An OpenVPN .ovpn file')],
   ['qr', QrCode, t('QR code'), t('A screenshot or a photo')],
   ['apps', Database, t('Another app'), t('v2rayN, NekoRay or Throne')],
   ['phone', Smartphone, t('Your phone'), t('v2rayNG, Hiddify or NekoBox')],
@@ -292,7 +292,7 @@ export function AddDialog({
             {source === 'file' && (
               <div className="add-drop">
                 <FileUp size={34} aria-hidden />
-                <b>{busy ? t('Reading the file…') : t('Drop an .ovpn or .npvt file here')}</b>
+                <b>{busy ? t('Reading the file…') : t('Drop an .ovpn file here')}</b>
                 <span className="add-file-note">{t('OpenVPN servers run in VPN mode only. Options that run programs or write files are removed for safety, and TunRay lists them.')}</span>
                 <button className="btn ghost" disabled={busy} onClick={() => configRef.current?.click()}>
                   <FileUp size={15} aria-hidden />
@@ -301,7 +301,7 @@ export function AddDialog({
                 <input
                   ref={configRef}
                   type="file"
-                  accept=".ovpn,.conf,.npvt,.txt"
+                  accept=".ovpn,.conf,.txt"
                   hidden
                   onChange={(e) => {
                     const f = e.target.files?.[0]
@@ -309,7 +309,6 @@ export function AddDialog({
                     void fromFile(f)
                   }}
                 />
-                <small>{t('Locked NPV Tunnel files can\'t be read. Copy the share link from NPV Tunnel and paste it instead.')}</small>
               </div>
             )}
 

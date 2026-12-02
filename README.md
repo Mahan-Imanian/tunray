@@ -131,8 +131,6 @@ The [user guide](docs/user-guide.md) covers every setting.
   or write files or take control of OpenVPN are removed and listed, and a
   username and password, where asked, are kept encrypted for your Windows
   account.
-- NPV Tunnel `.npvt` files when they are plain data; locked ones aren't
-  decrypted, and TunRay asks for the share link instead.
 - Imports from v2rayN, NekoRay and Throne on the same PC, subscriptions
   included, without changing them.
 - Subscriptions update on demand (<kbd>Ctrl</kbd> <kbd>U</kbd>) or every few
@@ -259,7 +257,6 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
   traffic passing has not been seen yet: on the test PC (Windows 10 with
   Windscribe connected) Windscribe's firewall blocked VPN mode, so tests
   reached "Initialization Sequence Completed" but not traffic.
-- Locked NPV Tunnel files can't be read.
 - Newer NekoBox builds keep their profiles in a database TunRay can't read;
   paste their share links instead.
 - The translations haven't been reviewed by native speakers yet. Server names

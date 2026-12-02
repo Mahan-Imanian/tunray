@@ -640,14 +640,9 @@ const dict: Record<string, string> = {
   "v2rayNG, Hiddify or NekoBox": "v2rayNG, Hiddify или NekoBox",
   "An OpenVPN config. It runs in VPN mode.": "Конфигурация OpenVPN. Работает в режиме VPN.",
   "Config file": "Файл конфигурации",
-  "OpenVPN .ovpn or NPV Tunnel .npvt": ".ovpn от OpenVPN или .npvt от NPV Tunnel",
   "Reading the file…": "Чтение файла…",
-  "Drop an .ovpn or .npvt file here": "Перетащите сюда файл .ovpn или .npvt",
   "OpenVPN servers run in VPN mode only. Options that run programs or write files are removed for safety, and TunRay lists them.": "Серверы OpenVPN работают только в режиме VPN. Параметры, которые запускают программы или записывают файлы, удаляются ради безопасности, и TunRay показывает их список.",
   "Open file": "Открыть файл",
-  "Locked NPV Tunnel files can't be read. Copy the share link from NPV Tunnel and paste it instead.": "Заблокированные файлы NPV Tunnel прочитать нельзя. Скопируйте ссылку для обмена в NPV Tunnel и вставьте её сюда.",
-  "This NPV Tunnel file is locked or in a format TunRay can't read. Copy the share link from NPV Tunnel and paste it here instead.": "Этот файл NPV Tunnel заблокирован или в формате, который TunRay не может прочитать. Скопируйте ссылку для обмена в NPV Tunnel и вставьте её сюда.",
-  "The NPV Tunnel file has no server TunRay can connect": "В файле NPV Tunnel нет серверов, к которым TunRay может подключиться",
   "Sign in to {name}": "Вход на {name}",
   "This OpenVPN server asks for a username and password. TunRay keeps the password encrypted for your Windows account.": "Этот сервер OpenVPN запрашивает имя пользователя и пароль. TunRay хранит пароль в зашифрованном виде для вашей учётной записи Windows.",
   "Username": "Имя пользователя",
@@ -670,6 +665,8 @@ const dict: Record<string, string> = {
   "The OpenVPN server turned the connection down. It may be full, or it may need a username and password": "Сервер OpenVPN отклонил подключение. Возможно, он переполнен или требует имя пользователя и пароль",
   "Left out for safety or because it does nothing here: {list}": "Не перенесено ради безопасности или потому что здесь не нужно: {list}",
   "{name} is connected. If its firewall or kill switch is on, it blocks VPN mode and this server can't connect until you turn that off or disconnect it.": "{name} подключён. Если у него включён брандмауэр или kill switch, он блокирует режим VPN, и этот сервер не подключится, пока вы его не выключите или не отключите.",
+  "An OpenVPN .ovpn file": "Файл OpenVPN .ovpn",
+  "Drop an .ovpn file here": "Перетащите сюда файл .ovpn",
 }
 
 export default dict

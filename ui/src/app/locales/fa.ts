@@ -640,14 +640,9 @@ const dict: Record<string, string> = {
   "v2rayNG, Hiddify or NekoBox": "v2rayNG، Hiddify یا NekoBox",
   "An OpenVPN config. It runs in VPN mode.": "یک پیکربندی OpenVPN. در حالت VPN اجرا می‌شود.",
   "Config file": "فایل پیکربندی",
-  "OpenVPN .ovpn or NPV Tunnel .npvt": "‏.ovpn از OpenVPN یا ‏.npvt از NPV Tunnel",
   "Reading the file…": "در حال خواندن فایل…",
-  "Drop an .ovpn or .npvt file here": "یک فایل ‎.ovpn یا ‎.npvt را اینجا رها کنید",
   "OpenVPN servers run in VPN mode only. Options that run programs or write files are removed for safety, and TunRay lists them.": "سرورهای OpenVPN فقط در حالت VPN کار می‌کنند. گزینه‌هایی که برنامه اجرا می‌کنند یا فایل می‌نویسند برای امنیت حذف می‌شوند و TunRay فهرستشان را نشان می‌دهد.",
   "Open file": "باز کردن فایل",
-  "Locked NPV Tunnel files can't be read. Copy the share link from NPV Tunnel and paste it instead.": "فایل‌های قفل‌شدهٔ NPV Tunnel خوانده نمی‌شوند. لینک اشتراک را از NPV Tunnel کپی کنید و به‌جایش اینجا بچسبانید.",
-  "This NPV Tunnel file is locked or in a format TunRay can't read. Copy the share link from NPV Tunnel and paste it here instead.": "این فایل NPV Tunnel قفل است یا قالبی دارد که TunRay نمی‌تواند بخواند. لینک اشتراک را از NPV Tunnel کپی کنید و به‌جایش اینجا بچسبانید.",
-  "The NPV Tunnel file has no server TunRay can connect": "فایل NPV Tunnel هیچ سروری ندارد که TunRay بتواند به آن وصل شود",
   "Sign in to {name}": "ورود به {name}",
   "This OpenVPN server asks for a username and password. TunRay keeps the password encrypted for your Windows account.": "این سرور OpenVPN نام کاربری و رمز عبور می‌خواهد. TunRay رمز را برای حساب ویندوز شما رمزگذاری‌شده نگه می‌دارد.",
   "Username": "نام کاربری",
@@ -670,6 +665,8 @@ const dict: Record<string, string> = {
   "The OpenVPN server turned the connection down. It may be full, or it may need a username and password": "سرور OpenVPN اتصال را رد کرد. شاید پر باشد یا نام کاربری و رمز عبور بخواهد",
   "Left out for safety or because it does nothing here: {list}": "برای امنیت یا چون اینجا کاری نمی‌کنند کنار گذاشته شدند: {list}",
   "{name} is connected. If its firewall or kill switch is on, it blocks VPN mode and this server can't connect until you turn that off or disconnect it.": "{name} وصل است. اگر فایروال یا کیل‌سوییچ آن روشن باشد، جلوی حالت VPN را می‌گیرد و این سرور تا وقتی آن را خاموش یا قطع نکنید وصل نمی‌شود.",
+  "An OpenVPN .ovpn file": "یک فایل ‎.ovpn از OpenVPN",
+  "Drop an .ovpn file here": "یک فایل ‎.ovpn را اینجا رها کنید",
 }
 
 export default dict
