@@ -7,41 +7,36 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-03
+
 ### Added
 
-- OpenVPN servers: `.ovpn` files dropped on the window, opened from the new Config file source in Add servers, or pasted. They run in VPN mode through a bundled OpenVPN 2.6.23 on TunRay's Wintun adapter. Options that run programs, read or write files, or take control of OpenVPN are removed on import and listed; the service checks the config again before every start. Usernames and passwords are asked for when a server needs them and stored with Windows DPAPI.
-- OpenVPN servers are pinged in tests: the time the server takes to answer an OpenVPN hello, shown with the server as Online. The delay through the tunnel replaces it after a connect.
-- Dropping an .ovpn file or a QR screenshot works in the installed app, on the main window and in Add servers; the window used to take the drop before the page saw it.
-- Older `.ovpn` files are brought up to OpenVPN 2.6: a `cipher` the server needs joins `data-ciphers` and becomes the fallback, `ns-cert-type` becomes `remote-cert-tls`, and a certificate without its key (or a key without its certificate) is left out with a note instead of stopping OpenVPN. Servers imported by an earlier build are sanitised again before each connect.
-- In VPN mode an OpenVPN server connects in about 2 s (23 s in the first build): lookups go straight to the tunnel's resolver, the tunnel address skips Windows' duplicate-address wait, OpenVPN sets it through IP Helper instead of slow netsh calls, the check is one TCP round trip through the tunnel, and the binaries are checked when the service starts.
-- THIRD-PARTY-NOTICES.md, installed with the app, and the OpenVPN source attached to each release.
+- OpenVPN servers. Drop `.ovpn` files on the window, open them from the new Config file source in Add servers, or paste their text. They run in VPN mode through a bundled OpenVPN 2.6.23 on TunRay's own Wintun adapter. Options that run programs, read or write files, or take control of OpenVPN are removed on import and listed, and the service checks the config again before every start. When a server needs a username and password, TunRay asks once and keeps them encrypted with Windows DPAPI.
+- An OpenVPN server connects in about 2 seconds in VPN mode. Lookups go straight to the tunnel's DNS server, the tunnel address skips Windows' duplicate-address check, and OpenVPN sets the address through IP Helper rather than slow netsh calls.
+- Tests ping OpenVPN servers too. The ping is how long the server takes to answer an OpenVPN hello, and the server shows as Online. After a connect, the delay through the tunnel replaces it.
+- Older `.ovpn` files work with OpenVPN 2.6. A `cipher` the server needs is added to `data-ciphers` as the fallback, `ns-cert-type` becomes `remote-cert-tls`, and a certificate without its key (or a key without its certificate) is left out with a note instead of stopping OpenVPN.
 - Several `.ovpn` files or QR screenshots can be dropped or opened at once, on the main window or in Add servers. They're added one after another and summed up in one message.
-- About credits Mahan Imanian as the creator, with a link to their GitHub profile.
+- About now credits Mahan Imanian as the creator, with a link to the creator's GitHub profile.
+- THIRD-PARTY-NOTICES.md is installed with the app, and the OpenVPN source is attached to each release.
 
 ### Changed
 
-- The window stays hidden until the page has drawn the engine's first state, so it no longer opens blank or on the wrong page first (4 s at most).
-- A file dragged into Add servers switches to the matching source (Config file, or QR code for an image) and lights up only its drop area. A drop anywhere in that window, including the dimmed area around it, imports and closes it.
-- The Servers, Rules, Activity and Settings entries in the sidebar use Heroicons; the rest of the app keeps Lucide icons.
-- The app logo in About no longer has a frame around it.
-
-## [0.2.5] - 2026-12-02
+- Testing is about twice as fast. 20 working servers are tested in 81 to 120 ms instead of about 180 ms. TunRay notices Xray is ready within 2 ms instead of up to 35 ms, and with another VPN on, the fallback test through that VPN only starts for servers that haven't answered directly within 150 ms.
+- Connecting or switching to a server that passed a test in the last 30 minutes takes about 0.1 s. TunRay goes live first and checks right after. If the check fails, it goes back to the server you were on, or disconnects, and says so.
+- VPN mode starts and switches much faster. Windows could leave TunRay's adapter in an error state for about 15 s on each start (seen on Windows 10). TunRay now clears the leftover adapter first, which takes under 30 ms, and a recently tested server goes live in 0.5 to 1.5 s.
+- Another connected VPN no longer stops VPN mode from trying. It goes through that VPN, and local-network traffic stays on the real adapter.
+- The window opens straight on the right page once it has something to show, instead of blank or on a placeholder first.
+- Dragging a file into Add servers switches to the matching source and lights up its drop area. A drop anywhere in that window imports and closes it.
+- Messages are written in plainer words, and the warning about another VPN names it.
+- The Servers, Rules, Activity and Settings entries in the sidebar use Heroicons.
 
 ### Fixed
 
 - VPN mode failed on every server next to Windscribe and other IKEv2, SSTP, L2TP or PPTP VPNs, with "Your internet works, so this server is blocked or offline". TunRay didn't see those VPNs at all. It now recognises them, and when such a VPN's firewall blocks other adapters, it says so in about 15 seconds instead of failing each server for over a minute.
-- With another VPN on, connecting no longer depends on test results saved before that VPN was on: TunRay goes around the VPN only where a test proved that works, and otherwise through it, retrying the other way once.
-
-### Fixed (VPN mode)
-
-- VPN mode looked up names one DoH server at a time, so when the server reached dns.google slowly every new site could wait seconds and the log filled with "failed to retrieve response" errors. All DoH servers are now asked at once, each with a 4 s limit, and cached answers are served while they refresh. One DoH server missing no longer shows as an error in the log; a lookup that fails on all of them still does.
-- VPN mode could reconnect over and over with "answers again after the network changed": recreating its own adapter counted as a network change. It no longer does.
-
-### Changed
-
-- Connecting and switching to a server that passed a test in the last 30 minutes takes about 0.1 s instead of 1 to 6 s: TunRay goes live first and checks right after. If the check fails, it goes back to the server you were on, or disconnects, and says so.
-- VPN mode starts and switches much faster. Windows could leave TunRay's adapter in an error state for about 15 s on each start (seen on Windows 10); TunRay now clears the leftover adapter first, which takes under 30 ms. The Xray core is no longer re-checked on every start, a switch replaces the session in one step, and the server and adapter checks run at the same time. A recently tested server goes live as soon as the adapter is up, in 0.5 to 1.5 s in testing.
-- Another connected VPN no longer stops VPN mode from trying. It goes through that VPN, with local-network traffic still on the real adapter.
+- With another VPN on, connecting no longer depends on test results saved before that VPN was on.
+- VPN mode looked up names one DoH server at a time, so a new site could wait seconds and the log filled with "failed to retrieve response" errors. All DoH servers are now asked at once, each with a 4 s limit, and cached answers are served while they refresh.
+- VPN mode could reconnect over and over with "answers again after the network changed", because recreating its own adapter counted as a network change.
+- Dropping an .ovpn file or a QR screenshot didn't work in the installed app. The window took the drop before the page saw it.
 
 ## [0.2.4] - 2026-12-02
 
@@ -186,7 +181,8 @@ versions may change behaviour and settings.
   multiplexing and log detail.
 - A diagnostics report with addresses, names and IDs removed.
 
-[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.4...HEAD
+[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.5...HEAD
+[0.2.5]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.1...v0.2.2
