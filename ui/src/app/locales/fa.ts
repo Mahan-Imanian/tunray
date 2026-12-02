@@ -667,6 +667,7 @@ const dict: Record<string, string> = {
   "{name} is connected. If its firewall or kill switch is on, it blocks VPN mode and this server can't connect until you turn that off or disconnect it.": "{name} وصل است. اگر فایروال یا کیل‌سوییچ آن روشن باشد، جلوی حالت VPN را می‌گیرد و این سرور تا وقتی آن را خاموش یا قطع نکنید وصل نمی‌شود.",
   "An OpenVPN .ovpn file": "یک فایل ‎.ovpn از OpenVPN",
   "Drop an .ovpn file here": "یک فایل ‎.ovpn را اینجا رها کنید",
+  "Change sign-in": "تغییر اطلاعات ورود",
 }
 
 export default dict

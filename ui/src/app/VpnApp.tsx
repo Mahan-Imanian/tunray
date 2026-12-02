@@ -910,6 +910,7 @@ export default function VpnApp() {
                         setNameDraft(s.name)
                         setRenaming(s.id)
                       }}
+                      onSignIn={(s) => setAuthFor({ id: s.id, name: s.name, then: false })}
                       onShowGroup={(g) => setGroup(g)}
                       onRemove={removeOne}
                       onTestAll={() => testIds(null)}
@@ -1044,7 +1045,7 @@ export default function VpnApp() {
                           <div className="kv"><span>{t('Security')}</span><span>{cur.security === 'none' ? t('None') : cur.security}</span></div>
                           <div className="kv"><span>{t('Port')}</span><span>{cur.port}</span></div>
                           <div className="kv"><span>{t('Group')}</span><span>{cur.group}</span></div>
-                          {cur.needs_auth && (
+                          {cur.needs_auth && !cur.has_auth && (
                             <div className="kv">
                               <span>{t('Sign-in')}</span>
                               <button className="btn ghost small" onClick={() => setAuthFor({ id: cur.id, name: cur.name, then: false })}>

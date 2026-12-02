@@ -1,4 +1,4 @@
-import { Copy, Filter, Gauge, Pencil, Play, Plus, Power, Repeat, Trash2 } from 'lucide-react'
+import { Copy, Filter, Gauge, KeyRound, Pencil, Play, Plus, Power, Repeat, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
 import { Signal } from './controls'
@@ -15,6 +15,8 @@ type Props = {
   onDisconnect: () => void
   onTest: (id: string) => void
   onRename: (s: Row) => void
+  /** OpenVPN servers that sign in: change the saved username and password. */
+  onSignIn?: (s: Row) => void
   onShowGroup: (group: string) => void
   onRemove: (id: string) => void
   onTestAll: () => void
@@ -81,6 +83,11 @@ export function ServerMenu(p: Props) {
         <Pencil /> {t('Rename')}
         <Key k="F2" />
       </ContextMenuItem>
+      {s.needs_auth && p.onSignIn && (
+        <ContextMenuItem onClick={() => p.onSignIn?.(s)}>
+          <KeyRound /> {t('Change sign-in')}
+        </ContextMenuItem>
+      )}
       <ContextMenuItem onClick={() => void navigator.clipboard.writeText(s.name).then(() => toast(t('Copied'), { duration: 1500 }))}>
         <Copy /> {t('Copy name')}
       </ContextMenuItem>

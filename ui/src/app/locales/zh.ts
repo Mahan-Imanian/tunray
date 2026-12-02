@@ -667,6 +667,7 @@ const dict: Record<string, string> = {
   "{name} is connected. If its firewall or kill switch is on, it blocks VPN mode and this server can't connect until you turn that off or disconnect it.": "{name} 已连接。如果它的防火墙或断网保护已开启，会阻止 VPN 模式，在你关闭它或断开连接之前，此服务器无法连接。",
   "An OpenVPN .ovpn file": "一个 OpenVPN .ovpn 文件",
   "Drop an .ovpn file here": "把 .ovpn 文件拖到这里",
+  "Change sign-in": "更改登录信息",
 }
 
 export default dict
