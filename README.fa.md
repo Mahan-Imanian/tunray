@@ -12,7 +12,9 @@
 [**دانلود**](https://github.com/Mahan-Imanian/tunray/releases/latest) ·
 [راهنمای کامل (انگلیسی)](docs/user-guide.md) ·
 [رفع مشکل (انگلیسی)](docs/troubleshooting.md) ·
-[English](README.md)
+[English](README.md) ·
+[中文](README.zh-CN.md) ·
+[Русский](README.ru.md)
 
 <img src="docs/assets/demo.gif" alt="TunRay در حال تست نُه سرور و مرتب کردن آن‌ها بر اساس تأخیر، سپس اتصال به سریع‌ترین" width="860">
 

@@ -22,7 +22,9 @@ choose, like your bank, skip the VPN with one click.
 [User guide](docs/user-guide.md) ·
 [Troubleshooting](docs/troubleshooting.md) ·
 [Changelog](CHANGELOG.md) ·
-[فارسی](README.fa.md)
+[فارسی](README.fa.md) ·
+[中文](README.zh-CN.md) ·
+[Русский](README.ru.md)
 
 <img src="docs/assets/demo.gif" alt="TunRay testing nine servers while the list re-ranks itself by delay, then connecting to the fastest with a double-click and switching to another" width="900">
 
