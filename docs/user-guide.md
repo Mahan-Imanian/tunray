@@ -109,12 +109,14 @@ Pick one in the sidebar:
 
 | Mode | What goes through the server | Notes |
 |---|---|---|
-| **VPN** | Every app, through a virtual network adapter. | The default for new installs. Needs the installer (it runs through the TunRay service). Won't start while another VPN is connected. DNS is answered through the server, and DNS outside the tunnel is blocked. |
+| **VPN** | Every app, through a virtual network adapter. | The default for new installs. Needs the installer (it runs through the TunRay service). Next to another VPN it goes through that VPN, unless its firewall blocks other adapters. DNS is answered through the server, and DNS outside the tunnel is blocked. |
 | **Whole PC** | Apps that follow the Windows proxy setting: browsers and most apps. | The previous proxy setting comes back on disconnect, and after a crash on the next start. |
 | **Apps** | Only apps you point at the local SOCKS5 or HTTP port. | See [Local ports](#local-ports). |
 
 If another VPN is connected, TunRay shows its name in the sidebar. App ports
-and Whole PC still work; VPN mode waits until it's off.
+and Whole PC still work. VPN mode works too unless that VPN's firewall or kill
+switch only lets traffic out through its own adapter, as Windscribe's does;
+TunRay then names it, and you can turn that firewall off or disconnect it.
 
 ## Subscriptions
 
