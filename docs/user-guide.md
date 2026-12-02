@@ -26,7 +26,7 @@ Download from [Releases](https://github.com/Mahan-Imanian/tunray/releases/latest
 | File | Use it when |
 |---|---|
 | `TunRay_<version>_x64-setup.exe` | You want everything, including VPN mode. Installs for all users and asks for administrator rights once. |
-| `TunRay_<version>_x64-portable.zip` | You can't install software. App ports and Whole PC work; VPN mode needs the installer. |
+| `TunRay_<version>_x64-portable.zip` | You can't install software. App ports and Whole PC work, but VPN mode and OpenVPN need the installer. |
 | `SHA256SUMS.txt` | You want to check a download. |
 
 Check a download in PowerShell and compare the result with the matching line
@@ -34,6 +34,12 @@ in `SHA256SUMS.txt`:
 
 ```powershell
 Get-FileHash .\TunRay_*_x64-setup.exe -Algorithm SHA256
+```
+
+Or install it with winget, which downloads the same installer from Releases:
+
+```powershell
+winget install MahanImanian.TunRay
 ```
 
 The installer isn't code-signed yet, so Windows SmartScreen may say
