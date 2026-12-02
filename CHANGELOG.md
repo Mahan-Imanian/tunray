@@ -7,6 +7,17 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-02
+
+### Fixed
+
+- VPN mode failed on every server next to Windscribe and other IKEv2, SSTP, L2TP or PPTP VPNs, with "Your internet works, so this server is blocked or offline". TunRay didn't see those VPNs at all. It now recognises them, and when such a VPN's firewall blocks other adapters, it says so in about 15 seconds instead of failing each server for over a minute.
+- With another VPN on, connecting no longer depends on test results saved before that VPN was on: TunRay goes around the VPN only where a test proved that works, and otherwise through it, retrying the other way once.
+
+### Changed
+
+- Another connected VPN no longer stops VPN mode from trying. It goes through that VPN, with local-network traffic still on the real adapter.
+
 ## [0.2.4] - 2026-12-02
 
 ### Fixed

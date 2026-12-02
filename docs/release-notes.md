@@ -1,10 +1,13 @@
-TunRay 0.2.4 fixes VPN mode failing with "The VPN-mode service isn't running", seen on Windows 10, and brings everything from 0.2.3.
+TunRay 0.2.5 fixes VPN mode next to Windscribe and other IKEv2, SSTP, L2TP or PPTP VPNs, and brings everything from 0.2.4 and 0.2.3.
+
+**Fixed in 0.2.5**
+
+- **VPN mode next to dial-up VPNs.** TunRay didn't notice VPNs like Windscribe's IKEv2 connection, so VPN mode failed on every server with "this server is blocked or offline". It now recognises them. If that VPN's firewall or kill switch blocks other adapters, TunRay says so in about 15 seconds and names it; turn that firewall off or disconnect the VPN to use VPN mode. App ports and Whole PC work alongside it.
+- **Connecting next to another VPN** no longer relies on test results saved before that VPN was on.
 
 **Fixed in 0.2.4**
 
-- **VPN mode recovers its service.** If the TunRay service is stopped, TunRay starts it again by itself, without administrator rights. If it can't, the message says why: the service isn't installed, it stopped with a Windows error, or TunRay is installed outside Program Files, which VPN mode needs.
-- **The installer speaks up.** If it can't set up the VPN-mode service, it says so in a dialog instead of only in its details log.
-- **Clearer diagnostics.** Reports now show VPN mode, the service's state and whether TunRay is installed in Program Files.
+- **VPN mode recovers its service.** If the TunRay service is stopped, TunRay starts it again by itself. If it can't, the message says why.
 
 **New in 0.2.3**
 
@@ -20,8 +23,8 @@ The full list is in the [changelog](https://github.com/Mahan-Imanian/tunray/blob
 
 | File | What it is |
 |---|---|
-| `TunRay_0.2.4_x64-setup.exe` | The installer. Most people want this one. It also installs the service VPN mode needs, and it is what updates use. Keep the folder it suggests (Program Files) so VPN mode works. |
-| `TunRay_0.2.4_x64-portable.zip` | Runs from any folder without installing. App ports and Whole PC work; VPN mode needs the installer. It can't update itself and links to the download instead. |
+| `TunRay_0.2.5_x64-setup.exe` | The installer. Most people want this one. It also installs the service VPN mode needs, and it is what updates use. Keep the folder it suggests (Program Files) so VPN mode works. |
+| `TunRay_0.2.5_x64-portable.zip` | Runs from any folder without installing. App ports and Whole PC work; VPN mode needs the installer. It can't update itself and links to the download instead. |
 | `SHA256SUMS.txt` | Checksums for both. |
 | `latest.json` | Used by updates. You don't need to download it. |
 
@@ -29,7 +32,7 @@ Windows 10 and 11, 64-bit. The installer isn't code-signed yet, so Windows may s
 
 **Known limitations**
 
-- VPN mode has had one full live run through the service, on Windows 11 only. It's unavailable if TunRay is installed outside Program Files.
+- VPN mode has had one full live run through the service, on Windows 11 only. It's unavailable if TunRay is installed outside Program Files, and next to a VPN whose firewall blocks other adapters (seen with Windscribe on Windows 10).
 - Hysteria2 links with port hopping (a port range) are skipped on import.
 - Newer NekoBox builds keep their profiles in a database TunRay can't read; paste their share links instead.
 - The translations haven't been reviewed by native speakers yet.
