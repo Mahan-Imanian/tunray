@@ -682,6 +682,10 @@ const dict: Record<string, string> = {
   "Release to add them": "رها کنید تا همه اضافه شوند",
   "1 file couldn't be added": "۱ فایل اضافه نشد",
   "{n} files couldn't be added": "{n} فایل اضافه نشد",
+  "Chinese sites go direct": "سایت‌های چینی مستقیم",
+  "Sites ending in .cn skip the proxy.": "سایت‌هایی که به ‎.cn ختم می‌شوند از پروکسی رد نمی‌شوند.",
+  "Russian sites go direct": "سایت‌های روسی مستقیم",
+  "Sites ending in .ru and .рф skip the proxy.": "سایت‌هایی که به ‎.ru و ‎.рф ختم می‌شوند از پروکسی رد نمی‌شوند.",
 }
 
 export default dict

@@ -682,6 +682,10 @@ const dict: Record<string, string> = {
   "Release to add them": "松开即可全部添加",
   "1 file couldn't be added": "有 1 个文件没能添加",
   "{n} files couldn't be added": "有 {n} 个文件没能添加",
+  "Chinese sites go direct": "中国网站直连",
+  "Sites ending in .cn skip the proxy.": "以 .cn 结尾的网站不走代理。",
+  "Russian sites go direct": "俄罗斯网站直连",
+  "Sites ending in .ru and .рф skip the proxy.": "以 .ru 和 .рф 结尾的网站不走代理。",
 }
 
 export default dict
