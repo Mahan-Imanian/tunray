@@ -16,6 +16,8 @@ versions may change behaviour and settings.
 
 ### Changed
 
+- Connecting and switching to a server that passed a test in the last 10 minutes takes about 0.1 s instead of 1 to 6 s: TunRay goes live first and checks right after. If the check fails, it goes back to the server you were on, or disconnects, and says so.
+- VPN mode starts and switches much faster. Windows could leave TunRay's adapter in an error state for about 15 s on each start (seen on Windows 10); TunRay now clears the leftover adapter first, which takes under 30 ms. The Xray core is no longer re-checked on every start, a switch replaces the session in one step, and the server and adapter checks run at the same time. A recently tested server goes live as soon as the adapter is up, in 0.5 to 1.5 s in testing.
 - Another connected VPN no longer stops VPN mode from trying. It goes through that VPN, with local-network traffic still on the real adapter.
 
 ## [0.2.4] - 2026-12-02

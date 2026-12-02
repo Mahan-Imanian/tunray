@@ -5,6 +5,11 @@ TunRay 0.2.5 fixes VPN mode next to Windscribe and other IKEv2, SSTP, L2TP or PP
 - **VPN mode next to dial-up VPNs.** TunRay didn't notice VPNs like Windscribe's IKEv2 connection, so VPN mode failed on every server with "this server is blocked or offline". It now recognises them. If that VPN's firewall or kill switch blocks other adapters, TunRay says so in about 15 seconds and names it; turn that firewall off or disconnect the VPN to use VPN mode. App ports and Whole PC work alongside it.
 - **Connecting next to another VPN** no longer relies on test results saved before that VPN was on.
 
+**Faster in 0.2.5**
+
+- **Instant switching.** A server that passed a test in the last 10 minutes connects in about 0.1 s; TunRay checks it right after and goes back to your previous server if it doesn't answer.
+- **VPN mode without the wait.** Starting or switching in VPN mode could stall for about 15 s on Windows 10 while Windows revived an old adapter. That's gone, and a recently tested server goes live in about a second.
+
 **Fixed in 0.2.4**
 
 - **VPN mode recovers its service.** If the TunRay service is stopped, TunRay starts it again by itself. If it can't, the message says why.
