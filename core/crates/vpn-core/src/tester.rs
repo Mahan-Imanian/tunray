@@ -12,6 +12,9 @@ use crate::xray::config::{Credentials, test_config, test_config_via};
 use crate::xray::core::config_check;
 use crate::xray::process::{free_ports, spawn, wait_port_or_exit};
 
+/// Most working servers answer directly within this, so the fallback through another VPN rarely has to start.
+const FALLBACK_AFTER: Duration = Duration::from_millis(150);
+
 pub const DEFAULT_PROBE: &str = "https://www.gstatic.com/generate_204";
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -201,7 +204,6 @@ pub async fn measure_delay(client: &reqwest::Client, url: &str) -> Result<Result
     if !status.is_success() {
         return Ok(Err(status.as_u16()));
     }
-    tokio::time::sleep(Duration::from_millis(10)).await;
     let start = Instant::now();
     let again = match client.get(url).send().await {
         Ok(r) if r.status().is_success() => {
@@ -245,19 +247,37 @@ async fn rejected(bin: &std::path::Path, profiles: &[Profile], creds: &Credentia
 
 pub async fn real_delay_all<F: FnMut(&TestResult) + Send>(bin: &std::path::Path, profiles: &[Profile], opts: &TestOptions, cancel: &CancellationToken, mut on_result: F) -> Result<Vec<TestResult>> {
     let Some(iface) = opts.interface.as_deref() else { return pass(bin, profiles, opts, None, cancel, &mut on_result).await };
-    // Another VPN is on: the real adapter decides, and the other VPN is the fallback. Both run at once, so a server that
-    // fails directly costs one timeout instead of two. Direct successes still show as soon as they arrive.
+    // Another VPN is on: the real adapter decides, and the other VPN is the fallback. The fallback starts shortly after,
+    // for the servers that haven't answered directly yet, so a server that fails directly still costs one timeout, not
+    // two. When every server answers directly within that wait, the fallback never starts.
+    let answered = std::sync::Mutex::new(std::collections::HashSet::<String>::new());
+    let direct_done = tokio::sync::Notify::new();
     let mut failed = Vec::new();
     let mut on_direct = |r: &TestResult| {
         if matches!(r.outcome, Outcome::Failed { .. }) {
             failed.push(r.id.clone());
         } else {
+            answered.lock().unwrap_or_else(|e| e.into_inner()).insert(r.id.clone());
             on_result(r);
         }
     };
     let mut ignore = |_: &TestResult| {};
-    let direct = pass(bin, profiles, opts, Some(iface), cancel, &mut on_direct);
-    let through_vpn = pass(bin, profiles, opts, None, cancel, &mut ignore);
+    let direct = async {
+        let r = pass(bin, profiles, opts, Some(iface), cancel, &mut on_direct).await;
+        direct_done.notify_one();
+        r
+    };
+    let through_vpn = async {
+        tokio::select! { _ = tokio::time::sleep(FALLBACK_AFTER) => {}, _ = direct_done.notified() => {} }
+        let rest: Vec<Profile> = {
+            let answered = answered.lock().unwrap_or_else(|e| e.into_inner());
+            profiles.iter().filter(|p| !answered.contains(&p.id)).cloned().collect()
+        };
+        if rest.is_empty() {
+            return Ok(Vec::new());
+        }
+        pass(bin, &rest, opts, None, cancel, &mut ignore).await
+    };
     let (first, second) = tokio::join!(direct, through_vpn);
     let mut first = first?;
     let second = second.unwrap_or_default();
@@ -343,6 +363,7 @@ async fn pass(
         on_result(&r);
         results.push(r);
     }
-    let _ = child.kill().await;
+    // Not awaited: the results are in, and the process is gone a few ms later.
+    let _ = child.start_kill();
     Ok(results)
 }

@@ -125,32 +125,39 @@ pub async fn spawn(bin: &std::path::Path, config: &serde_json::Value) -> Result<
 }
 
 pub async fn wait_port(port: u16, timeout: Duration) -> Result<()> {
-    let start = Instant::now();
-    while start.elapsed() < timeout {
-        // On Windows a connect to a closed local port is retried for ~500 ms before it fails, so each try is capped and
-        // repeated instead. Once Xray listens, the connect completes in well under a millisecond.
-        if let Ok(Ok(_)) = tokio::time::timeout(Duration::from_millis(25), tokio::net::TcpStream::connect(("127.0.0.1", port))).await {
-            return Ok(());
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    bail!("Xray did not open port {port} within {} ms", timeout.as_millis())
+    port_open(port, timeout, || None).await
 }
 
 /// Like `wait_port`, but returns as soon as Xray exits instead of waiting out the timeout.
 pub async fn wait_port_or_exit(child: &mut Child, port: u16, timeout: Duration) -> Result<()> {
+    port_open(port, timeout, || child.try_wait().ok().flatten().map(|s| s.to_string())).await
+}
+
+async fn port_open(port: u16, timeout: Duration, mut exited: impl FnMut() -> Option<String>) -> Result<()> {
+    // On Windows a connect to a local port that isn't open yet hangs for ~500 ms instead of failing. So a new try
+    // starts every 2 ms while the earlier ones wait, and the first one made after Xray listens connects at once.
     let start = Instant::now();
-    while start.elapsed() < timeout {
-        // Capped for the same reason as in wait_port.
-        if let Ok(Ok(_)) = tokio::time::timeout(Duration::from_millis(25), tokio::net::TcpStream::connect(("127.0.0.1", port))).await {
-            return Ok(());
+    let mut tries = futures::stream::FuturesUnordered::new();
+    let mut tick = tokio::time::interval(Duration::from_millis(2));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    loop {
+        tokio::select! {
+            Some(open) = futures::StreamExt::next(&mut tries), if !tries.is_empty() => {
+                if open {
+                    return Ok(());
+                }
+            }
+            _ = tick.tick() => {
+                if let Some(status) = exited() {
+                    bail!("Xray stopped while starting ({status})");
+                }
+                if start.elapsed() >= timeout {
+                    bail!("Xray did not open port {port} within {} ms", timeout.as_millis());
+                }
+                tries.push(async move { matches!(tokio::time::timeout(Duration::from_millis(25), tokio::net::TcpStream::connect(("127.0.0.1", port))).await, Ok(Ok(_))) });
+            }
         }
-        if let Ok(Some(status)) = child.try_wait() {
-            bail!("Xray stopped while starting ({status})");
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    bail!("Xray did not open port {port} within {} ms", timeout.as_millis())
 }
 
 /// A short-lived local proxy that leaves through one adapter, for downloads that should bypass another VPN. Stops on drop.
