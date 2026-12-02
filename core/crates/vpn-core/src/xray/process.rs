@@ -68,7 +68,7 @@ pub fn contain(child: &tokio::process::Child) -> bool {
     }
 }
 
-/// Starts Xray waiting for its config on stdin; it does nothing until the config arrives.
+/// Xray waits for its config on stdin and does nothing until it arrives.
 fn start_waiting(bin: &std::path::Path) -> Result<Child> {
     let mut cmd = Command::new(bin);
     cmd.args(["run", "-config", "stdin:"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
@@ -82,7 +82,7 @@ fn start_waiting(bin: &std::path::Path) -> Result<Child> {
 }
 
 /// Xray processes already started and waiting for a config. From an engine without a console, as the installed one
-/// runs, Windows takes ~250 ms to create each process; keeping two ready moves that wait off connects, switches and tests.
+/// runs, Windows takes ~250 ms to create each process. Keeping two ready moves that wait off connects, switches and tests.
 static SPARES: std::sync::Mutex<Vec<(PathBuf, Child)>> = std::sync::Mutex::new(Vec::new());
 const SPARES_WANTED: usize = 2;
 
@@ -128,7 +128,7 @@ pub async fn wait_port(port: u16, timeout: Duration) -> Result<()> {
     let start = Instant::now();
     while start.elapsed() < timeout {
         // On Windows a connect to a closed local port is retried for ~500 ms before it fails, so each try is capped and
-        // repeated instead; once Xray listens, the connect completes in well under a millisecond.
+        // repeated instead. Once Xray listens, the connect completes in well under a millisecond.
         if let Ok(Ok(_)) = tokio::time::timeout(Duration::from_millis(25), tokio::net::TcpStream::connect(("127.0.0.1", port))).await {
             return Ok(());
         }

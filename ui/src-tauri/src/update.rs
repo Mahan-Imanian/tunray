@@ -48,7 +48,6 @@ impl Info {
     }
 }
 
-/// Where the update stands, as the window shows it.
 #[derive(Serialize, Clone, Default)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Phase {
@@ -63,7 +62,7 @@ enum Phase {
         done: u64,
         total: Option<u64>,
     },
-    /// Downloaded and signature-checked; installs on restart.
+    /// Downloaded and signature-checked, installs on restart.
     Ready {
         info: Info,
     },
@@ -120,7 +119,7 @@ fn now_secs() -> u64 {
 }
 
 impl Updates {
-    /// `current` is this build's version. A marker left by an update tells whether that update landed.
+    /// A marker left by an update tells whether that update landed.
     pub fn load(current: &str) -> Self {
         let prefs = std::fs::read(prefs_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let outcome = std::fs::read(marker_path()).ok().and_then(|b| serde_json::from_slice::<Marker>(&b).ok()).map(|m| {
@@ -139,7 +138,6 @@ impl Updates {
         self.outcome.lock().unwrap_or_else(|e| e.into_inner()).is_some()
     }
 
-    /// The version waiting for a restart, for the tray menu.
     pub fn ready_version(&self) -> Option<String> {
         match &*self.phase.lock().unwrap_or_else(|e| e.into_inner()) {
             Phase::Ready { info } => Some(info.version.clone()),
@@ -178,7 +176,7 @@ fn portable() -> bool {
     std::env::current_exe().ok().and_then(|e| e.parent().map(|d| !d.join("uninstall.exe").exists())).unwrap_or(true)
 }
 
-/// TunRay's own local HTTP port, used when GitHub is blocked on the direct route but a server is connected.
+/// Fallback when GitHub is blocked on the direct route but a server is connected.
 async fn local_proxy(app: &AppHandle) -> Option<Url> {
     let engine = app.state::<Engine>();
     let state = call(&engine, json!({ "type": "get_state" }), Duration::from_secs(2)).await.ok()?;
@@ -197,7 +195,7 @@ async fn local_proxy(app: &AppHandle) -> Option<Url> {
 
 fn updater(app: &AppHandle, proxy: Option<Url>) -> Result<tauri_plugin_updater::Updater, String> {
     let mut b = app.updater_builder();
-    // For testing against a local server; the public key still has to match.
+    // For testing against a local server. The public key still has to match.
     if let Some(e) = std::env::var("TUNRAY_UPDATE_ENDPOINT").ok().and_then(|u| Url::parse(&u).ok()) {
         b = b.endpoints(vec![e]).map_err(|e| e.to_string())?;
     }
@@ -209,7 +207,7 @@ fn updater(app: &AppHandle, proxy: Option<Url>) -> Result<tauri_plugin_updater::
 
 async fn check_once(app: &AppHandle, proxy: Option<Url>) -> Result<Option<Update>, String> {
     match tokio::time::timeout(CHECK_TIMEOUT, updater(app, proxy)?.check()).await {
-        // GitHub answered but the latest release has no update file (older releases): nothing to offer.
+        // The latest release has no update file (older releases), so there is nothing to offer.
         Ok(Err(tauri_plugin_updater::Error::ReleaseNotFound)) => Ok(None),
         Ok(r) => r.map_err(|e| e.to_string()),
         Err(_) => Err("timed out".into()),
@@ -278,8 +276,7 @@ async fn download(app: &AppHandle, u: &Update) -> Result<Vec<u8>, String> {
     }
 }
 
-/// Checks, and when a new version is out downloads it so a restart can install it. Shared by the background loop
-/// and Check now; `quiet` keeps a background failure from showing as an error.
+/// Shared by the background loop and Check now. `quiet` keeps a background failure from showing as an error.
 async fn refresh(app: &AppHandle, quiet: bool) {
     let ups = app.state::<Updates>();
     if ups.busy.swap(true, Ordering::Relaxed) {
@@ -313,7 +310,6 @@ async fn refresh(app: &AppHandle, quiet: bool) {
         let bytes = match download(app, &u).await {
             Ok(b) => b,
             Err(e) => {
-                // Direct download failed: try once more through TunRay if a server is connected.
                 let retry = match local_proxy(app).await {
                     Some(p) => check_once(app, Some(p)).await.ok().flatten(),
                     None => None,
@@ -372,14 +368,13 @@ pub fn update_set_auto(ups: State<'_, Updates>, enabled: bool) {
     ups.save(|p| p.check = enabled);
 }
 
-/// Check now: also downloads what it finds, so the next step is just a restart.
+/// Also downloads what it finds, so the next step is just a restart.
 #[tauri::command]
 pub async fn update_check(app: AppHandle) {
     refresh(&app, false).await;
 }
 
-/// Installs the downloaded update: TunRay closes, the installer runs and opens TunRay again. If Windows' permission
-/// prompt is declined, TunRay keeps running and the update stays ready.
+/// If the Windows permission prompt is declined, TunRay keeps running and the update stays ready.
 pub async fn restart(app: &AppHandle) -> Result<(), String> {
     let ups = app.state::<Updates>();
     let Phase::Ready { info } = ups.phase() else { return Err("No update is ready yet.".into()) };

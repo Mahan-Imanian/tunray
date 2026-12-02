@@ -4,7 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { t } from './i18n'
 import type { Request } from './types'
 
-/** Username and password for an OpenVPN server that asks for them. The engine stores the password protected for this Windows account. */
+/** The engine stores the password protected for this Windows account. */
 export function AuthDialog({
   server,
   onClose,

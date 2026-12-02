@@ -1,5 +1,5 @@
 //! Who is on the other end of the engine pipe. The pipe name is per user but not secret, so another
-//! account on the same PC could try to create it first; these checks keep each side to its own user.
+//! account on the same PC could try to create it first. These checks keep each side to its own user.
 
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, LocalFree};
 use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
@@ -13,7 +13,7 @@ struct TokenSid(Vec<u8>);
 impl TokenSid {
     fn of_process(process: HANDLE) -> Option<Self> {
         let mut token: HANDLE = std::ptr::null_mut();
-        // SAFETY: plain Win32 calls; every handle opened here is closed before returning.
+        // SAFETY: plain Win32 calls, and every handle opened here is closed before returning.
         unsafe {
             if OpenProcessToken(process, TOKEN_QUERY, &mut token) == 0 {
                 return None;
@@ -53,7 +53,7 @@ pub fn current_user_sid() -> Option<String> {
 /// True when the process serving this pipe runs as the same user as this one.
 pub fn pipe_server_is_same_user(pipe: &impl std::os::windows::io::AsRawHandle) -> bool {
     let mut pid = 0u32;
-    // SAFETY: plain Win32 calls; the process handle is closed before returning.
+    // SAFETY: plain Win32 calls, and the process handle is closed before returning.
     unsafe {
         if GetNamedPipeServerProcessId(pipe.as_raw_handle() as HANDLE, &mut pid) == 0 {
             return false;

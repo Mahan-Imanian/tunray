@@ -99,7 +99,7 @@ fn ras_vpn_names() -> Vec<String> {
     use windows_sys::Win32::NetworkManagement::Rras::{RASCONNW, RasEnumConnectionsW};
     let mut conns: Vec<RASCONNW> = (0..16)
         .map(|_| {
-            // SAFETY: RASCONNW is plain data; zeroed is a valid start, and dwSize tells Windows which version this is.
+            // SAFETY: RASCONNW is plain data, zeroed is a valid start, and dwSize tells Windows which version this is.
             let mut c: RASCONNW = unsafe { std::mem::zeroed() };
             c.dwSize = std::mem::size_of::<RASCONNW>() as u32;
             c
@@ -160,7 +160,7 @@ pub fn physical_adapter(adapters: &[Adapter]) -> Option<String> {
     adapters.iter().filter(usable).min_by_key(|a| if a.if_type == 6 || a.if_type == 71 { 0 } else { 1 }).map(|a| a.name.clone())
 }
 
-/// Exactly one active tunnel with a real address; with two or more, VPN mode refuses rather than guess.
+/// Exactly one active tunnel with a real address. With two or more, VPN mode refuses rather than guess.
 pub fn chain_adapter(adapters: &[Adapter]) -> Option<Adapter> {
     let mut up = adapters.iter().filter(|a| a.up && is_tunnel(a) && a.ipv4.iter().any(|(ip, _)| !ip.is_link_local()));
     match (up.next(), up.next()) {

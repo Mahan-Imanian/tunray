@@ -21,14 +21,14 @@ const MAX_EXTRA_BYTES: usize = 16 * 1024;
 const MAX_EXTRA_DEPTH: usize = 8;
 const MAX_RULES: usize = 5000;
 pub const MTU_RANGE: std::ops::RangeInclusive<u16> = 1280..=9000;
-/// Part of a Start error when a firewall refused traffic from the VPN adapter; the engine looks for it.
+/// Part of a Start error when a firewall refused traffic from the VPN adapter. The engine looks for it.
 pub const FIREWALL_BLOCKED: &str = "A firewall blocked traffic through the VPN adapter";
-/// Part of a Start error when the server answered through Xray but apps' traffic didn't make it through the adapter.
 /// OpenVPN refusals, matched by the engine so the notice keeps them instead of a guess about the network.
 pub const OVPN_AUTH_REFUSED: &str = "The OpenVPN server refused the username or password";
 pub const OVPN_TURNED_AWAY: &str = "The OpenVPN server turned the connection down. It may be full, or it may need a username and password";
 /// Starts the error of a quick start whose check failed after it went live.
 pub const QUICK_CHECK_FAILED: &str = "The server stopped answering after VPN mode went live";
+/// Part of a Start error when the server answered through Xray but apps' traffic didn't make it through the adapter.
 pub const ADAPTER_TRAFFIC_FAILED: &str = "Traffic did not pass through the VPN adapter";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -55,7 +55,7 @@ pub enum Request {
         /// Another VPN's adapter to send the tunnel through, when that VPN blocks the physical adapter.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         interface: Option<String>,
-        /// Report success once the adapter is up and check right after; a failed check stops VPN mode with an error
+        /// Report success once the adapter is up and check right after. A failed check stops VPN mode with an error
         /// that starts with QUICK_CHECK_FAILED. For a server that passed a test moments ago.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         quick: bool,

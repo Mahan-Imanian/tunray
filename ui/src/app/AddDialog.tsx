@@ -51,7 +51,6 @@ export function AddDialog({
   open: boolean
   onOpenChange: (v: boolean) => void
   onImport: (s: ImportSource) => Promise<boolean>
-  /** Config files and images, as many as were dropped or picked at once. */
   onFiles: (files: Blob[]) => Promise<boolean>
   demo: boolean
   call: <T>(req: Request, opts?: { quiet?: boolean }) => Promise<T>
@@ -97,7 +96,7 @@ export function AddDialog({
   const seen = describe(text)
   const src = seen?.ok ? sourceFor(text) : null
   const addLabel = src?.from === 'url' ? t('Add subscription') : seen?.links === 1 ? t('Add 1 server') : seen?.links ? t('Add {n} servers', { n: seen.links }) : t('Add servers')
-  // Reading the clipboard can be refused; Ctrl V always works, so the hint points there.
+  // Reading the clipboard can be refused, but Ctrl V always works, so the hint points there.
   const pasteClipboard = async () => {
     try {
       const clip = (await navigator.clipboard.readText()).trim()
@@ -161,7 +160,6 @@ export function AddDialog({
           if (!dragging) {
             setDragging(true)
             setDragMany(files.length > 1)
-            // An image is read as a QR code; anything else is taken as a config file.
             const want: Source = files.some((i) => i.type.startsWith('image/')) ? 'qr' : 'file'
             if (source !== want) setSource(want)
           }
@@ -177,7 +175,7 @@ export function AddDialog({
           void fromFiles([...configs, ...images])
         }}
         onPaste={(e) => {
-          // Ctrl V works on every source: an image is read as a QR code, text lands in the paste box.
+          // Ctrl V works on every source. An image is read as a QR code, text lands in the paste box.
           const pasted = e.clipboardData.getData('text')
           const img = pasted.trim() ? null : imageOf(e.clipboardData.items)
           if (img) {

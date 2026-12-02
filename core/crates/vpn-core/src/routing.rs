@@ -46,7 +46,7 @@ pub enum Mode {
     /// Rules first, everything else through the proxy.
     #[default]
     Rules,
-    /// Everything through the proxy; rules are kept but not applied.
+    /// Everything through the proxy. Rules are kept but not applied.
     Global,
 }
 

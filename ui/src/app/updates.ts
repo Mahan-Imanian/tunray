@@ -49,7 +49,7 @@ function subscribe(l: () => void) {
   return () => listeners.delete(l)
 }
 
-/** The update state, shared by the sidebar, Settings and the after-restart message; null outside the desktop app. */
+/** Shared by the sidebar, Settings and the after-restart message. Null outside the desktop app. */
 export function useUpdates() {
   return useSyncExternalStore(subscribe, () => state)
 }

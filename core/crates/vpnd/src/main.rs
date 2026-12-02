@@ -166,7 +166,7 @@ async fn serve_client(daemon: Arc<Daemon>, pipe: NamedPipeServer) {
     CLIENTS.fetch_sub(1, Ordering::SeqCst);
 }
 
-/// Only this user and SYSTEM may open the pipe; the default would let other accounts read state, including the
+/// Only this user and SYSTEM may open the pipe. The default would let other accounts read state, including the
 /// local proxy password. The SID is named rather than OW because an elevated engine's pipe is owned by Administrators.
 fn pipe_attrs() -> Option<vpn_svc::secure::SecurityAttributes> {
     let sid = vpn_ipc::win::current_user_sid()?;

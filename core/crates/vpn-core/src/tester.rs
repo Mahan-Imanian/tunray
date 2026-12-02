@@ -20,7 +20,7 @@ pub enum Outcome {
     Ok {
         ms: u32,
     },
-    /// The server answered at its address; nothing went through a tunnel. Used for OpenVPN servers.
+    /// The server answered at its address without a tunnel. Used for OpenVPN servers.
     Reachable {
         ms: u32,
     },
@@ -108,8 +108,6 @@ fn classify(e: &reqwest::Error) -> String {
     format!("Request failed: {e}")
 }
 
-/// Delay as other clients report it: the faster of two requests on one connection, since the first also pays for
-/// the tunnel and TLS handshakes.
 /// OpenVPN servers can't be tested through Xray, so this only shows the server answers at its address: the TCP
 /// connect time, or for UDP the reply to an OpenVPN reset packet. UDP servers with tls-auth or tls-crypt drop
 /// unauthenticated packets, so they can only be checked by connecting.
@@ -192,6 +190,8 @@ pub async fn reach_openvpn_all<F: FnMut(&TestResult) + Send>(profiles: &[Profile
     }
 }
 
+/// Delay as other clients report it: the faster of two requests on one connection, since the first also pays for
+/// the tunnel and TLS handshakes.
 pub async fn measure_delay(client: &reqwest::Client, url: &str) -> Result<Result<u32, u16>, reqwest::Error> {
     let start = Instant::now();
     let r = client.get(url).send().await?;
@@ -246,7 +246,7 @@ async fn rejected(bin: &std::path::Path, profiles: &[Profile], creds: &Credentia
 pub async fn real_delay_all<F: FnMut(&TestResult) + Send>(bin: &std::path::Path, profiles: &[Profile], opts: &TestOptions, cancel: &CancellationToken, mut on_result: F) -> Result<Vec<TestResult>> {
     let Some(iface) = opts.interface.as_deref() else { return pass(bin, profiles, opts, None, cancel, &mut on_result).await };
     // Another VPN is on: the real adapter decides, and the other VPN is the fallback. Both run at once, so a server that
-    // fails directly costs one timeout instead of two; direct successes still show as soon as they arrive.
+    // fails directly costs one timeout instead of two. Direct successes still show as soon as they arrive.
     let mut failed = Vec::new();
     let mut on_direct = |r: &TestResult| {
         if matches!(r.outcome, Outcome::Failed { .. }) {

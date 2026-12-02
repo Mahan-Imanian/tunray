@@ -89,7 +89,7 @@ pub fn detect() -> Vec<DetectedApp> {
         let r = crate::v2rayn::import(&db);
         out.push(counted("v2rayn", "v2rayN".into(), db, r));
     }
-    // Throne is NekoRay's later name, and its forks keep the same layout; all show as NekoRay.
+    // Throne is NekoRay's later name and its forks keep the same layout, so all show as NekoRay.
     for inst in nekoray::find() {
         let r = nekoray::import_install(&inst);
         let mut d = counted("nekoray", "NekoRay".into(), inst.root.clone(), r);

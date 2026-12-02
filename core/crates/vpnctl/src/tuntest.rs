@@ -18,7 +18,7 @@ const HEARTBEAT_TIMEOUT: Duration = Duration::from_secs(60);
 
 fn route_lines() -> Vec<String> {
     let out = std::process::Command::new("route").arg("print").output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
-    // Interface metrics and the interface list change on their own; keep only route rows.
+    // Interface metrics and the interface list change on their own, so only route rows are kept.
     out.lines().map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|l| l.starts_with(|c: char| c.is_ascii_digit() || c == ':') && l.split(' ').count() >= 4).collect()
 }
 

@@ -45,7 +45,7 @@ export function matches(matcher: string, host: string): boolean {
   const h = host.trim().toLowerCase().replace(/\.$/, '')
   const isV4 = /^\d{1,3}(\.\d{1,3}){3}$/.test(h)
   if (isV4 || h.includes(':')) {
-    // IPv6 ranges are matched by the engine; the preview only covers IPv4.
+    // IPv6 ranges are matched by the engine. The preview only covers IPv4.
     const cidr = /^(\d{1,3}(?:\.\d{1,3}){3})\/(\d{1,2})$/.exec(matcher)
     if (!isV4 || !cidr) return false
     const n = (ip: string) => ip.split('.').reduce((a, o) => a * 256 + Number(o), 0)

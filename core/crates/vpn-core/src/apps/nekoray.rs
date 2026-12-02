@@ -1,5 +1,5 @@
 //! NekoRay, NekoBox and Throne. The classic layout keeps one JSON file per profile in
-//! `config/profiles` and group names in `config/groups`; current Throne keeps the same data in
+//! `config/profiles` and group names in `config/groups`. Current Throne keeps the same data in
 //! `config/throne.db`, with each profile's outbound stored as sing-box JSON.
 
 use std::collections::HashMap;

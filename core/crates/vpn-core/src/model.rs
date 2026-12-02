@@ -47,7 +47,7 @@ pub enum Protocol {
     },
 }
 
-/// The password is DPAPI-protected at rest (`dpapi:` + base64, see `secret`); the engine unprotects it only to hand it
+/// The password is DPAPI-protected at rest (`dpapi:` + base64, see `secret`). The engine unprotects it only to hand it
 /// to the service.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OvpnAuth {
@@ -134,7 +134,7 @@ impl Profile {
 
     pub fn compute_id(&self) -> String {
         let mut h = Sha256::new();
-        // An OpenVPN server is its config; saved sign-in details don't make it a different server.
+        // An OpenVPN server is its config. Saved sign-in details don't make it a different server.
         if let Protocol::OpenVpn { config, .. } = &self.protocol {
             h.update(b"openvpn:");
             h.update(config.as_bytes());

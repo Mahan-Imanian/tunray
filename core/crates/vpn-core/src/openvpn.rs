@@ -1,5 +1,5 @@
 //! The pinned OpenVPN build and what TunRay adds to a sanitised config before the service runs it.
-//! OpenVPN is GPLv2 (with the OpenSSL exception), shipped as a separate program; see THIRD-PARTY-NOTICES.md.
+//! OpenVPN is GPLv2 (with the OpenSSL exception), shipped as a separate program. See THIRD-PARTY-NOTICES.md.
 
 /// From OpenVPN-2.6.23-I002-amd64.msi (SHA-256 31809e97debe44c12be06ed892c2a43e55b67b31cb852827b7ec8f2d6c0b8dc6,
 /// signed by OpenVPN Inc.). scripts/fetch-cores.ps1 extracts these and checks the same hashes.
@@ -25,8 +25,8 @@ pub fn runtime_config(clean: &str, adapter: &str, mgmt_port: u16, mgmt_file: &st
     c.push_str("\n\n# Added by TunRay\n");
     c.push_str("dev tun\nwindows-driver wintun\n");
     c.push_str(&format!("dev-node \"{adapter}\"\n"));
-    // The address through IP Helper rather than netsh: OpenVPN's netsh calls (address, DNS, WINS) stalled for about
-    // 2.8 s before the tunnel was ready. Lookups don't rely on the adapter's DNS list; a lookup rule sends them to the
+    // Set the address through IP Helper, not netsh. OpenVPN's netsh calls (address, DNS, WINS) stall for about 2.8 s
+    // before the tunnel is ready. Lookups don't rely on the adapter's DNS list, a lookup rule sends them to the
     // tunnel's resolver.
     c.push_str("ip-win32 ipapi\n");
     c.push_str("verb 3\n");

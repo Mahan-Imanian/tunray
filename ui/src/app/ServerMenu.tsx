@@ -15,7 +15,6 @@ type Props = {
   onDisconnect: () => void
   onTest: (id: string) => void
   onRename: (s: Row) => void
-  /** OpenVPN servers that sign in: change the saved username and password. */
   onSignIn?: (s: Row) => void
   onShowGroup: (group: string) => void
   onRemove: (id: string) => void

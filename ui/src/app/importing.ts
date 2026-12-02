@@ -12,7 +12,6 @@ export function sourceFor(text: string): ImportSource {
 
 const CONFIG_EXT = /\.(ovpn|conf|txt)$/i
 
-/** The files TunRay can import: .ovpn or text configs, and images to read QR codes from. */
 export function importable(files: FileList | File[] | undefined): { configs: File[]; images: File[] } {
   const list = [...(files ?? [])]
   const configs = list.filter((f) => CONFIG_EXT.test(f.name))

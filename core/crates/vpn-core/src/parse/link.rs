@@ -121,7 +121,7 @@ fn security_from(q: &BTreeMap<String, String>, default_sni: &str) -> Result<Secu
 fn host_port(u: &Url) -> Result<(String, u16), LinkError> {
     let raw = u.host_str().ok_or(LinkError::Missing("server address"))?.trim_matches(|c| c == '[' || c == ']');
     // For vless:// and friends the url crate percent-encodes a non-ASCII host instead of converting it to
-    // punycode, which Xray can't resolve; parsing it again as an http host does the conversion.
+    // punycode, which Xray can't resolve. Parsing it again as an http host does the conversion.
     let host = if raw.contains('%') && !raw.contains(':') {
         let decoded = pct(raw);
         Url::parse(&format!("http://{decoded}/")).ok().and_then(|h| h.host_str().map(String::from)).unwrap_or(decoded)

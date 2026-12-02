@@ -176,7 +176,7 @@ pub fn list(v: &Value, key: &str) -> Vec<String> {
     }
 }
 
-/// Value of a header such as Host, matched case-insensitively; arrays yield their first item.
+/// Header names match case-insensitively, and arrays yield their first item.
 pub fn header(v: &Value, name: &str) -> String {
     let Some(obj) = v.as_object() else { return String::new() };
     for (k, val) in obj {

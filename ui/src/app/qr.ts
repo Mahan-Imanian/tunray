@@ -1,7 +1,7 @@
 export async function readQrCodes(image: Blob): Promise<string[]> {
   const { default: jsQR } = await import('jsqr')
   const bitmap = await createImageBitmap(image)
-  // Big screenshots are scaled down; a QR code still has plenty of pixels at 2560 px.
+  // Big screenshots are scaled down. A QR code still has plenty of pixels at 2560 px.
   const scale = Math.min(1, 2560 / Math.max(bitmap.width, bitmap.height))
   const w = Math.max(1, Math.round(bitmap.width * scale))
   const h = Math.max(1, Math.round(bitmap.height * scale))

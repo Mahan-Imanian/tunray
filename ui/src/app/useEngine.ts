@@ -38,7 +38,7 @@ export function useEngine() {
           const f = e.level === 'error' ? toast.error : e.level === 'warning' || e.level === 'warn' ? toast.warning : e.level === 'success' ? toast.success : toast
           if (e.kind) {
             const failure = explainFailure(e)
-            // One toast per kind of failure: a repeat replaces it instead of stacking up.
+            // One toast per kind of failure, so a repeat replaces it instead of stacking up.
             f(failure.title, { id: `notice-${e.kind}`, description: failure.description })
             break
           }

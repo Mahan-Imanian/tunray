@@ -50,14 +50,14 @@ struct Session {
 
 pub struct Controller {
     pub elevated: bool,
-    /// The protected data folder; `None` when not elevated or it could not be secured.
+    /// The protected data folder, `None` when not elevated or it could not be secured.
     data: Option<PathBuf>,
     data_error: Option<String>,
     source_cores: PathBuf,
     status: std::sync::Mutex<Status>,
     session: Mutex<Option<Session>>,
     generation: std::sync::atomic::AtomicU64,
-    /// Staging copies and hashes the cores; a start and the warm-up at launch never do it at once.
+    /// Held while staging copies and hashes the cores, so a start and the launch warm-up never do it at once.
     staging: std::sync::Mutex<()>,
     pub events: broadcast::Sender<Event>,
 }
@@ -104,7 +104,7 @@ impl Controller {
             events,
         });
         c.recover();
-        // Copying and hashing the cores takes about half a second the first time; done now, a first connect skips it.
+        // Copying and hashing the cores takes about half a second the first time. Doing it now lets the first connect skip it.
         if c.elevated && c.data.is_some() {
             let me = c.clone();
             std::thread::spawn(move || {
@@ -240,7 +240,7 @@ impl Controller {
         st.phase = Phase::Stopping;
         self.set_status(st);
         s.engine.stop().await;
-        // Give Windows a moment to remove the adapter before the setting is written back; a replacing session sets it
+        // Give Windows a moment to remove the adapter before the setting is written back. A replacing session sets it
         // again at once, so it skips the wait.
         if !replacing {
             tokio::time::sleep(Duration::from_millis(500)).await;
@@ -370,7 +370,7 @@ impl Controller {
         std::fs::write(data.join(CONFIG_FILE), serde_json::to_vec_pretty(&cfg)?)?;
         tracing::info!("core staged in {} ms{}", t0.elapsed().as_millis(), if chained { ", chained through another VPN" } else { "" });
 
-        // Started straight away; `xray -test` only runs to explain a start that failed.
+        // Started straight away. `xray -test` only runs to explain a start that failed.
         let supervisor = match Supervisor::start(bin.clone(), cfg.clone(), SupervisorOptions { max_restarts: 3, ready_port: Some(local.socks_port), ..Default::default() }).await {
             Ok(s) => s,
             Err(e) => {
@@ -485,7 +485,7 @@ async fn verify(local: &LocalInbound, probe: &str) -> Result<u32> {
     }
 }
 
-/// OpenVPN reports ready before Windows has taken up the tunnel's resolver; a request sent at once failed with "No
+/// OpenVPN reports ready before Windows has taken up the tunnel's resolver, and a request sent at once failed with "No
 /// such host is known". This waits, up to 10 s, until the system resolver answers for the test address, and logs how
 /// long that took. A resolver that never answers is left for the traffic check to report.
 async fn wait_for_lookups(probe: &str) {
@@ -582,13 +582,13 @@ async fn through_adapter(probe: &str) -> Result<u32> {
 }
 
 /// Removes TunRay's adapter device left from an earlier session. Windows keeps it, disconnected, after Xray closes the
-/// adapter; reviving it on Windows 10 can sit in an error state for about 15 s before Wintun gives up and creates a new
+/// adapter. Reviving it on Windows 10 can sit in an error state for about 15 s before Wintun gives up and creates a new
 /// one. A fresh device comes up at once. Only devices that aren't present are touched, so a live adapter is safe.
 #[cfg(windows)]
 fn remove_stale_adapters() {
     use windows_sys::Win32::Devices::DeviceAndDriverInstallation::*;
     let t0 = std::time::Instant::now();
-    // SAFETY: plain SetupAPI calls on a device list this function owns and destroys before returning; buffers are sized
+    // SAFETY: plain SetupAPI calls on a device list this function owns and destroys before returning. Buffers are sized
     // and passed with their lengths.
     unsafe {
         let devs = SetupDiGetClassDevsW(&GUID_DEVCLASS_NET, std::ptr::null(), std::ptr::null_mut(), 0);

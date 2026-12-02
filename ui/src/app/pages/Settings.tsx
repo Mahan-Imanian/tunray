@@ -87,7 +87,7 @@ function BypassField({ value, disabled, onCommit }: { value: string; disabled: b
   )
 }
 const DEFAULT_PROBE = 'https://www.gstatic.com/generate_204'
-/** Well-known tiny pages that answer with an empty 204/200; if one is blocked, another usually isn't. */
+/** Tiny pages that answer with an empty 204/200. If one is blocked, another usually isn't. */
 const PROBES = [
   { id: 'google', get name() { return t('Google') }, host: 'gstatic.com', url: DEFAULT_PROBE },
   { id: 'cloudflare', get name() { return t('Cloudflare') }, host: 'cp.cloudflare.com', url: 'https://cp.cloudflare.com/generate_204' },

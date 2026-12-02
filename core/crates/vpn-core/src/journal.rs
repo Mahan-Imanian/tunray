@@ -14,7 +14,7 @@ pub enum Change {
     WeakHostSend { luid: u64, ipv6: bool, was_enabled: bool },
 }
 
-/// The system calls the journal needs; real on Windows, faked in tests.
+/// Real on Windows, faked in tests.
 pub trait SystemOps {
     fn weak_host_send(&self, luid: u64, ipv6: bool) -> Result<bool>;
     fn set_weak_host_send(&self, luid: u64, ipv6: bool, enabled: bool) -> Result<()>;
@@ -106,7 +106,7 @@ impl SystemOps for WindowsOps {
         Ok(Self::row(luid, ipv6)?.WeakHostSend)
     }
 
-    /// Needs administrator rights; only the service calls it.
+    /// Needs administrator rights, so only the service calls it.
     fn set_weak_host_send(&self, luid: u64, ipv6: bool, enabled: bool) -> Result<()> {
         use windows_sys::Win32::NetworkManagement::IpHelper::{GetIpInterfaceEntry, InitializeIpInterfaceEntry, MIB_IPINTERFACE_ROW, SetIpInterfaceEntry};
         use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_INET6};

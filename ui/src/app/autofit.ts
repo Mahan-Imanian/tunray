@@ -38,9 +38,8 @@ export function schedule() {
   if (!queued) queued = window.setTimeout(() => requestAnimationFrame(run), 120)
 }
 
-/** Watches the page; call once. */
 export function startAutofit() {
-  // Ticking clocks change every second and never need refitting; skipping them keeps an idle window idle.
+  // Ticking clocks never need refitting, and skipping them keeps an idle window idle.
   const ticking = (n: Node) => !!(n.nodeType === 1 ? (n as Element) : n.parentElement)?.closest('time')
   new MutationObserver((records) => {
     if (records.some((r) => !ticking(r.target))) schedule()

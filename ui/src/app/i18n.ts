@@ -21,7 +21,7 @@ function initial(): Lang {
     const saved = localStorage.getItem(KEY) as Lang | null
     if (saved && LANGS.some((l) => l.id === saved)) return saved
   } catch {
-    // storage can be unavailable; fall back to the system language
+    // storage can be unavailable, fall back to the system language
   }
   const sys = (navigator.language || 'en').slice(0, 2)
   return (['fa', 'zh', 'ru'] as const).find((l) => l === sys) ?? 'en'
@@ -34,7 +34,7 @@ function apply() {
   const dir = LANGS.find((l) => l.id === lang)?.dir ?? 'ltr'
   document.documentElement.lang = lang
   document.documentElement.dir = dir
-  // Vazirmatn is the standard Persian UI face; load it only when Persian is on.
+  // Vazirmatn is the standard Persian UI face. Load it only when Persian is on.
   if (lang === 'fa') void import('@fontsource-variable/vazirmatn')
 }
 apply()
@@ -44,7 +44,7 @@ export function setLang(next: Lang) {
   try {
     localStorage.setItem(KEY, next)
   } catch {
-    // not saved; the choice still applies until the app closes
+    // not saved, the choice still applies until the app closes
   }
   apply()
   listeners.forEach((f) => f())

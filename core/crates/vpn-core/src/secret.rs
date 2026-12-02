@@ -16,7 +16,7 @@ pub fn protect(plain: &str) -> Result<String> {
     use windows_sys::Win32::Security::Cryptography::{CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData};
     let input = CRYPT_INTEGER_BLOB { cbData: plain.len() as u32, pbData: plain.as_ptr() as *mut u8 };
     let mut output = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
-    // SAFETY: both blobs point to valid memory for their stated lengths; the output buffer is freed with LocalFree.
+    // SAFETY: both blobs point to valid memory for their stated lengths, and the output buffer is freed with LocalFree.
     unsafe {
         if CryptProtectData(&input, std::ptr::null(), std::ptr::null(), std::ptr::null(), std::ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut output) == 0 {
             bail!("Windows couldn't protect the secret: {}", std::io::Error::last_os_error());

@@ -15,7 +15,6 @@ const mb = (n: number) => (n / 1048576).toFixed(1)
 const restart = () =>
   void updateActions.restart().catch((e) => toast.error(t('TunRay didn’t update'), { description: String(e), duration: 8000 }))
 
-/** A small pill in the sidebar header once an update is downloaded: one click restarts into the new version. */
 export function UpdatePill() {
   const u = useUpdates()
   const p = u?.phase
@@ -37,7 +36,6 @@ export function UpdatePill() {
   )
 }
 
-/** Settings › About: where updates stand, with the switch and Check now. */
 export function UpdateCard() {
   const u = useUpdates()
   if (!u) return null
@@ -133,7 +131,6 @@ export function UpdateCard() {
   )
 }
 
-/** After TunRay restarts into an update: say so once, and reconnect to the server it was on. */
 export function UpdateOutcome({ call, engineReady }: { call: (req: Request) => Promise<unknown>; engineReady: boolean }) {
   const u = useUpdates()
   const ready = u != null && engineReady

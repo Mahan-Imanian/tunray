@@ -30,7 +30,7 @@ createRoot(document.getElementById('root')!).render(
 
 requestAnimationFrame(() => requestAnimationFrame(() => mark('paint')))
 if (!showComponents && !showDirections) startAutofit()
-// The app has its own menus; the browser's (Back, Reload, Inspect) only shows in text fields.
+// The app has its own menus. The browser's (Back, Reload, Inspect) only shows in text fields.
 document.addEventListener('contextmenu', (e) => {
   if (!(e.target as HTMLElement).closest('input, textarea, [contenteditable=true]')) e.preventDefault()
 })

@@ -106,7 +106,7 @@ fn stream(p: &Profile) -> Value {
         }
         Security::Tls { sni, alpn, fingerprint, allow_insecure: _ } => {
             s.insert("security".into(), json!("tls"));
-            // Xray 26 refuses "allowInsecure" outright, so it's dropped; links can pin the certificate instead (pcs, vcn).
+            // Xray 26 refuses "allowInsecure" outright, so it's dropped. Links can pin the certificate instead (pcs, vcn).
             let mut t = json!({ "serverName": sni.clone().unwrap_or_else(|| p.address.clone()) });
             for (key, field) in [("pcs", "pinnedPeerCertSha256"), ("vcn", "verifyPeerCertByName"), ("ech", "echConfigList")] {
                 if let Some(v) = p.extra.get(key).filter(|v| !v.is_empty()) {
@@ -151,7 +151,7 @@ pub fn outbound(p: &Profile, tag: &str) -> Result<Value, ConfigError> {
             "settings": { "servers": [{ "address": p.address, "port": p.port, "password": password }] },
             "streamSettings": stream(p),
         }),
-        // Xray has no SIP003 plugins (obfs-local, v2ray-plugin); without one the server can only fail.
+        // Xray has no SIP003 plugins (obfs-local, v2ray-plugin), and without one the server can only fail.
         Protocol::Shadowsocks { .. } if p.extra.get("plugin").is_some_and(|v| !v.trim().is_empty()) => return Err(ConfigError::Unsupported("Shadowsocks plugins")),
         Protocol::Shadowsocks { method, password } => json!({
             "protocol": "shadowsocks",
@@ -249,7 +249,7 @@ pub struct TunOptions {
     pub mtu: u16,
     /// Block DNS outside the tunnel with WFP. Off when chaining, so the other VPN's own lookups keep working.
     pub block_leaks: bool,
-    /// Pin Xray's own connections to this adapter when chaining through another VPN; `None` means the physical adapter.
+    /// Pin Xray's own connections to this adapter when chaining through another VPN. `None` means the physical adapter.
     pub outbound_interface: Option<String>,
     /// When chaining, local-network traffic leaves through this physical adapter instead of the other VPN.
     pub lan_interface: Option<String>,
@@ -288,8 +288,9 @@ pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result
     }));
     cfg["outbounds"].as_array_mut().expect("outbounds").push(json!({ "tag": "dns-out", "protocol": "dns" }));
     // DoH by name first: many servers refuse connections to bare IPs. The name is resolved by the server, not locally.
-    // All DoH servers at once, each with its own timeout (DoH through a slow server took up to about 5 s in testing), and expired answers served while they refresh: asked one by
-    // one, a server that reaches the first DoH host slowly made every new site wait out that host's timeout.
+    // All DoH servers are asked at once, each with its own timeout (DoH through a slow server took up to about 5 s in
+    // testing), and expired answers are served while they refresh. Asked one by one, a server that reaches the first
+    // DoH host slowly makes every new site wait out that host's timeout.
     let servers: Vec<Value> = TUN_DOH.iter().map(|s| json!({ "address": s, "timeoutMs": 4000 })).collect();
     cfg["dns"] = json!({ "tag": "dns-internal", "servers": servers, "queryStrategy": "UseIP", "enableParallelQuery": true, "serveStale": true, "serveExpiredTTL": 3600 });
     let mut direct: Vec<&str> = vec!["127.0.0.0/8", "::1/128"];

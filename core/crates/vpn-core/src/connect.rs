@@ -29,7 +29,7 @@ impl Session {
     }
 }
 
-/// Slow but working servers on filtered networks answered within 4.4 s in testing; dead ones fail well inside 10 s.
+/// Slow but working servers on filtered networks answered within 4.4 s in testing. Dead ones fail well inside 10 s.
 pub const VERIFY_TIMEOUT: Duration = Duration::from_millis(6500);
 
 pub async fn verify_through(socks_url: &str, probe_url: &str, timeout: Duration) -> Result<u32> {
@@ -83,7 +83,7 @@ pub async fn open_routed(bin: &std::path::Path, profile: &Profile, probe_url: &s
 pub async fn open_on(bin: &std::path::Path, profile: &Profile, probe_url: &str, local: LocalInbound, routing: &Routing, tuning: &Tuning) -> Result<Session> {
     let t0 = Instant::now();
     let config = connect_config_tuned(profile, &local, routing, tuning)?;
-    // Starting straight away saves a separate `xray -test` run; only a failed start is checked, to say why.
+    // Starting straight away saves a separate `xray -test` run. Only a failed start is checked, to say why.
     let supervisor = match Supervisor::start(bin.to_path_buf(), config.clone(), SupervisorOptions { ready_port: Some(local.socks_port), ..Default::default() }).await {
         Ok(s) => s,
         Err(e) => {
@@ -130,7 +130,7 @@ pub async fn switch_routed(bin: &std::path::Path, current: Session, next: &Profi
     }
 }
 
-/// Keeps the local ports. The new server is proven on spare ports first; the live session stops only once it has passed.
+/// Keeps the local ports. The new server is proven on spare ports first, and the live session stops only once it passes.
 pub async fn switch_on(bin: &std::path::Path, current: Session, next: &Profile, probe_url: &str, local: LocalInbound, routing: &Routing, tuning: &Tuning) -> SwitchOutcome {
     let spare = match free_ports(2) {
         Ok(p) => LocalInbound::loopback(p[0], p[1], local.creds.clone()),

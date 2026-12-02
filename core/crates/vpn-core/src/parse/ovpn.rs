@@ -92,7 +92,7 @@ const SAFE: &[&str] = &[
     "auth-retry",
 ];
 
-/// Directives that take a file; only the inline form (`[inline]` or a `<tag>` block) can work, and only these.
+/// Directives that take a file. Only the inline form (`[inline]` or a `<tag>` block) can work, and only these.
 const INLINE_FILES: &[&str] = &["ca", "cert", "key", "tls-auth", "tls-crypt", "tls-crypt-v2", "extra-certs", "pkcs12", "crl-verify"];
 
 /// Dropped with "runs commands or writes files" so the import report says why.
@@ -218,7 +218,7 @@ fn valid_host(h: &str) -> bool {
     !h.is_empty() && h.len() <= 253 && h.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '_' | '[' | ']'))
 }
 
-/// Quoted arguments are kept whole; OpenVPN's own quoting rules are close enough for the checks here.
+/// Quoted arguments are kept whole. OpenVPN's own quoting rules are close enough for the checks here.
 fn split_args(line: &str) -> Vec<String> {
     let mut args = Vec::new();
     let mut cur = String::new();
@@ -284,7 +284,7 @@ fn directive(out: &mut Out, raw: &str, in_connection: bool) -> Result<(), OvpnEr
             _ => Err(OvpnError::FileReference(name)),
         },
         "http-proxy" | "socks-proxy" => {
-            // A third argument is a credentials file (or a mode for http-proxy); files can't work.
+            // A third argument is a credentials file (or a mode for http-proxy), and files can't work.
             match rest.get(2).map(|s| s.to_ascii_lowercase()) {
                 None => {}
                 Some(m) if name == "http-proxy" && matches!(m.as_str(), "auto" | "auto-nct" | "none") => {}
@@ -329,7 +329,7 @@ fn directive(out: &mut Out, raw: &str, in_connection: bool) -> Result<(), OvpnEr
             Ok(())
         }
         "auth-retry" => {
-            // "interact" would wait on a management prompt; failing fast is what TunRay wants.
+            // "interact" would wait on a management prompt. TunRay wants to fail fast.
             out.lines.push("auth-retry none".into());
             Ok(())
         }
@@ -414,7 +414,7 @@ fn walk(out: &mut Out, text: &str, in_connection: bool) -> Result<(), OvpnError>
 /// Rewrites a config written for older OpenVPN so 2.6 accepts it, as the OpenVPN 2.6 release notes advise.
 fn compat(out: &mut Out) {
     let first = |l: &str| l.split_whitespace().next().unwrap_or("").to_string();
-    // ns-cert-type is gone in 2.6; remote-cert-tls is its replacement.
+    // ns-cert-type is gone in 2.6, remote-cert-tls replaces it.
     for l in out.lines.iter_mut() {
         if first(l) == "ns-cert-type" {
             let role = l.split_whitespace().nth(1).unwrap_or("server").to_string();

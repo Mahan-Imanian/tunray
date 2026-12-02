@@ -52,7 +52,7 @@ pub enum Request {
     Import {
         source: ImportSource,
     },
-    /// Lists the supported desktop clients installed on this PC; the reply is a list of DetectedApp.
+    /// Lists the supported desktop clients installed on this PC. Replies with a list of DetectedApp.
     DetectApps,
     Remove {
         ids: Vec<String>,
@@ -63,7 +63,7 @@ pub enum Request {
         concurrency: Option<usize>,
     },
     CancelTest,
-    /// Removes every server whose last real test failed, except the one in use; the reply is how many.
+    /// Removes every server whose last real test failed, except the one in use. Replies with the count.
     RemoveFailed,
     Connect {
         id: String,
@@ -87,7 +87,7 @@ pub enum Request {
     /// Writes a shareable report (addresses and server details removed) to the Downloads folder.
     SaveDiagnostics,
     ClearLogs,
-    /// Downloads subscriptions again (all of them without ids); the reply is a list of SubUpdate.
+    /// Downloads subscriptions again, all of them without ids. Replies with a list of SubUpdate.
     UpdateSubs {
         ids: Option<Vec<String>>,
     },
@@ -97,7 +97,7 @@ pub enum Request {
         url: Option<String>,
         auto: Option<bool>,
     },
-    /// Forgets a subscription; with `servers` its servers go too, otherwise they stay as a plain group.
+    /// Forgets a subscription. With `servers` its servers go too, otherwise they stay as a plain group.
     RemoveSub {
         id: String,
         servers: bool,
@@ -106,7 +106,7 @@ pub enum Request {
         id: String,
         name: String,
     },
-    /// Sign-in details for an OpenVPN server; the password is stored protected for this Windows account.
+    /// OpenVPN sign-in details. The password is stored protected for this Windows account.
     SetServerAuth {
         id: String,
         username: String,
@@ -121,7 +121,7 @@ pub enum LastResult {
     Ok {
         ms: u32,
     },
-    /// Answered at its address only (OpenVPN servers); not a delay through the tunnel.
+    /// Measured at the server's address only (OpenVPN servers), not through the tunnel.
     Reachable {
         ms: u32,
     },
@@ -272,9 +272,9 @@ pub struct SubView {
 pub struct SubInfo {
     pub upload: Option<u64>,
     pub download: Option<u64>,
-    /// Bytes allowed; missing means unlimited.
+    /// Bytes allowed. Missing means unlimited.
     pub total: Option<u64>,
-    /// Unix seconds; missing means it doesn't expire.
+    /// Unix seconds. Missing means it doesn't expire.
     pub expire: Option<u64>,
     pub title: Option<String>,
     pub update_hours: Option<u32>,

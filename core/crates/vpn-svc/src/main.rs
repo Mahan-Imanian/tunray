@@ -18,7 +18,7 @@ Run with no arguments, it expects to be started by the service manager.";
 
 #[cfg(windows)]
 fn main() -> anyhow::Result<()> {
-    // Xray reads XRAY_* variables (asset and config locations); none may reach it from outside.
+    // Xray reads XRAY_* variables (asset and config locations), so none may reach it from outside.
     for (k, _) in std::env::vars_os() {
         if k.to_string_lossy().to_ascii_uppercase().starts_with("XRAY") {
             // Safety: no other threads exist yet.

@@ -15,7 +15,7 @@ pub fn fallback_order(current: &str, candidates: &[(String, Option<u32>)], max: 
 
 /// Changes when Wi-Fi switches, a cable is pulled, or an address renews. Link-local addresses and
 /// adapters that are down are ignored, so an idle virtual adapter can't trigger a reconnect.
-/// TunRay's own adapter is left out: VPN mode recreating it isn't a network change, and counting it made every
+/// TunRay's own adapter is left out. VPN mode recreating it isn't a network change, and counting it would make every
 /// reconnect trigger another.
 pub fn network_signature(adapters: &[Adapter]) -> String {
     let mut parts: Vec<String> = adapters

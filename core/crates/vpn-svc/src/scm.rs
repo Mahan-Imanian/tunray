@@ -10,7 +10,7 @@ use crate::SERVICE_NAME;
 #[derive(Debug, Clone, PartialEq)]
 pub enum SvcState {
     NotInstalled,
-    /// Stopped; a non-zero code is the error it last stopped with.
+    /// Stopped. A non-zero code is the error it last stopped with.
     Stopped {
         exit_code: u32,
     },
@@ -58,7 +58,7 @@ pub fn query() -> SvcState {
     }
 }
 
-/// Starts the service. Signed-in users may do this because the installer grants them the start right; the service
+/// Starts the service. Signed-in users may do this because the installer grants them the start right. The service
 /// starts at boot anyway, so this only brings back one that stopped.
 pub fn start() -> Result<()> {
     let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT).context("opening the service manager")?;

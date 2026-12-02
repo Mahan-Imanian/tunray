@@ -19,7 +19,7 @@ export const RES: Record<Result | 'testing', { t: string; bg: string; fg: string
 
 export function toRow(s: ServerView): Row {
   const r = s.real
-  // An OpenVPN server's test is a ping to the server; it shows like any delay.
+  // An OpenVPN server's test is a ping to the server, shown like any delay.
   const delay = r?.result === 'ok' || r?.result === 'reachable' ? r.ms : null
   const result: Result = !r ? 'untested' : r.result === 'ok' ? (r.ms >= SLOW_MS ? 'slow' : 'ok') : r.result === 'reachable' ? 'reachable' : r.result === 'unsupported' ? 'unsupported' : 'failed'
   return {

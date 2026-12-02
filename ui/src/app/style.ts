@@ -107,7 +107,6 @@ export const CSS = `
 .hy-dlg .btn.primary:disabled { opacity:.45; cursor:default; }
 .hy-dlg kbd { font:inherit; font-size:11px; opacity:.8; padding:1px 5px; border-radius:4px; box-shadow:inset 0 0 0 1px rgba(255,255,255,.3); }
 .hy-dlg :focus-visible { outline:2px solid var(--accent-ink); outline-offset:2px; }
-/* Update ready: a small tonal pill in the sidebar header, never a dialog. */
 .hy .upd-pill { margin-left:auto; display:inline-flex; align-items:center; gap:5px; height:24px; padding:0 10px 0 8px; border:0; border-radius:999px; background:var(--md-primary); color:var(--md-on-primary); font:inherit; font-size:12px; font-weight:600; letter-spacing:.01em; cursor:pointer; white-space:nowrap; transition:filter .15s, transform .1s; animation:upd-in .3s var(--md-ease-emph) both; }
 .hy .upd-pill:hover:not(:disabled) { filter:brightness(1.08); }
 .hy .upd-pill:active:not(:disabled) { transform:scale(.96); }
@@ -631,7 +630,7 @@ export const CSS = `
 .hy .row[aria-selected="true"] .live:not(.row-btn) { background:rgba(50,215,75,.16) !important; color:#5fe07a !important; }
 :is(.hy, .hy-menu) .sigtile svg { transform:scale(1.35); }
 
-/* Right-to-left: flex and grid mirror on their own; these are the physical offsets. */
+/* Right-to-left: flex and grid mirror on their own. These are the physical offsets. */
 :root[dir=rtl] .hy, :root[dir=rtl] .hy-dlg, :root[dir=rtl] .hy-menu, :root[dir=rtl] .hy-cmd { font-family:"TunRay Flags","Vazirmatn Variable","TunRay Flags","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; }
 :root[dir=rtl] .hy .route { margin:0 4px 0 0; padding:0 18px 0 0; }
 :root[dir=rtl] .hy .route li::before { left:auto; right:-19px; }
@@ -893,7 +892,6 @@ export const CSS = `
 .add-dlg .add-phone li b { font-weight:600; }
 .add-dlg .add-phone li span { color:#a1a1a8; font-size:12.5px; line-height:18px; }
 .add-dlg .add-phone-act { margin-top:auto; display:flex; gap:8px; }
-/* Add servers: tonal source tiles, a paste area that explains itself, and an action that says what it adds. */
 .add-dlg .add-head { padding:20px 24px 16px; }
 .add-dlg .add-body { grid-template-columns:228px minmax(0,1fr); min-height:360px; }
 .add-dlg .add-rail { gap:4px; padding:12px; background:#19191b; }
@@ -935,7 +933,7 @@ export const CSS = `
   .add-dlg .add-src-t small { display:none; }
 }
 .hy .search .search-n { font-size:11.5px; color:var(--t3); font-variant-numeric:tabular-nums; }
-/* Material 3 controls on TunRay's teal: tonal surfaces, no glows. Tokens follow the M3 dark scheme. */
+/* Material 3 controls. Tokens follow the M3 dark scheme. */
 .hy, .hy-dlg, .hy-menu {
   --md-primary:#4fd8cc; --md-on-primary:#003733; --md-primary-container:#00504b; --md-on-primary-container:#71f5e8;
   --md-secondary-container:#324b48; --md-on-secondary-container:#cce8e3;
@@ -1026,7 +1024,7 @@ export const CSS = `
 .hy .row[aria-selected="true"], .hy .list:focus-within .row[aria-selected="true"], :root[dir=rtl] .hy .row[aria-selected="true"], :root[dir=rtl] .hy .list:focus-within .row[aria-selected="true"] { background:color-mix(in srgb, transparent, var(--md-secondary-container) 70%) !important; }
 .hy .row[aria-selected="true"]::before { box-shadow:none !important; background:var(--md-primary) !important; border-radius:0 3px 3px 0; }
 
-/* Removing failed servers: a quiet action beside the filters; the confirmation is a popover, so nothing below moves. */
+/* The confirmation is a popover, so nothing below moves. */
 .hy .clean-btn { margin-inline-start:auto; display:inline-flex; align-items:center; gap:7px; height:30px; padding:0 12px; border:0; border-radius:8px; background:none; color:#ff9f97; font:inherit; font-size:12.5px; font-weight:500; cursor:pointer; transition:background-color .15s, color .15s; }
 .hy .clean-btn:hover, .hy .clean-btn[data-popup-open] { background:rgba(255,105,97,.1); color:#ffc4be; }
 .hy .clean-btn:focus-visible { outline:2px solid var(--accent-ink); outline-offset:2px; }
@@ -1064,9 +1062,8 @@ export const CSS = `
 .hy .bulk .btn.danger { color:#ff8a84; }
 .hy .bulk .btn.danger.armed { background:#e5534b; color:#fff; }
 @keyframes hy-rise { from { opacity:0; transform:translate(-50%, 8px); } to { opacity:1; transform:translate(-50%, 0); } }
-/* Server names: their own direction (Persian or English) and isolated from the text around them. */
+/* Server names keep their own direction (Persian or English), isolated from the text around them. */
 .hy .who b, .hy .ih-name, .hy-menu .mi-head b, .hy .cm-server, .hy .nm-t { unicode-bidi:isolate; }
-/* OpenVPN: sign-in dialog, VPN-mode-only note, file source. */
 .auth-dlg { max-width:420px !important; }
 .auth-dlg [data-slot=dialog-title] { display:flex; align-items:center; gap:8px; }
 .auth-form { display:flex; flex-direction:column; gap:12px; }

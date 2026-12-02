@@ -17,7 +17,7 @@ use tokio::sync::{Mutex, mpsc, oneshot};
 mod update;
 
 static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-/// The window waits, hidden, until the page has drawn its first real state; then it opens on the right page.
+/// Hidden until the page draws its first real state, so it opens on the right page.
 static SHOW_WHEN_READY: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Default, PartialEq)]
@@ -40,7 +40,7 @@ fn notify(app: &AppHandle, title: &str, body: &str) {
     let _ = app.notification().builder().title(title).body(body).show();
 }
 
-/// Keeps the tray in step with the connection and notifies only when it changes while the window is out of sight.
+/// Notifies only when the state changes while the window is out of sight.
 fn on_state(app: &AppHandle, snap: &Value) {
     let conn = &snap["conn"];
     let on = conn["phase"].as_str() == Some("on");
@@ -94,7 +94,6 @@ struct TrayItems {
     update_shown: AtomicBool,
 }
 
-/// Shows "Restart to update" at the top of the tray menu while a downloaded update waits, and removes it otherwise.
 fn refresh_tray_update(app: &AppHandle) {
     let (Some(items), Some(ups)) = (app.try_state::<TrayItems>(), app.try_state::<update::Updates>()) else { return };
     match ups.ready_version() {
@@ -148,7 +147,7 @@ async fn open_pipe(spawn: bool) -> Result<tokio::net::windows::named_pipe::Named
     let mut spawned = !spawn;
     for _ in 0..240 {
         match ClientOptions::new().open(&name) {
-            // Another account could create this name first; only an engine running as this user is trusted.
+            // Another account could create this pipe name first. Only trust an engine running as this user.
             Ok(c) if !vpn_ipc::win::pipe_server_is_same_user(&c) => return Err("Another account on this PC is holding TunRay's engine connection".into()),
             Ok(c) => return Ok(c),
             Err(e) if e.raw_os_error() == Some(231) => {}
@@ -215,7 +214,7 @@ async fn run(app: AppHandle) {
     }
 }
 
-/// Start-up stages from the page. Set VPN_TRACE to a file path to log how long each stage took.
+/// Set VPN_TRACE to a file path to log how long each start-up stage took.
 #[tauri::command]
 fn app_ready(app: AppHandle, stage: String, origin: Option<f64>) {
     trace(&stage, origin);
@@ -235,7 +234,7 @@ fn trace(stage: &str, origin: Option<f64>) {
     }
 }
 
-/// Opens a provider's support or web page in the default browser. Only web and Telegram links are accepted.
+/// Only web and Telegram links are accepted.
 #[tauri::command]
 fn open_link(url: String) -> Result<(), String> {
     let ok = (url.starts_with("https://") || url.starts_with("http://") || url.starts_with("tg://")) && url.len() <= 2048 && !url.chars().any(|c| c.is_control() || c == '"');
@@ -245,7 +244,7 @@ fn open_link(url: String) -> Result<(), String> {
     std::process::Command::new("explorer").arg(&url).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
-/// Shows a saved diagnostics report in Explorer. Only report files are accepted.
+/// Only report files are accepted.
 #[tauri::command]
 fn reveal_report(path: String) -> Result<(), String> {
     let p = std::path::Path::new(&path);
@@ -253,7 +252,7 @@ fn reveal_report(path: String) -> Result<(), String> {
     if !(name.starts_with("tunray-diagnostics-") && name.ends_with(".txt") && p.is_file()) {
         return Err("Not a diagnostics report".into());
     }
-    // Explorer wants /select,"path" as one raw argument; normal quoting breaks paths with spaces.
+    // Explorer wants /select,"path" as one raw argument. Normal quoting breaks paths with spaces.
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -319,7 +318,7 @@ async fn call(engine: &Engine, req: Value, wait: Duration) -> Result<Value, Stri
     }
 }
 
-/// While the window is hidden in the tray, ask WebView2 to give memory back and suspend the page.
+/// Asks WebView2 to free memory and suspend the page while the window is hidden in the tray.
 fn set_background(w: &WebviewWindow, background: bool) {
     let _ = w.with_webview(move |wv| unsafe {
         use webview2_com::Microsoft::Web::WebView2::Win32::*;
@@ -345,7 +344,7 @@ fn unload_after() -> Duration {
     Duration::from_secs(secs)
 }
 
-/// Fits a new window above the taskbar of its screen, centred: 1280 x 800 where that fits, smaller on small or scaled screens.
+/// 1280 x 800 centred above the taskbar where that fits, smaller on small or scaled screens.
 fn fit_to_screen(w: &WebviewWindow) {
     use tauri::{PhysicalPosition, PhysicalSize};
     let Some(m) = w.current_monitor().ok().flatten().or_else(|| w.primary_monitor().ok().flatten()) else { return };
@@ -398,7 +397,7 @@ fn hide_main(w: &WebviewWindow) {
     });
 }
 
-/// Quitting (from the tray, or closing the window while not connected) stops the engine too, so nothing keeps running unseen.
+/// Stops the engine too, so nothing keeps running unseen.
 async fn quit(app: AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.hide();
@@ -425,7 +424,7 @@ fn main() {
                 && let Some(wv) = w.app_handle().get_webview_window(w.label())
             {
                 api.prevent_close();
-                // Gone at once; whether to stay in the tray or quit is decided right after.
+                // Hide at once. Staying in the tray or quitting is decided right after.
                 let _ = wv.hide();
                 let app = w.app_handle().clone();
                 tauri::async_runtime::spawn(async move {
@@ -470,8 +469,8 @@ fn main() {
                 fit_to_screen(&w);
                 let updated = app.state::<update::Updates>().just_updated();
                 if updated || !std::env::args().any(|a| a == "--tray") {
-                    // Shown once the page has drawn the engine's first state, so it never opens blank or on a
-                    // placeholder page. If that takes longer than 4 s, it opens anyway (the page says it's starting).
+                    // Shown once the page draws the engine's first state, so it never opens blank.
+                    // After 4 s it opens anyway and the page says it's starting.
                     SHOW_WHEN_READY.store(true, Ordering::SeqCst);
                     let handle = app.handle().clone();
                     tauri::async_runtime::spawn(async move {
@@ -525,7 +524,7 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("failed to start the app")
         .run(|_, e| {
-            // Unloading the window must not end the app; only Quit in the tray does.
+            // Unloading the window must not end the app. Only Quit in the tray does.
             if let RunEvent::ExitRequested { api, code: None, .. } = e {
                 api.prevent_exit();
             }

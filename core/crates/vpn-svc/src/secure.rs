@@ -13,7 +13,7 @@ use windows_sys::Win32::Security::{
 use windows_sys::Win32::Storage::FileSystem::CreateDirectoryW;
 
 /// Users may connect, read and write but not create pipe instances (FILE_CREATE_PIPE_INSTANCE, 0x4, is left out of 0x12018B),
-/// so no other user can stand up a fake server beside ours. The owner (OW) keeps that right; as a service it is SYSTEM or Administrators.
+/// so no other user can stand up a fake server beside ours. The owner (OW) keeps that right, and for the service that is SYSTEM or Administrators.
 pub const PIPE_SDDL: &str = "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;OW)(A;;0x12018b;;;IU)";
 
 /// The data folder: SYSTEM and Administrators only, not even readable by users, because the
@@ -150,8 +150,8 @@ pub fn prepare_data_dir() -> Result<PathBuf> {
     Ok(dir)
 }
 
-/// The installer must put the service under Program Files, where only administrators can write;
-/// a SYSTEM service started from a user-writable folder could be swapped out.
+/// The installer must put the service under Program Files, where only administrators can write.
+/// A SYSTEM service started from a user-writable folder could be swapped out.
 pub fn in_program_files(exe: &Path) -> bool {
     let norm = |p: &Path| p.to_string_lossy().trim_start_matches(r"\\?\").to_lowercase().trim_end_matches('\\').to_string();
     let exe = norm(exe);

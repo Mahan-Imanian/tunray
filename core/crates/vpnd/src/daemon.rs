@@ -57,14 +57,14 @@ pub struct Settings {
     pub log_level: String,
     /// Windows proxy exceptions, semicolon separated, as Windows writes them.
     pub bypass: String,
-    /// Hours between automatic subscription updates; 0 turns them off.
+    /// Hours between automatic subscription updates. 0 turns them off.
     pub sub_auto_hours: u32,
     pub sub_via_proxy: bool,
     /// "off", "last" or "fastest".
     pub connect_on_launch: String,
     pub last_server: Option<String>,
     pub vpn_mode: bool,
-    /// DNS server the VPN adapter hands out; Xray answers it over DoH through the proxy.
+    /// DNS server the VPN adapter hands out. Xray answers it over DoH through the proxy.
     pub vpn_dns: String,
     /// Remove servers that failed once a full real test finishes, if any server worked.
     pub remove_failed_after_test: bool,
@@ -92,7 +92,7 @@ impl Default for Settings {
             sub_via_proxy: true,
             connect_on_launch: "off".into(),
             last_server: None,
-            // New installs start in VPN mode; settings files that already exist keep their choice.
+            // New installs start in VPN mode. Existing settings files keep their choice.
             vpn_mode: true,
             vpn_dns: "1.1.1.1".into(),
             remove_failed_after_test: false,
@@ -101,7 +101,7 @@ impl Default for Settings {
     }
 }
 
-/// A plain request that goes wherever Windows routes it; in VPN mode that is the tunnel.
+/// Goes wherever Windows routes it, which in VPN mode is the tunnel.
 async fn direct_probe(url: &str) -> Option<u32> {
     let client = reqwest::Client::builder().no_proxy().timeout(std::time::Duration::from_secs(6)).build().ok()?;
     let start = std::time::Instant::now();
@@ -109,7 +109,7 @@ async fn direct_probe(url: &str) -> Option<u32> {
     r.status().is_success().then(|| start.elapsed().as_millis() as u32)
 }
 
-/// Turns the engine's raw error chain into a sentence; the full text still goes to the log.
+/// The full error text still goes to the log.
 pub fn plain_error(e: &str) -> String {
     let l = e.to_ascii_lowercase();
     let why = if l.contains("handshake") || l.contains("eof") || l.contains("reset") {
@@ -130,8 +130,8 @@ pub fn plain_error(e: &str) -> String {
     why.to_string()
 }
 
-/// The profile as the service gets it: an OpenVPN password unprotected, only for that hand-over, and the config
-/// sanitised again with today's rules, so a server imported by an older version still passes the service's check.
+/// The OpenVPN password is unprotected only for the hand-over to the service. The config is sanitised again
+/// so a server imported by an older version still passes the service's check.
 fn plain_sign_in(p: &Profile) -> Result<Profile> {
     let mut p = p.clone();
     if let vpn_core::model::Protocol::OpenVpn { config, auth, .. } = &mut p.protocol {
@@ -159,7 +159,7 @@ const HEALTH_EVERY: std::time::Duration = std::time::Duration::from_secs(30);
 fn parse_access(line: &str) -> Option<(String, String, u16, String, String)> {
     let rest = line.split(" accepted ").nth(1)?;
     let (dest, rest) = rest.split_once(' ')?;
-    // HTTP proxy lines read "//host:port"; SOCKS and TUN lines read "tcp:host:port".
+    // HTTP proxy lines read "//host:port", SOCKS and TUN lines read "tcp:host:port".
     let (network, hostport) = match dest.strip_prefix("//") {
         Some(hp) => ("tcp", hp),
         None => dest.split_once(':')?,
@@ -172,8 +172,8 @@ fn parse_access(line: &str) -> Option<(String, String, u16, String, String)> {
 
 fn log_level(line: &str) -> &'static str {
     let l = line.to_ascii_lowercase();
-    // VPN mode asks several DoH servers at once, so one of them missing isn't an error; a lookup that fails on all of
-    // them is logged without a server URL and still counts.
+    // VPN mode asks several DoH servers at once, so one failing isn't an error. A lookup that fails on all of them
+    // is logged without a server URL and still counts.
     if l.contains("app/dns: failed to retrieve response") && l.contains("> post \"") {
         return "debug";
     }
@@ -189,7 +189,7 @@ fn log_level(line: &str) -> &'static str {
 }
 
 struct Inner {
-    /// A server picked while another connect was running; the latest pick wins.
+    /// A server picked while another connect was running. The latest pick wins.
     queued: Option<String>,
     profiles: Vec<Profile>,
     results: HashMap<String, Results>,
@@ -254,7 +254,7 @@ fn to_last(o: &Outcome) -> Option<LastResult> {
 impl Daemon {
     pub fn new(data: PathBuf, cores: CoreStore) -> Arc<Self> {
         let mut profiles: Vec<Profile> = std::fs::read(data.join("profiles.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        // Names saved before they were cleaned on import; the id doesn't depend on the name.
+        // Clean names saved before import did it. The id doesn't depend on the name.
         for p in &mut profiles {
             let clean = vpn_core::parse::clean_name(&p.name);
             if !clean.is_empty() {
@@ -349,7 +349,7 @@ impl Daemon {
         let _ = self.events.send(Event::Log { entry });
     }
 
-    /// Explains a failure after checking the network directly. While recovering on its own, it only logs unless `always` is set.
+    /// While recovering on its own this only logs, unless `always` is set.
     fn failure(self: &Arc<Self>, kind: &'static str, server: String, kept: Option<String>, title: String, detail: String, always: bool) {
         if !always && self.recovering.load(std::sync::atomic::Ordering::SeqCst) {
             self.push_log("warning", "app", format!("{title}: {detail}"));
@@ -489,7 +489,7 @@ impl Daemon {
         }
     }
 
-    /// Rescans adapters and the Windows proxy (read-only, about 15 ms). True when the list changed.
+    /// Read-only, about 15 ms. True when the list changed.
     pub async fn refresh_conflicts(&self) -> bool {
         let ours = self.sysproxy.is_ours();
         let found = tokio::task::spawn_blocking(move || vpn_core::netenv::scan(ours)).await.unwrap_or_default();
@@ -753,7 +753,7 @@ impl Daemon {
             let send = |r: &tester::TestResult| {
                 let _ = tx.send(r.clone());
             };
-            // OpenVPN servers get their own reachability check; Xray can't run them.
+            // OpenVPN servers get their own reachability check since Xray can't run them.
             let (ovpn, xray): (Vec<Profile>, Vec<Profile>) = profiles.iter().cloned().partition(|p| matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }));
             let ovpn_task = {
                 let (tx, opts, cancel) = (tx.clone(), opts.clone(), cancel.clone());
@@ -801,7 +801,7 @@ impl Daemon {
         let me = self.clone();
         tokio::spawn(async move {
             loop {
-                // A burst of log lines can lag the channel; skip ahead instead of ending the watcher.
+                // A burst of log lines can lag the channel. Skip ahead instead of ending the watcher.
                 let ev = match events.recv().await {
                     Ok(ev) => ev,
                     Err(broadcast::error::RecvError::Lagged(_)) => continue,
@@ -898,7 +898,7 @@ impl Daemon {
         }
         let (local, mut tuning) = self.local_for(sys, current.is_some()).await;
         // Connect the way the test reached it: around another VPN only when the server answered that way while
-        // the VPN was on; otherwise through it.
+        // the VPN was on, otherwise through it.
         let direct = self.inner.lock().await.results.get(&profile.id).is_some_and(|r| r.direct_around_vpn);
         if direct {
             tuning.interface = tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().ok().and_then(|a| vpn_core::netenv::physical_adapter(&a))).await.ok().flatten();
@@ -927,10 +927,10 @@ impl Daemon {
         let me = self.clone();
         tokio::spawn(async move {
             let had_session = current.is_some();
-            // Around another VPN first; when its kill switch blocks the real adapter, through it instead.
+            // Around another VPN first. If its kill switch blocks the real adapter, go through it instead.
             let unbound = Tuning { interface: None, ..tuning.clone() };
             // A server that passed a test a few minutes ago goes live at once, in about 100 ms instead of a round of
-            // handshakes; the check runs right after and undoes the switch if the server stopped answering.
+            // handshakes. The check runs right after and undoes the switch if the server stopped answering.
             let fresh = me.fresh_result(&profile.id).await;
             let mut current = current;
             let mut early = None;
@@ -1075,8 +1075,8 @@ impl Daemon {
         })
     }
 
-    /// The check after an unchecked start. A pass refreshes the result; a miss brings back the previous server (checked
-    /// as usual), or disconnects when there was none.
+    /// The check after an unchecked start. A pass refreshes the result. A miss brings back the previous server
+    /// (checked as usual), or disconnects if there was none.
     async fn check_unverified(self: &Arc<Self>, profile: Profile, socks: String, probe: String, prev: Option<String>, generation: u64) {
         let r = connect::verify_retry(&socks, &probe, 3, connect::VERIFY_TIMEOUT).await;
         let mut inner = self.inner.lock().await;
@@ -1136,7 +1136,7 @@ impl Daemon {
             inner.vpn.take().map(|_| ()).into_iter().for_each(drop);
             inner.session.take()
         };
-        // The window shows "off" first; the cores stop right after.
+        // The window shows "off" first and the cores stop right after.
         self.broadcast_state().await;
         let _ = self.svc_stop_if_running().await;
         if let Some(s) = session {
@@ -1171,7 +1171,7 @@ impl Daemon {
             let probe_host = url::Url::parse(&inner.settings.probe_url).ok().and_then(|u| u.host_str().map(str::to_lowercase));
             (inner.settings.routing.matching(&host).map(|r| r.matcher.clone()), probe_host)
         };
-        // The engine's own reachability checks go through the SOCKS port; they aren't the user's traffic.
+        // The engine's own reachability checks go through the SOCKS port. They aren't the user's traffic.
         if inbound == "in-socks" && probe_host.as_deref() == Some(host.as_str()) {
             return;
         }
@@ -1239,7 +1239,7 @@ impl Daemon {
         false
     }
 
-    /// The live server stopped answering: reconnect it, then try the fastest working servers.
+    /// Reconnects the live server, then tries the fastest working ones.
     /// The current session stays up until a replacement passes its check.
     async fn recover_connection(self: &Arc<Self>, reason: &str) {
         if self.recovering.swap(true, std::sync::atomic::Ordering::SeqCst) {
@@ -1399,7 +1399,7 @@ impl Daemon {
                                 tokio::spawn(async move { d.recover_connection(reason).await });
                                 next_health = Instant::now() + HEALTH_EVERY;
                             } else {
-                                // One miss can be a blip; look again soon before acting.
+                                // One miss can be a blip, so look again soon before acting.
                                 next_health = Instant::now() + Duration::from_secs(5);
                             }
                         }
@@ -1544,13 +1544,13 @@ impl Daemon {
             let conn_changed =
                 (o.socks_port, o.http_port, o.local_auth, o.allow_lan, o.mux, &o.log_level) != (next.socks_port, next.http_port, next.local_auth, next.allow_lan, next.mux, &next.log_level);
             let bypass_changed = o.bypass != next.bypass;
-            // The engine owns this; a settings object fetched earlier must not roll it back.
+            // The engine owns this. A settings object fetched earlier must not roll it back.
             next.last_server = o.last_server.clone();
             let routing_changed = routing_changed || conn_changed;
             if bypass_changed {
                 self.bypass_dirty.store(true, std::sync::atomic::Ordering::SeqCst);
             }
-            // The system proxy has its own switch; a settings object fetched earlier must not undo it.
+            // The system proxy has its own switch, so an older settings object must not undo it.
             next.system_proxy = inner.want_system_proxy;
             // Same for VPN mode, which set_vpn_mode owns.
             next.vpn_mode = o.vpn_mode;
@@ -1586,7 +1586,7 @@ impl Daemon {
         let link = match self.svc_connect().await {
             Ok(l) => l,
             Err(first) => {
-                // The pipe isn't there. Ask Windows why; a stopped service is started and tried once more.
+                // The pipe isn't there. Ask Windows why, and start a stopped service and try once more.
                 let state = tokio::task::spawn_blocking(vpn_svc::scm::query).await.unwrap_or(vpn_svc::scm::SvcState::Unknown("query failed".into()));
                 let started = matches!(state, vpn_svc::scm::SvcState::Stopped { .. } | vpn_svc::scm::SvcState::Starting)
                     && (state == vpn_svc::scm::SvcState::Starting || tokio::task::spawn_blocking(vpn_svc::scm::start).await.is_ok_and(|r| r.is_ok()));
@@ -1736,14 +1736,14 @@ impl Daemon {
         };
         let other = tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().ok().and_then(|a| vpn_core::netenv::other_vpn(&a))).await.ok().flatten();
         // With another VPN on, go the way the last test proved: the real adapter only if the server answered there
-        // while that VPN was up; otherwise through the VPN, whose kill switch may block the real adapter. The other
+        // while that VPN was up, otherwise through the VPN, whose kill switch may block the real adapter. The other
         // way is the fallback.
         let direct = self.inner.lock().await.results.get(&profile.id).is_some_and(|r| r.direct_around_vpn);
-        // OpenVPN picks its own route to its server; chaining through another VPN's adapter is an Xray feature.
+        // OpenVPN picks its own route to its server. Chaining through another VPN's adapter is Xray only.
         let is_ovpn = matches!(profile.protocol, vpn_core::model::Protocol::OpenVpn { .. });
         let first = if direct || is_ovpn { None } else { other.clone() };
         let wire = plain_sign_in(&profile);
-        // Next to another VPN, Xray servers take the full check so its firewall gets named; an OpenVPN server that just
+        // Next to another VPN, Xray servers take the full check so its firewall gets named. An OpenVPN server that just
         // connected alongside it has already shown it gets through.
         let fresh = if other.is_none() || is_ovpn { self.fresh_result(&profile.id).await } else { None };
         let start = |wire: &Profile, interface: Option<String>| vpn_svc::proto::Request::Start {
@@ -1774,7 +1774,7 @@ impl Daemon {
             result = self.svc_call(start(w, second)).await;
         }
         if self.conn_gen.load(std::sync::atomic::Ordering::SeqCst) != generation {
-            // A newer VPN-mode connect replaces this session itself; a Stop sent now would land after its
+            // A newer VPN-mode connect replaces this session itself, and a Stop sent now would land after its
             // Start and tear it down. Otherwise nothing else will remove this adapter.
             let newer_vpn = {
                 let inner = self.inner.lock().await;

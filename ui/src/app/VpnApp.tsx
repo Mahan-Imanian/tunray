@@ -180,7 +180,7 @@ export default function VpnApp() {
   }, [onFinishRef, single, snap?.servers])
 
   const runImport = (source: ImportSource) => runImports([source])
-  // Several sources (files dropped or picked together) are added one after another and summed up in one toast.
+  // Several sources are added one after another and summed up in one toast.
   const runImports = async (sources: ImportSource[]) => {
     const source = sources[0]
     if (!source) return false
@@ -237,7 +237,6 @@ export default function VpnApp() {
     return true
   }
 
-  // Every config file and image among them: configs are imported, the QR codes in the images come in as links.
   const importFiles = async (files: Blob[]) => {
     const { configs, images: named } = importable(files.filter((f): f is File => f instanceof File))
     // A pasted screenshot arrives as a plain Blob with no file name.
@@ -316,7 +315,6 @@ export default function VpnApp() {
       if ([...(e.dataTransfer?.items ?? [])].some((i) => i.kind === 'file')) e.preventDefault()
     }
     // A drop anywhere counts, also on the dimmed area around Add servers. A drop the panel already took is skipped.
-    // A config file is imported, a screenshot is read as a QR code; either closes Add servers once it worked.
     const drop = (e: DragEvent) => {
       if (e.defaultPrevented) return
       const { configs, images } = importable(e.dataTransfer?.files)
@@ -356,7 +354,6 @@ export default function VpnApp() {
 
   // Servers whose last real test failed; the engine keeps the one you're connected to.
   const failedIds = servers.filter((s) => s.result === 'failed' && s.id !== snap?.conn.live_id).map((s) => s.id)
-  // The palette and the menu go through the same confirm as the chip.
   const askRemoveFailed = () => {
     setPage('servers')
     setFailedConfirm(true)
@@ -374,7 +371,7 @@ export default function VpnApp() {
   const connect = (id: string, opts: { fromList?: boolean } = {}) => {
     const s = servers.find((x) => x.id === id)
     if (!s) return
-    // A pick made while a switch is running is queued in the engine; the latest pick wins.
+    // A pick made during a switch is queued in the engine, and the latest pick wins.
     if (phase === 'connecting') {
       setSel(id)
       if (target === id) return

@@ -28,7 +28,7 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
     if (await setRules([...rules, { id: '', match: text, action, enabled: true }], ctx.snap?.conn.phase === 'on' ? t('Rule added and applied') : t('Rule added'))) setDraft('')
   }
 
-  // Swaps with the next rule of your own; preset rules are hidden here and keep their place.
+  // Swaps with the next rule of your own. Preset rules are hidden here and keep their place.
   const move = (r: Rule, dir: -1 | 1) => {
     const u = userRules.indexOf(r)
     const other = userRules[u + dir]

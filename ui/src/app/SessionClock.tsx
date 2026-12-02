@@ -2,7 +2,7 @@ import { useClock } from './useClock'
 import { fmtClock } from './pages/common'
 import { t } from './i18n'
 
-/** Time connected. Ticks on its own so the rest of the page doesn't re-render every second; never announced. */
+/** Ticks on its own so the rest of the page doesn't re-render every second. Never announced. */
 export function SessionClock({ since, className }: { since: number; className: string }) {
   const now = useClock(true)
   return (

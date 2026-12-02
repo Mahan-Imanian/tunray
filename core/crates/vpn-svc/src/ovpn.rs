@@ -1,6 +1,6 @@
 //! VPN mode through OpenVPN. The service makes TunRay's Wintun adapter with the pinned wintun.dll, writes the
 //! sanitised config plus its own lines into its protected folder, and runs openvpn.exe as a contained child. Ready
-//! means OpenVPN said "Initialization Sequence Completed"; the caller then checks a real request through the adapter.
+//! means OpenVPN said "Initialization Sequence Completed". The caller then checks a real request through the adapter.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -42,7 +42,7 @@ fn create_adapter(wintun: &Path, name: &str) -> Result<Adapter> {
     type Create = unsafe extern "system" fn(*const u16, *const u16, *const u8) -> *mut core::ffi::c_void;
     type Close = unsafe extern "system" fn(*mut core::ffi::c_void);
     let wide = |s: &std::ffi::OsStr| s.encode_wide().chain([0]).collect::<Vec<u16>>();
-    // SAFETY: the DLL is TunRay's hash-checked wintun.dll; the two exports have these signatures in its public header.
+    // SAFETY: the DLL is TunRay's hash-checked wintun.dll, and the two exports have these signatures in its public header.
     unsafe {
         let lib = LoadLibraryExW(wide(wintun.as_os_str()).as_ptr(), std::ptr::null_mut(), LOAD_WITH_ALTERED_SEARCH_PATH);
         if lib.is_null() {
@@ -237,7 +237,7 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
         });
     }
     let _ = dns_rule.join();
-    // The sign-in file is only read at connect and renegotiation; it stays in the protected folder until stop.
+    // The sign-in file is only read at connect and renegotiation, so it stays in the protected folder until stop.
     Ok(run)
 }
 
@@ -318,7 +318,7 @@ fn prepare_adapter(luid: u64) {
 fn prepare_adapter(_luid: u64) {}
 
 impl OvpnRun {
-    /// A clean stop through the management socket, so OpenVPN removes its routes; a kill if it doesn't answer.
+    /// Stops through the management socket so OpenVPN removes its routes, or kills it if it doesn't answer.
     pub async fn stop(mut self) {
         let graceful = !*self.exited.borrow() && self.ask_to_stop().await;
         let mut exited = self.exited.clone();
