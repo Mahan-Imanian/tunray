@@ -9,6 +9,7 @@ use anyhow::{Context, Result, bail};
 use serde_json::json;
 use tokio::sync::{Mutex, broadcast};
 use vpn_core::journal::{Journal, SystemOps, WindowsOps};
+use vpn_core::model::Protocol;
 use vpn_core::netenv;
 use vpn_core::xray::config::{Credentials, LocalInbound, TunOptions, tun_config};
 use vpn_core::xray::core::{CoreStore, PINNED, config_check, sha256_cached};
@@ -17,10 +18,33 @@ use vpn_svc::proto::{Event, Phase, StartPlan, Status};
 
 const CONFIG_FILE: &str = "xray-config.json";
 const JOURNAL_FILE: &str = "vpn.journal.json";
+const OPENVPN_DIR: &str = "openvpn";
+
+/// What carries VPN mode: Xray with its TUN inbound, or OpenVPN on TunRay's Wintun adapter.
+enum Engine {
+    Xray(Supervisor),
+    OpenVpn(crate::ovpn::OvpnRun),
+}
+
+impl Engine {
+    fn subscribe(&self) -> broadcast::Receiver<CoreEvent> {
+        match self {
+            Engine::Xray(s) => s.events.subscribe(),
+            Engine::OpenVpn(o) => o.events.subscribe(),
+        }
+    }
+
+    async fn stop(self) {
+        match self {
+            Engine::Xray(s) => s.stop().await,
+            Engine::OpenVpn(o) => o.stop().await,
+        }
+    }
+}
 
 struct Session {
     generation: u64,
-    supervisor: Supervisor,
+    engine: Engine,
     monitor: tokio::task::JoinHandle<()>,
 }
 
@@ -87,6 +111,7 @@ impl Controller {
         }
         if let Some(d) = &self.data {
             let _ = std::fs::remove_file(d.join(CONFIG_FILE));
+            crate::ovpn::recover(&d.join(OPENVPN_DIR));
         }
     }
 
@@ -124,10 +149,10 @@ impl Controller {
         self.set_status(Status { phase: Phase::Starting, profile: Some(name.clone()), ..Default::default() });
         let r = self.bring_up(&plan).await;
         match r {
-            Ok((supervisor, verified_ms, local)) => {
+            Ok((engine, verified_ms, local)) => {
                 let generation = self.generation.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-                let monitor = self.monitor(&supervisor, generation);
-                *slot = Some(Session { generation, supervisor, monitor });
+                let monitor = self.monitor(&engine, generation);
+                *slot = Some(Session { generation, engine, monitor });
                 if plan.quick {
                     self.check_after_start(generation, local, plan.probe.clone());
                 }
@@ -155,10 +180,14 @@ impl Controller {
     }
 
     /// The check a quick start skipped. A miss stops this session, unless another has replaced it meanwhile.
-    fn check_after_start(self: &Arc<Self>, generation: u64, local: LocalInbound, probe: String) {
+    fn check_after_start(self: &Arc<Self>, generation: u64, local: Option<LocalInbound>, probe: String) {
         let me = self.clone();
         tokio::spawn(async move {
-            match verify(&local, &probe).await {
+            let checked = match &local {
+                Some(l) => verify(l, &probe).await,
+                None => through_adapter(&probe).await,
+            };
+            match checked {
                 Ok(ms) => {
                     tracing::info!("VPN mode passed its check after going live, in {ms} ms");
                     let mut s = me.status();
@@ -186,7 +215,7 @@ impl Controller {
         let mut st = self.status();
         st.phase = Phase::Stopping;
         self.set_status(st);
-        s.supervisor.stop().await;
+        s.engine.stop().await;
         // Give Windows a moment to remove the adapter before the setting is written back; a replacing session sets it
         // again at once, so it skips the wait.
         if !replacing {
@@ -196,8 +225,8 @@ impl Controller {
         tracing::info!("VPN mode is off");
     }
 
-    fn monitor(self: &Arc<Self>, sup: &Supervisor, generation: u64) -> tokio::task::JoinHandle<()> {
-        let mut rx = sup.events.subscribe();
+    fn monitor(self: &Arc<Self>, engine: &Engine, generation: u64) -> tokio::task::JoinHandle<()> {
+        let mut rx = engine.subscribe();
         let me = self.clone();
         tokio::spawn(async move {
             loop {
@@ -223,7 +252,7 @@ impl Controller {
             && let Some(s) = slot.take()
         {
             // Not teardown(): it would abort this very task.
-            s.supervisor.stop().await;
+            s.engine.stop().await;
             self.restore();
             tracing::warn!("Xray stopped repeatedly; VPN mode is off");
             self.set_status(Status { error: Some(format!("VPN mode turned off: {reason}")), ..Default::default() });
@@ -249,13 +278,16 @@ impl Controller {
         bail!("No pinned Xray core was found next to the service")
     }
 
-    async fn bring_up(&self, plan: &StartPlan) -> Result<(Supervisor, u32, LocalInbound)> {
+    async fn bring_up(&self, plan: &StartPlan) -> Result<(Engine, u32, Option<LocalInbound>)> {
         if !self.elevated {
             bail!("VPN mode needs the TunRay service, which runs with administrator rights; this copy runs without them");
         }
         let Some(data) = self.data.clone() else {
             bail!("The service could not secure its data folder: {}", self.data_error.as_deref().unwrap_or("unknown error"));
         };
+        if matches!(plan.profile.protocol, Protocol::OpenVpn { .. }) {
+            return self.bring_up_openvpn(plan, &data).await;
+        }
         if plan.interface.is_none()
             && let Some(c) = netenv::scan(false).into_iter().find(|c| c.blocks_tun)
         {
@@ -319,7 +351,7 @@ impl Controller {
         tracing::info!("Xray started at {} ms", t0.elapsed().as_millis());
         if plan.quick {
             return match wait_adapter().await {
-                Ok(()) => Ok((supervisor, 0, local)),
+                Ok(()) => Ok((Engine::Xray(supervisor), 0, Some(local))),
                 Err(e) => {
                     supervisor.stop().await;
                     Err(e)
@@ -327,9 +359,37 @@ impl Controller {
             };
         }
         match verify(&local, &plan.probe).await {
-            Ok(ms) => Ok((supervisor, ms, local)),
+            Ok(ms) => Ok((Engine::Xray(supervisor), ms, Some(local))),
             Err(e) => {
                 supervisor.stop().await;
+                Err(e)
+            }
+        }
+    }
+
+    async fn bring_up_openvpn(&self, plan: &StartPlan, data: &Path) -> Result<(Engine, u32, Option<LocalInbound>)> {
+        let Protocol::OpenVpn { config, auth, needs_auth } = &plan.profile.protocol else { bail!("not an OpenVPN server") };
+        if *needs_auth && auth.is_none() {
+            bail!("This OpenVPN server needs a username and password");
+        }
+        if netenv::adapters()?.iter().any(|a| a.name == netenv::OWN_ADAPTER && a.up) {
+            bail!("The TunRay adapter is already up in another process, so VPN mode can't start twice");
+        }
+        let t0 = std::time::Instant::now();
+        // wintun.dll is checked with the Xray core it ships with.
+        let xray = self.stage_core(data)?;
+        let wintun = xray.parent().context("The Xray core folder is missing")?.join("wintun.dll");
+        let bin = crate::ovpn::stage(&self.source_cores, data, copy_if_changed)?;
+        remove_stale_adapters();
+        tracing::info!("OpenVPN staged in {} ms", t0.elapsed().as_millis());
+        let creds = auth.as_ref().map(|a| (a.username.clone(), a.password.clone()));
+        let run = crate::ovpn::start(&bin, &wintun, &data.join(OPENVPN_DIR), config, creds).await?;
+        tracing::info!("OpenVPN connected at {} ms", t0.elapsed().as_millis());
+        let checked = if plan.quick { wait_adapter().await.map(|()| 0) } else { through_adapter(&plan.probe).await };
+        match checked {
+            Ok(ms) => Ok((Engine::OpenVpn(run), ms, None)),
+            Err(e) => {
+                run.stop().await;
                 Err(e)
             }
         }

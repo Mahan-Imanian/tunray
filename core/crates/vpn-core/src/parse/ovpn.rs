@@ -7,7 +7,7 @@ use std::fmt;
 
 use crate::model::{OvpnAuth, Profile, Protocol, Security, Transport};
 
-const MAX_CONFIG: usize = 256 * 1024;
+const MAX_CONFIG: usize = 64 * 1024;
 const MAX_LINE: usize = 4096;
 
 /// Directives kept as they are (their arguments are still checked for control characters).

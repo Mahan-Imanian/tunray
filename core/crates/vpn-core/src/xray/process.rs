@@ -57,6 +57,17 @@ mod job {
     }
 }
 
+/// Puts a child into the job that closes with this process, so it can't outlive a crash.
+pub fn contain(child: &tokio::process::Child) -> bool {
+    #[cfg(windows)]
+    return job::adopt(child);
+    #[cfg(not(windows))]
+    {
+        let _ = child;
+        false
+    }
+}
+
 /// Starts Xray waiting for its config on stdin; it does nothing until the config arrives.
 fn start_waiting(bin: &std::path::Path) -> Result<Child> {
     let mut cmd = Command::new(bin);

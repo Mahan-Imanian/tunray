@@ -1,5 +1,6 @@
 #[cfg(windows)]
 mod install;
+mod ovpn;
 #[cfg(windows)]
 mod server;
 #[cfg(windows)]

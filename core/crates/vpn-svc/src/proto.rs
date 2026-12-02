@@ -167,7 +167,19 @@ fn valid_address(a: &str) -> bool {
 }
 
 pub fn validate_profile(p: &Profile) -> Result<(), String> {
-    let v = serde_json::to_value(p).map_err(|e| e.to_string())?;
+    // An OpenVPN config is multi-line text, so it gets its own check: it must already be sanitised, since the service
+    // runs OpenVPN as SYSTEM and anyone who can open this pipe can send one.
+    let mut flat = p.clone();
+    if let Protocol::OpenVpn { config, auth, .. } = &mut flat.protocol {
+        vpn_core::parse::ovpn::verify_clean(config).map_err(|e| format!("The OpenVPN config isn't allowed: {e}"))?;
+        if let Some(a) = auth
+            && (a.username.len() > 512 || a.password.len() > 512 || a.username.trim().is_empty())
+        {
+            return Err("The OpenVPN username or password is empty or too long".into());
+        }
+        config.clear();
+    }
+    let v = serde_json::to_value(&flat).map_err(|e| e.to_string())?;
     check_strings(&v, "profile")?;
     if p.name.trim().is_empty() || p.name.len() > MAX_NAME {
         return Err("The server name is empty or too long".into());
@@ -437,5 +449,40 @@ mod tests {
         let long = vec![b'a'; 10_000];
         let mut r = tokio::io::BufReader::with_capacity(512, &long[..]);
         assert!(read_line_capped(&mut r, &mut buf, 1024).await.is_err());
+    }
+}
+
+#[cfg(test)]
+mod openvpn_tests {
+    use super::*;
+
+    fn ovpn(extra: &str) -> Profile {
+        let mut p = vpn_core::parse::ovpn::parse_ovpn("client\nremote vpn.example.net 443\nproto tcp\n<ca>\nsynthetic\n</ca>\n", Some("Test")).unwrap().profile;
+        if let Protocol::OpenVpn { config, .. } = &mut p.protocol {
+            config.push_str(extra);
+        }
+        p
+    }
+
+    #[test]
+    fn a_sanitised_openvpn_config_passes() {
+        assert!(validate_profile(&ovpn("")).is_ok());
+    }
+
+    #[test]
+    fn a_config_that_was_not_sanitised_is_refused() {
+        for bad in ["up evil.bat\n", "script-security 2\n", "ca C:\\x.crt\n", "management 127.0.0.1 1\n", "log C:\\Windows\\x\n"] {
+            let e = validate_profile(&ovpn(bad)).unwrap_err();
+            assert!(e.contains("OpenVPN config isn't allowed"), "{bad}: {e}");
+        }
+    }
+
+    #[test]
+    fn sign_in_details_are_bounded() {
+        let mut p = ovpn("");
+        if let Protocol::OpenVpn { auth, .. } = &mut p.protocol {
+            *auth = Some(vpn_core::model::OvpnAuth { username: " ".into(), password: "x".into() });
+        }
+        assert!(validate_profile(&p).is_err());
     }
 }

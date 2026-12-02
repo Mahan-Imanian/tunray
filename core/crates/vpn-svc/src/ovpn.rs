@@ -1,0 +1,257 @@
+//! VPN mode through OpenVPN. The service makes TunRay's Wintun adapter with the pinned wintun.dll, writes the
+//! sanitised config plus its own lines into its protected folder, and runs openvpn.exe as a contained child. Ready
+//! means OpenVPN said "Initialization Sequence Completed"; the caller then checks a real request through the adapter.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use anyhow::{Context, Result, bail};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::sync::{broadcast, oneshot, watch};
+use vpn_core::netenv;
+use vpn_core::openvpn::{self, LineState};
+use vpn_core::xray::process::{CoreEvent, contain, free_ports, hide_window};
+
+const READY_TIMEOUT: Duration = Duration::from_secs(30);
+const CONFIG: &str = "openvpn.ovpn";
+const MGMT: &str = "management.txt";
+const AUTH: &str = "auth.txt";
+/// The server's address while connected, so a crash can still remove the host route OpenVPN added.
+const REMOTE: &str = "remote.txt";
+
+/// TunRay's adapter, held open for the whole session; closing it removes the adapter.
+struct Adapter {
+    handle: usize,
+    close: unsafe extern "system" fn(*mut core::ffi::c_void),
+}
+
+impl Drop for Adapter {
+    fn drop(&mut self) {
+        // SAFETY: the handle came from WintunCreateAdapter in the same library and is closed exactly once.
+        unsafe { (self.close)(self.handle as *mut core::ffi::c_void) }
+    }
+}
+
+#[cfg(windows)]
+fn create_adapter(wintun: &Path, name: &str) -> Result<Adapter> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LOAD_WITH_ALTERED_SEARCH_PATH, LoadLibraryExW};
+    type Create = unsafe extern "system" fn(*const u16, *const u16, *const u8) -> *mut core::ffi::c_void;
+    type Close = unsafe extern "system" fn(*mut core::ffi::c_void);
+    let wide = |s: &std::ffi::OsStr| s.encode_wide().chain([0]).collect::<Vec<u16>>();
+    // SAFETY: the DLL is TunRay's hash-checked wintun.dll; the two exports have these signatures in its public header.
+    unsafe {
+        let lib = LoadLibraryExW(wide(wintun.as_os_str()).as_ptr(), std::ptr::null_mut(), LOAD_WITH_ALTERED_SEARCH_PATH);
+        if lib.is_null() {
+            bail!("wintun.dll couldn't be loaded: {}", std::io::Error::last_os_error());
+        }
+        let create = GetProcAddress(lib, c"WintunCreateAdapter".as_ptr().cast()).context("wintun.dll has no WintunCreateAdapter")?;
+        let close = GetProcAddress(lib, c"WintunCloseAdapter".as_ptr().cast()).context("wintun.dll has no WintunCloseAdapter")?;
+        let create: Create = std::mem::transmute(create);
+        let close: Close = std::mem::transmute(close);
+        let h = create(wide(name.as_ref()).as_ptr(), wide("TunRay".as_ref()).as_ptr(), std::ptr::null());
+        if h.is_null() {
+            bail!("The VPN adapter couldn't be created: {}", std::io::Error::last_os_error());
+        }
+        Ok(Adapter { handle: h as usize, close })
+    }
+}
+
+#[cfg(not(windows))]
+fn create_adapter(_wintun: &Path, _name: &str) -> Result<Adapter> {
+    bail!("OpenVPN in VPN mode needs Windows")
+}
+
+pub struct OvpnRun {
+    pub events: broadcast::Sender<CoreEvent>,
+    adapter: Option<Adapter>,
+    kill: Option<oneshot::Sender<()>>,
+    exited: watch::Receiver<bool>,
+    mgmt: (u16, String),
+    work: PathBuf,
+    remote: Arc<Mutex<Option<String>>>,
+}
+
+fn random_secret() -> String {
+    vpn_core::xray::config::Credentials::random().pass
+}
+
+/// Removes the host route OpenVPN adds towards its server, when OpenVPN couldn't remove it itself.
+fn remove_host_route(ip: &str) {
+    if ip.parse::<std::net::Ipv4Addr>().is_err() {
+        return;
+    }
+    let mut cmd = std::process::Command::new(std::env::var("SystemRoot").map(|r| format!("{r}\\System32\\route.exe")).unwrap_or_else(|_| "route.exe".into()));
+    cmd.args(["delete", ip, "mask", "255.255.255.255"]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let _ = cmd.output();
+}
+
+/// Cleans up after a service crash that left OpenVPN's files or host route behind.
+pub fn recover(work: &Path) {
+    if let Ok(ip) = std::fs::read_to_string(work.join(REMOTE)) {
+        remove_host_route(ip.trim());
+        tracing::warn!("removed the host route an earlier OpenVPN session left");
+    }
+    for f in [CONFIG, MGMT, AUTH, REMOTE] {
+        let _ = std::fs::remove_file(work.join(f));
+    }
+}
+
+pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth: Option<(String, String)>) -> Result<OvpnRun> {
+    std::fs::create_dir_all(work)?;
+    let adapter = create_adapter(wintun, netenv::OWN_ADAPTER)?;
+    let pass = random_secret();
+    std::fs::write(work.join(MGMT), format!("{pass}\n"))?;
+    let auth_path = match &auth {
+        Some((u, p)) => {
+            std::fs::write(work.join(AUTH), format!("{u}\n{p}\n"))?;
+            Some(work.join(AUTH))
+        }
+        None => None,
+    };
+    let port = free_ports(1)?[0];
+    // Bare names: OpenVPN runs in this folder, and its config treats backslashes in quoted paths as escapes.
+    let text = openvpn::runtime_config(clean, netenv::OWN_ADAPTER, port, MGMT, auth_path.as_ref().map(|_| AUTH));
+    std::fs::write(work.join(CONFIG), text)?;
+
+    let mut cmd = tokio::process::Command::new(bin_dir.join("openvpn.exe"));
+    cmd.arg("--config").arg(work.join(CONFIG)).current_dir(work).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
+    hide_window(&mut cmd);
+    let mut child = cmd.spawn().context("OpenVPN couldn't be started")?;
+    contain(&child);
+
+    let (events, _) = broadcast::channel(512);
+    let (state_tx, mut state_rx) = tokio::sync::mpsc::unbounded_channel::<LineState>();
+    let remote = Arc::new(Mutex::new(None::<String>));
+    let tail = Arc::new(Mutex::new(Vec::<String>::new()));
+    for reader in [child.stdout.take().map(|r| Box::new(r) as Box<dyn tokio::io::AsyncRead + Unpin + Send>), child.stderr.take().map(|r| Box::new(r) as _)].into_iter().flatten() {
+        let (events, state_tx, remote, tail, work) = (events.clone(), state_tx.clone(), remote.clone(), tail.clone(), work.to_path_buf());
+        tokio::spawn(async move {
+            let mut lines = BufReader::new(reader).lines();
+            while let Ok(Some(l)) = lines.next_line().await {
+                if let Some(s) = openvpn::classify(&l) {
+                    if let LineState::Remote(ip) = &s {
+                        let _ = std::fs::write(work.join(REMOTE), ip);
+                        *remote.lock().unwrap_or_else(|e| e.into_inner()) = Some(ip.clone());
+                    }
+                    let _ = state_tx.send(s);
+                }
+                if let Ok(mut t) = tail.lock() {
+                    t.push(l.clone());
+                    if t.len() > 12 {
+                        t.remove(0);
+                    }
+                }
+                let _ = events.send(CoreEvent::Log(format!("[openvpn] {l}")));
+            }
+        });
+    }
+    drop(state_tx);
+
+    // One task owns the child: it reports the exit, or kills OpenVPN when asked.
+    let (kill_tx, kill_rx) = oneshot::channel::<()>();
+    let (exit_tx, exited) = watch::channel(false);
+    {
+        let events = events.clone();
+        tokio::spawn(async move {
+            tokio::select! {
+                s = child.wait() => {
+                    let code = s.ok().and_then(|s| s.code());
+                    let _ = events.send(CoreEvent::Exited { code, restarting: false, attempt: 0 });
+                    let _ = events.send(CoreEvent::GaveUp { reason: format!("OpenVPN stopped (exit code {})", code.map_or("unknown".into(), |c| c.to_string())) });
+                }
+                _ = kill_rx => {
+                    let _ = child.kill().await;
+                }
+            }
+            let _ = exit_tx.send(true);
+        });
+    }
+
+    let run = OvpnRun { events, adapter: Some(adapter), kill: Some(kill_tx), exited, mgmt: (port, pass), work: work.to_path_buf(), remote };
+    let outcome = tokio::time::timeout(READY_TIMEOUT, async {
+        let mut exited = run.exited.clone();
+        loop {
+            tokio::select! {
+                s = state_rx.recv() => match s {
+                    Some(LineState::Ready) => return Ok(()),
+                    Some(LineState::AuthFailed) => bail!("The OpenVPN server refused the username or password"),
+                    Some(LineState::Fatal(why)) => bail!("OpenVPN stopped: {why}"),
+                    Some(LineState::Remote(_)) => {}
+                    None => bail!("OpenVPN exited before connecting"),
+                },
+                _ = exited.changed() => bail!("OpenVPN exited before connecting"),
+            }
+        }
+    })
+    .await;
+    let failure = match outcome {
+        Ok(Ok(())) => None,
+        Ok(Err(e)) => Some(e),
+        Err(_) => Some(anyhow::anyhow!("OpenVPN didn't finish connecting to the server within {} seconds", READY_TIMEOUT.as_secs())),
+    };
+    if let Some(e) = failure {
+        let last = tail.lock().ok().and_then(|t| t.iter().rev().find(|l| l.contains("rror") || l.contains("TLS") || l.contains("failed")).or(t.last()).cloned());
+        run.stop().await;
+        return Err(match last {
+            Some(l) => e.context(format!("last OpenVPN line: {}", l.trim())),
+            None => e,
+        });
+    }
+    // The sign-in file is only read at connect and renegotiation; it stays in the protected folder until stop.
+    Ok(run)
+}
+
+impl OvpnRun {
+    /// A clean stop through the management socket, so OpenVPN removes its routes; a kill if it doesn't answer.
+    pub async fn stop(mut self) {
+        let graceful = !*self.exited.borrow() && self.ask_to_stop().await;
+        let mut exited = self.exited.clone();
+        let done = graceful && tokio::time::timeout(Duration::from_secs(4), async { while !*exited.borrow() && exited.changed().await.is_ok() {} }).await.is_ok();
+        if !done {
+            if let Some(k) = self.kill.take() {
+                let _ = k.send(());
+            }
+            let _ = tokio::time::timeout(Duration::from_secs(3), async { while !*exited.borrow() && exited.changed().await.is_ok() {} }).await;
+            if let Some(ip) = self.remote.lock().ok().and_then(|r| r.clone()) {
+                remove_host_route(&ip);
+            }
+        }
+        drop(self.adapter.take());
+        for f in [CONFIG, MGMT, AUTH, REMOTE] {
+            let _ = std::fs::remove_file(self.work.join(f));
+        }
+    }
+
+    async fn ask_to_stop(&self) -> bool {
+        let Ok(Ok(mut s)) = tokio::time::timeout(Duration::from_secs(1), tokio::net::TcpStream::connect(("127.0.0.1", self.mgmt.0))).await else { return false };
+        let mut buf = [0u8; 256];
+        let _ = tokio::time::timeout(Duration::from_millis(500), s.read(&mut buf)).await;
+        let msg = format!("{}\nsignal SIGTERM\n", self.mgmt.1);
+        s.write_all(msg.as_bytes()).await.is_ok()
+    }
+}
+
+/// Where the OpenVPN files are staged and checked, like Xray's core.
+pub fn stage(source_cores: &Path, data: &Path, copy_if_changed: impl Fn(&Path, &Path) -> Result<()>) -> Result<PathBuf> {
+    let src = source_cores.join(openvpn::dir_name());
+    if !src.join("openvpn.exe").exists() {
+        bail!("OpenVPN isn't installed with this copy of TunRay");
+    }
+    let dst = data.join("bin").join(openvpn::dir_name());
+    std::fs::create_dir_all(&dst)?;
+    for (file, want) in openvpn::FILES {
+        copy_if_changed(&src.join(file), &dst.join(file))?;
+        let got = vpn_core::xray::core::sha256_cached(&dst.join(file))?;
+        if !got.eq_ignore_ascii_case(want) {
+            bail!("{file} doesn't match the pinned OpenVPN {} build", openvpn::VERSION);
+        }
+    }
+    Ok(dst)
+}
