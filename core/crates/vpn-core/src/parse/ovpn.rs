@@ -152,6 +152,7 @@ pub enum OvpnError {
     FileReference(String),
     BadValue(String),
     Unclosed(String),
+    NotClean,
 }
 
 impl fmt::Display for OvpnError {
@@ -165,6 +166,7 @@ impl fmt::Display for OvpnError {
             OvpnError::FileReference(d) => write!(f, "`{d}` points to a separate file; put its contents inline in the .ovpn file"),
             OvpnError::BadValue(d) => write!(f, "`{d}` has a value TunRay can't use"),
             OvpnError::Unclosed(t) => write!(f, "The <{t}> block is never closed"),
+            OvpnError::NotClean => write!(f, "The config wasn't sanitised by TunRay; import the .ovpn file again"),
         }
     }
 }
@@ -508,6 +510,6 @@ pub fn verify_clean(config: &str) -> Result<(), OvpnError> {
     let again = parse_ovpn(config, None)?;
     match &again.profile.protocol {
         Protocol::OpenVpn { config: c, .. } if c.trim() == config.trim() && again.dropped.is_empty() => Ok(()),
-        _ => Err(OvpnError::BadValue("config".into())),
+        _ => Err(OvpnError::NotClean),
     }
 }

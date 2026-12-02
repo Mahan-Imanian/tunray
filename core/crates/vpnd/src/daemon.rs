@@ -130,13 +130,20 @@ pub fn plain_error(e: &str) -> String {
     why.to_string()
 }
 
-/// The profile as the service gets it: an OpenVPN password unprotected, only for that hand-over.
+/// The profile as the service gets it: an OpenVPN password unprotected, only for that hand-over, and the config
+/// sanitised again with today's rules, so a server imported by an older version still passes the service's check.
 fn plain_sign_in(p: &Profile) -> Result<Profile> {
     let mut p = p.clone();
-    if let vpn_core::model::Protocol::OpenVpn { auth: Some(a), .. } = &mut p.protocol
-        && vpn_core::secret::is_protected(&a.password)
-    {
-        a.password = vpn_core::secret::unprotect(&a.password)?;
+    if let vpn_core::model::Protocol::OpenVpn { config, auth, .. } = &mut p.protocol {
+        let fresh = vpn_core::parse::ovpn::parse_ovpn(config, None).map_err(|e| anyhow::anyhow!("This OpenVPN config can't be used: {e}"))?;
+        if let vpn_core::model::Protocol::OpenVpn { config: clean, .. } = fresh.profile.protocol {
+            *config = clean;
+        }
+        if let Some(a) = auth
+            && vpn_core::secret::is_protected(&a.password)
+        {
+            a.password = vpn_core::secret::unprotect(&a.password)?;
+        }
     }
     Ok(p)
 }
