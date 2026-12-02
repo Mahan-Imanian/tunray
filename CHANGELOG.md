@@ -16,7 +16,7 @@ versions may change behaviour and settings.
 
 ### Fixed (VPN mode)
 
-- VPN mode looked up names one DoH server at a time, so when the server reached dns.google slowly every new site waited about 4 s and the log filled with "failed to retrieve response" errors. All DoH servers are now asked at once with a 2.5 s limit, and cached answers are served while they refresh.
+- VPN mode looked up names one DoH server at a time, so when the server reached dns.google slowly every new site could wait seconds and the log filled with "failed to retrieve response" errors. All DoH servers are now asked at once with a 2.5 s limit, and cached answers are served while they refresh.
 - VPN mode could reconnect over and over with "answers again after the network changed": recreating its own adapter counted as a network change. It no longer does.
 
 ### Changed
