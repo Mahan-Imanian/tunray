@@ -284,7 +284,10 @@ pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result
     }));
     cfg["outbounds"].as_array_mut().expect("outbounds").push(json!({ "tag": "dns-out", "protocol": "dns" }));
     // DoH by name first: many servers refuse connections to bare IPs. The name is resolved by the server, not locally.
-    cfg["dns"] = json!({ "tag": "dns-internal", "servers": TUN_DOH, "queryStrategy": "UseIP" });
+    // All DoH servers at once, each with a short timeout, and expired answers served while they refresh: asked one by
+    // one, a server that reaches the first DoH host slowly made every new site wait out that host's timeout.
+    let servers: Vec<Value> = TUN_DOH.iter().map(|s| json!({ "address": s, "timeoutMs": 2500 })).collect();
+    cfg["dns"] = json!({ "tag": "dns-internal", "servers": servers, "queryStrategy": "UseIP", "enableParallelQuery": true, "serveStale": true, "serveExpiredTTL": 3600 });
     let mut direct: Vec<&str> = vec!["127.0.0.0/8", "::1/128"];
     direct.extend(LAN_RANGES);
     let lan_tag = match &tun.lan_interface {

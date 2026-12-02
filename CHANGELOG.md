@@ -14,9 +14,14 @@ versions may change behaviour and settings.
 - VPN mode failed on every server next to Windscribe and other IKEv2, SSTP, L2TP or PPTP VPNs, with "Your internet works, so this server is blocked or offline". TunRay didn't see those VPNs at all. It now recognises them, and when such a VPN's firewall blocks other adapters, it says so in about 15 seconds instead of failing each server for over a minute.
 - With another VPN on, connecting no longer depends on test results saved before that VPN was on: TunRay goes around the VPN only where a test proved that works, and otherwise through it, retrying the other way once.
 
+### Fixed (VPN mode)
+
+- VPN mode looked up names one DoH server at a time, so when the server reached dns.google slowly every new site waited about 4 s and the log filled with "failed to retrieve response" errors. All DoH servers are now asked at once with a 2.5 s limit, and cached answers are served while they refresh.
+- VPN mode could reconnect over and over with "answers again after the network changed": recreating its own adapter counted as a network change. It no longer does.
+
 ### Changed
 
-- Connecting and switching to a server that passed a test in the last 10 minutes takes about 0.1 s instead of 1 to 6 s: TunRay goes live first and checks right after. If the check fails, it goes back to the server you were on, or disconnects, and says so.
+- Connecting and switching to a server that passed a test in the last 30 minutes takes about 0.1 s instead of 1 to 6 s: TunRay goes live first and checks right after. If the check fails, it goes back to the server you were on, or disconnects, and says so.
 - VPN mode starts and switches much faster. Windows could leave TunRay's adapter in an error state for about 15 s on each start (seen on Windows 10); TunRay now clears the leftover adapter first, which takes under 30 ms. The Xray core is no longer re-checked on every start, a switch replaces the session in one step, and the server and adapter checks run at the same time. A recently tested server goes live as soon as the adapter is up, in 0.5 to 1.5 s in testing.
 - Another connected VPN no longer stops VPN mode from trying. It goes through that VPN, with local-network traffic still on the real adapter.
 

@@ -7,7 +7,10 @@ TunRay 0.2.5 fixes VPN mode next to Windscribe and other IKEv2, SSTP, L2TP or PP
 
 **Faster in 0.2.5**
 
-- **Instant switching.** A server that passed a test in the last 10 minutes connects in about 0.1 s; TunRay checks it right after and goes back to your previous server if it doesn't answer.
+- **Pages load without a DNS stall in VPN mode.** Names are looked up through all DoH servers at once instead of one after another, which removes a delay of seconds on new sites and the "failed to retrieve response" errors in the log.
+- **No more reconnect loop.** VPN mode no longer reconnects repeatedly with "answers again after the network changed".
+
+- **Instant switching.** A server that passed a test in the last 30 minutes connects in about 0.1 s; TunRay checks it right after and goes back to your previous server if it doesn't answer.
 - **VPN mode without the wait.** Starting or switching in VPN mode could stall for about 15 s on Windows 10 while Windows revived an old adapter. That's gone, and a recently tested server goes live in about a second.
 
 **Fixed in 0.2.4**

@@ -15,9 +15,14 @@ pub fn fallback_order(current: &str, candidates: &[(String, Option<u32>)], max: 
 
 /// Changes when Wi-Fi switches, a cable is pulled, or an address renews. Link-local addresses and
 /// adapters that are down are ignored, so an idle virtual adapter can't trigger a reconnect.
+/// TunRay's own adapter is left out: VPN mode recreating it isn't a network change, and counting it made every
+/// reconnect trigger another.
 pub fn network_signature(adapters: &[Adapter]) -> String {
-    let mut parts: Vec<String> =
-        adapters.iter().filter(|a| a.up && a.if_type != 24).flat_map(|a| a.ipv4.iter().filter(|(ip, _)| !ip.is_link_local()).map(move |(ip, p)| format!("{}={ip}/{p}", a.name))).collect();
+    let mut parts: Vec<String> = adapters
+        .iter()
+        .filter(|a| a.up && a.if_type != 24 && a.name != vpn_core::netenv::OWN_ADAPTER)
+        .flat_map(|a| a.ipv4.iter().filter(|(ip, _)| !ip.is_link_local()).map(move |(ip, p)| format!("{}={ip}/{p}", a.name)))
+        .collect();
     parts.sort();
     parts.join(";")
 }
@@ -51,6 +56,13 @@ mod tests {
         assert_eq!(network_signature(&home), network_signature(&same_with_link_local));
         let cafe = vec![adapter("Wi-Fi", true, [10, 4, 0, 77], 71)];
         assert_ne!(network_signature(&home), network_signature(&cafe));
+    }
+
+    #[test]
+    fn network_signature_ignores_tunrays_own_adapter() {
+        let home = vec![adapter("Wi-Fi", true, [192, 168, 1, 20], 71)];
+        let with_tunnel = vec![adapter("Wi-Fi", true, [192, 168, 1, 20], 71), adapter(vpn_core::netenv::OWN_ADAPTER, true, [172, 19, 0, 1], 53)];
+        assert_eq!(network_signature(&home), network_signature(&with_tunnel));
     }
 
     #[test]

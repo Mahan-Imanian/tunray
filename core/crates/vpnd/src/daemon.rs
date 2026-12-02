@@ -131,7 +131,7 @@ pub fn plain_error(e: &str) -> String {
 }
 
 /// How long a passed test lets a connect go live before its check.
-const FRESH_RESULT_MS: u64 = 10 * 60 * 1000;
+const FRESH_RESULT_MS: u64 = 30 * 60 * 1000;
 const MAX_LOGS: usize = 2000;
 const MAX_HOSTS: usize = 1000;
 const MAX_HEALTH: usize = 60;
