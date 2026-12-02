@@ -409,6 +409,40 @@ fn walk(out: &mut Out, text: &str, in_connection: bool) -> Result<(), OvpnError>
     Ok(())
 }
 
+/// Rewrites a config written for older OpenVPN so 2.6 accepts it, as the OpenVPN 2.6 release notes advise.
+fn compat(out: &mut Out) {
+    let first = |l: &str| l.split_whitespace().next().unwrap_or("").to_string();
+    // ns-cert-type is gone in 2.6; remote-cert-tls is its replacement.
+    for l in out.lines.iter_mut() {
+        if first(l) == "ns-cert-type" {
+            let role = l.split_whitespace().nth(1).unwrap_or("server").to_string();
+            *l = format!("remote-cert-tls {role}");
+        }
+    }
+    // 2.6 no longer falls back to --cipher by itself, so a server without cipher negotiation (older OpenVPN, many free
+    // servers) fails. The config's cipher joins the negotiable list and is the fallback.
+    let cipher = out.lines.iter().find(|l| first(l) == "cipher").and_then(|l| l.split_whitespace().nth(1)).map(str::to_string);
+    if let Some(c) = cipher.filter(|c| !c.eq_ignore_ascii_case("none")) {
+        let has_list = out.lines.iter().any(|l| matches!(first(l).as_str(), "data-ciphers" | "ncp-ciphers"));
+        if !has_list {
+            let mut list = vec!["AES-256-GCM", "AES-128-GCM", "CHACHA20-POLY1305"];
+            if !list.iter().any(|x| x.eq_ignore_ascii_case(&c)) {
+                list.push(&c);
+            }
+            out.lines.push(format!("data-ciphers {}", list.join(":")));
+        } else {
+            for l in out.lines.iter_mut().filter(|l| matches!(first(l).as_str(), "data-ciphers" | "ncp-ciphers")) {
+                if !l.split_whitespace().nth(1).unwrap_or("").split(':').any(|x| x.eq_ignore_ascii_case(&c)) {
+                    l.push_str(&format!(":{c}"));
+                }
+            }
+        }
+        if !out.lines.iter().any(|l| first(l) == "data-ciphers-fallback") {
+            out.lines.push(format!("data-ciphers-fallback {c}"));
+        }
+    }
+}
+
 fn strip_block(lines: &mut Vec<String>, tag: &str) {
     let (open, close) = (format!("<{tag}>"), format!("</{tag}>"));
     let mut out = Vec::with_capacity(lines.len());
@@ -434,6 +468,7 @@ pub fn parse_ovpn(text: &str, name: Option<&str>) -> Result<OvpnImport, OvpnErro
     let text = text.replace("\r\n", "\n");
     let mut out = Out { lines: Vec::new(), dropped: Vec::new(), remotes: Vec::new(), proto: None, port: None, needs_auth: false, auth: None, has_client: false };
     walk(&mut out, &text, false)?;
+    compat(&mut out);
     // OpenVPN refuses a certificate without its key (or a key without its certificate). Other clients ignore the odd
     // one out, and such configs sign in with a username and password, so the lone half is left out.
     let has = |out: &Out, tag: &str| out.lines.iter().any(|l| l == &format!("<{tag}>") || l.starts_with(&format!("{tag} [inline]")));

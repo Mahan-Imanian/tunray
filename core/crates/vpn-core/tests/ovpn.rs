@@ -229,3 +229,15 @@ fn a_certificate_without_its_key_is_left_out() {
     let pair = "client\nremote a.example 1194\n<cert>\nc\n</cert>\n<key>\nk\n</key>\n";
     assert!(config_of(pair).contains("<cert>") && config_of(pair).contains("<key>"));
 }
+
+#[test]
+fn old_configs_are_brought_up_to_openvpn_2_6() {
+    let c = config_of("client\nremote a.example 1194\ncipher AES-256-CBC\nns-cert-type server\n");
+    assert!(c.contains("data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-256-CBC"), "{c}");
+    assert!(c.contains("data-ciphers-fallback AES-256-CBC") && c.contains("remote-cert-tls server") && !c.contains("ns-cert-type"), "{c}");
+    let listed = config_of("client\nremote a.example 1194\ncipher AES-128-CBC\ndata-ciphers AES-128-CBC\n");
+    assert_eq!(listed.matches("data-ciphers ").count(), 1, "{listed}");
+    assert!(listed.contains("data-ciphers-fallback AES-128-CBC"));
+    // The rewritten config is what the service accepts.
+    assert!(verify_clean(&c).is_ok());
+}
