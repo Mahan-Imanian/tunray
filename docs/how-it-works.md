@@ -101,14 +101,17 @@ OpenVPN servers don't go through Xray. The service runs OpenVPN 2.6.23 itself
    only to stop OpenVPN cleanly, and the sign-in file when the server asks for
    one. These files sit in the service's protected folder and are deleted on
    stop.
-4. Lookups go to the tunnel: the tunnel gets the VPN DNS setting (1.1.1.1
-   unless changed) as well as any resolver the server pushes, DNS outside the
-   tunnel is blocked, and a Windows Name Resolution Policy rule sends every
-   name to the tunnel's resolver. Without that rule, Windows asked another
-   adapter's resolver first and waited about 12 s before trying the tunnel.
+4. Lookups go to the tunnel: a Windows Name Resolution Policy rule, set while
+   OpenVPN connects, sends every name to the VPN DNS setting (1.1.1.1 unless
+   changed), and DNS outside the tunnel is blocked. Without that rule, Windows
+   asked another adapter's resolver first and waited about 12 s. The adapter
+   gets the lowest metric and no duplicate-address check (as WireGuard does),
+   and OpenVPN sets its address through IP Helper (`ip-win32 ipapi`) instead
+   of netsh, which stalled for about 3 s.
 5. VPN mode reports success after OpenVPN prints "Initialization Sequence
-   Completed", the system resolver answers through the tunnel and a real
-   request has gone through the adapter. On stop or a crash TunRay removes the
+   Completed", the system resolver answers through the tunnel and a TCP
+   connection has gone through the adapter. A connect took about 2 s in
+   testing. On stop or a crash TunRay removes the
    adapter, the lookup rule and the host route OpenVPN added to reach its
    server.
 
