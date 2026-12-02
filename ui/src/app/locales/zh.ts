@@ -672,6 +672,11 @@ const dict: Record<string, string> = {
   "Ping": "延迟",
   "Release to add it": "松开即可添加",
   "Release to read the code": "松开即可识别二维码",
+  "A desktop client for your own Xray and OpenVPN servers.": "用于你自己的 Xray 和 OpenVPN 服务器的桌面客户端。",
+  "Created by": "作者",
+  "Made with": "用",
+  "for everyone, everywhere": "为世界各地的每一个人打造",
+  "love": "爱",
 }
 
 export default dict

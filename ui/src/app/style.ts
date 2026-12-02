@@ -787,7 +787,13 @@ export const CSS = `
 .hy .onb-mark img { width:48px; height:48px; filter:drop-shadow(0 6px 16px rgba(0,0,0,.45)); }
 .hy .onb-mark .wm { font-family:var(--display); font-size:24px; font-weight:800; letter-spacing:-.02em; }
 .hy .about-mark { display:flex; align-items:center; gap:14px; padding:4px 0 14px; }
-.hy .about-mark img { width:52px; height:52px; border-radius:14px; box-shadow:0 0 0 1px rgba(255,255,255,.08), 0 6px 20px rgba(0,0,0,.4); }
+.hy .about-mark img { width:52px; height:52px; display:block; }
+.hy .about-credit { display:flex; flex-direction:column; gap:4px; padding:0 0 14px; font-size:12.5px; color:var(--t2); }
+.hy .about-link { all:unset; cursor:pointer; color:var(--t1); font-weight:600; }
+.hy .about-link:hover { text-decoration:underline; }
+.hy .about-link:focus-visible { outline:2px solid var(--accent-ink, #3ec9be); outline-offset:2px; border-radius:3px; }
+.hy .about-love { display:inline-flex; align-items:center; gap:5px; }
+.hy .about-heart { color:#ff5a6a; fill:#ff5a6a; flex:none; }
 .hy .about-mark b { display:block; font-family:var(--display); font-size:20px; line-height:24px; font-weight:800; letter-spacing:-.02em; }
 .hy .about-mark small { color:var(--t2); font-size:12px; }
 :root[dir=rtl] .hy .bar h1, :root[dir=rtl] .hy .set-sec h2, :root[dir=rtl] .hy .hero-title, :root[dir=rtl] .hy .cm-title, :root[dir=rtl] .hy .onb h2, :root[dir=rtl] .hy .ih h2 { font-family:"TunRay Flags","Vazirmatn Variable",var(--display); letter-spacing:0; }

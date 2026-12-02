@@ -672,6 +672,11 @@ const dict: Record<string, string> = {
   "Ping": "Пинг",
   "Release to add it": "Отпустите, чтобы добавить",
   "Release to read the code": "Отпустите, чтобы прочитать код",
+  "A desktop client for your own Xray and OpenVPN servers.": "Настольный клиент для ваших собственных серверов Xray и OpenVPN.",
+  "Created by": "Автор:",
+  "Made with": "Сделано с",
+  "for everyone, everywhere": "для всех, где бы вы ни были",
+  "love": "любовью",
 }
 
 export default dict

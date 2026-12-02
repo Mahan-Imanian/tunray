@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { getAutostart, revealReport, setAutostart } from '../backend'
+import { getAutostart, openLink, revealReport, setAutostart } from '../backend'
 import { UpdateCard } from '../UpdateUI'
 import { useUpdates } from '../updates'
-import { Cable, Check, Cpu, FileDown, Gauge, Info, Keyboard, Languages, LifeBuoy, Lock, Monitor, Plug, Rss, ShieldCheck, Waypoints, X } from 'lucide-react'
+import { Cable, Check, Cpu, FileDown, Gauge, Heart, Info, Keyboard, Languages, LifeBuoy, Lock, Monitor, Plug, Rss, ShieldCheck, Waypoints, X } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { Choice, StateGlyph } from '../controls'
 import { MODE_LABEL, modeOf, type PageCtx } from './common'
@@ -581,12 +581,23 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
               </div>
             </Section>
 
-            <Section id="about" title={t('About')} desc={t('A desktop client for your own Xray servers.')}>
+            <Section id="about" title={t('About')} desc={t('A desktop client for your own Xray and OpenVPN servers.')}>
               <div className="about-mark">
                 <img src={logo} alt="" width={52} height={52} />
                 <span>
                   <b>TunRay</b>
                   <small>{t('Version {v}', { v: upd?.current ?? __APP_VERSION__ })} · GPL-3.0</small>
+                </span>
+              </div>
+              <div className="about-credit">
+                <span>
+                  {t('Created by')}{' '}
+                  <button type="button" className="about-link" onClick={() => openLink('https://github.com/Mahan-Imanian')}>
+                    Mahan Imanian
+                  </button>
+                </span>
+                <span className="about-love">
+                  {t('Made with')} <Heart size={13} className="about-heart" aria-label={t('love')} /> {t('for everyone, everywhere')}
                 </span>
               </div>
               <UpdateCard />
