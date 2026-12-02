@@ -6,8 +6,8 @@
 <title>TunRay: a fast Xray and OpenVPN client for Windows (VLESS, REALITY, XHTTP)</title>
 <meta name="description" content="TunRay is a free, source-available Xray and OpenVPN client for Windows 10 and 11. Connect through your own VLESS REALITY, XHTTP, Trojan, Shadowsocks, VMess and OpenVPN servers, with real delay tests, subscriptions, seamless switching and VPN mode.">
 <link rel="canonical" href="https://mahan-imanian.github.io/tunray/">
-<meta name="theme-color" content="#0e0f10" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#f5f6f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#07090a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="color-scheme" content="dark light">
 <link rel="icon" type="image/png" href="assets/icon-128.png">
 <meta property="og:type" content="website">
@@ -61,283 +61,258 @@
 </script>
 <style>
   :root {
-    --bg:#0e0f10; --bg-2:#151618; --bg-3:#1c1d20; --line:rgba(255,255,255,.08); --line-2:rgba(255,255,255,.14);
-    --t1:#f1f4f3; --t2:#a9b2b0; --t3:#848e8c;
-    --ink:#3ec9be; --accent:#0a7b77; --accent-2:#086864; --ok:#3fcf6a; --bad:#f07a6a;
-    --rival:#454c4b; --frame:#121315; --shadow:0 40px 90px -20px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.08);
-    --mono:"Geist Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
-    --sans:"Geist", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-    --r:14px; --gut:clamp(16px,4vw,32px);
+    --ground:#07090a; --raised:#0e1112; --panel:#14181a; --well:#1b2022;
+    --line:rgba(226,240,238,.08); --line-2:rgba(226,240,238,.14);
+    --ink:#f3f6f6; --muted:#9aa5a4; --faint:#7f8a89;
+    --brand:#3ec9be; --fill:#0a7b77; --fill-hover:#086864; --on-fill:#ffffff;
+    --bad:#f0806f; --ray-a:#7fe6dc; --ray-b:#2aa79d;
+    --btn-2:rgba(226,240,238,.08); --btn-2-hover:rgba(226,240,238,.14);
+    --shot-shadow:0 50px 100px -30px rgba(0,0,0,.8), 0 0 0 1px rgba(226,240,238,.1);
+    --sans:"Geist","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+    --mono:"Geist Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;
+    --gut:clamp(20px,5vw,72px);
     color-scheme:dark;
   }
   @media (prefers-color-scheme: light) {
     :root:not([data-theme="dark"]) {
-      --bg:#f5f6f5; --bg-2:#ffffff; --bg-3:#eceeed; --line:rgba(14,24,23,.1); --line-2:rgba(14,24,23,.18);
-      --t1:#111514; --t2:#47504f; --t3:#5f6968;
-      --ink:#0a6f6b; --ok:#1d8a43; --bad:#c2412f; --rival:#bcc3c2; --frame:#141517;
-      --shadow:0 40px 80px -30px rgba(10,30,28,.35), 0 0 0 1px rgba(14,24,23,.12);
+      --ground:#ffffff; --raised:#f3f6f6; --panel:#e9eeee; --well:#e1e8e7;
+      --line:rgba(12,24,23,.08); --line-2:rgba(12,24,23,.14);
+      --ink:#0c1112; --muted:#4b5655; --faint:#5d6867;
+      --brand:#0a6f6b; --bad:#c2412f; --ray-a:#0a7b77; --ray-b:#5fb9b1;
+      --btn-2:rgba(12,24,23,.05); --btn-2-hover:rgba(12,24,23,.09);
+      --shot-shadow:0 50px 90px -40px rgba(8,40,38,.45), 0 0 0 1px rgba(12,24,23,.12);
       color-scheme:light;
     }
   }
   :root[data-theme="light"] {
-    --bg:#f5f6f5; --bg-2:#ffffff; --bg-3:#eceeed; --line:rgba(14,24,23,.1); --line-2:rgba(14,24,23,.18);
-    --t1:#111514; --t2:#47504f; --t3:#5f6968;
-    --ink:#0a6f6b; --ok:#1d8a43; --bad:#c2412f; --rival:#bcc3c2; --frame:#141517;
-    --shadow:0 40px 80px -30px rgba(10,30,28,.35), 0 0 0 1px rgba(14,24,23,.12);
+    --ground:#ffffff; --raised:#f3f6f6; --panel:#e9eeee; --well:#e1e8e7;
+    --line:rgba(12,24,23,.08); --line-2:rgba(12,24,23,.14);
+    --ink:#0c1112; --muted:#4b5655; --faint:#5d6867;
+    --brand:#0a6f6b; --bad:#c2412f; --ray-a:#0a7b77; --ray-b:#5fb9b1;
+    --btn-2:rgba(12,24,23,.05); --btn-2-hover:rgba(12,24,23,.09);
+    --shot-shadow:0 50px 90px -40px rgba(8,40,38,.45), 0 0 0 1px rgba(12,24,23,.12);
     color-scheme:light;
   }
 
   * { box-sizing:border-box; }
-  html { scroll-behavior:smooth; scroll-padding-top:80px; -webkit-text-size-adjust:100%; }
-  body { margin:0; background:var(--bg); color:var(--t1); font:16px/1.6 var(--sans); -webkit-font-smoothing:antialiased; overflow-x:hidden; }
+  html { scroll-behavior:smooth; scroll-padding-top:88px; -webkit-text-size-adjust:100%; }
+  body { margin:0; background:var(--ground); color:var(--ink); font:16px/1.55 var(--sans); -webkit-font-smoothing:antialiased; overflow-x:hidden; }
   img { max-width:100%; height:auto; display:block; }
-  a { color:var(--ink); text-underline-offset:3px; text-decoration-thickness:1px; }
+  a { color:var(--brand); text-underline-offset:3px; text-decoration-thickness:1px; }
   a:hover { text-decoration-thickness:2px; }
-  :focus-visible { outline:2px solid var(--ink); outline-offset:3px; border-radius:6px; }
-  .num, .mono { font-family:var(--mono); font-variant-numeric:tabular-nums; }
-  .wrap { max-width:1200px; margin:0 auto; padding:0 var(--gut); }
-  .skip { position:absolute; left:-9999px; top:8px; background:var(--accent); color:#fff; padding:10px 14px; border-radius:8px; z-index:10; }
-  .skip:focus { left:8px; }
-  h1, h2, h3 { margin:0; font-weight:600; letter-spacing:-.03em; text-wrap:balance; }
+  :focus-visible { outline:2px solid var(--brand); outline-offset:3px; border-radius:8px; }
+  h1, h2, h3, p, li, dd, dt, summary, figcaption { text-wrap:balance; }
+  h1, h2, h3 { margin:0; font-weight:500; }
   p { margin:0; }
+  code { font-family:var(--mono); font-size:.92em; }
+  .wrap { max-width:1280px; margin:0 auto; padding:0 var(--gut); }
+  .skip { position:absolute; left:-9999px; top:8px; z-index:20; background:var(--fill); color:#fff; padding:10px 16px; border-radius:999px; }
+  .skip:focus { left:12px; }
+  .nb { white-space:nowrap; }
 
-  /* Header */
-  .top { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid transparent; transition:border-color .2s; }
-  .top.scrolled { border-bottom-color:var(--line); }
-  .top .wrap { display:flex; align-items:center; gap:28px; height:64px; }
-  .brand { display:flex; align-items:center; gap:10px; color:var(--t1); text-decoration:none; font-weight:600; font-size:18px; letter-spacing:-.02em; }
-  .brand img { width:28px; height:28px; border-radius:7px; }
-  .links { display:flex; gap:4px; margin-right:auto; }
-  .links a { color:var(--t2); text-decoration:none; font-size:14.5px; padding:8px 12px; border-radius:8px; }
-  .links a:hover { color:var(--t1); background:var(--bg-3); }
-  .tools { display:flex; align-items:center; gap:8px; margin-left:auto; }
-  .icon-btn { display:inline-grid; place-items:center; width:40px; height:40px; border-radius:10px; border:0; background:transparent; color:var(--t2); cursor:pointer; }
-  .icon-btn:hover { background:var(--bg-3); color:var(--t1); }
-  .icon-btn svg { width:20px; height:20px; }
-  .icon-btn .sun { display:none; }
-  :root[data-theme="light"] .icon-btn .sun { display:block; } :root[data-theme="light"] .icon-btn .moon { display:none; }
-  @media (prefers-color-scheme: light) { :root:not([data-theme]) .icon-btn .sun { display:block; } :root:not([data-theme]) .icon-btn .moon { display:none; } }
-
-  .btn { display:inline-flex; align-items:center; justify-content:center; gap:10px; min-height:44px; padding:0 18px; border-radius:10px; font:600 15px/1 var(--sans); text-decoration:none; white-space:nowrap; transition:background-color .15s ease-out, transform .15s ease-out; }
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:10px; min-height:48px; padding:0 24px; border-radius:999px; border:1px solid transparent; font:500 16px/1 var(--sans); letter-spacing:-.005em; text-decoration:none; white-space:nowrap; cursor:pointer; transition:background-color .15s ease-out, transform .15s ease-out; }
+  .btn:hover { text-decoration:none; }
   .btn:active { transform:scale(.98); }
   .btn svg { width:18px; height:18px; flex:none; }
-  .btn.primary { background:var(--accent); color:#fff; }
-  .btn.primary:hover { background:var(--accent-2); text-decoration:none; }
-  .btn.quiet { color:var(--t1); box-shadow:inset 0 0 0 1px var(--line-2); }
-  .btn.quiet:hover { background:var(--bg-3); text-decoration:none; }
-  .btn.small { min-height:38px; padding:0 14px; font-size:14px; }
-  .btn.big { min-height:52px; padding:0 22px; font-size:16px; border-radius:12px; }
+  .btn.fill { background:var(--fill); color:var(--on-fill); }
+  .btn.fill:hover { background:var(--fill-hover); }
+  .btn.soft { background:var(--btn-2); color:var(--ink); border-color:var(--line); }
+  .btn.soft:hover { background:var(--btn-2-hover); }
+  .btn.sm { min-height:36px; padding:0 16px; font-size:14.5px; }
 
-  /* Hero */
-  .hero { padding:clamp(40px,7vw,96px) 0 0; }
-  .hero-head { display:grid; grid-template-columns:minmax(0,7fr) minmax(0,5fr); gap:clamp(24px,5vw,72px); align-items:end; }
-  h1 { font-size:clamp(40px,6.2vw,80px); line-height:.98; letter-spacing:-.045em; }
-  h1 .dim { color:var(--t3); }
-  .lede { color:var(--t2); font-size:clamp(16px,1.4vw,18px); max-width:44ch; }
-  .lede code { font-family:var(--mono); font-size:.9em; color:var(--t1); }
-  .cta { display:flex; flex-wrap:wrap; gap:10px; margin-top:24px; }
-  .fine { color:var(--t3); font-size:14px; margin-top:14px; }
-  .fine a { color:var(--t2); }
-  .new { display:inline-flex; align-items:center; gap:8px; margin-bottom:20px; padding:5px 12px 5px 6px; border-radius:999px; background:var(--bg-2); box-shadow:inset 0 0 0 1px var(--line); color:var(--t2); font-size:13.5px; text-decoration:none; }
-  .new b { background:var(--accent); color:#fff; font-weight:600; font-size:12px; padding:2px 8px; border-radius:999px; }
-  .new:hover { color:var(--t1); }
+  .top { position:fixed; inset:0 0 auto; z-index:10; transition:background-color .3s, border-color .3s; border-bottom:1px solid transparent; }
+  .top.solid { background:color-mix(in srgb, var(--ground) 86%, transparent); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); border-bottom-color:var(--line); }
+  .top .wrap { display:flex; align-items:center; gap:8px; height:68px; }
+  .brand { display:flex; align-items:center; gap:10px; margin-right:20px; color:var(--ink); text-decoration:none; font-weight:600; font-size:18px; letter-spacing:-.02em; }
+  .brand img { width:28px; height:28px; border-radius:7px; }
+  .nav { display:flex; gap:2px; }
+  .nav a { color:var(--muted); text-decoration:none; font-size:14.5px; font-weight:500; padding:7px 14px; border-radius:999px; transition:background-color .15s, color .15s; }
+  .nav a:hover { color:var(--ink); background:var(--btn-2); }
+  .tools { margin-left:auto; display:flex; align-items:center; gap:4px; }
+  .icon { display:inline-grid; place-items:center; width:40px; height:40px; border-radius:999px; border:0; background:transparent; color:var(--muted); cursor:pointer; transition:background-color .15s, color .15s; }
+  .icon:hover { color:var(--ink); background:var(--btn-2); }
+  .icon svg { width:20px; height:20px; }
+  .icon .sun { display:none; }
+  :root[data-theme="light"] .icon .sun { display:block; } :root[data-theme="light"] .icon .moon { display:none; }
+  @media (prefers-color-scheme: light) { :root:not([data-theme]) .icon .sun { display:block; } :root:not([data-theme]) .icon .moon { display:none; } }
+  .tools .btn { margin-left:8px; }
 
-  .stage { position:relative; margin-top:clamp(40px,6vw,72px); }
-  .stage::before { content:""; position:absolute; top:22%; bottom:0; left:50%; width:100vw; transform:translateX(-50%); background:var(--bg-2); border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
-  .deck { position:relative; max-width:1120px; margin:0 auto; padding-top:44px; }
-  .deck .window.lead { margin:0; max-width:900px; z-index:2; }
-  .deck .window.back { position:absolute; top:0; right:0; width:58%; max-width:none; z-index:1; }
-  .deck .window.back img { filter:brightness(.62) saturate(.85); }
-  .window { position:relative; max-width:940px; margin:0 auto; background:var(--frame); border-radius:var(--r); box-shadow:var(--shadow); overflow:hidden; }
-  .window .bar { display:flex; align-items:center; gap:8px; height:34px; padding:0 14px; border-bottom:1px solid rgba(255,255,255,.06); color:#8a9391; font:500 12.5px/1 var(--sans); }
-  .window .bar img { width:16px; height:16px; border-radius:4px; }
-  .window .bar .ctl { margin-left:auto; display:flex; gap:18px; }
-  .window .bar .ctl i { width:10px; height:10px; border:1.5px solid #59615f; border-radius:2px; display:block; }
-  .window .bar .ctl i:first-child { border-width:0 0 1.5px; border-radius:0; height:6px; }
-  .window .bar .ctl i:last-child { border:0; position:relative; }
-  .window .bar .ctl i:last-child::before, .window .bar .ctl i:last-child::after { content:""; position:absolute; left:4px; top:-1px; width:1.5px; height:12px; background:#59615f; transform:rotate(45deg); }
-  .window .bar .ctl i:last-child::after { transform:rotate(-45deg); }
-  .window img.shot { width:100%; }
-  .stage .window { z-index:1; }
+  .hero { position:relative; padding:clamp(128px,16vw,188px) 0 0; text-align:center; isolation:isolate; }
+  .rays { position:absolute; left:0; top:68px; width:100%; height:calc(82% - 68px); z-index:-1; pointer-events:none; -webkit-mask-image:radial-gradient(70% 60% at 50% 36%, transparent 30%, #000 78%); mask-image:radial-gradient(70% 60% at 50% 36%, transparent 30%, #000 78%); }
+  .release { display:inline-flex; align-items:center; gap:10px; margin-bottom:28px; padding:6px 14px 6px 6px; border-radius:999px; background:var(--btn-2); border:1px solid var(--line); color:var(--muted); font-size:14.5px; text-decoration:none; transition:background-color .15s, color .15s; }
+  .release:hover { color:var(--ink); background:var(--btn-2-hover); text-decoration:none; }
+  .release b { padding:3px 10px; border-radius:999px; background:var(--fill); color:#fff; font-weight:600; font-size:13px; }
+  .release svg { width:14px; height:14px; transition:transform .3s; }
+  .release:hover svg { transform:translateX(3px); }
+  h1 { font-size:clamp(42px,6.6vw,88px); line-height:1; letter-spacing:-.04em; font-weight:500; max-width:13ch; margin:0 auto; }
+  .lede { margin:26px auto 0; max-width:620px; color:var(--muted); font-size:clamp(17px,1.5vw,19px); line-height:1.5; }
+  .actions { display:flex; flex-wrap:wrap; justify-content:center; gap:12px; margin-top:36px; }
+  .small { margin-top:18px; color:var(--faint); font-size:14px; }
+  .small a { color:var(--muted); }
 
-  .spec { position:relative; z-index:1; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin:0; padding:clamp(28px,4vw,44px) 0 clamp(36px,5vw,56px); }
-  .spec div { padding:0 clamp(12px,2.5vw,32px); border-left:1px solid var(--line); }
-  .spec div:first-child { border-left:0; padding-left:0; }
-  .spec dt { font:500 clamp(24px,3vw,36px)/1.1 var(--mono); letter-spacing:-.03em; color:var(--t1); font-variant-numeric:tabular-nums; }
-  .spec dt small { font-size:.5em; color:var(--t3); margin-left:4px; letter-spacing:0; }
-  .spec dd { margin:8px 0 0; color:var(--t2); font-size:14.5px; max-width:30ch; }
+  .showcase { position:relative; margin:clamp(56px,7vw,88px) auto 0; max-width:1040px; perspective:2200px; }
+  .tilt { transform-origin:50% 0; transform:rotateX(var(--rx,0deg)) scale(var(--sc,1)); will-change:transform; }
+  .window { position:relative; background:#0f1213; border-radius:18px; box-shadow:var(--shot-shadow); overflow:hidden; }
+  .window::after { content:""; position:absolute; inset:0; border-radius:inherit; box-shadow:inset 0 1px 0 rgba(255,255,255,.1); pointer-events:none; }
+  .titlebar { display:flex; align-items:center; gap:8px; height:36px; padding:0 16px; color:#8f9998; font-size:12.5px; font-weight:500; border-bottom:1px solid rgba(255,255,255,.06); }
+  .titlebar img { width:16px; height:16px; border-radius:4px; }
+  .titlebar span { margin-left:auto; display:flex; gap:20px; }
+  .titlebar i { display:block; width:10px; height:10px; border:1.5px solid #5d6665; border-radius:2px; }
+  .titlebar i:first-child { height:0; border-width:1.5px 0 0; margin-top:5px; border-radius:0; }
+  .titlebar i:last-child { border:0; position:relative; }
+  .titlebar i:last-child::before, .titlebar i:last-child::after { content:""; position:absolute; left:4px; top:-1px; width:1.5px; height:12px; background:#5d6665; transform:rotate(45deg); }
+  .titlebar i:last-child::after { transform:rotate(-45deg); }
+  .window > img { width:100%; }
 
-  /* Sections */
-  section { padding:clamp(64px,9vw,120px) 0; }
-  .sec-head { max-width:720px; margin-bottom:clamp(32px,4vw,56px); }
-  h2 { font-size:clamp(30px,3.8vw,48px); line-height:1.05; letter-spacing:-.04em; }
-  .sec-head p { color:var(--t2); margin-top:16px; font-size:17px; max-width:60ch; }
-  .statement { font-size:clamp(26px,3.4vw,44px); line-height:1.15; letter-spacing:-.035em; font-weight:500; max-width:24ch; text-wrap:pretty; }
-  .statement span { color:var(--t3); }
-  .statement-wrap { padding-top:clamp(72px,10vw,140px); padding-bottom:clamp(24px,3vw,40px); }
+  section { padding:clamp(96px,12vw,168px) 0 0; }
+  .head { max-width:820px; margin:0 auto clamp(48px,6vw,72px); text-align:center; }
+  .head.left { margin-left:0; text-align:left; }
+  h2 { font-size:clamp(34px,4.4vw,56px); line-height:1.04; letter-spacing:-.035em; }
+  .head p { margin-top:20px; color:var(--muted); font-size:clamp(16px,1.4vw,18px); }
+  .statement { max-width:1000px; font-size:clamp(28px,3.4vw,44px); line-height:1.14; letter-spacing:-.03em; font-weight:500; text-wrap:balance; }
+  .statement span { color:var(--faint); }
 
-  /* Benchmark */
-  .bench { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(16px,2.5vw,28px); }
-  .chart { background:var(--bg-2); border-radius:var(--r); box-shadow:inset 0 0 0 1px var(--line); padding:clamp(20px,3vw,32px); }
-  .chart h3 { font-size:18px; letter-spacing:-.02em; }
-  .chart .take { color:var(--t2); font-size:15px; margin-top:6px; }
-  .chart .take b { color:var(--t1); font-weight:600; white-space:nowrap; }
-  .rows { list-style:none; margin:28px 0 0; padding:0; display:grid; gap:18px; }
-  .rows li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 12px; align-items:baseline; }
-  .rows .who { font-size:14.5px; color:var(--t2); }
-  .rows .who b { color:var(--t1); font-weight:600; }
-  .rows .val { font:500 14px/1 var(--mono); color:var(--t2); font-variant-numeric:tabular-nums; }
-  .rows .us .val { color:var(--ink); }
-  .track { grid-column:1 / -1; position:relative; height:12px; border-radius:4px; background:repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px 25%); }
-  .bar-r { position:absolute; left:0; top:0; bottom:0; width:max(var(--max), 4px); border-radius:4px; background:color-mix(in srgb, var(--rival) 45%, transparent); transform-origin:left; }
-  .bar-r::before { content:""; position:absolute; left:0; top:0; bottom:0; width:calc(var(--min) / var(--max) * 100%); min-width:3px; border-radius:4px; background:var(--rival); }
-  .us .bar-r { background:color-mix(in srgb, var(--ink) 40%, transparent); }
-  .us .bar-r::before { background:var(--ink); }
-  .axis { display:flex; justify-content:space-between; margin-top:10px; font:12px/1 var(--mono); color:var(--t3); }
-  .bench-note { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:24px; align-items:start; margin-top:clamp(20px,3vw,32px); color:var(--t2); font-size:15px; }
-  .bench-note p { max-width:78ch; }
-  .key { display:flex; gap:16px; font-size:13px; color:var(--t3); margin-top:16px; flex-wrap:wrap; }
-  .key span { display:inline-flex; align-items:center; gap:6px; }
-  .key i { width:14px; height:8px; border-radius:2px; background:var(--t3); display:inline-block; }
-  .key i.lt { background:color-mix(in srgb, var(--t3) 45%, transparent); }
-  @media (prefers-reduced-motion: no-preference) {
-    .js .chart .bar-r { transform:scaleX(0); transition:transform .9s cubic-bezier(.2,.7,.2,1); }
-    .js .chart.seen .bar-r { transform:scaleX(1); }
-    .js .chart.seen li:nth-child(2) .bar-r { transition-delay:.08s; }
-    .js .chart.seen li:nth-child(3) .bar-r { transition-delay:.16s; }
-  }
+  .stage { background:var(--raised); border-radius:28px; padding:clamp(24px,4vw,48px); }
+  .race { display:grid; gap:26px; }
+  .lane { display:grid; grid-template-columns:150px minmax(0,1fr) 140px; align-items:center; gap:20px; }
+  .lane .who { font-size:16px; color:var(--muted); }
+  .lane .who b { display:block; color:var(--ink); font-weight:600; font-size:17px; letter-spacing:-.01em; }
+  .lane .track { position:relative; height:44px; border-radius:12px; background:var(--panel); overflow:hidden; }
+  .lane .fill { position:absolute; inset:0; border-radius:12px; background:var(--faint); opacity:.55; transform-origin:left; transform:scaleX(var(--p,1)); width:var(--w); }
+  .lane.us .fill { background:var(--brand); opacity:1; }
+  .lane .time { text-align:right; font:500 clamp(20px,2vw,26px)/1 var(--mono); letter-spacing:-.03em; font-variant-numeric:tabular-nums; color:var(--ink); }
+  .lane .time small { font-size:.6em; color:var(--faint); margin-left:4px; }
+  .lane.us .time { color:var(--brand); }
+  .race-foot { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px 24px; margin-top:32px; padding-top:24px; border-top:1px solid var(--line); color:var(--muted); font-size:15px; }
+  .race-foot b { color:var(--ink); font-weight:600; }
 
-  /* Feature tour */
-  .tour { display:grid; grid-template-columns:minmax(0,4fr) minmax(0,8fr); gap:clamp(24px,4vw,56px); align-items:start; }
-  .tabs { display:grid; gap:2px; position:sticky; top:96px; }
-  .tab { display:block; width:100%; text-align:left; border:0; background:transparent; color:var(--t2); font:inherit; padding:14px 16px 14px 18px; border-radius:10px; cursor:pointer; position:relative; }
-  .tab b { display:block; color:var(--t1); font-weight:600; font-size:16px; letter-spacing:-.01em; }
-  .tab span { display:block; font-size:14px; margin-top:2px; }
-  .tab::before { content:""; position:absolute; left:0; top:14px; bottom:14px; width:2px; border-radius:2px; background:transparent; }
-  .tab:hover { background:var(--bg-2); }
-  .tab[aria-selected="true"] { background:var(--bg-2); box-shadow:inset 0 0 0 1px var(--line); }
-  .tab[aria-selected="true"]::before { background:var(--ink); }
-  .panel { margin:0; }
-  .panel + .panel { margin-top:56px; }
-  .js .panel + .panel { margin-top:0; }
-  .panel figcaption { margin-top:20px; max-width:64ch; }
-  .panel h3 { font-size:22px; letter-spacing:-.025em; }
-  .panel figcaption p { color:var(--t2); margin-top:8px; }
-  .panel figcaption ul { margin:12px 0 0; padding:0; list-style:none; color:var(--t2); display:grid; gap:6px; }
-  .panel figcaption li { padding-left:22px; position:relative; }
-  .panel figcaption li::before { content:""; position:absolute; left:2px; top:.62em; width:8px; height:8px; border-radius:50%; border:2px solid var(--ink); }
-  @media (prefers-reduced-motion: no-preference) {
-    .panel.enter { animation:fade .28s ease-out; }
-    @keyframes fade { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
-  }
+  .gaps { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(16px,2vw,24px); margin-top:clamp(16px,2vw,24px); }
+  .gap { background:var(--raised); border-radius:24px; padding:28px; }
+  .gap .who { color:var(--muted); font-size:15px; }
+  .gap .who b { color:var(--ink); font-weight:600; }
+  .gap .ms { margin-top:10px; font:500 clamp(30px,3.4vw,44px)/1 var(--mono); letter-spacing:-.04em; font-variant-numeric:tabular-nums; }
+  .gap .ms small { font-size:.45em; color:var(--faint); margin-left:6px; letter-spacing:0; }
+  .gap.us .ms { color:var(--brand); }
+  .strip { position:relative; height:28px; margin-top:22px; border-radius:6px; background:repeating-linear-gradient(90deg, color-mix(in srgb, var(--brand) 70%, transparent) 0 1px, transparent 1px 1%); }
+  .strip i { position:absolute; top:-4px; bottom:-4px; left:var(--at); width:max(var(--len), 3px); background:var(--bad); border-radius:3px; box-shadow:0 0 0 3px var(--raised); }
+  .gap-note { margin-top:20px; color:var(--muted); font-size:15px; display:flex; flex-wrap:wrap; gap:8px 24px; justify-content:space-between; }
 
-  /* Modes */
-  .modes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); border-top:1px solid var(--line); }
-  .mode { padding:28px clamp(16px,2.5vw,32px) 8px; border-left:1px solid var(--line); }
-  .mode:first-child { border-left:0; padding-left:0; }
-  .mode h3 { font-size:20px; letter-spacing:-.02em; display:flex; align-items:center; gap:10px; }
-  .mode h3 svg { width:22px; height:22px; color:var(--ink); flex:none; }
-  .mode .who { color:var(--t1); margin-top:12px; }
-  .mode p.note { color:var(--t2); margin-top:8px; font-size:15px; }
+  .rows { display:grid; gap:clamp(96px,11vw,152px); }
+  .row { display:grid; grid-template-columns:minmax(0,5fr) minmax(0,7fr); gap:clamp(32px,6vw,96px); align-items:center; }
+  .row.flip { grid-template-columns:minmax(0,7fr) minmax(0,5fr); }
+  .row.flip .copy { order:2; }
+  .copy h3 { font-size:clamp(28px,3vw,40px); line-height:1.08; letter-spacing:-.03em; }
+  .copy p { margin-top:18px; color:var(--muted); font-size:17px; }
+  .copy ul { list-style:none; margin:24px 0 0; padding:0; display:grid; gap:12px; }
+  .copy li { display:grid; grid-template-columns:22px 1fr; gap:10px; color:var(--ink); font-size:16px; }
+  .copy li svg { width:20px; height:20px; color:var(--brand); margin-top:2px; }
+  .media { position:relative; background:var(--raised); border-radius:28px; padding:clamp(24px,4vw,48px) 0 0 clamp(24px,4vw,48px); overflow:hidden; aspect-ratio:7 / 5; }
+  .media img { width:128%; max-width:none; border-radius:12px 0 0 0; box-shadow:var(--shot-shadow); }
 
-  /* Route line (the app's This PC → server → Internet motif) */
-  .route { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); counter-reset:step; }
-  .route li { position:relative; padding:34px clamp(12px,2vw,28px) 0 0; }
-  .route li::before { content:""; position:absolute; left:0; right:0; top:7px; height:2px; background:var(--ink); opacity:.5; }
-  .route li:last-child::before { right:auto; width:0; }
-  .route li::after { content:""; position:absolute; left:0; top:0; width:16px; height:16px; border-radius:50%; background:var(--bg); border:2px solid var(--ink); box-sizing:border-box; }
-  .route li:last-child::after { background:var(--ink); }
-  .route h3 { font-size:18px; letter-spacing:-.02em; }
-  .route h3 .num { color:var(--t3); font-size:14px; font-weight:500; margin-right:8px; letter-spacing:0; }
-  .route p { color:var(--t2); font-size:15px; margin-top:8px; }
-  kbd { font:500 12.5px/1 var(--mono); padding:3px 6px; border-radius:5px; background:var(--bg-3); box-shadow:inset 0 -1px 0 var(--line-2); color:var(--t1); white-space:nowrap; }
+  .modes { display:grid; grid-template-columns:minmax(0,5fr) minmax(0,7fr); gap:clamp(32px,6vw,96px); align-items:start; }
+  .seg { display:inline-flex; padding:4px; border-radius:999px; background:var(--raised); border:1px solid var(--line); margin-top:28px; }
+  .seg button { min-height:40px; padding:0 20px; border-radius:999px; border:0; background:transparent; color:var(--muted); font:500 15px/1 var(--sans); cursor:pointer; transition:background-color .2s, color .2s; }
+  .seg button:hover { color:var(--ink); }
+  .seg button[aria-checked="true"] { background:var(--fill); color:#fff; }
+  .mode-note { margin-top:20px; color:var(--muted); font-size:16px; min-height:3.2em; }
+  .flow { background:var(--raised); border-radius:28px; padding:clamp(20px,3vw,36px); }
+  .flow ul { list-style:none; margin:0; padding:0; }
+  .flow li { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:16px; padding:20px 4px; border-bottom:1px solid var(--line); }
+  .flow li:last-child { border-bottom:0; }
+  .flow .app b { display:block; font-weight:600; font-size:17px; letter-spacing:-.01em; }
+  .flow .app span { color:var(--muted); font-size:15px; }
+  .route { display:inline-flex; align-items:center; gap:8px; font-size:15px; font-weight:500; color:var(--muted); white-space:nowrap; }
+  .route svg { width:20px; height:20px; }
+  .route.on { color:var(--brand); }
 
-  .get { display:grid; grid-template-columns:minmax(0,7fr) minmax(0,5fr); gap:clamp(24px,4vw,48px); margin-top:clamp(48px,6vw,80px); }
-  .files { background:var(--bg-2); border-radius:var(--r); box-shadow:inset 0 0 0 1px var(--line); padding:clamp(20px,3vw,32px); }
-  .files dl { margin:0; display:grid; gap:18px; }
-  .files dt { font:500 14px/1.4 var(--mono); color:var(--t1); word-break:break-all; }
-  .files dd { margin:4px 0 0; color:var(--t2); font-size:15px; }
-  .callout { border-left:2px solid var(--ink); padding:4px 0 4px 18px; color:var(--t2); font-size:15px; }
-  .callout + .callout { margin-top:20px; }
-  .callout b { color:var(--t1); font-weight:600; }
+  .proto { width:100%; border-collapse:collapse; font-size:16px; }
+  .proto th, .proto td { text-align:left; padding:18px 20px 18px 0; border-bottom:1px solid var(--line); vertical-align:top; }
+  .proto th { color:var(--faint); font-weight:500; font-size:14.5px; }
+  .proto td { color:var(--muted); }
+  .proto td:first-child { color:var(--ink); font-weight:600; width:22%; }
+  .proto tr:last-child td { border-bottom:0; }
+  .imports { margin-top:28px; color:var(--muted); font-size:16px; }
 
-  /* Protocols */
-  .proto { width:100%; border-collapse:collapse; font-size:15px; }
-  .proto th, .proto td { text-align:left; padding:14px 16px 14px 0; border-bottom:1px solid var(--line); vertical-align:top; }
-  .proto th { color:var(--t3); font-weight:500; font-size:13.5px; }
-  .proto td { color:var(--t2); }
-  .proto td:first-child { color:var(--t1); font-weight:600; white-space:nowrap; width:18%; }
-  .proto tr.new-row td:first-child::after { content:"New"; margin-left:10px; font:600 11.5px/1 var(--sans); color:var(--ink); padding:3px 7px; border-radius:999px; box-shadow:inset 0 0 0 1px currentColor; vertical-align:2px; }
-  .formats { color:var(--t2); margin-top:20px; font-size:15px; max-width:80ch; }
+  .steps { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:clamp(16px,2vw,24px); counter-reset:s; }
+  .steps li { background:var(--raised); border-radius:24px; padding:28px; counter-increment:s; }
+  .steps li::before { content:counter(s); display:grid; place-items:center; width:36px; height:36px; border-radius:999px; background:var(--fill); color:#fff; font-weight:600; font-size:15px; margin-bottom:28px; }
+  .steps h3 { font-size:20px; letter-spacing:-.02em; }
+  .steps p { margin-top:10px; color:var(--muted); font-size:15.5px; }
+  kbd { font:500 13px/1 var(--mono); padding:3px 7px; border-radius:6px; background:var(--panel); border:1px solid var(--line-2); color:var(--ink); white-space:nowrap; }
+  .files { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(16px,2vw,24px); margin-top:clamp(16px,2vw,24px); }
+  .file { padding:4px 4px 0; }
+  .file b { display:block; font:500 15px/1.4 var(--mono); color:var(--ink); word-break:break-word; }
+  .file p { margin-top:8px; color:var(--muted); font-size:15.5px; }
+  .notes { display:grid; grid-template-columns:1fr 1fr; gap:clamp(16px,2vw,24px); margin-top:40px; padding-top:32px; border-top:1px solid var(--line); color:var(--muted); font-size:15.5px; }
+  .notes b { color:var(--ink); font-weight:600; }
 
-  .split { display:grid; grid-template-columns:minmax(0,5fr) minmax(0,7fr); gap:clamp(24px,5vw,72px); align-items:start; }
-
-  /* Privacy */
-  .facts { list-style:none; margin:0; padding:0; display:grid; gap:0; border-top:1px solid var(--line); }
-  .facts li { display:grid; grid-template-columns:minmax(120px,1fr) minmax(0,2.2fr); gap:16px; padding:16px 0; border-bottom:1px solid var(--line); color:var(--t2); }
-  .facts b { color:var(--t1); font-weight:600; }
-
-  /* FAQ */
+  .duo { display:grid; grid-template-columns:minmax(0,5fr) minmax(0,7fr); gap:clamp(32px,6vw,96px); align-items:start; }
+  .facts { list-style:none; margin:28px 0 0; padding:0; display:grid; gap:16px; color:var(--muted); font-size:16px; }
+  .facts li { display:grid; grid-template-columns:22px 1fr; gap:12px; }
+  .facts svg { width:20px; height:20px; color:var(--brand); margin-top:2px; }
   details { border-bottom:1px solid var(--line); }
   details:first-of-type { border-top:1px solid var(--line); }
-  summary { cursor:pointer; list-style:none; display:flex; justify-content:space-between; align-items:center; gap:16px; padding:20px 0; font-weight:600; font-size:17px; letter-spacing:-.01em; }
+  summary { list-style:none; cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:20px; padding:22px 0; font-size:20px; font-weight:500; letter-spacing:-.015em; }
   summary::-webkit-details-marker { display:none; }
-  summary svg { width:18px; height:18px; color:var(--t3); flex:none; transition:transform .2s ease-out; }
-  details[open] summary svg { transform:rotate(45deg); color:var(--ink); }
-  summary:focus-visible { outline-offset:2px; }
-  details p { color:var(--t2); margin:-6px 0 22px; max-width:70ch; }
+  summary .tog { flex:none; display:grid; place-items:center; width:36px; height:36px; border-radius:999px; background:var(--raised); transition:transform .25s cubic-bezier(.2,0,0,1), background-color .2s; }
+  summary .tog svg { width:16px; height:16px; }
+  summary:hover .tog { background:var(--panel); }
+  details[open] summary .tog { transform:rotate(45deg); }
+  details p { margin:-4px 0 24px; padding-right:56px; color:var(--muted); font-size:16.5px; text-wrap:pretty; }
 
-  /* Closing */
-  .closing { text-align:left; display:flex; flex-wrap:wrap; align-items:end; justify-content:space-between; gap:24px; padding:clamp(32px,5vw,56px); border-radius:calc(var(--r) + 4px); background:var(--frame); color:#f1f4f3; box-shadow:inset 0 0 0 1px rgba(255,255,255,.08); }
-  .closing h2 { max-width:16ch; }
-  .closing p { color:#a9b2b0; margin-top:12px; }
-  .closing .btn.quiet { color:#f1f4f3; box-shadow:inset 0 0 0 1px rgba(255,255,255,.2); }
-  .closing .btn.quiet:hover { background:rgba(255,255,255,.08); }
+  .closing { position:relative; isolation:isolate; overflow:hidden; margin-top:clamp(96px,12vw,168px); border-radius:36px; background:#07090a; color:#f3f6f6; text-align:center; padding:clamp(88px,12vw,180px) clamp(24px,5vw,72px); }
+  .closing .rays { top:0; height:100%; -webkit-mask-image:radial-gradient(90% 90% at 50% 50%, transparent 14%, #000 60%); mask-image:radial-gradient(90% 90% at 50% 50%, transparent 14%, #000 60%); }
+  .closing h2 { font-size:clamp(36px,5vw,64px); max-width:14ch; margin:0 auto; }
+  .closing p { margin-top:18px; color:#9aa5a4; font-size:17px; }
+  .closing .btn.soft { background:rgba(226,240,238,.1); color:#f3f6f6; border-color:rgba(226,240,238,.12); }
+  .closing .btn.soft:hover { background:rgba(226,240,238,.18); }
   .closing :focus-visible { outline-color:#3ec9be; }
 
-  footer { border-top:1px solid var(--line); padding:36px 0 48px; color:var(--t3); font-size:14px; }
-  footer .wrap { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:20px 32px; }
-  footer nav { display:flex; flex-wrap:wrap; gap:6px 20px; }
-  footer a { color:var(--t2); }
-  footer p { max-width:70ch; }
+  footer { padding:56px 0 64px; color:var(--faint); font-size:14.5px; }
+  footer .wrap { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:24px 48px; align-items:start; }
+  footer .brand { margin-bottom:14px; }
+  footer p { max-width:640px; }
+  footer nav { display:grid; grid-template-columns:repeat(2,auto); gap:8px 40px; }
+  footer nav a { color:var(--muted); text-decoration:none; padding:4px 0; }
+  footer nav a:hover { color:var(--ink); }
+  footer a { color:var(--muted); }
 
-  .divider { border:0; border-top:1px solid var(--line); margin:0; }
-
-  @media (max-width:1000px) {
-    .links { display:none; }
-    .bench { grid-template-columns:1fr; }
+  @media (max-width:1080px) {
+    .nav { display:none; }
+    .lane { grid-template-columns:110px minmax(0,1fr) 120px; gap:14px; }
   }
-  @media (max-width:860px) {
-    .deck { padding-top:0; }
-    .deck .window.back { display:none; }
-    .hero-head, .split, .get { grid-template-columns:1fr; }
-    .tour { grid-template-columns:1fr; }
-    .tabs { position:static; display:flex; overflow-x:auto; gap:6px; margin:0 calc(var(--gut) * -1); padding:2px var(--gut) 6px; scrollbar-width:none; }
-    .tabs::-webkit-scrollbar { display:none; }
-    .tab { flex:none; width:auto; padding:10px 14px; box-shadow:inset 0 0 0 1px var(--line); }
-    .tab span, .tab::before { display:none; }
-    .tab b { font-size:14.5px; }
-    .modes { grid-template-columns:1fr; border-top:0; }
-    .mode, .mode:first-child { border-left:0; padding:22px 0; border-top:1px solid var(--line); }
-    .route { grid-template-columns:1fr; gap:0; }
-    .route li { padding:0 0 28px 36px; }
-    .route li::before { left:7px; right:auto; top:8px; bottom:-8px; width:2px; height:auto; }
-    .route li:last-child::before { display:none; }
-    .bench-note { grid-template-columns:1fr; }
+  @media (max-width:900px) {
+    .row, .row.flip, .modes, .duo { grid-template-columns:1fr; }
+    .row.flip .copy { order:0; }
+    .gaps, .files { grid-template-columns:1fr; }
+    .steps { grid-template-columns:1fr 1fr; }
+    .notes { grid-template-columns:1fr; }
   }
-  @media (max-width:600px) {
-    .spec { grid-template-columns:1fr; gap:20px; }
-    .spec div, .spec div:first-child { border-left:0; padding:0 0 0 14px; border-left:2px solid var(--line); }
-    .tools .btn.small { display:none; }
-    .facts li { grid-template-columns:1fr; gap:4px; }
+  @media (max-width:640px) {
+    .tools .btn { display:none; }
+    .release { font-size:13.5px; gap:8px; }
+    .hero .rays { -webkit-mask-image:radial-gradient(110% 70% at 50% 40%, transparent 52%, #000 92%); mask-image:radial-gradient(110% 70% at 50% 40%, transparent 52%, #000 92%); }
+    .lane { grid-template-columns:1fr auto; gap:10px 12px; }
+    .lane .track { grid-column:1 / -1; grid-row:2; height:36px; }
+    .steps { grid-template-columns:1fr; }
+    .actions .btn { flex:1 1 100%; }
+    .seg { display:flex; }
+    .seg button { flex:1; padding:0 10px; }
     .proto thead { display:none; }
     .proto, .proto tbody, .proto tr, .proto td { display:block; width:auto !important; }
-    .proto tr { padding:14px 0; border-bottom:1px solid var(--line); }
+    .proto tr { padding:16px 0; border-bottom:1px solid var(--line); }
+    .proto tr:last-child { border-bottom:0; }
     .proto td { border:0; padding:2px 0; }
-    .proto td:first-child { font-size:16px; padding-bottom:6px; }
-    .proto td[data-k]::before { content:attr(data-k) ": "; color:var(--t3); }
-    .cta .btn { flex:1 1 auto; }
+    .proto td:first-child { padding-bottom:6px; font-size:17px; }
+    .proto td[data-k]::before { content:attr(data-k) ": "; color:var(--faint); }
     footer .wrap { grid-template-columns:1fr; }
+    details p { padding-right:0; }
+    .window { border-radius:12px; }
+    .titlebar { height:28px; }
+  }
+  @media (max-width:400px) {
+    .release { font-size:13px; padding-right:12px; }
+    .release svg { display:none; }
   }
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior:auto; }
@@ -350,305 +325,242 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="./"><img src="assets/icon-128.png" alt="" width="28" height="28">TunRay</a>
-    <nav class="links" aria-label="Page">
+    <nav class="nav" aria-label="Page">
       <a href="#speed">Speed</a>
-      <a href="#tour">Features</a>
-      <a href="#servers">Protocols</a>
+      <a href="#features">Features</a>
+      <a href="#modes">Modes</a>
       <a href="#start">Get started</a>
       <a href="#faq">FAQ</a>
     </nav>
     <div class="tools">
-      <button class="icon-btn" id="theme" type="button" aria-label="Switch between light and dark">
+      <button class="icon" id="theme" type="button" aria-label="Switch between light and dark">
         <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21.75 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9-5.998Z"/></svg>
         <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386-1.591 1.591M21 12h-2.25m-.386 6.364-1.591-1.591M12 18.75V21m-4.773-4.227-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0Z"/></svg>
       </button>
-      <a class="icon-btn" href="https://github.com/Mahan-Imanian/tunray" aria-label="TunRay on GitHub">
+      <a class="icon" href="https://github.com/Mahan-Imanian/tunray" aria-label="TunRay on GitHub">
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.58 2 12.23c0 4.52 2.87 8.35 6.84 9.7.5.1.68-.22.68-.49 0-.24-.01-.88-.01-1.73-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.49-1.11-1.49-.91-.64.07-.62.07-.62 1 .07 1.53 1.06 1.53 1.06.89 1.57 2.34 1.12 2.91.85.09-.66.35-1.12.63-1.37-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.04 1.03-2.76-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05A9.36 9.36 0 0 1 12 6.84c.85 0 1.7.12 2.5.34 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.64 1.03 2.76 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.6.69.49A10.24 10.24 0 0 0 22 12.23C22 6.58 17.52 2 12 2Z"/></svg>
       </a>
-      <a class="btn primary small" href="https://github.com/Mahan-Imanian/tunray/releases/latest">Download</a>
+      <a class="btn fill sm" href="https://github.com/Mahan-Imanian/tunray/releases/latest">Download</a>
     </div>
   </div>
 </header>
 
 <main id="main">
   <div class="hero">
+    <canvas class="rays" data-rays="hero" aria-hidden="true"></canvas>
     <div class="wrap">
-      <a class="new" href="https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md"><b>0.2.5</b> OpenVPN, and tests about twice as fast</a>
-      <div class="hero-head">
-        <h1>A fast Xray and OpenVPN client <span class="dim">for Windows</span></h1>
-        <div>
-          <p class="lede">Paste a share link, a subscription or a QR code, or drop an <code>.ovpn</code> file. TunRay tests every server for real from where you are, connects through the one that works, and keeps you connected when the network changes.</p>
-          <div class="cta">
-            <a class="btn primary big" href="https://github.com/Mahan-Imanian/tunray/releases/latest">
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.1 10.4 4v7.2H3V5.1Zm0 13.8 7.4 1.1v-7.1H3v6Zm8.2 1.2L21 21.5v-8.6h-9.8v7.2Zm0-16.2v7.3H21V2.5l-9.8 1.4Z"/></svg>
-              Download for Windows
-            </a>
-            <a class="btn quiet big" href="https://github.com/Mahan-Imanian/tunray">View the source</a>
-          </div>
-          <p class="fine">Free. Windows 10 and 11, 64-bit. Source available under <a href="https://github.com/Mahan-Imanian/tunray/blob/main/LICENSE">PolyForm Shield 1.0.0</a>.</p>
-        </div>
+      <a class="release" href="https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md"><b>0.2.5</b>OpenVPN, and tests about twice as fast<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 3.5 10.5 8 6 12.5"/></svg></a>
+      <h1>A fast Xray and OpenVPN client for Windows</h1>
+      <p class="lede">Paste a share link, a subscription or a QR code, or drop an <code>.ovpn</code> file. TunRay tests every server for real from where you are, connects through the one that works, and keeps you connected when the network changes.</p>
+      <div class="actions">
+        <a class="btn fill" href="https://github.com/Mahan-Imanian/tunray/releases/latest">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.1 10.4 4v7.2H3V5.1Zm0 13.8 7.4 1.1v-7.1H3v6Zm8.2 1.2L21 21.5v-8.6h-9.8v7.2Zm0-16.2v7.3H21V2.5l-9.8 1.4Z"/></svg>
+          Download for Windows
+        </a>
+        <a class="btn soft" href="https://github.com/Mahan-Imanian/tunray">View the source</a>
       </div>
+      <p class="small">Free for Windows 10 and 11, 64-bit. Source available under <a href="https://github.com/Mahan-Imanian/tunray/blob/main/LICENSE">PolyForm Shield 1.0.0</a>.</p>
 
-      <div class="stage">
-        <div class="deck">
-        <div class="window back" aria-hidden="true"><div class="bar"><img src="assets/icon-128.png" alt="" width="16" height="16">TunRay<span class="ctl"><i></i><i></i><i></i></span></div><img src="screenshots/overview.png" alt="" width="1280" height="800"></div>
-        <div class="window lead">
-          <div class="bar" aria-hidden="true"><img src="assets/icon-128.png" alt="" width="16" height="16">TunRay<span class="ctl"><i></i><i></i><i></i></span></div>
-          <img class="shot" src="assets/demo.gif" alt="TunRay testing nine servers while the list re-ranks itself by delay, then connecting to the fastest with a double-click and switching to another" width="900" height="563" fetchpriority="high">
+      <div class="showcase">
+        <div class="tilt">
+          <div class="window">
+            <div class="titlebar" aria-hidden="true"><img src="assets/icon-128.png" alt="" width="16" height="16">TunRay<span><i></i><i></i><i></i></span></div>
+            <img src="assets/demo.gif" alt="TunRay testing nine servers while the list re-ranks itself by delay, then connecting to the fastest with a double-click and switching to another" width="900" height="563" fetchpriority="high">
+          </div>
         </div>
-        </div>
-        <dl class="spec">
-          <div><dt class="num">81–120<small>ms</small></dt><dd>to test 20 servers. v2rayN 8.0.2 took 1,399–2,266 ms on the same PC.</dd></div>
-          <div><dt class="num">12–18<small>ms</small></dt><dd>without a connection while switching servers. Throne 1.4.6: 216–249 ms.</dd></div>
-          <div><dt class="num">4<small>languages</small></dt><dd>English, فارسی, 中文 and Русский, with a right-to-left layout for Persian.</dd></div>
-        </dl>
       </div>
     </div>
   </div>
 
-  <div class="wrap statement-wrap">
-    <p class="statement">Most Xray clients show you a list and leave the rest to you. <span>TunRay answers the questions you actually have: which server works right now, which is fastest, and are you really protected?</span></p>
-  </div>
+  <section aria-label="Why TunRay">
+    <div class="wrap">
+      <p class="statement">Most Xray clients show you a list and leave the rest to you. <span>TunRay answers the questions you actually have: which server works right now, which is fastest, and are you really protected?</span></p>
+    </div>
+  </section>
 
   <section id="speed" aria-labelledby="speed-h">
     <div class="wrap">
-      <div class="sec-head">
-        <h2 id="speed-h">Measured side by side</h2>
-        <p>TunRay 0.2.5, v2rayN 8.0.2 and Throne 1.4.6 on one Windows 11 PC, on 2 December 2026. All three used the same 20 Shadowsocks servers running on that PC, so the internet stays out of the result and the numbers show what each client adds.</p>
+      <div class="head">
+        <h2 id="speed-h">Twenty servers tested in about a tenth of a second</h2>
+        <p>TunRay 0.2.5, v2rayN 8.0.2 and Throne 1.4.6 on the same Windows 11 PC, testing the same 20 Shadowsocks servers running on that PC, so the internet stays out of the result.</p>
       </div>
-      <div class="bench">
-        <figure class="chart" style="margin:0">
-          <h3>Test 20 working servers</h3>
-          <p class="take"><b>12–28× faster</b> than v2rayN 8.0.2 and <b>2–3.6× faster</b> than Throne 1.4.6.</p>
-          <ul class="rows">
-            <li class="us"><span class="who"><b>TunRay</b> 0.2.5</span><span class="val">81–120 ms</span><span class="track"><span class="bar-r" style="--min:3.375%;--max:5%"></span></span></li>
-            <li><span class="who"><b>Throne</b> 1.4.6</span><span class="val">268–288 ms</span><span class="track"><span class="bar-r" style="--min:11.17%;--max:12%"></span></span></li>
-            <li><span class="who"><b>v2rayN</b> 8.0.2</span><span class="val">1,399–2,266 ms</span><span class="track"><span class="bar-r" style="--min:58.29%;--max:94.42%"></span></span></li>
-          </ul>
-          <div class="axis" aria-hidden="true"><span>0</span><span>0.6 s</span><span>1.2 s</span><span>1.8 s</span><span>2.4 s</span></div>
-        </figure>
-        <figure class="chart" style="margin:0">
-          <h3>Gap with no connection while switching</h3>
-          <p class="take"><b>40–65× shorter</b> than v2rayN 8.0.2's and <b>12–21× shorter</b> than Throne 1.4.6's.</p>
-          <ul class="rows">
-            <li class="us"><span class="who"><b>TunRay</b> 0.2.5</span><span class="val">12–18 ms</span><span class="track"><span class="bar-r" style="--min:1.5%;--max:2.25%"></span></span></li>
-            <li><span class="who"><b>Throne</b> 1.4.6</span><span class="val">216–249 ms</span><span class="track"><span class="bar-r" style="--min:27%;--max:31.13%"></span></span></li>
-            <li><span class="who"><b>v2rayN</b> 8.0.2</span><span class="val">740–778 ms</span><span class="track"><span class="bar-r" style="--min:92.5%;--max:97.25%"></span></span></li>
-          </ul>
-          <div class="axis" aria-hidden="true"><span>0</span><span>200 ms</span><span>400 ms</span><span>600 ms</span><span>800 ms</span></div>
-        </figure>
-      </div>
-      <div class="bench-note">
-        <div>
-          <p>Each bar runs from the fastest to the slowest of 3 to 6 runs. With unreachable servers in the list, every client waits for its timeout instead, and Throne finishes first because it gives up after 5 s where TunRay waits 6 s, so slow but working servers aren't marked as failed. Real servers add their own network delay to every number, for every client.</p>
-          <div class="key" aria-hidden="true"><span><i></i>Fastest run</span><span><i class="lt"></i>Up to the slowest run</span></div>
+
+      <div class="stage">
+        <div class="race" id="race">
+          <div class="lane us"><span class="who"><b>TunRay</b>0.2.5</span><span class="track"><span class="fill" style="--w:5.79%"></span></span><span class="time" data-ms="81">81<small>ms</small></span></div>
+          <div class="lane"><span class="who"><b>Throne</b>1.4.6</span><span class="track"><span class="fill" style="--w:19.16%"></span></span><span class="time" data-ms="268">268<small>ms</small></span></div>
+          <div class="lane"><span class="who"><b>v2rayN</b>8.0.2</span><span class="track"><span class="fill" style="--w:100%"></span></span><span class="time" data-ms="1399">1,399<small>ms</small></span></div>
         </div>
-        <a class="btn quiet" href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/benchmark.md">How it was measured</a>
+        <div class="race-foot">
+          <p>Each client's fastest run, replayed at real speed. Over every run TunRay took <span class="nb">81–120 ms</span>: <b class="nb">12–28× faster</b> than v2rayN 8.0.2 and <b class="nb">2–3.6× faster</b> than Throne 1.4.6.</p>
+          <button class="btn soft sm" id="replay" type="button" hidden>
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3.5 10a6.5 6.5 0 1 0 2-4.7M3.5 3.5v3.5H7"/></svg>
+            Replay
+          </button>
+        </div>
+      </div>
+
+      <div class="gaps">
+        <div class="gap us"><p class="who"><b>TunRay</b> 0.2.5</p><p class="ms">12–18<small>ms</small></p><div class="strip" aria-hidden="true"><i style="--at:12%;--len:1.2%"></i></div></div>
+        <div class="gap"><p class="who"><b>Throne</b> 1.4.6</p><p class="ms">216–249<small>ms</small></p><div class="strip" aria-hidden="true"><i style="--at:12%;--len:21.6%"></i></div></div>
+        <div class="gap"><p class="who"><b>v2rayN</b> 8.0.2</p><p class="ms">740–778<small>ms</small></p><div class="strip" aria-hidden="true"><i style="--at:12%;--len:74%"></i></div></div>
+      </div>
+      <div class="gap-note">
+        <p>Switching servers: how long requests failed while each client moved over. Each strip is one second of requests sent every 10 ms; red is the gap in the fastest run, drawn to scale.</p>
+        <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/benchmark.md">How it was measured</a>
       </div>
     </div>
   </section>
 
-  <hr class="divider">
-
-  <section id="tour" aria-labelledby="tour-h">
+  <section id="features" aria-labelledby="features-h">
     <div class="wrap">
-      <div class="sec-head">
-        <h2 id="tour-h">Built around the connection, not the list</h2>
-        <p>The real app, as it looks today.</p>
+      <div class="head">
+        <h2 id="features-h">Built around the connection, not the list</h2>
+        <p>The real app, as it looks in 0.2.5.</p>
       </div>
-      <div class="tour">
-        <div class="tabs" role="tablist" aria-label="Features" hidden>
-          <button class="tab" role="tab" id="t-switch" aria-controls="p-switch" aria-selected="true"><b>Switching</b><span>Proves a server before it moves you</span></button>
-          <button class="tab" role="tab" id="t-direct" aria-controls="p-direct" aria-selected="false" tabindex="-1"><b>Always direct</b><span>Your bank sees you, not your VPN</span></button>
-          <button class="tab" role="tab" id="t-add" aria-controls="p-add" aria-selected="false" tabindex="-1"><b>Adding servers</b><span>Links, QR codes, .ovpn files</span></button>
-          <button class="tab" role="tab" id="t-status" aria-controls="p-status" aria-selected="false" tabindex="-1"><b>Status</b><span>"Protected" only when you are</span></button>
-          <button class="tab" role="tab" id="t-rules" aria-controls="p-rules" aria-selected="false" tabindex="-1"><b>Rules</b><span>Direct, through the proxy or blocked</span></button>
-          <button class="tab" role="tab" id="t-lang" aria-controls="p-lang" aria-selected="false" tabindex="-1"><b>Languages</b><span>Four, with right-to-left Persian</span></button>
+      <div class="rows">
+        <div class="row">
+          <div class="copy">
+            <h3>Switch servers without breaking anything</h3>
+            <p>Double-click another server. TunRay proves it first, then moves over on the same local ports, so apps set to use them carry on. If the new server doesn't answer, you stay where you were and get one plain sentence saying why.</p>
+            <ul>
+              <li><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>Every server tested with a real request through Xray, not a TCP ping</li>
+              <li><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>The list re-ranks itself fastest first as results arrive</li>
+              <li><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>Reconnects on its own after sleep or a network change</li>
+            </ul>
+          </div>
+          <div class="media"><img src="screenshots/menu.png" alt="The TunRay server list sorted by delay, with the right-click menu open on a Shadowsocks server" width="1280" height="800" loading="lazy"></div>
         </div>
-        <div class="panels">
-          <figure class="panel" role="tabpanel" id="p-switch" aria-labelledby="t-switch">
-            <div class="window"><img src="screenshots/menu.png" alt="The TunRay server list sorted by delay, with the right-click menu open on a Shadowsocks server" width="1280" height="800" loading="lazy"></div>
-            <figcaption>
-              <h3>Switch servers without breaking anything</h3>
-              <p>Double-click another server. TunRay proves it first, then moves over on the same local ports, so apps set to use them carry on. If the new server doesn't answer, you stay where you were and get one plain sentence saying why.</p>
-              <ul>
-                <li>Every server tested with a real request through Xray, not a TCP ping</li>
-                <li>The list re-ranks itself fastest first as results arrive</li>
-                <li>Reconnects on its own after sleep or a network change</li>
-              </ul>
-            </figcaption>
-          </figure>
-          <figure class="panel" role="tabpanel" id="p-direct" aria-labelledby="t-direct">
-            <div class="window"><img src="screenshots/activity.png" alt="Every site TunRay carried this session, with how each one was routed" width="1280" height="800" loading="lazy"></div>
-            <figcaption>
-              <h3>Your bank sees you, not your VPN</h3>
-              <p>Activity lists every site your apps reached this session. Pick one and choose Always direct: from then on it skips the VPN and sees your own IP, which is what banking, tax and government sites expect. It works in every mode, VPN mode included.</p>
-            </figcaption>
-          </figure>
-          <figure class="panel" role="tabpanel" id="p-add" aria-labelledby="t-add">
-            <div class="window"><img src="screenshots/add.png" alt="The Add servers window with three pasted share links and sources for config files, QR codes, another app and a phone" width="1280" height="800" loading="lazy"></div>
-            <figcaption>
-              <h3>Bring the servers you already have</h3>
-              <p>Press Ctrl V anywhere to paste share links, a subscription address or a screenshot of a QR code. Drop one or several OpenVPN <code class="mono">.ovpn</code> files on the window and they're added one after another, summed up in one message.</p>
-              <ul>
-                <li>Imports from v2rayN, NekoRay and Throne on the same PC, without changing them</li>
-                <li>Subscriptions update on demand or every few hours, and keep their test results</li>
-                <li>Risky OpenVPN options are removed on import and listed</li>
-              </ul>
-            </figcaption>
-          </figure>
-          <figure class="panel" role="tabpanel" id="p-status" aria-labelledby="t-status">
-            <div class="window"><img src="screenshots/overview.png" alt="The TunRay overview while connected: the route from this PC through the server to the internet, server counts, top sites and local ports" width="1280" height="800" loading="lazy"></div>
-            <figcaption>
-              <h3>It says "Protected" only when you are</h3>
-              <p>A real request has to get through the server first. Overview shows the route from this PC through the server, how many of your servers work, the sites your apps reach and the local ports to copy.</p>
-            </figcaption>
-          </figure>
-          <figure class="panel" role="tabpanel" id="p-rules" aria-labelledby="t-rules">
-            <div class="window"><img src="screenshots/rules.png" alt="The Rules page with presets for Iranian, Chinese and Russian sites and an ad and tracker block list" width="1280" height="800" loading="lazy"></div>
-            <figcaption>
-              <h3>Rules that apply straight away</h3>
-              <p>Send a site direct, through the proxy, or block it. Presets cover Iranian sites (including Digikala and Aparat), Chinese and Russian sites, and a short ad and tracker list. Check a site to see which rule it would match.</p>
-            </figcaption>
-          </figure>
-          <figure class="panel" role="tabpanel" id="p-lang" aria-labelledby="t-lang">
-            <div class="window"><img src="screenshots/persian.png" alt="TunRay in Persian, with the layout mirrored right to left" width="1280" height="800" loading="lazy"></div>
-            <figcaption>
-              <h3>English, فارسی, 中文 and Русский</h3>
-              <p>TunRay comes in English, Persian, Chinese and Russian, and Persian gets a right-to-left layout. Dates and times follow the app's language.</p>
-            </figcaption>
-          </figure>
+
+        <div class="row flip">
+          <div class="copy">
+            <h3>Your bank sees you, not your VPN</h3>
+            <p>Activity lists every site your apps reached this session. Pick one and choose Always direct: from then on it skips the VPN and sees your own IP, which is what banking, tax and government sites expect.</p>
+            <ul>
+              <li><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>Works in every mode, VPN mode included</li>
+              <li><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>Presets for Iranian, Chinese and Russian sites</li>
+              <li><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>Your own rules send any site direct, through the proxy, or block it</li>
+            </ul>
+          </div>
+          <div class="media"><img src="screenshots/activity.png" alt="Every site TunRay carried this session, with how each one was routed" width="1280" height="800" loading="lazy"></div>
+        </div>
+
+        <div class="row">
+          <div class="copy">
+            <h3>Bring the servers you already have</h3>
+            <p>Press <kbd>Ctrl</kbd> <kbd>V</kbd> anywhere to paste share links, a subscription address or a screenshot of a QR code. Drop one or several OpenVPN <code>.ovpn</code> files on the window and they're added one after another.</p>
+            <ul>
+              <li><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>Imports from v2rayN, NekoRay and Throne without changing them</li>
+              <li><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>Subscriptions update on demand or every few hours, and keep their test results</li>
+              <li><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>OpenVPN options that run programs or touch files are removed on import and listed</li>
+            </ul>
+          </div>
+          <div class="media"><img src="screenshots/add.png" alt="The Add servers window with three pasted share links and sources for config files, QR codes, another app and a phone" width="1280" height="800" loading="lazy"></div>
+        </div>
+
+        <div class="row flip">
+          <div class="copy">
+            <h3>It says "Protected" only when you are</h3>
+            <p>A real request has to get through the server first. Overview shows the route from this PC through the server, how many of your servers work, the sites your apps reach and the local ports to copy.</p>
+            <ul>
+              <li><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>English, فارسی, 中文 and Русский, with a right-to-left layout for Persian</li>
+              <li><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>A tray icon that's in colour only while you're protected</li>
+            </ul>
+          </div>
+          <div class="media"><img src="screenshots/overview.png" alt="The TunRay overview while connected: the route from this PC through the server to the internet, server counts, top sites and local ports" width="1280" height="800" loading="lazy"></div>
         </div>
       </div>
     </div>
   </section>
-
-  <hr class="divider">
 
   <section id="modes" aria-labelledby="modes-h">
-    <div class="wrap">
-      <div class="sec-head">
-        <h2 id="modes-h">Choose who uses the connection</h2>
-        <p>One switch in the sidebar. Rules and Always direct work in all three.</p>
-      </div>
-      <div class="modes">
-        <div class="mode">
-          <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z"/></svg>VPN</h3>
-          <p class="who">Every app, through a virtual network adapter.</p>
-          <p class="note">For games and apps that ignore proxy settings. DNS is answered through the server. OpenVPN servers run here. Needs the installer.</p>
-        </div>
-        <div class="mode">
-          <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17.25v1.007a3 3 0 0 1-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0 1 15 18.257V17.25m6-12V15a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 15V5.25m18 0A2.25 2.25 0 0 0 18.75 3H5.25A2.25 2.25 0 0 0 3 5.25m18 0V12a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 12V5.25"/></svg>Whole PC</h3>
-          <p class="who">Apps that follow the Windows proxy: browsers and most apps.</p>
-          <p class="note">Your previous proxy setting comes back on disconnect, and after a crash on the next start.</p>
-        </div>
-        <div class="mode">
-          <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757m13.35-.622 1.757-1.757a4.5 4.5 0 0 0-6.364-6.364l-4.5 4.5a4.5 4.5 0 0 0 1.242 7.244"/></svg>App ports</h3>
-          <p class="who">Only apps you point at the local SOCKS5 or HTTP port.</p>
-          <p class="note">Ports 10880 and 10881 by default, password-protected, and the same after every switch.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <hr class="divider">
-
-  <section id="servers" aria-labelledby="servers-h">
-    <div class="wrap split">
-      <div class="sec-head">
-        <h2 id="servers-h">Works with the servers you have</h2>
-        <p>TunRay runs Xray-core for share links and subscriptions, and a bundled OpenVPN 2.6.23 for <code class="mono">.ovpn</code> files.</p>
-      </div>
+    <div class="wrap modes">
       <div>
-        <table class="proto">
-          <thead><tr><th scope="col">Protocol</th><th scope="col">Transports</th><th scope="col">Security</th></tr></thead>
-          <tbody>
-            <tr><td>VLESS</td><td data-k="Transports">TCP, WebSocket, gRPC, XHTTP, HTTPUpgrade, mKCP</td><td data-k="Security">TLS, REALITY, Vision flow</td></tr>
-            <tr><td>VMess</td><td data-k="Transports">TCP, WebSocket, gRPC, XHTTP, HTTPUpgrade, mKCP</td><td data-k="Security">TLS</td></tr>
-            <tr><td>Trojan</td><td data-k="Transports">TCP, WebSocket, gRPC</td><td data-k="Security">TLS, REALITY</td></tr>
-            <tr><td>Shadowsocks</td><td data-k="Transports">TCP</td><td data-k="Security">Built in</td></tr>
-            <tr><td>WireGuard</td><td data-k="Transports">UDP</td><td data-k="Security">Built in</td></tr>
-            <tr class="new-row"><td>OpenVPN</td><td data-k="Transports">UDP, TCP (VPN mode only)</td><td data-k="Security">TLS, tls-auth, tls-crypt</td></tr>
-          </tbody>
-        </table>
-        <p class="formats">Imports share links, base64 subscriptions (3x-ui, Marzban and most providers), whole Clash or sing-box configs, QR codes in a screenshot or photo, and OpenVPN <code class="mono">.ovpn</code> files.</p>
+        <h2 id="modes-h">Choose who uses the connection</h2>
+        <div class="seg" role="radiogroup" aria-label="Mode" hidden>
+          <button type="button" role="radio" aria-checked="true" data-mode="vpn">VPN</button>
+          <button type="button" role="radio" aria-checked="false" data-mode="pc">Whole PC</button>
+          <button type="button" role="radio" aria-checked="false" data-mode="apps">App ports</button>
+        </div>
+        <p class="mode-note" id="mode-note" aria-live="polite">VPN mode sends every app through a virtual network adapter, with DNS answered through the server. OpenVPN servers run here.</p>
+      </div>
+      <div class="flow">
+        <ul>
+          <li><span class="app"><b>Your browser</b><span>Follows the Windows proxy setting</span></span><span class="route on" data-r="1 1 0"></span></li>
+          <li><span class="app"><b>Telegram set to the SOCKS5 port</b><span>Pointed at 127.0.0.1:10880 by hand</span></span><span class="route on" data-r="1 1 1"></span></li>
+          <li><span class="app"><b>A game</b><span>Ignores proxy settings</span></span><span class="route on" data-r="1 0 0"></span></li>
+        </ul>
       </div>
     </div>
   </section>
 
-  <hr class="divider">
+  <section id="protocols" aria-labelledby="protocols-h">
+    <div class="wrap duo">
+      <div>
+        <h2 id="protocols-h">Works with the servers you have</h2>
+        <p class="imports">Xray-core runs share links and subscriptions, and a bundled OpenVPN 2.6.23 runs <code>.ovpn</code> files. TunRay imports base64 subscriptions (3x-ui, Marzban and most providers), whole Clash or sing-box configs and QR codes in a screenshot or photo.</p>
+      </div>
+      <table class="proto">
+        <thead><tr><th scope="col">Protocol</th><th scope="col">Transports</th><th scope="col">Security</th></tr></thead>
+        <tbody>
+          <tr><td>VLESS</td><td data-k="Transports">TCP, WebSocket, gRPC, XHTTP, HTTPUpgrade, mKCP</td><td data-k="Security">TLS, REALITY, Vision flow</td></tr>
+          <tr><td>VMess</td><td data-k="Transports">TCP, WebSocket, gRPC, XHTTP, HTTPUpgrade, mKCP</td><td data-k="Security">TLS</td></tr>
+          <tr><td>Trojan</td><td data-k="Transports">TCP, WebSocket, gRPC</td><td data-k="Security">TLS, REALITY</td></tr>
+          <tr><td>Shadowsocks</td><td data-k="Transports">TCP</td><td data-k="Security">Built in</td></tr>
+          <tr><td>WireGuard</td><td data-k="Transports">UDP</td><td data-k="Security">Built in</td></tr>
+          <tr><td>OpenVPN</td><td data-k="Transports">UDP, TCP (VPN mode only)</td><td data-k="Security">TLS, tls-auth, tls-crypt</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
 
   <section id="start" aria-labelledby="start-h">
     <div class="wrap">
-      <div class="sec-head">
+      <div class="head">
         <h2 id="start-h">From download to connected</h2>
+        <p>The installer asks for administrator rights once, to set up the small service VPN mode needs.</p>
       </div>
-      <ol class="route">
-        <li><h3><span class="num">01</span>Add servers</h3><p>Press <kbd>Ctrl</kbd> <kbd>V</kbd> anywhere to paste links, a subscription or a QR screenshot, or drop <code class="mono">.ovpn</code> files.</p></li>
-        <li><h3><span class="num">02</span>Test</h3><p>New servers are tested straight away. The fastest working ones rise to the top.</p></li>
-        <li><h3><span class="num">03</span>Connect</h3><p>Double-click a server or press <kbd>Enter</kbd>. The sidebar shows the path from this PC through the server.</p></li>
-        <li><h3><span class="num">04</span>Choose who uses it</h3><p>VPN for every app, Whole PC for the Windows proxy, or App ports for the apps you choose.</p></li>
+      <ol class="steps">
+        <li><h3>Add servers</h3><p>Press <kbd>Ctrl</kbd> <kbd>V</kbd> anywhere to paste links, a subscription or a QR screenshot, or drop <code>.ovpn</code> files.</p></li>
+        <li><h3>Test</h3><p>New servers are tested straight away. The fastest working ones rise to the top.</p></li>
+        <li><h3>Connect</h3><p>Double-click a server or press <kbd>Enter</kbd>. The sidebar shows the path from this PC through the server.</p></li>
+        <li><h3>Choose who uses it</h3><p>VPN for every app, Whole PC for the Windows proxy, or App ports for the apps you choose.</p></li>
       </ol>
-
-      <div class="get">
-        <div class="files">
-          <dl>
-            <div><dt>TunRay_0.2.5_x64-setup.exe</dt><dd>The installer, and the one most people want. Asks for administrator rights once and sets up the small service VPN mode needs.</dd></div>
-            <div><dt>TunRay_0.2.5_x64-portable.zip</dt><dd>Runs from any folder without installing. App ports and Whole PC work; VPN mode and OpenVPN need the installer.</dd></div>
-            <div><dt>SHA256SUMS.txt</dt><dd>Checksums for both, to check your download.</dd></div>
-          </dl>
-          <div class="cta"><a class="btn primary" href="https://github.com/Mahan-Imanian/tunray/releases/latest">Get it from Releases</a><a class="btn quiet" href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/user-guide.md">User guide</a></div>
-        </div>
-        <div>
-          <p class="callout"><b>Windows 10 or 11, 64-bit.</b> Windows 11 includes WebView2; on Windows 10 the installer adds it if it's missing. Keep the folder the installer suggests: VPN mode only runs from Program Files.</p>
-          <p class="callout"><b>SmartScreen may warn you.</b> The installer isn't code-signed yet, so Windows will probably say "Windows protected your PC". Choose More info, then Run anyway. Releases are built by GitHub Actions from the tagged source.</p>
-        </div>
+      <div class="notes">
+        <p><b>Two downloads.</b> The <code>x64-setup.exe</code> installer is the one most people want. The <code>x64-portable.zip</code> runs from any folder, but VPN mode and OpenVPN need the installer. <code>SHA256SUMS.txt</code> lets you check either one.</p>
+        <p><b>SmartScreen may warn you.</b> The installer isn't code-signed yet, so Windows will probably say "Windows protected your PC". Choose More info, then Run anyway. Releases are built by GitHub Actions from the tagged source.</p>
       </div>
     </div>
   </section>
-
-  <hr class="divider">
-
-  <section id="privacy" aria-labelledby="privacy-h">
-    <div class="wrap split">
-      <div class="sec-head">
-        <h2 id="privacy-h">It stays on your PC</h2>
-        <p>No accounts and no telemetry. Your servers never leave this computer.</p>
-      </div>
-      <ul class="facts">
-        <li><b>Talks to</b><span>Your servers, your subscription addresses and the test address you choose.</span></li>
-        <li><b>When a connection fails</b><span>It checks the test address and 1.1.1.1 directly once, to tell you where the problem is.</span></li>
-        <li><b>Updates</b><span>Checks GitHub for a new version every 6 hours. You can turn that off.</span></li>
-        <li><b>Passwords</b><span>OpenVPN usernames and passwords are kept encrypted for your Windows account.</span></li>
-        <li><b>Diagnostics</b><span>Reports remove server names, addresses, IDs and IP addresses, so they're safe to share.</span></li>
-      </ul>
-    </div>
-  </section>
-
-  <hr class="divider">
 
   <section id="faq" aria-labelledby="faq-h">
-    <div class="wrap split">
-      <div class="sec-head"><h2 id="faq-h">Questions</h2></div>
+    <div class="wrap duo">
       <div>
-        <details><summary>Does TunRay come with servers?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" d="M12 5v14M5 12h14"/></svg></summary><p>No. It connects through servers you already have: your own, or from a provider that gives you share links, a subscription or OpenVPN files.</p></details>
-        <details><summary>How is it different from v2rayN or NekoRay?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" d="M12 5v14M5 12h14"/></svg></summary><p>It uses the same Xray engine, so your links work as they are. TunRay tests every server with a real request, connects only once a request gets through, switches on the same local ports, and recovers on its own. It can import your servers from v2rayN, NekoRay and Throne.</p></details>
-        <details><summary>Does it work on Windows 10?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" d="M12 5v14M5 12h14"/></svg></summary><p>Yes, on 64-bit Windows 10 and Windows 11. On Windows 10 the installer downloads Microsoft Edge WebView2 if it's missing.</p></details>
-        <details><summary>Which mode should I use?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" d="M12 5v14M5 12h14"/></svg></summary><p>Whole PC for browsers and most apps, App ports when only one or two apps should use the connection, and VPN mode for games and apps that ignore proxy settings. OpenVPN servers always run in VPN mode.</p></details>
-        <details><summary>Does it collect any data?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" d="M12 5v14M5 12h14"/></svg></summary><p>No. There are no accounts or telemetry. TunRay talks only to your servers, your subscription addresses and the test address you choose. It checks GitHub for a new version every 6 hours, and you can turn that off.</p></details>
+        <h2 id="faq-h">It stays on your PC</h2>
+        <ul class="facts">
+          <li><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>No accounts and no telemetry</li>
+          <li><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>OpenVPN passwords kept encrypted for your Windows account</li>
+          <li><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>Diagnostics reports remove server names, addresses and IPs</li>
+        </ul>
+      </div>
+      <div>
+        <details><summary>Does TunRay come with servers?<span class="tog"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" d="M8 3v10M3 8h10"/></svg></span></summary><p>No. It connects through servers you already have: your own, or from a provider that gives you share links, a subscription or OpenVPN files.</p></details>
+        <details><summary>How is it different from v2rayN or NekoRay?<span class="tog"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" d="M8 3v10M3 8h10"/></svg></span></summary><p>It uses the same Xray engine, so your links work as they are. TunRay tests every server with a real request, connects only once a request gets through, switches on the same local ports, and recovers on its own. It can import your servers from v2rayN, NekoRay and Throne.</p></details>
+        <details><summary>Does it work on Windows 10?<span class="tog"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" d="M8 3v10M3 8h10"/></svg></span></summary><p>Yes, on 64-bit Windows 10 and Windows 11. On Windows 10 the installer downloads Microsoft Edge WebView2 if it's missing.</p></details>
+        <details><summary>Which mode should I use?<span class="tog"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" d="M8 3v10M3 8h10"/></svg></span></summary><p>Whole PC for browsers and most apps, App ports when only one or two apps should use the connection, and VPN mode for games and apps that ignore proxy settings. OpenVPN servers always run in VPN mode.</p></details>
+        <details><summary>Does it collect any data?<span class="tog"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" d="M8 3v10M3 8h10"/></svg></span></summary><p>No. There are no accounts or telemetry. TunRay talks only to your servers, your subscription addresses and the test address you choose; when a connection fails it also checks the test address and 1.1.1.1 directly once, to tell you where the problem is. It checks GitHub for a new version every 6 hours, and you can turn that off.</p></details>
       </div>
     </div>
   </section>
 
-  <div class="wrap" style="padding-bottom:clamp(64px,9vw,120px)">
+  <div class="wrap">
     <div class="closing">
-      <div>
-        <h2>Find out which of your servers work.</h2>
-        <p>Version 0.2.5 · Windows 10 and 11, 64-bit</p>
-      </div>
-      <div class="cta" style="margin:0">
-        <a class="btn primary big" href="https://github.com/Mahan-Imanian/tunray/releases/latest">Download for Windows</a>
-        <a class="btn quiet big" href="https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md">What's new</a>
+      <canvas class="rays" data-rays="closing" aria-hidden="true"></canvas>
+      <h2>Find out which of your servers work</h2>
+      <p>TunRay 0.2.5 for Windows 10 and 11</p>
+      <div class="actions">
+        <a class="btn fill" href="https://github.com/Mahan-Imanian/tunray/releases/latest">Download for Windows</a>
+        <a class="btn soft" href="https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md">What's new</a>
       </div>
     </div>
   </div>
@@ -656,11 +568,16 @@
 
 <footer>
   <div class="wrap">
-    <p>TunRay is made by <a href="https://github.com/Mahan-Imanian">Mahan Imanian</a> and built on Xray-core and OpenVPN. Source available under <a href="https://github.com/Mahan-Imanian/tunray/blob/main/LICENSE">PolyForm Shield 1.0.0</a>. Not affiliated with Project X, OpenVPN Inc., v2rayN, NekoRay or Throne.</p>
+    <div>
+      <a class="brand" href="./"><img src="assets/icon-128.png" alt="" width="28" height="28">TunRay</a>
+      <p>Made by <a href="https://github.com/Mahan-Imanian">Mahan Imanian</a> and built on Xray-core and OpenVPN. Source available under <a href="https://github.com/Mahan-Imanian/tunray/blob/main/LICENSE">PolyForm Shield 1.0.0</a>. Not affiliated with Project X, OpenVPN Inc., v2rayN, NekoRay or Throne.</p>
+    </div>
     <nav aria-label="Project">
       <a href="https://github.com/Mahan-Imanian/tunray/releases">Releases</a>
-      <a href="https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md">Changelog</a>
       <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/user-guide.md">User guide</a>
+      <a href="https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/troubleshooting.md">Troubleshooting</a>
+      <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/benchmark.md">Benchmark</a>
       <a href="https://github.com/Mahan-Imanian/tunray/issues">Issues</a>
     </nav>
   </div>
@@ -669,12 +586,12 @@
 <script>
 (function () {
   var root = document.documentElement;
-  root.classList.add("js");
+  var still = matchMedia("(prefers-reduced-motion: reduce)");
 
   var header = document.querySelector(".top");
-  var onScroll = function () { header.classList.toggle("scrolled", window.scrollY > 8); };
+  function onScroll() { header.classList.toggle("solid", scrollY > 12); }
   onScroll();
-  window.addEventListener("scroll", onScroll, { passive: true });
+  addEventListener("scroll", onScroll, { passive: true });
 
   document.getElementById("theme").addEventListener("click", function () {
     var dark = root.dataset.theme ? root.dataset.theme === "dark" : !matchMedia("(prefers-color-scheme: light)").matches;
@@ -682,43 +599,145 @@
     try { localStorage.setItem("theme", root.dataset.theme); } catch (e) {}
   });
 
-  var charts = document.querySelectorAll(".chart");
-  if ("IntersectionObserver" in window) {
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("seen"); io.unobserve(e.target); } });
-    }, { threshold: 0.35 });
-    charts.forEach(function (c) { io.observe(c); });
-  } else {
-    charts.forEach(function (c) { c.classList.add("seen"); });
+  function rays(canvas, count) {
+    var ctx = canvas.getContext("2d");
+    var TAU = Math.PI * 2, w = 0, h = 0, dpr = 1, vx = 0, vy = 0, tx = 0, ty = 0, last = 0, raf = 0, visible = false;
+    var colA, colB, ps = [];
+    function reset(p, anywhere) {
+      p.a = Math.random() * TAU;
+      p.r = 0.7 + Math.random() * 0.6;
+      p.z = anywhere ? 0.05 + Math.random() * 0.95 : 1;
+      p.s = 0.55 + Math.random() * 0.9;
+      p.hot = Math.random() < 0.16;
+      return p;
+    }
+    for (var i = 0; i < count; i++) ps.push(reset({}, true));
+    function colours() {
+      var cs = getComputedStyle(canvas);
+      colA = cs.getPropertyValue("--ray-a").trim() || "#7fe6dc";
+      colB = cs.getPropertyValue("--ray-b").trim() || "#2aa79d";
+      if (canvas.closest(".closing")) { colA = "#7fe6dc"; colB = "#2aa79d"; }
+    }
+    function size() {
+      dpr = Math.min(devicePixelRatio || 1, 2);
+      w = canvas.clientWidth; h = canvas.clientHeight;
+      canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+      tx = vx = w / 2; ty = vy = h * (canvas.closest(".closing") ? 0.5 : 0.36);
+      if (!raf) draw(0, true);
+    }
+    function proj(p, z) {
+      var k = 0.075 / z, R = Math.max(w, h) * 0.62;
+      return [vx + Math.cos(p.a) * p.r * R * k, vy + Math.sin(p.a) * p.r * R * k * 0.72];
+    }
+    function draw(t, frozen) {
+      var dt = frozen ? 0 : Math.min(t - last, 48) / 1000;
+      last = t;
+      vx += (tx - vx) * 0.04; vy += (ty - vy) * 0.04;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      ctx.lineCap = "round";
+      for (var i = 0; i < ps.length; i++) {
+        var p = ps[i];
+        p.z -= dt * 0.2 * p.s;
+        if (p.z < 0.04) reset(p, false);
+        var near = 1 - p.z, a = proj(p, Math.min(p.z + 0.025 + near * 0.02, 1)), b = proj(p, p.z);
+        ctx.globalAlpha = Math.min(0.9, near * near * (p.hot ? 0.95 : 0.5));
+        ctx.strokeStyle = p.hot ? colA : colB;
+        ctx.lineWidth = 0.6 + near * (p.hot ? 1.4 : 0.9);
+        ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+    function loop(t) { draw(t, false); raf = visible ? requestAnimationFrame(loop) : 0; }
+    function start() { if (!raf && visible && !still.matches && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(loop); } }
+    colours();
+    new ResizeObserver(size).observe(canvas);
+    new IntersectionObserver(function (e) { visible = e[0].isIntersecting; start(); }, { rootMargin: "100px" }).observe(canvas);
+    document.addEventListener("visibilitychange", start);
+    new MutationObserver(function () { colours(); if (!raf) draw(0, true); }).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+    matchMedia("(prefers-color-scheme: light)").addEventListener("change", function () { colours(); if (!raf) draw(0, true); });
+    if (!canvas.closest(".closing")) {
+      addEventListener("pointermove", function (e) {
+        var r = canvas.getBoundingClientRect();
+        tx = w / 2 + (e.clientX - r.left - w / 2) * 0.08;
+        ty = h * 0.36 + (e.clientY - r.top - h * 0.36) * 0.06;
+      }, { passive: true });
+    }
+  }
+  var small = innerWidth < 700;
+  document.querySelectorAll("canvas[data-rays]").forEach(function (c) {
+    rays(c, c.dataset.rays === "hero" ? (small ? 260 : 620) : (small ? 140 : 320));
+  });
+
+  var tilt = document.querySelector(".tilt");
+  function onTilt() {
+    if (still.matches) { tilt.style.setProperty("--rx", "0deg"); tilt.style.setProperty("--sc", "1"); return; }
+    var r = tilt.getBoundingClientRect(), vh = innerHeight;
+    var p = Math.min(1, Math.max(0, (vh - r.top) / (vh * 0.7)));
+    tilt.style.setProperty("--rx", (16 * (1 - p)).toFixed(2) + "deg");
+    tilt.style.setProperty("--sc", (0.94 + 0.06 * p).toFixed(4));
+  }
+  onTilt();
+  addEventListener("scroll", function () { requestAnimationFrame(onTilt); }, { passive: true });
+  addEventListener("resize", onTilt);
+
+  var lanes = Array.prototype.slice.call(document.querySelectorAll("#race .lane"));
+  var replay = document.getElementById("replay");
+  var fmt = function (n) { return Math.round(n).toLocaleString("en-US"); };
+  function run() {
+    if (still.matches) return;
+    var t0 = performance.now();
+    replay.disabled = true;
+    function frame(now) {
+      var el = now - t0, done = 0;
+      lanes.forEach(function (lane) {
+        var time = lane.querySelector(".time"), ms = +time.dataset.ms, f = Math.min(el / ms, 1);
+        lane.querySelector(".fill").style.setProperty("--p", f.toFixed(4));
+        time.firstChild.nodeValue = fmt(Math.min(el, ms));
+        if (f === 1) done++;
+      });
+      if (done < lanes.length) requestAnimationFrame(frame); else replay.disabled = false;
+    }
+    lanes.forEach(function (lane) { lane.querySelector(".fill").style.setProperty("--p", "0"); });
+    requestAnimationFrame(frame);
+  }
+  if (!still.matches) {
+    replay.hidden = false;
+    lanes.forEach(function (lane) { lane.querySelector(".fill").style.setProperty("--p", "0"); lane.querySelector(".time").firstChild.nodeValue = "0"; });
+    var io = new IntersectionObserver(function (e) { if (e[0].isIntersecting) { io.disconnect(); setTimeout(run, 250); } }, { threshold: 0.6 });
+    io.observe(document.getElementById("race"));
+    replay.addEventListener("click", run);
   }
 
-  var list = document.querySelector(".tabs");
-  var tabs = Array.prototype.slice.call(list.querySelectorAll(".tab"));
-  var panels = tabs.map(function (t) { return document.getElementById(t.getAttribute("aria-controls")); });
-  list.hidden = false;
-  function select(i, focus) {
-    tabs.forEach(function (t, j) {
-      var on = i === j;
-      t.setAttribute("aria-selected", on);
-      t.tabIndex = on ? 0 : -1;
-      panels[j].hidden = !on;
-      if (on) { panels[j].classList.remove("enter"); void panels[j].offsetWidth; panels[j].classList.add("enter"); }
+  var notes = {
+    vpn: "VPN mode sends every app through a virtual network adapter, with DNS answered through the server. OpenVPN servers run here.",
+    pc: "Whole PC sets the Windows proxy, so browsers and most apps follow it. Your old setting comes back on disconnect, and after a crash on the next start.",
+    apps: "App ports leave everything else alone. Only apps you point at the local SOCKS5 or HTTP port use the server, and the ports ask for a password by default."
+  };
+  var order = { vpn: 0, pc: 1, apps: 2 };
+  var seg = document.querySelector(".seg"), note = document.getElementById("mode-note");
+  var routes = document.querySelectorAll(".route");
+  var through = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.86-9.86a.75.75 0 0 0-1.22-.87l-3.24 4.53-1.6-1.6a.75.75 0 1 0-1.06 1.06l2.25 2.25a.75.75 0 0 0 1.14-.1l3.73-5.27Z" clip-rule="evenodd"/></svg>Through your server';
+  var direct = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10" cy="10" r="7.25"/><path stroke-linecap="round" d="M6.75 10h6.5"/></svg>Direct, not through TunRay';
+  function setMode(m) {
+    seg.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-checked", b.dataset.mode === m); b.tabIndex = b.dataset.mode === m ? 0 : -1; });
+    note.textContent = notes[m];
+    routes.forEach(function (r) {
+      var on = r.dataset.r.split(" ")[order[m]] === "1";
+      r.classList.toggle("on", on);
+      r.innerHTML = on ? through : direct;
     });
-    if (focus) { tabs[i].focus(); tabs[i].scrollIntoView({ block: "nearest", inline: "nearest" }); }
   }
-  tabs.forEach(function (t, i) {
-    t.addEventListener("click", function () { select(i, false); });
-    t.addEventListener("keydown", function (e) {
-      var n = tabs.length, k = e.key, to = null;
-      if (k === "ArrowDown" || k === "ArrowRight") to = (i + 1) % n;
-      else if (k === "ArrowUp" || k === "ArrowLeft") to = (i - 1 + n) % n;
-      else if (k === "Home") to = 0;
-      else if (k === "End") to = n - 1;
-      if (to !== null) { e.preventDefault(); select(to, true); }
+  seg.hidden = false;
+  var btns = Array.prototype.slice.call(seg.querySelectorAll("button"));
+  btns.forEach(function (b, i) {
+    b.addEventListener("click", function () { setMode(b.dataset.mode); });
+    b.addEventListener("keydown", function (e) {
+      var to = e.key === "ArrowRight" || e.key === "ArrowDown" ? (i + 1) % 3 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? (i + 2) % 3 : -1;
+      if (to > -1) { e.preventDefault(); setMode(btns[to].dataset.mode); btns[to].focus(); }
     });
   });
-  panels.forEach(function (p) { p.tabIndex = 0; });
-  select(0, false);
+  setMode("vpn");
 })();
 </script>
 </body>
