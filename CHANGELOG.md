@@ -12,6 +12,12 @@ versions may change behaviour and settings.
 - Settings › Privacy now says that in VPN mode, website names are looked up through your server by Google and Cloudflare DNS, or by 1.1.1.1 for OpenVPN.
 - Settings › Privacy now says that subscription providers can see your own IP address, because updates try every route at once.
 
+### Added
+
+- Release files come with a signed build attestation; check one with `gh attestation verify <file> -R Mahan-Imanian/tunray`.
+- `vpnctl test` and `vpnctl connect` take `--url` to use a different test address.
+- `benchmarks/` has scripts to repeat the client benchmark on your own PC.
+
 ## [0.2.6] - 2026-12-03
 
 ### Fixed

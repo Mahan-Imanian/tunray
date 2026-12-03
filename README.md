@@ -74,6 +74,17 @@ then check the download in PowerShell against `SHA256SUMS.txt`:
 Get-FileHash .\TunRay_*_x64-setup.exe -Algorithm SHA256
 ```
 
+Releases after 0.2.6 also carry a signed build attestation, which shows the
+file was built by this repository's release workflow. With the
+[GitHub CLI](https://cli.github.com/):
+
+```powershell
+gh attestation verify .\TunRay_*_x64-setup.exe -R Mahan-Imanian/tunray
+```
+
+In-app updates are checked against a signing key built into TunRay, and an
+update that doesn't match it isn't installed.
+
 Or install it with winget, which downloads the same installer from this page:
 
 ```powershell
