@@ -19,6 +19,7 @@ choose, like your bank, skip the VPN with one click.
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-1c1c1e?logo=windows)
 
 [**Download**](https://github.com/Mahan-Imanian/tunray/releases/latest) ·
+[Website](https://mahan-imanian.github.io/tunray/) ·
 [User guide](docs/user-guide.md) ·
 [Troubleshooting](docs/troubleshooting.md) ·
 [Changelog](CHANGELOG.md) ·
@@ -324,7 +325,7 @@ once there is one.
   [Mahan-Imanian](https://github.com/Mahan-Imanian). Pull requests from anyone
   else are reviewed before they merge, and every release is approved by hand.
 - Privacy: TunRay doesn't send information to any system you didn't add,
-  apart from the connection checks described in
+  apart from the connection checks and VPN-mode DNS described in
   [Your data](docs/user-guide.md#your-data), and a check for new versions on
   GitHub when it opens and every 6 hours, which you can turn off. It has no accounts or telemetry.
 
