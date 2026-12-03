@@ -24,7 +24,7 @@ tested and fetches the test address (Google's `generate_204` by default)
 through each one in parallel. A server only counts as working when that
 request succeeds, so a server whose TCP port answers but whose traffic is
 blocked shows as failed. Delay is the faster of two requests over the same
-connection, 100 ms apart, as v2rayN measures it. The first request alone also
+connection, one straight after the other, as v2rayN measures it. The first request alone also
 pays for opening the tunnel and two TLS handshakes; on 62 public servers it
 read 3.4 times higher (median 883 ms against 257 ms). You can change how many
 run at once, how long to wait, and the test address in Settings › Testing.
