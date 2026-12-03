@@ -581,6 +581,7 @@ const dict: Record<string, string> = {
   "Installing…": "در حال نصب…",
   "You have the latest version.": "آخرین نسخه را دارید.",
   "Checks GitHub for a new version when you open TunRay and every 6 hours. You can turn this off under About.": "وقتی TunRay را باز می‌کنید و هر ۶ ساعت یک بار، نسخهٔ جدید را در GitHub بررسی می‌کند. می‌توانید این را در بخش «درباره» خاموش کنید.",
+  "Subscriptions are updated over every route at once, so the provider can see your own IP address.": "اشتراک‌ها هم‌زمان از همهٔ مسیرها به‌روز می‌شوند، پس ارائه‌دهنده می‌تواند IP خود شما را ببیند.",
   "In VPN mode, website names are looked up through your server: by Google and Cloudflare DNS, or by 1.1.1.1 for OpenVPN.": "در حالت VPN، نام سایت‌ها از طریق سرورتان پیدا می‌شود: با DNS گوگل و Cloudflare، یا برای OpenVPN با 1.1.1.1.",
   "No IP-lookup services and no analytics.": "بدون سرویس‌های شناسایی IP و بدون آمار.",
   "Check for updates": "بررسی به‌روزرسانی",

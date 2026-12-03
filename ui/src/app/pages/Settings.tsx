@@ -531,6 +531,10 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                 </li>
                 <li>
                   <Check size={14} aria-hidden />
+                  <span>{t('Subscriptions are updated over every route at once, so the provider can see your own IP address.')}</span>
+                </li>
+                <li>
+                  <Check size={14} aria-hidden />
                   <span>{t('In VPN mode, website names are looked up through your server: by Google and Cloudflare DNS, or by 1.1.1.1 for OpenVPN.')}</span>
                 </li>
                 <li className="no">
