@@ -25,7 +25,7 @@ jobs:
       - name: Assemble the site
         run: |
           mkdir -p _site/assets _site/screenshots
-          cp site/* _site/
+          cp -r site/. _site/
           cp docs/assets/demo.gif docs/assets/social-preview.png _site/assets/
           cp ui/src-tauri/icons/128x128.png _site/assets/icon-128.png
           for s in menu overview activity add rules persian; do cp "docs/screenshots/$s.png" _site/screenshots/; done
