@@ -581,6 +581,7 @@ const dict: Record<string, string> = {
   "Installing…": "Установка…",
   "You have the latest version.": "У вас последняя версия.",
   "Checks GitHub for a new version when you open TunRay and every 6 hours. You can turn this off under About.": "Проверяет новую версию на GitHub при запуске TunRay и раз в 6 часов. Это можно отключить в разделе «О программе».",
+  "In VPN mode, website names are looked up through your server: by Google and Cloudflare DNS, or by 1.1.1.1 for OpenVPN.": "В режиме VPN имена сайтов определяются через ваш сервер: DNS Google и Cloudflare, а для OpenVPN — 1.1.1.1.",
   "No IP-lookup services and no analytics.": "Никаких сервисов определения IP и никакой аналитики.",
   "Check for updates": "Проверять обновления",
   "Looks for a new version on GitHub every 6 hours and asks before installing it.": "Каждые 6 часов ищет новую версию на GitHub и спрашивает перед установкой.",

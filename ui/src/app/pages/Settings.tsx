@@ -529,6 +529,10 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                   <Check size={14} aria-hidden />
                   <span>{t('Checks GitHub for a new version when you open TunRay and every 6 hours. You can turn this off under About.')}</span>
                 </li>
+                <li>
+                  <Check size={14} aria-hidden />
+                  <span>{t('In VPN mode, website names are looked up through your server: by Google and Cloudflare DNS, or by 1.1.1.1 for OpenVPN.')}</span>
+                </li>
                 <li className="no">
                   <X size={14} aria-hidden />
                   <span>{t('No IP-lookup services and no analytics.')}</span>
