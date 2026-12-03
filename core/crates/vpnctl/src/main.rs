@@ -44,12 +44,16 @@ enum Cmd {
         concurrency: usize,
         #[arg(long, default_value_t = 6)]
         timeout: u64,
+        #[arg(long, help = "Test address, for example http://bench.test:18080/generate_204")]
+        url: Option<String>,
     },
     #[command(about = "Connect to a server by number or name, or `fastest`")]
     Connect {
         target: String,
         #[arg(long, help = "Fixed local SOCKS port (HTTP uses the next one)")]
         port: Option<u16>,
+        #[arg(long, help = "Test address used to pick and verify the server")]
+        url: Option<String>,
     },
     #[command(about = "Show and verify the pinned Xray core")]
     Core,
@@ -180,10 +184,13 @@ async fn main() -> Result<()> {
                 println!("{:>3}  {:<34} {:<34} {}", i + 1, p.name, p.summary(), p.id);
             }
         }
-        Cmd::Test { ping, concurrency, timeout } => {
+        Cmd::Test { ping, concurrency, timeout, url } => {
             let profiles = load(&store)?;
             let (_, bin) = cores.active_binary()?;
-            let opts = TestOptions { concurrency, timeout: Duration::from_secs(timeout), ..Default::default() };
+            let mut opts = TestOptions { concurrency, timeout: Duration::from_secs(timeout), ..Default::default() };
+            if let Some(url) = url {
+                opts.probe_url = url;
+            }
             let mut results = run_tests(&bin, &profiles, ping, &opts).await?;
             results.sort_by_key(|r| match r.outcome {
                 Outcome::Ok { ms } => ms,
@@ -198,12 +205,16 @@ async fn main() -> Result<()> {
             let ok = results.iter().filter(|r| matches!(r.outcome, Outcome::Ok { .. })).count();
             println!("\n{ok} of {} servers work.", results.len());
         }
-        Cmd::Connect { target, port } => {
+        Cmd::Connect { target, port, url } => {
             let profiles = load(&store)?;
             let (_, bin) = cores.active_binary()?;
+            let mut opts = TestOptions::default();
+            if let Some(url) = url {
+                opts.probe_url = url;
+            }
             let profile = if target == "fastest" {
                 eprintln!("Testing every server to find the fastest…");
-                let results = run_tests(&bin, &profiles, false, &TestOptions::default()).await?;
+                let results = run_tests(&bin, &profiles, false, &opts).await?;
                 let best = results.iter().filter_map(|r| if let Outcome::Ok { ms } = r.outcome { Some((ms, &r.id)) } else { None }).min();
                 let Some((ms, id)) = best else { bail!("no server passed the test") };
                 let p = profiles.iter().find(|p| &p.id == id).context("lost the fastest server")?;
@@ -213,7 +224,7 @@ async fn main() -> Result<()> {
                 pick(&profiles, &target)?.clone()
             };
             eprintln!("Connecting to {}…", profile.name);
-            let session = connect::open(&bin, &profile, tester::DEFAULT_PROBE, port.map(|p| (p, p + 1))).await?;
+            let session = connect::open(&bin, &profile, &opts.probe_url, port.map(|p| (p, p + 1))).await?;
             println!("Connected to {} (verified in {} ms).", profile.name, session.verified_ms);
             println!("SOCKS5  {}", session.socks_url());
             println!("HTTP    {}", session.http_url());
