@@ -7,6 +7,10 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+### Changed
+
+- Settings › Privacy now says that in VPN mode, website names are looked up through your server by Google and Cloudflare DNS, or by 1.1.1.1 for OpenVPN.
+
 ## [0.2.6] - 2026-12-03
 
 ### Fixed
