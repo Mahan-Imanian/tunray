@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TunRay privacy: every connection the app makes</title>
+<meta name="description" content="TunRay has no accounts, analytics or telemetry. Every request the Windows app makes on its own, when it happens and who can see it, with the source files to check.">
+<link rel="canonical" href="https://mahan-imanian.github.io/tunray/privacy/">
+<meta name="theme-color" content="#07090a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="color-scheme" content="dark light">
+<link rel="icon" type="image/png" href="../assets/icon-128.png">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="TunRay">
+<meta property="og:title" content="TunRay privacy: every connection the app makes">
+<meta property="og:description" content="TunRay has no accounts, analytics or telemetry. Every request the Windows app makes on its own, when it happens and who can see it, with the source files to check.">
+<meta property="og:url" content="https://mahan-imanian.github.io/tunray/privacy/">
+<meta property="og:image" content="https://mahan-imanian.github.io/tunray/assets/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../page.css">
+<script>
+  try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    { "@type": "ListItem", "position": 1, "name": "TunRay", "item": "https://mahan-imanian.github.io/tunray/" },
+    { "@type": "ListItem", "position": 2, "name": "Privacy", "item": "https://mahan-imanian.github.io/tunray/privacy/" }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../"><img src="../assets/icon-128.png" alt="" width="28" height="28">TunRay</a>
+    <nav class="nav" aria-label="Site">
+      <a href="../#features">Features</a>
+      <a href="../compare/">Compare</a>
+      <a href="../migrate/">Switch to TunRay</a>
+      <a href="../privacy/" aria-current="page">Privacy</a>
+      <a href="../#faq">FAQ</a>
+    </nav>
+    <div class="tools">
+      <button class="icon" id="theme" type="button" aria-label="Switch between light and dark">
+        <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21.75 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9-5.998Z"/></svg>
+        <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386-1.591 1.591M21 12h-2.25m-.386 6.364-1.591-1.591M12 18.75V21m-4.773-4.227-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0Z"/></svg>
+      </button>
+      <a class="icon" href="https://github.com/Mahan-Imanian/tunray" aria-label="TunRay on GitHub">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.58 2 12.23c0 4.52 2.87 8.35 6.84 9.7.5.1.68-.22.68-.49 0-.24-.01-.88-.01-1.73-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.49-1.11-1.49-.91-.64.07-.62.07-.62 1 .07 1.53 1.06 1.53 1.06.89 1.57 2.34 1.12 2.91.85.09-.66.35-1.12.63-1.37-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.04 1.03-2.76-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05A9.36 9.36 0 0 1 12 6.84c.85 0 1.7.12 2.5.34 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.64 1.03 2.76 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.6.69.49A10.24 10.24 0 0 0 22 12.23C22 6.58 17.52 2 12 2Z"/></svg>
+      </a>
+      <a class="btn fill sm" href="https://github.com/Mahan-Imanian/tunray/releases/latest">Download</a>
+    </div>
+  </div>
+</header>
+<main id="main">
+<article class="doc">
+<ol class="crumbs"><li><a href="../">TunRay</a></li><li aria-current="page">Privacy</li></ol>
+<h1>Privacy: every connection TunRay makes</h1>
+<p class="lede">TunRay has no accounts, no analytics and no telemetry. It does make some network requests of its own, though, and this page lists each one, when it happens and who can see it.</p>
+<p class="meta">For TunRay 0.2.6. Taken from the source code on 4 December 2026, with file paths so you can check. This is a reading of the code, not a packet capture.</p>
+
+<h2 id="summary">In short</h2>
+<ul>
+  <li>Your servers, subscriptions, rules and activity history stay on your PC. There is no TunRay server, and nothing is sent to the developer.</li>
+  <li>There is no analytics, crash-reporting or IP-lookup service in the app.</li>
+  <li>The requests TunRay makes on its own are server tests, connection checks, subscription updates and a check for new versions on GitHub. Each is described below.</li>
+</ul>
+
+<h2 id="connections">What TunRay connects to</h2>
+<div class="table">
+<table>
+  <thead><tr><th scope="col">Connection</th><th scope="col">When</th><th scope="col">Who can see what</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Your proxy or VPN servers</th><td>When you test or connect</td><td>The server sees your IP address and the traffic you send through it, like any proxy or VPN. Choose servers you trust.</td></tr>
+    <tr><th scope="row">The test address, through each server</th><td>When servers are tested, and every 30 s while connected</td><td>The test address (by default <code>www.gstatic.com/generate_204</code>, a Google page that returns nothing) sees the server's IP, not yours. You can change it in Settings › Testing.</td></tr>
+    <tr><th scope="row">The test address and 1.1.1.1, directly</th><td>Only when a connection fails</td><td>One request to the test address and one TCP connection to Cloudflare's 1.1.1.1 on port 443, without the server, to tell whether your internet, your network or the server is at fault. These see your own IP.</td></tr>
+    <tr><th scope="row">Subscription addresses</th><td>When you add or update a subscription, by hand or on its schedule</td><td>The provider sees the request and a <code>TunRay/&lt;version&gt;</code> user agent. TunRay tries every route at once (your normal connection, around another VPN, and through its own connection when connected) and takes the first answer, so the provider can see your own IP.</td></tr>
+    <tr><th scope="row">DNS in VPN mode</th><td>While VPN mode is on</td><td>With an Xray server, lookups go through the server to Google (<code>dns.google</code>, 8.8.8.8) and Cloudflare (<code>cloudflare-dns.com</code>, 1.1.1.1) over HTTPS. With OpenVPN, they go through the tunnel to the VPN DNS setting (1.1.1.1 unless changed). Either way the resolver sees the server's IP and the names looked up, not your IP.</td></tr>
+    <tr><th scope="row">GitHub, for updates</th><td>A few seconds after TunRay starts, when its window is opened after more than an hour, and every 6 hours. Turn it off under Settings › About › Update automatically.</td><td>GitHub sees a request for <code>releases/latest/download/latest.json</code> from your IP. If you install an update, the installer comes from GitHub Releases and is checked against TunRay's signing key before it runs.</td></tr>
+    <tr><th scope="row">Microsoft, on Windows 10</th><td>Once, during install, only if WebView2 is missing</td><td>The installer downloads Microsoft Edge WebView2, which the TunRay window needs. Windows 11 already includes it.</td></tr>
+  </tbody>
+</table>
+</div>
+<p>Your traffic itself goes wherever you send it, through the server or directly, depending on the mode and your rules.</p>
+
+<h2 id="local">What stays on your PC</h2>
+<ul>
+  <li>Servers, subscriptions, rules and settings are saved in your Windows user profile (under <code>%LOCALAPPDATA%</code>).</li>
+  <li>OpenVPN usernames and passwords are kept encrypted for your Windows account.</li>
+  <li>The Activity page lists sites your apps reached in the current session. It is not uploaded anywhere.</li>
+  <li>Logs stay on the PC. When you copy them, IP addresses are hidden unless you turn that off. A diagnostics report removes server names, addresses, hostnames, IDs and IP addresses, and is saved to your Downloads folder for you to share or not.</li>
+</ul>
+
+<h2 id="check">Check it yourself</h2>
+<p>The places in the source where TunRay makes requests:</p>
+<ul>
+  <li>Server tests: <code>core/crates/vpn-core/src/tester.rs</code></li>
+  <li>Failure diagnosis (test address and 1.1.1.1): <code>core/crates/vpnd/src/diagnose.rs</code></li>
+  <li>Subscriptions: <code>core/crates/vpn-core/src/parse/mod.rs</code> and the update code in <code>core/crates/vpnd/src/daemon.rs</code></li>
+  <li>VPN-mode DNS: <code>TUN_DOH</code> in <code>core/crates/vpn-core/src/xray/config.rs</code>, and <code>vpn_dns</code> in <code>core/crates/vpnd/src/daemon.rs</code> for OpenVPN</li>
+  <li>Update check: <code>ui/src-tauri/src/update.rs</code> and the updater endpoint in <code>ui/src-tauri/tauri.conf.json</code></li>
+</ul>
+<p>To watch it happen, run TunRay with Windows Firewall logging, TCPView or Wireshark open. If you see a connection this page doesn't explain, please <a href="https://github.com/Mahan-Imanian/tunray/security/advisories/new">report it privately</a> or <a href="https://github.com/Mahan-Imanian/tunray/issues">open an issue</a>.</p>
+
+<h2 id="site">This website</h2>
+<p>This site is hosted on GitHub Pages, which logs visits as described in GitHub's privacy statement. It loads the Geist font from Google Fonts. It has no analytics or cookies; your light or dark choice is kept in your browser's local storage.</p>
+</article>
+</main>
+<footer>
+  <div class="wrap">
+    <div>
+      <a class="brand" href="../"><img src="../assets/icon-128.png" alt="" width="28" height="28">TunRay</a>
+      <p>Made by <a href="https://github.com/Mahan-Imanian">Mahan Imanian</a> and built on Xray-core and OpenVPN. Source available under <a href="https://github.com/Mahan-Imanian/tunray/blob/main/LICENSE">PolyForm Shield&nbsp;1.0.0</a>. Not affiliated with Project X, OpenVPN Inc., v2rayN, NekoRay or Throne.</p>
+    </div>
+    <nav aria-label="Project">
+      <a href="https://github.com/Mahan-Imanian/tunray/releases">Releases</a>
+      <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/user-guide.md">User guide</a>
+      <a href="../compare/">Compare</a>
+      <a href="../migrate/">Switch to TunRay</a>
+      <a href="../privacy/">Privacy</a>
+      <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/benchmark.md">Benchmark</a>
+      <a href="https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/Mahan-Imanian/tunray/issues">Issues</a>
+    </nav>
+  </div>
+</footer>
+<script>
+document.getElementById("theme").addEventListener("click", function () {
+  var root = document.documentElement;
+  var dark = root.dataset.theme ? root.dataset.theme === "dark" : !matchMedia("(prefers-color-scheme: light)").matches;
+  root.dataset.theme = dark ? "light" : "dark";
+  try { localStorage.setItem("theme", root.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Switch to TunRay from v2rayN, Throne or NekoRay</title>
+<meta name="description" content="Move your servers and subscriptions from v2rayN, Throne, NekoRay or NekoBox to TunRay on Windows. What comes over, what does not, and which mode matches your old setup.">
+<link rel="canonical" href="https://mahan-imanian.github.io/tunray/migrate/">
+<meta name="theme-color" content="#07090a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="color-scheme" content="dark light">
+<link rel="icon" type="image/png" href="../assets/icon-128.png">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="TunRay">
+<meta property="og:title" content="Switch to TunRay from v2rayN, Throne or NekoRay">
+<meta property="og:description" content="Move your servers and subscriptions from v2rayN, Throne, NekoRay or NekoBox to TunRay on Windows. What comes over, what does not, and which mode matches your old setup.">
+<meta property="og:url" content="https://mahan-imanian.github.io/tunray/migrate/">
+<meta property="og:image" content="https://mahan-imanian.github.io/tunray/assets/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../page.css">
+<script>
+  try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    { "@type": "ListItem", "position": 1, "name": "TunRay", "item": "https://mahan-imanian.github.io/tunray/" },
+    { "@type": "ListItem", "position": 2, "name": "Switch to TunRay", "item": "https://mahan-imanian.github.io/tunray/migrate/" }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../"><img src="../assets/icon-128.png" alt="" width="28" height="28">TunRay</a>
+    <nav class="nav" aria-label="Site">
+      <a href="../#features">Features</a>
+      <a href="../compare/">Compare</a>
+      <a href="../migrate/" aria-current="page">Switch to TunRay</a>
+      <a href="../privacy/">Privacy</a>
+      <a href="../#faq">FAQ</a>
+    </nav>
+    <div class="tools">
+      <button class="icon" id="theme" type="button" aria-label="Switch between light and dark">
+        <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21.75 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9-5.998Z"/></svg>
+        <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386-1.591 1.591M21 12h-2.25m-.386 6.364-1.591-1.591M12 18.75V21m-4.773-4.227-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0Z"/></svg>
+      </button>
+      <a class="icon" href="https://github.com/Mahan-Imanian/tunray" aria-label="TunRay on GitHub">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.58 2 12.23c0 4.52 2.87 8.35 6.84 9.7.5.1.68-.22.68-.49 0-.24-.01-.88-.01-1.73-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.49-1.11-1.49-.91-.64.07-.62.07-.62 1 .07 1.53 1.06 1.53 1.06.89 1.57 2.34 1.12 2.91.85.09-.66.35-1.12.63-1.37-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.04 1.03-2.76-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05A9.36 9.36 0 0 1 12 6.84c.85 0 1.7.12 2.5.34 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.64 1.03 2.76 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.6.69.49A10.24 10.24 0 0 0 22 12.23C22 6.58 17.52 2 12 2Z"/></svg>
+      </a>
+      <a class="btn fill sm" href="https://github.com/Mahan-Imanian/tunray/releases/latest">Download</a>
+    </div>
+  </div>
+</header>
+<main id="main">
+<article class="doc">
+<ol class="crumbs"><li><a href="../">TunRay</a></li><li aria-current="page">Switch to TunRay</li></ol>
+<h1>Switch to TunRay from v2rayN, Throne or NekoRay</h1>
+<p class="lede">TunRay reads the servers and subscriptions you already have in v2rayN, Throne, NekoRay or NekoBox on the same PC. It only reads them, so the other app keeps working and you can go back at any time.</p>
+<p class="meta">For TunRay 0.2.6 on Windows 10 and 11, 64-bit.</p>
+
+<h2 id="install">1. Install TunRay</h2>
+<p>Download the installer from <a href="https://github.com/Mahan-Imanian/tunray/releases/latest">GitHub Releases</a>, or use winget:</p>
+<pre><code>winget install MahanImanian.TunRay</code></pre>
+<p>Check the download against <code>SHA256SUMS.txt</code> from the same release:</p>
+<pre><code>Get-FileHash .\TunRay_*_x64-setup.exe -Algorithm SHA256</code></pre>
+<p>The installer isn't code-signed yet, so Windows SmartScreen will probably warn you. Choose <strong>More info</strong>, then <strong>Run anyway</strong>. Keep the folder it suggests (Program Files): VPN mode only runs from there.</p>
+<p class="note">Disconnect the other client before you connect with TunRay. Two clients both setting the Windows proxy or both creating a virtual adapter will get in each other's way.</p>
+
+<h2 id="import">2. Bring your servers over</h2>
+<ol>
+  <li>Open TunRay and press <strong>Add servers</strong>.</li>
+  <li>Choose <strong>Another app</strong>. v2rayN, NekoRay and Throne installed on this PC are found automatically, with the number of servers in each.</li>
+  <li>Pick the app. Its servers come in, grouped by subscription, and TunRay tests them straight away.</li>
+</ol>
+<p>If the app isn't found, for example because it lives in an unusual folder, point TunRay at its data:</p>
+<ul>
+  <li><strong>v2rayN:</strong> the <code>guiConfigs\guiNDB.db</code> file in v2rayN's folder.</li>
+  <li><strong>Throne:</strong> its folder, or <code>config\throne.db</code> inside it.</li>
+  <li><strong>NekoRay and NekoBox:</strong> the app folder, its <code>config</code> folder or <code>config\profiles</code>.</li>
+</ul>
+
+<h3>What comes over</h3>
+<ul>
+  <li>Every server TunRay supports: VLESS (including REALITY, Vision and XHTTP), VMess, Trojan, Shadowsocks, Hysteria2 and WireGuard.</li>
+  <li>Subscriptions, with their names and addresses, so <kbd>Ctrl</kbd> <kbd>U</kbd> keeps them up to date.</li>
+</ul>
+
+<h3>What doesn't</h3>
+<ul>
+  <li>Routing rules and app settings. Set those up again under <strong>Rules</strong> and <strong>Settings</strong>; presets cover Iranian, Chinese and Russian sites.</li>
+  <li>Servers using protocols TunRay doesn't support, such as TUIC, AnyTLS, NaïveProxy or SSH. They're skipped and listed with the reason, so you can see exactly what was left behind.</li>
+</ul>
+
+<h2 id="other-ways">Other ways to add servers</h2>
+<ul>
+  <li><strong>Share links and subscriptions.</strong> Press <kbd>Ctrl</kbd> <kbd>V</kbd> anywhere to paste <code>vless://</code>, <code>vmess://</code>, <code>trojan://</code>, <code>ss://</code>, <code>hysteria2://</code>, <code>hy2://</code> or <code>wireguard://</code> links, a base64 list or an <code>https://</code> subscription address.</li>
+  <li><strong>Whole configs.</strong> A Clash (Mihomo) YAML or a sing-box JSON config can be pasted as it is.</li>
+  <li><strong>QR codes.</strong> Paste or drop a screenshot or photo; every QR code in it comes in. <kbd>Win</kbd> <kbd>Shift</kbd> <kbd>S</kbd>, then <kbd>Ctrl</kbd> <kbd>V</kbd> in TunRay, is the quickest way.</li>
+  <li><strong>From your phone.</strong> In v2rayNG, Hiddify or NekoBox, share a server as a QR code or copy its links, send it to the PC and paste it.</li>
+  <li><strong>OpenVPN.</strong> Drop one or more <code>.ovpn</code> files on the window. Certificates and keys must be inline. Options that run programs, read or write files or take control of OpenVPN are removed, and TunRay lists them.</li>
+</ul>
+
+<h2 id="modes">3. Pick the mode that matches your old setup</h2>
+<div class="table">
+<table>
+  <thead><tr><th scope="col">In v2rayN or Throne you used</th><th scope="col">In TunRay choose</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">System proxy</th><td><strong>Whole PC</strong>: sets the Windows proxy and puts your old setting back on disconnect, even after a crash.</td></tr>
+    <tr><th scope="row">TUN mode</th><td><strong>VPN</strong>: every app, through a virtual adapter and a Windows service, with DNS answered through the server.</td></tr>
+    <tr><th scope="row">Only the local SOCKS or HTTP port</th><td><strong>App ports</strong>: local SOCKS5 and HTTP ports, password-protected by default.</td></tr>
+  </tbody>
+</table>
+</div>
+<p>Apps you pointed at the old client's local port need the new port number, shown on TunRay's Overview page.</p>
+
+<h2 id="back">Going back</h2>
+<p>Nothing in the other app was changed, so disconnect TunRay and open it again. To remove TunRay, uninstall it from Windows Settings or run <code>winget uninstall MahanImanian.TunRay</code>.</p>
+
+<div class="actions">
+  <a class="btn fill" href="https://github.com/Mahan-Imanian/tunray/releases/latest">Download TunRay</a>
+  <a class="btn soft" href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/user-guide.md">Read the user guide</a>
+</div>
+</article>
+</main>
+<footer>
+  <div class="wrap">
+    <div>
+      <a class="brand" href="../"><img src="../assets/icon-128.png" alt="" width="28" height="28">TunRay</a>
+      <p>Made by <a href="https://github.com/Mahan-Imanian">Mahan Imanian</a> and built on Xray-core and OpenVPN. Source available under <a href="https://github.com/Mahan-Imanian/tunray/blob/main/LICENSE">PolyForm Shield&nbsp;1.0.0</a>. Not affiliated with Project X, OpenVPN Inc., v2rayN, NekoRay or Throne.</p>
+    </div>
+    <nav aria-label="Project">
+      <a href="https://github.com/Mahan-Imanian/tunray/releases">Releases</a>
+      <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/user-guide.md">User guide</a>
+      <a href="../compare/">Compare</a>
+      <a href="../migrate/">Switch to TunRay</a>
+      <a href="../privacy/">Privacy</a>
+      <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/benchmark.md">Benchmark</a>
+      <a href="https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/Mahan-Imanian/tunray/issues">Issues</a>
+    </nav>
+  </div>
+</footer>
+<script>
+document.getElementById("theme").addEventListener("click", function () {
+  var root = document.documentElement;
+  var dark = root.dataset.theme ? root.dataset.theme === "dark" : !matchMedia("(prefers-color-scheme: light)").matches;
+  root.dataset.theme = dark ? "light" : "dark";
+  try { localStorage.setItem("theme", root.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>

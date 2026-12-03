@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TunRay vs v2rayN vs Throne: Windows Xray client comparison</title>
+<meta name="description" content="TunRay, v2rayN and Throne compared on Windows: platforms, cores, protocols, OpenVPN, TUN mode, server tests, switching, licences and measured speed, with sources for every claim.">
+<link rel="canonical" href="https://mahan-imanian.github.io/tunray/compare/">
+<meta name="theme-color" content="#07090a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="color-scheme" content="dark light">
+<link rel="icon" type="image/png" href="../assets/icon-128.png">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="TunRay">
+<meta property="og:title" content="TunRay vs v2rayN vs Throne: Windows Xray client comparison">
+<meta property="og:description" content="TunRay, v2rayN and Throne compared on Windows: platforms, cores, protocols, OpenVPN, TUN mode, server tests, switching, licences and measured speed, with sources for every claim.">
+<meta property="og:url" content="https://mahan-imanian.github.io/tunray/compare/">
+<meta property="og:image" content="https://mahan-imanian.github.io/tunray/assets/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../page.css">
+<script>
+  try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    { "@type": "ListItem", "position": 1, "name": "TunRay", "item": "https://mahan-imanian.github.io/tunray/" },
+    { "@type": "ListItem", "position": 2, "name": "Compare", "item": "https://mahan-imanian.github.io/tunray/compare/" }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../"><img src="../assets/icon-128.png" alt="" width="28" height="28">TunRay</a>
+    <nav class="nav" aria-label="Site">
+      <a href="../#features">Features</a>
+      <a href="../compare/" aria-current="page">Compare</a>
+      <a href="../migrate/">Switch to TunRay</a>
+      <a href="../privacy/">Privacy</a>
+      <a href="../#faq">FAQ</a>
+    </nav>
+    <div class="tools">
+      <button class="icon" id="theme" type="button" aria-label="Switch between light and dark">
+        <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21.75 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9-5.998Z"/></svg>
+        <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386-1.591 1.591M21 12h-2.25m-.386 6.364-1.591-1.591M12 18.75V21m-4.773-4.227-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0Z"/></svg>
+      </button>
+      <a class="icon" href="https://github.com/Mahan-Imanian/tunray" aria-label="TunRay on GitHub">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.58 2 12.23c0 4.52 2.87 8.35 6.84 9.7.5.1.68-.22.68-.49 0-.24-.01-.88-.01-1.73-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.49-1.11-1.49-.91-.64.07-.62.07-.62 1 .07 1.53 1.06 1.53 1.06.89 1.57 2.34 1.12 2.91.85.09-.66.35-1.12.63-1.37-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.04 1.03-2.76-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05A9.36 9.36 0 0 1 12 6.84c.85 0 1.7.12 2.5.34 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.64 1.03 2.76 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.6.69.49A10.24 10.24 0 0 0 22 12.23C22 6.58 17.52 2 12 2Z"/></svg>
+      </a>
+      <a class="btn fill sm" href="https://github.com/Mahan-Imanian/tunray/releases/latest">Download</a>
+    </div>
+  </div>
+</header>
+<main id="main">
+<article class="doc">
+<ol class="crumbs"><li><a href="../">TunRay</a></li><li aria-current="page">Compare</li></ol>
+<h1>TunRay vs v2rayN vs Throne: Windows Xray client comparison</h1>
+<p class="lede">Three desktop clients for people who bring their own proxy servers. This page sets out what each one does on Windows, where the facts come from, and where TunRay is the weaker choice.</p>
+<p class="meta">Checked on 4 December 2026 against TunRay 0.2.6, v2rayN 7.25.6 (stable) and 8.0.2 (pre-release), and Throne 1.4.6. Written by TunRay's developer, so read it with that in mind; every claim about the other two links to their own pages.</p>
+
+<h2 id="short">The short version</h2>
+<ul>
+  <li><strong>v2rayN</strong> is the most widely used of the three, runs on Windows, Linux and macOS, and lets you choose between several cores, including Xray and sing-box.</li>
+  <li><strong>Throne</strong>, the continuation of NekoRay, runs on Windows, Linux and macOS on the sing-box core and supports the longest list of protocols. It can also run headless as a service.</li>
+  <li><strong>TunRay</strong> runs only on 64-bit Windows 10 and 11 on Xray-core and OpenVPN. It puts its effort into fast real-request tests, switching servers without dropping the connection, and recovering on its own.</li>
+</ul>
+<p>If you need Linux or macOS, ARM64 Windows, TUIC, AnyTLS, NaïveProxy or a sing-box core, TunRay is not the right client today.</p>
+
+<h2 id="matrix">Feature comparison</h2>
+<p>"Not checked" means we did not confirm it either way. It does not mean the feature is missing.</p>
+<div class="table">
+<table>
+  <thead><tr><th scope="col">What</th><th scope="col">TunRay 0.2.6</th><th scope="col">v2rayN 7.25.6 / 8.0.2</th><th scope="col">Throne 1.4.6</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Operating systems</th><td>Windows 10 and 11, x64 only</td><td>Windows (x64, x86, arm64), Linux, macOS</td><td>Windows (x64, arm64, 32-bit), Linux, macOS</td></tr>
+    <tr><th scope="row">Core</th><td>Xray-core (26.11.9 in 0.2.6), plus OpenVPN 2.6.23</td><td>Xray, sing-box and other cores, chosen per profile</td><td>sing-box; Xray VLESS XHTTP and custom Xray configs also supported</td></tr>
+    <tr><th scope="row">App written in</th><td>Rust engine, Tauri 2 and React window</td><td>C# (.NET)</td><td>Qt</td></tr>
+    <tr><th scope="row">Protocols</th><td>VLESS (Vision, REALITY, XHTTP), VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, OpenVPN</td><td>Depends on the core; see its <a href="https://github.com/2dust/v2rayN/wiki/List-of-supported-cores">list of supported cores</a></td><td>SOCKS, HTTP, Shadowsocks, Trojan, VMess, VLESS, TUIC, Hysteria, Hysteria2, AnyTLS, WireGuard, SSH, OpenVPN, OpenConnect and more</td></tr>
+    <tr><th scope="row">OpenVPN</th><td>Yes, in VPN mode, with a bundled OpenVPN 2.6.23</td><td>Not checked</td><td>Yes (listed as OpenVPN/OpenConnect)</td></tr>
+    <tr><th scope="row">Whole-system (TUN) mode</th><td>Yes, VPN mode, through a Windows service</td><td>Yes (TUN option in the status bar)</td><td>Yes (Tun mode)</td></tr>
+    <tr><th scope="row">System proxy and local ports</th><td>Yes: Whole PC and App ports</td><td>Yes</td><td>Yes</td></tr>
+    <tr><th scope="row">Server tests</th><td>Real request through Xray for every server, 16 at a time, 6 s timeout</td><td>Real-delay test, 10 at a time, 10 s timeout by default</td><td>URL test, 10 at a time, 5 s timeout by default</td></tr>
+    <tr><th scope="row">Switching servers</th><td>Proves the new server first and keeps the same local ports</td><td>Gap of about 0.75 s measured (see below)</td><td>Gap of about 0.23 s measured (see below)</td></tr>
+    <tr><th scope="row">Automatic recovery</th><td>Reconnects after sleep, network changes and missed checks, then moves to the fastest working server</td><td>Not checked</td><td>Not checked</td></tr>
+    <tr><th scope="row">Subscriptions</th><td>Link lists (plain or base64), Clash (Mihomo) and sing-box configs, QR codes</td><td>Yes</td><td>Share links, sing-box JSON, v2rayN format, limited Shadowsocks and Clash</td></tr>
+    <tr><th scope="row">Imports from other clients</th><td>Reads v2rayN, NekoRay and Throne on the same PC</td><td>Not checked</td><td>Not checked</td></tr>
+    <tr><th scope="row">Languages</th><td>English, Persian, Chinese, Russian</td><td>Not checked</td><td>Not checked</td></tr>
+    <tr><th scope="row">Updates</th><td>Built-in updater; updates are checked against TunRay's signing key</td><td>Built-in update check</td><td>Not checked</td></tr>
+    <tr><th scope="row">Release verification</th><td>SHA-256 checksums; installer not Authenticode-signed yet</td><td>GPG signatures for release files</td><td>Not checked; macOS build is unsigned per its README</td></tr>
+    <tr><th scope="row">Install</th><td>Installer, portable zip, <code>winget install MahanImanian.TunRay</code></td><td>Archives for each platform, plus .deb and .rpm for Linux</td><td>Installer and zips; APT, RPM, AUR and Homebrew on other platforms</td></tr>
+    <tr><th scope="row">Licence</th><td>PolyForm Shield 1.0.0 (source available, not OSI open source)</td><td>GPL-3.0</td><td>GPL-3.0</td></tr>
+    <tr><th scope="row">Telemetry</th><td>None; see the <a href="../privacy/">privacy page</a></td><td>Not checked</td><td>Not checked</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="speed">Measured speed</h2>
+<p>All three were run on the same Windows 11 PC on 2 December 2026, against 20 local Shadowsocks servers, so the internet is taken out of the result and the numbers show what each client adds. Each cell is the range over the runs in brackets.</p>
+<div class="table">
+<table>
+  <thead><tr><th scope="col">What</th><th scope="col">TunRay 0.2.6</th><th scope="col">v2rayN 8.0.2</th><th scope="col">v2rayN 7.25.6</th><th scope="col">Throne 1.4.6</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Test 20 working servers</th><td>81–120 ms (6)</td><td>1,399–2,266 ms (6)</td><td>1,403–2,163 ms (6)</td><td>268–288 ms (5)</td></tr>
+    <tr><th scope="row">Test 20 working and 5 unreachable servers</th><td>6,209–6,239 ms (3)</td><td>6,481–7,181 ms (3)</td><td>6,447–7,217 ms (3)</td><td>5,283–5,317 ms (3)</td></tr>
+    <tr><th scope="row">Gap with no connection while switching</th><td>12–18 ms (6)</td><td>740–778 ms (3)</td><td>729–760 ms (3)</td><td>216–249 ms (3)</td></tr>
+    <tr><th scope="row">Connect, command to first request through</th><td>17–69 ms (3)</td><td>not measured</td><td>not measured</td><td>254–273 ms (3)</td></tr>
+  </tbody>
+</table>
+</div>
+<ul>
+  <li>Throne is the fastest when unreachable servers are in the list, because its timeout is a second shorter.</li>
+  <li>These are client overheads on one PC with local servers. They are not internet speeds, and nobody outside the project has repeated them yet.</li>
+  <li>Throne uses a different core (sing-box), so its numbers include that core's behaviour as well as the app's.</li>
+</ul>
+<p>The method, settings and caveats are in <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/benchmark.md">docs/benchmark.md</a>. If you repeat the runs and get different numbers, please <a href="https://github.com/Mahan-Imanian/tunray/issues">open an issue</a>.</p>
+
+<h2 id="choose">Which one to pick</h2>
+<ul>
+  <li><strong>Choose v2rayN</strong> if you want the most established client, need Linux or macOS, or want to switch cores per profile.</li>
+  <li><strong>Choose Throne</strong> if you need sing-box, protocols like TUIC, AnyTLS or NaïveProxy, or a headless setup on a server or in a container.</li>
+  <li><strong>Choose TunRay</strong> if you are on 64-bit Windows, your servers are Xray or OpenVPN, and you care most about which servers really work from where you are, switching without drops and recovering on its own.</li>
+</ul>
+<p>You can try TunRay without giving anything up: it reads your v2rayN, NekoRay or Throne servers and changes nothing in those apps. See <a href="../migrate/">switching to TunRay</a>.</p>
+
+<h2 id="sources">Sources</h2>
+<ul class="sources">
+  <li>v2rayN: <a href="https://github.com/2dust/v2rayN">README</a>, <a href="https://github.com/2dust/v2rayN/releases">releases</a>, <a href="https://github.com/2dust/v2rayN/blob/HEAD/LICENSE">licence</a>; TUN toggle in <code>v2rayN/ServiceLib/ViewModels/StatusBarViewModel.cs</code>, update check in <code>ServiceLib/Services/UpdateService.cs</code>.</li>
+  <li>Throne: <a href="https://github.com/throneproj/Throne">README</a>, <a href="https://github.com/throneproj/Throne/releases">releases</a>, <a href="https://github.com/throneproj/Throne/blob/HEAD/LICENSE">licence</a>.</li>
+  <li>TunRay: <a href="https://github.com/Mahan-Imanian/tunray#readme">README</a>, <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/benchmark.md">benchmark</a>, <a href="https://github.com/Mahan-Imanian/tunray/blob/main/LICENSE">licence</a>.</li>
+</ul>
+<p>Spotted something wrong about v2rayN or Throne? <a href="https://github.com/Mahan-Imanian/tunray/issues">Open an issue</a> and it will be corrected.</p>
+</article>
+</main>
+<footer>
+  <div class="wrap">
+    <div>
+      <a class="brand" href="../"><img src="../assets/icon-128.png" alt="" width="28" height="28">TunRay</a>
+      <p>Made by <a href="https://github.com/Mahan-Imanian">Mahan Imanian</a> and built on Xray-core and OpenVPN. Source available under <a href="https://github.com/Mahan-Imanian/tunray/blob/main/LICENSE">PolyForm Shield&nbsp;1.0.0</a>. Not affiliated with Project X, OpenVPN Inc., v2rayN, NekoRay or Throne.</p>
+    </div>
+    <nav aria-label="Project">
+      <a href="https://github.com/Mahan-Imanian/tunray/releases">Releases</a>
+      <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/user-guide.md">User guide</a>
+      <a href="../compare/">Compare</a>
+      <a href="../migrate/">Switch to TunRay</a>
+      <a href="../privacy/">Privacy</a>
+      <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/benchmark.md">Benchmark</a>
+      <a href="https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/Mahan-Imanian/tunray/issues">Issues</a>
+    </nav>
+  </div>
+</footer>
+<script>
+document.getElementById("theme").addEventListener("click", function () {
+  var root = document.documentElement;
+  var dark = root.dataset.theme ? root.dataset.theme === "dark" : !matchMedia("(prefers-color-scheme: light)").matches;
+  root.dataset.theme = dark ? "light" : "dark";
+  try { localStorage.setItem("theme", root.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>
