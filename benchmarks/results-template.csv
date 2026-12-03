@@ -1,0 +1,7 @@
+client,version,measurement,run,ms,note
+TunRay,0.2.6,test 20 working,1,,
+TunRay,0.2.6,test 20 working + 5 unreachable,1,,
+TunRay,0.2.6,switch gap,1,,
+TunRay,0.2.6,connect,1,,
+v2rayN,7.25.6,test 20 working,1,,
+Throne,1.4.6,test 20 working,1,,

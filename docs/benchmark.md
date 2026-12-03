@@ -82,3 +82,6 @@ changes brought it to 81–120 ms:
 One PC, one network setup and one protocol. Results on other hardware, with
 other protocols or with remote servers will differ, and real servers add their
 own network delay to every number, for every client.
+
+To repeat these measurements on your own PC, see
+[benchmarks/README.md](../benchmarks/README.md).
