@@ -511,27 +511,27 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
               <ul className="checks">
                 <li>
                   <Check size={14} aria-hidden />
-                  {t('Your servers, rules and activity stay on this computer.')}
+                  <span>{t('Your servers, rules and activity stay on this computer.')}</span>
                 </li>
                 <li>
                   <Check size={14} aria-hidden />
-                  {t('One small reachability check through your server every 30 seconds, only while connected.')}
+                  <span>{t('One small reachability check through your server every 30 seconds, only while connected.')}</span>
                 </li>
                 <li>
                   <Check size={14} aria-hidden />
-                  {t("When a connection fails, one direct check to the test address and to 1.1.1.1, to tell whether your internet, your network or the server is the problem.")}
+                  <span>{t("When a connection fails, one direct check to the test address and to 1.1.1.1, to tell whether your internet, your network or the server is the problem.")}</span>
                 </li>
                 <li>
                   <Check size={14} aria-hidden />
-                  {t('Copied logs hide IP addresses unless you turn that off.')}
+                  <span>{t('Copied logs hide IP addresses unless you turn that off.')}</span>
                 </li>
                 <li>
                   <Check size={14} aria-hidden />
-                  {t('Checks GitHub for a new version every 6 hours. You can turn this off under About.')}
+                  <span>{t('Checks GitHub for a new version every 6 hours. You can turn this off under About.')}</span>
                 </li>
                 <li className="no">
                   <X size={14} aria-hidden />
-                  {t('No IP-lookup services and no analytics.')}
+                  <span>{t('No IP-lookup services and no analytics.')}</span>
                 </li>
               </ul>
             </Section>

@@ -468,10 +468,13 @@ export const CSS = `
 .hy .engine span { display:flex; flex-direction:column; }
 .hy .engine b { font-weight:600; }
 .hy .engine small { color:var(--t2); font-size:12px; }
-.hy .checks { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:10px; }
-.hy .checks li { display:flex; align-items:flex-start; gap:10px; max-width:64ch; }
-.hy .checks li svg { flex:none; margin-top:2px; color:var(--go); }
-.hy .checks li.no svg { color:var(--t3); }
+.hy .checks { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; }
+.hy .checks li { display:flex; align-items:flex-start; gap:12px; padding:11px 0; }
+.hy .checks li + li { border-top:1px solid var(--hair-row); }
+.hy .checks li span { line-height:1.55; color:var(--t1); text-wrap:pretty; }
+.hy .checks li svg { flex:none; box-sizing:border-box; width:22px; height:22px; padding:4px; border-radius:999px; color:var(--go); background:color-mix(in srgb, var(--go) 14%, transparent); }
+.hy .checks li.no svg { color:var(--t3); background:color-mix(in srgb, var(--t3) 14%, transparent); }
+.hy .checks li.no span { color:var(--t2); }
 .hy .keys { margin:0; display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px 32px; }
 .hy .keys div { display:flex; align-items:center; gap:12px; min-height:28px; }
 .hy .keys dt { display:flex; gap:4px; min-width:104px; }
