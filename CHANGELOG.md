@@ -7,6 +7,17 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-12-03
+
+### Fixed
+
+- Settings showed a large empty gap between the title and the control in "Test address" and "Windows proxy exceptions".
+
+### Changed
+
+- TunRay checks for updates a few seconds after it opens, and again when you open its window after more than an hour, instead of waiting a minute after start and then every 6 hours. The 6-hour check stays.
+- The Privacy list in Settings is easier to read, with one point per row.
+
 ## [0.2.5] - 2026-12-02
 
 ### Added
@@ -182,7 +193,8 @@ versions may change behaviour and settings.
   multiplexing and log detail.
 - A diagnostics report with addresses, names and IDs removed.
 
-[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.5...HEAD
+[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.6...HEAD
+[0.2.6]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.2...v0.2.3
