@@ -43,7 +43,17 @@
   "image": "https://mahan-imanian.github.io/tunray/assets/social-preview.png",
   "screenshot": "https://mahan-imanian.github.io/tunray/screenshots/menu.png",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-  "author": { "@type": "Person", "name": "Mahan Imanian", "url": "https://github.com/Mahan-Imanian" }
+  "author": { "@type": "Person", "name": "Mahan Imanian", "url": "https://github.com/Mahan-Imanian" },
+  "sameAs": ["https://github.com/Mahan-Imanian/tunray"]
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  "name": "TunRay",
+  "url": "https://mahan-imanian.github.io/tunray/",
+  "inLanguage": "en"
 }
 </script>
 <script type="application/ld+json">
@@ -55,7 +65,7 @@
     { "@type": "Question", "name": "How is TunRay different from v2rayN or NekoRay?", "acceptedAnswer": { "@type": "Answer", "text": "It uses the same Xray engine, so your links work as they are. TunRay tests every server with a real request, connects only once a request gets through, switches servers on the same local ports, and recovers on its own. It can import your servers from v2rayN, NekoRay and Throne." } },
     { "@type": "Question", "name": "Does TunRay work on Windows 10?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. TunRay runs on 64-bit Windows 10 and Windows 11. On Windows 10 the installer downloads Microsoft Edge WebView2 if it is missing." } },
     { "@type": "Question", "name": "Which mode should I use?", "acceptedAnswer": { "@type": "Answer", "text": "Whole PC for browsers and most apps, App ports when only one or two apps should use the connection, and VPN mode for games and apps that ignore proxy settings. OpenVPN servers always run in VPN mode." } },
-    { "@type": "Question", "name": "Does TunRay collect any data?", "acceptedAnswer": { "@type": "Answer", "text": "No. There are no accounts or telemetry. TunRay talks only to your servers, your subscription addresses and the test address you choose. It checks GitHub for a new version when it opens and every 6 hours, and you can turn that off." } }
+    { "@type": "Question", "name": "Does TunRay collect any data?", "acceptedAnswer": { "@type": "Answer", "text": "No. There are no accounts or telemetry. TunRay talks only to your servers, your subscription addresses and the test address you choose. In VPN mode, name lookups go through your server to public DNS resolvers. It checks GitHub for a new version when it opens and every 6 hours, and you can turn that off." } }
   ]
 }
 </script>
@@ -547,10 +557,10 @@
       </div>
       <div>
         <details><summary>Does TunRay come with servers?<span class="tog"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" d="M8 3v10M3 8h10"/></svg></span></summary><p>No. It connects through servers you already have: your own, or from a provider that gives you share links, a subscription or OpenVPN files.</p></details>
-        <details><summary>How is it different from v2rayN or NekoRay?<span class="tog"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" d="M8 3v10M3 8h10"/></svg></span></summary><p>It uses the same Xray engine, so your links work as they are.</p><p>TunRay tests every server with a real request, connects only once a request gets through, switches on the same local ports, and recovers on its own. It can import your servers from v2rayN, NekoRay and Throne.</p></details>
+        <details><summary>How is it different from v2rayN or NekoRay?<span class="tog"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" d="M8 3v10M3 8h10"/></svg></span></summary><p>It uses the same Xray engine, so your links work as they are.</p><p>TunRay tests every server with a real request, connects only once a request gets through, switches on the same local ports, and recovers on its own. It can import your servers from v2rayN, NekoRay and Throne.</p><p><a href="compare/">Full comparison with v2rayN and Throne</a> · <a href="migrate/">How to switch</a></p></details>
         <details><summary>Does it work on Windows 10?<span class="tog"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" d="M8 3v10M3 8h10"/></svg></span></summary><p>Yes, on 64-bit Windows&nbsp;10 and Windows&nbsp;11. On Windows&nbsp;10 the installer downloads Microsoft Edge WebView2 if it's missing.</p></details>
         <details><summary>Which mode should I use?<span class="tog"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" d="M8 3v10M3 8h10"/></svg></span></summary><p>Whole PC for browsers and most apps, App ports when only one or two apps should use the connection, and VPN mode for games and apps that ignore proxy settings. OpenVPN servers always run in VPN mode.</p></details>
-        <details><summary>Does it collect any data?<span class="tog"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" d="M8 3v10M3 8h10"/></svg></span></summary><p>No. There are no accounts or telemetry.</p><p>TunRay talks only to your servers, your subscription addresses and the test address you choose; when a connection fails it also checks the test address and 1.1.1.1 directly once, to tell you where the problem is.</p><p>It checks GitHub for a new version when it opens and every 6&nbsp;hours, and you can turn that off.</p></details>
+        <details><summary>Does it collect any data?<span class="tog"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" d="M8 3v10M3 8h10"/></svg></span></summary><p>No. There are no accounts or telemetry.</p><p>TunRay talks only to your servers, your subscription addresses and the test address you choose; when a connection fails it also checks the test address and 1.1.1.1 directly once, to tell you where the problem is. In VPN mode, name lookups go through your server to public DNS resolvers.</p><p>It checks GitHub for a new version when it opens and every 6&nbsp;hours, and you can turn that off.</p><p><a href="privacy/">Every connection TunRay makes</a></p></details>
       </div>
     </div>
   </section>
@@ -580,6 +590,9 @@
       <a href="https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md">Changelog</a>
       <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/troubleshooting.md">Troubleshooting</a>
       <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/benchmark.md">Benchmark</a>
+      <a href="compare/">Compare</a>
+      <a href="migrate/">Switch to TunRay</a>
+      <a href="privacy/">Privacy</a>
       <a href="https://github.com/Mahan-Imanian/tunray/issues">Issues</a>
     </nav>
   </div>
