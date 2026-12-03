@@ -174,7 +174,8 @@ TunRay connects to your servers, downloads your subscription addresses, and
 fetches the test address. When a connection fails, it also makes one direct
 request to the test address and opens one TCP connection to `1.1.1.1:443`,
 outside the proxy, to tell whether your internet, your network's filtering or
-the server is the problem. Every 6 hours it asks GitHub for
+the server is the problem. A few seconds after it starts, when its window is
+opened after more than an hour, and every 6 hours, it asks GitHub for
 `releases/latest/download/latest.json` to see whether a newer version is out
 (off with Settings › About › Update automatically). A new version is downloaded
 in the background and installed only if its signature matches the key built

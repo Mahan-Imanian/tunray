@@ -11,8 +11,10 @@ use tokio::sync::Mutex;
 
 use crate::{Engine, call, in_background, notify};
 
-const FIRST_CHECK: Duration = Duration::from_secs(60);
+const FIRST_CHECK: Duration = Duration::from_secs(5);
 const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+/// Opening the window from the tray checks again once the last check is older than this.
+const ON_SHOW_AFTER: u64 = 60 * 60;
 const CHECK_TIMEOUT: Duration = Duration::from_secs(20);
 const STALL: Duration = Duration::from_secs(45);
 const RELEASES: &str = "https://github.com/Mahan-Imanian/tunray/releases";
@@ -102,6 +104,7 @@ pub struct Updates {
     downloaded: Mutex<Option<(String, Vec<u8>)>>,
     notified: StdMutex<Option<String>>,
     busy: AtomicBool,
+    last_check: AtomicU64,
     outcome: StdMutex<Option<Outcome>>,
 }
 
@@ -283,6 +286,7 @@ async fn refresh(app: &AppHandle, quiet: bool) {
         return;
     }
     let _busy = Busy(&ups.busy);
+    ups.last_check.store(now_secs(), Ordering::Relaxed);
     let before = ups.phase();
     if !quiet {
         set_phase(app, Phase::Checking);
@@ -337,6 +341,17 @@ async fn refresh(app: &AppHandle, quiet: bool) {
             notify(app, &format!("TunRay {} is ready", info.version), "Restart TunRay from the tray menu to update.");
         }
     }
+}
+
+/// The window was opened, from the tray or a second launch. The first show at start-up is left to the start-up check.
+pub fn on_window_shown(app: &AppHandle) {
+    let ups = app.state::<Updates>();
+    let last = ups.last_check.load(Ordering::Relaxed);
+    if last == 0 || !ups.prefs().check || matches!(ups.phase(), Phase::Ready { .. }) || now_secs().saturating_sub(last) < ON_SHOW_AFTER {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move { refresh(&app, true).await });
 }
 
 pub fn start(app: AppHandle) {

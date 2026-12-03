@@ -233,7 +233,8 @@ working. **Overview** shows the addresses to copy.
 
 ## Updates
 
-TunRay keeps itself up to date. Every 6 hours it checks GitHub, and when a new
+TunRay keeps itself up to date. It checks GitHub a few seconds after it starts,
+when you open its window after more than an hour, and every 6 hours. When a new
 version is out it downloads it in the background and checks that it is signed
 with TunRay's key. Nothing interrupts you: an **Update** button appears next to
 the TunRay name at the top of the sidebar, and **Restart to update** appears in

@@ -326,7 +326,7 @@ once there is one.
 - Privacy: TunRay doesn't send information to any system you didn't add,
   apart from the connection checks described in
   [Your data](docs/user-guide.md#your-data), and a check for new versions on
-  GitHub every 6 hours that you can turn off. It has no accounts or telemetry.
+  GitHub when it opens and every 6 hours, which you can turn off. It has no accounts or telemetry.
 
 ## License
 

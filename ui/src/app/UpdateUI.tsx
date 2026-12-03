@@ -62,7 +62,7 @@ export function UpdateCard() {
       case 'up_to_date':
         return { icon: <CheckCircle2 size={16} />, title: t('TunRay is up to date'), sub: t('Checked {when}', { when: ago(p.at * 1000) }), tone: 'ok' }
       default:
-        return { icon: <CheckCircle2 size={16} />, title: t('Version {v}', { v: u.current }), sub: u.auto ? t('Checks for updates every 6 hours.') : t('Automatic updates are off.') }
+        return { icon: <CheckCircle2 size={16} />, title: t('Version {v}', { v: u.current }), sub: u.auto ? t('Checks for updates when TunRay opens and every 6 hours.') : t('Automatic updates are off.') }
     }
   })()
   const info = p.kind === 'ready' || p.kind === 'available' || p.kind === 'downloading' ? p.info : null
@@ -118,7 +118,7 @@ export function UpdateCard() {
       <label className="srow upd-auto">
         <span>
           <b>{t('Update automatically')}</b>
-          <small>{u.portable ? t('Checks GitHub every 6 hours and tells you when a new zip is out.') : t('Downloads new versions in the background and installs them when you restart TunRay.')}</small>
+          <small>{u.portable ? t('Checks GitHub when TunRay opens and every 6 hours, and tells you when a new zip is out.') : t('Downloads new versions in the background and installs them when you restart TunRay.')}</small>
         </span>
         <Switch
           checked={u.auto}

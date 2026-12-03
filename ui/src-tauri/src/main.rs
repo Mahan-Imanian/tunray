@@ -380,6 +380,7 @@ fn show_main(app: &AppHandle) {
     let _ = w.unminimize();
     let _ = w.show();
     let _ = w.set_focus();
+    update::on_window_shown(app);
 }
 
 fn hide_main(w: &WebviewWindow) {
