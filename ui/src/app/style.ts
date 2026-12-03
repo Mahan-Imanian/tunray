@@ -1018,6 +1018,7 @@ export const CSS = `
 
 .hy .srow { flex-wrap:wrap; row-gap:10px; }
 .hy .srow > span:first-child { flex:1 1 280px; }
+.hy .srow.col > span:first-child { flex:none; }
 .hy .srow > .choice, .hy .srow > .auto-hours { flex:0 1 auto; max-width:100%; }
 .hy .srow .choice button { padding:0 12px !important; }
 
