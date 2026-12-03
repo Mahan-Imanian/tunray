@@ -1,6 +1,6 @@
 # Benchmark: TunRay, v2rayN and Throne
 
-Measured on 2 December 2026 on one Windows 11 PC. TunRay 0.2.5 against
+Measured on 2 December 2026 on one Windows 11 PC. TunRay 0.2.6 against
 v2rayN 8.0.2 (the newest release, marked pre-release on GitHub), v2rayN 7.25.6
 (the newest stable one) and Throne 1.4.6 (NekoRay's continuation, since NekoRay
 itself stopped at 4.0.1 in 2024). TunRay and both v2rayN versions ran Xray-core
@@ -10,7 +10,7 @@ itself stopped at 4.0.1 in 2024). TunRay and both v2rayN versions ran Xray-core
 
 Each number is the range over the runs listed in brackets.
 
-| What | TunRay 0.2.5 | v2rayN 8.0.2 | v2rayN 7.25.6 | Throne 1.4.6 |
+| What | TunRay 0.2.6 | v2rayN 8.0.2 | v2rayN 7.25.6 | Throne 1.4.6 |
 |---|---|---|---|---|
 | Test 20 working servers | 81–120 ms (6) | 1,399–2,266 ms (6) | 1,403–2,163 ms (6) | 268–288 ms (5) |
 | Test 20 working and 5 unreachable servers | 6,209–6,239 ms (3) | 6,481–7,181 ms (3) | 6,447–7,217 ms (3) | 5,283–5,317 ms (3) |
