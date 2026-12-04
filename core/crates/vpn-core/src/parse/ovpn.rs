@@ -305,25 +305,38 @@ fn directive(out: &mut Out, raw: &str, in_connection: bool) -> Result<(), OvpnEr
                 Some(p) => Some(p.parse::<u16>().map_err(|_| OvpnError::BadValue(name.clone()))?),
                 None => None,
             };
-            out.remotes.push((host.clone(), port, rest.get(2).cloned()));
-            keep(out);
+            let proto = match rest.get(2) {
+                Some(p) => Some(client_proto(p).ok_or(OvpnError::BadValue(name.clone()))?),
+                None => None,
+            };
+            out.remotes.push((host.clone(), port, proto.clone()));
+            let mut line = vec![name.clone(), quote(host)];
+            line.extend(rest.get(1).cloned());
+            line.extend(proto);
+            out.lines.push(line.join(" "));
             Ok(())
         }
         "proto" => {
-            let p = rest.first().map(|s| s.to_ascii_lowercase()).unwrap_or_default();
-            if !matches!(p.as_str(), "udp" | "udp4" | "udp6" | "tcp" | "tcp4" | "tcp6" | "tcp-client" | "tcp4-client" | "tcp6-client") {
-                return Err(OvpnError::BadValue(name));
-            }
+            let p = rest.first().and_then(|p| client_proto(p)).ok_or(OvpnError::BadValue(name.clone()))?;
             if !in_connection && out.proto.is_none() {
-                out.proto = Some(p);
+                out.proto = Some(p.clone());
             }
-            keep(out);
+            out.lines.push(format!("proto {p}"));
             Ok(())
         }
         "port" | "rport" => {
             let p = rest.first().and_then(|p| p.parse::<u16>().ok()).ok_or(OvpnError::BadValue(name.clone()))?;
             if !in_connection {
                 out.port = Some(p);
+            }
+            keep(out);
+            Ok(())
+        }
+        "providers" => {
+            // Only OpenSSL's own providers, which ship next to openvpn.exe.
+            if rest.is_empty() || !rest.iter().all(|p| matches!(p.as_str(), "legacy" | "default")) {
+                drop_note(out, &name, "not on TunRay's list of safe options");
+                return Ok(());
             }
             keep(out);
             Ok(())
@@ -342,6 +355,19 @@ fn directive(out: &mut Out, raw: &str, in_connection: bool) -> Result<(), OvpnEr
             drop_note(out, n, "not on TunRay's list of safe options");
             Ok(())
         }
+    }
+}
+
+/// The protocol as OpenVPN 2.6 spells it for a client. Configs from other apps write `udp-client`, `UDP` or a
+/// server form such as `tcp-server`, which OpenVPN refuses in a client.
+fn client_proto(p: &str) -> Option<String> {
+    let p = p.to_ascii_lowercase();
+    match p.as_str() {
+        "udp" | "udp4" | "udp6" | "tcp" | "tcp4" | "tcp6" | "tcp-client" | "tcp4-client" | "tcp6-client" => Some(p),
+        "udp-client" | "udp4-client" | "udp6-client" | "udp-server" | "udp4-server" | "udp6-server" | "tcp-server" | "tcp4-server" | "tcp6-server" => {
+            p.rsplit_once('-').map(|(base, _)| base.to_string())
+        }
+        _ => None,
     }
 }
 
@@ -424,7 +450,7 @@ fn compat(out: &mut Out) {
     // 2.6 no longer falls back to --cipher by itself, so a server without cipher negotiation (older OpenVPN, many free
     // servers) fails. The config's cipher joins the negotiable list and is the fallback.
     let cipher = out.lines.iter().find(|l| first(l) == "cipher").and_then(|l| l.split_whitespace().nth(1)).map(str::to_string);
-    if let Some(c) = cipher.filter(|c| !c.eq_ignore_ascii_case("none")) {
+    if let Some(c) = cipher.clone().filter(|c| !c.eq_ignore_ascii_case("none")) {
         let has_list = out.lines.iter().any(|l| matches!(first(l).as_str(), "data-ciphers" | "ncp-ciphers"));
         if !has_list {
             let mut list = vec!["AES-256-GCM", "AES-128-GCM", "CHACHA20-POLY1305"];
@@ -442,6 +468,19 @@ fn compat(out: &mut Out) {
         if !out.lines.iter().any(|l| first(l) == "data-ciphers-fallback") {
             out.lines.push(format!("data-ciphers-fallback {c}"));
         }
+    } else if cipher.is_none() && !out.lines.iter().any(|l| first(l) == "data-ciphers-fallback") {
+        // Without a cipher line, servers older than 2.4 expect BF-CBC, the old default. Newer servers negotiate.
+        out.lines.push("data-ciphers-fallback BF-CBC".into());
+    }
+    // BF-CBC and the other old ciphers live in OpenSSL's legacy provider, which OpenVPN 2.6 doesn't load by itself.
+    let legacy = out.lines.iter().filter(|l| matches!(first(l).as_str(), "cipher" | "data-ciphers" | "ncp-ciphers" | "data-ciphers-fallback")).any(|l| {
+        l.split_whitespace().nth(1).unwrap_or("").split(':').any(|c| {
+            let c = c.to_ascii_uppercase();
+            ["BF-", "CAST", "DES-CBC", "DES-CFB", "DES-OFB", "DESX", "IDEA", "RC2", "RC4", "SEED"].iter().any(|p| c.starts_with(p))
+        })
+    });
+    if legacy && !out.lines.iter().any(|l| first(l) == "providers") {
+        out.lines.push("providers legacy default".into());
     }
 }
 

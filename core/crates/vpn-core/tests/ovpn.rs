@@ -266,4 +266,43 @@ fn old_configs_are_brought_up_to_openvpn_2_6() {
     assert!(listed.contains("data-ciphers-fallback AES-128-CBC"));
     // The rewritten config is what the service accepts.
     assert!(verify_clean(&c).is_ok());
+    assert!(!c.contains("providers"), "{c}");
+    // No cipher line: servers older than 2.4 use BF-CBC, which needs OpenSSL's legacy provider.
+    let bare = config_of(
+        "client
+remote a.example 1194
+",
+    );
+    assert!(bare.contains("data-ciphers-fallback BF-CBC") && bare.contains("providers legacy default"), "{bare}");
+    assert!(verify_clean(&bare).is_ok());
+    let bf = config_of(
+        "client
+remote a.example 1194
+cipher BF-CBC
+",
+    );
+    assert_eq!(bf.matches("providers legacy default").count(), 1, "{bf}");
+    let odd = parse_ovpn(
+        "client
+remote a.example 1194
+providers evil
+",
+        None,
+    )
+    .unwrap();
+    assert!(odd.dropped.iter().any(|d| d.starts_with("providers:")));
+}
+
+#[test]
+fn protocols_other_apps_write_are_spelled_for_openvpn() {
+    let text = "client\nproto UDP\nremote-random\nremote 97-1-hr.example.net 8443 udp-client\nremote b.example.net 443 tcp-server\n";
+    let o = parse_ovpn(text, None).unwrap();
+    assert!(matches!(o.profile.transport, Transport::Udp));
+    assert_eq!(o.profile.port, 8443);
+    let Protocol::OpenVpn { config, .. } = &o.profile.protocol else { panic!() };
+    assert!(config.contains("remote 97-1-hr.example.net 8443 udp\n"), "{config}");
+    assert!(config.contains("remote b.example.net 443 tcp\n") && config.contains("proto udp\n"), "{config}");
+    assert!(!config.contains("-client") && !config.contains("-server"), "{config}");
+    verify_clean(config).unwrap();
+    assert_eq!(parse_ovpn("client\nremote a.example.net 1194 quic\n", None).unwrap_err(), OvpnError::BadValue("remote".into()));
 }
