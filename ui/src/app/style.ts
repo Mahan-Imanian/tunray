@@ -1076,8 +1076,9 @@ export const CSS = `
 
 .hy .row.picked .bgh { background:rgba(79,216,204,.1) !important; opacity:1 !important; box-shadow:inset 3px 0 0 var(--md-primary); }
 .hy .listwrap { position:relative; }
-.hy .bulk { position:absolute; left:50%; bottom:14px; transform:translateX(-50%); display:flex; align-items:center; gap:6px; padding:6px 6px 6px 14px; border-radius:14px; background:linear-gradient(180deg,var(--md-surface-container),#202023); box-shadow:0 16px 36px rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.1); z-index:5; animation:hy-rise .2s ease-out; }
-.hy .bulk b { font-size:12.5px; margin-inline-end:6px; font-variant-numeric:tabular-nums; }
+.hy .bulk { position:absolute; left:50%; bottom:14px; transform:translateX(-50%); display:flex; align-items:center; gap:6px; padding:6px 6px 6px 14px; border-radius:14px; background:var(--md-surface-high); box-shadow:0 4px 12px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.08); z-index:5; white-space:nowrap; animation:hy-rise .2s ease-out; }
+.hy .list.has-bulk { padding-bottom:72px; }
+.hy .bulk b { white-space:nowrap; font-size:12.5px; margin-inline-end:6px; font-variant-numeric:tabular-nums; }
 .hy .bulk .btn { height:30px; }
 .hy .bulk .btn.danger { color:var(--md-error); }
 .hy .bulk .btn.danger.armed { background:#c4372f; color:#fff; }

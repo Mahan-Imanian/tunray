@@ -917,7 +917,7 @@ export default function VpnApp() {
                       render={
                         <div
                           ref={listRef}
-                          className="list"
+                          className={`list${picks.length > 1 ? ' has-bulk' : ''}`}
                           role="listbox"
                           aria-label={t('Server list')}
                           tabIndex={0}
