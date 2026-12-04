@@ -59,9 +59,11 @@ export function AddDialog({
   initialSource?: Source
 }) {
   const [source, setSource] = useState<Source>('paste')
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
     if (open && initialSource) setSource(initialSource)
-  }, [open, initialSource])
+  }
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
