@@ -664,7 +664,7 @@ export const CSS = `
 :root[dir=rtl] .hy-cmd .cmd-meta, :root[dir=rtl] .hy-cmd .cmd-key { margin-left:0; margin-right:auto; }
 :root[dir=rtl] .hy .endpoint { padding:8px 12px 8px 8px; }
 /* Addresses, ports and code stay left-to-right inside right-to-left text. */
-:root[dir=rtl] .hy code, :root[dir=rtl] .hy .mono, :root[dir=rtl] .hy .field input[spellcheck=false], :root[dir=rtl] .hy .lx, :root[dir=rtl] .hy .sig .ms, :root[dir=rtl] .hy .tags i, :root[dir=rtl] .hy kbd, :root[dir=rtl] .hy .cm-time, :root[dir=rtl] .hy .hero-time { direction:ltr; unicode-bidi:isolate; }
+:root[dir=rtl] .hy-dlg code, :root[dir=rtl] .hy-dlg kbd, :root[dir=rtl] .hy-menu kbd, :root[dir=rtl] .hy code, :root[dir=rtl] .hy .mono, :root[dir=rtl] .hy .field input[spellcheck=false], :root[dir=rtl] .hy .lx, :root[dir=rtl] .hy .sig .ms, :root[dir=rtl] .hy .tags i, :root[dir=rtl] .hy kbd, :root[dir=rtl] .hy .cm-time, :root[dir=rtl] .hy .hero-time { direction:ltr; unicode-bidi:isolate; }
 :root[dir=rtl] .hy .logs .tbody { direction:ltr; }
 
 .hy-dlg .dlg-hint { font-size:12px; color:#8a8f98; }
