@@ -68,9 +68,13 @@ export default function VpnApp() {
   const engineTarget = conn?.target_id ?? null
   // Optimistic: a click shows "connecting" at once, before the engine's reply arrives.
   const [optimistic, setOptimistic] = useState<string | null>(null)
+  // Cancel and Disconnect show Not protected at once. Until the engine has reported off for a moment, a late push about
+  // the servers it was stopping is ignored so it can't flip the window back to Connecting or Protected.
+  const [halt, setHalt] = useState<{ ids: Set<string>; at: number } | null>(null)
+  const halted = halt != null && enginePhase !== 'off' && [engineTarget, liveId].some((id) => id != null && halt.ids.has(id))
   const pendingClick = optimistic != null && !(enginePhase === 'connecting' && engineTarget === optimistic) && !(enginePhase === 'on' && liveId === optimistic)
-  const phase = pendingClick ? 'connecting' : enginePhase
-  const target = pendingClick && enginePhase !== 'connecting' ? optimistic : engineTarget
+  const phase = pendingClick ? 'connecting' : halted ? 'off' : enginePhase
+  const target = pendingClick && enginePhase !== 'connecting' ? optimistic : halted ? null : engineTarget
   const on = phase === 'on'
   const testingNow = snap?.testing ?? null
   const busy = testingNow != null
@@ -126,7 +130,7 @@ export default function VpnApp() {
   const group = groupPick && groups.some(([g]) => g === groupPick) ? groupPick : null
   const inGroup = useMemo(() => (group ? servers.filter((s) => s.group === group) : servers), [servers, group])
 
-  const rows = useMemo(() => {
+  const sorted = useMemo(() => {
     const needle = q.trim().toLowerCase()
     let r = inGroup.filter((s) => {
       if (filter === 'working' && !(s.result === 'ok' || s.result === 'slow' || s.result === 'reachable')) return false
@@ -156,6 +160,37 @@ export default function VpnApp() {
     return r
   }, [inGroup, filter, q, sortDelay, busy, pending, testingNow?.started_at])
 
+  // Rows keep their place across connects, switches and state pushes, which change delays and results. The order is
+  // worked out again only while a test runs, when it ends, or when the view itself changes.
+  const [testsDone, setTestsDone] = useState(0)
+  const order = useRef<{ key: string; ids: string[] } | null>(null)
+  const rows = useMemo(() => {
+    const key = `${group}|${filter}|${q}|${sortDelay}|${testsDone}`
+    const prev = order.current
+    if (!prev || prev.key !== key || busy) {
+      order.current = { key, ids: sorted.map((r) => r.id) }
+      return sorted
+    }
+    const byId = new Map(inGroup.map((r) => [r.id, r]))
+    const known = new Set(prev.ids)
+    // Newly added servers go where the current sort puts them: right after the nearest shown row above them.
+    const after = new Map<string | null, Row[]>()
+    let anchor: string | null = null
+    for (const r of sorted) {
+      if (known.has(r.id)) anchor = r.id
+      else if (after.has(anchor)) after.get(anchor)!.push(r)
+      else after.set(anchor, [r])
+    }
+    const out: Row[] = [...(after.get(null) ?? [])]
+    for (const id of prev.ids) {
+      const r = byId.get(id)
+      if (r) out.push(r)
+      out.push(...(after.get(id) ?? []))
+    }
+    order.current = { key, ids: out.map((r) => r.id) }
+    return out
+  }, [sorted, inGroup, group, filter, q, sortDelay, testsDone, busy])
+
   // Until you pick a server, the list highlights the fastest working one, the same server the sidebar would connect to.
   const bestRow = rows.filter((r) => r.result === 'ok' || r.result === 'slow').sort((x, y) => (x.delay ?? 1e9) - (y.delay ?? 1e9))[0]
   const sel = rows.some((r) => r.id === selPick) ? selPick : (bestRow?.id ?? rows[0]?.id ?? null)
@@ -165,6 +200,7 @@ export default function VpnApp() {
   useEffect(() => {
     onFinishRef.current = (e) => {
       setPending(new Set())
+      setTestsDone((n) => n + 1)
       const one = single
       setSingle(null)
       // The list already shows the outcome, so only screen readers hear it; a toast would cover the results.
@@ -372,6 +408,31 @@ export default function VpnApp() {
       .catch(() => {})
   }
 
+  const connectedAt = useRef(0)
+  const stop = () => {
+    // A double click on Connect would otherwise cancel the connect its first click started.
+    if (Date.now() - connectedAt.current < 350) return
+    const ids = new Set([optimistic, target, engineTarget, liveId].filter((x): x is string => x != null))
+    setOptimistic(null)
+    setHalt({ ids, at: Date.now() })
+    void call({ type: 'disconnect' }).catch(() => setHalt(null))
+  }
+
+  useEffect(() => {
+    if (!halt) return
+    // An engine that stays on longer than this really is on, so the window shows it.
+    const t = setTimeout(() => setHalt(null), enginePhase === 'off' ? 1500 : halt.at + 8000 - Date.now())
+    return () => clearTimeout(t)
+  }, [halt, enginePhase])
+
+  const startConnect = (id: string, quiet = false) => {
+    connectedAt.current = Date.now()
+    setHalt(null)
+    setSel(id)
+    setOptimistic(id)
+    void call({ type: 'connect', id }, { quiet }).catch(() => setOptimistic(null))
+  }
+
   const connect = (id: string, opts: { fromList?: boolean } = {}) => {
     const s = servers.find((x) => x.id === id)
     if (!s) return
@@ -379,13 +440,12 @@ export default function VpnApp() {
     if (phase === 'connecting') {
       setSel(id)
       if (target === id) return
-      setOptimistic(id)
-      void call({ type: 'connect', id }, { quiet: true }).catch(() => setOptimistic(null))
+      startConnect(id, true)
       return
     }
     if (on && liveId === id) {
       if (opts.fromList) return
-      void call({ type: 'disconnect' }).catch(() => {})
+      stop()
       return
     }
     if (s.result === 'unsupported') {
@@ -403,8 +463,7 @@ export default function VpnApp() {
       setAuthFor({ id, name: s.name, then: true })
       return
     }
-    setOptimistic(id)
-    void call({ type: 'connect', id }).catch(() => setOptimistic(null))
+    startConnect(id)
   }
 
   // The engine has taken over (or finished) once it reports this server; a stuck pick clears itself.
@@ -558,7 +617,7 @@ export default function VpnApp() {
         </span>
         <span className="act">
           {isLive ? (
-            <button className="row-btn live" tabIndex={-1} onClick={(e) => (e.stopPropagation(), void call({ type: 'disconnect' }).catch(() => {}))}>
+            <button className="row-btn live" tabIndex={-1} onClick={(e) => (e.stopPropagation(), stop())}>
               <span className="on-text">{t('Connected')}</span>
               <span className="off-text">{t('Disconnect')}</span>
             </button>
@@ -566,7 +625,7 @@ export default function VpnApp() {
             <button
               className={`row-btn${isTarget ? ' going' : ''}`}
               tabIndex={-1}
-              onClick={(e) => (e.stopPropagation(), isTarget ? void call({ type: 'disconnect' }).catch(() => {}) : connect(s.id, { fromList: true }))}
+              onClick={(e) => (e.stopPropagation(), isTarget ? stop() : connect(s.id, { fromList: true }))}
             >
               {isTarget && <Loader2 size={13} className="animate-spin" aria-hidden />}
               {isTarget ? (
@@ -612,7 +671,7 @@ export default function VpnApp() {
     call,
     go: setPage,
     connect: (id) => connect(id),
-    disconnect: () => void call({ type: 'disconnect' }).catch(() => {}),
+    disconnect: stop,
     testAll: () => testIds(null),
     clearActivity,
     clearLogs,
@@ -729,7 +788,7 @@ export default function VpnApp() {
             const target = chosen
             if (target) connect(target.id)
           }}
-          onDisconnect={() => void call({ type: 'disconnect' }).catch(() => {})}
+          onDisconnect={stop}
           onMode={setMode}
         />
       </aside>
@@ -984,7 +1043,7 @@ export default function VpnApp() {
                       connected={protectedNow}
                       busy={isTesting(menuFor ?? '')}
                       onConnect={(id) => connect(id)}
-                      onDisconnect={() => void call({ type: 'disconnect' }).catch(() => {})}
+                      onDisconnect={stop}
                       onTest={(id) => testIds([id])}
                       onRename={(s) => {
                         setNameDraft(s.name)
@@ -1093,7 +1152,7 @@ export default function VpnApp() {
                         whileTap={{ scale: 0.98 }}
                         transition={SPRING}
                         className="cta"
-                        onClick={() => (phase === 'connecting' && target === cur.id ? void call({ type: 'disconnect' }).catch(() => {}) : connect(cur.id))}
+                        onClick={() => (phase === 'connecting' && target === cur.id ? stop() : connect(cur.id))}
                         aria-disabled={(phase === 'connecting' && target !== cur.id) || engineDown || cur.result === 'unsupported'}
                         style={
                           on && liveId === cur.id
@@ -1163,7 +1222,7 @@ export default function VpnApp() {
         fastest={fastestWorking}
         go={setPage}
         connect={(id) => connect(id)}
-        disconnect={() => void call({ type: 'disconnect' }).catch(() => {})}
+        disconnect={stop}
         testAll={() => testIds(null)}
         failedCount={busy ? 0 : failedIds.length}
         removeFailed={askRemoveFailed}
@@ -1180,10 +1239,7 @@ export default function VpnApp() {
           const then = authFor?.then
           setAuthFor(null)
           toast.success(t('Sign-in details saved'))
-          if (then) {
-            setOptimistic(id)
-            void call({ type: 'connect', id }).catch(() => setOptimistic(null))
-          }
+          if (then) startConnect(id)
         }}
       />
       <AddDialog
