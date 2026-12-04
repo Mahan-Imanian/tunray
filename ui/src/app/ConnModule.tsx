@@ -110,9 +110,9 @@ export function ConnModule(p: {
         disabled={p.disabled || phase === 'connecting'}
         onChange={(v) => p.onMode(v)}
         items={[
-          { value: 'ports', label: <span className="seg" title={MODE_LABEL.ports}><Plug size={15} aria-hidden /><span>{t('Apps')}</span></span> },
+          { value: 'ports', label: <span className="seg" title={MODE_LABEL.ports}><Plug size={15} aria-hidden /><span>{MODE_LABEL.ports}</span></span> },
           { value: 'system', label: <span className="seg" title={MODE_LABEL.system}><Monitor size={15} aria-hidden /><span>{MODE_LABEL.system}</span></span> },
-          { value: 'vpn', label: <span className="seg" title={t('VPN mode')}><ShieldCheck size={15} aria-hidden /><span>{MODE_LABEL.vpn}</span></span> },
+          { value: 'vpn', label: <span className="seg" title={MODE_LABEL.vpn}><ShieldCheck size={15} aria-hidden /><span>{MODE_LABEL.vpn}</span></span> },
         ]}
       />
       <p className="cm-hint">{mode === 'vpn' ? t('Every app, through a virtual adapter.') : mode === 'system' ? t('Browsers and most apps use it.') : t('Only apps set to use its ports.')}</p>

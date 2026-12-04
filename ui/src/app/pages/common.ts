@@ -78,7 +78,7 @@ export const MODE_LABEL = {
     return t('Whole PC')
   },
   get vpn() {
-    return t('VPN')
+    return t('VPN mode')
   },
 }
 

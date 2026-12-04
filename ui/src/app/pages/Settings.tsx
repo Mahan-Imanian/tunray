@@ -245,7 +245,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                   <span className="tile-ic">
                     <ShieldCheck size={18} aria-hidden />
                   </span>
-                  <b>{t('VPN mode')}</b>
+                  <b>{MODE_LABEL.vpn}</b>
                   <small>{otherVpn ? t("Every app, through a virtual adapter. {name} is on, and if its firewall or kill switch is on too, VPN mode won't start.", { name: otherVpn.name }) : vpnMissing ? t('Every app, through a virtual adapter. Needs the TunRay service, which the installer adds.') : t('Every app, through a virtual adapter, including games and apps without proxy settings.')}</small>
                   <i className="tile-mark" aria-hidden>
                     <Check size={12} />
