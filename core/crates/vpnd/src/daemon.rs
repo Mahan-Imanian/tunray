@@ -1937,8 +1937,12 @@ impl Daemon {
     }
 
     async fn svc_stop_if_running(self: &Arc<Self>) -> Result<()> {
-        let link = self.svc.lock().await.clone();
-        if let Some(link) = link.filter(|l| l.alive()) {
+        let mut link = self.svc.lock().await.clone().filter(|l| l.alive());
+        // A dropped link doesn't mean VPN mode is off: the service keeps a session it was asked to start.
+        if link.is_none() && self.inner.lock().await.settings.vpn_mode {
+            link = self.svc_link().await.ok();
+        }
+        if let Some(link) = link {
             let st = link.call(vpn_svc::proto::Request::Status).await?;
             // A start still running is stopped too: the service cancels it instead of finishing it first.
             if st.get("running").and_then(serde_json::Value::as_bool) == Some(true) || st.get("phase").and_then(serde_json::Value::as_str) == Some("starting") {
