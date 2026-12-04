@@ -144,6 +144,7 @@ export function createDemoBackend(): Backend {
     return null
   }
 
+  let connGen = 0
   async function connect(r: Req<'connect'>) {
     const s = servers.find((x) => x.id === r.id)
     if (!s) throw new Error('That server is gone')
@@ -151,7 +152,9 @@ export function createDemoBackend(): Backend {
     conn.phase = 'connecting'
     conn.target_id = s.id
     pushState()
+    const gen = ++connGen
     await sleep(900)
+    if (gen !== connGen) return null
     const res = outcome(s)
     conn.target_id = null
     if (res.result !== 'ok') {
@@ -214,6 +217,7 @@ export function createDemoBackend(): Backend {
       case 'connect':
         return connect(req)
       case 'disconnect':
+        connGen++
         Object.assign(conn, { phase: 'off', live_id: null, target_id: null, since: null, verified_ms: null, socks: null, http: null })
         pushState()
         return null
