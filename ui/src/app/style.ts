@@ -878,7 +878,7 @@ export const CSS = `
 .add-dlg .add-src-t { display:flex; flex-direction:column; gap:2px; min-width:0; }
 .add-dlg .add-src-t b { font-weight:600; display:flex; align-items:center; gap:6px; }
 .add-dlg .add-src-t small { font-size:11.5px; line-height:15px; color:#8a8f98; }
-.add-dlg .add-badge { font-size:11px; font-weight:600; min-width:18px; height:18px; padding:0 5px; border-radius:8px; display:inline-grid; place-items:center; background:rgba(79,216,204,.18); color:#8fe3da; }
+.add-dlg .add-badge { font-size:11px; font-weight:600; min-width:18px; height:18px; padding:0 5px; border-radius:9px; display:inline-grid; place-items:center; background:rgba(79,216,204,.18); color:#8fe3da; }
 .add-dlg .add-panel { padding:16px 20px 18px; display:flex; flex-direction:column; gap:12px; min-width:0; }
 .add-dlg .add-panel textarea { flex:1; min-height:200px; resize:none; }
 .add-dlg .add-foot { display:flex; align-items:center; gap:12px; }
@@ -923,10 +923,10 @@ export const CSS = `
 .add-dlg .add-editor.filled textarea { white-space:pre; overflow:auto; }
 .add-dlg .add-phone { flex:1; display:flex; flex-direction:column; gap:16px; }
 .add-dlg .add-empty { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; padding:20px; text-align:center; cursor:text; }
-.add-dlg .add-empty-ico { width:44px; height:44px; border-radius:16px; display:grid; place-items:center; background:var(--md-primary-container); color:var(--md-on-primary-container); margin-bottom:2px; }
+.add-dlg .add-empty-ico { width:44px; height:44px; border-radius:14px; display:grid; place-items:center; background:var(--md-primary-container); color:var(--md-on-primary-container); margin-bottom:2px; }
 .add-dlg .add-empty b { font-size:14px; font-weight:600; }
 .add-dlg .add-formats { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; max-width:400px; }
-.add-dlg .add-formats code { font:11.5px/20px "Cascadia Mono",Consolas,monospace; padding:0 8px; border-radius:8px; background:rgba(255,255,255,.06); color:#c7c7cc; }
+.add-dlg .add-formats code { font:11.5px/20px "Cascadia Mono",Consolas,monospace; padding:0 8px; border-radius:6px; background:rgba(255,255,255,.06); color:#c7c7cc; }
 .add-dlg .add-empty .btn { margin-top:4px; cursor:pointer; }
 .add-dlg .add-empty small { font-size:12px; color:#8a8f98; }
 .hy-dlg .btn.tonal { background:var(--md-primary-container); color:var(--md-on-primary-container); }
@@ -1044,7 +1044,7 @@ export const CSS = `
 .hy .clean-btn:hover, .hy .clean-btn[data-popup-open] { background:rgba(255,105,97,.1); color:#ffc4be; }
 .hy .clean-btn:focus-visible { outline:2px solid var(--accent-ink); outline-offset:2px; }
 .hy .clean-btn[aria-disabled=true] { opacity:.5; pointer-events:none; }
-.hy-dlg.clean-pop { width:340px !important; padding:16px !important; gap:10px !important; border-radius:16px !important; }
+.hy-dlg.clean-pop { width:340px !important; padding:16px !important; gap:10px !important; border-radius:14px !important; }
 .clean-pop .clean-pop-t { font-size:14px; line-height:19px; font-weight:600; }
 .clean-pop .clean-pop-list { list-style:none; margin:0; padding:4px 0; display:flex; flex-direction:column; border-radius:10px; background:rgba(255,255,255,.04); box-shadow:inset 0 0 0 1px var(--line); }
 .clean-pop .clean-pop-list li { display:flex; align-items:center; gap:9px; min-height:32px; padding:0 12px; }
@@ -1118,12 +1118,9 @@ export const CSS = `
   .hy .set-nav button { flex:none; height:32px; padding:0 12px; border-radius:8px; box-shadow:inset 0 0 0 1px var(--md-outline-variant); }
   .hy .set-nav button[aria-current] { background:var(--md-secondary-container); color:var(--md-on-secondary-container); box-shadow:none; }
 }
-/* Shape scale (Material 3): 4 extra small, 8 small (buttons, fields, menus, rows), 12 medium (tiles, cards), 16 large (panels), 28 extra large (dialogs). */
+/* Shape scale (Material 3): 4 extra small, 8 small (buttons, fields, menus, rows), 12 medium (tiles, cards), 16 large (panels). Dialogs keep their own look. */
 .hy-menu { border-radius:8px !important; }
-.hy-dlg { border-radius:28px !important; }
-/* Elevation by tone: raised surfaces get a lighter container and only a small shadow. */
-.hy-dlg { background:var(--md-surface-high) !important; box-shadow:0 8px 24px rgba(0,0,0,.4), inset 0 0 0 1px rgba(255,255,255,.08); }
-.hy-dlg.clean-pop { border-radius:12px !important; }
+/* Elevation by tone: menus get a lighter container and only a small shadow. */
 .hy-menu { background:var(--md-surface-high) !important; box-shadow:0 4px 12px rgba(0,0,0,.35), 0 0 0 1px rgba(255,255,255,.08) !important; }
 /* Type scale: body text 14/20 like Windows 11 and M3 body-medium. 12/16 stays for real labels. */
 .hy { font-size:14px; line-height:20px; }
