@@ -265,7 +265,7 @@ const dict: Record<string, string> = {
   'Changes save as you make them': 'تغییرات بلافاصله ذخیره می‌شوند',
   'Settings sections': 'بخش‌های تنظیمات',
   'The language of the app. Server names and engine messages stay as they are.': 'زبان برنامه. نام سرورها و پیام‌های هسته تغییر نمی‌کنند.',
-  'Who uses the connection once you connect. You can also switch this in the sidebar.': 'پس از اتصال، چه برنامه‌هایی از آن استفاده کنند. این را از نوار کناری هم می‌توانید تغییر دهید.',
+  'Who uses the connection once you connect. You can also switch this from Ctrl K.': 'پس از اتصال، چه برنامه‌هایی از آن استفاده کنند. این را با Ctrl K هم می‌توانید عوض کنید.',
   'Only apps you point at the local ports. Windows settings stay as they are.': 'فقط برنامه‌هایی که روی پورت‌های محلی تنظیمشان می‌کنید. تنظیمات ویندوز دست نمی‌خورد.',
   'Sets the Windows proxy, so browsers and most apps use it. Your old setting comes back when you disconnect, even after a crash.': 'پروکسی ویندوز را تنظیم می‌کند تا مرورگرها و بیشتر برنامه‌ها از آن استفاده کنند. با قطع اتصال، حتی اگر برنامه از کار افتاده باشد، تنظیم قبلی‌تان برمی‌گردد.',
   'VPN mode': 'حالت VPN',
@@ -697,6 +697,7 @@ const dict: Record<string, string> = {
   'No apps found. Browse for one instead.': 'برنامه‌ای پیدا نشد. به‌جایش فایل برنامه را انتخاب کنید.',
   'Browse for an app': 'انتخاب فایل برنامه',
   'everything this app sends': 'همهٔ ترافیک این برنامه',
+  'All groups': 'همهٔ گروه‌ها',
 }
 
 export default dict

@@ -54,6 +54,8 @@ export function ConnModule(p: {
   mode: Mode
   conflicts: Conflict[]
   disabled: boolean
+  /** Narrow window: the sidebar is a navigation rail, so only the state and the main button fit. */
+  rail?: boolean
   /** The window lost its link to the engine, so the last known state may be out of date. */
   linkLost?: boolean
   compact?: boolean
@@ -77,6 +79,30 @@ export function ConnModule(p: {
       )}
     </div>
   )
+
+  if (p.rail) {
+    const warn = p.conflicts.find((c) => c.kind === 'vpn_adapter') ?? p.conflicts[0]
+    const label = phase === 'on' ? t('Disconnect') : phase === 'connecting' ? t('Connecting…') : t('Connect')
+    return (
+      <section className={`cm rail ${shown}`} aria-label={t('Connection')}>
+        {warn && (
+          <span className="cm-warn" role="img" aria-label={conflictLabel(warn)} title={`${conflictLabel(warn)}. ${conflictDetail(warn)}`}>
+            <AlertTriangle size={16} />
+          </span>
+        )}
+        {head}
+        <button
+          className={`cm-btn ${phase === 'on' ? 'stop' : phase === 'connecting' ? 'busy' : 'go'}`}
+          aria-label={label}
+          title={label}
+          onClick={phase === 'on' ? p.onDisconnect : phase === 'connecting' ? undefined : p.onConnect}
+          disabled={phase === 'connecting' || (phase === 'off' && (p.disabled || !server))}
+        >
+          {phase === 'connecting' ? <StateGlyph state="connecting" size={16} /> : <Power size={18} aria-hidden />}
+        </button>
+      </section>
+    )
+  }
 
   if (p.compact)
     return (

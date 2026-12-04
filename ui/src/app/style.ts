@@ -1097,4 +1097,31 @@ export const CSS = `
 .hy .only-note { margin:6px 0 0; font-size:12px; line-height:17px; color:#a1a1a8; }
 .add-dlg .add-file-note { font-size:12px; line-height:17px; color:#a1a1a8; max-width:420px; }
 .hy .only-note.warn { color:var(--md-warning); }
+
+/* Navigation rail below 1200px (Material 3, medium and expanded windows). */
+.hy .side.rail { width:88px; padding:12px 6px; align-items:stretch; }
+.hy .side.rail .brand { justify-content:center; padding:4px 0 12px; }
+.hy .side.rail .brand .wm, .hy .side.rail .brand .demo { display:none; }
+.hy .side.rail .upd-pill { position:absolute; top:6px; inset-inline-end:6px; width:22px; height:22px; padding:0; font-size:0; gap:0; justify-content:center; }
+.hy .side.rail .brand { position:relative; }
+.hy .side.rail .cmdk-btn { justify-content:center; padding:0; }
+.hy .side.rail .cmdk-btn span, .hy .side.rail .cmdk-btn kbd { display:none; }
+.hy .side.rail .nav-sub-wrap { display:none; }
+.hy .side.rail .nav { position:relative; flex-direction:column; justify-content:center; gap:4px; height:56px; padding:4px 2px; font-size:12px; line-height:16px; text-align:center; border-radius:16px; }
+.hy .side.rail .nav svg { width:20px; height:20px; }
+.hy .side.rail .nav .cnt { position:absolute; top:2px; inset-inline-start:calc(50% + 9px); margin:0; min-width:18px; height:16px; padding:0 4px; font-size:10px; border-radius:8px; }
+.hy .side.rail nav { gap:4px; }
+.hy .cm.rail { display:flex; flex-direction:column; align-items:center; gap:10px; padding:12px 4px 4px; text-align:center; }
+.hy .cm.rail .cm-head { flex-direction:column; gap:6px; }
+.hy .cm.rail .cm-title { font-size:12px; line-height:16px; white-space:normal; }
+.hy .cm.rail .cm-btn { width:56px; height:56px; border-radius:16px; padding:0; }
+.hy .cm.rail .cm-warn { color:var(--md-warning); display:grid; place-items:center; }
+.hy .group-pick select { height:32px; padding:0 28px 0 12px; border-radius:8px; border:0; background:var(--md-surface-high); color:var(--t1); font:inherit; cursor:pointer; max-width:220px; }
+.hy .group-pick select:focus-visible { outline:2px solid var(--accent-ink); outline-offset:2px; }
+@media (max-width:1099px) {
+  .hy .set-body { flex-direction:column; }
+  .hy .set-nav { flex-direction:row; width:auto; min-width:0; max-width:none; padding:10px 16px; gap:6px; border-right:0; border-left:0; border-bottom:1px solid var(--hair); overflow-x:auto; overflow-y:hidden; scrollbar-width:none; }
+  .hy .set-nav button { flex:none; height:32px; padding:0 12px; border-radius:8px; box-shadow:inset 0 0 0 1px var(--md-outline-variant); }
+  .hy .set-nav button[aria-current] { background:var(--md-secondary-container); color:var(--md-on-secondary-container); box-shadow:none; }
+}
 `

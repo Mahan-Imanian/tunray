@@ -15,6 +15,7 @@ import { Signal, Tabs } from './controls'
 import { getLang, ms, t, useLang } from './i18n'
 import { updateSubs } from './subsActions'
 import { Fit } from './Fit'
+import { useRail } from './useNarrow'
 import { ServerMenu } from './ServerMenu'
 import { AddDialog, type Source } from './AddDialog'
 import { UpdateOutcome, UpdatePill } from './UpdateUI'
@@ -100,6 +101,7 @@ export default function VpnApp() {
   const [announce, setAnnounce] = useState('')
   const [addOpen, setAddOpen] = useState(false)
   const [addSource, setAddSource] = useState<Source | undefined>()
+  const rail = useRail()
   const [authFor, setAuthFor] = useState<{ id: string; name: string; then: boolean } | null>(null)
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
   const [menuFor, setMenuFor] = useState<string | null>(null)
@@ -627,7 +629,7 @@ export default function VpnApp() {
         }}
         toastOptions={{ unstyled: true, classNames: { toast: 'tt', title: 'tt-title', description: 'tt-desc', actionButton: 'tt-act', cancelButton: 'tt-cancel', closeButton: 'tt-close', icon: 'tt-icon', content: 'tt-body' } }}
       />
-      <aside className="side" aria-label={t('Sidebar')}>
+      <aside className={`side${rail ? ' rail' : ''}`} aria-label={t('Sidebar')}>
         <div className="brand">
           <img src={logo} alt="" width={28} height={28} aria-hidden />
           <span className="wm" aria-hidden>
@@ -700,6 +702,7 @@ export default function VpnApp() {
           disabled={engineDown}
           linkLost={!link.connected && snap != null}
           compact={page === 'overview'}
+          rail={rail}
           onConnect={() => {
             const target = chosen
             if (target) connect(target.id)
@@ -830,6 +833,19 @@ export default function VpnApp() {
                 onChange={setFilter}
                 items={(['all', 'working', 'untested', 'failed'] as Filter[]).map((f) => ({ value: f, label: LABEL[f], count: counts[f], tone: f === 'failed' ? ('error' as const) : undefined }))}
               />
+              {rail && groups.length > 0 && (
+                <label className="group-pick">
+                  <span className="sr-only">{t('Group')}</span>
+                  <select value={group ?? ''} onChange={(e) => setGroup(e.target.value || null)}>
+                    <option value="">{t('All groups')}</option>
+                    {groups.map(([g, n]) => (
+                      <option key={g} value={g}>
+                        {g} ({n})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               {failedIds.length > 0 && !busy && (
                 <Popover open={failedConfirm} onOpenChange={setFailedConfirm}>
                   <PopoverTrigger

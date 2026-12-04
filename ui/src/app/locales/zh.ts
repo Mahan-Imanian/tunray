@@ -265,7 +265,7 @@ const dict: Record<string, string> = {
   'Changes save as you make them': '更改会自动保存',
   'Settings sections': '设置分区',
   'The language of the app. Server names and engine messages stay as they are.': '应用界面的语言。服务器名称和内核消息保持原样。',
-  'Who uses the connection once you connect. You can also switch this in the sidebar.': '连接后哪些应用使用此连接。也可以在侧边栏中切换。',
+  'Who uses the connection once you connect. You can also switch this from Ctrl K.': '连接后哪些应用使用此连接。也可以通过 Ctrl K 切换。',
   'Only apps you point at the local ports. Windows settings stay as they are.': '仅限指向本地端口的应用。不改动 Windows 设置。',
   'Sets the Windows proxy, so browsers and most apps use it. Your old setting comes back when you disconnect, even after a crash.': '设置 Windows 系统代理，浏览器和大多数应用都会使用。断开后会恢复原有设置，即使程序崩溃也一样。',
   'VPN mode': 'VPN 模式',
@@ -697,6 +697,7 @@ const dict: Record<string, string> = {
   'No apps found. Browse for one instead.': '没有找到应用。请改为浏览选择。',
   'Browse for an app': '浏览选择应用',
   'everything this app sends': '此应用的所有流量',
+  'All groups': '所有分组',
 }
 
 export default dict

@@ -265,7 +265,7 @@ const dict: Record<string, string> = {
   'Changes save as you make them': 'Изменения сохраняются сразу',
   'Settings sections': 'Разделы настроек',
   'The language of the app. Server names and engine messages stay as they are.': 'Язык интерфейса. Названия серверов и сообщения ядра не переводятся.',
-  'Who uses the connection once you connect. You can also switch this in the sidebar.': 'Кто пользуется подключением после его установки. Это можно переключить и на боковой панели.',
+  'Who uses the connection once you connect. You can also switch this from Ctrl K.': 'Кто пользуется подключением после его установки. Это можно переключить и через Ctrl K.',
   'Only apps you point at the local ports. Windows settings stay as they are.': 'Только приложения, которые вы направили на локальные порты. Настройки Windows не меняются.',
   'Sets the Windows proxy, so browsers and most apps use it. Your old setting comes back when you disconnect, even after a crash.': 'Задаёт прокси Windows, чтобы им пользовались браузеры и большинство приложений. После отключения прежняя настройка вернётся, даже после сбоя.',
   'VPN mode': 'Режим VPN',
@@ -697,6 +697,7 @@ const dict: Record<string, string> = {
   'No apps found. Browse for one instead.': 'Приложения не найдены. Выберите файл приложения.',
   'Browse for an app': 'Выбрать файл приложения',
   'everything this app sends': 'весь трафик этого приложения',
+  'All groups': 'Все группы',
 }
 
 export default dict

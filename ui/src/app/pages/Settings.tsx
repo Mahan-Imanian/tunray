@@ -219,7 +219,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
               <Choice label={t('Language')} value={lang} onChange={setLang} items={LANGS.map((l) => ({ value: l.id, label: <span lang={l.id} dir={l.dir}>{l.name}</span> }))} />
             </Section>
 
-            <Section id="connection" title={t('Connection')} desc={t('Who uses the connection once you connect. You can also switch this in the sidebar.')}>
+            <Section id="connection" title={t('Connection')} desc={t('Who uses the connection once you connect. You can also switch this from Ctrl K.')}>
               <div className="tiles" role="radiogroup" aria-label={t('Who uses the connection')}>
                 <button className="tile" role="radio" aria-checked={mode === 'ports'} disabled={ctx.engineDown} onClick={() => mode !== 'ports' && void setMode('ports')}>
                   <span className="tile-ic">
