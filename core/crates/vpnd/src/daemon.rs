@@ -37,10 +37,57 @@ struct Testing {
     total: usize,
     started_at: u64,
     cancel: CancellationToken,
-    /// Test runs sharing this progress: a test asked for while one runs (servers just added, say) joins it.
-    runs: usize,
-    /// Working servers found by runs that already finished.
-    ok: usize,
+    /// Every server this run has tested or will test, so a joining request doesn't test one twice.
+    planned: std::collections::HashSet<String>,
+    /// Servers from requests that joined this run. They're tested after the current batch, in the same tester, so
+    /// two testers never pick the same free ports.
+    queue: Vec<Profile>,
+    /// A request that couldn't join (this run was cancelled): it starts as a fresh run when this one ends.
+    next: Option<NextTest>,
+}
+
+struct NextTest {
+    ids: Option<Vec<String>>,
+    kind: TestKind,
+    concurrency: Option<usize>,
+}
+
+#[derive(Debug, PartialEq)]
+enum TestJoin {
+    Start,
+    Join,
+    AfterCancelled,
+    Busy,
+}
+
+/// How a test request meets the one already running.
+fn test_join(running: Option<(&TestKind, bool)>, kind: &TestKind) -> TestJoin {
+    match running {
+        None => TestJoin::Start,
+        Some((_, true)) => TestJoin::AfterCancelled,
+        Some((k, false)) if k == kind => TestJoin::Join,
+        Some(_) => TestJoin::Busy,
+    }
+}
+
+fn merge_next(old: Option<NextTest>, new: NextTest) -> NextTest {
+    match old {
+        Some(o) if o.kind == new.kind => {
+            let ids = match (o.ids, new.ids) {
+                (Some(mut a), Some(b)) => {
+                    for id in b {
+                        if !a.contains(&id) {
+                            a.push(id);
+                        }
+                    }
+                    Some(a)
+                }
+                _ => None,
+            };
+            NextTest { ids, kind: new.kind, concurrency: new.concurrency.or(o.concurrency) }
+        }
+        _ => new,
+    }
 }
 
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -152,6 +199,49 @@ fn plain_sign_in(p: &Profile) -> Result<Profile> {
     Ok(p)
 }
 
+#[derive(Debug, PartialEq)]
+enum ModeAction {
+    Nothing,
+    EndOpenVpn,
+    Reopen(String),
+    /// A connect in the old mode is running, so the server goes again in the new mode once it's done.
+    AfterConnect(String),
+}
+
+/// What a VPN mode switch does to the connection. Only a real change of mode reconnects, and a connect that's still
+/// running is never replaced by the server it's leaving.
+fn vpn_mode_action(enabled: bool, was: bool, connecting: bool, target: Option<&str>, session: Option<&str>, vpn: Option<&str>, ovpn: impl Fn(&str) -> bool) -> ModeAction {
+    if connecting {
+        return match target {
+            Some(id) if ovpn(id) && !enabled => ModeAction::EndOpenVpn,
+            Some(id) if enabled != was => ModeAction::AfterConnect(id.to_string()),
+            _ => ModeAction::Nothing,
+        };
+    }
+    let Some(id) = session.or(vpn) else { return ModeAction::Nothing };
+    if ovpn(id) && !enabled {
+        return ModeAction::EndOpenVpn;
+    }
+    if enabled == vpn.is_some() { ModeAction::Nothing } else { ModeAction::Reopen(id.to_string()) }
+}
+
+/// A start that failed on this PC (the engine, its ports or the service), where a check of the server's network
+/// would point at the wrong thing.
+fn local_failure(detail: &str) -> bool {
+    [
+        "did not open port",
+        "Xray stopped while starting",
+        "Xray rejected the config",
+        "failed its integrity check",
+        "VPN adapter did not come up",
+        "TunRay service",
+        "needs TunRay installed",
+        "local port is already taken",
+    ]
+    .iter()
+    .any(|m| detail.contains(m))
+}
+
 /// How long a passed test lets a connect go live before its check.
 const FRESH_RESULT_MS: u64 = 30 * 60 * 1000;
 const MAX_LOGS: usize = 2000;
@@ -195,6 +285,8 @@ fn log_level(line: &str) -> &'static str {
 struct Inner {
     /// A server picked while another connect was running. The latest pick wins.
     queued: Option<String>,
+    /// The queued server goes again even if it's the live one (a mode switch made during a connect).
+    queued_reopen: bool,
     profiles: Vec<Profile>,
     results: HashMap<String, Results>,
     session: Option<Session>,
@@ -227,6 +319,8 @@ pub struct Daemon {
     queue_kick: tokio::sync::Notify,
     /// Rules changed while a connect ran, so they go into the new connection once it's up.
     routing_kick: tokio::sync::Notify,
+    /// One rules update at a time, so an older set can't land after a newer one.
+    routing_lock: Mutex<()>,
     /// Bumped by every connect and disconnect, so an overtaken connect throws its result away instead of reconnecting.
     conn_gen: std::sync::atomic::AtomicU64,
     /// True while a connect runs, so a test running at the same time holds new probes back.
@@ -284,10 +378,12 @@ impl Daemon {
         Arc::new(Self {
             queue_kick: tokio::sync::Notify::new(),
             routing_kick: tokio::sync::Notify::new(),
+            routing_lock: Mutex::new(()),
             conn_gen: std::sync::atomic::AtomicU64::new(0),
             hold_tests: tokio::sync::watch::channel(false).0,
             inner: Mutex::new(Inner {
                 queued: None,
+                queued_reopen: false,
                 profiles,
                 results,
                 session: None,
@@ -360,6 +456,20 @@ impl Daemon {
     fn failure(self: &Arc<Self>, kind: &'static str, server: String, kept: Option<String>, title: String, detail: String, always: bool) {
         if !always && self.recovering.load(std::sync::atomic::Ordering::SeqCst) {
             self.push_log("warning", "app", format!("{title}: {detail}"));
+            return;
+        }
+        if local_failure(&detail) {
+            self.push_log("error", "app", format!("{title}: {detail}"));
+            let _ = self.events.send(Event::Notice {
+                level: "error".into(),
+                title,
+                detail: Some(detail),
+                kind: Some(kind.into()),
+                server: Some(server),
+                kept,
+                diagnosis: None,
+                amount: None,
+            });
             return;
         }
         let me = self.clone();
@@ -691,136 +801,190 @@ impl Daemon {
     }
 
     pub async fn test(self: &Arc<Self>, ids: Option<Vec<String>>, kind: TestKind, concurrency: Option<usize>) -> Result<()> {
-        let test_cfg: (usize, u64, String);
         let (profiles, cancel) = {
             let mut inner = self.inner.lock().await;
             let profiles: Vec<Profile> = inner.profiles.iter().filter(|p| ids.as_ref().is_none_or(|ids| ids.contains(&p.id))).cloned().collect();
             if profiles.is_empty() {
                 bail!("There are no servers to test");
             }
-            test_cfg = (inner.settings.test_concurrency, inner.settings.test_timeout_secs, inner.settings.probe_url.clone());
-            let cancel = match inner.testing.as_mut() {
-                Some(t) => {
-                    t.total += profiles.len();
-                    t.runs += 1;
-                    t.cancel.clone()
+            let running = inner.testing.as_ref().map(|t| (&t.kind, t.cancel.is_cancelled()));
+            match test_join(running, &kind) {
+                TestJoin::Busy => bail!("A test is already running"),
+                TestJoin::AfterCancelled => {
+                    if let Some(t) = inner.testing.as_mut() {
+                        t.next = Some(merge_next(t.next.take(), NextTest { ids, kind, concurrency }));
+                    }
+                    return Ok(());
                 }
-                None => {
+                TestJoin::Join => {
+                    if let Some(t) = inner.testing.as_mut() {
+                        let fresh: Vec<Profile> = profiles.into_iter().filter(|p| t.planned.insert(p.id.clone())).collect();
+                        t.total += fresh.len();
+                        t.queue.extend(fresh);
+                    }
+                    drop(inner);
+                    self.broadcast_state().await;
+                    return Ok(());
+                }
+                TestJoin::Start => {
                     let cancel = CancellationToken::new();
-                    inner.testing = Some(Testing { kind: kind.clone(), done: 0, total: profiles.len(), started_at: now_ms(), cancel: cancel.clone(), runs: 1, ok: 0 });
-                    cancel
+                    inner.testing = Some(Testing {
+                        kind: kind.clone(),
+                        done: 0,
+                        total: profiles.len(),
+                        started_at: now_ms(),
+                        cancel: cancel.clone(),
+                        planned: profiles.iter().map(|p| p.id.clone()).collect(),
+                        queue: Vec::new(),
+                        next: None,
+                    });
+                    (profiles, cancel)
                 }
-            };
-            (profiles, cancel)
+            }
         };
         self.broadcast_state().await;
-        let bin = self.cores.active_binary().map(|(_, b)| b);
         let me = self.clone();
-        tokio::spawn(async move {
-            // With another VPN on, test from the real adapter, so results hold once that VPN is off.
-            let interface = tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().ok().and_then(|a| vpn_core::netenv::physical_adapter(&a))).await.ok().flatten();
-            if let Some(name) = &interface {
-                me.push_log("info", "app", format!("Another VPN is on, so servers are tested through {name} directly"));
+        tokio::spawn(async move { me.run_tests(profiles, kind, concurrency, cancel).await });
+        Ok(())
+    }
+
+    /// Runs a test, then the servers that joined it, then a request that came in after it was cancelled.
+    async fn run_tests(self: &Arc<Self>, mut profiles: Vec<Profile>, mut kind: TestKind, mut concurrency: Option<usize>, mut cancel: CancellationToken) {
+        loop {
+            let mut ok = 0usize;
+            let mut failed = None;
+            loop {
+                let (n, err) = self.test_batch(&profiles, &kind, concurrency, &cancel).await;
+                ok += n;
+                if failed.is_none() {
+                    failed = err;
+                }
+                let more = {
+                    let mut inner = self.inner.lock().await;
+                    match inner.testing.as_mut() {
+                        Some(t) if !cancel.is_cancelled() => std::mem::take(&mut t.queue),
+                        _ => Vec::new(),
+                    }
+                };
+                if more.is_empty() {
+                    break;
+                }
+                profiles = more;
             }
-            let around = interface.is_some();
-            let (tx, mut rx) = mpsc::unbounded_channel::<tester::TestResult>();
-            let updater = {
-                let me = me.clone();
-                let kind = kind.clone();
-                tokio::spawn(async move {
-                    let mut ok = 0usize;
-                    while let Some(r) = rx.recv().await {
-                        let Some(last) = to_last(&r.outcome) else { continue };
-                        if matches!(last, LastResult::Ok { .. }) {
-                            ok += 1;
-                        }
-                        let (done, total) = {
-                            let mut inner = me.inner.lock().await;
-                            let e = inner.results.entry(r.id.clone()).or_default();
-                            match kind {
-                                TestKind::Ping => e.ping = Some(last.clone()),
-                                TestKind::Real => {
-                                    e.real = Some(last.clone());
-                                    e.via_vpn = r.via_vpn;
-                                    e.direct_around_vpn = around && !r.via_vpn && matches!(last, LastResult::Ok { .. });
-                                }
-                            }
-                            e.tested_at = Some(now_ms());
-                            let t = inner.testing.as_mut().map(|t| {
-                                t.done += 1;
-                                (t.done, t.total)
-                            });
-                            t.unwrap_or((0, 0))
-                        };
-                        let _ = me.events.send(Event::TestResult { id: r.id, kind: kind.clone(), result: last, done, total });
-                    }
-                    ok
-                })
-            };
-            let opts = TestOptions {
-                concurrency: concurrency.unwrap_or(test_cfg.0),
-                timeout: std::time::Duration::from_secs(test_cfg.1),
-                probe_url: test_cfg.2,
-                interface,
-                hold: Some(me.hold_tests.subscribe()),
-            };
-            let send = |r: &tester::TestResult| {
-                let _ = tx.send(r.clone());
-            };
-            // OpenVPN servers get their own reachability check since Xray can't run them.
-            let (ovpn, xray): (Vec<Profile>, Vec<Profile>) = profiles.iter().cloned().partition(|p| matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }));
-            let ovpn_task = {
-                let (tx, opts, cancel) = (tx.clone(), opts.clone(), cancel.clone());
-                tokio::spawn(async move { tester::reach_openvpn_all(&ovpn, &opts, &cancel, |r| drop(tx.send(r.clone()))).await })
-            };
-            let failed = match kind {
-                _ if xray.is_empty() => None,
-                TestKind::Ping => {
-                    tester::tcp_ping_all(&xray, &opts, &cancel, send).await;
-                    None
+            let (total, next) = {
+                let mut inner = self.inner.lock().await;
+                let t = inner.testing.take();
+                let total = t.as_ref().map_or(profiles.len(), |t| t.total);
+                let next = t.and_then(|t| t.next).and_then(|n| {
+                    let ps: Vec<Profile> = inner.profiles.iter().filter(|p| n.ids.as_ref().is_none_or(|ids| ids.contains(&p.id))).cloned().collect();
+                    (!ps.is_empty()).then_some((ps, n.kind, n.concurrency))
+                });
+                if let Some((ps, k, _)) = &next {
+                    inner.testing = Some(Testing {
+                        kind: k.clone(),
+                        done: 0,
+                        total: ps.len(),
+                        started_at: now_ms(),
+                        cancel: CancellationToken::new(),
+                        planned: ps.iter().map(|p| p.id.clone()).collect(),
+                        queue: Vec::new(),
+                        next: None,
+                    });
                 }
-                TestKind::Real => match bin {
-                    Ok(bin) => tester::real_delay_all(&bin, &xray, &opts, &cancel, send).await.err(),
-                    Err(e) => Some(e),
-                },
+                self.persist(&inner);
+                (total, next.map(|n| (n, inner.testing.as_ref().map(|t| t.cancel.clone()).unwrap_or_default())))
             };
-            let _ = ovpn_task.await;
-            drop(tx);
-            let mut ok = updater.await.unwrap_or(0);
-            let (last, total) = {
-                let mut inner = me.inner.lock().await;
-                match inner.testing.as_mut() {
-                    Some(t) if t.runs > 1 => {
-                        t.runs -= 1;
-                        t.ok += ok;
-                        (false, t.total)
-                    }
-                    t => {
-                        ok += t.as_ref().map_or(0, |t| t.ok);
-                        let total = t.map_or(profiles.len(), |t| t.total);
-                        inner.testing = None;
-                        me.persist(&inner);
-                        (true, total)
-                    }
-                }
-            };
-            if !last {
-                if let Some(e) = failed {
-                    me.notice("error", "The test could not run", Some(format!("{e:#}")));
-                }
-                me.broadcast_state().await;
-                return;
-            }
             let ran = failed.is_none();
             if let Some(e) = failed {
-                me.notice("error", "The test could not run", Some(format!("{e:#}")));
+                self.notice("error", "The test could not run", Some(format!("{e:#}")));
             }
-            let auto = me.inner.lock().await.settings.remove_failed_after_test;
-            let removed = if auto && ran && kind == TestKind::Real && ok > 0 && !cancel.is_cancelled() { me.remove_failed().await.unwrap_or(0) } else { 0 };
-            let _ = me.events.send(Event::TestFinished { kind, ok, total, cancelled: cancel.is_cancelled(), removed });
-            me.broadcast_state().await;
-        });
-        Ok(())
+            let auto = self.inner.lock().await.settings.remove_failed_after_test;
+            let removed = if auto && ran && kind == TestKind::Real && ok > 0 && !cancel.is_cancelled() { self.remove_failed().await.unwrap_or(0) } else { 0 };
+            let _ = self.events.send(Event::TestFinished { kind: kind.clone(), ok, total, cancelled: cancel.is_cancelled(), removed });
+            self.broadcast_state().await;
+            let Some(((ps, k, c), token)) = next else { break };
+            (profiles, kind, concurrency, cancel) = (ps, k, c, token);
+        }
+    }
+
+    /// Tests one batch of servers and records each result as it comes. Returns how many worked, and why the
+    /// tester couldn't run if it couldn't.
+    async fn test_batch(self: &Arc<Self>, profiles: &[Profile], kind: &TestKind, concurrency: Option<usize>, cancel: &CancellationToken) -> (usize, Option<anyhow::Error>) {
+        let test_cfg = {
+            let inner = self.inner.lock().await;
+            (inner.settings.test_concurrency, inner.settings.test_timeout_secs, inner.settings.probe_url.clone())
+        };
+        let bin = self.cores.active_binary().map(|(_, b)| b);
+        // With another VPN on, test from the real adapter, so results hold once that VPN is off.
+        let interface = tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().ok().and_then(|a| vpn_core::netenv::physical_adapter(&a))).await.ok().flatten();
+        if let Some(name) = &interface {
+            self.push_log("info", "app", format!("Another VPN is on, so servers are tested through {name} directly"));
+        }
+        let around = interface.is_some();
+        let (tx, mut rx) = mpsc::unbounded_channel::<tester::TestResult>();
+        let updater = {
+            let me = self.clone();
+            let kind = kind.clone();
+            tokio::spawn(async move {
+                let mut ok = 0usize;
+                while let Some(r) = rx.recv().await {
+                    let Some(last) = to_last(&r.outcome) else { continue };
+                    if matches!(last, LastResult::Ok { .. }) {
+                        ok += 1;
+                    }
+                    let (done, total) = {
+                        let mut inner = me.inner.lock().await;
+                        let e = inner.results.entry(r.id.clone()).or_default();
+                        match kind {
+                            TestKind::Ping => e.ping = Some(last.clone()),
+                            TestKind::Real => {
+                                e.real = Some(last.clone());
+                                e.via_vpn = r.via_vpn;
+                                e.direct_around_vpn = around && !r.via_vpn && matches!(last, LastResult::Ok { .. });
+                            }
+                        }
+                        e.tested_at = Some(now_ms());
+                        let t = inner.testing.as_mut().map(|t| {
+                            t.done += 1;
+                            (t.done, t.total)
+                        });
+                        t.unwrap_or((0, 0))
+                    };
+                    let _ = me.events.send(Event::TestResult { id: r.id, kind: kind.clone(), result: last, done, total });
+                }
+                ok
+            })
+        };
+        let opts = TestOptions {
+            concurrency: concurrency.unwrap_or(test_cfg.0),
+            timeout: std::time::Duration::from_secs(test_cfg.1),
+            probe_url: test_cfg.2,
+            interface,
+            hold: Some(self.hold_tests.subscribe()),
+        };
+        let send = |r: &tester::TestResult| {
+            let _ = tx.send(r.clone());
+        };
+        // OpenVPN servers get their own reachability check since Xray can't run them.
+        let (ovpn, xray): (Vec<Profile>, Vec<Profile>) = profiles.iter().cloned().partition(|p| matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }));
+        let ovpn_task = {
+            let (tx, opts, cancel) = (tx.clone(), opts.clone(), cancel.clone());
+            tokio::spawn(async move { tester::reach_openvpn_all(&ovpn, &opts, &cancel, |r| drop(tx.send(r.clone()))).await })
+        };
+        let failed = match kind {
+            _ if xray.is_empty() => None,
+            TestKind::Ping => {
+                tester::tcp_ping_all(&xray, &opts, cancel, send).await;
+                None
+            }
+            TestKind::Real => match bin {
+                Ok(bin) => tester::real_delay_all(&bin, &xray, &opts, cancel, send).await.err(),
+                Err(e) => Some(e),
+            },
+        };
+        let _ = ovpn_task.await;
+        drop(tx);
+        (updater.await.unwrap_or(0), failed)
     }
 
     pub async fn cancel_test(&self) {
@@ -887,6 +1051,7 @@ impl Daemon {
             if inner.phase == ConnPhase::Connecting {
                 if inner.target.as_deref() != Some(id.as_str()) {
                     inner.queued = Some(id);
+                    inner.queued_reopen = false;
                 }
                 return Ok(());
             }
@@ -1087,6 +1252,9 @@ impl Daemon {
                         inner.target = None;
                         inner.switching_from = None;
                     }
+                    if me.inner.lock().await.settings.routing != routing {
+                        me.routing_kick.notify_one();
+                    }
                     me.push_log("error", "app", format!("Couldn't switch to {}: {error:#}", profile.name));
                     me.failure(
                         "switch_failed",
@@ -1143,8 +1311,7 @@ impl Daemon {
                     Some((id, name)) => {
                         self.failure("switch_failed", profile.name.clone(), Some(name.clone()), format!("{} didn't answer", profile.name), format!("Back on {name}. {why}"), false);
                         // Through the queue, which runs it like any pick and keeps this task out of connect's own.
-                        self.inner.lock().await.queued = Some(id);
-                        self.queue_kick.notify_one();
+                        self.queue(id).await;
                     }
                     None => {
                         let _ = self.disconnect().await;
@@ -1153,6 +1320,14 @@ impl Daemon {
                 }
             }
         }
+    }
+
+    async fn queue(&self, id: String) {
+        let mut inner = self.inner.lock().await;
+        inner.queued = Some(id);
+        inner.queued_reopen = false;
+        drop(inner);
+        self.queue_kick.notify_one();
     }
 
     pub async fn disconnect(self: &Arc<Self>) -> Result<()> {
@@ -1169,6 +1344,7 @@ impl Daemon {
             inner.switching_from = None;
             inner.since = None;
             inner.queued = None;
+            inner.queued_reopen = false;
             inner.vpn.take().map(|_| ()).into_iter().for_each(drop);
             inner.session.take()
         };
@@ -1345,10 +1521,10 @@ impl Daemon {
                 q.queue_kick.notified().await;
                 let next = {
                     let mut inner = q.inner.lock().await;
-                    if inner.phase == ConnPhase::Connecting { None } else { inner.queued.take() }
+                    if inner.phase == ConnPhase::Connecting { None } else { inner.queued.take().map(|id| (id, std::mem::take(&mut inner.queued_reopen))) }
                 };
-                if let Some(id) = next {
-                    let _ = q.connect(id, false).await;
+                if let Some((id, reopen)) = next {
+                    let _ = q.connect(id, reopen).await;
                 }
             }
         });
@@ -1599,8 +1775,9 @@ impl Daemon {
             next.vpn_mode = o.vpn_mode;
             inner.settings = next.clone();
             self.persist(&inner);
-            // VPN mode holds its server outside `session`, so rule changes have to reach it too.
-            let live = inner.session.as_ref().map(|s| s.profile.id.clone()).or_else(|| inner.vpn.as_ref().map(|(p, _)| p.id.clone()));
+            // Only a proxy session uses the local ports and core options. VPN mode doesn't pass them to the service,
+            // so its server stays up. Rules reach both through apply_routing.
+            let live = inner.session.as_ref().map(|s| s.profile.id.clone());
             (routing_changed, conn_changed, live)
         };
         if conn_changed && let Some(id) = live {
@@ -1628,6 +1805,8 @@ impl Daemon {
     /// Puts the current rules into the live connection without dropping it. Only if the core can't take them (a
     /// service from an older version, say) does the connection restart with them.
     async fn apply_routing(self: &Arc<Self>) {
+        // Rules are read after the lock, so whichever call runs last applies the saved set.
+        let _turn = self.routing_lock.lock().await;
         let (routing, proxy, vpn) = {
             let inner = self.inner.lock().await;
             if inner.phase != ConnPhase::On {
@@ -1748,8 +1927,7 @@ impl Daemon {
                         match back {
                             Some((id, name)) => {
                                 self.failure("switch_failed", p.name.clone(), Some(name.clone()), format!("{} didn't answer", p.name), format!("Back on {name}. {why}"), false);
-                                self.inner.lock().await.queued = Some(id);
-                                self.queue_kick.notify_one();
+                                self.queue(id).await;
                             }
                             None => self.failure("connect_failed", p.name.clone(), None, format!("Couldn't connect to {}", p.name), why, false),
                         }
@@ -1771,22 +1949,42 @@ impl Daemon {
             }
             self.svc_call(vpn_svc::proto::Request::Hello).await?;
         }
-        let live = {
+        let action = {
             let mut inner = self.inner.lock().await;
+            let was = inner.settings.vpn_mode;
             inner.settings.vpn_mode = enabled;
-            inner.vpn_service = "ready";
+            if enabled {
+                inner.vpn_service = "ready";
+            }
             self.persist(&inner);
-            inner.session.as_ref().map(|s| s.profile.id.clone()).or_else(|| inner.vpn.as_ref().map(|v| v.0.id.clone()))
+            let i = &*inner;
+            let ovpn = |id: &str| i.profiles.iter().any(|p| p.id == id && matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }));
+            let action = vpn_mode_action(
+                enabled,
+                was,
+                i.phase == ConnPhase::Connecting,
+                i.target.as_deref(),
+                i.session.as_ref().map(|s| s.profile.id.as_str()),
+                i.vpn.as_ref().map(|v| v.0.id.as_str()),
+                ovpn,
+            );
+            if let ModeAction::AfterConnect(id) = &action {
+                inner.queued = Some(id.clone());
+                inner.queued_reopen = true;
+            }
+            if was != enabled {
+                self.push_log("info", "app", format!("VPN mode turned {}", if enabled { "on" } else { "off" }));
+            }
+            action
         };
-        if let Some(id) = live {
-            let ovpn = self.inner.lock().await.profiles.iter().any(|p| p.id == id && matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }));
-            if ovpn && !enabled {
+        match action {
+            ModeAction::EndOpenVpn => {
                 // An OpenVPN server can't carry on as a proxy, so leaving VPN mode ends the connection.
                 self.disconnect().await?;
-                self.notice("info", "Disconnected", Some("OpenVPN servers work in VPN mode only".into()));
-            } else {
-                self.connect(id, true).await?;
+                self.notice("info", "Disconnected", Some("VPN mode was turned off, and OpenVPN servers work in VPN mode only".into()));
             }
+            ModeAction::Reopen(id) => self.connect(id, true).await?,
+            ModeAction::AfterConnect(_) | ModeAction::Nothing => {}
         }
         self.broadcast_state().await;
         Ok(())
@@ -2274,5 +2472,71 @@ mod log_level_tests {
         assert_eq!(log_level(r#"[Error] app/dns: failed to retrieve response for www.google.com. > Post "https://dns.quad9.net/dns-query": context deadline exceeded"#), "debug");
         assert_eq!(log_level("[Error] app/dns: failed to retrieve response for www.google.com. > context deadline exceeded"), "error");
         assert_eq!(log_level("[Warning] core: something"), "warning");
+    }
+}
+
+#[cfg(test)]
+mod mode_tests {
+    use super::{ModeAction, local_failure, vpn_mode_action};
+
+    fn ovpn(id: &str) -> bool {
+        id == "ovpn"
+    }
+
+    #[test]
+    fn unchanged_mode_leaves_a_vpn_session_alone() {
+        assert_eq!(vpn_mode_action(true, true, false, None, None, Some("ovpn"), ovpn), ModeAction::Nothing);
+        assert_eq!(vpn_mode_action(true, true, false, None, None, Some("x"), ovpn), ModeAction::Nothing);
+        assert_eq!(vpn_mode_action(false, false, false, None, Some("x"), None, ovpn), ModeAction::Nothing);
+    }
+
+    #[test]
+    fn leaving_vpn_mode_ends_openvpn_and_reopens_xray() {
+        assert_eq!(vpn_mode_action(false, true, false, None, None, Some("ovpn"), ovpn), ModeAction::EndOpenVpn);
+        assert_eq!(vpn_mode_action(false, true, false, None, None, Some("x"), ovpn), ModeAction::Reopen("x".into()));
+        assert_eq!(vpn_mode_action(true, false, false, None, Some("x"), None, ovpn), ModeAction::Reopen("x".into()));
+    }
+
+    #[test]
+    fn a_running_connect_is_not_replaced_by_the_server_it_leaves() {
+        // A VPN-mode switch keeps the old server in `vpn` until the new one is up.
+        assert_eq!(vpn_mode_action(false, true, true, Some("new"), None, Some("ovpn"), ovpn), ModeAction::AfterConnect("new".into()));
+        assert_eq!(vpn_mode_action(true, true, true, Some("new"), None, Some("old"), ovpn), ModeAction::Nothing);
+        assert_eq!(vpn_mode_action(false, true, true, Some("ovpn"), None, Some("old"), ovpn), ModeAction::EndOpenVpn);
+        assert_eq!(vpn_mode_action(true, false, true, None, None, None, ovpn), ModeAction::Nothing);
+    }
+
+    #[test]
+    fn a_port_that_did_not_open_is_not_blamed_on_the_server() {
+        assert!(local_failure("Xray did not open port 7754 within 8000 ms"));
+        assert!(local_failure("Xray's VPN adapter did not come up"));
+        assert!(!local_failure("It didn't answer in time."));
+        assert!(!local_failure("The server closed the connection during the handshake."));
+    }
+}
+
+#[cfg(test)]
+mod test_join_tests {
+    use super::{NextTest, TestJoin, TestKind, merge_next, test_join};
+
+    #[test]
+    fn only_a_live_run_of_the_same_kind_is_joined() {
+        assert_eq!(test_join(None, &TestKind::Real), TestJoin::Start);
+        assert_eq!(test_join(Some((&TestKind::Real, false)), &TestKind::Real), TestJoin::Join);
+        assert_eq!(test_join(Some((&TestKind::Ping, false)), &TestKind::Real), TestJoin::Busy);
+        assert_eq!(test_join(Some((&TestKind::Real, true)), &TestKind::Real), TestJoin::AfterCancelled);
+        assert_eq!(test_join(Some((&TestKind::Ping, true)), &TestKind::Real), TestJoin::AfterCancelled);
+    }
+
+    #[test]
+    fn requests_after_a_cancel_merge_into_one_run() {
+        let a = NextTest { ids: Some(vec!["a".into(), "b".into()]), kind: TestKind::Real, concurrency: None };
+        let m = merge_next(Some(a), NextTest { ids: Some(vec!["b".into(), "c".into()]), kind: TestKind::Real, concurrency: Some(4) });
+        assert_eq!(m.ids, Some(vec!["a".to_string(), "b".into(), "c".into()]));
+        assert_eq!(m.concurrency, Some(4));
+        let all = merge_next(Some(m), NextTest { ids: None, kind: TestKind::Real, concurrency: None });
+        assert_eq!(all.ids, None);
+        let other = merge_next(Some(all), NextTest { ids: Some(vec!["x".into()]), kind: TestKind::Ping, concurrency: None });
+        assert_eq!((other.kind, other.ids), (TestKind::Ping, Some(vec!["x".to_string()])));
     }
 }
