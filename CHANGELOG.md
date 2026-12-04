@@ -16,6 +16,10 @@ versions may change behaviour and settings.
 - Saving settings no longer drops a VPN-mode connection, and a mode switch made while connecting applies to the server being connected.
 - When a connect fails on this PC, for example because a port didn't open, the notice says so instead of calling the server blocked or offline.
 - TCP OpenVPN servers with a tls key are no longer marked failed when they don't answer the test's hello. They're timed by the TCP connect, as in 0.2.6.
+- A server is only marked failed when a second, calmer try fails too. A busy round of tests or a VPN-mode switch in the middle of one no longer fails servers that work.
+- Connecting no longer replaces a server's tested delay with the slower first check through the new tunnel, so an OpenVPN server's 100 ms ping no longer turns into about 1000 ms.
+- Cancel now always stops a VPN-mode connect. The link to the service could drop while it was busy, and the stop then never arrived.
+- Xray no longer keeps running after VPN mode stops, which held the adapter and slowed down the next connect.
 - `.ovpn` files that write the protocol as `udp-client`, `tcp-server` or similar now import. They failed with "bad protocol associated with host".
 - `.ovpn` files for servers that still use Blowfish (`BF-CBC`) or other old ciphers now connect. TunRay loads OpenSSL's legacy provider for them.
 - OpenVPN servers that use tls-auth, tls-crypt or tls-crypt-v2 now get a real ping over UDP and TCP. TunRay signs or encrypts the hello with the config's own key, so the server answers it.
