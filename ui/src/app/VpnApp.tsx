@@ -545,7 +545,6 @@ export default function VpnApp() {
         <span className="who" aria-hidden>
           <b>
             <Fit className="nm-t" text={s.name} />
-            {isLive && <span className="live">{t('Live')}</span>}
           </b>
           <small>{s.group}</small>
         </span>
@@ -1005,7 +1004,9 @@ export default function VpnApp() {
                             />
                           ) : (
                             <h2 className="ih-name">
-                              <Fit text={cur.name} min={0.72} />
+                              <span dir="auto" title={cur.name}>
+                                {cur.name}
+                              </span>
                               <button
                                 className="icon-btn ih-edit"
                                 aria-label={t('Rename {name}', { name: cur.name })}
@@ -1019,11 +1020,13 @@ export default function VpnApp() {
                               </button>
                             </h2>
                           )}
-                          <div className="sb">{cur.group}</div>
+                          <div className="ih-sub">
+                            <span className="pill" style={{ background: RES[cur.result].bg, color: RES[cur.result].fg }}>
+                              {RES[cur.result].t}
+                            </span>
+                            <span className="sb">{cur.group}</span>
+                          </div>
                         </div>
-                        <span className="pill" style={{ background: RES[cur.result].bg, color: RES[cur.result].fg }}>
-                          {RES[cur.result].t}
-                        </span>
                       </div>
 
                       {cur.reason && (

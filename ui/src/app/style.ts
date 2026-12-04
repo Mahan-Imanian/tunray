@@ -426,6 +426,10 @@ export const CSS = `
 .hy p, .hy small, .hy .card-empty, .hy .sub, .hy .cm-hint, .hy .cw-detail, .hy .prose { text-wrap:pretty; }
 .hy .card-empty, .hy .prose p, .hy .preset small, .hy .rm small { max-width:68ch; }
 .hy .ih h2 { overflow-wrap:anywhere; }
+.hy .ih { align-items:flex-start; }
+.hy .ih-sub { display:flex; align-items:center; gap:8px; margin-top:4px; min-width:0; }
+.hy .ih-sub .pill { justify-self:auto; flex:none; }
+.hy .ih-sub .sb { min-width:0; }
 .hy-dlg, .hy-menu { text-wrap:pretty; overflow-wrap:break-word; }
 
 .hy .set .bar { border-bottom:1px solid var(--hair); }
