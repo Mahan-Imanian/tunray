@@ -199,6 +199,7 @@ impl Controller {
                 let generation = self.generation.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
                 let monitor = self.monitor(&engine, generation);
                 *slot = Some(Session { generation, engine, monitor, base_rules });
+                flush_dns();
                 if plan.quick {
                     self.check_after_start(generation, local, plan.probe.clone());
                 }
@@ -280,6 +281,9 @@ impl Controller {
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
         self.restore();
+        if !replacing {
+            flush_dns();
+        }
         tracing::info!("VPN mode is off");
     }
 
@@ -636,6 +640,21 @@ async fn tcp_through_adapter(dns: &[String]) -> Result<u32> {
 }
 
 /// A new session makes adapters with the same names, and Wintun can't while Windows is still removing the old ones.
+/// Windows keeps answers from before the switch: the ISP's, which in filtered networks point blocked sites at a
+/// filter page that fails TLS (ERR_SSL_UNRECOGNIZED_NAME_ALERT), or the tunnel's after it's gone.
+fn flush_dns() {
+    let mut cmd = std::process::Command::new("ipconfig");
+    cmd.arg("/flushdns").stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    if let Err(e) = cmd.spawn() {
+        tracing::warn!("couldn't clear the DNS cache: {e}");
+    }
+}
+
 async fn wait_adapters_gone() {
     let t0 = std::time::Instant::now();
     while t0.elapsed() < Duration::from_secs(3) {
