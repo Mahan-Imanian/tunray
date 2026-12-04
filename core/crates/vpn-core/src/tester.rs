@@ -179,10 +179,14 @@ pub async fn reach_openvpn(p: &Profile, timeout: Duration) -> Outcome {
     if stream.write_all(&framed).await.is_err() {
         return Outcome::Reachable { ms: connect_ms };
     }
+    // A signed hello can go unanswered when the server's wrap or key direction differs from what the config says,
+    // while OpenVPN itself still connects. Those servers fall back to the TCP connect time, as in 0.2.6.
+    let signed = !matches!(wrap, Wrap::None);
     let mut head = [0u8; 3];
     match tokio::time::timeout(timeout.min(Duration::from_secs(4)), stream.read_exact(&mut head)).await {
         Ok(Ok(_)) if is_server_reset(&head[2..]) => Outcome::Reachable { ms: sent.elapsed().as_millis() as u32 },
         Ok(Ok(_)) => Outcome::Failed { reason: "Something answered, but not an OpenVPN server".into() },
+        _ if signed => Outcome::Reachable { ms: connect_ms },
         Ok(Err(_)) => Outcome::Failed { reason: "The server closed the connection".into() },
         Err(_) => Outcome::Failed { reason: "No answer: blocked or offline".into() },
     }
