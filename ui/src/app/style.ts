@@ -41,7 +41,8 @@ export const CSS = `
 .hy .listwrap { flex:1; min-width:0; display:flex; flex-direction:column; }
 .hy .cols { display:grid; grid-template-columns:44px minmax(0,1fr) 176px 84px 112px; align-items:center; }
 .hy .thead { height:32px; padding:0 12px; color:var(--t2); font-size:12px; font-weight:500; border-bottom:1px solid var(--line); }
-.hy .thead button { border:0; background:none; cursor:pointer; display:inline-flex; align-items:center; gap:4px; color:inherit; font:inherit; justify-self:end; border-radius:4px; }
+.hy .thead button { border:0; background:none; cursor:pointer; display:inline-flex; align-items:center; gap:4px; color:inherit; font:inherit; justify-self:end; height:32px; padding:0 8px; margin-inline-start:-8px; border-radius:8px; transition:background-color .15s; }
+.hy .thead button:hover { background:rgba(255,255,255,.08); color:var(--t1); }
 .hy .list { flex:1; overflow:auto; outline:none; padding:4px 6px; }
 .hy .row { position:relative; height:52px; padding:0 6px; border-radius:9px; cursor:pointer; }
 .hy .row:hover .bgh { opacity:1; }
