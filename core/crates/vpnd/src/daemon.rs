@@ -241,6 +241,17 @@ fn local_failure(detail: &str) -> bool {
     .any(|m| detail.contains(m))
 }
 
+/// A connect's check pays for the tunnel and TLS handshakes, so it reads several times slower than the test's delay.
+/// It only fills in a server that has no delay yet, and an OpenVPN server keeps its own kind of ping.
+fn record_connected(e: &mut Results, ms: u32, openvpn: bool) {
+    match (&e.real, openvpn) {
+        (Some(LastResult::Reachable { .. }), true) | (Some(LastResult::Ok { .. }), false) => {}
+        (_, true) => e.real = Some(LastResult::Reachable { ms }),
+        (_, false) => e.real = Some(LastResult::Ok { ms }),
+    }
+    e.tested_at = Some(now_ms());
+}
+
 /// How long a passed test lets a connect go live before its check.
 const FRESH_RESULT_MS: u64 = 30 * 60 * 1000;
 const MAX_LOGS: usize = 2000;
@@ -1222,9 +1233,7 @@ impl Daemon {
                         }
                         // An unchecked start keeps the test's time, so it can't keep itself fresh.
                         if unverified_from.is_none() {
-                            let e = inner.results.entry(profile.id.clone()).or_default();
-                            e.real = Some(LastResult::Ok { ms });
-                            e.tested_at = Some(now_ms());
+                            record_connected(inner.results.entry(profile.id.clone()).or_default(), ms, false);
                         }
                     }
                     me.watch_session(events, profile.id.clone());
@@ -1290,9 +1299,7 @@ impl Daemon {
         }
         match r {
             Ok(ms) => {
-                let e = inner.results.entry(profile.id.clone()).or_default();
-                e.real = Some(LastResult::Ok { ms });
-                e.tested_at = Some(now_ms());
+                record_connected(inner.results.entry(profile.id.clone()).or_default(), ms, false);
                 if let Some(s) = inner.session.as_mut() {
                     s.verified_ms = ms;
                 }
@@ -2086,9 +2093,8 @@ impl Daemon {
                     inner.settings.last_server = Some(profile.id.clone());
                     // A quick start keeps the test's time, so it can't keep itself fresh.
                     if fresh.is_none() {
-                        let e = inner.results.entry(profile.id.clone()).or_default();
-                        e.real = Some(LastResult::Ok { ms });
-                        e.tested_at = Some(now_ms());
+                        let openvpn = matches!(profile.protocol, vpn_core::model::Protocol::OpenVpn { .. });
+                        record_connected(inner.results.entry(profile.id.clone()).or_default(), ms, openvpn);
                     }
                     self.persist(&inner);
                 }
