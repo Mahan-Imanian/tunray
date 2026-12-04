@@ -1,15 +1,17 @@
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/wordmark-dark.png">
+    <img alt="TunRay" src="docs/assets/wordmark-light.png" width="340">
+  </picture>
+</h1>
+
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/wordmark-dark.png">
-  <img alt="TunRay" src="docs/assets/wordmark-light.png" width="340">
-</picture>
+**An extremely fast Xray and OpenVPN client for Windows, written in Rust.**
 
-### Every server tested in a tenth of a second. Switched in 15 milliseconds.
-
-TunRay is a Windows client for your own Xray and OpenVPN servers, with a Rust
-engine built for one job: put you on the server that actually works, fast, and
-keep you there. Switching is 40× faster than v2rayN.
+Works with **VLESS** (REALITY, XHTTP), **VMess**, **Trojan**, **Shadowsocks**,
+**Hysteria2**, **WireGuard** and **OpenVPN**, from share links, subscriptions
+or QR codes.
 
 [![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)
@@ -30,66 +32,42 @@ keep you there. Switching is 40× faster than v2rayN.
 
 </div>
 
-## Built for speed
+## Highlights
 
-| | TunRay | v2rayN 8.0.2 | Throne 1.4.6 |
-|---|---|---|---|
-| Test 20 servers | **81–120 ms** | 1,399–2,266 ms | 268–288 ms |
-| Offline while switching | **12–18 ms** | 740–778 ms | 216–249 ms |
-| Connect, to the first request through | **17–69 ms** | not measured | 254–273 ms |
+- **Finds your fastest server in a blink.** Twenty servers tested in about a
+  tenth of a second, up to 28 times faster than v2rayN.
+- **Switches before you notice.** Changing servers drops the connection for
+  around 15 milliseconds. In v2rayN it's about three quarters of a second.
+- **Shows which servers really work.** Each one is checked with a real
+  request, so a server that's blocked where you are shows up as failed before
+  you pick it.
+- **Rules that apply right away.** Send a site or a whole app direct, through
+  the server, or block it. The change takes effect while you're connected,
+  even in tabs you already have open.
+- **Banking just works.** One click lets your bank, tax and government sites
+  see your real connection. Iranian sites have a ready-made preset.
+- **Xray and OpenVPN together.** Add your `.ovpn` files next to your other
+  links and use the same rules on both.
+- **Stays connected.** After sleep or a Wi-Fi change it reconnects on its own
+  and picks the fastest server that's working.
+- **Bring your servers along.** Import everything from v2rayN, NekoRay or
+  Throne in a few clicks. Those apps stay exactly as they were.
+- **Private by default.** No account and no tracking, and every update is
+  signed.
 
-<sub>TunRay 0.2.6, same Windows 11 PC, 20 local servers so the internet stays out of it, 3 to 6 runs each. [Method](docs/benchmark.md) · [run it yourself](benchmarks/)</sub>
+## Benchmarks
 
-The speed comes from the design, not from shortcuts:
+<p align="center">
+  <img src="docs/assets/benchmark.svg" alt="Bar chart. Testing 20 servers: TunRay 81 to 120 ms, Throne 1.4.6 268 to 288 ms, v2rayN 8.0.2 1,399 to 2,266 ms. Offline while switching: TunRay 12 to 18 ms, Throne 216 to 249 ms, v2rayN 740 to 778 ms." width="820">
+</p>
 
-- **Xray is already running when you click.** The Rust engine keeps spare Xray
-  processes warm, so connecting is a handoff instead of a cold start.
-- **Every server, tested for real, at once.** Sixteen real requests through
-  Xray in parallel, ranked as they land. A TCP ping can't tell you a server is
-  blocked on your network. This can.
-- **Switching never moves your apps.** The local ports stay the same while the
-  server behind them changes, and the new server is proven before traffic
-  moves.
-- **Rules change in place.** Updates go through Xray's routing API with no
-  restart, and the installed service resets only the connections a rule moves,
-  so open tabs take the new route at once.
+<p align="center"><sub>Same Windows 11 PC, same 20 servers, 3 to 6 runs each with TunRay 0.2.6. Lower is better.</sub></p>
 
-## What sets it apart
+Want to check it yourself? [docs/benchmark.md](docs/benchmark.md) explains
+how it was measured, and [benchmarks/](benchmarks/) has everything you need
+to run it on your own PC.
 
-**You decide where traffic goes**
-- **Live rules.** Change a rule while connected. It applies in well under a
-  tenth of a second, without a reconnect.
-- **Rules for whole apps.** Telegram through the server, a game direct, an app
-  blocked. Pick it from what's running, icons and all.
-- **Your bank sees you, not your VPN.** One click in Activity sends any site
-  direct. A built-in preset covers .ir and large Iranian sites like Digikala
-  and Aparat.
-- **Xray and OpenVPN, one client.** Drop an `.ovpn` file next to your VLESS
-  links. In VPN mode your rules work on OpenVPN servers too.
-
-**You can trust what it says**
-- **"Protected" means proven.** It only says so once a real request has made it
-  through the server. A failed switch leaves you where you were.
-- **It tells you what broke.** Your internet, your network or the server, and
-  which one.
-- **Honest results next to another VPN.** Tests leave through your real
-  adapter, so you see what works on your own connection.
-- **Hardened end to end.** Risky `.ovpn` options are stripped on import. The
-  VPN service accepts only typed requests and writes its own Xray configs.
-  Cores are pinned by hash, updates are signed, and every release carries a
-  build attestation.
-- **Nothing phones home.** No accounts, no telemetry. The one request of its
-  own is an update check, and you can turn it off.
-
-**It stays out of your way**
-- **It heals itself.** After sleep, a network change or a dead server, it
-  reconnects and moves to the fastest working one without dropping you first.
-- **Instant Cancel and Disconnect.** Stop a connect halfway, in any mode, and
-  it stops.
-- **Bring your servers.** Reads your v2rayN, NekoRay and Throne servers and
-  subscriptions, and leaves those apps untouched.
-
-## Download
+## Installation
 
 | File | What it is |
 |---|---|
@@ -135,7 +113,7 @@ which share their core with Windows 10 21H2 and Windows 11 24H2.
 > pinned SHA-256 hashes during the build. Only download TunRay from this
 > repository's Releases page.
 
-## Quick start
+## Getting started
 
 1. **Add servers.** Press <kbd>Ctrl</kbd> <kbd>V</kbd> anywhere to paste share
    links, a subscription address or a screenshot of a QR code, or press
@@ -218,7 +196,7 @@ The [user guide](docs/user-guide.md) covers every setting.
   checked against TunRay's signature, and one click restarts into them and
   reconnects you.
 
-## Supported servers
+## Supported protocols
 
 | Protocol | Transports | Security |
 |---|---|---|

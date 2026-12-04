@@ -1,63 +1,57 @@
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/wordmark-dark.png">
+    <img alt="TunRay" src="docs/assets/wordmark-light.png" width="340">
+  </picture>
+</h1>
+
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/wordmark-dark.png">
-  <img alt="TunRay" src="docs/assets/wordmark-light.png" width="300">
-</picture>
+**一款用 Rust 编写、极速的 Windows Xray 与 OpenVPN 客户端。**
 
-### 十分之一秒测完所有服务器，15 毫秒完成切换。
+支持 **VLESS**（REALITY、XHTTP）、**VMess**、**Trojan**、**Shadowsocks**、**Hysteria2**、**WireGuard** 和 **OpenVPN**，可通过分享链接、订阅或二维码导入。
 
-TunRay 是一款面向你自己的 Xray 与 OpenVPN 服务器的 Windows 客户端，Rust 引擎只为一件事而生：快速把你连到真正可用的服务器，并一直保持连接。切换速度是 v2rayN 的 40 倍。
+[![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Mahan-Imanian/tunray/total?label=downloads&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases)
+[![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-3ec9be)](LICENSE)
+![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-1c1c1e?logo=windows)
 
 [**下载**](https://github.com/Mahan-Imanian/tunray/releases/latest) ·
+[网站](https://mahan-imanian.github.io/tunray/) ·
 [使用指南（英文）](docs/user-guide.md) ·
 [故障排查（英文）](docs/troubleshooting.md) ·
 [English](README.md) ·
 [فارسی](README.fa.md) ·
 [Русский](README.ru.md)
 
-<img src="docs/assets/demo.gif" alt="TunRay 测试 20 个本地服务器，列表按延迟排序，然后连接最快的那个并切换到另一个，列表顺序保持不变" width="860">
+<img src="docs/assets/demo.gif" alt="TunRay 测试 20 个本地服务器，列表按延迟排序，然后连接最快的那个并切换到另一个，列表顺序保持不变" width="900">
 
 </div>
 
 > 本页是[英文 README](README.md) 的精简版，两者如有出入，以英文版为准。中文翻译还没有经过母语者审校，欢迎指正。
 
-## 为速度而生
+## 亮点
 
-| | TunRay | v2rayN 8.0.2 | Throne 1.4.6 |
-|---|---|---|---|
-| 测试 20 个服务器 | **81–120 毫秒** | 1,399–2,266 毫秒 | 268–288 毫秒 |
-| 切换时的断线时间 | **12–18 毫秒** | 740–778 毫秒 | 216–249 毫秒 |
-| 连接到第一个请求成功 | **17–69 毫秒** | 未测 | 254–273 毫秒 |
+- **转眼间找到最快的服务器。** 大约十分之一秒测完 20 个服务器，比 v2rayN 快最多 28 倍。
+- **切换快到察觉不到。** 更换服务器时连接只中断约 15 毫秒，而 v2rayN 约需四分之三秒。
+- **一眼看出哪些服务器真的能用。** 每个服务器都用真实请求检测，在你的网络中被封锁的服务器会在你选择之前就显示为失败。
+- **规则立即生效。** 让某个网站或整个应用直连、走服务器或被屏蔽。连接中修改即可生效，连已经打开的标签页也一样。
+- **网银照常使用。** 一键让银行、税务和政府网站看到你的真实连接。伊朗网站有现成的预设。
+- **Xray 与 OpenVPN 并存。** 把 `.ovpn` 文件和其他链接放在一起，两者共用同一套规则。
+- **始终保持连接。** 睡眠或切换 Wi-Fi 后会自动重连，并选用最快的可用服务器。
+- **带上你的服务器。** 几次点击即可从 v2rayN、NekoRay 或 Throne 导入全部内容，这些应用保持原样。
+- **默认保护隐私。** 无需账号，不做追踪，每次更新都带签名。
 
-<sub>TunRay 0.2.6，同一台 Windows 11 电脑，20 个本地服务器以排除网速影响，每项运行 3 到 6 次。[测试方法（英文）](docs/benchmark.md) · [自己运行](benchmarks/)</sub>
+## 性能测试
 
-速度来自设计，而不是取巧：
+<p align="center">
+  <img src="docs/assets/benchmark.svg" alt="Bar chart. Testing 20 servers: TunRay 81 to 120 ms, Throne 1.4.6 268 to 288 ms, v2rayN 8.0.2 1,399 to 2,266 ms. Offline while switching: TunRay 12 to 18 ms, Throne 216 to 249 ms, v2rayN 740 to 778 ms." width="820">
+</p>
 
-- **点击之前 Xray 就已在运行。** Rust 引擎会预热备用的 Xray 进程，连接只是一次交接，而不是冷启动。
-- **所有服务器，真实测试，同时进行。** 16 个真实请求经由 Xray 并行发出，结果一到就排序。TCP ping 无法告诉你服务器在你的网络中是否被封锁，这个可以。
-- **切换不会打扰你的应用。** 本地端口保持不变，只更换其后的服务器，并在流量转移前先验证新服务器。
-- **规则原地更新。** 通过 Xray 的路由 API 更新，无需重启。已安装的服务只重置受规则影响的连接，打开的标签页会立刻走新路线。
+<p align="center"><sub>同一台 Windows 11 电脑，同样的 20 个服务器，TunRay 0.2.6 每项运行 3 到 6 次。数值越低越好。</sub></p>
 
-## 与众不同之处
-
-**流量去哪里，由你决定**
-- **实时规则。** 连接中修改规则，不到十分之一秒即生效，无需重连。
-- **按应用设置规则。** Telegram 走服务器、游戏直连、某个应用屏蔽。从正在运行的应用中挑选，带图标显示。
-- **银行看到的是你，而不是 VPN。** 在"活动"中一键让任意网站直连。内置预设涵盖 .ir 以及 Digikala、Aparat 等大型伊朗网站。
-- **Xray 与 OpenVPN，一个客户端。** 把 `.ovpn` 文件和 VLESS 链接放在一起。在 VPN 模式下，规则对 OpenVPN 服务器同样有效。
-
-**它说的话可以信**
-- **"已保护"意味着已验证。** 只有真实请求通过服务器后才会这样显示。切换失败会保持原来的连接。
-- **告诉你哪里出了问题。** 是你的网络、局域网还是服务器，明确指出。
-- **与其他 VPN 并存时结果依然真实。** 测试经由你的真实网卡发出，你看到的就是自己网络上可用的。
-- **全程加固。** 导入时移除有风险的 `.ovpn` 选项。VPN 服务只接受类型化请求，并自行生成 Xray 配置。核心按哈希固定，更新带签名，每个版本都附带构建证明。
-- **不回传任何数据。** 无账号、无遥测。它唯一主动发出的请求是检查更新，可以关闭。
-
-**不打扰你**
-- **自动恢复。** 睡眠、网络变化或服务器失效后自动重连，并在不断开的情况下换到最快的可用服务器。
-- **取消和断开即时生效。** 任何模式下中途取消连接都会立刻停止。
-- **带上你的服务器。** 读取 v2rayN、NekoRay 和 Throne 的服务器与订阅，不改动这些应用。
+想自己验证？[docs/benchmark.md](docs/benchmark.md)（英文）说明了测试方法，[benchmarks/](benchmarks/) 里有在你自己电脑上运行所需的一切。
 
 ## 下载
 
