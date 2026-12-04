@@ -159,9 +159,9 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
             void add()
           }}
         >
-          <label className="field grow">
-            <span className="sr-only">{t('Site, address or app')}</span>
-            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={t('Site, address or app: example.com, 10.0.0.0/8, Telegram.exe')} disabled={!settings} />
+          <label className="field grow labeled">
+            <span className="fl">{t('Site, address or app')}</span>
+            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="example.com, 10.0.0.0/8, Telegram.exe" disabled={!settings} />
           </label>
           <AppPicker ctx={ctx} disabled={!settings} onPick={setDraft} />
           <Choice label={t('What to do')} value={action} onChange={setAction} items={ACTIONS.map((a) => ({ value: a, label: ACTION_LABEL[a] }))} />

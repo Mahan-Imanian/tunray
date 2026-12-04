@@ -616,7 +616,11 @@ export const CSS = `
 .hy .field, .hy .search { height:34px; border-radius:9px; background:var(--md-surface-lowest); box-shadow:inset 0 0 0 1px rgba(255,255,255,.08), inset 0 1px 2px rgba(0,0,0,.35); transition:box-shadow .16s; }
 .hy .field:hover, .hy .search:hover { box-shadow:inset 0 0 0 1px rgba(255,255,255,.14), inset 0 1px 2px rgba(0,0,0,.35); }
 .hy .field:focus-within, .hy .search:focus-within { box-shadow:inset 0 0 0 1px var(--accent-ink), 0 0 0 3px rgba(79,216,204,.22); }
-.hy .field input::placeholder, .hy .search input::placeholder { color:var(--t3); }
+.hy .field input::placeholder, .hy .search input::placeholder { color:#a3aba9; }
+.hy .field.labeled { flex-direction:column; align-items:stretch; justify-content:center; gap:0; height:52px; padding:6px 12px 4px; }
+.hy .field.labeled .fl { font-size:12px; line-height:16px; color:var(--md-on-surface-variant); }
+.hy .field.labeled:focus-within .fl { color:var(--md-primary); }
+.hy .field.labeled input { font-size:14px; line-height:20px; }
 .hy .field-clear { width:20px; height:20px; border:0; border-radius:50%; display:grid; place-items:center; background:rgba(255,255,255,.1); color:var(--t2); cursor:pointer; flex:none; }
 .hy .field-clear:hover { background:rgba(255,255,255,.18); color:var(--t1); }
 .hy-dlg textarea { background:var(--md-surface-lowest) !important; box-shadow:inset 0 0 0 1px rgba(255,255,255,.08), inset 0 1px 2px rgba(0,0,0,.35) !important; }

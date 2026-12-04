@@ -689,7 +689,6 @@ const dict: Record<string, string> = {
   "Russian sites go direct": "俄罗斯网站直连",
   "Sites ending in .ru and .рф skip the proxy.": "以 .ru 和 .рф 结尾的网站不走代理。",
   'Site, address or app': '站点、地址或应用',
-  'Site, address or app: example.com, 10.0.0.0/8, Telegram.exe': '站点、地址或应用：example.com、10.0.0.0/8、Telegram.exe',
   'Pick an app': '选择应用',
   'Search running apps': '搜索正在运行的应用',
   'Running apps': '正在运行的应用',

@@ -689,7 +689,6 @@ const dict: Record<string, string> = {
   "Russian sites go direct": "سایت‌های روسی مستقیم",
   "Sites ending in .ru and .рф skip the proxy.": "سایت‌هایی که به ‎.ru و ‎.рф ختم می‌شوند از پروکسی رد نمی‌شوند.",
   'Site, address or app': 'سایت، آدرس یا برنامه',
-  'Site, address or app: example.com, 10.0.0.0/8, Telegram.exe': 'سایت، آدرس یا برنامه: ⁦example.com⁩، ⁦10.0.0.0/8⁩، ⁦Telegram.exe⁩',
   'Pick an app': 'انتخاب برنامه',
   'Search running apps': 'جست‌وجو در برنامه‌های باز',
   'Running apps': 'برنامه‌های باز',

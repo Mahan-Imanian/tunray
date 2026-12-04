@@ -453,9 +453,10 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                         if (settings && probe.trim() !== settings.probe_url) void save({ ...settings, probe_url: probe.trim() }, t('Test address saved')).then((ok) => ok && setProbe(null))
                       }}
                     >
-                      <span className="field grow">
-                        <input value={probe} onChange={(e) => setProbe(e.target.value)} aria-label={t('Custom test address')} placeholder="https://example.com/generate_204" disabled={disabled} spellCheck={false} autoFocus={draft != null} />
-                      </span>
+                      <label className="field grow labeled">
+                        <span className="fl">{t('Custom test address')}</span>
+                        <input value={probe} onChange={(e) => setProbe(e.target.value)} placeholder="https://example.com/generate_204" disabled={disabled} spellCheck={false} autoFocus={draft != null} />
+                      </label>
                       <button className="btn primary" type="submit" disabled={disabled || !probe.trim() || probe.trim() === settings?.probe_url}>
                         {t('Save')}
                       </button>
