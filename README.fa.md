@@ -11,7 +11,8 @@
 
 **یک کلاینت فوق‌العاده سریع Xray و OpenVPN برای ویندوز، نوشته‌شده با Rust.**
 
-با **VLESS** (REALITY و XHTTP)، **VMess**، **Trojan**، **Shadowsocks**، **Hysteria2**، **WireGuard** و **OpenVPN** کار می‌کند، از لینک اشتراک‌گذاری، اشتراک (subscription) یا کد QR.
+با **VLESS** (REALITY و XHTTP)، **VMess**، **Trojan**، **Shadowsocks**، **Hysteria2**، **WireGuard** و **OpenVPN** کار می‌کند.<br>
+سرورها را از لینک، اشتراک، کد QR یا فایل `.ovpn` اضافه کنید.
 
 [![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)

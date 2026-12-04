@@ -9,9 +9,8 @@
 
 **An extremely fast Xray and OpenVPN client for Windows, written in Rust.**
 
-Works with **VLESS** (REALITY, XHTTP), **VMess**, **Trojan**, **Shadowsocks**,
-**Hysteria2**, **WireGuard** and **OpenVPN**, from share links, subscriptions
-or QR codes.
+Works with **VLESS** (REALITY, XHTTP), **VMess**, **Trojan**, **Shadowsocks**, **Hysteria2**, **WireGuard** and **OpenVPN**.<br>
+Add servers from a link, a subscription, a QR code or an `.ovpn` file.
 
 [![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)

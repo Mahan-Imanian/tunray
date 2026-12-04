@@ -9,7 +9,8 @@
 
 **一款用 Rust 编写、极速的 Windows Xray 与 OpenVPN 客户端。**
 
-支持 **VLESS**（REALITY、XHTTP）、**VMess**、**Trojan**、**Shadowsocks**、**Hysteria2**、**WireGuard** 和 **OpenVPN**，可通过分享链接、订阅或二维码导入。
+支持 **VLESS**（REALITY、XHTTP）、**VMess**、**Trojan**、**Shadowsocks**、**Hysteria2**、**WireGuard** 和 **OpenVPN**。<br>
+可通过链接、订阅、二维码或 `.ovpn` 文件添加服务器。
 
 [![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)
