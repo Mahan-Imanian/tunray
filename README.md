@@ -27,7 +27,7 @@ choose, like your bank, skip the VPN with one click.
 [中文](README.zh-CN.md) ·
 [Русский](README.ru.md)
 
-<img src="docs/assets/demo.gif" alt="TunRay testing nine servers while the list re-ranks itself by delay, then connecting to the fastest with a double-click and switching to another" width="900">
+<img src="docs/assets/demo.gif" alt="TunRay testing 20 local servers while the list ranks them by delay, then connecting to the fastest and switching to another while the list keeps its order" width="900">
 
 </div>
 
@@ -215,7 +215,7 @@ and their certificates and keys inline.
 | **Add servers** | **Server menu** |
 | ![The Add servers window, recognising three pasted example links](docs/screenshots/add.png) | ![The right-click menu on a server](docs/screenshots/menu.png) |
 | **Activity** | **Rules** |
-| ![Every site reached this session, with its route and the rule that matched](docs/screenshots/activity.png) | ![The rules page with the Iranian sites preset turned on](docs/screenshots/rules.png) |
+| ![Every site reached this session, with its route and the rule that matched](docs/screenshots/activity.png) | ![The rules page with a site rule, a Telegram app rule and the Iranian sites preset, with the app picker open](docs/screenshots/rules.png) |
 | **Settings** | **Persian, right to left** |
 | ![Settings showing subscriptions and local ports](docs/screenshots/settings.png) | ![The server list in Persian](docs/screenshots/persian.png) |
 
