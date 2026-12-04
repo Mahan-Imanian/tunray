@@ -297,13 +297,18 @@ impl Default for TunOptions {
 
 pub const TUN_DOH: &[&str] = &["https://dns.google/dns-query", "https://cloudflare-dns.com/dns-query", "https://1.1.1.1/dns-query", "https://8.8.8.8/dns-query"];
 
+/// DoH in front of OpenVPN. A DoH host given by name would need a lookup first, and with a plain `freedom` outbound
+/// that lookup goes to the system resolver, which this TUN answers with the same DoH servers: it never finishes.
+pub const FRONTED_DOH: &[&str] = &["https://1.1.1.1/dns-query", "https://8.8.8.8/dns-query"];
+
 pub const LAN_RANGES: &[&str] = &["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "224.0.0.0/4", "255.255.255.255/32", "fc00::/7", "fe80::/10", "ff00::/8"];
 
 /// The authenticated local ports stay (the connect probe uses them). Xray binds its sockets to the physical adapter so they never
 /// loop into the tunnel, answers DNS over DoH through the proxy, and blocks outside DNS with WFP filters it removes on exit.
 pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result<Value, ConfigError> {
     let proxy = match &tun.proxy_interface {
-        Some(name) => json!({ "tag": "proxy", "protocol": "freedom", "streamSettings": { "sockopt": { "interface": name } } }),
+        // Names are looked up by Xray's own DNS: the system resolver is captured by this TUN, so it would loop back here.
+        Some(name) => json!({ "tag": "proxy", "protocol": "freedom", "settings": { "domainStrategy": "UseIPv4" }, "streamSettings": { "sockopt": { "interface": name } } }),
         None => outbound(p, "proxy")?,
     };
     let mut cfg = assemble(proxy, &LocalInbound { system_port: None, ..local.clone() }, &crate::routing::Routing::default(), &Tuning::default());
@@ -325,14 +330,20 @@ pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result
         "sniffing": { "enabled": true, "destOverride": ["http", "tls", "quic"], "routeOnly": true },
     }));
     cfg["outbounds"].as_array_mut().expect("outbounds").push(json!({ "tag": "dns-out", "protocol": "dns" }));
-    // DoH by name first: many servers refuse connections to bare IPs. The name is resolved by the server, not locally.
+    // Through a server, DoH by name first: many servers refuse connections to bare IPs. The server resolves the name.
     // All DoH servers are asked at once, each with its own timeout (DoH through a slow server took up to about 5 s in
     // testing), and expired answers are served while they refresh. Asked one by one, a server that reaches the first
     // DoH host slowly makes every new site wait out that host's timeout.
-    let servers: Vec<Value> = TUN_DOH.iter().map(|s| json!({ "address": s, "timeoutMs": 4000 })).collect();
+    let doh = if tun.proxy_interface.is_some() { FRONTED_DOH } else { TUN_DOH };
+    let servers: Vec<Value> = doh.iter().map(|s| json!({ "address": s, "timeoutMs": 4000 })).collect();
     // Behind OpenVPN there's no IPv6 way out, so lookups answer with IPv4 only and apps don't stall on IPv6.
     let strategy = if tun.proxy_interface.is_some() { "UseIPv4" } else { "UseIP" };
     cfg["dns"] = json!({ "tag": "dns-internal", "servers": servers, "queryStrategy": strategy, "enableParallelQuery": true, "serveStale": true, "serveExpiredTTL": 3600 });
+    if tun.proxy_interface.is_some()
+        && let Some(o) = cfg["outbounds"].as_array_mut().expect("outbounds").iter_mut().find(|o| o["tag"] == "direct")
+    {
+        o["settings"] = json!({ "domainStrategy": "UseIPv4" });
+    }
     let mut direct: Vec<&str> = vec!["127.0.0.0/8", "::1/128"];
     direct.extend(LAN_RANGES);
     let lan_tag = match &tun.lan_interface {
