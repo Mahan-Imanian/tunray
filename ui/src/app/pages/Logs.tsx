@@ -99,7 +99,7 @@ export default function Logs({ ctx }: { ctx: PageCtx }) {
         />
         <div style={{ flex: 1 }} />
         <label className="inline-switch">
-          <Switch checked={hideAddr} onCheckedChange={setHideAddr} aria-label={t('Hide addresses when copying')} className="data-checked:bg-[var(--accent)] data-unchecked:bg-[#6b6b72] dark:data-unchecked:bg-[#6b6b72]" />
+          <Switch checked={hideAddr} onCheckedChange={setHideAddr} aria-label={t('Hide addresses when copying')} className="data-checked:bg-[var(--accent)]" />
           {t('Hide addresses when copying')}
         </label>
       </div>

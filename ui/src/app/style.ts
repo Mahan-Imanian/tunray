@@ -16,7 +16,6 @@ export const CSS = `
 .hy .nav[aria-current] { background:rgba(255,255,255,.1); font-weight:500; }
 .hy .nav[aria-current] svg { color:var(--accent-ink); }
 .hy .cnt { margin-left:auto; min-width:22px; height:20px; padding:0 6px; border-radius:10px; background:rgba(255,255,255,.08); color:var(--t2); font-size:12px; display:grid; place-items:center; font-variant-numeric:tabular-nums; }
-.hy [data-slot=switch][data-unchecked] { background:#7c7c84 !important; }
 .hy [data-slot=switch]:focus-visible { outline:none; box-shadow:0 0 0 2px #1c1c1e, 0 0 0 4px var(--accent-ink) !important; }
 .hy .main { flex:1; min-width:0; display:flex; flex-direction:column; border-radius:14px; background:var(--panel); box-shadow:inset 0 0 0 1px var(--line); overflow:hidden; }
 .hy .bar { display:flex; align-items:center; gap:12px; padding:18px 20px 12px; }

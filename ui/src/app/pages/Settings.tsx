@@ -51,7 +51,7 @@ const probeHost = (u: string) => {
   }
 }
 
-const SWITCH_CLS = 'data-checked:bg-[var(--accent)] data-unchecked:bg-[#6b6b72] dark:data-unchecked:bg-[#6b6b72]'
+const SWITCH_CLS = 'data-checked:bg-[var(--accent)]'
 
 function PortField({ label, value, disabled, onCommit }: { label: string; value: number; disabled: boolean; onCommit: (v: number) => void }) {
   const [draft, setDraft] = useState<string | null>(null)

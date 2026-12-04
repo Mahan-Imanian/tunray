@@ -9,7 +9,7 @@ import { t } from './i18n'
 import { highlights, takeOutcome, updateActions, useUpdates } from './updates'
 import type { Request } from './types'
 
-const SWITCH_CLS = 'data-checked:bg-[var(--accent)] data-unchecked:bg-[#6b6b72] dark:data-unchecked:bg-[#6b6b72]'
+const SWITCH_CLS = 'data-checked:bg-[var(--accent)]'
 const mb = (n: number) => (n / 1048576).toFixed(1)
 
 const restart = () =>
