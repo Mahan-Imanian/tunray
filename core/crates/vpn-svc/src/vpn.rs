@@ -199,7 +199,6 @@ impl Controller {
                 wait_adapters_gone().await;
             }
         }
-        end_stray_cores();
         let name = plan.profile.name.clone();
         self.set_status(Status { phase: Phase::Starting, profile: Some(name.clone()), ..Default::default() });
         // Dropping a half-done start ends its processes (they're killed on drop) and its adapter goes with them.
@@ -207,7 +206,6 @@ impl Controller {
             r = self.bring_up(&plan) => r,
             _ = cancel.cancelled() => {
                 tracing::info!("the start was cancelled");
-                end_stray_cores();
                 remove_stale_adapters();
                 Err(anyhow::anyhow!(vpn_svc::proto::CANCELLED))
             }
@@ -257,7 +255,6 @@ impl Controller {
             self.teardown(s, false).await;
             self.set_status(Status::default());
         }
-        end_stray_cores();
         self.status()
     }
 
@@ -772,42 +769,3 @@ fn remove_stale_adapters() {
 
 #[cfg(not(windows))]
 fn remove_stale_adapters() {}
-
-/// Ends any Xray or OpenVPN this service started that's still running once its session is gone. Stopping a
-/// session kills its cores, but one was seen to outlive that, keeping its adapter and slowing the next start.
-#[cfg(windows)]
-fn end_stray_cores() {
-    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
-    use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS};
-    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};
-    let me = std::process::id();
-    // SAFETY: a process snapshot this function owns and closes, read with correctly sized entries. Only direct
-    // children of this service are opened, each handle closed after use.
-    unsafe {
-        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if snap == INVALID_HANDLE_VALUE {
-            return;
-        }
-        let mut e: PROCESSENTRY32W = std::mem::zeroed();
-        e.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
-        let mut ok = Process32FirstW(snap, &mut e) != 0;
-        while ok {
-            let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
-            let name = String::from_utf16_lossy(&e.szExeFile[..len]).to_ascii_lowercase();
-            if e.th32ParentProcessID == me && (name == "xray.exe" || name == "openvpn.exe") {
-                let h = OpenProcess(PROCESS_TERMINATE, 0, e.th32ProcessID);
-                if !h.is_null() {
-                    if TerminateProcess(h, 1) != 0 {
-                        tracing::warn!("ended a leftover {name} (pid {})", e.th32ProcessID);
-                    }
-                    CloseHandle(h);
-                }
-            }
-            ok = Process32NextW(snap, &mut e) != 0;
-        }
-        CloseHandle(snap);
-    }
-}
-
-#[cfg(not(windows))]
-fn end_stray_cores() {}
