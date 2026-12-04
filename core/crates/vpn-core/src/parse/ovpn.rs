@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
 //! OpenVPN client configs (.ovpn). The service runs OpenVPN as SYSTEM, so a config is reduced to an allow-list of
 //! client directives: anything that runs commands, reads or writes files, or takes control of OpenVPN is dropped and
 //! reported, and file references must be inline. The service sanitises again before every start.

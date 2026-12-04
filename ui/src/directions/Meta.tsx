@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
 import '@astryxdesign/core/reset.css'
 import '@astryxdesign/core/astryx.css'
 import { useMemo, useState } from 'react'

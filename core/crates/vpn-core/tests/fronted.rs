@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
 //! The Xray config that sits in front of OpenVPN, and what VPN mode without OpenVPN keeps.
 
 use std::path::PathBuf;

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
 //! What Windows' service manager says about TunRay's service. When the engine can't reach the service's pipe, this
 //! tells "not installed" from "installed but stopped", and lets the engine start a stopped service on its own.
 

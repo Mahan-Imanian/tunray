@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
 //! Read-only view of adapters, other VPN or proxy apps, and a free subnet for our TUN adapter.
 
 use std::net::Ipv4Addr;

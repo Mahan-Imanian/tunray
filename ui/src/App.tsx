@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
 import { useEffect, useState } from 'react'
 import { Activity, ChevronsUpDown, House, Link2, ListTree, Moon, Palette, Plus, Route, RotateCcw, Search, Server, Settings, Sun, Waypoints, Check, PencilRuler, Power, Play } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'

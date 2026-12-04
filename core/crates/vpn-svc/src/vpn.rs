@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
 //! Starts and stops VPN mode: conflict check, journal, Xray with its TUN inbound, and the
 //! reachability check through the tunnel.
 

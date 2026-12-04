@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
 //! A diagnostics report that is safe to share: versions, mode, the shape of each server, other VPNs
 //! seen, and recent logs, with addresses, IDs, server names and hostnames removed.
 

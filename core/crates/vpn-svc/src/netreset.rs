@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
 //! Resets open TCP connections after a rule change, so apps reconnect and Xray routes them by the new rules.
 //!
 //! Windows can delete only IPv4 TCP entries (SetTcpEntry with MIB_TCP_STATE_DELETE_TCB, which needs administrator

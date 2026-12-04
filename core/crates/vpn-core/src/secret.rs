@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
 //! Secrets kept on disk, protected with Windows DPAPI for the current user: only this Windows account on this PC can
 //! read them back. Stored as `dpapi:` + base64.
 

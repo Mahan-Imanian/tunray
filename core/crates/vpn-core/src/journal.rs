@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
 //! Write-ahead journal for system changes VPN mode depends on.
 //!
 //! Xray removes its routes, WFP filters and Wintun adapter even after a crash, but restores "weak host send" only on a clean

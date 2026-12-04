@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
 // Dev-only comparison of three component directions for the critic round. Not shipped.
 import { useState } from 'react'
 import { motion } from 'motion/react'

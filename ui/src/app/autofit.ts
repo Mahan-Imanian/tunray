@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
 // Text that wraps gets a slightly smaller size (down to 90%) when that saves a line.
 const TARGETS = '.hy small, .hy p, .hy .cm-hint, .hy .sub, .hy-dlg p, .hy-dlg small, .hy .checks li, .hy dd'
 const STEPS = [0.96, 0.93, 0.9]

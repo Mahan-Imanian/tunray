@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
 //! NekoRay, NekoBox and Throne. The classic layout keeps one JSON file per profile in
 //! `config/profiles` and group names in `config/groups`. Current Throne keeps the same data in
 //! `config/throne.db`, with each profile's outbound stored as sing-box JSON.

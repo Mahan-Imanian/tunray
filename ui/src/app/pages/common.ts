@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
 import { getLang, t } from '../i18n'
 import type { Row } from '../rows'
 import type { ActivityEntry, LogLine, Request, RuleAction, Snapshot, Mode } from '../types'

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
 // Builds vpnd and vpn-svc and copies them where the Tauri bundler expects the sidecars.
 const { execSync } = require('child_process')
 const fs = require('fs')

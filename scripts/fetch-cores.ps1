@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+# Copyright 2026 Mahan Imanian. See LICENSE.
 # Downloads the pinned Xray build, Wintun and OpenVPN, and checks each file against the hashes the engine pins.
 # OpenVPN comes from its signed MSI; reading the MSI needs Python 3 (the olefile package is installed, hash-pinned).
 param([string]$Dest = 'core/cores')

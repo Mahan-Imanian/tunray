@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
 import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Check, ChevronUp, Copy, Cpu, Globe, Route, ShieldCheck, SignalHigh } from 'lucide-react'
 import { toast } from 'sonner'

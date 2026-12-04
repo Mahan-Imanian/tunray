@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
 use serde_json::{Value, json};
 
 use crate::model::{Profile, Protocol, Security, Transport};

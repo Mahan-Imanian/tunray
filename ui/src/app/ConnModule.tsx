@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
 import { useState } from 'react'
 import { AlertTriangle, Monitor, Plug, Power, ShieldCheck } from 'lucide-react'
 import { Choice, StateGlyph } from './controls'

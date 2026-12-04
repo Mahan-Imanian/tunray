@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
 //! Who is on the other end of the engine pipe. The pipe name is per user but not secret, so another
 //! account on the same PC could try to create it first. These checks keep each side to its own user.
 

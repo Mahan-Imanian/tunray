@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
 /** `reachable`: the server answered at its address (OpenVPN servers); nothing went through a tunnel. */
 export type LastResult = { result: 'ok'; ms: number } | { result: 'reachable'; ms: number } | { result: 'failed'; reason: string } | { result: 'unsupported'; reason: string }
 export type TestKind = 'ping' | 'real'

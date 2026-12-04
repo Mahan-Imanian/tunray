@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
 //! VPN mode through OpenVPN. The service makes TunRay's Wintun adapter with the pinned wintun.dll, writes the
 //! sanitised config plus its own lines into its protected folder, and runs openvpn.exe as a contained child. Ready
 //! means OpenVPN said "Initialization Sequence Completed". The caller then checks a real request through the adapter.

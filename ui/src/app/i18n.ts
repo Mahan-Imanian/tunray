@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
 import { useSyncExternalStore } from 'react'
 import fa from './locales/fa'
 import ru from './locales/ru'

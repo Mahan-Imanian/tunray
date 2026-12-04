@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Copy, MoreHorizontal, Pencil, Plus, RefreshCw, Rss, Trash2, ExternalLink, LifeBuoy } from 'lucide-react'

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
 #![cfg(windows)]
 
 use vpn_core::sysproxy::{BYPASS, ProxySettings, SystemProxy};

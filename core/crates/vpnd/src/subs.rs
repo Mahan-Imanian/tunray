@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
 use serde::{Deserialize, Serialize};
 use vpn_core::Profile;
 use vpn_core::parse::SubMeta;

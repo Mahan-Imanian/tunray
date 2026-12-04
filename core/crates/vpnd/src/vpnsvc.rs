@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
 //! The engine's connection to the VPN-mode service. One task owns the pipe, so replies and the
 //! service's pushes (log lines, status changes) never step on each other.
 

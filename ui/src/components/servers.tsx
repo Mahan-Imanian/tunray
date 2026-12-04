@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
 import { useMemo, useState } from 'react'
 import { motion } from 'motion/react'
 import { ArrowDownUp, CircleCheck, CircleDashed, CircleX, ClipboardPaste, Copy, EllipsisVertical, FileUp, Link2, Pencil, Play, Plus, Power, QrCode, Search, Timer, Trash2, TriangleAlert, Zap } from 'lucide-react'

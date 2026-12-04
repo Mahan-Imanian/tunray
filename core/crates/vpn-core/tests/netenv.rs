@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
 use std::net::Ipv4Addr;
 
 use vpn_core::netenv::{Adapter, ConflictKind, conflicts, pick_tun_subnet};

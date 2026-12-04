@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { AppWindow, ArrowDown, ArrowUp, CornerDownLeft, FolderOpen, Info, Plus, Search, SearchX, Trash2, X } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'

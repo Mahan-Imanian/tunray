@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
 //! Pipe protocol and input checks. One JSON object per line, like the engine's own pipe.
 //!
 //! The service runs as SYSTEM, so a client may only send typed server and routing data. There is

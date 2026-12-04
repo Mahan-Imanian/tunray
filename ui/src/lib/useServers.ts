@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
 import { useCallback, useRef, useState } from 'react'
 import { SAMPLE_SERVERS, simulateTest, type Server } from '@/data'
 

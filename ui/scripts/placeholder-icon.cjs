@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
 // Placeholder app icon until a real one is designed: a rounded square with a ring.
 const fs = require('fs')
 const zlib = require('zlib')

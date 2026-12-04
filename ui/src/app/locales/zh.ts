@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
 const dict: Record<string, string> = {
   "Test the selected servers": "测试所选服务器",
   "Select every server shown": "选择显示的全部服务器",

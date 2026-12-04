@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
 import type { Backend, EngineEvent, LinkStatus, Request } from './types'
 import { createDemoBackend } from './demo'
 

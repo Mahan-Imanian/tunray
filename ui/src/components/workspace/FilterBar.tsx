@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
 import { useMemo, useState } from 'react'
 import { Check, ChevronLeft, CircleCheck, CircleDashed, CircleX, Gauge, Globe2, Layers, ListFilter, Lock, Network, Plus, Shapes, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'

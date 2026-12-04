@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
 //! Live VPN-mode test, run elevated and hidden. It stops itself when the heartbeat file goes stale, when `control` says
 //! "stop" or "crash", or at the time limit, then restores the journal and checks that nothing is left behind.
 

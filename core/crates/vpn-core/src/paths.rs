@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
 use std::path::PathBuf;
 
 /// Matches the app's bundle identifier, so the uninstaller's "delete app data" option covers it.

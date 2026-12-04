@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
 //! When a connection fails, tells the user whether it's their internet, their network's filtering or the
 //! server: one direct request to the test address and one TCP connect to a well-known IP, both outside the proxy.
 

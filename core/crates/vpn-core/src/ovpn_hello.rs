@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
 //! The first packet an OpenVPN client sends (P_CONTROL_HARD_RESET_CLIENT), signed or encrypted the way the config's
 //! tls-auth, tls-crypt or tls-crypt-v2 key asks, so a server that drops unsigned packets still answers a ping. Only the
 //! client's half of the key is used, and nothing past the server's first reply.

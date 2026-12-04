@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { CheckCircle2, CircleAlert, ClipboardPaste, Database, FileUp, ImageUp, Loader2, QrCode, Smartphone, X } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'

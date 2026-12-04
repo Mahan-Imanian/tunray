@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
 //! Importers for other desktop proxy clients. Each source is turned into share links and fed
 //! through the link parser, so protocol handling lives in one place.
 

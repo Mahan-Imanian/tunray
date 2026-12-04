@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
 //! Decisions for keeping a connection alive without the user: what to try when the server stops
 //! answering, and how to notice that the PC slept or the network changed.
 

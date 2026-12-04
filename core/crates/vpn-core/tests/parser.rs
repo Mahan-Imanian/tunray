@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
 use base64::Engine;
 use vpn_core::model::{Protocol, Security, Transport};
 use vpn_core::parse::{import_text, parse_link};

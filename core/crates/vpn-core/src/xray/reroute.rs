@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
 //! Which open connections a rule change sends another way.
 //!
 //! Xray picks a route when a connection opens and keeps it, so new rules only reach new connections. To make a change

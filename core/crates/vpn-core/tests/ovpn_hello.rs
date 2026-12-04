@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
 //! The ping against a real OpenVPN server: the pinned openvpn.exe runs as a point-to-point TLS server on loopback, with
 //! no adapter (`dev null`), so no admin rights are needed. Skipped when the cores haven't been fetched.
 

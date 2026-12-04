@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
 import { useClock } from './useClock'
 import { fmtClock } from './pages/common'
 import { t } from './i18n'

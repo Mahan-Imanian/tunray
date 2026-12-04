@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Activity, Cable, Eraser, Maximize2, Minimize2, Pause, Play, ScrollText, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
