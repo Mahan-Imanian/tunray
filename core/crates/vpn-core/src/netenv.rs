@@ -37,6 +37,12 @@ const IF_TYPE_TUNNEL: u32 = 131;
 
 /// Our own adapter, once TUN exists, must not count as a conflict.
 pub const OWN_ADAPTER: &str = "TunRay";
+/// OpenVPN's adapter in VPN mode. Xray's TUN on OWN_ADAPTER sits in front of it, so rules apply to OpenVPN too.
+pub const OVPN_ADAPTER: &str = "TunRay OpenVPN";
+
+pub fn is_own(name: &str) -> bool {
+    name == OWN_ADAPTER || name == OVPN_ADAPTER
+}
 
 const TUNNEL_WORDS: &[&str] = &[
     "wintun",
@@ -87,7 +93,7 @@ pub fn is_tunnel(a: &Adapter) -> bool {
         return true;
     }
     let text = format!("{} {}", a.name, a.description).to_lowercase();
-    if a.name == OWN_ADAPTER || VIRTUAL_OK.iter().any(|w| text.contains(w)) {
+    if is_own(&a.name) || VIRTUAL_OK.iter().any(|w| text.contains(w)) {
         return false;
     }
     TUNNEL_WORDS.iter().any(|w| text.contains(w)) || (a.if_type == IF_TYPE_TUNNEL && a.ipv4.iter().any(|(ip, _)| !ip.is_link_local()))
@@ -148,13 +154,13 @@ pub fn conflicts(adapters: &[Adapter], foreign_proxy: Option<&str>) -> Vec<Confl
 
 /// The physical adapter (Wi-Fi or Ethernet) that tests and downloads bind to while any VPN adapter is up.
 pub fn physical_adapter(adapters: &[Adapter]) -> Option<String> {
-    let tunnel = |a: &Adapter| a.up && (is_tunnel(a) || a.name == OWN_ADAPTER) && a.ipv4.iter().any(|(ip, _)| !ip.is_link_local());
+    let tunnel = |a: &Adapter| a.up && (is_tunnel(a) || is_own(&a.name)) && a.ipv4.iter().any(|(ip, _)| !ip.is_link_local());
     if !adapters.iter().any(tunnel) {
         return None;
     }
     let usable = |a: &&Adapter| {
         let text = format!("{} {}", a.name, a.description).to_lowercase();
-        a.up && !is_tunnel(a) && a.name != OWN_ADAPTER && !VIRTUAL_OK.iter().any(|w| text.contains(w)) && a.ipv4.iter().any(|(ip, _)| !ip.is_link_local() && !ip.is_loopback())
+        a.up && !is_tunnel(a) && !is_own(&a.name) && !VIRTUAL_OK.iter().any(|w| text.contains(w)) && a.ipv4.iter().any(|(ip, _)| !ip.is_link_local() && !ip.is_loopback())
     };
     // Ethernet (6) and Wi-Fi (71) first.
     adapters.iter().filter(usable).min_by_key(|a| if a.if_type == 6 || a.if_type == 71 { 0 } else { 1 }).map(|a| a.name.clone())
@@ -251,5 +257,91 @@ pub fn scan(our_proxy: bool) -> Vec<Conflict> {
 
 #[cfg(not(windows))]
 pub fn scan(_our_proxy: bool) -> Vec<Conflict> {
+    Vec::new()
+}
+
+/// Windows' own background processes, which nobody makes a rule for.
+const SYSTEM_PROCESSES: &[&str] = &[
+    "[system process]",
+    "system",
+    "registry",
+    "smss.exe",
+    "csrss.exe",
+    "wininit.exe",
+    "winlogon.exe",
+    "services.exe",
+    "lsass.exe",
+    "svchost.exe",
+    "fontdrvhost.exe",
+    "dwm.exe",
+    "conhost.exe",
+    "sihost.exe",
+    "taskhostw.exe",
+    "ctfmon.exe",
+    "runtimebroker.exe",
+    "searchhost.exe",
+    "searchindexer.exe",
+    "startmenuexperiencehost.exe",
+    "shellexperiencehost.exe",
+    "textinputhost.exe",
+    "dllhost.exe",
+    "wmiprvse.exe",
+    "audiodg.exe",
+    "spoolsv.exe",
+    "memory compression",
+    "secure system",
+    "lsaiso.exe",
+    "smartscreen.exe",
+    "securityhealthservice.exe",
+    "msmpeng.exe",
+    "nissrv.exe",
+    "wudfhost.exe",
+    "dashost.exe",
+    "applicationframehost.exe",
+    "systemsettings.exe",
+    "useroobebroker.exe",
+    "lockapp.exe",
+    "backgroundtaskhost.exe",
+    "cmd.exe",
+    "tunray.exe",
+    "tunrayd.exe",
+    "tunray-svc.exe",
+    "xray.exe",
+    "openvpn.exe",
+    "msedgewebview2.exe",
+];
+
+/// Names of the apps running now, for picking one in an app rule. Each name once, in the case Windows reports it.
+#[cfg(windows)]
+pub fn running_apps() -> Vec<String> {
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS};
+    let mut names: Vec<String> = Vec::new();
+    // SAFETY: a process snapshot read with its documented calls. The entry's size is set first and the handle closed once.
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snap == INVALID_HANDLE_VALUE {
+            return names;
+        }
+        let mut e: PROCESSENTRY32W = std::mem::zeroed();
+        e.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut ok = Process32FirstW(snap, &mut e) != 0;
+        while ok {
+            let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
+            let name = String::from_utf16_lossy(&e.szExeFile[..len]);
+            let lower = name.to_lowercase();
+            if !name.is_empty() && !SYSTEM_PROCESSES.contains(&lower.as_str()) && !names.iter().any(|n| n.to_lowercase() == lower) {
+                names.push(name);
+            }
+            ok = Process32NextW(snap, &mut e) != 0;
+        }
+        CloseHandle(snap);
+    }
+    names.sort_by_key(|n| n.to_lowercase());
+    names
+}
+
+#[cfg(not(windows))]
+pub fn running_apps() -> Vec<String> {
     Vec::new()
 }

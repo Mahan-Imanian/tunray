@@ -54,11 +54,13 @@ pub struct Tuning {
     pub log_level: String,
     /// While another VPN is on: the real adapter to reach the server through, as its test did.
     pub interface: Option<String>,
+    /// Loopback port for Xray's routing API, so rule changes reach a running core without a restart.
+    pub api_port: Option<u16>,
 }
 
 impl Default for Tuning {
     fn default() -> Self {
-        Self { mux: false, log_level: "warning".into(), interface: None }
+        Self { mux: false, log_level: "warning".into(), interface: None, api_port: None }
     }
 }
 
@@ -215,9 +217,17 @@ pub fn connect_config_routed(p: &Profile, local: &LocalInbound, routing: &crate:
     connect_config_tuned(p, local, routing, &Tuning::default())
 }
 
+/// Only the routing service: it can change rules between the outbounds the config already has, nothing else.
+pub fn api_section(port: u16) -> Value {
+    json!({ "tag": "api", "listen": format!("127.0.0.1:{port}"), "services": ["RoutingService"] })
+}
+
+/// The rules of a proxy-mode connection: loopback stays local, then the user's rules.
+pub fn proxy_rules(routing: &crate::routing::Routing) -> Vec<Value> {
+    std::iter::once(json!({ "type": "field", "ip": ["127.0.0.0/8", "::1/128"], "outboundTag": "direct" })).chain(routing.xray_rules()).collect()
+}
+
 pub fn connect_config_tuned(p: &Profile, local: &LocalInbound, routing: &crate::routing::Routing, tuning: &Tuning) -> Result<Value, ConfigError> {
-    let [socks, http] = inbound_pair(local);
-    let mut inbounds = vec![socks, http];
     let mut proxy = outbound(p, "proxy")?;
     if tuning.mux && mux_allowed(p) {
         proxy["mux"] = json!({ "enabled": true, "concurrency": 8 });
@@ -227,16 +237,26 @@ pub fn connect_config_tuned(p: &Profile, local: &LocalInbound, routing: &crate::
     {
         proxy["streamSettings"]["sockopt"]["interface"] = json!(name);
     }
+    Ok(assemble(proxy, local, routing, tuning))
+}
+
+fn assemble(proxy: Value, local: &LocalInbound, routing: &crate::routing::Routing, tuning: &Tuning) -> Value {
+    let [socks, http] = inbound_pair(local);
+    let mut inbounds = vec![socks, http];
     if let Some(port) = local.system_port {
         inbounds.push(json!({ "tag": "in-system", "listen": local.listen(), "port": port, "protocol": "mixed", "settings": { "auth": "noauth", "udp": true },
                               "sniffing": { "enabled": true, "destOverride": ["http", "tls", "quic"], "routeOnly": true } }));
     }
-    Ok(json!({
+    let mut cfg = json!({
         "log": { "loglevel": tuning.log_level },
         "inbounds": inbounds,
         "outbounds": [proxy, { "tag": "direct", "protocol": "freedom" }, { "tag": "block", "protocol": "blackhole" }],
-        "routing": { "domainStrategy": "AsIs", "rules": std::iter::once(json!({ "type": "field", "ip": ["127.0.0.0/8", "::1/128"], "outboundTag": "direct" })).chain(routing.xray_rules()).collect::<Vec<_>>() },
-    }))
+        "routing": { "domainStrategy": "AsIs", "rules": proxy_rules(routing) },
+    });
+    if let Some(port) = tuning.api_port {
+        cfg["api"] = api_section(port);
+    }
+    cfg
 }
 
 /// Four /2 blocks per family: the default route stays alone, and they beat the /1 pairs other VPNs install without metric games.
@@ -253,11 +273,25 @@ pub struct TunOptions {
     pub outbound_interface: Option<String>,
     /// When chaining, local-network traffic leaves through this physical adapter instead of the other VPN.
     pub lan_interface: Option<String>,
+    /// Loopback port for Xray's routing API, so rule changes apply without rebuilding the adapter.
+    pub api_port: Option<u16>,
+    /// Send proxied traffic out through this adapter instead of to a server: OpenVPN's tunnel, when Xray sits in
+    /// front of it.
+    pub proxy_interface: Option<String>,
 }
 
 impl Default for TunOptions {
     fn default() -> Self {
-        Self { subnet: (std::net::Ipv4Addr::new(172, 19, 0, 0), 30), dns: vec!["1.1.1.1".into(), "8.8.8.8".into()], mtu: 1500, block_leaks: true, outbound_interface: None, lan_interface: None }
+        Self {
+            subnet: (std::net::Ipv4Addr::new(172, 19, 0, 0), 30),
+            dns: vec!["1.1.1.1".into(), "8.8.8.8".into()],
+            mtu: 1500,
+            block_leaks: true,
+            outbound_interface: None,
+            lan_interface: None,
+            api_port: None,
+            proxy_interface: None,
+        }
     }
 }
 
@@ -268,7 +302,11 @@ pub const LAN_RANGES: &[&str] = &["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16
 /// The authenticated local ports stay (the connect probe uses them). Xray binds its sockets to the physical adapter so they never
 /// loop into the tunnel, answers DNS over DoH through the proxy, and blocks outside DNS with WFP filters it removes on exit.
 pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result<Value, ConfigError> {
-    let mut cfg = connect_config(p, &LocalInbound { system_port: None, ..local.clone() })?;
+    let proxy = match &tun.proxy_interface {
+        Some(name) => json!({ "tag": "proxy", "protocol": "freedom", "streamSettings": { "sockopt": { "interface": name } } }),
+        None => outbound(p, "proxy")?,
+    };
+    let mut cfg = assemble(proxy, &LocalInbound { system_port: None, ..local.clone() }, &crate::routing::Routing::default(), &Tuning::default());
     let gateway = std::net::Ipv4Addr::from(u32::from(tun.subnet.0) + 1);
     let leaks: Vec<&str> = if tun.block_leaks { vec!["dns", "misconfigtun"] } else { vec!["misconfigtun"] };
     cfg["inbounds"].as_array_mut().expect("inbounds").push(json!({
@@ -292,7 +330,9 @@ pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result
     // testing), and expired answers are served while they refresh. Asked one by one, a server that reaches the first
     // DoH host slowly makes every new site wait out that host's timeout.
     let servers: Vec<Value> = TUN_DOH.iter().map(|s| json!({ "address": s, "timeoutMs": 4000 })).collect();
-    cfg["dns"] = json!({ "tag": "dns-internal", "servers": servers, "queryStrategy": "UseIP", "enableParallelQuery": true, "serveStale": true, "serveExpiredTTL": 3600 });
+    // Behind OpenVPN there's no IPv6 way out, so lookups answer with IPv4 only and apps don't stall on IPv6.
+    let strategy = if tun.proxy_interface.is_some() { "UseIPv4" } else { "UseIP" };
+    cfg["dns"] = json!({ "tag": "dns-internal", "servers": servers, "queryStrategy": strategy, "enableParallelQuery": true, "serveStale": true, "serveExpiredTTL": 3600 });
     let mut direct: Vec<&str> = vec!["127.0.0.0/8", "::1/128"];
     direct.extend(LAN_RANGES);
     let lan_tag = match &tun.lan_interface {
@@ -307,6 +347,9 @@ pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result
         { "type": "field", "inboundTag": ["dns-internal"], "outboundTag": "proxy" },
         { "type": "field", "ip": direct, "outboundTag": lan_tag },
     ]);
+    if let Some(port) = tun.api_port {
+        cfg["api"] = api_section(port);
+    }
     Ok(cfg)
 }
 

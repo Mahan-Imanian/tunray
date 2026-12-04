@@ -62,6 +62,12 @@ pub enum Request {
     },
     Stop,
     Status,
+    /// New rules for the running session, applied without restarting it. Fails when no session can take them, and the
+    /// caller then reconnects instead.
+    SetRouting {
+        #[serde(default)]
+        routing: Routing,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

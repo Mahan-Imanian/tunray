@@ -221,6 +221,8 @@ pub struct Daemon {
     inner: Mutex<Inner>,
     /// Woken on every state change, so a queued pick starts as soon as the current connect ends.
     queue_kick: tokio::sync::Notify,
+    /// Rules changed while a connect ran, so they go into the new connection once it's up.
+    routing_kick: tokio::sync::Notify,
     /// Bumped by every connect and disconnect, so an overtaken connect throws its result away instead of reconnecting.
     conn_gen: std::sync::atomic::AtomicU64,
     /// True while a connect runs, so a test running at the same time holds new probes back.
@@ -277,6 +279,7 @@ impl Daemon {
         let (events, _) = broadcast::channel(1024);
         Arc::new(Self {
             queue_kick: tokio::sync::Notify::new(),
+            routing_kick: tokio::sync::Notify::new(),
             conn_gen: std::sync::atomic::AtomicU64::new(0),
             hold_tests: tokio::sync::watch::channel(false).0,
             inner: Mutex::new(Inner {
@@ -1032,6 +1035,10 @@ impl Daemon {
                     }
                     me.watch_session(events, profile.id.clone());
                     me.apply_system_proxy().await;
+                    // Rules changed while this connect ran.
+                    if me.inner.lock().await.settings.routing != routing {
+                        me.routing_kick.notify_one();
+                    }
                     if !reopen {
                         let detail = if unverified_from.is_some() { format!("{ms} ms in the last test") } else { format!("Verified in {ms} ms") };
                         me.notice("success", format!("Connected to {name}"), Some(detail));
@@ -1316,6 +1323,13 @@ impl Daemon {
                 }
             }
         });
+        let r = self.clone();
+        tokio::spawn(async move {
+            loop {
+                r.routing_kick.notified().await;
+                r.apply_routing().await;
+            }
+        });
         let me = self.clone();
         tokio::spawn(async move {
             use std::time::{Duration, Instant};
@@ -1511,7 +1525,8 @@ impl Daemon {
         v
     }
 
-    /// Rule changes reconnect a live session so they apply at once.
+    /// Rule changes reach a live session through its core's routing API, so the connection stays up. Port and core
+    /// option changes reconnect it.
     pub async fn set_settings(self: &Arc<Self>, value: serde_json::Value) -> Result<serde_json::Value> {
         let mut next: Settings = serde_json::from_value(value).context("those settings are not in a shape the engine understands")?;
         for r in &mut next.routing.rules {
@@ -1537,7 +1552,7 @@ impl Daemon {
         if !probe_ok {
             bail!("The test address has to be a full web address, such as https://www.gstatic.com/generate_204");
         }
-        let (routing_changed, live) = {
+        let (routing_changed, conn_changed, live) = {
             let mut inner = self.inner.lock().await;
             let routing_changed = inner.settings.routing != next.routing;
             let o = &inner.settings;
@@ -1546,7 +1561,6 @@ impl Daemon {
             let bypass_changed = o.bypass != next.bypass;
             // The engine owns this. A settings object fetched earlier must not roll it back.
             next.last_server = o.last_server.clone();
-            let routing_changed = routing_changed || conn_changed;
             if bypass_changed {
                 self.bypass_dirty.store(true, std::sync::atomic::Ordering::SeqCst);
             }
@@ -1558,12 +1572,16 @@ impl Daemon {
             self.persist(&inner);
             // VPN mode holds its server outside `session`, so rule changes have to reach it too.
             let live = inner.session.as_ref().map(|s| s.profile.id.clone()).or_else(|| inner.vpn.as_ref().map(|(p, _)| p.id.clone()));
-            (routing_changed, live)
+            (routing_changed, conn_changed, live)
         };
-        if routing_changed && let Some(id) = live {
+        if conn_changed && let Some(id) = live {
             self.connect(id, true).await?;
             self.notice("info", "Settings applied", Some("The connection was refreshed so the change takes effect".into()));
-        } else if self.bypass_dirty.swap(false, std::sync::atomic::Ordering::SeqCst) {
+        } else if routing_changed {
+            // A connect that's still running picks the rules up when it finishes.
+            self.apply_routing().await;
+        }
+        if !conn_changed && self.bypass_dirty.swap(false, std::sync::atomic::Ordering::SeqCst) {
             self.apply_system_proxy().await;
         }
         if routing_changed && let Ok(mut g) = self.activity.lock() {
@@ -1576,6 +1594,33 @@ impl Daemon {
         }
         self.broadcast_state().await;
         Ok(self.settings().await)
+    }
+
+    /// Puts the current rules into the live connection without dropping it. Only if the core can't take them (a
+    /// service from an older version, say) does the connection restart with them.
+    async fn apply_routing(self: &Arc<Self>) {
+        let (routing, proxy, vpn) = {
+            let inner = self.inner.lock().await;
+            if inner.phase != ConnPhase::On {
+                return;
+            }
+            (inner.settings.routing.clone(), inner.session.as_ref().map(|s| (s.profile.id.clone(), s.rules_handle())), inner.vpn.as_ref().map(|(p, _)| p.id.clone()))
+        };
+        let t = std::time::Instant::now();
+        let (id, r) = if let Some((id, handle)) = proxy {
+            (id, handle.set_rules(vpn_core::xray::config::proxy_rules(&routing)).await)
+        } else if let Some(id) = vpn {
+            (id, self.svc_call(vpn_svc::proto::Request::SetRouting { routing }).await.map(drop))
+        } else {
+            return;
+        };
+        match r {
+            Ok(()) => self.push_log("info", "app", format!("Rules applied to the live connection in {} ms", t.elapsed().as_millis())),
+            Err(e) => {
+                self.push_log("warning", "app", format!("The rules couldn't be changed in place, so the connection restarts with them: {e:#}"));
+                let _ = self.connect(id, true).await;
+            }
+        }
     }
 
     async fn svc_link(self: &Arc<Self>) -> Result<Arc<crate::vpnsvc::SvcLink>> {
@@ -1810,6 +1855,9 @@ impl Daemon {
                     let detail = if fresh.is_some() { format!("VPN mode, {ms} ms in the last test") } else { format!("VPN mode, verified in {ms} ms") };
                     self.notice("success", format!("Connected to {}", profile.name), Some(detail));
                 }
+                if self.inner.lock().await.settings.routing != routing {
+                    self.routing_kick.notify_one();
+                }
             }
             Err(e) => {
                 {
@@ -1914,7 +1962,7 @@ impl Daemon {
             None
         };
         let local = LocalInbound { socks_port: socks, http_port: http, creds: inner.creds.clone(), system_port, allow_lan: s.allow_lan, auth: s.local_auth };
-        (local, Tuning { mux: s.mux, log_level: s.log_level.clone(), interface: None })
+        (local, Tuning { mux: s.mux, log_level: s.log_level.clone(), ..Default::default() })
     }
 
     async fn connect_on_launch(self: &Arc<Self>) {

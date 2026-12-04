@@ -205,6 +205,9 @@ pub struct Supervisor {
     pub pid: watch::Receiver<u32>,
     cancel: CancellationToken,
     task: tokio::task::JoinHandle<()>,
+    bin: PathBuf,
+    /// What a restart after a crash runs, kept current when rules change at run time.
+    config: std::sync::Arc<std::sync::Mutex<serde_json::Value>>,
 }
 
 pub struct SupervisorOptions {
@@ -240,7 +243,11 @@ impl Supervisor {
 
         let ev = events.clone();
         let c = cancel.clone();
+        let shared = std::sync::Arc::new(std::sync::Mutex::new(config));
+        let current = shared.clone();
+        let task_bin = bin.clone();
         let task = tokio::spawn(async move {
+            let bin = task_bin;
             let mut child = child;
             let mut recent: Vec<Instant> = Vec::new();
             loop {
@@ -264,6 +271,7 @@ impl Supervisor {
                         let _ = ev.send(CoreEvent::Exited { code, restarting: true, attempt });
                         let backoff = Duration::from_millis(200 * 2u64.pow(attempt.saturating_sub(1).min(5)));
                         tokio::select! { _ = c.cancelled() => return, _ = tokio::time::sleep(backoff) => {} }
+                        let config = current.lock().unwrap_or_else(|e| e.into_inner()).clone();
                         match spawn(&bin, &config).await {
                             Ok(mut next) => {
                                 pipe_logs(&mut next, ev.clone());
@@ -284,11 +292,44 @@ impl Supervisor {
                 }
             }
         });
-        Ok(Self { events, running, pid, cancel, task })
+        Ok(Self { events, running, pid, cancel, task, bin, config: shared })
+    }
+
+    /// A handle that can change the rules without holding on to the supervisor.
+    pub fn rules_handle(&self) -> RulesHandle {
+        RulesHandle { bin: self.bin.clone(), config: self.config.clone() }
+    }
+
+    pub async fn set_rules(&self, rules: Vec<serde_json::Value>) -> Result<()> {
+        self.rules_handle().set_rules(rules).await
+    }
+
+    pub fn rules(&self) -> Vec<serde_json::Value> {
+        self.config.lock().unwrap_or_else(|e| e.into_inner())["routing"]["rules"].as_array().cloned().unwrap_or_default()
     }
 
     pub async fn stop(self) {
         self.cancel.cancel();
         let _ = self.task.await;
+    }
+}
+
+#[derive(Clone)]
+pub struct RulesHandle {
+    bin: PathBuf,
+    config: std::sync::Arc<std::sync::Mutex<serde_json::Value>>,
+}
+
+impl RulesHandle {
+    /// Swaps the routing rules of the running core through its API, if the config opened one.
+    pub async fn set_rules(&self, rules: Vec<serde_json::Value>) -> Result<()> {
+        let port = {
+            let cfg = self.config.lock().unwrap_or_else(|e| e.into_inner());
+            cfg["api"]["listen"].as_str().and_then(|l| l.rsplit(':').next()).and_then(|p| p.parse::<u16>().ok())
+        };
+        let Some(port) = port else { bail!("This core was started without its routing API") };
+        crate::xray::api::set_rules(&self.bin, port, &rules).await?;
+        self.config.lock().unwrap_or_else(|e| e.into_inner())["routing"]["rules"] = serde_json::Value::Array(rules);
+        Ok(())
     }
 }

@@ -78,6 +78,8 @@ pub struct OvpnRun {
     mgmt: (u16, String),
     work: PathBuf,
     remote: Arc<Mutex<Option<String>>>,
+    /// Set the lookup rule, so stop has to remove it.
+    own_dns: bool,
 }
 
 fn random_secret() -> String {
@@ -112,16 +114,18 @@ pub fn recover(work: &Path) {
     }
 }
 
-pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth: Option<(String, String)>, dns: &[String]) -> Result<OvpnRun> {
+/// `fronted`: Xray's TUN will sit in front, so OpenVPN gets its own adapter and leaves routes and lookups to Xray.
+pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth: Option<(String, String)>, dns: &[String], fronted: bool) -> Result<OvpnRun> {
     std::fs::create_dir_all(work)?;
     // The lookup rule goes in while OpenVPN connects (PowerShell takes about a second, and Windows a moment more to
     // apply it), so lookups work as soon as the tunnel is up. Until then 1.1.1.1 answers over the normal route.
-    let dns_rule = {
+    let dns_rule = (!fronted).then(|| {
         let dns = dns.to_vec();
         std::thread::spawn(move || send_dns_to_tunnel(&dns))
-    };
-    let adapter = create_adapter(wintun, netenv::OWN_ADAPTER)?;
-    prepare_adapter(adapter.luid);
+    });
+    let name = if fronted { netenv::OVPN_ADAPTER } else { netenv::OWN_ADAPTER };
+    let adapter = create_adapter(wintun, name)?;
+    prepare_adapter(adapter.luid, if fronted { 50 } else { 1 });
     let pass = random_secret();
     std::fs::write(work.join(MGMT), format!("{pass}\n"))?;
     let auth_path = match &auth {
@@ -133,10 +137,16 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
     };
     let port = free_ports(1)?[0];
     // Bare names: OpenVPN runs in this folder, and its config treats backslashes in quoted paths as escapes.
-    let text = openvpn::runtime_config(clean, netenv::OWN_ADAPTER, port, MGMT, auth_path.as_ref().map(|_| AUTH), dns, true);
+    let text = if fronted {
+        openvpn::runtime_config_fronted(clean, name, port, MGMT, auth_path.as_ref().map(|_| AUTH))
+    } else {
+        openvpn::runtime_config(clean, name, port, MGMT, auth_path.as_ref().map(|_| AUTH), dns, true)
+    };
     std::fs::write(work.join(CONFIG), text)?;
 
     let mut cmd = tokio::process::Command::new(bin_dir.join("openvpn.exe"));
+    // OpenSSL looks for legacy.dll (BF-CBC and other old ciphers) in a fixed build path unless told otherwise.
+    cmd.env("OPENSSL_MODULES", bin_dir);
     cmd.arg("--config").arg(work.join(CONFIG)).current_dir(work).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
     hide_window(&mut cmd);
     let mut child = cmd.spawn().context("OpenVPN couldn't be started")?;
@@ -204,7 +214,7 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
     }
 
     let signed_in = auth.is_some();
-    let run = OvpnRun { events, adapter: Some(adapter), kill: Some(kill_tx), exited, mgmt: (port, pass), work: work.to_path_buf(), remote };
+    let run = OvpnRun { events, adapter: Some(adapter), kill: Some(kill_tx), exited, mgmt: (port, pass), work: work.to_path_buf(), remote, own_dns: !fronted };
     let outcome = tokio::time::timeout(READY_TIMEOUT, async {
         let mut exited = run.exited.clone();
         loop {
@@ -236,7 +246,9 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
             None => e,
         });
     }
-    let _ = dns_rule.join();
+    if let Some(t) = dns_rule {
+        let _ = t.join();
+    }
     // The sign-in file is only read at connect and renegotiation, so it stays in the protected folder until stop.
     Ok(run)
 }
@@ -286,7 +298,7 @@ pub fn restore_dns() {
 /// address as tentative and every lookup failed for about 3 s after OpenVPN was ready. The adapter goes away on stop,
 /// and with it both settings.
 #[cfg(windows)]
-fn prepare_adapter(luid: u64) {
+fn prepare_adapter(luid: u64, metric: u32) {
     use windows_sys::Win32::NetworkManagement::IpHelper::{GetIpInterfaceEntry, InitializeIpInterfaceEntry, MIB_IPINTERFACE_ROW, SetIpInterfaceEntry};
     use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_INET6};
     for family in [AF_INET, AF_INET6] {
@@ -300,7 +312,7 @@ fn prepare_adapter(luid: u64) {
                 continue;
             }
             row.UseAutomaticMetric = false;
-            row.Metric = 1;
+            row.Metric = metric;
             row.DadTransmits = 0;
             if family == AF_INET {
                 // Windows rejects an IPv4 row whose SitePrefixLength isn't 0.
@@ -315,9 +327,14 @@ fn prepare_adapter(luid: u64) {
 }
 
 #[cfg(not(windows))]
-fn prepare_adapter(_luid: u64) {}
+fn prepare_adapter(_luid: u64, _metric: u32) {}
 
 impl OvpnRun {
+    /// The server's address as OpenVPN connected to it.
+    pub fn remote_ip(&self) -> Option<String> {
+        self.remote.lock().ok().and_then(|r| r.clone())
+    }
+
     /// Stops through the management socket so OpenVPN removes its routes, or kills it if it doesn't answer.
     pub async fn stop(mut self) {
         let graceful = !*self.exited.borrow() && self.ask_to_stop().await;
@@ -332,7 +349,10 @@ impl OvpnRun {
                 remove_host_route(&ip);
             }
         }
-        restore_dns();
+        // PowerShell takes about a second, so only when this session set the rule.
+        if self.own_dns {
+            restore_dns();
+        }
         drop(self.adapter.take());
         for f in [CONFIG, MGMT, AUTH, REMOTE] {
             let _ = std::fs::remove_file(self.work.join(f));

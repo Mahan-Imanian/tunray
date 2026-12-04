@@ -27,6 +27,20 @@ impl Session {
     pub async fn stop(self) {
         self.supervisor.stop().await;
     }
+
+    pub fn rules_handle(&self) -> crate::xray::process::RulesHandle {
+        self.supervisor.rules_handle()
+    }
+
+    /// Applies new rules to the running core, without dropping the connection.
+    pub async fn set_routing(&self, routing: &Routing) -> Result<()> {
+        self.supervisor.set_rules(crate::xray::config::proxy_rules(routing)).await
+    }
+}
+
+/// Each core gets its own routing API port, so rule changes never need a restart.
+fn with_api(tuning: &Tuning) -> Tuning {
+    Tuning { api_port: free_ports(1).ok().map(|p| p[0]), ..tuning.clone() }
 }
 
 /// Slow but working servers on filtered networks answered within 4.4 s in testing. Dead ones fail well inside 10 s.
@@ -82,7 +96,7 @@ pub async fn open_routed(bin: &std::path::Path, profile: &Profile, probe_url: &s
 
 pub async fn open_on(bin: &std::path::Path, profile: &Profile, probe_url: &str, local: LocalInbound, routing: &Routing, tuning: &Tuning) -> Result<Session> {
     let t0 = Instant::now();
-    let config = connect_config_tuned(profile, &local, routing, tuning)?;
+    let config = connect_config_tuned(profile, &local, routing, &with_api(tuning))?;
     // Starting straight away saves a separate `xray -test` run. Only a failed start is checked, to say why.
     let supervisor = match Supervisor::start(bin.to_path_buf(), config.clone(), SupervisorOptions { ready_port: Some(local.socks_port), ..Default::default() }).await {
         Ok(s) => s,
@@ -105,7 +119,7 @@ pub async fn open_on(bin: &std::path::Path, profile: &Profile, probe_url: &str, 
 
 /// Starts a core without the reachability check, for a server that just passed one with the same config.
 pub async fn start_on(bin: &std::path::Path, profile: &Profile, local: LocalInbound, routing: &Routing, tuning: &Tuning, verified_ms: u32) -> Result<Session> {
-    let config = connect_config_tuned(profile, &local, routing, tuning)?;
+    let config = connect_config_tuned(profile, &local, routing, &with_api(tuning))?;
     let supervisor = Supervisor::start(bin.to_path_buf(), config, SupervisorOptions { ready_port: Some(local.socks_port), ..Default::default() }).await?;
     Ok(Session { profile: profile.clone(), local, verified_ms, supervisor })
 }

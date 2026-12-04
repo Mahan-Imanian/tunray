@@ -48,6 +48,32 @@ pub fn runtime_config(clean: &str, adapter: &str, mgmt_port: u16, mgmt_file: &st
     c
 }
 
+/// The runtime config when Xray's TUN sits in front of OpenVPN. OpenVPN still sends all traffic through its tunnel
+/// with /1 routes and keeps its own host route to the server, but Xray's /2 routes win, so every connection meets the
+/// rules first. Routes and DNS servers the server or config adds are left out: longer routes would skip the rules,
+/// and Xray answers lookups itself.
+pub fn runtime_config_fronted(clean: &str, adapter: &str, mgmt_port: u16, mgmt_file: &str, auth_file: Option<&str>) -> String {
+    const DROP: &[&str] = &["redirect-gateway", "redirect-private", "route", "route-ipv6", "dhcp-option", "block-outside-dns", "block-ipv6"];
+    let kept: Vec<&str> = clean
+        .lines()
+        .filter(|l| {
+            let mut words = l.split_whitespace();
+            let first = words.next().unwrap_or("");
+            // A config's own "accept" filters would let the server's routes back in.
+            !DROP.contains(&first) && !(first == "pull-filter" && words.next() == Some("accept"))
+        })
+        .collect();
+    let mut c = runtime_config(&kept.join("\n"), adapter, mgmt_port, mgmt_file, auth_file, &[], false);
+    for o in ["redirect-gateway", "route ", "route-ipv6", "dhcp-option", "block-outside-dns", "block-ipv6"] {
+        c.push_str(&format!("pull-filter ignore \"{o}\"\n"));
+    }
+    // No IPv6 routes: on a server without IPv6 they make OpenVPN finish "With Errors". Xray hands out IPv4
+    // addresses only in this mode, so apps don't try IPv6.
+    // A reconnect reuses the server's address: the name can't be looked up while the tunnel that answers lookups is down.
+    c.push_str("persist-remote-ip\n");
+    c
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum LineState {
     Ready,
@@ -106,5 +132,24 @@ mod tests {
             assert!(c.contains(l), "{l}");
         }
         assert!(!runtime_config("redirect-gateway def1 bypass-dhcp\n", "TunRay", 1, "m", None, &[], false).contains("auth-user-pass"));
+    }
+
+    #[test]
+    fn behind_xray_routes_and_dns_are_left_to_it() {
+        let clean = "client\nremote a 1\nredirect-gateway def1 ipv6\nroute 10.0.0.0 255.0.0.0\ndhcp-option DNS 9.9.9.9\nblock-outside-dns\npull-filter accept \"route \"\npull-filter ignore \"ifconfig-ipv6\"\n";
+        let c = runtime_config_fronted(clean, "TunRay OpenVPN", 7505, "m.txt", None);
+        for gone in ["def1 ipv6", "route 10.0.0.0", "9.9.9.9", "block-outside-dns\n", "accept"] {
+            assert!(!c.contains(gone), "{gone} in {c}");
+        }
+        for kept in [
+            "dev-node \"TunRay OpenVPN\"",
+            "redirect-gateway def1\n",
+            "pull-filter ignore \"ifconfig-ipv6\"",
+            "pull-filter ignore \"route \"",
+            "pull-filter ignore \"dhcp-option\"",
+            "persist-remote-ip",
+        ] {
+            assert!(c.contains(kept), "{kept} missing in {c}");
+        }
     }
 }

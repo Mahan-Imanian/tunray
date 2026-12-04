@@ -247,3 +247,41 @@ async fn hysteria2_links_make_valid_xray_configs() {
         config_check(&bin, &cfg).await.unwrap_or_else(|e| panic!("{}: {e:#}", p.name));
     }
 }
+
+#[tokio::test]
+async fn rules_change_on_a_live_connection_without_a_restart() {
+    let Some(bin) = xray() else { return };
+    let (_server, profile) = local_vless_server(&bin).await;
+    let probe = format!("http://localhost:{}/", probe_server().await);
+    let session = connect::open(&bin, &profile, &probe, None).await.unwrap();
+    let pid = *session.supervisor.pid.borrow();
+    let block = vpn_core::routing::Routing {
+        rules: vec![vpn_core::routing::Rule { id: "r".into(), matcher: "domain:localhost".into(), action: vpn_core::routing::Action::Block, enabled: true, preset: None }],
+        ..Default::default()
+    };
+    let t = std::time::Instant::now();
+    session.set_routing(&block).await.unwrap();
+    eprintln!("rules applied in {} ms", t.elapsed().as_millis());
+    assert!(connect::verify_through(&session.socks_url(), &probe, Duration::from_secs(3)).await.is_err(), "the block rule didn't apply");
+    session.set_routing(&vpn_core::routing::Routing::default()).await.unwrap();
+    connect::verify_through(&session.socks_url(), &probe, Duration::from_secs(3)).await.unwrap();
+    assert_eq!(*session.supervisor.pid.borrow(), pid, "the core restarted");
+    // A restart after a crash keeps the latest rules.
+    assert_eq!(session.supervisor.rules().len(), 1);
+    session.stop().await;
+}
+
+#[tokio::test]
+async fn the_config_in_front_of_openvpn_passes_xray_validation() {
+    use vpn_core::xray::config::{TunOptions, tun_config};
+    let Some(bin) = xray() else { return };
+    let p = vpn_core::parse::ovpn::parse_ovpn("client\nremote vpn.example.net 1194\n", None).unwrap().profile;
+    let local = LocalInbound::loopback(10900, 10901, Credentials::random());
+    let opts = TunOptions { proxy_interface: Some("TunRay OpenVPN".into()), outbound_interface: Some("Wi-Fi".into()), api_port: Some(10902), ..Default::default() };
+    let cfg = tun_config(&p, &local, &opts).unwrap();
+    assert_eq!(cfg["outbounds"][0]["protocol"], "freedom");
+    assert_eq!(cfg["outbounds"][0]["streamSettings"]["sockopt"]["interface"], "TunRay OpenVPN");
+    assert_eq!(cfg["dns"]["queryStrategy"], "UseIPv4");
+    assert_eq!(cfg["api"]["services"], serde_json::json!(["RoutingService"]));
+    config_check(&bin, &cfg).await.unwrap();
+}
