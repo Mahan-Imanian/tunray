@@ -604,6 +604,7 @@ export const CSS = `
 .hy .row-btn.live:hover .on-text { display:none; } .hy .row-btn.live:hover .off-text { display:inline; }
 @media (min-width: 1600px) { .hy .cols { grid-template-columns:112px minmax(0,1.4fr) minmax(260px,1fr) 124px; } }
 @media (max-width: 1180px) { .hy .cols { grid-template-columns:104px minmax(0,1fr) 168px 104px; } }
+/* The narrowest layout. It holds down to the 960px window minimum in tauri.conf.json, so keep the two in step. */
 @media (max-width: 1060px) {
   .hy .cols { grid-template-columns:104px minmax(0,1fr) 100px; }
   .hy .thead.cols > :nth-child(3), .hy .row .tags { display:none; }
