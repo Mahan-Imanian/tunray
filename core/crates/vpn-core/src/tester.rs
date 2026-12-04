@@ -111,10 +111,11 @@ fn classify(e: &reqwest::Error) -> String {
     format!("Request failed: {e}")
 }
 
-/// OpenVPN servers can't be tested through Xray, so this only shows the server answers at its address: the TCP
-/// connect time, or for UDP the reply to an OpenVPN reset packet. UDP servers with tls-auth or tls-crypt drop
-/// unauthenticated packets, so they can only be checked by connecting.
+/// OpenVPN servers can't be tested through Xray, so this times the server's own answer to an OpenVPN hello, over UDP
+/// or TCP. Servers that want tls-auth, tls-crypt or tls-crypt-v2 on every packet get a hello signed with the config's
+/// key, so they answer too.
 pub async fn reach_openvpn(p: &Profile, timeout: Duration) -> Outcome {
+    use crate::ovpn_hello::{Wrap, hello, is_server_reset, wrap_of};
     let config = match &p.protocol {
         crate::model::Protocol::OpenVpn { config, .. } => config,
         _ => return Outcome::Unsupported { reason: "Not an OpenVPN server".into() },
@@ -127,28 +128,40 @@ pub async fn reach_openvpn(p: &Profile, timeout: Duration) -> Outcome {
         Ok(Err(_)) => return Outcome::Failed { reason: "The server name did not resolve".into() },
         Err(_) => return Outcome::Failed { reason: "Name lookup timed out".into() },
     };
+    let wrap = wrap_of(config);
+    let session = rand::random::<[u8; 8]>();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as u32).unwrap_or(0);
     let start = Instant::now();
-    let signed_packets = config.lines().any(|l| l.starts_with("tls-auth") || l.starts_with("tls-crypt") || l.starts_with("<tls-auth>") || l.starts_with("<tls-crypt"));
-    // P_CONTROL_HARD_RESET_CLIENT_V2 (opcode 7, key 0), a random session id, no acks, message packet id 0. A server
-    // answers with P_CONTROL_HARD_RESET_SERVER_V2 (opcode 8), unless it wants tls-auth or tls-crypt on every packet.
-    let mut reset = vec![7u8 << 3];
-    reset.extend(rand::random::<[u8; 8]>());
-    reset.extend([0u8; 5]);
     if matches!(p.transport, crate::model::Transport::Udp) {
-        if signed_packets {
+        if wrap == Wrap::Unknown {
             return Outcome::Unsupported { reason: "This UDP OpenVPN server can only be checked by connecting".into() };
         }
         let bind = if addr.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" };
         let Ok(sock) = tokio::net::UdpSocket::bind(bind).await else { return Outcome::Failed { reason: "No local UDP socket".into() } };
-        if sock.send_to(&reset, addr).await.is_err() {
-            return Outcome::Failed { reason: "The packet couldn't be sent".into() };
-        }
+        // UDP can drop the hello, so it's sent again every second until the timeout, timed from the latest send.
         let mut buf = [0u8; 1500];
-        return match tokio::time::timeout(timeout, sock.recv_from(&mut buf)).await {
-            Ok(Ok((n, _))) if n > 0 && buf[0] >> 3 == 8 => Outcome::Reachable { ms: start.elapsed().as_millis() as u32 },
-            Ok(Ok(_)) => Outcome::Failed { reason: "Something answered, but not an OpenVPN server".into() },
-            _ => Outcome::Failed { reason: "No answer: blocked or offline".into() },
-        };
+        let mut sent_at = start;
+        for attempt in 1u32.. {
+            let Some(packet) = hello(&wrap, session, attempt, now) else { break };
+            if sock.send_to(&packet, addr).await.is_err() {
+                return Outcome::Failed { reason: "The packet couldn't be sent".into() };
+            }
+            if attempt == 1 {
+                sent_at = Instant::now();
+            }
+            let left = timeout.saturating_sub(start.elapsed());
+            if left.is_zero() {
+                break;
+            }
+            match tokio::time::timeout(left.min(Duration::from_secs(1)), sock.recv_from(&mut buf)).await {
+                Ok(Ok((n, _))) if is_server_reset(&buf[..n]) => return Outcome::Reachable { ms: sent_at.elapsed().as_millis() as u32 },
+                Ok(Ok(_)) => return Outcome::Failed { reason: "Something answered, but not an OpenVPN server".into() },
+                Ok(Err(_)) => return Outcome::Failed { reason: "No answer: blocked or offline".into() },
+                Err(_) if start.elapsed() >= timeout => break,
+                Err(_) => {}
+            }
+        }
+        return Outcome::Failed { reason: "No answer: blocked or offline".into() };
     }
     let mut stream = match tokio::time::timeout(timeout, tokio::net::TcpStream::connect(addr)).await {
         Ok(Ok(s)) => s,
@@ -156,21 +169,19 @@ pub async fn reach_openvpn(p: &Profile, timeout: Duration) -> Outcome {
         Err(_) => return Outcome::Failed { reason: "No answer: blocked or offline".into() },
     };
     let connect_ms = start.elapsed().as_millis() as u32;
-    if signed_packets {
-        return Outcome::Reachable { ms: connect_ms };
-    }
     // The ping is the server's own answer to an OpenVPN hello, not the TCP handshake: another VPN or a local proxy can
     // complete the handshake itself in a few milliseconds (Hotspot Shield showed 2 ms).
+    let Some(packet) = hello(&wrap, session, 1, now) else { return Outcome::Reachable { ms: connect_ms } };
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let mut framed = (reset.len() as u16).to_be_bytes().to_vec();
-    framed.extend(&reset);
+    let mut framed = (packet.len() as u16).to_be_bytes().to_vec();
+    framed.extend(&packet);
     let sent = Instant::now();
     if stream.write_all(&framed).await.is_err() {
         return Outcome::Reachable { ms: connect_ms };
     }
     let mut head = [0u8; 3];
     match tokio::time::timeout(timeout.min(Duration::from_secs(4)), stream.read_exact(&mut head)).await {
-        Ok(Ok(_)) if head[2] >> 3 == 8 => Outcome::Reachable { ms: sent.elapsed().as_millis() as u32 },
+        Ok(Ok(_)) if is_server_reset(&head[2..]) => Outcome::Reachable { ms: sent.elapsed().as_millis() as u32 },
         Ok(Ok(_)) => Outcome::Failed { reason: "Something answered, but not an OpenVPN server".into() },
         Ok(Err(_)) => Outcome::Failed { reason: "The server closed the connection".into() },
         Err(_) => Outcome::Failed { reason: "No answer: blocked or offline".into() },

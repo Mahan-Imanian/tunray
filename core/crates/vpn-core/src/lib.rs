@@ -4,6 +4,7 @@ pub mod journal;
 pub mod model;
 pub mod netenv;
 pub mod openvpn;
+pub mod ovpn_hello;
 pub mod parse;
 pub mod paths;
 pub mod routing;
