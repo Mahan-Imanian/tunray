@@ -19,6 +19,11 @@ const MGMT: &str = "management.txt";
 const AUTH: &str = "auth.txt";
 /// The server's address while connected, so a crash can still remove the host route OpenVPN added.
 const REMOTE: &str = "remote.txt";
+/// The host routes TunRay added itself, one address per line, for the same cleanup.
+const ROUTES: &str = "routes.txt";
+const FILES: [&str; 5] = [CONFIG, MGMT, AUTH, REMOTE, ROUTES];
+/// Said when every server address went quiet or refused, so the start ends long before READY_TIMEOUT.
+pub const NO_ANSWER: &str = "The OpenVPN server didn't answer";
 
 /// TunRay's adapter, held open for the whole session; closing it removes the adapter.
 struct Adapter {
@@ -80,6 +85,7 @@ pub struct OvpnRun {
     remote: Arc<Mutex<Option<String>>>,
     /// Set the lookup rule, so stop has to remove it.
     own_dns: bool,
+    host_routes: Option<HostRoutes>,
 }
 
 fn random_secret() -> String {
@@ -103,19 +109,167 @@ fn remove_host_route(ip: &str) {
 
 /// Cleans up after a service crash that left OpenVPN's files or host route behind.
 pub fn recover(work: &Path) {
+    if let Ok(ips) = std::fs::read_to_string(work.join(ROUTES)) {
+        ips.lines().for_each(|ip| remove_host_route(ip.trim()));
+        tracing::warn!("removed the host routes an earlier OpenVPN session left");
+    }
     if let Ok(ip) = std::fs::read_to_string(work.join(REMOTE)) {
         remove_host_route(ip.trim());
         // A session that ended this way may also have left its lookup rule.
         restore_dns();
         tracing::warn!("removed the host route and lookup rule an earlier OpenVPN session left");
     }
-    for f in [CONFIG, MGMT, AUTH, REMOTE] {
+    for f in FILES {
         let _ = std::fs::remove_file(work.join(f));
     }
 }
 
-/// `fronted`: Xray's TUN will sit in front, so OpenVPN gets its own adapter and leaves routes and lookups to Xray.
-pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth: Option<(String, String)>, dns: &[String], fronted: bool) -> Result<OvpnRun> {
+/// Looks up every server name in the config at once, IPv4 and IPv6, each for at most 3 s. A name that fails gets an
+/// empty list. Literal addresses come back as they are.
+pub async fn resolve_remotes(clean: &str) -> Vec<(String, Vec<std::net::IpAddr>)> {
+    let mut hosts: Vec<String> = clean
+        .lines()
+        .filter_map(|l| {
+            let mut w = l.split_whitespace();
+            (w.next() == Some("remote")).then(|| w.next().map(str::to_string)).flatten()
+        })
+        .collect();
+    let mut seen = Vec::new();
+    hosts.retain(|h| {
+        !seen.contains(h) && {
+            seen.push(h.clone());
+            true
+        }
+    });
+    let lookups = hosts.into_iter().map(|h| async move {
+        if let Ok(ip) = h.parse::<std::net::IpAddr>() {
+            return (h, vec![ip]);
+        }
+        let name = h.clone();
+        let found = tokio::time::timeout(Duration::from_secs(3), tokio::task::spawn_blocking(move || std::net::ToSocketAddrs::to_socket_addrs(&(name.as_str(), 0))))
+            .await
+            .ok()
+            .and_then(|r| r.ok())
+            .and_then(|r| r.ok())
+            .map(|a| {
+                let mut ips: Vec<std::net::IpAddr> = Vec::new();
+                for ip in a.map(|s| s.ip()) {
+                    if !ips.contains(&ip) {
+                        ips.push(ip);
+                    }
+                }
+                ips
+            })
+            .unwrap_or_default();
+        (h, found)
+    });
+    join_all(lookups).await
+}
+
+async fn join_all<F: std::future::Future + Send + 'static>(futs: impl Iterator<Item = F>) -> Vec<F::Output>
+where
+    F::Output: Send + 'static,
+{
+    let handles: Vec<_> = futs.map(tokio::spawn).collect();
+    let mut out = Vec::with_capacity(handles.len());
+    for h in handles {
+        if let Ok(v) = h.await {
+            out.push(v);
+        }
+    }
+    out
+}
+
+/// /32 routes to the server's addresses through the adapter Windows uses for them now, the real one. Added before
+/// Xray's routes exist, so OpenVPN's own packets never enter Xray's adapter while both start together. OpenVPN adds
+/// the same route later, finds it there, and carries on. Removed when dropped.
+pub struct HostRoutes {
+    #[cfg(windows)]
+    rows: Vec<windows_sys::Win32::NetworkManagement::IpHelper::MIB_IPFORWARD_ROW2>,
+    work: PathBuf,
+}
+
+impl HostRoutes {
+    /// Fails, removing what it added, unless every address got its route.
+    pub fn add(work: &Path, ips: &[std::net::Ipv4Addr]) -> Result<HostRoutes> {
+        std::fs::create_dir_all(work)?;
+        std::fs::write(work.join(ROUTES), ips.iter().map(|ip| format!("{ip}\n")).collect::<String>())?;
+        #[allow(unused_mut)]
+        let mut routes = HostRoutes {
+            #[cfg(windows)]
+            rows: Vec::new(),
+            work: work.to_path_buf(),
+        };
+        for ip in ips {
+            routes.add_one(*ip)?;
+        }
+        Ok(routes)
+    }
+
+    #[cfg(windows)]
+    fn add_one(&mut self, ip: std::net::Ipv4Addr) -> Result<()> {
+        use windows_sys::Win32::NetworkManagement::IpHelper::{CreateIpForwardEntry2, GetBestRoute2, InitializeIpForwardEntry, MIB_IPFORWARD_ROW2};
+        use windows_sys::Win32::Networking::WinSock::{AF_INET, SOCKADDR_INET};
+        const ERROR_OBJECT_ALREADY_EXISTS: u32 = 5010;
+        // SAFETY: plain IP Helper calls on rows and addresses owned here, zeroed and then filled as the API asks.
+        unsafe {
+            let mut dest: SOCKADDR_INET = std::mem::zeroed();
+            dest.Ipv4.sin_family = AF_INET;
+            dest.Ipv4.sin_addr.S_un.S_addr = u32::from(ip).to_be();
+            let mut best: MIB_IPFORWARD_ROW2 = std::mem::zeroed();
+            let mut source: SOCKADDR_INET = std::mem::zeroed();
+            let rc = GetBestRoute2(std::ptr::null(), 0, std::ptr::null(), &dest, 0, &mut best, &mut source);
+            if rc != 0 {
+                bail!("no route to the OpenVPN server {ip}: error {rc}");
+            }
+            let mut row: MIB_IPFORWARD_ROW2 = std::mem::zeroed();
+            InitializeIpForwardEntry(&mut row);
+            row.InterfaceLuid = best.InterfaceLuid;
+            row.DestinationPrefix.Prefix = dest;
+            row.DestinationPrefix.PrefixLength = 32;
+            row.NextHop = best.NextHop;
+            row.Metric = 0;
+            match CreateIpForwardEntry2(&row) {
+                0 => self.rows.push(row),
+                // Not ours to remove later.
+                ERROR_OBJECT_ALREADY_EXISTS => {}
+                rc => bail!("couldn't add the route to the OpenVPN server {ip}: error {rc}"),
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg(not(windows))]
+    fn add_one(&mut self, _ip: std::net::Ipv4Addr) -> Result<()> {
+        bail!("host routes need Windows")
+    }
+}
+
+impl Drop for HostRoutes {
+    fn drop(&mut self) {
+        #[cfg(windows)]
+        for row in self.rows.drain(..) {
+            // SAFETY: the row is one CreateIpForwardEntry2 accepted.
+            unsafe { windows_sys::Win32::NetworkManagement::IpHelper::DeleteIpForwardEntry2(&row) };
+        }
+        let _ = std::fs::remove_file(self.work.join(ROUTES));
+    }
+}
+
+/// How OpenVPN runs in VPN mode.
+pub enum Role<'a> {
+    /// Xray's TUN sits in front, so OpenVPN gets its own adapter and leaves routes and lookups to Xray.
+    Fronted,
+    /// On TunRay's adapter with every route, and lookups sent to these resolvers.
+    Alone(&'a [String]),
+}
+
+/// `attempts`: how many server addresses may go quiet or refuse before the start gives up.
+pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth: Option<(String, String)>, role: Role<'_>, attempts: usize) -> Result<OvpnRun> {
+    let (fronted, dns) = match role {
+        Role::Fronted => (true, &[][..]),
+        Role::Alone(dns) => (false, dns),
+    };
     std::fs::create_dir_all(work)?;
     // The lookup rule goes in while OpenVPN connects (PowerShell takes about a second, and Windows a moment more to
     // apply it), so lookups work as soon as the tunnel is up. Until then 1.1.1.1 answers over the normal route.
@@ -214,9 +368,10 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
     }
 
     let signed_in = auth.is_some();
-    let run = OvpnRun { events, adapter: Some(adapter), kill: Some(kill_tx), exited, mgmt: (port, pass), work: work.to_path_buf(), remote, own_dns: !fronted };
+    let run = OvpnRun { events, adapter: Some(adapter), kill: Some(kill_tx), exited, mgmt: (port, pass), work: work.to_path_buf(), remote, own_dns: !fronted, host_routes: None };
     let outcome = tokio::time::timeout(READY_TIMEOUT, async {
         let mut exited = run.exited.clone();
+        let mut quiet = 0;
         loop {
             tokio::select! {
                 s = state_rx.recv() => match s {
@@ -226,6 +381,12 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
                     Some(LineState::AuthFailed) => bail!("{}", vpn_svc::proto::OVPN_TURNED_AWAY),
                     Some(LineState::Fatal(why)) => bail!("OpenVPN stopped: {why}"),
                     Some(LineState::Remote(_)) => {}
+                    Some(LineState::NoAnswer) => {
+                        quiet += 1;
+                        if quiet >= attempts.max(1) {
+                            bail!("{NO_ANSWER}");
+                        }
+                    }
                     None => bail!("OpenVPN exited before connecting"),
                 },
                 _ = exited.changed() => bail!("OpenVPN exited before connecting"),
@@ -335,6 +496,11 @@ impl OvpnRun {
         self.remote.lock().ok().and_then(|r| r.clone())
     }
 
+    /// The session's own host routes, removed once OpenVPN has stopped.
+    pub fn keep_host_routes(&mut self, routes: HostRoutes) {
+        self.host_routes = Some(routes);
+    }
+
     /// Stops through the management socket so OpenVPN removes its routes, or kills it if it doesn't answer.
     pub async fn stop(mut self) {
         let graceful = !*self.exited.borrow() && self.ask_to_stop().await;
@@ -354,7 +520,8 @@ impl OvpnRun {
             restore_dns();
         }
         drop(self.adapter.take());
-        for f in [CONFIG, MGMT, AUTH, REMOTE] {
+        drop(self.host_routes.take());
+        for f in FILES {
             let _ = std::fs::remove_file(self.work.join(f));
         }
     }

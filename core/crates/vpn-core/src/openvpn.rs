@@ -13,6 +13,10 @@ pub const FILES: &[(&str, &str)] = &[
     ("vcruntime140.dll", "c51c64dfb7c445ecf0001f69c27e13299ddcfba0780efa72b866a7487b7491c7"),
 ];
 
+/// How long OpenVPN waits for the server's first reply on one address before it moves to the next. A server that
+/// never answers then fails in seconds instead of running into the service's whole connect timeout.
+pub const FIRST_REPLY_SECS: u32 = 8;
+
 /// The folder name under `cores/`.
 pub fn dir_name() -> String {
     format!("openvpn-{VERSION}")
@@ -30,6 +34,7 @@ pub fn runtime_config(clean: &str, adapter: &str, mgmt_port: u16, mgmt_file: &st
     // tunnel's resolver.
     c.push_str("ip-win32 ipapi\n");
     c.push_str("verb 3\n");
+    c.push_str(&format!("server-poll-timeout {FIRST_REPLY_SECS}\n"));
     c.push_str(&format!("management 127.0.0.1 {mgmt_port} \"{mgmt_file}\"\n"));
     if let Some(f) = auth_file {
         c.push_str(&format!("auth-user-pass \"{f}\"\nauth-retry none\n"));
@@ -74,6 +79,115 @@ pub fn runtime_config_fronted(clean: &str, adapter: &str, mgmt_port: u16, mgmt_f
     c
 }
 
+/// One `remote` line of a config: the server's name or address and the port OpenVPN will use for it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Remote {
+    pub host: String,
+    pub port: u16,
+}
+
+fn words(clean: &str) -> impl Iterator<Item = Vec<&str>> {
+    clean.lines().map(|l| l.split_whitespace().collect::<Vec<_>>()).filter(|w| !w.is_empty())
+}
+
+/// How many `remote` lines the config has, at least one.
+pub fn remote_count(clean: &str) -> usize {
+    words(clean).filter(|w| w[0] == "remote").count().max(1)
+}
+
+/// The config's servers, when every one can be pinned to an IPv4 address before OpenVPN starts. `None` when that
+/// isn't safe: a proxy or `<connection>` blocks decide the real first hop, IPv6 transports and literals have no IPv4
+/// route, a randomised name can't be looked up ahead, and ports 53 and 853 are blocked outside Xray's adapter.
+pub fn pinnable_remotes(clean: &str) -> Option<Vec<Remote>> {
+    const BLOCKERS: &[&str] = &["http-proxy", "socks-proxy", "<connection>", "remote-random-hostname"];
+    let mut port = 1194u16;
+    let mut proto = "udp".to_string();
+    let mut lines = Vec::new();
+    for w in words(clean) {
+        match w[0] {
+            b if BLOCKERS.contains(&b) => return None,
+            "port" | "rport" => port = w.get(1)?.parse().ok()?,
+            "proto" => proto = w.get(1)?.to_ascii_lowercase(),
+            "remote" => lines.push(w),
+            _ => {}
+        }
+    }
+    if lines.is_empty() {
+        return None;
+    }
+    lines
+        .iter()
+        .map(|w| {
+            let host = w.get(1)?.to_string();
+            let port = match w.get(2) {
+                Some(p) => p.parse().ok()?,
+                None => port,
+            };
+            let proto = w.get(3).map(|p| p.to_ascii_lowercase()).unwrap_or_else(|| proto.clone());
+            if proto.contains('6') || host.parse::<std::net::Ipv6Addr>().is_ok() || matches!(port, 53 | 853) {
+                return None;
+            }
+            Some(Remote { host, port })
+        })
+        .collect()
+}
+
+/// The config with each `remote` line repeated once per IPv4 address its name resolved to, in order, so OpenVPN never
+/// looks a name up. A line whose name isn't in `resolved` stays as it is.
+pub fn pin_remotes(clean: &str, resolved: &[(String, Vec<std::net::Ipv4Addr>)]) -> String {
+    let mut out = Vec::new();
+    for line in clean.lines() {
+        let w: Vec<&str> = line.split_whitespace().collect();
+        let ips = (w.first() == Some(&"remote")).then(|| w.get(1).and_then(|h| resolved.iter().find(|(n, _)| n == h))).flatten();
+        match ips {
+            Some((_, ips)) if !ips.is_empty() => {
+                for ip in ips {
+                    let mut l = vec!["remote".to_string(), ip.to_string()];
+                    l.extend(w[2..].iter().map(|s| s.to_string()));
+                    out.push(l.join(" "));
+                }
+            }
+            _ => out.push(line.to_string()),
+        }
+    }
+    out.join("\n")
+}
+
+/// The config to run with its servers pinned to addresses, and those addresses, or `None` when some server can't be
+/// pinned or has no IPv4 address in `resolved`.
+pub fn pin_plan(clean: &str, resolved: &[(String, Vec<std::net::IpAddr>)]) -> Option<(String, Vec<std::net::Ipv4Addr>)> {
+    let mut map: Vec<(String, Vec<std::net::Ipv4Addr>)> = Vec::new();
+    let mut all = Vec::new();
+    for r in pinnable_remotes(clean)? {
+        let v4: Vec<std::net::Ipv4Addr> = resolved
+            .iter()
+            .find(|(h, _)| *h == r.host)?
+            .1
+            .iter()
+            .filter_map(|ip| match ip {
+                std::net::IpAddr::V4(v4) => Some(*v4),
+                std::net::IpAddr::V6(_) => None,
+            })
+            .collect();
+        if v4.is_empty() {
+            return None;
+        }
+        for ip in &v4 {
+            if !all.contains(ip) {
+                all.push(*ip);
+            }
+        }
+        map.push((r.host, v4));
+    }
+    Some((pin_remotes(clean, &map), all))
+}
+
+/// How many server addresses OpenVPN will try in one round: each name counts once per address it resolved to.
+pub fn attempts(clean: &str, resolved: &[(String, Vec<std::net::IpAddr>)]) -> usize {
+    let by_address: usize = words(clean).filter(|w| w[0] == "remote").map(|w| w.get(1).and_then(|h| resolved.iter().find(|(n, _)| n == h)).map_or(1, |(_, ips)| ips.len().max(1))).sum();
+    by_address.max(1)
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum LineState {
     Ready,
@@ -82,6 +196,8 @@ pub enum LineState {
     Fatal(String),
     /// The address OpenVPN connected to, for the host route cleanup after a crash.
     Remote(String),
+    /// One server address gave no answer within the first-reply time, or refused the connection, and OpenVPN moved on.
+    NoAnswer,
 }
 
 /// Reads one line of OpenVPN's output (`verb 3`, with or without its timestamp).
@@ -92,6 +208,10 @@ pub fn classify(line: &str) -> Option<LineState> {
     }
     if l.contains("AUTH_FAILED") {
         return Some(LineState::AuthFailed);
+    }
+    // "SIGUSR1[soft,server_poll] received" and "SIGUSR1[connection failed(soft),connection-failed] received".
+    if l.contains(",server_poll]") || l.contains(",connection-failed]") {
+        return Some(LineState::NoAnswer);
     }
     for marker in ["Options error:", "Exiting due to fatal error", "Cannot load", "Error opening configuration file", "Failed to open"] {
         if let Some(i) = l.find(marker) {
@@ -120,6 +240,78 @@ mod tests {
         assert_eq!(classify("2026-12-02 17:26:16 TCP connection established with [AF_INET]219.100.37.207:443"), Some(LineState::Remote("219.100.37.207".into())));
         assert!(matches!(classify("Options error: Unrecognized option or missing parameter(s)"), Some(LineState::Fatal(_))));
         assert_eq!(classify("2026-12-02 17:26:23 Data Channel: cipher 'AES-128-CBC'"), None);
+        assert_eq!(classify("2026-12-04 10:00:08 SIGUSR1[soft,server_poll] received, process restarting"), Some(LineState::NoAnswer));
+        assert_eq!(classify("SIGUSR1[connection failed(soft),connection-failed] received, process restarting"), Some(LineState::NoAnswer));
+        assert_eq!(classify("SIGUSR1[soft,ping-restart] received, process restarting"), None);
+        assert_eq!(classify("Server poll timeout, restarting"), None);
+    }
+
+    #[test]
+    fn a_silent_server_fails_after_the_first_reply_time() {
+        for c in [runtime_config("client\n", "TunRay", 1, "m", None, &[], true), runtime_config_fronted("client\n", "TunRay OpenVPN", 1, "m", None)] {
+            assert!(c.contains(&format!("server-poll-timeout {FIRST_REPLY_SECS}\n")), "{c}");
+        }
+        const { assert!(FIRST_REPLY_SECS <= 10) };
+    }
+
+    #[test]
+    fn counts_remotes() {
+        assert_eq!(remote_count("client\nremote a 1\nremote b 2\nremote-random\nremote-cert-tls server\n"), 2);
+        assert_eq!(remote_count("client\n"), 1);
+    }
+
+    #[test]
+    fn remotes_pin_only_when_safe() {
+        let r = pinnable_remotes("client\nproto tcp\nport 443\nremote vpn.example.com\nremote 1.2.3.4 1195 udp\nremote-random\n").unwrap();
+        assert_eq!(r, vec![Remote { host: "vpn.example.com".into(), port: 443 }, Remote { host: "1.2.3.4".into(), port: 1195 }]);
+        assert_eq!(pinnable_remotes("remote a\n").unwrap()[0].port, 1194);
+        for unsafe_ in [
+            "client\n",
+            "remote a 1194\nhttp-proxy 10.0.0.1 8080\n",
+            "remote a 1194\nsocks-proxy 10.0.0.1\n",
+            "<connection>\nremote a 1194\n</connection>\n",
+            "remote a 1194\nremote-random-hostname\n",
+            "proto udp6\nremote a 1194\n",
+            "remote a 1194 tcp6-client\n",
+            "remote 2001:db8::1 1194\n",
+            "remote a 53\n",
+            "port 853\nremote a\n",
+            "remote a notaport\n",
+        ] {
+            assert_eq!(pinnable_remotes(unsafe_), None, "{unsafe_}");
+        }
+    }
+
+    #[test]
+    fn pinned_remotes_keep_order_and_options() {
+        let ip = |s: &str| s.parse::<std::net::Ipv4Addr>().unwrap();
+        let clean = "client\nremote vpn.example.com 443 tcp\nremote 5.6.7.8 1194\nremote-random\n";
+        let c = pin_remotes(clean, &[("vpn.example.com".into(), vec![ip("1.1.1.1"), ip("2.2.2.2")])]);
+        assert_eq!(c, "client\nremote 1.1.1.1 443 tcp\nremote 2.2.2.2 443 tcp\nremote 5.6.7.8 1194\nremote-random");
+        assert_eq!(remote_count(&c), 3);
+        assert_eq!(pin_remotes("remote a 1\n", &[("a".into(), vec![])]), "remote a 1");
+    }
+
+    #[test]
+    fn plans_pinning_from_lookups() {
+        let ip = |s: &str| s.parse::<std::net::IpAddr>().unwrap();
+        let clean = "client\nremote a.example 443 tcp\nremote 9.9.9.9 1194\n";
+        let resolved = vec![("a.example".to_string(), vec![ip("2001:db8::1"), ip("1.1.1.1")]), ("9.9.9.9".to_string(), vec![ip("9.9.9.9")])];
+        let (text, ips) = pin_plan(clean, &resolved).unwrap();
+        assert_eq!(text, "client\nremote 1.1.1.1 443 tcp\nremote 9.9.9.9 1194");
+        assert_eq!(ips, vec!["1.1.1.1".parse::<std::net::Ipv4Addr>().unwrap(), "9.9.9.9".parse().unwrap()]);
+        // A name with no IPv4 address, or no lookup at all, leaves OpenVPN to look names up itself.
+        assert_eq!(pin_plan(clean, &[("a.example".into(), vec![ip("2001:db8::1")]), ("9.9.9.9".into(), vec![ip("9.9.9.9")])]), None);
+        assert_eq!(pin_plan(clean, &resolved[1..]), None);
+        assert_eq!(pin_plan("remote a.example 53\n", &resolved), None);
+    }
+
+    #[test]
+    fn every_address_gets_its_try() {
+        let ip = |s: &str| s.parse::<std::net::IpAddr>().unwrap();
+        let clean = "remote a 1\nremote b 1\nremote c 1\n";
+        assert_eq!(attempts(clean, &[("a".into(), vec![ip("1.1.1.1"), ip("2.2.2.2")]), ("b".into(), vec![])]), 4);
+        assert_eq!(attempts("client\n", &[]), 1);
     }
 
     #[test]
