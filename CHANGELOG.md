@@ -10,7 +10,12 @@ versions may change behaviour and settings.
 ### Fixed
 
 - Changing a rule while connected no longer disconnects you. Rules now apply to the running connection in well under a second, and only a failed update falls back to a reconnect.
-- Reconnecting in VPN mode right after a stop no longer waits for Windows to finish removing the old adapter by itself. TunRay waits until it's gone first.
+- Reconnecting in VPN mode after an OpenVPN server no longer fails while Windows is still removing the old adapter. TunRay waits until it's gone first. Switching between other servers doesn't wait, as before.
+- Websites open again behind OpenVPN servers in VPN mode. TunRay's own DNS lookups went in a loop there and timed out.
+- Sites that were blocked before you connected no longer fail with `ERR_SSL_UNRECOGNIZED_NAME_ALERT`. TunRay clears the Windows DNS cache when VPN mode starts and stops, so old answers from your provider aren't reused.
+- Saving settings no longer drops a VPN-mode connection, and a mode switch made while connecting applies to the server being connected.
+- When a connect fails on this PC, for example because a port didn't open, the notice says so instead of calling the server blocked or offline.
+- TCP OpenVPN servers with a tls key are no longer marked failed when they don't answer the test's hello. They're timed by the TCP connect, as in 0.2.6.
 - `.ovpn` files that write the protocol as `udp-client`, `tcp-server` or similar now import. They failed with "bad protocol associated with host".
 - `.ovpn` files for servers that still use Blowfish (`BF-CBC`) or other old ciphers now connect. TunRay loads OpenSSL's legacy provider for them.
 - OpenVPN servers that use tls-auth, tls-crypt or tls-crypt-v2 now get a real ping over UDP and TCP. TunRay signs or encrypts the hello with the config's own key, so the server answers it.
@@ -18,6 +23,7 @@ versions may change behaviour and settings.
 
 ### Added
 
+- Cancel a connect at any point. The Connect button turns into Cancel while it runs, and the half-started connection stops at once.
 - App rules. Send a whole app direct, through the server, or block it. Pick one from the apps running now or browse for its `.exe`, or type a name such as `Telegram.exe`.
 
 ### Changed
