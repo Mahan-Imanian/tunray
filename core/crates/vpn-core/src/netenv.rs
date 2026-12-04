@@ -311,37 +311,485 @@ const SYSTEM_PROCESSES: &[&str] = &[
     "msedgewebview2.exe",
 ];
 
-/// Names of the apps running now, for picking one in an app rule. Each name once, in the case Windows reports it.
+/// Apps that live in the Windows folder but that people still make rules for.
+const WINDOWS_APPS: &[&str] = &[
+    "explorer.exe",
+    "notepad.exe",
+    "mspaint.exe",
+    "mstsc.exe",
+    "powershell.exe",
+    "powershell_ise.exe",
+    "curl.exe",
+    "ssh.exe",
+    "scp.exe",
+    "sftp.exe",
+    "ftp.exe",
+    "wsl.exe",
+];
+
+/// A running app for the picker. `exe` is the rule value, the rest is only for showing it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RunningApp {
+    pub exe: String,
+    pub name: String,
+    pub path: String,
+    /// A `data:image/png;base64,` URL of the 32x32 icon.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+}
+
+/// Outside the Windows folder, or one of the few Windows apps worth a rule.
+fn worth_listing(exe: &str, path: &str, windir: &str) -> bool {
+    let dir = format!("{}\\", windir.trim_end_matches(['\\', '/']).to_lowercase());
+    !path.to_lowercase().starts_with(&dir) || WINDOWS_APPS.contains(&exe.to_lowercase().as_str())
+}
+
+/// One entry per exe name, whatever its case, sorted by friendly name.
+fn tidy_apps(mut apps: Vec<RunningApp>) -> Vec<RunningApp> {
+    let mut seen = std::collections::HashSet::new();
+    apps.retain(|a| seen.insert(a.exe.to_lowercase()));
+    apps.sort_by_cached_key(|a| (a.name.to_lowercase(), a.exe.to_lowercase()));
+    apps
+}
+
+fn exe_stem(exe: &str) -> String {
+    std::path::Path::new(exe).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| exe.to_string())
+}
+
+/// Bitwise CRC-32 table for PNG chunks, built at compile time.
+const CRC_TABLE: [u32; 256] = {
+    let mut t = [0u32; 256];
+    let mut n = 0;
+    while n < 256 {
+        let mut c = n as u32;
+        let mut k = 0;
+        while k < 8 {
+            c = if c & 1 != 0 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 };
+            k += 1;
+        }
+        t[n] = c;
+        n += 1;
+    }
+    t
+};
+
+fn crc32(parts: &[&[u8]]) -> u32 {
+    let mut c = 0xFFFF_FFFFu32;
+    for b in parts.iter().flat_map(|p| p.iter()) {
+        c = CRC_TABLE[((c ^ *b as u32) & 0xFF) as usize] ^ (c >> 8);
+    }
+    c ^ 0xFFFF_FFFF
+}
+
+fn adler32(data: &[u8]) -> u32 {
+    let (mut a, mut b) = (1u32, 0u32);
+    for chunk in data.chunks(5552) {
+        for &x in chunk {
+            a += x as u32;
+            b += a;
+        }
+        a %= 65521;
+        b %= 65521;
+    }
+    (b << 16) | a
+}
+
+/// An RGBA image as PNG. The pixels go in uncompressed (stored deflate blocks), which is fine for 32x32 icons.
+fn encode_png(w: u32, h: u32, rgba: &[u8]) -> Vec<u8> {
+    let row = w as usize * 4;
+    let mut raw = Vec::with_capacity((row + 1) * h as usize);
+    for line in rgba.chunks(row).take(h as usize) {
+        raw.push(0);
+        raw.extend_from_slice(line);
+    }
+    let mut z = vec![0x78, 0x01];
+    let mut blocks = raw.chunks(65535).peekable();
+    if blocks.peek().is_none() {
+        z.extend_from_slice(&[1, 0, 0, 0xFF, 0xFF]);
+    }
+    while let Some(b) = blocks.next() {
+        let len = b.len() as u16;
+        z.push(blocks.peek().is_none() as u8);
+        z.extend_from_slice(&len.to_le_bytes());
+        z.extend_from_slice(&(!len).to_le_bytes());
+        z.extend_from_slice(b);
+    }
+    z.extend_from_slice(&adler32(&raw).to_be_bytes());
+
+    let mut ihdr = Vec::with_capacity(13);
+    ihdr.extend_from_slice(&w.to_be_bytes());
+    ihdr.extend_from_slice(&h.to_be_bytes());
+    ihdr.extend_from_slice(&[8, 6, 0, 0, 0]);
+    let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
+    for (kind, data) in [(b"IHDR", &ihdr[..]), (b"IDAT", &z[..]), (b"IEND", &[][..])] {
+        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        out.extend_from_slice(kind);
+        out.extend_from_slice(data);
+        out.extend_from_slice(&crc32(&[kind, data]).to_be_bytes());
+    }
+    out
+}
+
+/// A 32-bit top-down BGRA bitmap as GetDIBits returns it.
+struct Bits {
+    w: u32,
+    h: u32,
+    px: Vec<u8>,
+}
+
+/// Turns an icon's colour and mask bitmaps into straight RGBA.
+/// Icons without an alpha channel take it from the AND mask, where a set bit means transparent.
+fn icon_rgba(color: Option<Bits>, mask: Option<Bits>) -> Option<Bits> {
+    let opaque = |m: &Bits, i: usize| m.px.get(i * 4).is_some_and(|&v| v == 0);
+    match color {
+        Some(mut c) => {
+            let has_alpha = c.px.as_chunks::<4>().0.iter().any(|p| p[3] != 0);
+            for (i, p) in c.px.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                p.swap(0, 2);
+                if !has_alpha {
+                    p[3] = match &mask {
+                        Some(m) if m.w == c.w && m.h >= c.h => if opaque(m, i) { 255 } else { 0 },
+                        _ => 255,
+                    };
+                }
+            }
+            Some(c)
+        }
+        // Monochrome icon: the mask is twice as tall, AND bits on top and XOR bits below.
+        None => {
+            let m = mask?;
+            let (w, h) = (m.w, m.h / 2);
+            let n = (w * h) as usize;
+            if h == 0 || m.px.len() < n * 8 {
+                return None;
+            }
+            let mut px = Vec::with_capacity(n * 4);
+            for i in 0..n {
+                let x = &m.px[(n + i) * 4..(n + i) * 4 + 4];
+                if opaque(&m, i) {
+                    px.extend_from_slice(&[x[2], x[1], x[0], 255]);
+                } else if x[0] != 0 {
+                    // Screen-inverting pixels have no colour of their own, so draw them black.
+                    px.extend_from_slice(&[0, 0, 0, 255]);
+                } else {
+                    px.extend_from_slice(&[0, 0, 0, 0]);
+                }
+            }
+            Some(Bits { w, h, px })
+        }
+    }
+}
+
 #[cfg(windows)]
-pub fn running_apps() -> Vec<String> {
+mod appinfo {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+
+    use base64::Engine;
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::Graphics::Gdi::{CreateCompatibleDC, DeleteDC, DeleteObject, GetDIBits, GetObjectW, BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP, HDC};
+    use windows_sys::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
+    use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
+    use windows_sys::Win32::UI::Shell::SHDefExtractIconW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, HICON, ICONINFO};
+
+    use super::{encode_png, icon_rgba, Bits};
+
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    /// Full image path of a process, or None when it belongs to another user or is protected.
+    pub fn image_path(pid: u32) -> Option<String> {
+        let mut buf = [0u16; 1024];
+        let mut len = buf.len() as u32;
+        // SAFETY: the handle is checked before use and closed once. `len` holds the buffer size in characters on input,
+        // and the written length on success, so the slice stays inside `buf`.
+        unsafe {
+            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if h.is_null() {
+                return None;
+            }
+            let ok = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, buf.as_mut_ptr(), &mut len) != 0;
+            CloseHandle(h);
+            (ok && len > 0).then(|| String::from_utf16_lossy(&buf[..len as usize]))
+        }
+    }
+
+    /// FileDescription, then ProductName, from the exe's version info.
+    fn version_name(path: &[u16]) -> Option<String> {
+        // SAFETY: the version block is sized by GetFileVersionInfoSizeW and outlives every pointer VerQueryValueW
+        // hands back into it. Each returned length is checked before the data is read.
+        unsafe {
+            let size = GetFileVersionInfoSizeW(path.as_ptr(), std::ptr::null_mut());
+            if size == 0 {
+                return None;
+            }
+            let mut block = vec![0u8; size as usize];
+            if GetFileVersionInfoW(path.as_ptr(), 0, size, block.as_mut_ptr().cast()) == 0 {
+                return None;
+            }
+            let query = |key: &str| -> Option<(*const u8, usize)> {
+                let mut ptr = std::ptr::null_mut();
+                let mut len = 0u32;
+                let k = wide(key);
+                (VerQueryValueW(block.as_ptr().cast(), k.as_ptr(), &mut ptr, &mut len) != 0 && !ptr.is_null() && len > 0).then_some((ptr as *const u8, len as usize))
+            };
+            let mut langs: Vec<(u16, u16)> = Vec::new();
+            if let Some((p, bytes)) = query("\\VarFileInfo\\Translation") {
+                let pairs = std::slice::from_raw_parts(p as *const u16, bytes / 2);
+                langs.extend(pairs.as_chunks::<2>().0.iter().map(|c| (c[0], c[1])));
+            }
+            langs.extend([(0x0409, 0x04B0), (0x0409, 0x04E4), (0x0000, 0x04B0)]);
+            for key in ["FileDescription", "ProductName"] {
+                for (lang, cp) in &langs {
+                    let Some((p, chars)) = query(&format!("\\StringFileInfo\\{lang:04x}{cp:04x}\\{key}")) else { continue };
+                    let s = std::slice::from_raw_parts(p as *const u16, chars);
+                    let end = s.iter().position(|&c| c == 0).unwrap_or(s.len());
+                    let text = String::from_utf16_lossy(&s[..end]).trim().to_string();
+                    if !text.is_empty() {
+                        return Some(text);
+                    }
+                }
+            }
+            None
+        }
+    }
+
+    /// SAFETY: `dc` must be a valid memory DC and `hbm` a bitmap handle or null.
+    unsafe fn read_bits(dc: HDC, hbm: HBITMAP) -> Option<Bits> {
+        if hbm.is_null() {
+            return None;
+        }
+        // SAFETY: GetObjectW fills a BITMAP of the size given. GetDIBits writes h rows of w 32-bit pixels,
+        // which is exactly the buffer allocated, since the header asks for 32 bpp top-down.
+        unsafe {
+            let mut bm: BITMAP = std::mem::zeroed();
+            if GetObjectW(hbm, std::mem::size_of::<BITMAP>() as i32, (&mut bm as *mut BITMAP).cast()) == 0 {
+                return None;
+            }
+            let (w, h) = (bm.bmWidth, bm.bmHeight);
+            if !(1..=512).contains(&w) || !(1..=1024).contains(&h) {
+                return None;
+            }
+            let mut bi: BITMAPINFO = std::mem::zeroed();
+            bi.bmiHeader = BITMAPINFOHEADER { biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB, ..std::mem::zeroed() };
+            let mut px = vec![0u8; w as usize * h as usize * 4];
+            (GetDIBits(dc, hbm, 0, h as u32, px.as_mut_ptr().cast(), &mut bi, DIB_RGB_COLORS) != 0).then_some(Bits { w: w as u32, h: h as u32, px })
+        }
+    }
+
+    fn icon_data_url(path: &[u16]) -> Option<String> {
+        // SAFETY: the icon and the bitmaps GetIconInfo creates are each released once, after the last read.
+        let bits = unsafe {
+            let mut icon: HICON = std::ptr::null_mut();
+            if SHDefExtractIconW(path.as_ptr(), 0, 0, &mut icon, std::ptr::null_mut(), 32) != 0 || icon.is_null() {
+                return None;
+            }
+            let mut ii: ICONINFO = std::mem::zeroed();
+            let got = GetIconInfo(icon, &mut ii) != 0;
+            DestroyIcon(icon);
+            if !got {
+                return None;
+            }
+            let dc = CreateCompatibleDC(std::ptr::null_mut());
+            let bits = if dc.is_null() { None } else { icon_rgba(read_bits(dc, ii.hbmColor), read_bits(dc, ii.hbmMask)) };
+            if !dc.is_null() {
+                DeleteDC(dc);
+            }
+            for b in [ii.hbmColor, ii.hbmMask] {
+                if !b.is_null() {
+                    DeleteObject(b);
+                }
+            }
+            bits?
+        };
+        if bits.px.as_chunks::<4>().0.iter().all(|p| p[3] == 0) {
+            return None;
+        }
+        Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(encode_png(bits.w, bits.h, &bits.px))))
+    }
+
+    type Info = (Option<String>, Option<String>);
+
+    /// Friendly name and icon for an exe path, read once per path.
+    pub fn describe(path: &str) -> Info {
+        static CACHE: OnceLock<Mutex<HashMap<String, Info>>> = OnceLock::new();
+        let cache = CACHE.get_or_init(Default::default);
+        let key = path.to_lowercase();
+        if let Some(hit) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
+            return hit.clone();
+        }
+        let w = wide(path);
+        let info = (version_name(&w), icon_data_url(&w));
+        cache.lock().unwrap_or_else(|e| e.into_inner()).insert(key, info.clone());
+        info
+    }
+}
+
+/// Apps running now, for picking one in an app rule. Each exe once, in the case Windows reports it, with a friendly name and icon.
+#[cfg(windows)]
+pub fn running_apps() -> Vec<RunningApp> {
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS};
-    let mut names: Vec<String> = Vec::new();
+    let mut procs: Vec<(u32, String)> = Vec::new();
     // SAFETY: a process snapshot read with its documented calls. The entry's size is set first and the handle closed once.
     unsafe {
         let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if snap == INVALID_HANDLE_VALUE {
-            return names;
+            return Vec::new();
         }
         let mut e: PROCESSENTRY32W = std::mem::zeroed();
         e.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
         let mut ok = Process32FirstW(snap, &mut e) != 0;
         while ok {
             let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
-            let name = String::from_utf16_lossy(&e.szExeFile[..len]);
-            let lower = name.to_lowercase();
-            if !name.is_empty() && !SYSTEM_PROCESSES.contains(&lower.as_str()) && !names.iter().any(|n| n.to_lowercase() == lower) {
-                names.push(name);
-            }
+            procs.push((e.th32ProcessID, String::from_utf16_lossy(&e.szExeFile[..len])));
             ok = Process32NextW(snap, &mut e) != 0;
         }
         CloseHandle(snap);
     }
-    names.sort_by_key(|n| n.to_lowercase());
-    names
+    let windir = std::env::var("SystemRoot").or_else(|_| std::env::var("windir")).unwrap_or_else(|_| r"C:\Windows".into());
+    let mut done = std::collections::HashSet::new();
+    let mut apps = Vec::new();
+    for (pid, exe) in procs {
+        let lower = exe.to_lowercase();
+        if exe.is_empty() || SYSTEM_PROCESSES.contains(&lower.as_str()) || done.contains(&lower) {
+            continue;
+        }
+        // Another copy of the same exe may still open, so only a readable one marks the name as done.
+        let Some(path) = appinfo::image_path(pid) else { continue };
+        done.insert(lower);
+        if !worth_listing(&exe, &path, &windir) {
+            continue;
+        }
+        let (name, icon) = appinfo::describe(&path);
+        apps.push(RunningApp { name: name.unwrap_or_else(|| exe_stem(&exe)), exe, path, icon });
+    }
+    tidy_apps(apps)
 }
 
 #[cfg(not(windows))]
-pub fn running_apps() -> Vec<String> {
+pub fn running_apps() -> Vec<RunningApp> {
     Vec::new()
+}
+
+#[cfg(test)]
+mod app_tests {
+    use super::*;
+
+    fn app(exe: &str, name: &str) -> RunningApp {
+        RunningApp { exe: exe.into(), name: name.into(), path: format!(r"C:\Apps\{exe}"), icon: None }
+    }
+
+    #[test]
+    fn checksums_match_known_values() {
+        assert_eq!(crc32(&[b"IEND"]), 0xAE42_6082);
+        assert_eq!(crc32(&[b"IE", b"ND"]), 0xAE42_6082);
+        assert_eq!(adler32(b"Wikipedia"), 0x11E6_0398);
+    }
+
+    /// Walks the PNG by hand: chunk CRCs, the zlib stored blocks and the Adler-32 must all check out.
+    fn decode(png: &[u8]) -> (u32, u32, Vec<u8>) {
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+        let (mut at, mut ihdr, mut idat, mut kinds) = (8, Vec::new(), Vec::new(), Vec::new());
+        while at < png.len() {
+            let len = u32::from_be_bytes(png[at..at + 4].try_into().unwrap()) as usize;
+            let kind = &png[at + 4..at + 8];
+            let data = &png[at + 8..at + 8 + len];
+            let crc = u32::from_be_bytes(png[at + 8 + len..at + 12 + len].try_into().unwrap());
+            assert_eq!(crc, crc32(&[kind, data]));
+            match kind {
+                b"IHDR" => ihdr = data.to_vec(),
+                b"IDAT" => idat.extend_from_slice(data),
+                _ => {}
+            }
+            kinds.push(String::from_utf8_lossy(kind).into_owned());
+            at += 12 + len;
+        }
+        assert_eq!(kinds, ["IHDR", "IDAT", "IEND"]);
+        assert_eq!(&ihdr[8..], &[8, 6, 0, 0, 0]);
+        assert_eq!(&idat[..2], &[0x78, 0x01]);
+        assert_eq!(u16::from_be_bytes([0x78, 0x01]) % 31, 0);
+        let (mut p, mut raw) = (2, Vec::new());
+        loop {
+            let last = idat[p] & 1;
+            assert_eq!(idat[p] >> 1, 0, "stored block");
+            let len = u16::from_le_bytes([idat[p + 1], idat[p + 2]]);
+            assert_eq!(!len, u16::from_le_bytes([idat[p + 3], idat[p + 4]]));
+            raw.extend_from_slice(&idat[p + 5..p + 5 + len as usize]);
+            p += 5 + len as usize;
+            if last == 1 {
+                break;
+            }
+        }
+        assert_eq!(u32::from_be_bytes(idat[p..p + 4].try_into().unwrap()), adler32(&raw));
+        let w = u32::from_be_bytes(ihdr[0..4].try_into().unwrap());
+        let h = u32::from_be_bytes(ihdr[4..8].try_into().unwrap());
+        let mut px = Vec::new();
+        for line in raw.chunks(w as usize * 4 + 1) {
+            assert_eq!(line[0], 0, "filter none");
+            px.extend_from_slice(&line[1..]);
+        }
+        (w, h, px)
+    }
+
+    #[test]
+    fn png_round_trips() {
+        let px: Vec<u8> = (0..32 * 32 * 4).map(|i| (i * 7 % 251) as u8).collect();
+        assert_eq!(decode(&encode_png(32, 32, &px)), (32, 32, px));
+        // Bigger than one 64 KiB stored block.
+        let big = vec![200u8; 200 * 100 * 4];
+        assert_eq!(decode(&encode_png(200, 100, &big)), (200, 100, big));
+    }
+
+    #[test]
+    fn and_mask_gives_alpha() {
+        // 2x1 colour with no alpha. Mask: first pixel shows, second is transparent.
+        let color = Bits { w: 2, h: 1, px: vec![10, 20, 30, 0, 40, 50, 60, 0] };
+        let mask = Bits { w: 2, h: 1, px: vec![0, 0, 0, 0, 255, 255, 255, 0] };
+        assert_eq!(icon_rgba(Some(color), Some(mask)).unwrap().px, [30, 20, 10, 255, 60, 50, 40, 0]);
+        // Real alpha wins over the mask.
+        let color = Bits { w: 1, h: 1, px: vec![1, 2, 3, 128] };
+        let mask = Bits { w: 1, h: 1, px: vec![255, 255, 255, 0] };
+        assert_eq!(icon_rgba(Some(color), Some(mask)).unwrap().px, [3, 2, 1, 128]);
+        // Monochrome: AND row on top, XOR row below. Opaque white, transparent, inverted.
+        let mask = Bits { w: 3, h: 2, px: vec![0, 0, 0, 0, 255, 255, 255, 0, 255, 255, 255, 0, 255, 255, 255, 0, 0, 0, 0, 0, 255, 255, 255, 0] };
+        let out = icon_rgba(None, Some(mask)).unwrap();
+        assert_eq!((out.w, out.h), (3, 1));
+        assert_eq!(out.px, [255, 255, 255, 255, 0, 0, 0, 0, 0, 0, 0, 255]);
+    }
+
+    #[test]
+    fn apps_dedupe_by_exe_and_sort_by_name() {
+        let out = tidy_apps(vec![app("Telegram.exe", "Telegram Desktop"), app("chrome.exe", "Google Chrome"), app("TELEGRAM.EXE", "Other"), app("Code.exe", "Visual Studio Code"), app("brave.exe", "brave")]);
+        let names: Vec<_> = out.iter().map(|a| (a.exe.as_str(), a.name.as_str())).collect();
+        assert_eq!(names, [("brave.exe", "brave"), ("chrome.exe", "Google Chrome"), ("Telegram.exe", "Telegram Desktop"), ("Code.exe", "Visual Studio Code")]);
+    }
+
+    #[test]
+    fn windows_folder_apps_are_left_out_unless_known() {
+        assert!(worth_listing("chrome.exe", r"C:\Program Files\Google\Chrome\Application\chrome.exe", r"C:\Windows"));
+        assert!(!worth_listing("sihost2.exe", r"C:\WINDOWS\System32\sihost2.exe", r"C:\Windows"));
+        assert!(worth_listing("Explorer.EXE", r"C:\Windows\explorer.exe", r"C:\Windows\"));
+        assert!(worth_listing("app.exe", r"C:\WindowsApps\app.exe", r"C:\Windows"));
+        assert_eq!(exe_stem("Telegram.exe"), "Telegram");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "reads this machine's processes"]
+    fn running_apps_live() {
+        let t = std::time::Instant::now();
+        let first = running_apps();
+        let cold = t.elapsed();
+        let t = std::time::Instant::now();
+        let apps = running_apps();
+        let warm = t.elapsed();
+        println!("count {} (first call {}), cold {cold:?}, warm {warm:?}, with icon {}", apps.len(), first.len(), apps.iter().filter(|a| a.icon.is_some()).count());
+        for a in &apps {
+            println!("  {} | {} | icon {}", a.name, a.exe, a.icon.as_ref().map_or("no".to_string(), |i| format!("{} bytes", i.len())));
+        }
+        assert!(!apps.is_empty());
+    }
 }
