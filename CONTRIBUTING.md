@@ -114,6 +114,9 @@ code, track down a bug or review what you wrote. Two rules apply:
 You're answerable for every line you send, so only send code you understand
 and have tested yourself.
 
+These are project rules for pull requests, not licence terms. Using AI tools to
+study, debug or improve TunRay in your own fork is fine under the licence.
+
 ## Ground rules
 
 TunRay never sends anything about you or your servers anywhere except to your
@@ -125,3 +128,15 @@ By contributing you agree that your work is released under the
 [PolyForm Shield License 1.0.0](LICENSE) like the rest of TunRay, that the
 maintainer may also release it under other terms in the future, and that
 you'll follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Licence and forks
+
+You can fork TunRay to work on it, test changes and send them back. The
+licence doesn't allow using the code, or a fork of it, for a product that
+competes with TunRay. The [code use policy](AI_USAGE_POLICY.md) explains what
+is and isn't allowed, for people and AI tools alike.
+
+- Keep the two-line licence header at the top of source files, and add it to
+  new ones. [AGENTS.md](AGENTS.md) shows the exact text.
+- Don't copy code into TunRay from projects whose licence doesn't allow it,
+  and name the source and licence of anything you do bring in.

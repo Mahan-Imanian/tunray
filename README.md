@@ -31,6 +31,9 @@ Add servers from a link, a subscription, a QR code or an `.ovpn` file.
 
 </div>
 
+> [!NOTE]
+> **Source available, not open source.** You can use TunRay, read the code and change it. You can't use its code to build or improve a competing app. See the [licence](LICENSE) and the [code use policy](AI_USAGE_POLICY.md).
+
 ## Highlights
 
 - **Finds your fastest server in a blink.** Twenty servers tested in about a
@@ -372,3 +375,6 @@ competes with it, free or paid, such as a renamed copy of the app.
 Versions up to and including 0.2.4 were released under GPL-3.0, and those
 releases stay under GPL-3.0. Bundled components keep their own licences, listed
 in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+The [code use policy](AI_USAGE_POLICY.md) explains the licence for people and
+AI tools, including what is fine when working on TunRay itself.
