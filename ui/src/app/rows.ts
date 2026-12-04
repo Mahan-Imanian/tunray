@@ -8,7 +8,7 @@ export const SLOW_MS = 1500
 export const CODE: Record<string, string> = { VLESS: 'VL', VMess: 'VM', Trojan: 'TR', Shadowsocks: 'SS', Hysteria2: 'HY', WireGuard: 'WG', OpenVPN: 'OV' }
 
 export const RES: Record<Result | 'testing', { t: string; bg: string; fg: string; selFg: string }> = {
-  ok: { get t() { return t('Works') }, bg: 'rgba(50,215,75,.14)', fg: '#5fe07a', selFg: '#1e7a3c' },
+  ok: { get t() { return t('Working@status') }, bg: 'rgba(50,215,75,.14)', fg: '#5fe07a', selFg: '#1e7a3c' },
   slow: { get t() { return t('Slow') }, bg: 'rgba(255,179,64,.14)', fg: '#ffc266', selFg: '#a35c00' },
   failed: { get t() { return t('Failed') }, bg: 'rgba(255,105,97,.14)', fg: '#ff8a84', selFg: '#c0392b' },
   reachable: { get t() { return t('Online') }, bg: 'rgba(79,216,204,.12)', fg: '#8fe3da', selFg: '#0a7b77' },

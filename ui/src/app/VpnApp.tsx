@@ -731,7 +731,7 @@ export default function VpnApp() {
           <div>
             <h1>{group ?? t('Servers')}</h1>
             <div className="sub">
-              {t('{n} servers · {working} work · {failed} failed', { n: inGroup.length, working: counts.working, failed: counts.failed })}
+              {t('{n} servers, {working} working, {failed} failed', { n: inGroup.length, working: counts.working, failed: counts.failed })}
             </div>
           </div>
           <div style={{ flex: 1 }} />

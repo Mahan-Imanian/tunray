@@ -54,8 +54,9 @@ export function getLang() {
   return lang
 }
 
+/** A key may end in @context (like "Working@status") when one English word needs two translations. */
 export function t(text: string, vars?: Record<string, string | number>) {
-  const out = lang === 'en' ? text : (DICTS[lang][text] ?? text)
+  const out = (lang === 'en' ? text : (DICTS[lang][text] ?? text)).replace(/@\w+$/, '')
   const filled = vars ? out.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : out
   return lang === 'fa' ? filled.replace(/([\d.,–-]+) ms/g, (_, n) => ms(n)) : filled
 }
