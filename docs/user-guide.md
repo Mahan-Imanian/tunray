@@ -83,7 +83,10 @@ the automatic test off in **Settings › Testing**.
 with a real request through Xray. A server whose port answers but whose traffic
 is blocked shows as failed, not as working.
 
-- The list ranks itself fastest first while the test runs.
+- The list ranks itself fastest first while the test runs. Outside a test,
+  servers only move when you change the sort. Connecting or switching leaves
+  them where they are.
+- A server is only marked failed if a second, calmer try fails too.
 - Delay is the faster of two requests over one open connection, the way v2rayN
   measures it, so numbers compare across apps.
 - While another VPN is connected, tests go out through your real network
@@ -91,8 +94,8 @@ is blocked shows as failed, not as working.
   through the other VPN is tagged **via VPN**.
 - OpenVPN servers can't be tested through Xray, so they get a ping instead:
   the time the server takes to answer an OpenVPN hello. It shows as **Online**
-  with that ping (**Ping** in the details), and the delay through the tunnel
-  replaces it once you connect. A TCP handshake alone doesn't count, since
+  with that ping (**Ping** in the details), and the ping stays after you
+  connect. A TCP handshake alone doesn't count, since
   another VPN or a local proxy can complete one with no server behind it.
   For servers that use tls-auth, tls-crypt or tls-crypt-v2, TunRay signs or
   encrypts the hello with the key in the `.ovpn`, so they answer it too.
@@ -119,13 +122,18 @@ were on and says so. Any other server is proven first: to switch, double-click
 it, and TunRay moves over on the same local ports. If the new server doesn't
 answer, you stay on the old one and see why.
 
+While a connect runs, **Connect** turns into **Cancel**. You can cancel at any
+point, and the connection stops at once.
+
 **OpenVPN servers** connect in VPN mode only; in App ports or Whole PC, TunRay
 says so instead of trying. If the server asks for a username and password,
 TunRay asks once and keeps the password encrypted for your Windows account;
-**Sign-in** in the server details changes it. In VPN mode you can switch
-between an OpenVPN server and any other server; TunRay stops one before it
-starts the other. Picking several servers quickly is fine; the last
-pick wins.
+**Sign-in** in the server details changes it. An OpenVPN server connects in
+about the time of OpenVPN's own handshake, and one that never answers fails
+after about 8 seconds. In VPN mode you can switch between an OpenVPN server
+and any other server. TunRay stops one before it starts the other, and App
+ports stay on until VPN mode is up. Picking several servers quickly is fine.
+The last pick wins.
 
 When the connection stops answering (after sleep, a network change or two
 missed checks), TunRay reconnects, then moves to the fastest working server,
@@ -177,14 +185,19 @@ current. Add one by pasting its `https://` address in **Add servers**.
   and its subdomains. You can also write `full:example.com` (that name only),
   `keyword:example` (any name containing it), or an IP address or range such
   as `10.0.0.0/8`.
-- **App rules:** **Pick an app** lists the apps running now, or browse for
-  any `.exe`. You can also type a name such as `Telegram.exe`. Everything that
+- **App rules:** **Pick an app** lists the apps running now, with each app's
+  own icon and name. Search it by name, file or folder, and pick one with the
+  mouse or the keyboard. You can also browse for any `.exe`. You can also type a name such as `Telegram.exe`. Everything that
   app sends follows the rule. Names are matched exactly as written, so keep
   the capital letters Windows shows.
 - **Check a site** tells you which rule a site would match.
-- Rule changes apply to the running connection straight away, in every mode,
-  without disconnecting you. Connections already open keep their old route
-  until they close.
+- Rules apply to OpenVPN servers too. If another VPN blocks the adapter Xray
+  uses, the OpenVPN server still connects, but without rules.
+- Rule changes reach the running connection in well under 100 ms, in every
+  mode, without disconnecting you. Pages that are already open move to the
+  new route at once. IPv6 and QUIC connections keep their old route until
+  they close. In the portable build, open connections keep their old route
+  until they reconnect.
 
 ## Activity and logs
 

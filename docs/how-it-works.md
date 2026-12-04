@@ -32,6 +32,9 @@ Newly imported servers are tested straight away unless that's turned off
 there.
 
 While a test runs, the list ranks servers fastest first as results arrive.
+A server is only marked failed if a second, calmer try fails too. Outside a
+test, servers keep their place, also when you connect or switch, until you
+change the sort.
 Settings › Testing can remove servers that failed once a full test finishes;
 that step is skipped when no server worked, so a dropped connection never
 empties the list.
@@ -56,7 +59,8 @@ ports (10880 and 10881 by default), starts Xray, and fetches the test address
 through it. Only when that succeeds does the window say "Protected". A quick
 failure during the TLS or REALITY handshake is retried, because a fresh core
 sometimes drops its first request; a timeout isn't, because waiting again
-rarely helps.
+rarely helps. A connect can be cancelled at any point, and the connection
+stops at once.
 
 ## Switching
 
@@ -65,16 +69,21 @@ Only after it answers does the current connection stop and the new server move
 onto the fixed ports, so apps pointed at them never need reconfiguring. The gap
 is one core start. If the new server doesn't answer, the current connection
 stays and the window says why. A server picked during a switch is queued.
+When the switch brings up VPN mode, App ports stay on until VPN mode is up.
 
 ## Changing rules
 
 Each Xray that carries your traffic opens Xray's routing API on 127.0.0.1, on a
 random port, with only its routing service turned on. When you change a rule,
 the engine (or, in VPN mode, the service) sends the new rule list there with
-`xray api adrules`, which took about 30 ms in testing. Nothing restarts, so
-open connections keep going. New connections follow the new rules, and
-connections already open keep their route until they close. If the update
-fails, TunRay reconnects with the new rules instead.
+`xray api adrules`. The change reaches the running connection in well under
+100 ms (58 to 80 ms measured). Nothing restarts. New connections follow the
+new rules, and TunRay resets the open connections a change moves, so pages
+that are already open move to the new route at once. IPv6 and QUIC
+connections keep their old route until they close. Without the installed
+service (the portable build), open connections keep their old route until
+they reconnect. If the update fails, TunRay reconnects with the new rules
+instead.
 
 App rules use Xray's `process` matcher, which looks up the program that
 opened each connection. The name is matched as written, capital letters
@@ -94,15 +103,18 @@ included.
   that stop DNS leaking outside the tunnel. With another VPN connected, Xray
   leaves through that VPN's adapter (or around it, when a test showed the
   server answers that way) while local-network traffic keeps using the real
-  adapter. It journals the one network setting it changes,
-  and checks a real request to your test address through the tunnel before
+  adapter. It journals the one network setting it changes, clears the
+  Windows DNS cache when VPN mode starts and stops so old answers aren't
+  reused, and checks a real request to your test address through the tunnel before
   reporting success. The portable build has no service, so it connects with
   the app ports instead and says so.
 
 ## OpenVPN servers
 
-OpenVPN servers don't go through Xray. The service runs OpenVPN 2.6.23 itself
-(the official Windows build, every file checked against a pinned SHA-256):
+In VPN mode, Xray runs in front of OpenVPN, so your rules apply to OpenVPN
+servers too. If another VPN blocks Xray's adapter, OpenVPN runs on its own,
+without rules. The service runs OpenVPN 2.6.23 itself (the official Windows
+build, every file checked against a pinned SHA-256):
 
 1. The engine sanitises the `.ovpn` on import, keeping an allow-list of client
    options and inline certificates and keys. Options that run programs, read
@@ -126,8 +138,10 @@ OpenVPN servers don't go through Xray. The service runs OpenVPN 2.6.23 itself
    of netsh, which stalled for about 3 s.
 5. VPN mode reports success after OpenVPN prints "Initialization Sequence
    Completed", the system resolver answers through the tunnel and a TCP
-   connection has gone through the adapter. A connect took about 2 s in
-   testing. On stop or a crash TunRay removes the
+   connection has gone through the adapter. Xray starts alongside OpenVPN
+   instead of after it, and the connection goes live before its last check,
+   so a connect takes about the time of OpenVPN's own handshake. A server
+   that never answers fails after about 8 seconds. On stop or a crash TunRay removes the
    adapter, the lookup rule and the host route OpenVPN added to reach its
    server.
 

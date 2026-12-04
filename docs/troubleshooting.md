@@ -89,6 +89,11 @@ TunRay says why:
   restart your PC; if it keeps happening, run the installer again and send a
   diagnostics report, which shows the service's state.
 
+**A site fails with `ERR_SSL_UNRECOGNIZED_NAME_ALERT` in VPN mode.**
+This happened on sites that were blocked before you connected, because Windows
+reused your provider's old DNS answer. TunRay now clears the Windows DNS cache
+when VPN mode starts and stops. Update TunRay, then connect again.
+
 **"A local port is already taken by another app".**
 Another program uses port 10880 or 10881. Pick other ports in
 **Settings › Local ports**.
@@ -117,6 +122,11 @@ Choose **Sign-in › Change** in the server details and enter them again.
 The server said no without being asked for a sign-in. Free servers do this when
 they're full; try again later or pick another. If your provider gave you a
 username and password, add them under **Sign-in**.
+
+**Rules don't apply to an OpenVPN server.**
+Rules reach OpenVPN servers through Xray, which runs in front of OpenVPN in VPN
+mode. If another VPN blocks Xray's adapter, OpenVPN runs on its own, without
+rules. Turn that VPN's firewall off or disconnect it, then connect again.
 
 **Some options were left out.**
 TunRay removed options that would run programs or write files, and listed

@@ -129,9 +129,10 @@ The [user guide](docs/user-guide.md) covers every setting.
 - With another VPN connected, tests go around it; servers that only answer
   through it are tagged **via VPN**.
 - **Clean up** removes servers that failed, by hand or after every test.
+- A server is only marked failed if a second, calmer try fails too.
 - OpenVPN servers are tested with a ping: the time the server takes to answer
-  an OpenVPN hello, shown as **Online** with that ping. The delay through the
-  tunnel replaces it once you connect.
+  an OpenVPN hello, shown as **Online** with that ping. The ping stays after
+  you connect.
 
 **Connecting**
 - Three modes: **VPN** (every app, through a virtual adapter and a Windows
@@ -139,6 +140,9 @@ The [user guide](docs/user-guide.md) covers every setting.
   proxy, put back on disconnect and after a crash) and **App ports** (local
   SOCKS5 and HTTP ports, password-protected by default).
 - Switching on the same local ports, so apps pointed at them carry on.
+  Servers keep their place in the list when you connect or switch.
+- A connect can be cancelled at any point: **Connect** turns into **Cancel**
+  while it runs, and the connection stops at once.
 - Automatic recovery after sleep, network changes and missed checks.
 - A Windows notification when it connects, switches or drops while the window
   is out of sight, and a tray icon that's in colour only while you're
@@ -149,7 +153,8 @@ The [user guide](docs/user-guide.md) covers every setting.
   subscription addresses, and QR codes in a screenshot or photo.
 - OpenVPN `.ovpn` files, dropped on the window or opened (several at once),
   or pasted. They run in VPN mode through a bundled OpenVPN 2.6.23 and connect
-  in about 2 s. Options that run programs, read or write files or take control
+  in about the time of OpenVPN's own handshake. A server that never answers
+  fails after about 8 seconds. Options that run programs, read or write files or take control
   of OpenVPN are removed and listed, and a username and password, where asked,
   are kept encrypted for your Windows account.
 - Imports from v2rayN, NekoRay and Throne on the same PC, subscriptions
@@ -161,10 +166,12 @@ The [user guide](docs/user-guide.md) covers every setting.
 
 **Rules and visibility**
 - Send sites or whole apps direct, through the server, or block them. Pick an
-  app from the ones running or browse for its `.exe`. Presets for Iranian,
-  Chinese and Russian sites and a short ad block list.
-- Rule changes reach the running connection in about 30 ms, without
-  disconnecting you.
+  app from the ones running, shown with their icons and names, or browse for
+  its `.exe`. Presets for Iranian, Chinese and Russian sites and a short ad
+  block list. Rules work with OpenVPN servers too.
+- Rule changes reach the running connection in well under 100 ms, without
+  disconnecting you. Pages that are already open move to the new route at
+  once.
 - **Activity** lists every site your apps reached; one click makes any of them
   always direct, always proxied or blocked.
 - When a connection fails, TunRay says whether your internet, your network or
@@ -276,10 +283,13 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
 - Hysteria2 links with port hopping (a port range) aren't supported yet and
   are skipped on import.
 - OpenVPN servers work in VPN mode only, and only client configs with
-  `dev tun` and inline certificates and keys. Rules (direct and blocked sites)
-  apply to Xray servers, not to OpenVPN. Another VPN whose firewall or kill
-  switch is on (Windscribe's, for one) blocks OpenVPN in VPN mode, as it does
-  Xray.
+  `dev tun` and inline certificates and keys. Another VPN whose firewall or
+  kill switch is on (Windscribe's, for one) blocks OpenVPN in VPN mode, as it
+  does Xray. If another VPN blocks Xray's adapter, OpenVPN runs on its own,
+  without rules.
+- After a rule change, IPv6 and QUIC connections keep their old route until
+  they close. Without the installed service (the portable build), open
+  connections keep their old route until they reconnect.
 - Newer NekoBox builds keep their profiles in a database TunRay can't read;
   paste their share links instead.
 - The translations haven't been reviewed by native speakers yet. Server names
