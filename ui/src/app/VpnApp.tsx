@@ -563,9 +563,22 @@ export default function VpnApp() {
               <span className="off-text">{t('Disconnect')}</span>
             </button>
           ) : (
-            <button className={`row-btn${isTarget ? ' going' : ''}`} tabIndex={-1} onClick={(e) => (e.stopPropagation(), connect(s.id, { fromList: true }))}>
+            <button
+              className={`row-btn${isTarget ? ' going' : ''}`}
+              tabIndex={-1}
+              onClick={(e) => (e.stopPropagation(), isTarget ? void call({ type: 'disconnect' }).catch(() => {}) : connect(s.id, { fromList: true }))}
+            >
               {isTarget && <Loader2 size={13} className="animate-spin" aria-hidden />}
-              {isTarget ? t('Connecting…') : protectedNow ? t('Switch') : t('Connect')}
+              {isTarget ? (
+                <>
+                  <span className="on-text">{t('Connecting…')}</span>
+                  <span className="off-text">{t('Cancel')}</span>
+                </>
+              ) : protectedNow ? (
+                t('Switch')
+              ) : (
+                t('Connect')
+              )}
             </button>
           )}
         </span>
@@ -1080,8 +1093,8 @@ export default function VpnApp() {
                         whileTap={{ scale: 0.98 }}
                         transition={SPRING}
                         className="cta"
-                        onClick={() => connect(cur.id)}
-                        aria-disabled={phase === 'connecting' || engineDown || cur.result === 'unsupported'}
+                        onClick={() => (phase === 'connecting' && target === cur.id ? void call({ type: 'disconnect' }).catch(() => {}) : connect(cur.id))}
+                        aria-disabled={(phase === 'connecting' && target !== cur.id) || engineDown || cur.result === 'unsupported'}
                         style={
                           on && liveId === cur.id
                             ? { background: 'rgba(255,255,255,.1)', color: 'var(--t1)' }
@@ -1091,7 +1104,7 @@ export default function VpnApp() {
                         }
                       >
                         {phase === 'connecting' && target === cur.id ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Power size={16} aria-hidden />}
-                        {on && liveId === cur.id ? t('Disconnect') : phase === 'connecting' && target === cur.id ? t('Connecting…') : cur.result === 'failed' ? t('Try anyway') : on ? t('Switch to {name}', { name: cur.name }) : t('Connect')}
+                        {on && liveId === cur.id ? t('Disconnect') : phase === 'connecting' && target === cur.id ? t('Cancel') : cur.result === 'failed' ? t('Try anyway') : on ? t('Switch to {name}', { name: cur.name }) : t('Connect')}
                       </motion.button>
 
                       <div>

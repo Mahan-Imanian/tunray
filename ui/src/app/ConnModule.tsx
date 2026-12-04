@@ -82,7 +82,7 @@ export function ConnModule(p: {
 
   if (p.rail) {
     const warn = p.conflicts.find((c) => c.kind === 'vpn_adapter') ?? p.conflicts[0]
-    const label = phase === 'on' ? t('Disconnect') : phase === 'connecting' ? t('Connecting…') : t('Connect')
+    const label = phase === 'on' ? t('Disconnect') : phase === 'connecting' ? t('Cancel') : t('Connect')
     return (
       <section className={`cm rail ${shown}`} aria-label={t('Connection')}>
         {warn && (
@@ -95,8 +95,8 @@ export function ConnModule(p: {
           className={`cm-btn ${phase === 'on' ? 'stop' : phase === 'connecting' ? 'busy' : 'go'}`}
           aria-label={label}
           title={label}
-          onClick={phase === 'on' ? p.onDisconnect : phase === 'connecting' ? undefined : p.onConnect}
-          disabled={phase === 'connecting' || (phase === 'off' && (p.disabled || !server))}
+          onClick={phase === 'off' ? p.onConnect : p.onDisconnect}
+          disabled={phase === 'off' && (p.disabled || !server)}
         >
           {phase === 'connecting' ? <StateGlyph state="connecting" size={16} /> : <Power size={18} aria-hidden />}
         </button>
@@ -148,9 +148,9 @@ export function ConnModule(p: {
           {t('Disconnect')}
         </button>
       ) : phase === 'connecting' ? (
-        <button className="cm-btn busy" disabled>
+        <button className="cm-btn busy" onClick={p.onDisconnect}>
           <StateGlyph state="connecting" size={14} />
-          {t('Connecting…')}
+          {t('Cancel')}
         </button>
       ) : (
         <button className="cm-btn go" onClick={p.onConnect} disabled={p.disabled || !server}>

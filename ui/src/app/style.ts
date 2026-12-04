@@ -1062,6 +1062,8 @@ export const CSS = `
 
 .hy .row.is-target .bgh { background:linear-gradient(90deg, transparent, rgba(79,216,204,.16), transparent) !important; background-size:200% 100% !important; animation:hy-sweep 1.1s linear infinite; opacity:1 !important; }
 .hy .row.is-target .row-btn { opacity:1; transform:none; }
+.hy .row-btn.going .off-text { display:none; }
+.hy .row-btn.going:hover .on-text { display:none; } .hy .row-btn.going:hover .off-text { display:inline; }
 .hy .row-btn.going { display:inline-flex; align-items:center; justify-content:center; gap:6px; background:rgba(79,216,204,.16); color:#8fe3da; box-shadow:inset 0 0 0 1px rgba(79,216,204,.4); }
 @keyframes hy-sweep { from { background-position:100% 0; } to { background-position:-100% 0; } }
 
