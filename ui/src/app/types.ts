@@ -115,6 +115,7 @@ export type Request =
   | { type: 'get_settings' }
   | { type: 'set_settings'; settings: Settings }
   | { type: 'get_activity' }
+  | { type: 'list_apps' }
   | { type: 'clear_activity' }
   | { type: 'get_logs' }
   | { type: 'clear_logs' }

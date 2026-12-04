@@ -26,7 +26,7 @@ impl Action {
 pub struct Rule {
     pub id: String,
     /// Xray-style matcher: `domain:example.com` (the site and its subdomains), `full:`, `keyword:`,
-    /// or an IP range such as `10.0.0.0/8`.
+    /// an IP range such as `10.0.0.0/8`, or `process:Telegram.exe` for everything one app sends.
     #[serde(rename = "match")]
     pub matcher: String,
     pub action: Action,
@@ -118,12 +118,32 @@ pub enum RuleError {
     Empty,
     #[error("“{0}” isn't a site name or IP range this app understands")]
     Invalid(String),
+    #[error("“{0}” isn't an app name TunRay can use. Pick the app's .exe file, for example Telegram.exe")]
+    InvalidApp(String),
+}
+
+/// An app's file name (`Telegram.exe`) or full path. Xray compares names exactly, so the case is kept as given.
+fn app_matcher(value: &str) -> Result<String, RuleError> {
+    let v = value.trim().trim_matches('"');
+    let ok = !v.is_empty() && v.len() <= 260 && !v.chars().any(|c| c.is_control() || matches!(c, '*' | '?' | '"' | '<' | '>' | '|'));
+    if ok { Ok(format!("process:{v}")) } else { Err(RuleError::InvalidApp(value.trim().to_string())) }
+}
+
+pub fn is_app(matcher: &str) -> bool {
+    matcher.starts_with("process:")
 }
 
 /// Turns what a person types into a matcher: `example.com` becomes `domain:example.com`,
 /// `1.2.3.4` becomes `1.2.3.4/32`. Matchers that already have a prefix are checked and kept.
 pub fn normalize(input: &str) -> Result<String, RuleError> {
-    let raw = input.trim().trim_end_matches('.').to_lowercase();
+    let trimmed = input.trim();
+    if let Some(app) = trimmed.strip_prefix("process:") {
+        return app_matcher(app);
+    }
+    if trimmed.trim_matches('"').to_ascii_lowercase().ends_with(".exe") {
+        return app_matcher(trimmed);
+    }
+    let raw = trimmed.trim_end_matches('.').to_lowercase();
     if raw.is_empty() {
         return Err(RuleError::Empty);
     }
@@ -171,6 +191,10 @@ fn ip_in(ip: IpAddr, cidr: &str) -> bool {
 }
 
 pub fn matches(matcher: &str, host: &str) -> bool {
+    // App rules depend on who sent the traffic, not where it goes.
+    if is_app(matcher) {
+        return false;
+    }
     let host = host.trim_end_matches('.').to_lowercase();
     if let Ok(ip) = host.trim_matches(['[', ']']).parse::<IpAddr>() {
         return matcher.contains('/') && ip_in(ip, matcher);
@@ -210,6 +234,9 @@ impl Routing {
     pub fn xray_rules(&self) -> Vec<Value> {
         self.active()
             .map(|r| {
+                if let Some(app) = r.matcher.strip_prefix("process:") {
+                    return json!({ "type": "field", "process": [app], "outboundTag": r.action.outbound() });
+                }
                 let is_cidr = r.matcher.split_once('/').is_some_and(|(ip, _)| ip.parse::<std::net::IpAddr>().is_ok());
                 let key = if is_cidr { "ip" } else { "domain" };
                 json!({ "type": "field", key: [r.matcher], "outboundTag": r.action.outbound() })

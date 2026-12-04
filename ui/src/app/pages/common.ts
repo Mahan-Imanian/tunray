@@ -63,6 +63,7 @@ export function matches(matcher: string, host: string): boolean {
 /** "domain:example.com" -> "example.com and its subdomains". */
 export function describeMatcher(m: string): { main: string; sub: string } {
   const [kind, value] = m.split(/:(.*)/s)
+  if (kind === 'process') return { main: value.split(/[\\/]/).pop() || value, sub: value.includes('\\') || value.includes('/') ? value : t('everything this app sends') }
   if (kind === 'domain') return { main: value, sub: t('and its subdomains') }
   if (kind === 'full') return { main: value, sub: t('this exact name only') }
   if (kind === 'keyword') return { main: value, sub: t('any site containing this') }

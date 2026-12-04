@@ -26,6 +26,8 @@ const PRESETS = [
   { id: 'ads', name: 'Block common ad and tracking hosts', description: 'A short built-in list of the largest ad and tracking networks.', matchers: ['domain:doubleclick.net', 'domain:googlesyndication.com'], action: 'block' as const },
 ]
 const normalize = (m: string) => {
+  if (m.startsWith('process:')) return m
+  if (/\.exe"?$/i.test(m.trim())) return `process:${m.trim().replace(/^"|"$/g, '')}`
   const t = m.trim().toLowerCase().replace(/^https?:\/\//, '').split(/[/?#]/)[0].replace(/^\*\./, '')
   if (/^(domain|full|keyword):/.test(m)) return m
   if (/^\d{1,3}(\.\d{1,3}){3}(\/\d{1,2})?$/.test(t)) return t.includes('/') ? t : `${t}/32`
@@ -233,6 +235,8 @@ export function createDemoBackend(): Backend {
       }
       case 'get_activity':
         return [...activity.values()]
+      case 'list_apps':
+        return ['chrome.exe', 'Code.exe', 'Discord.exe', 'firefox.exe', 'steam.exe', 'Telegram.exe', 'WhatsApp.exe']
       case 'clear_activity':
         activity.clear()
         return null

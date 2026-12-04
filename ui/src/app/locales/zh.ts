@@ -688,6 +688,16 @@ const dict: Record<string, string> = {
   "Sites ending in .cn skip the proxy.": "以 .cn 结尾的网站不走代理。",
   "Russian sites go direct": "俄罗斯网站直连",
   "Sites ending in .ru and .рф skip the proxy.": "以 .ru 和 .рф 结尾的网站不走代理。",
+  'Site, address or app': '站点、地址或应用',
+  'Site, address or app: example.com, 10.0.0.0/8, Telegram.exe': '站点、地址或应用：example.com、10.0.0.0/8、Telegram.exe',
+  'Pick an app': '选择应用',
+  'Search running apps': '搜索正在运行的应用',
+  'Running apps': '正在运行的应用',
+  'Looking for running apps…': '正在查找运行中的应用…',
+  'No running app matches': '没有匹配的运行中应用',
+  'No apps found. Browse for one instead.': '没有找到应用。请改为浏览选择。',
+  'Browse for an app': '浏览选择应用',
+  'everything this app sends': '此应用的所有流量',
 }
 
 export default dict

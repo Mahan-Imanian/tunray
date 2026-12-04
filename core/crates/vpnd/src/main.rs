@@ -80,6 +80,7 @@ async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Value) 
             Request::GetSettings => daemon.settings().await,
             Request::SetSettings { settings } => daemon.set_settings(settings).await?,
             Request::GetActivity => serde_json::to_value(daemon.activity())?,
+            Request::ListApps => serde_json::to_value(tokio::task::spawn_blocking(vpn_core::netenv::running_apps).await.unwrap_or_default())?,
             Request::ClearActivity => {
                 daemon.clear_activity();
                 serde_json::Value::Null

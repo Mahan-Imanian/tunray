@@ -688,6 +688,16 @@ const dict: Record<string, string> = {
   "Sites ending in .cn skip the proxy.": "Сайты на .cn открываются в обход прокси.",
   "Russian sites go direct": "Российские сайты напрямую",
   "Sites ending in .ru and .рф skip the proxy.": "Сайты на .ru и .рф открываются в обход прокси.",
+  'Site, address or app': 'Сайт, адрес или приложение',
+  'Site, address or app: example.com, 10.0.0.0/8, Telegram.exe': 'Сайт, адрес или приложение: example.com, 10.0.0.0/8, Telegram.exe',
+  'Pick an app': 'Выбрать приложение',
+  'Search running apps': 'Поиск среди запущенных приложений',
+  'Running apps': 'Запущенные приложения',
+  'Looking for running apps…': 'Ищем запущенные приложения…',
+  'No running app matches': 'Нет подходящих запущенных приложений',
+  'No apps found. Browse for one instead.': 'Приложения не найдены. Выберите файл приложения.',
+  'Browse for an app': 'Выбрать файл приложения',
+  'everything this app sends': 'весь трафик этого приложения',
 }
 
 export default dict

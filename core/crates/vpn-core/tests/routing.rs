@@ -66,3 +66,26 @@ fn a_preset_turned_on_in_an_older_version_gains_its_new_sites() {
     off.refresh_presets();
     assert!(off.rules.is_empty(), "a preset that was never turned on stays off");
 }
+
+#[test]
+fn apps_become_process_rules_with_their_case_kept() {
+    assert_eq!(normalize("Telegram.exe").unwrap(), "process:Telegram.exe");
+    assert_eq!(normalize("  \"C:\\Program Files\\Mozilla Firefox\\firefox.exe\" ").unwrap(), "process:C:\\Program Files\\Mozilla Firefox\\firefox.exe");
+    assert_eq!(normalize("process:Discord").unwrap(), "process:Discord");
+    assert!(matches!(normalize("process:"), Err(RuleError::InvalidApp(_))));
+    assert!(normalize("bad|name.exe").is_err());
+    let r = Routing { mode: Mode::Rules, rules: vec![rule("process:Telegram.exe", Action::Direct)] };
+    assert_eq!(r.xray_rules()[0]["process"][0], "Telegram.exe");
+    assert!(r.matching("telegram.org").is_none());
+}
+
+#[tokio::test]
+async fn app_rules_are_valid_xray_and_steer_one_app() {
+    use vpn_core::xray::config::{Credentials, LocalInbound, connect_config_routed};
+    let cores = vpn_core::xray::core::CoreStore::new(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../cores"));
+    let Ok((_, bin)) = cores.active_binary() else { return };
+    let p = vpn_core::parse::parse_link("trojan://secret@203.0.113.11:443?security=tls&type=ws&path=%2Fws&sni=t.example.com#t").unwrap();
+    let routing = Routing { mode: Mode::Rules, rules: vec![rule("process:Telegram.exe", Action::Direct), rule("process:C:\\Apps\\game.exe", Action::Block)] };
+    let cfg = connect_config_routed(&p, &LocalInbound { socks_port: 20930, http_port: 20931, creds: Credentials::random(), system_port: None, allow_lan: false, auth: true }, &routing).unwrap();
+    vpn_core::xray::core::config_check(&bin, &cfg).await.expect("Xray rejected the app rules");
+}

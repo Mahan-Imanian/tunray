@@ -326,6 +326,12 @@ export const CSS = `
 .hy .stack { gap:0; }
 .hy .stack.narrow > section { padding:20px 0 6px; border-top:1px solid var(--hair); }
 .hy .addrule { padding:16px 0; gap:12px; }
+.hy-dlg.app-pop { width:300px; gap:10px; }
+.hy-dlg.app-pop .app-list { list-style:none; margin:0; padding:0; max-height:260px; overflow:auto; display:flex; flex-direction:column; }
+.hy-dlg.app-pop .app-list button { width:100%; text-align:start; min-height:36px; padding:0 10px; border:0; border-radius:8px; background:none; color:inherit; font:inherit; cursor:pointer; }
+.hy-dlg.app-pop .app-list button:hover, .hy-dlg.app-pop .app-list button:focus-visible { background:rgba(255,255,255,.08); outline:none; }
+.hy-dlg.app-pop .app-empty { padding:10px; color:var(--t3); font-size:13px; }
+.hy-dlg.app-pop .dlg-foot { justify-content:flex-start; }
 .hy .rules li + li, .hy .toplist li + li { border-top-color:var(--hair-row); }
 .hy .insp { gap:20px; }
 .hy .insp .grp { margin-top:2px; }

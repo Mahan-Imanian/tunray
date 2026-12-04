@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react'
-import { ArrowDown, ArrowUp, Info, Plus, Search, Trash2 } from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
+import { AppWindow, ArrowDown, ArrowUp, FolderOpen, Info, Plus, Search, Trash2 } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { Rule, RuleAction } from '../types'
 import { useSettings } from './useSettings'
 import { Choice } from '../controls'
@@ -9,6 +10,77 @@ import { PageHead, RoutePill } from './ui'
 import { t } from '../i18n'
 
 const ACTIONS: RuleAction[] = ['direct', 'proxy', 'block']
+
+/** Running apps to pick from, or any .exe on disk. Names are kept exactly, since the engine matches them as written. */
+function AppPicker({ ctx, onPick, disabled }: { ctx: PageCtx; onPick: (name: string) => void; disabled: boolean }) {
+  const [open, setOpen] = useState(false)
+  const [apps, setApps] = useState<string[] | null>(null)
+  const [q, setQ] = useState('')
+  const file = useRef<HTMLInputElement>(null)
+  const load = async () => setApps(await ctx.call<string[]>({ type: 'list_apps' }, { quiet: true }).catch(() => []))
+  const shown = (apps ?? []).filter((a) => a.toLowerCase().includes(q.trim().toLowerCase()))
+  const pick = (name: string) => {
+    onPick(name)
+    setOpen(false)
+    setQ('')
+  }
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o)
+        if (o) void load()
+      }}
+    >
+      <PopoverTrigger
+        render={
+          <button type="button" className="btn ghost" disabled={disabled}>
+            <AppWindow size={15} aria-hidden />
+            {t('Pick an app')}
+          </button>
+        }
+      />
+      <PopoverContent align="end" sideOffset={8} className="hy-dlg clean-pop app-pop dark">
+        <label className="field">
+          <Search size={15} aria-hidden />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Search running apps')} aria-label={t('Search running apps')} autoFocus />
+        </label>
+        <ul className="app-list" aria-label={t('Running apps')}>
+          {apps === null ? (
+            <li className="app-empty">{t('Looking for running apps…')}</li>
+          ) : shown.length === 0 ? (
+            <li className="app-empty">{apps.length ? t('No running app matches') : t('No apps found. Browse for one instead.')}</li>
+          ) : (
+            shown.map((a) => (
+              <li key={a}>
+                <button type="button" onClick={() => pick(a)}>
+                  {a}
+                </button>
+              </li>
+            ))
+          )}
+        </ul>
+        <div className="dlg-foot">
+          <button type="button" className="btn ghost" onClick={() => file.current?.click()}>
+            <FolderOpen size={15} aria-hidden />
+            {t('Browse for an app')}
+          </button>
+          <input
+            ref={file}
+            type="file"
+            accept=".exe"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0]
+              e.target.value = ''
+              if (f) pick(f.name)
+            }}
+          />
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
 
 export default function Rules({ ctx }: { ctx: PageCtx }) {
   const { settings, save, saving } = useSettings(ctx)
@@ -88,9 +160,10 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
           }}
         >
           <label className="field grow">
-            <span className="sr-only">{t('Site or address')}</span>
-            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={t('Site or address: example.com, *.example.org, 10.0.0.0/8')} disabled={!settings} />
+            <span className="sr-only">{t('Site, address or app')}</span>
+            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={t('Site, address or app: example.com, 10.0.0.0/8, Telegram.exe')} disabled={!settings} />
           </label>
+          <AppPicker ctx={ctx} disabled={!settings} onPick={setDraft} />
           <Choice label={t('What to do')} value={action} onChange={setAction} items={ACTIONS.map((a) => ({ value: a, label: ACTION_LABEL[a] }))} />
           <button className="btn primary" type="submit" disabled={!draft.trim() || saving || !settings}>
             <Plus size={15} aria-hidden />

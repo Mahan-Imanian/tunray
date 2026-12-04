@@ -82,6 +82,8 @@ pub enum Request {
         settings: serde_json::Value,
     },
     GetActivity,
+    /// Names of the apps running now, for an app rule.
+    ListApps,
     ClearActivity,
     GetLogs,
     /// Writes a shareable report (addresses and server details removed) to the Downloads folder.
