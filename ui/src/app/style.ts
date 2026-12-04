@@ -1130,4 +1130,6 @@ export const CSS = `
 .hy .srow small, .hy .set-sec header p { font-size:14px; line-height:20px; }
 .hy .bar > div:first-child .sub { white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
 @media (max-width:1100px) { .hy .search kbd { display:none; } }
+.hy .skip { position:fixed; top:8px; inset-inline-start:8px; z-index:100; height:36px; padding:0 14px; border:0; border-radius:8px; background:var(--md-primary); color:var(--md-on-primary); font-weight:600; cursor:pointer; transform:translateY(-200%); }
+.hy .skip:focus-visible { transform:none; outline:2px solid var(--md-on-surface); outline-offset:2px; }
 `

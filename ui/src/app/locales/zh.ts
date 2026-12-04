@@ -698,6 +698,7 @@ const dict: Record<string, string> = {
   'Browse for an app': '浏览选择应用',
   'everything this app sends': '此应用的所有流量',
   'All groups': '所有分组',
+  'Skip to servers': '跳到服务器列表',
 }
 
 export default dict

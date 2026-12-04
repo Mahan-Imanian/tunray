@@ -698,6 +698,7 @@ const dict: Record<string, string> = {
   'Browse for an app': 'Выбрать файл приложения',
   'everything this app sends': 'весь трафик этого приложения',
   'All groups': 'Все группы',
+  'Skip to servers': 'Перейти к серверам',
 }
 
 export default dict

@@ -610,6 +610,15 @@ export default function VpnApp() {
 
   return (
     <div className="hy dark">
+      <button
+        className="skip"
+        onClick={() => {
+          setPage('servers')
+          requestAnimationFrame(() => listRef.current?.focus())
+        }}
+      >
+        {t('Skip to servers')}
+      </button>
       <style>{CSS}</style>
       <Toaster
         theme="dark"
