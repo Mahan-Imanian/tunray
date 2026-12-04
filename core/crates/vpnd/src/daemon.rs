@@ -539,16 +539,7 @@ impl Daemon {
         }
         if local_failure(&detail) {
             self.push_log("error", "app", format!("{title}: {detail}"));
-            let _ = self.events.send(Event::Notice {
-                level: "error".into(),
-                title,
-                detail: Some(detail),
-                kind: Some(kind.into()),
-                server: Some(server),
-                kept,
-                diagnosis: None,
-                amount: None,
-            });
+            let _ = self.events.send(Event::Notice { level: "error".into(), title, detail: Some(detail), kind: Some(kind.into()), server: Some(server), kept, diagnosis: None, amount: None });
             return;
         }
         let me = self.clone();
@@ -1028,7 +1019,16 @@ impl Daemon {
     /// One round of tests. Failures are held back and returned instead of recorded unless `last` is set. Also returns
     /// the servers it recorded.
     #[allow(clippy::too_many_arguments)]
-    async fn test_pass(self: &Arc<Self>, profiles: &[Profile], kind: &TestKind, opts: &TestOptions, bin: &Result<PathBuf>, cancel: &CancellationToken, around: bool, last: bool) -> (usize, Vec<tester::TestResult>, Vec<String>, Option<anyhow::Error>) {
+    async fn test_pass(
+        self: &Arc<Self>,
+        profiles: &[Profile],
+        kind: &TestKind,
+        opts: &TestOptions,
+        bin: &Result<PathBuf>,
+        cancel: &CancellationToken,
+        around: bool,
+        last: bool,
+    ) -> (usize, Vec<tester::TestResult>, Vec<String>, Option<anyhow::Error>) {
         let (tx, mut rx) = mpsc::unbounded_channel::<tester::TestResult>();
         let updater = {
             let me = self.clone();
@@ -2159,15 +2159,8 @@ impl Daemon {
             self.persist(&inner);
             let i = &*inner;
             let ovpn = |id: &str| i.profiles.iter().any(|p| p.id == id && matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }));
-            let action = vpn_mode_action(
-                enabled,
-                was,
-                i.phase == ConnPhase::Connecting,
-                i.target.as_deref(),
-                i.session.as_ref().map(|s| s.profile.id.as_str()),
-                i.vpn.as_ref().map(|v| v.0.id.as_str()),
-                ovpn,
-            );
+            let action =
+                vpn_mode_action(enabled, was, i.phase == ConnPhase::Connecting, i.target.as_deref(), i.session.as_ref().map(|s| s.profile.id.as_str()), i.vpn.as_ref().map(|v| v.0.id.as_str()), ovpn);
             if let ModeAction::AfterConnect(id) = &action {
                 inner.queued = Some(id.clone());
                 inner.queued_reopen = true;

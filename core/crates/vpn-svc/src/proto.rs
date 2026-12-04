@@ -519,8 +519,12 @@ mod tests {
         w.write_all(b"{\"id\":7,").await.unwrap();
         let first = tokio::time::timeout(std::time::Duration::from_millis(50), read_line_capped(&mut r, &mut buf, 1024)).await;
         assert!(first.is_err(), "the half line can't complete yet");
-        w.write_all(b"\"ok\":true}
-").await.unwrap();
+        w.write_all(
+            b"\"ok\":true}
+",
+        )
+        .await
+        .unwrap();
         assert!(read_line_capped(&mut r, &mut buf, 1024).await.unwrap());
         assert_eq!(buf, b"{\"id\":7,\"ok\":true}");
     }

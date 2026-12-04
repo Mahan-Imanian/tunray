@@ -312,20 +312,7 @@ const SYSTEM_PROCESSES: &[&str] = &[
 ];
 
 /// Apps that live in the Windows folder but that people still make rules for.
-const WINDOWS_APPS: &[&str] = &[
-    "explorer.exe",
-    "notepad.exe",
-    "mspaint.exe",
-    "mstsc.exe",
-    "powershell.exe",
-    "powershell_ise.exe",
-    "curl.exe",
-    "ssh.exe",
-    "scp.exe",
-    "sftp.exe",
-    "ftp.exe",
-    "wsl.exe",
-];
+const WINDOWS_APPS: &[&str] = &["explorer.exe", "notepad.exe", "mspaint.exe", "mstsc.exe", "powershell.exe", "powershell_ise.exe", "curl.exe", "ssh.exe", "scp.exe", "sftp.exe", "ftp.exe", "wsl.exe"];
 
 /// A running app for the picker. `exe` is the rule value, the rest is only for showing it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -448,7 +435,13 @@ fn icon_rgba(color: Option<Bits>, mask: Option<Bits>) -> Option<Bits> {
                 p.swap(0, 2);
                 if !has_alpha {
                     p[3] = match &mask {
-                        Some(m) if m.w == c.w && m.h >= c.h => if opaque(m, i) { 255 } else { 0 },
+                        Some(m) if m.w == c.w && m.h >= c.h => {
+                            if opaque(m, i) {
+                                255
+                            } else {
+                                0
+                            }
+                        }
                         _ => 255,
                     };
                 }
@@ -487,13 +480,13 @@ mod appinfo {
 
     use base64::Engine;
     use windows_sys::Win32::Foundation::CloseHandle;
-    use windows_sys::Win32::Graphics::Gdi::{CreateCompatibleDC, DeleteDC, DeleteObject, GetDIBits, GetObjectW, BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP, HDC};
+    use windows_sys::Win32::Graphics::Gdi::{BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDIBits, GetObjectW, HBITMAP, HDC};
     use windows_sys::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
-    use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
     use windows_sys::Win32::UI::Shell::SHDefExtractIconW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, HICON, ICONINFO};
 
-    use super::{encode_png, icon_rgba, Bits};
+    use super::{Bits, encode_png, icon_rgba};
 
     fn wide(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -573,7 +566,8 @@ mod appinfo {
                 return None;
             }
             let mut bi: BITMAPINFO = std::mem::zeroed();
-            bi.bmiHeader = BITMAPINFOHEADER { biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB, ..std::mem::zeroed() };
+            bi.bmiHeader =
+                BITMAPINFOHEADER { biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB, ..std::mem::zeroed() };
             let mut px = vec![0u8; w as usize * h as usize * 4];
             (GetDIBits(dc, hbm, 0, h as u32, px.as_mut_ptr().cast(), &mut bi, DIB_RGB_COLORS) != 0).then_some(Bits { w: w as u32, h: h as u32, px })
         }
@@ -762,7 +756,13 @@ mod app_tests {
 
     #[test]
     fn apps_dedupe_by_exe_and_sort_by_name() {
-        let out = tidy_apps(vec![app("Telegram.exe", "Telegram Desktop"), app("chrome.exe", "Google Chrome"), app("TELEGRAM.EXE", "Other"), app("Code.exe", "Visual Studio Code"), app("brave.exe", "brave")]);
+        let out = tidy_apps(vec![
+            app("Telegram.exe", "Telegram Desktop"),
+            app("chrome.exe", "Google Chrome"),
+            app("TELEGRAM.EXE", "Other"),
+            app("Code.exe", "Visual Studio Code"),
+            app("brave.exe", "brave"),
+        ]);
         let names: Vec<_> = out.iter().map(|a| (a.exe.as_str(), a.name.as_str())).collect();
         assert_eq!(names, [("brave.exe", "brave"), ("chrome.exe", "Google Chrome"), ("Telegram.exe", "Telegram Desktop"), ("Code.exe", "Visual Studio Code")]);
     }
