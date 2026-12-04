@@ -314,7 +314,7 @@ impl Supervisor {
     }
 
     pub fn rules(&self) -> Vec<serde_json::Value> {
-        self.config.lock().unwrap_or_else(|e| e.into_inner())["routing"]["rules"].as_array().cloned().unwrap_or_default()
+        self.rules_handle().rules()
     }
 
     pub async fn stop(self) {
@@ -330,6 +330,10 @@ pub struct RulesHandle {
 }
 
 impl RulesHandle {
+    pub fn rules(&self) -> Vec<serde_json::Value> {
+        self.config.lock().unwrap_or_else(|e| e.into_inner())["routing"]["rules"].as_array().cloned().unwrap_or_default()
+    }
+
     /// Swaps the routing rules of the running core through its API, if the config opened one.
     pub async fn set_rules(&self, rules: Vec<serde_json::Value>) -> Result<()> {
         let port = {

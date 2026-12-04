@@ -70,6 +70,13 @@ pub enum Request {
         #[serde(default)]
         routing: Routing,
     },
+    /// Resets apps' loopback connections to the engine's own ports (App ports, Whole PC), so they reconnect and new
+    /// rules reach them. Connections whose app-side port is in `keep` stay open.
+    ResetConnections {
+        ports: Vec<u16>,
+        #[serde(default)]
+        keep: Vec<u16>,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -276,6 +283,32 @@ pub fn validate_start(profile: &Profile, routing: &Routing, dns: Option<&str>, m
     Ok(StartPlan { profile: profile.clone(), routing, dns, mtu, probe, interface, quick: false })
 }
 
+/// The engine's SOCKS, HTTP and Windows proxy ports, plus one spare.
+pub const MAX_RESET_PORTS: usize = 4;
+/// Far above the connections one PC keeps open through a local proxy.
+pub const MAX_RESET_KEEP: usize = 8192;
+
+/// Ports for ResetConnections: at least one, a few at most, none below 1024, so no system service is touched. Only
+/// loopback connections are ever reset, which the service enforces where it picks them.
+pub fn validate_reset(ports: &[u16], keep: &[u16]) -> Result<(Vec<u16>, Vec<u16>), String> {
+    let mut p = ports.to_vec();
+    p.sort_unstable();
+    p.dedup();
+    if p.is_empty() || p.len() > MAX_RESET_PORTS {
+        return Err(format!("Give between 1 and {MAX_RESET_PORTS} local ports"));
+    }
+    if p.iter().any(|&x| x < 1024) {
+        return Err("Local ports below 1024 can't be reset".into());
+    }
+    if keep.len() > MAX_RESET_KEEP {
+        return Err("Too many connections to keep".into());
+    }
+    let mut k: Vec<u16> = keep.iter().copied().filter(|&x| x != 0).collect();
+    k.sort_unstable();
+    k.dedup();
+    Ok((p, k))
+}
+
 /// Appends the next line to `buf`, without its newline, and never lets it grow past `max`. False at the end of the
 /// stream. The caller clears `buf` after using a line. Safe to cancel: a line half read when the caller gives up
 /// stays in `buf`, and the next call finishes it.
@@ -445,6 +478,18 @@ mod tests {
         assert!(validate_start(&p, &r, None, Some(100), None, None).is_err());
         assert!(validate_start(&p, &r, None, Some(65000), None, None).is_err());
         assert!(validate_start(&p, &r, None, Some(1500), None, None).is_ok());
+    }
+
+    #[test]
+    fn reset_ports_are_checked() {
+        assert_eq!(validate_reset(&[10881, 10880, 10880], &[0, 5, 5]).unwrap(), (vec![10880, 10881], vec![5]));
+        assert!(validate_reset(&[], &[]).is_err());
+        assert!(validate_reset(&[10880, 10881, 10882, 10883, 10884], &[]).is_err());
+        assert!(validate_reset(&[445], &[]).is_err());
+        assert!(validate_reset(&[10880], &vec![1u16; MAX_RESET_KEEP + 1]).is_err());
+        let m: ClientMessage = serde_json::from_str(r#"{"id":1,"req":{"type":"reset_connections","ports":[10880]}}"#).unwrap();
+        assert!(matches!(m.req, Request::ResetConnections { ref ports, ref keep } if ports == &[10880] && keep.is_empty()));
+        assert!(serde_json::from_str::<ClientMessage>(r#"{"id":1,"req":{"type":"reset_connections","ports":[10880],"address":"10.0.0.1"}}"#).is_err());
     }
 
     #[tokio::test]

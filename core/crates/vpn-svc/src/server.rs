@@ -19,8 +19,11 @@ const MAX_CLIENTS: usize = 8;
 /// not to every user on the PC who has the pipe open.
 static LOG_OWNER: AtomicU64 = AtomicU64::new(0);
 static NEXT_CLIENT: AtomicU64 = AtomicU64::new(1);
+/// Counts Stop requests as they are read, before their handlers run. Requests are handled concurrently, so a Stop sent
+/// right after a Start could otherwise run first and miss the start it was meant to end.
+static STOPS: AtomicU64 = AtomicU64::new(0);
 
-async fn handle(ctrl: Arc<Controller>, req: Request) -> (bool, Value) {
+async fn handle(ctrl: Arc<Controller>, req: Request, stops_seen: u64) -> (bool, Value) {
     let r: Result<Value> = async {
         Ok(match req {
             Request::Hello => serde_json::to_value(Hello { version: PROTOCOL_VERSION, build: env!("CARGO_PKG_VERSION").into(), elevated: ctrl.elevated })?,
@@ -31,10 +34,17 @@ async fn handle(ctrl: Arc<Controller>, req: Request) -> (bool, Value) {
                 ctrl.set_routing(&routing).await?;
                 json!({})
             }
+            Request::ResetConnections { ports, keep } => {
+                let (ports, keep) = vpn_svc::proto::validate_reset(&ports, &keep).map_err(anyhow::Error::msg)?;
+                let t = std::time::Instant::now();
+                let s = tokio::task::spawn_blocking(move || crate::netreset::reset_loopback(&ports, &keep)).await??;
+                tracing::info!("reset {} local connection(s), kept {}, in {} ms", s.reset, s.kept, t.elapsed().as_millis());
+                serde_json::to_value(s)?
+            }
             Request::Start { profile, routing, dns, mtu, probe, interface, quick } => {
                 let mut plan = validate_start(&profile, &routing, dns.as_deref(), mtu, probe.as_deref(), interface.as_deref()).map_err(anyhow::Error::msg)?;
                 plan.quick = quick;
-                serde_json::to_value(ctrl.start(plan).await?)?
+                serde_json::to_value(ctrl.start(plan, move || STOPS.load(Ordering::SeqCst) != stops_seen).await?)?
             }
         })
     }
@@ -95,12 +105,16 @@ async fn serve_client(ctrl: Arc<Controller>, pipe: NamedPipeServer, _permit: tok
         };
         let c = ctrl.clone();
         let tx = tx.clone();
+        if matches!(msg.req, Request::Stop) {
+            STOPS.fetch_add(1, Ordering::SeqCst);
+        }
+        let stops_seen = STOPS.load(Ordering::SeqCst);
         tokio::spawn(async move {
             // Set before starting, since Xray logs while the session comes up.
             if matches!(msg.req, Request::Start { .. }) {
                 LOG_OWNER.store(me, Ordering::Relaxed);
             }
-            let (ok, data) = handle(c, msg.req).await;
+            let (ok, data) = handle(c, msg.req, stops_seen).await;
             if let Ok(s) = serde_json::to_string(&ServerMessage::Reply { id: msg.id, ok, data }) {
                 let _ = tx.send(s).await;
             }
