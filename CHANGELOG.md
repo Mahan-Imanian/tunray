@@ -7,6 +7,29 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+## [0.2.7] - 2026-12-04
+
+### Added
+
+- Cancel a connect at any point. The Connect button turns into Cancel while it runs, and the half-started connection stops at once.
+- App rules. Send a whole app direct, through the server, or block it. Pick one from the apps running now or browse for its `.exe`, or type a name such as `Telegram.exe`.
+- The app picker in Rules shows each running app's icon and name, and searches by name, file and folder.
+- Release files come with a signed build attestation. Check one with `gh attestation verify <file> -R Mahan-Imanian/tunray`.
+- `vpnctl test` and `vpnctl connect` take `--url` to use a different test address.
+- `benchmarks/` has scripts to repeat the client benchmark on your own PC.
+
+### Changed
+
+- Rule changes now reach pages that are already open. TunRay resets the connections a change moves, so they reconnect on the new route instead of waiting for a reconnect. IPv6 and QUIC connections keep their old route until they close.
+- OpenVPN servers in VPN mode connect in about the time of OpenVPN's own handshake. Xray starts alongside OpenVPN instead of after it, and the connection goes live before its last check.
+- An OpenVPN server that never answers now fails after about 8 seconds instead of 30.
+- Switching servers is faster in every mode, and App ports stay on until VPN mode is up.
+- Servers keep their place in the list when you connect or switch. They only move after a test or when you change the sort.
+- A server is only marked failed when a second, calmer try fails too. A busy round of tests or a VPN-mode switch in the middle of one no longer fails servers that work.
+- Cancel and Disconnect show Not protected the moment you click, and the connection behind it stops at once.
+- Settings › Privacy now says that in VPN mode, website names are looked up through your server by Google and Cloudflare DNS, or by 1.1.1.1 for OpenVPN.
+- Settings › Privacy now says that subscription providers can see your own IP address, because updates try every route at once.
+
 ### Fixed
 
 - Changing a rule while connected no longer disconnects you. Rules now apply to the running connection in well under a second, and only a failed update falls back to a reconnect.
@@ -16,37 +39,13 @@ versions may change behaviour and settings.
 - Saving settings no longer drops a VPN-mode connection, and a mode switch made while connecting applies to the server being connected.
 - When a connect fails on this PC, for example because a port didn't open, the notice says so instead of calling the server blocked or offline.
 - TCP OpenVPN servers with a tls key are no longer marked failed when they don't answer the test's hello. They're timed by the TCP connect, as in 0.2.6.
-- A server is only marked failed when a second, calmer try fails too. A busy round of tests or a VPN-mode switch in the middle of one no longer fails servers that work.
 - Connecting no longer replaces a server's tested delay with the slower first check through the new tunnel, so an OpenVPN server's 100 ms ping no longer turns into about 1000 ms.
 - Cancel now always stops a VPN-mode connect. The link to the service could drop while it was busy, and the stop then never arrived.
-- Rule changes now reach pages that are already open. TunRay resets the connections a change moves, so they reconnect on the new route instead of waiting for a reconnect. IPv6 and QUIC connections keep their old route until they close.
-- OpenVPN servers in VPN mode connect in about the time of OpenVPN's own handshake. Xray starts alongside OpenVPN instead of after it, and the connection goes live before its last check.
-- An OpenVPN server that never answers now fails after about 8 seconds instead of 30.
-- Cancel and Disconnect show Not protected the moment you click, and the connection behind it stops at once.
-- Switching servers is faster in every mode, and App ports stay on until VPN mode is up.
-- Servers keep their place in the list when you connect or switch. They only move after a test or when you change the sort.
 - The app picker in Rules no longer scrolls when the mouse moves over it.
 - `.ovpn` files that write the protocol as `udp-client`, `tcp-server` or similar now import. They failed with "bad protocol associated with host".
 - `.ovpn` files for servers that still use Blowfish (`BF-CBC`) or other old ciphers now connect. TunRay loads OpenSSL's legacy provider for them.
 - OpenVPN servers that use tls-auth, tls-crypt or tls-crypt-v2 now get a real ping over UDP and TCP. TunRay signs or encrypts the hello with the config's own key, so the server answers it.
 - Asking for a test while one is running, for example right after an import, now adds those servers to the running test instead of failing with "A test is already running".
-
-### Added
-
-- Cancel a connect at any point. The Connect button turns into Cancel while it runs, and the half-started connection stops at once.
-- App rules. Send a whole app direct, through the server, or block it. Pick one from the apps running now or browse for its `.exe`, or type a name such as `Telegram.exe`.
-- The app picker in Rules shows each running app's icon and name, and searches by name, file and folder.
-
-### Changed
-
-- Settings › Privacy now says that in VPN mode, website names are looked up through your server by Google and Cloudflare DNS, or by 1.1.1.1 for OpenVPN.
-- Settings › Privacy now says that subscription providers can see your own IP address, because updates try every route at once.
-
-### Added
-
-- Release files come with a signed build attestation; check one with `gh attestation verify <file> -R Mahan-Imanian/tunray`.
-- `vpnctl test` and `vpnctl connect` take `--url` to use a different test address.
-- `benchmarks/` has scripts to repeat the client benchmark on your own PC.
 
 ## [0.2.6] - 2026-12-03
 
@@ -234,7 +233,8 @@ versions may change behaviour and settings.
   multiplexing and log detail.
 - A diagnostics report with addresses, names and IDs removed.
 
-[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.6...HEAD
+[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.7...HEAD
+[0.2.7]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.6...v0.2.7
 [0.2.6]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.3...v0.2.4
