@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { AppWindow, ArrowDown, ArrowUp, CornerDownLeft, FolderOpen, Info, Plus, Search, SearchX, Trash2, X } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -51,9 +51,16 @@ function AppPicker({ ctx, onPick, disabled }: { ctx: PageCtx; onPick: (name: str
   const cur = Math.min(active, shown.length - 1)
   const optId = (i: number) => `${id}-o${i}`
 
-  useEffect(() => {
-    if (cur >= 0) list.current?.children[cur]?.scrollIntoView({ block: 'nearest' })
-  }, [cur])
+  // Only keyboard moves scroll the list. A hover also moves the highlight, and scrolling then would drag the list under the pointer.
+  const reveal = (i: number) => {
+    const ul = list.current
+    const el = ul?.children[i]
+    if (!ul || !el) return
+    const box = ul.getBoundingClientRect()
+    const row = el.getBoundingClientRect()
+    if (row.top < box.top) ul.scrollTop += row.top - box.top
+    else if (row.bottom > box.bottom) ul.scrollTop += row.bottom - box.bottom
+  }
 
   const pick = (name: string) => {
     onPick(name)
@@ -66,7 +73,9 @@ function AppPicker({ ctx, onPick, disabled }: { ctx: PageCtx; onPick: (name: str
     if (e.key in step) {
       e.preventDefault()
       const to = step[e.key]
-      setActive(e.key === 'ArrowDown' || e.key === 'ArrowUp' ? (to + n) % n : Math.max(0, Math.min(n - 1, to)))
+      const next = e.key === 'ArrowDown' || e.key === 'ArrowUp' ? (to + n) % n : Math.max(0, Math.min(n - 1, to))
+      setActive(next)
+      reveal(next)
     } else if (e.key === 'Enter') {
       e.preventDefault()
       pick(shown[cur].exe)
@@ -111,6 +120,7 @@ function AppPicker({ ctx, onPick, disabled }: { ctx: PageCtx; onPick: (name: str
             onChange={(e) => {
               setQ(e.target.value)
               setActive(0)
+              if (list.current) list.current.scrollTop = 0
             }}
             onKeyDown={onKey}
           />
