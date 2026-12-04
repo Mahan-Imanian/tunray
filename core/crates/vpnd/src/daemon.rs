@@ -60,7 +60,6 @@ enum TestJoin {
     Busy,
 }
 
-/// How a test request meets the one already running.
 fn test_join(running: Option<(&TestKind, bool)>, kind: &TestKind) -> TestJoin {
     match running {
         None => TestJoin::Start,
@@ -851,7 +850,6 @@ impl Daemon {
         Ok(())
     }
 
-    /// Runs a test, then the servers that joined it, then a request that came in after it was cancelled.
     async fn run_tests(self: &Arc<Self>, mut profiles: Vec<Profile>, mut kind: TestKind, mut concurrency: Option<usize>, mut cancel: CancellationToken) {
         loop {
             let mut ok = 0usize;
@@ -910,8 +908,6 @@ impl Daemon {
         }
     }
 
-    /// Tests one batch of servers and records each result as it comes. Returns how many worked, and why the
-    /// tester couldn't run if it couldn't.
     async fn test_batch(self: &Arc<Self>, profiles: &[Profile], kind: &TestKind, concurrency: Option<usize>, cancel: &CancellationToken) -> (usize, Option<anyhow::Error>) {
         let test_cfg = {
             let inner = self.inner.lock().await;
@@ -1881,7 +1877,6 @@ impl Daemon {
         ))
     }
 
-    /// Runs a connect that a disconnect can end at any point.
     fn spawn_connect(&self, work: impl std::future::Future<Output = ()> + Send + 'static) {
         let cancel = self.connecting.lock().unwrap_or_else(|e| e.into_inner()).clone();
         tokio::spawn(async move {
