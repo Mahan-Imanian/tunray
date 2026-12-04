@@ -16,7 +16,7 @@ import { getLang, ms, t, useLang } from './i18n'
 import { updateSubs } from './subsActions'
 import { Fit } from './Fit'
 import { ServerMenu } from './ServerMenu'
-import { AddDialog } from './AddDialog'
+import { AddDialog, type Source } from './AddDialog'
 import { UpdateOutcome, UpdatePill } from './UpdateUI'
 import { fileSource, imageOf, importable, sourceFor } from './importing'
 import { AuthDialog } from './AuthDialog'
@@ -99,6 +99,7 @@ export default function VpnApp() {
   const [pending, setPending] = useState<Set<string>>(new Set())
   const [announce, setAnnounce] = useState('')
   const [addOpen, setAddOpen] = useState(false)
+  const [addSource, setAddSource] = useState<Source | undefined>()
   const [authFor, setAuthFor] = useState<{ id: string; name: string; then: boolean } | null>(null)
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
   const [menuFor, setMenuFor] = useState<string | null>(null)
@@ -815,7 +816,12 @@ export default function VpnApp() {
         </header>
 
         {servers.length === 0 && snap ? (
-          <Onboarding onPick={() => setAddOpen(true)} />
+          <Onboarding
+            onPick={(src) => {
+              setAddSource(src)
+              setAddOpen(true)
+            }}
+          />
         ) : (
           <>
             <div className="row2">
@@ -1139,13 +1145,19 @@ export default function VpnApp() {
           }
         }}
       />
-      <AddDialog open={addOpen} onOpenChange={setAddOpen} onImport={runImport} onFiles={importFiles} demo={kind === 'demo'} call={call} />
+      <AddDialog
+        open={addOpen}
+        onOpenChange={(v) => {
+          setAddOpen(v)
+          if (!v) setAddSource(undefined)
+        }}
+        initialSource={addSource} onImport={runImport} onFiles={importFiles} demo={kind === 'demo'} call={call} />
       <UpdateOutcome call={call} engineReady={link.connected && snap != null} />
     </div>
   )
 }
 
-function Onboarding({ onPick }: { onPick: () => void }) {
+function Onboarding({ onPick }: { onPick: (source: Source) => void }) {
   return (
     <div className="onb">
       <div className="onb-mark" aria-hidden>
@@ -1155,17 +1167,17 @@ function Onboarding({ onPick }: { onPick: () => void }) {
       <h2>{t('Add your servers')}</h2>
       <p>{t('This app connects through servers you bring. Paste share links or a subscription URL, or bring over what you already use in another app.')}</p>
       <div className="onb-grid">
-        <button className="onb-card" onClick={onPick}>
+        <button className="onb-card" onClick={() => onPick('paste')}>
           <ClipboardPaste size={20} aria-hidden />
           <span className="t">{t('Paste links')}</span>
           <span className="d">{t('vless://, vmess://, trojan://, ss://. Or press Ctrl V anywhere.')}</span>
         </button>
-        <button className="onb-card" onClick={onPick}>
+        <button className="onb-card" onClick={() => onPick('paste')}>
           <Globe size={20} aria-hidden />
           <span className="t">{t('Subscription URL')}</span>
           <span className="d">{t('An https:// link from your provider. Updates keep your test results.')}</span>
         </button>
-        <button className="onb-card" onClick={onPick}>
+        <button className="onb-card" onClick={() => onPick('apps')}>
           <Database size={20} aria-hidden />
           <span className="t">{t('Import from another app')}</span>
           <span className="d">{t('Your servers and groups from v2rayN or NekoRay. The other app is only read, never changed.')}</span>

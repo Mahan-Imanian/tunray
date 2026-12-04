@@ -5,7 +5,7 @@ import { t } from './i18n'
 import { imageOf, importable, sourceFor } from './importing'
 import type { DetectedApp, ImportSource, Request } from './types'
 
-type Source = 'paste' | 'file' | 'qr' | 'apps' | 'phone'
+export type Source = 'paste' | 'file' | 'qr' | 'apps' | 'phone'
 
 const PROTOCOL: Record<string, string> = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', ss: 'Shadowsocks', hy2: 'Hysteria2', hysteria2: 'Hysteria2', wireguard: 'WireGuard', wg: 'WireGuard' }
 
@@ -47,6 +47,7 @@ export function AddDialog({
   onFiles,
   demo,
   call,
+  initialSource,
 }: {
   open: boolean
   onOpenChange: (v: boolean) => void
@@ -54,8 +55,13 @@ export function AddDialog({
   onFiles: (files: Blob[]) => Promise<boolean>
   demo: boolean
   call: <T>(req: Request, opts?: { quiet?: boolean }) => Promise<T>
+  /** The tab to open on, when the dialog was opened for one way of adding. */
+  initialSource?: Source
 }) {
   const [source, setSource] = useState<Source>('paste')
+  useEffect(() => {
+    if (open && initialSource) setSource(initialSource)
+  }, [open, initialSource])
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
