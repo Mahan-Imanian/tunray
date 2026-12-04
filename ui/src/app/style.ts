@@ -1132,4 +1132,9 @@ export const CSS = `
 .hy-dlg { background:var(--md-surface-high) !important; box-shadow:0 8px 24px rgba(0,0,0,.4), inset 0 0 0 1px rgba(255,255,255,.08); }
 .hy-dlg.clean-pop { border-radius:12px !important; }
 .hy-menu { background:var(--md-surface-high) !important; box-shadow:0 4px 12px rgba(0,0,0,.35), 0 0 0 1px rgba(255,255,255,.08) !important; }
+/* Type scale: body text 14/20 like Windows 11 and M3 body-medium. 12/16 stays for real labels. */
+.hy { font-size:14px; line-height:20px; }
+.hy .srow small, .hy .set-sec header p { font-size:14px; line-height:20px; }
+.hy .bar > div:first-child .sub { white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+@media (max-width:1100px) { .hy .search kbd { display:none; } }
 `
