@@ -11,10 +11,10 @@ export const RES: Record<Result | 'testing', { t: string; bg: string; fg: string
   ok: { get t() { return t('Works') }, bg: 'rgba(50,215,75,.14)', fg: '#5fe07a', selFg: '#1e7a3c' },
   slow: { get t() { return t('Slow') }, bg: 'rgba(255,179,64,.14)', fg: '#ffc266', selFg: '#a35c00' },
   failed: { get t() { return t('Failed') }, bg: 'rgba(255,105,97,.14)', fg: '#ff8a84', selFg: '#c0392b' },
-  reachable: { get t() { return t('Online') }, bg: 'rgba(62,201,190,.12)', fg: '#8fe3da', selFg: '#0a7b77' },
+  reachable: { get t() { return t('Online') }, bg: 'rgba(79,216,204,.12)', fg: '#8fe3da', selFg: '#0a7b77' },
   untested: { get t() { return t('Not tested') }, bg: 'rgba(255,255,255,.08)', fg: '#a1a1a8', selFg: '#3a3a3e' },
   unsupported: { get t() { return t('Not supported') }, bg: 'rgba(255,255,255,.08)', fg: '#a1a1a8', selFg: '#3a3a3e' },
-  testing: { get t() { return t('Testing…') }, bg: 'rgba(62,201,190,.14)', fg: '#8fe3da', selFg: '#0a7b77' },
+  testing: { get t() { return t('Testing…') }, bg: 'rgba(79,216,204,.14)', fg: '#8fe3da', selFg: '#0a7b77' },
 }
 
 export function toRow(s: ServerView): Row {
