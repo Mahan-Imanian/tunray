@@ -179,6 +179,12 @@ pub async fn bound_proxy(bin: &std::path::Path, iface: &str) -> Result<BoundProx
     Ok(BoundProxy { _child: child, url: format!("socks5h://{}:{}@127.0.0.1:{port}", creds.user, creds.pass) })
 }
 
+/// A free port that isn't one of `taken`. Windows often hands a port that was just released straight back,
+/// so a second `free_ports` call can repeat one from the first.
+pub fn free_port_except(taken: &[u16]) -> Option<u16> {
+    (0..32).filter_map(|_| free_ports(1).ok()?.first().copied()).find(|p| *p != 0 && !taken.contains(p))
+}
+
 pub fn free_ports(n: usize) -> Result<Vec<u16>> {
     let listeners: Vec<std::net::TcpListener> = (0..n).map(|_| std::net::TcpListener::bind("127.0.0.1:0")).collect::<std::io::Result<_>>()?;
     Ok(listeners.iter().map(|l| l.local_addr().map(|a| a.port()).unwrap_or(0)).collect())
@@ -331,5 +337,19 @@ impl RulesHandle {
         crate::xray::api::set_rules(&self.bin, port, &rules).await?;
         self.config.lock().unwrap_or_else(|e| e.into_inner())["routing"]["rules"] = serde_json::Value::Array(rules);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod port_tests {
+    use super::*;
+
+    #[test]
+    fn a_free_port_never_repeats_a_taken_one() {
+        for _ in 0..50 {
+            let taken = free_ports(2).unwrap();
+            let p = free_port_except(&taken).unwrap();
+            assert!(!taken.contains(&p));
+        }
     }
 }

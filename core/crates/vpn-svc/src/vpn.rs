@@ -13,7 +13,7 @@ use vpn_core::model::Protocol;
 use vpn_core::netenv;
 use vpn_core::xray::config::{Credentials, LocalInbound, TunOptions, tun_config};
 use vpn_core::xray::core::{CoreStore, PINNED, config_check, sha256_cached};
-use vpn_core::xray::process::{CoreEvent, Supervisor, SupervisorOptions, free_ports};
+use vpn_core::xray::process::{CoreEvent, Supervisor, SupervisorOptions, free_port_except, free_ports};
 use vpn_svc::proto::{Event, Phase, StartPlan, Status};
 
 const CONFIG_FILE: &str = "xray-config.json";
@@ -407,7 +407,7 @@ impl Controller {
             block_leaks: !chained,
             outbound_interface: plan.interface.clone(),
             lan_interface: if chained { phys.first().map(|a| a.name.clone()) } else { None },
-            api_port: free_ports(1).ok().map(|p| p[0]),
+            api_port: free_port_except(&ports),
             proxy_interface: proxy_interface.map(str::to_string),
             ..Default::default()
         };
