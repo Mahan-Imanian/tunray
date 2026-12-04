@@ -19,6 +19,13 @@ versions may change behaviour and settings.
 - A server is only marked failed when a second, calmer try fails too. A busy round of tests or a VPN-mode switch in the middle of one no longer fails servers that work.
 - Connecting no longer replaces a server's tested delay with the slower first check through the new tunnel, so an OpenVPN server's 100 ms ping no longer turns into about 1000 ms.
 - Cancel now always stops a VPN-mode connect. The link to the service could drop while it was busy, and the stop then never arrived.
+- Rule changes now reach pages that are already open. TunRay resets the connections a change moves, so they reconnect on the new route instead of waiting for a reconnect. IPv6 and QUIC connections keep their old route until they close.
+- OpenVPN servers in VPN mode connect in about the time of OpenVPN's own handshake. Xray starts alongside OpenVPN instead of after it, and the connection goes live before its last check.
+- An OpenVPN server that never answers now fails after about 8 seconds instead of 30.
+- Cancel and Disconnect show Not protected the moment you click, and the connection behind it stops at once.
+- Switching servers is faster in every mode, and App ports stay on until VPN mode is up.
+- Servers keep their place in the list when you connect or switch. They only move after a test or when you change the sort.
+- The app picker in Rules no longer scrolls when the mouse moves over it.
 - `.ovpn` files that write the protocol as `udp-client`, `tcp-server` or similar now import. They failed with "bad protocol associated with host".
 - `.ovpn` files for servers that still use Blowfish (`BF-CBC`) or other old ciphers now connect. TunRay loads OpenSSL's legacy provider for them.
 - OpenVPN servers that use tls-auth, tls-crypt or tls-crypt-v2 now get a real ping over UDP and TCP. TunRay signs or encrypts the hello with the config's own key, so the server answers it.
@@ -28,6 +35,7 @@ versions may change behaviour and settings.
 
 - Cancel a connect at any point. The Connect button turns into Cancel while it runs, and the half-started connection stops at once.
 - App rules. Send a whole app direct, through the server, or block it. Pick one from the apps running now or browse for its `.exe`, or type a name such as `Telegram.exe`.
+- The app picker in Rules shows each running app's icon and name, and searches by name, file and folder.
 
 ### Changed
 
