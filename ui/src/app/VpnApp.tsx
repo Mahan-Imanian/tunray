@@ -335,11 +335,12 @@ export default function VpnApp() {
   })
 
   const testIds = (ids: string[] | null) => {
-    // busy turns true only when the engine reports the test, so a quick second click is held here.
-    if (busy || testRequested.current) return
+    // busy turns true only when the engine reports the test, so a quick second click is held here. Picked servers
+    // (just added, say) join a test that's already running.
+    if (testRequested.current || (busy && !ids)) return
     const list = ids ?? inGroup.map((s) => s.id)
     if (!list.length) return
-    setPending(new Set(list))
+    setPending((p) => (busy ? new Set([...p, ...list]) : new Set(list)))
     setSortDelay(1)
     setAnnounce(list.length === 1 ? t('Testing 1 server') : t('Testing {n} servers', { n: list.length }))
     testRequested.current = true

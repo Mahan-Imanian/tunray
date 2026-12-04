@@ -37,6 +37,10 @@ struct Testing {
     total: usize,
     started_at: u64,
     cancel: CancellationToken,
+    /// Test runs sharing this progress: a test asked for while one runs (servers just added, say) joins it.
+    runs: usize,
+    /// Working servers found by runs that already finished.
+    ok: usize,
 }
 
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -690,16 +694,23 @@ impl Daemon {
         let test_cfg: (usize, u64, String);
         let (profiles, cancel) = {
             let mut inner = self.inner.lock().await;
-            if inner.testing.is_some() {
-                bail!("A test is already running");
-            }
             let profiles: Vec<Profile> = inner.profiles.iter().filter(|p| ids.as_ref().is_none_or(|ids| ids.contains(&p.id))).cloned().collect();
             if profiles.is_empty() {
                 bail!("There are no servers to test");
             }
-            let cancel = CancellationToken::new();
             test_cfg = (inner.settings.test_concurrency, inner.settings.test_timeout_secs, inner.settings.probe_url.clone());
-            inner.testing = Some(Testing { kind: kind.clone(), done: 0, total: profiles.len(), started_at: now_ms(), cancel: cancel.clone() });
+            let cancel = match inner.testing.as_mut() {
+                Some(t) => {
+                    t.total += profiles.len();
+                    t.runs += 1;
+                    t.cancel.clone()
+                }
+                None => {
+                    let cancel = CancellationToken::new();
+                    inner.testing = Some(Testing { kind: kind.clone(), done: 0, total: profiles.len(), started_at: now_ms(), cancel: cancel.clone(), runs: 1, ok: 0 });
+                    cancel
+                }
+            };
             (profiles, cancel)
         };
         self.broadcast_state().await;
@@ -775,12 +786,30 @@ impl Daemon {
             };
             let _ = ovpn_task.await;
             drop(tx);
-            let ok = updater.await.unwrap_or(0);
-            let total = profiles.len();
-            {
+            let mut ok = updater.await.unwrap_or(0);
+            let (last, total) = {
                 let mut inner = me.inner.lock().await;
-                inner.testing = None;
-                me.persist(&inner);
+                match inner.testing.as_mut() {
+                    Some(t) if t.runs > 1 => {
+                        t.runs -= 1;
+                        t.ok += ok;
+                        (false, t.total)
+                    }
+                    t => {
+                        ok += t.as_ref().map_or(0, |t| t.ok);
+                        let total = t.map_or(profiles.len(), |t| t.total);
+                        inner.testing = None;
+                        me.persist(&inner);
+                        (true, total)
+                    }
+                }
+            };
+            if !last {
+                if let Some(e) = failed {
+                    me.notice("error", "The test could not run", Some(format!("{e:#}")));
+                }
+                me.broadcast_state().await;
+                return;
             }
             let ran = failed.is_none();
             if let Some(e) = failed {
