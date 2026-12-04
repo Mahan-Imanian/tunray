@@ -254,6 +254,69 @@ fn record_connected(e: &mut Results, ms: u32, openvpn: bool) {
 
 /// How long a passed test lets a connect go live before its check.
 const FRESH_RESULT_MS: u64 = 30 * 60 * 1000;
+
+/// A recent passed test. An OpenVPN server's test only shows it answers, which counts too: its start still proves the
+/// sign-in and the tunnel, and only the traffic check moves to right after it goes live.
+fn fresh_ms(r: &Results, now: u64, openvpn: bool) -> Option<u32> {
+    let ms = match &r.real {
+        Some(LastResult::Ok { ms }) => *ms,
+        Some(LastResult::Reachable { ms }) if openvpn => *ms,
+        _ => return None,
+    };
+    r.tested_at.filter(|at| now.saturating_sub(*at) < FRESH_RESULT_MS).map(|_| ms)
+}
+
+/// The VPN-mode server to start again after a switch away from it failed, unless it was the one that failed.
+fn back_to(before: Option<&Profile>, failed: &Profile) -> Option<(String, String)> {
+    before.filter(|p| p.id != failed.id).map(|p| (p.id.clone(), p.name.clone()))
+}
+
+/// Waits, up to `limit`, until the local ports of a core that just stopped can be taken again.
+async fn ports_free(local: &LocalInbound, limit: std::time::Duration) {
+    let addr = if local.allow_lan { std::net::Ipv4Addr::UNSPECIFIED } else { std::net::Ipv4Addr::LOCALHOST };
+    let ports: Vec<u16> = [Some(local.socks_port), Some(local.http_port), local.system_port].into_iter().flatten().collect();
+    let t0 = std::time::Instant::now();
+    while t0.elapsed() < limit && !ports.iter().all(|p| std::net::TcpListener::bind((addr, *p)).is_ok()) {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
+/// An app's connection to a local port, from Xray's access log: where it asked to go and through which inbound.
+struct LocalFlow {
+    host: String,
+    port: u16,
+    inbound: String,
+    at: u64,
+}
+
+const MAX_FLOWS: usize = 4096;
+
+/// What the router knows about a proxy-mode connection. SOCKS and the Windows proxy port sniff the site name from
+/// the first bytes, so a request made to an IP may still match site rules. The HTTP port doesn't sniff.
+fn flow_of<'a>(host: &'a str, port: u16, inbound: &'a str) -> vpn_core::xray::reroute::Flow<'a> {
+    use vpn_core::xray::reroute::{Fact, Flow};
+    let ip = host.parse::<std::net::IpAddr>().ok();
+    Flow {
+        inbound: Some(inbound),
+        domain: match ip {
+            None => Fact::Is(host),
+            Some(_) if inbound == "in-http" => Fact::Absent,
+            Some(_) => Fact::Unknown,
+        },
+        ip: ip.map(Fact::Is).unwrap_or(Fact::Absent),
+        port: Some(port),
+        process: Fact::Unknown,
+    }
+}
+
+/// The app's address in Xray's access log: "... from 127.0.0.1:50001 accepted tcp:example.com:443 [...]".
+fn access_source(line: &str) -> Option<std::net::SocketAddr> {
+    let before = line.split(" accepted ").next()?;
+    let (_, src) = before.rsplit_once("from ")?;
+    let src = src.trim();
+    let src = src.strip_prefix("tcp:").or_else(|| src.strip_prefix("udp:")).unwrap_or(src);
+    src.parse().ok()
+}
 const MAX_LOGS: usize = 2000;
 const MAX_HOSTS: usize = 1000;
 const MAX_HEALTH: usize = 60;
@@ -345,6 +408,8 @@ pub struct Daemon {
     // Plain mutexes: these are touched from sync code (notices) and never held across an await.
     logs: std::sync::Mutex<std::collections::VecDeque<LogLine>>,
     activity: std::sync::Mutex<(HashMap<String, ActivityEntry>, std::collections::HashSet<String>)>,
+    /// Proxy-mode connections by the app's local port, so a rule change resets only the ones it moves.
+    flows: std::sync::Mutex<HashMap<u16, LocalFlow>>,
     health: std::sync::Mutex<std::collections::VecDeque<HealthPoint>>,
     recovering: std::sync::atomic::AtomicBool,
     bypass_dirty: std::sync::atomic::AtomicBool,
@@ -425,6 +490,7 @@ impl Daemon {
             shutdown: CancellationToken::new(),
             logs: Default::default(),
             activity: Default::default(),
+            flows: Default::default(),
             health: Default::default(),
             recovering: Default::default(),
             bypass_dirty: Default::default(),
@@ -1111,7 +1177,9 @@ impl Daemon {
                     bail!("This OpenVPN server needs a username and password");
                 }
             }
-            if !reopen && inner.session.as_ref().is_some_and(|s| s.profile.id == id) {
+            // In VPN mode a proxy session is one kept after VPN mode failed to start, so picking it again tries again.
+            let kept_fallback = inner.settings.vpn_mode && inner.vpn_service != "missing";
+            if !reopen && !kept_fallback && inner.session.as_ref().is_some_and(|s| s.profile.id == id) {
                 return Ok(());
             }
             inner.phase = ConnPhase::Connecting;
@@ -1185,11 +1253,10 @@ impl Daemon {
                 if let Some(c) = current.take() {
                     c.stop().await;
                 }
-                // The old core can take a moment to release the ports, as in a checked switch.
+                // The old core can take a moment to release the ports. Polling for them costs a few ms, where a start
+                // that finds one taken costs a spare Xray process and a retry.
                 for attempt in 0..4 {
-                    if attempt > 0 {
-                        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-                    }
+                    ports_free(&local, std::time::Duration::from_millis(if attempt == 0 { 500 } else { 150 })).await;
                     if let Ok(s) = connect::start_on(&bin, &profile, local.clone(), &routing, &tuning, ms).await {
                         early = Some(s);
                         unverified_from = Some(prev);
@@ -1319,10 +1386,9 @@ impl Daemon {
 
     /// The latency of a passed test from the last few minutes, which lets a connect go live before its check.
     async fn fresh_result(&self, id: &str) -> Option<u32> {
-        self.inner.lock().await.results.get(id).and_then(|r| match (&r.real, r.tested_at) {
-            (Some(LastResult::Ok { ms }), Some(at)) if now_ms().saturating_sub(at) < FRESH_RESULT_MS => Some(*ms),
-            _ => None,
-        })
+        let inner = self.inner.lock().await;
+        let openvpn = inner.profiles.iter().any(|p| p.id == id && matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }));
+        inner.results.get(id).and_then(|r| fresh_ms(r, now_ms(), openvpn))
     }
 
     /// The check after an unchecked start. A pass refreshes the result. A miss brings back the previous server
@@ -1378,7 +1444,6 @@ impl Daemon {
         if let Ok(mut h) = self.health.lock() {
             h.clear();
         }
-        let _ = self.sysproxy.restore();
         let session = {
             let mut inner = self.inner.lock().await;
             // Overtakes any connect still running, so it can't turn the connection back on, and ends it at once: its
@@ -1395,11 +1460,20 @@ impl Daemon {
             inner.vpn.take().map(|_| ()).into_iter().for_each(drop);
             inner.session.take()
         };
-        // The window shows "off" first and the cores stop right after.
+        // The window shows "off" first. Then the Windows proxy, the service's session and the local core all stop at once.
         self.broadcast_state().await;
-        let _ = self.svc_stop_if_running().await;
-        if let Some(s) = session {
-            s.stop().await;
+        let _ = self.sysproxy.restore();
+        let had_session = session.is_some();
+        let local = async {
+            if let Some(s) = session {
+                s.stop().await;
+            }
+        };
+        let (svc, ()) = tokio::join!(self.svc_stop(), local);
+        if let Err(e) = svc {
+            tracing::debug!("the service wasn't asked to stop: {e:#}");
+        }
+        if had_session {
             self.notice("info", "Disconnected", Some("Traffic now goes out directly".into()));
         }
         Ok(())
@@ -1425,6 +1499,19 @@ impl Daemon {
             self.push_log(log_level(&line), "xray", line);
             return;
         };
+        if network == "tcp"
+            && let Some(src) = access_source(&line).filter(|s| s.ip().is_loopback())
+            && let Ok(mut flows) = self.flows.lock()
+        {
+            let now = now_ms();
+            if flows.len() >= MAX_FLOWS {
+                flows.retain(|_, f| now.saturating_sub(f.at) < 10 * 60 * 1000);
+                if flows.len() >= MAX_FLOWS {
+                    flows.clear();
+                }
+            }
+            flows.insert(src.port(), LocalFlow { host: host.clone(), port, inbound: inbound.clone(), at: now });
+        }
         let (rule, probe_host) = {
             let inner = self.inner.lock().await;
             let probe_host = url::Url::parse(&inner.settings.probe_url).ok().and_then(|u| u.host_str().map(str::to_lowercase));
@@ -1859,16 +1946,28 @@ impl Daemon {
             if inner.phase != ConnPhase::On {
                 return;
             }
-            (inner.settings.routing.clone(), inner.session.as_ref().map(|s| (s.profile.id.clone(), s.rules_handle())), inner.vpn.as_ref().map(|(p, _)| p.id.clone()))
+            (inner.settings.routing.clone(), inner.session.as_ref().map(|s| (s.profile.id.clone(), s.rules_handle(), s.local.clone())), inner.vpn.as_ref().map(|(p, _)| p.id.clone()))
         };
         let t = std::time::Instant::now();
-        let (id, r) = if let Some((id, handle)) = proxy {
-            (id, handle.set_rules(vpn_core::xray::config::proxy_rules(&routing)).await)
+        let mut moved = None;
+        let (id, r) = if let Some((id, handle, local)) = proxy {
+            let old = handle.rules();
+            let new = vpn_core::xray::config::proxy_rules(&routing);
+            let r = handle.set_rules(new.clone()).await;
+            if r.is_ok() {
+                moved = Some((old, new, local));
+            }
+            (id, r)
         } else if let Some(id) = vpn {
+            // The service resets the connections the change moves itself.
             (id, self.svc_call(vpn_svc::proto::Request::SetRouting { routing }).await.map(drop))
         } else {
             return;
         };
+        if let Some((old, new, local)) = moved {
+            let me = self.clone();
+            tokio::spawn(async move { me.reset_local(old, new, local).await });
+        }
         match r {
             Ok(()) => self.push_log("info", "app", format!("Rules applied to the live connection in {} ms", t.elapsed().as_millis())),
             Err(e) => {
@@ -1876,6 +1975,46 @@ impl Daemon {
                 let _ = self.connect(id, true).await;
             }
         }
+    }
+
+    /// Proxy mode: Xray keeps an open connection on the route it started with, so the ones a rule change moves are
+    /// reset through the service, which can do it as SYSTEM, and the apps reconnect under the new rules.
+    async fn reset_local(self: &Arc<Self>, old: Vec<serde_json::Value>, new: Vec<serde_json::Value>, local: LocalInbound) {
+        if old == new {
+            return;
+        }
+        let ports: Vec<u16> = [Some(local.socks_port), Some(local.http_port), local.system_port].into_iter().flatten().collect();
+        let keep: Vec<u16> = match self.flows.lock() {
+            Ok(flows) => flows.iter().filter(|(_, f)| !vpn_core::xray::reroute::route_changed(&old, &new, &flow_of(&f.host, f.port, &f.inbound))).map(|(p, _)| *p).collect(),
+            Err(_) => Vec::new(),
+        };
+        if self.inner.lock().await.vpn_service == "missing" {
+            self.push_log("info", "app", "Open connections keep their old route until they reconnect. Resetting them needs the installed version of TunRay.".into());
+            return;
+        }
+        let r = match self.svc_link_running().await {
+            Ok(link) => link.call(vpn_svc::proto::Request::ResetConnections { ports, keep }).await,
+            Err(e) => Err(e),
+        };
+        match r {
+            Ok(v) => {
+                let n = v.get("reset").and_then(serde_json::Value::as_u64).unwrap_or(0);
+                if n > 0 {
+                    self.push_log("info", "app", format!("Reset {n} open connection(s) so they follow the new rules"));
+                }
+            }
+            Err(e) => self.push_log("warning", "app", format!("Open connections keep their old route until they reconnect, since they couldn't be reset: {e:#}")),
+        }
+    }
+
+    /// The service link, reconnected if it dropped, but without starting a service that isn't running.
+    async fn svc_link_running(self: &Arc<Self>) -> Result<Arc<crate::vpnsvc::SvcLink>> {
+        if let Some(l) = self.svc.lock().await.clone().filter(|l| l.alive()) {
+            return Ok(l);
+        }
+        let l = self.svc_connect().await?;
+        *self.svc.lock().await = Some(l.clone());
+        Ok(l)
     }
 
     async fn svc_link(self: &Arc<Self>) -> Result<Arc<crate::vpnsvc::SvcLink>> {
@@ -1936,18 +2075,17 @@ impl Daemon {
         link.call(req).await
     }
 
-    async fn svc_stop_if_running(self: &Arc<Self>) -> Result<()> {
+    /// Sent straight away, with no Status first: a Start this engine sent a moment ago may not show as starting yet,
+    /// and the service orders a Stop after every Start it read before it. Stopping an idle service does nothing.
+    async fn svc_stop(self: &Arc<Self>) -> Result<()> {
         let mut link = self.svc.lock().await.clone().filter(|l| l.alive());
-        // A dropped link doesn't mean VPN mode is off: the service keeps a session it was asked to start.
+        // A dropped link doesn't mean VPN mode is off: the service keeps a session it was asked to start. A service
+        // that isn't running has none, so it isn't started just to be stopped.
         if link.is_none() && self.inner.lock().await.settings.vpn_mode {
-            link = self.svc_link().await.ok();
+            link = Some(self.svc_link_running().await?);
         }
         if let Some(link) = link {
-            let st = link.call(vpn_svc::proto::Request::Status).await?;
-            // A start still running is stopped too: the service cancels it instead of finishing it first.
-            if st.get("running").and_then(serde_json::Value::as_bool) == Some(true) || st.get("phase").and_then(serde_json::Value::as_str) == Some("starting") {
-                link.call(vpn_svc::proto::Request::Stop).await?;
-            }
+            link.call(vpn_svc::proto::Request::Stop).await?;
         }
         Ok(())
     }
@@ -2052,18 +2190,13 @@ impl Daemon {
         Ok(())
     }
 
-    /// One adapter at a time, so this is break-before-make: the proxy session or previous VPN server stops first.
-    async fn connect_vpn(self: &Arc<Self>, profile: Profile, current: Option<Session>, routing: Routing, reopen: bool, generation: u64) {
+    /// A proxy session keeps running until VPN mode is up, and stays if it doesn't come up. A running VPN-mode session
+    /// isn't stopped first either: the service replaces it in one step, without the settle time a full stop needs.
+    async fn connect_vpn(self: &Arc<Self>, profile: Profile, mut current: Option<Session>, routing: Routing, reopen: bool, generation: u64) {
         let prev = match &current {
             Some(s) => Some(s.profile.id.clone()),
             None => self.inner.lock().await.vpn.as_ref().map(|(p, _)| p.id.clone()),
         };
-        if let Some(s) = current {
-            let _ = self.sysproxy.restore();
-            s.stop().await;
-        }
-        // A running VPN-mode session isn't stopped first: the service replaces it in one step, without the settle time a
-        // full stop needs.
         let (dns, probe) = {
             let inner = self.inner.lock().await;
             (inner.settings.vpn_dns.clone(), inner.settings.probe_url.clone())
@@ -2117,11 +2250,18 @@ impl Daemon {
             if result.is_ok() && !newer_vpn {
                 let _ = self.svc_call(vpn_svc::proto::Request::Stop).await;
             }
+            if let Some(s) = current {
+                s.stop().await;
+            }
             return;
         }
         match result {
             Ok(st) => {
                 let ms = fresh.unwrap_or_else(|| st.get("verified_ms").and_then(serde_json::Value::as_u64).unwrap_or(0) as u32);
+                if let Some(s) = current.take() {
+                    let _ = self.sysproxy.restore();
+                    s.stop().await;
+                }
                 {
                     let mut inner = self.inner.lock().await;
                     inner.vpn = Some((profile.clone(), ms));
@@ -2148,13 +2288,34 @@ impl Daemon {
                 }
             }
             Err(e) => {
-                {
+                let (kept, back) = {
                     let mut inner = self.inner.lock().await;
-                    inner.vpn = None;
-                    inner.phase = ConnPhase::Off;
+                    // The service ended the previous VPN-mode server before starting this one, so that one is started
+                    // again. A proxy session never stopped and simply carries on.
+                    let before = inner.vpn.take();
                     inner.target = None;
                     inner.switching_from = None;
-                    inner.since = None;
+                    match current.take() {
+                        Some(s) => {
+                            let name = s.profile.name.clone();
+                            inner.session = Some(s);
+                            inner.phase = ConnPhase::On;
+                            inner.recover_failed_open = true;
+                            (Some(name), None)
+                        }
+                        None => {
+                            inner.phase = ConnPhase::Off;
+                            inner.since = None;
+                            (None, back_to(before.as_ref().map(|(p, _)| p), &profile))
+                        }
+                    }
+                };
+                if let Some(name) = &kept {
+                    self.notice("info", format!("Still connected through {name}"), Some("VPN mode didn't start, so the App ports connection stays on".into()));
+                }
+                if let Some((id, name)) = back {
+                    self.notice("info", format!("Going back to {name}"), Some(format!("{} didn't start in VPN mode", profile.name)));
+                    self.queue(id).await;
                 }
                 self.push_log("error", "app", format!("VPN mode couldn't start through {}: {e:#}", profile.name));
                 let text = format!("{e:#}");
@@ -2599,5 +2760,60 @@ mod test_join_tests {
         assert_eq!(all.ids, None);
         let other = merge_next(Some(all), NextTest { ids: Some(vec!["x".into()]), kind: TestKind::Ping, concurrency: None });
         assert_eq!((other.kind, other.ids), (TestKind::Ping, Some(vec!["x".to_string()])));
+    }
+}
+
+#[cfg(test)]
+mod switch_and_reset_tests {
+    use super::*;
+    use vpn_core::xray::reroute::{Fact, route_changed};
+
+    #[test]
+    fn only_a_recent_pass_skips_the_check() {
+        let now = 10 * FRESH_RESULT_MS;
+        let r = |real: LastResult, ago: u64| Results { real: Some(real), tested_at: Some(now - ago), ..Default::default() };
+        assert_eq!(fresh_ms(&r(LastResult::Ok { ms: 120 }, 1000), now, false), Some(120));
+        assert_eq!(fresh_ms(&r(LastResult::Ok { ms: 120 }, FRESH_RESULT_MS + 1), now, false), None);
+        assert_eq!(fresh_ms(&r(LastResult::Failed { reason: "x".into() }, 1000), now, false), None);
+        // A server that only answered counts for OpenVPN, whose start proves the rest, but not for Xray.
+        assert_eq!(fresh_ms(&r(LastResult::Reachable { ms: 80 }, 1000), now, true), Some(80));
+        assert_eq!(fresh_ms(&r(LastResult::Reachable { ms: 80 }, 1000), now, false), None);
+        assert_eq!(fresh_ms(&Results { real: Some(LastResult::Ok { ms: 1 }), ..Default::default() }, now, false), None);
+    }
+
+    #[test]
+    fn the_apps_port_is_read_from_the_access_log() {
+        let a = access_source("2026/12/04 10:00:00.1 from 127.0.0.1:50001 accepted tcp:example.com:443 [in-socks >> proxy]").unwrap();
+        assert_eq!((a.ip().to_string(), a.port()), ("127.0.0.1".into(), 50001));
+        let b = access_source("2026/12/04 10:00:00.1 from tcp:127.0.0.1:50002 accepted //example.com:443 [in-http -> proxy]").unwrap();
+        assert_eq!(b.port(), 50002);
+        assert_eq!(access_source("from [::1]:50003 accepted tcp:x.org:80 [in-socks >> direct]").unwrap().port(), 50003);
+        assert!(access_source("accepted tcp:example.com:443 [in-socks >> proxy]").is_none());
+    }
+
+    #[test]
+    fn proxy_flows_reset_only_when_their_route_moves() {
+        let old = vec![serde_json::json!({ "type": "field", "ip": ["127.0.0.0/8"], "outboundTag": "direct" })];
+        let mut new = old.clone();
+        new.push(serde_json::json!({ "type": "field", "domain": ["domain:example.com"], "outboundTag": "direct" }));
+        assert!(route_changed(&old, &new, &flow_of("www.example.com", 443, "in-socks")));
+        assert!(!route_changed(&old, &new, &flow_of("other.org", 443, "in-socks")));
+        // SOCKS sniffs a name from a request made to an IP, the HTTP port doesn't.
+        assert!(route_changed(&old, &new, &flow_of("1.2.3.4", 443, "in-socks")));
+        assert!(!route_changed(&old, &new, &flow_of("1.2.3.4", 443, "in-http")));
+        assert_eq!(flow_of("1.2.3.4", 443, "in-http").domain, Fact::Absent);
+        // App rules aren't known for proxy flows, so they reset.
+        let mut by_app = old.clone();
+        by_app.push(serde_json::json!({ "type": "field", "process": ["Telegram.exe"], "outboundTag": "direct" }));
+        assert!(route_changed(&old, &by_app, &flow_of("other.org", 443, "in-socks")));
+    }
+
+    #[test]
+    fn a_failed_switch_goes_back_to_the_previous_server_only() {
+        let a = vpn_core::parse::parse_link("vless://1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10@203.0.113.10:443?security=tls&type=ws&path=%2Fws#A").unwrap();
+        let b = vpn_core::parse::parse_link("vless://1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10@203.0.113.11:443?security=tls&type=ws&path=%2Fws#B").unwrap();
+        assert_eq!(back_to(Some(&a), &b), Some((a.id.clone(), a.name.clone())));
+        assert_eq!(back_to(Some(&b), &b), None);
+        assert_eq!(back_to(None, &b), None);
     }
 }
