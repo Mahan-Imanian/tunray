@@ -76,7 +76,9 @@ impl Client {
         if !read_line_capped(&mut self.reader, &mut self.buf, MAX_LINE * 4).await? {
             bail!("The VPN-mode service closed the connection");
         }
-        Ok(serde_json::from_slice(&self.buf)?)
+        let msg = serde_json::from_slice(&self.buf);
+        self.buf.clear();
+        Ok(msg?)
     }
 
     /// Events that arrive while waiting go to `on_event`.

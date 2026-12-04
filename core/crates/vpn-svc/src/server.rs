@@ -78,7 +78,10 @@ async fn serve_client(ctrl: Arc<Controller>, pipe: NamedPipeServer, _permit: tok
     });
     let mut reader = BufReader::new(read);
     let mut buf = Vec::new();
-    while let Ok(true) = read_line_capped(&mut reader, &mut buf, MAX_LINE).await {
+    while let Ok(true) = {
+        buf.clear();
+        read_line_capped(&mut reader, &mut buf, MAX_LINE).await
+    } {
         let msg = match serde_json::from_slice::<ClientMessage>(&buf) {
             Ok(m) => m,
             Err(e) => {

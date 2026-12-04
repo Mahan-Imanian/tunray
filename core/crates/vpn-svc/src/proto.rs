@@ -276,10 +276,11 @@ pub fn validate_start(profile: &Profile, routing: &Routing, dns: Option<&str>, m
     Ok(StartPlan { profile: profile.clone(), routing, dns, mtu, probe, interface, quick: false })
 }
 
-/// Reads one line without letting a client grow the buffer past `max`. False at the end of the stream.
+/// Appends the next line to `buf`, without its newline, and never lets it grow past `max`. False at the end of the
+/// stream. The caller clears `buf` after using a line. Safe to cancel: a line half read when the caller gives up
+/// stays in `buf`, and the next call finishes it.
 pub async fn read_line_capped<R: tokio::io::AsyncBufRead + Unpin>(r: &mut R, buf: &mut Vec<u8>, max: usize) -> std::io::Result<bool> {
     use tokio::io::AsyncBufReadExt;
-    buf.clear();
     loop {
         let avail = r.fill_buf().await?;
         if avail.is_empty() {
@@ -453,13 +454,30 @@ mod tests {
         let mut buf = Vec::new();
         assert!(read_line_capped(&mut r, &mut buf, 64).await.unwrap());
         assert_eq!(buf, b"{\"id\":1}");
+        buf.clear();
         assert!(read_line_capped(&mut r, &mut buf, 64).await.unwrap());
         assert_eq!(buf, b"second");
+        buf.clear();
         assert!(!read_line_capped(&mut r, &mut buf, 64).await.unwrap());
 
         let long = vec![b'a'; 10_000];
         let mut r = tokio::io::BufReader::with_capacity(512, &long[..]);
         assert!(read_line_capped(&mut r, &mut buf, 1024).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_line_read_in_two_tries_arrives_whole() {
+        use tokio::io::AsyncWriteExt;
+        let (mut w, r) = tokio::io::duplex(64);
+        let mut r = tokio::io::BufReader::new(r);
+        let mut buf = Vec::new();
+        w.write_all(b"{\"id\":7,").await.unwrap();
+        let first = tokio::time::timeout(std::time::Duration::from_millis(50), read_line_capped(&mut r, &mut buf, 1024)).await;
+        assert!(first.is_err(), "the half line can't complete yet");
+        w.write_all(b"\"ok\":true}
+").await.unwrap();
+        assert!(read_line_capped(&mut r, &mut buf, 1024).await.unwrap());
+        assert_eq!(buf, b"{\"id\":7,\"ok\":true}");
     }
 }
 
