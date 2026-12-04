@@ -1030,7 +1030,7 @@ export default function VpnApp() {
                       {(cur.result === 'failed' || cur.result === 'untested') && !(on && liveId === cur.id) && (
                         <button
                           className="cta"
-                          style={{ background: cur.result === 'failed' ? 'var(--accent)' : 'rgba(255,255,255,.08)', color: cur.result === 'failed' ? '#fff' : 'var(--t1)' }}
+                          style={{ background: cur.result === 'failed' ? 'var(--md-secondary-container)' : 'rgba(255,255,255,.08)', color: cur.result === 'failed' ? 'var(--md-on-secondary-container)' : 'var(--t1)' }}
                           aria-disabled={busy || engineDown}
                           onClick={() => {
                             if (busy || engineDown) return
@@ -1053,7 +1053,7 @@ export default function VpnApp() {
                             ? { background: 'rgba(255,255,255,.1)', color: 'var(--t1)' }
                             : cur.result === 'failed' || cur.result === 'unsupported'
                               ? { background: 'rgba(255,255,255,.08)', color: 'var(--t1)', boxShadow: 'inset 0 0 0 1px var(--line2)' }
-                              : { background: 'var(--accent)', color: '#fff' }
+                              : { background: 'var(--md-secondary-container)', color: 'var(--md-on-secondary-container)' }
                         }
                       >
                         {phase === 'connecting' && target === cur.id ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Power size={16} aria-hidden />}
