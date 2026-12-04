@@ -1050,9 +1050,9 @@ export const CSS = `
 .clean-pop .clean-more { color:#a1a1a8; font-size:12px; }
 .clean-pop .clean-pop-note { font-size:12px; line-height:17px; color:#a1a1a8; }
 .hy-dlg .btn.danger-solid { background:#c4372f; color:#fff; font-weight:600; }
-.hy-dlg .btn.danger-solid:hover { background:#f0625a; }
+.hy-dlg .btn.danger-solid:hover { background:#a92e27; }
 .hy .btn.danger-solid { height:30px; background:#c4372f; color:#fff; font-weight:600; }
-.hy .btn.danger-solid:hover { background:#f0625a; }
+.hy .btn.danger-solid:hover { background:#a92e27; }
 @keyframes hy-pop { from { opacity:0; transform:scale(.97); } to { opacity:1; transform:none; } }
 
 .hy .row.is-target .bgh { background:linear-gradient(90deg, transparent, rgba(62,201,190,.16), transparent) !important; background-size:200% 100% !important; animation:hy-sweep 1.1s linear infinite; opacity:1 !important; }
