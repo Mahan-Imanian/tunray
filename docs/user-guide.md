@@ -94,9 +94,8 @@ is blocked shows as failed, not as working.
   with that ping (**Ping** in the details), and the delay through the tunnel
   replaces it once you connect. A TCP handshake alone doesn't count, since
   another VPN or a local proxy can complete one with no server behind it.
-  Servers that use tls-auth or tls-crypt ignore a bare hello: over TCP their
-  ping is the handshake time, and over UDP they can only be checked by
-  connecting.
+  For servers that use tls-auth, tls-crypt or tls-crypt-v2, TunRay signs or
+  encrypts the hello with the key in the `.ovpn`, so they answer it too.
 - <kbd>Ctrl</kbd> <kbd>T</kbd> tests the selected server, or every selected
   server after <kbd>Ctrl</kbd> <kbd>A</kbd>, Ctrl-click or Shift-click.
 - **Clean up** next to the filters removes every server whose last test failed,
@@ -178,8 +177,14 @@ current. Add one by pasting its `https://` address in **Add servers**.
   and its subdomains. You can also write `full:example.com` (that name only),
   `keyword:example` (any name containing it), or an IP address or range such
   as `10.0.0.0/8`.
+- **App rules:** **Pick an app** lists the apps running now, or browse for
+  any `.exe`. You can also type a name such as `Telegram.exe`. Everything that
+  app sends follows the rule. Names are matched exactly as written, so keep
+  the capital letters Windows shows.
 - **Check a site** tells you which rule a site would match.
-- Rule changes apply straight away, in every mode.
+- Rule changes apply to the running connection straight away, in every mode,
+  without disconnecting you. Connections already open keep their old route
+  until they close.
 
 ## Activity and logs
 

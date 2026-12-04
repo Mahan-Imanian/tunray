@@ -77,6 +77,26 @@ changes brought it to 81–120 ms:
 - The test no longer waits for its Xray process to finish closing before it
   reports the results.
 
+## After 0.2.6
+
+Measured on 4 December 2026 on the same PC and setup, with the next version's
+build and 0.2.6 run one after the other. Local proxy authentication was off in
+both, so the probe could use the SOCKS port directly. Both were faster than
+on 2 December, so compare them with each other, not with the table above.
+
+| What | Next version | TunRay 0.2.6 |
+|---|---|---|
+| Test 20 working servers | 61–79 ms (6) | 57–77 ms (6) |
+| Test 20 working and 5 unreachable servers | 6,183–6,202 ms (3) | 6,185–6,197 ms (3) |
+| Gap with no connection while switching servers | 0–34 ms (16) | 13–29 ms (7) |
+| Connect, from the command to the first request that gets through | 16–31 ms (4) | 29–30 ms (3) |
+| Gap with no connection while a rule changes | 0 ms (3) | 29 ms (1) |
+
+Testing, switching and connecting stay the same within run-to-run noise. A
+rule change no longer reconnects: the new rules go to the running Xray in
+29–30 ms and connections keep flowing. Switching servers while a test of all
+25 ran left a 15 ms gap (1 run).
+
 ## Limits
 
 One PC, one network setup and one protocol. Results on other hardware, with

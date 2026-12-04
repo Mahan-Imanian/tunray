@@ -7,6 +7,19 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+### Fixed
+
+- Changing a rule while connected no longer disconnects you. Rules now apply to the running connection in well under a second, and only a failed update falls back to a reconnect.
+- Reconnecting in VPN mode right after a stop no longer waits for Windows to finish removing the old adapter by itself. TunRay waits until it's gone first.
+- `.ovpn` files that write the protocol as `udp-client`, `tcp-server` or similar now import. They failed with "bad protocol associated with host".
+- `.ovpn` files for servers that still use Blowfish (`BF-CBC`) or other old ciphers now connect. TunRay loads OpenSSL's legacy provider for them.
+- OpenVPN servers that use tls-auth, tls-crypt or tls-crypt-v2 now get a real ping over UDP and TCP. TunRay signs or encrypts the hello with the config's own key, so the server answers it.
+- Asking for a test while one is running, for example right after an import, now adds those servers to the running test instead of failing with "A test is already running".
+
+### Added
+
+- App rules. Send a whole app direct, through the server, or block it. Pick one from the apps running now or browse for its `.exe`, or type a name such as `Telegram.exe`.
+
 ### Changed
 
 - Settings › Privacy now says that in VPN mode, website names are looked up through your server by Google and Cloudflare DNS, or by 1.1.1.1 for OpenVPN.

@@ -160,8 +160,11 @@ The [user guide](docs/user-guide.md) covers every setting.
   support links, and warns before either runs out.
 
 **Rules and visibility**
-- Send sites direct, through the server, or block them. Presets for Iranian,
+- Send sites or whole apps direct, through the server, or block them. Pick an
+  app from the ones running or browse for its `.exe`. Presets for Iranian,
   Chinese and Russian sites and a short ad block list.
+- Rule changes reach the running connection in about 30 ms, without
+  disconnecting you.
 - **Activity** lists every site your apps reached; one click makes any of them
   always direct, always proxied or blocked.
 - When a connection fails, TunRay says whether your internet, your network or

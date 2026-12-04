@@ -66,6 +66,20 @@ onto the fixed ports, so apps pointed at them never need reconfiguring. The gap
 is one core start. If the new server doesn't answer, the current connection
 stays and the window says why. A server picked during a switch is queued.
 
+## Changing rules
+
+Each Xray that carries your traffic opens Xray's routing API on 127.0.0.1, on a
+random port, with only its routing service turned on. When you change a rule,
+the engine (or, in VPN mode, the service) sends the new rule list there with
+`xray api adrules`, which took about 30 ms in testing. Nothing restarts, so
+open connections keep going. New connections follow the new rules, and
+connections already open keep their route until they close. If the update
+fails, TunRay reconnects with the new rules instead.
+
+App rules use Xray's `process` matcher, which looks up the program that
+opened each connection. The name is matched as written, capital letters
+included.
+
 ## The three modes
 
 - **App ports.** Only apps you point at the local ports use the connection.
