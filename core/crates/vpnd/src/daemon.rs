@@ -931,46 +931,59 @@ impl Daemon {
             self.push_log("info", "app", format!("Another VPN is on, so servers are tested through {name} directly"));
         }
         let around = interface.is_some();
-        let (tx, mut rx) = mpsc::unbounded_channel::<tester::TestResult>();
-        let updater = {
-            let me = self.clone();
-            let kind = kind.clone();
-            tokio::spawn(async move {
-                let mut ok = 0usize;
-                while let Some(r) = rx.recv().await {
-                    let Some(last) = to_last(&r.outcome) else { continue };
-                    if matches!(last, LastResult::Ok { .. }) {
-                        ok += 1;
-                    }
-                    let (done, total) = {
-                        let mut inner = me.inner.lock().await;
-                        let e = inner.results.entry(r.id.clone()).or_default();
-                        match kind {
-                            TestKind::Ping => e.ping = Some(last.clone()),
-                            TestKind::Real => {
-                                e.real = Some(last.clone());
-                                e.via_vpn = r.via_vpn;
-                                e.direct_around_vpn = around && !r.via_vpn && matches!(last, LastResult::Ok { .. });
-                            }
-                        }
-                        e.tested_at = Some(now_ms());
-                        let t = inner.testing.as_mut().map(|t| {
-                            t.done += 1;
-                            (t.done, t.total)
-                        });
-                        t.unwrap_or((0, 0))
-                    };
-                    let _ = me.events.send(Event::TestResult { id: r.id, kind: kind.clone(), result: last, done, total });
-                }
-                ok
-            })
-        };
         let opts = TestOptions {
             concurrency: concurrency.unwrap_or(test_cfg.0),
             timeout: std::time::Duration::from_secs(test_cfg.1),
             probe_url: test_cfg.2,
             interface,
             hold: Some(self.hold_tests.subscribe()),
+        };
+        let (mut ok, retry, _, failed) = self.test_pass(profiles, kind, &opts, &bin, cancel, around, false).await;
+        if retry.is_empty() {
+            return (ok, failed);
+        }
+        // A server can miss one round for reasons that aren't its own: a burst of parallel handshakes, a connect or
+        // VPN-mode switch changing routes and DNS mid-test. It's only shown as failed if a calmer second try fails too.
+        let again: Vec<Profile> = profiles.iter().filter(|p| retry.iter().any(|r| r.id == p.id)).cloned().collect();
+        let calm = TestOptions { concurrency: opts.concurrency.min(4), ..opts.clone() };
+        let mut tested = Vec::new();
+        if !cancel.is_cancelled() {
+            let (n, _, seen, _) = self.test_pass(&again, kind, &calm, &bin, cancel, around, true).await;
+            ok += n;
+            tested = seen;
+        }
+        // Cancelled during the second try: the first result stands.
+        for r in retry.into_iter().filter(|r| !tested.contains(&r.id)) {
+            self.record_test(r, kind, around).await;
+        }
+        (ok, failed)
+    }
+
+    /// One round of tests. Failures are held back and returned instead of recorded unless `last` is set. Also returns
+    /// the servers it recorded.
+    #[allow(clippy::too_many_arguments)]
+    async fn test_pass(self: &Arc<Self>, profiles: &[Profile], kind: &TestKind, opts: &TestOptions, bin: &Result<PathBuf>, cancel: &CancellationToken, around: bool, last: bool) -> (usize, Vec<tester::TestResult>, Vec<String>, Option<anyhow::Error>) {
+        let (tx, mut rx) = mpsc::unbounded_channel::<tester::TestResult>();
+        let updater = {
+            let me = self.clone();
+            let kind = kind.clone();
+            tokio::spawn(async move {
+                let (mut ok, mut held, mut seen) = (0usize, Vec::new(), Vec::new());
+                while let Some(r) = rx.recv().await {
+                    if !last && matches!(r.outcome, Outcome::Failed { .. }) {
+                        held.push(r);
+                        continue;
+                    }
+                    if matches!(r.outcome, Outcome::Ok { .. }) {
+                        ok += 1;
+                    }
+                    if !matches!(r.outcome, Outcome::Cancelled) {
+                        seen.push(r.id.clone());
+                    }
+                    me.record_test(r, &kind, around).await;
+                }
+                (ok, held, seen)
+            })
         };
         let send = |r: &tester::TestResult| {
             let _ = tx.send(r.clone());
@@ -984,17 +997,41 @@ impl Daemon {
         let failed = match kind {
             _ if xray.is_empty() => None,
             TestKind::Ping => {
-                tester::tcp_ping_all(&xray, &opts, cancel, send).await;
+                tester::tcp_ping_all(&xray, opts, cancel, send).await;
                 None
             }
             TestKind::Real => match bin {
-                Ok(bin) => tester::real_delay_all(&bin, &xray, &opts, cancel, send).await.err(),
-                Err(e) => Some(e),
+                Ok(bin) => tester::real_delay_all(bin, &xray, opts, cancel, send).await.err(),
+                Err(e) => Some(anyhow::anyhow!("{e:#}")),
             },
         };
         let _ = ovpn_task.await;
         drop(tx);
-        (updater.await.unwrap_or(0), failed)
+        let (ok, held, seen) = updater.await.unwrap_or_default();
+        (ok, held, seen, failed)
+    }
+
+    async fn record_test(&self, r: tester::TestResult, kind: &TestKind, around: bool) {
+        let Some(last) = to_last(&r.outcome) else { return };
+        let (done, total) = {
+            let mut inner = self.inner.lock().await;
+            let e = inner.results.entry(r.id.clone()).or_default();
+            match kind {
+                TestKind::Ping => e.ping = Some(last.clone()),
+                TestKind::Real => {
+                    e.real = Some(last.clone());
+                    e.via_vpn = r.via_vpn;
+                    e.direct_around_vpn = around && !r.via_vpn && matches!(last, LastResult::Ok { .. });
+                }
+            }
+            e.tested_at = Some(now_ms());
+            let t = inner.testing.as_mut().map(|t| {
+                t.done += 1;
+                (t.done, t.total)
+            });
+            t.unwrap_or((0, 0))
+        };
+        let _ = self.events.send(Event::TestResult { id: r.id, kind: kind.clone(), result: last, done, total });
     }
 
     pub async fn cancel_test(&self) {
