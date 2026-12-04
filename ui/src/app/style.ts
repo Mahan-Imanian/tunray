@@ -16,7 +16,6 @@ export const CSS = `
 .hy .nav[aria-current] { background:rgba(255,255,255,.1); font-weight:500; }
 .hy .nav[aria-current] svg { color:var(--accent-ink); }
 .hy .cnt { margin-left:auto; min-width:22px; height:20px; padding:0 6px; border-radius:10px; background:rgba(255,255,255,.08); color:var(--t2); font-size:12px; display:grid; place-items:center; font-variant-numeric:tabular-nums; }
-.hy [data-slot=switch]:focus-visible { outline:none; box-shadow:0 0 0 2px #1c1c1e, 0 0 0 4px var(--accent-ink) !important; }
 .hy .main { flex:1; min-width:0; display:flex; flex-direction:column; border-radius:16px; background:var(--panel); box-shadow:inset 0 0 0 1px var(--line); overflow:hidden; }
 .hy .bar { display:flex; align-items:center; gap:12px; padding:18px 20px 12px; }
 .hy .bar h1 { font-size:22px; line-height:28px; font-weight:700; letter-spacing:-.2px; margin:0; }
@@ -363,12 +362,6 @@ export const CSS = `
 .hy .meter { margin-top:14px; height:6px; border-radius:3px; }
 .hy .stats b { font-size:22px; line-height:28px; letter-spacing:-.3px; }
 
-/* Windows 11 switch size, 40 x 20 */
-.hy [data-slot=switch], .hy-dlg [data-slot=switch] { width:40px !important; height:20px !important; }
-.hy [data-slot=switch-thumb] { width:16px !important; height:16px !important; translate:1px 0 !important; }
-.hy [data-slot=switch][data-checked] [data-slot=switch-thumb] { translate:21px 0 !important; }
-:root[dir=rtl] .hy [data-slot=switch-thumb] { translate:-1px 0 !important; }
-:root[dir=rtl] .hy [data-slot=switch][data-checked] [data-slot=switch-thumb] { translate:-21px 0 !important; }
 
 .hy .cm.compact { gap:8px; padding-bottom:6px; }
 .hy .cm-btn.busy { background:var(--md-surface-container); color:#c7c7cc; opacity:1; }
