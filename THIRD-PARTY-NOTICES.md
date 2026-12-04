@@ -1,9 +1,14 @@
 # Third-party software
 
-TunRay is GPL-3.0 (see [LICENSE](LICENSE)). The installer and the portable zip also carry these programs, unchanged,
-as separate programs that TunRay starts. Each keeps its own licence.
+TunRay 0.2.5 and later is under the PolyForm Shield License 1.0.0 (see [LICENSE](LICENSE)). Versions up to and
+including 0.2.4 were released under GPL-3.0. None of the third-party parts below are covered by TunRay's licence. Each
+keeps its own.
 
-## OpenVPN 2.6.23
+## Bundled programs
+
+The installer and the portable zip carry these programs, unchanged, as separate programs that TunRay starts.
+
+### OpenVPN 2.6.23
 
 - What: `openvpn.exe` with `libcrypto-3-x64.dll`, `libssl-3-x64.dll`, `libpkcs11-helper-1.dll`, `legacy.dll` and
   `vcruntime140.dll`, in `cores/openvpn-2.6.23`. Used only for OpenVPN servers in VPN mode.
@@ -17,13 +22,39 @@ as separate programs that TunRay starts. Each keeps its own licence.
   (fingerprint F554 A368 7412 CFFE BDEF E0A3 12F5 F7B4 2F2B 01E7).
 - "OpenVPN" is a trademark of OpenVPN Inc. TunRay is not made or endorsed by OpenVPN Inc.
 
-## Xray-core 26.11.9
+### Xray-core 26.11.9
 
 - What: `xray.exe` in `cores/26.11.9`, the engine for every other server type.
 - Licence: Mozilla Public License 2.0. Source: <https://github.com/XTLS/Xray-core>.
 
-## Wintun 0.14.1
+### Wintun 0.14.1
 
 - What: `wintun.dll` in `cores/26.11.9`, the virtual network adapter VPN mode uses with Xray and with OpenVPN.
 - Licence: the Wintun prebuilt binaries licence, which allows redistributing the unmodified DLL. Source and licence:
   <https://www.wintun.net/>.
+
+## Code and fonts built into the app
+
+### UI components
+
+- `ui/src/components/ui/` and `ui/src/hooks/use-mobile.ts` come from [shadcn/ui](https://github.com/shadcn-ui/ui),
+  MIT License, Copyright (c) 2023 shadcn.
+- `ui/src/components/ui/globe.tsx` is based on the Globe component from [Magic UI](https://github.com/magicuidesign/magicui),
+  MIT License, and draws with [cobe](https://github.com/shuding/cobe) (MIT).
+
+### Fonts
+
+- Manrope and Vazirmatn, bundled through Fontsource, are under the SIL Open Font License 1.1. Geist, Geist Mono and
+  Roboto Flex (also OFL 1.1) are used only on development comparison screens.
+
+### Libraries
+
+The app and engine are compiled with open-source Rust crates and npm packages. As of 0.2.7 they are under permissive
+licences (MIT, Apache-2.0, BSD, ISC, Zlib, Unicode-3.0, 0BSD, BlueOak-1.0.0, CDLA-Permissive-2.0, Unlicense or CC0),
+with these exceptions:
+
+- MPL-2.0: `cssparser`, `cssparser-macros`, `selectors`, `dtoa-short` and `option-ext` (used by Tauri), and
+  `lightningcss` (build time only). They are used unchanged. Their source is on crates.io and npm.
+- `r-efi` offers MIT, Apache-2.0 or LGPL-2.1-or-later. TunRay uses it under MIT or Apache-2.0.
+
+`core/Cargo.lock`, `ui/src-tauri/Cargo.lock` and `ui/package-lock.json` list every package and version.
