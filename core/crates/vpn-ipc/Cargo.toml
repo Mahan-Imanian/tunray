@@ -2,6 +2,8 @@
 name = "vpn-ipc"
 edition.workspace = true
 version.workspace = true
+license-file.workspace = true
+publish.workspace = true
 
 [dependencies]
 serde.workspace = true
