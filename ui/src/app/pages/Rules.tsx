@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from 'react'
-import { AppWindow, ArrowDown, ArrowUp, FolderOpen, Info, Plus, Search, Trash2 } from 'lucide-react'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { AppWindow, ArrowDown, ArrowUp, CornerDownLeft, FolderOpen, Info, Plus, Search, SearchX, Trash2, X } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { Rule, RuleAction } from '../types'
@@ -11,25 +11,72 @@ import { t } from '../i18n'
 
 const ACTIONS: RuleAction[] = ['direct', 'proxy', 'block']
 
+/** Shown as the headline. The exact exe name stays as the supporting text and is what gets picked. */
+const appLabel = (exe: string) => {
+  const base = exe.replace(/\.exe$/i, '')
+  return base.charAt(0).toUpperCase() + base.slice(1)
+}
+
+function Highlight({ text, q }: { text: string; q: string }) {
+  const i = q ? text.toLowerCase().indexOf(q.toLowerCase()) : -1
+  if (i < 0) return <>{text}</>
+  return (
+    <>
+      {text.slice(0, i)}
+      <mark>{text.slice(i, i + q.length)}</mark>
+      {text.slice(i + q.length)}
+    </>
+  )
+}
+
 /** Running apps to pick from, or any .exe on disk. Names are kept exactly, since the engine matches them as written. */
 function AppPicker({ ctx, onPick, disabled }: { ctx: PageCtx; onPick: (name: string) => void; disabled: boolean }) {
   const [open, setOpen] = useState(false)
   const [apps, setApps] = useState<string[] | null>(null)
   const [q, setQ] = useState('')
+  const [active, setActive] = useState(0)
   const file = useRef<HTMLInputElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const list = useRef<HTMLUListElement>(null)
+  const id = useId()
   const load = async () => setApps(await ctx.call<string[]>({ type: 'list_apps' }, { quiet: true }).catch(() => []))
-  const shown = (apps ?? []).filter((a) => a.toLowerCase().includes(q.trim().toLowerCase()))
+  const needle = q.trim().toLowerCase()
+  const shown = (apps ?? []).filter((a) => a.toLowerCase().includes(needle))
+  const cur = Math.min(active, shown.length - 1)
+  const optId = (i: number) => `${id}-o${i}`
+
+  useEffect(() => {
+    if (cur >= 0) list.current?.children[cur]?.scrollIntoView({ block: 'nearest' })
+  }, [cur])
+
   const pick = (name: string) => {
     onPick(name)
     setOpen(false)
-    setQ('')
   }
+  const onKey = (e: KeyboardEvent) => {
+    const n = shown.length
+    if (!n) return
+    const step: Record<string, number> = { ArrowDown: cur + 1, ArrowUp: cur - 1, Home: 0, End: n - 1, PageDown: cur + 5, PageUp: cur - 5 }
+    if (e.key in step) {
+      e.preventDefault()
+      const to = step[e.key]
+      setActive(e.key === 'ArrowDown' || e.key === 'ArrowUp' ? (to + n) % n : Math.max(0, Math.min(n - 1, to)))
+    } else if (e.key === 'Enter') {
+      e.preventDefault()
+      pick(shown[cur])
+    }
+  }
+
   return (
     <Popover
       open={open}
       onOpenChange={(o) => {
         setOpen(o)
-        if (o) void load()
+        if (o) {
+          setQ('')
+          setActive(0)
+          void load()
+        }
       }}
     >
       <PopoverTrigger
@@ -40,29 +87,95 @@ function AppPicker({ ctx, onPick, disabled }: { ctx: PageCtx; onPick: (name: str
           </button>
         }
       />
-      <PopoverContent align="end" sideOffset={8} className="hy-dlg clean-pop app-pop dark">
-        <label className="field">
-          <Search size={15} aria-hidden />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Search running apps')} aria-label={t('Search running apps')} autoFocus />
-        </label>
-        <ul className="app-list" aria-label={t('Running apps')}>
-          {apps === null ? (
-            <li className="app-empty">{t('Looking for running apps…')}</li>
-          ) : shown.length === 0 ? (
-            <li className="app-empty">{apps.length ? t('No running app matches') : t('No apps found. Browse for one instead.')}</li>
-          ) : (
-            shown.map((a) => (
-              <li key={a}>
-                <button type="button" onClick={() => pick(a)}>
-                  {a}
-                </button>
-              </li>
-            ))
+      <PopoverContent align="end" sideOffset={8} initialFocus={input} className="hy-dlg app-pop dark">
+        <div className="ap-search">
+          <Search size={18} aria-hidden />
+          <input
+            ref={input}
+            role="combobox"
+            aria-expanded={shown.length > 0}
+            aria-controls={`${id}-list`}
+            aria-activedescendant={cur >= 0 ? optId(cur) : undefined}
+            aria-autocomplete="list"
+            aria-label={t('Search running apps')}
+            placeholder={t('Search running apps')}
+            spellCheck={false}
+            autoComplete="off"
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value)
+              setActive(0)
+            }}
+            onKeyDown={onKey}
+          />
+          {q && (
+            <button
+              type="button"
+              className="ap-clear"
+              aria-label={t('Clear search')}
+              onClick={() => {
+                setQ('')
+                input.current?.focus()
+              }}
+            >
+              <X size={16} aria-hidden />
+            </button>
           )}
-        </ul>
-        <div className="dlg-foot">
-          <button type="button" className="btn ghost" onClick={() => file.current?.click()}>
-            <FolderOpen size={15} aria-hidden />
+        </div>
+        <div className="ap-sub" id={`${id}-h`}>
+          {t('Running apps')}
+          {apps !== null && apps.length > 0 && <span className="ap-n">{needle ? `${shown.length}/${apps.length}` : apps.length}</span>}
+        </div>
+        {apps === null ? (
+          <div className="ap-list" role="status" aria-label={t('Looking for running apps…')}>
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="ap-item ap-skel" aria-hidden>
+                <span className="ap-ico" />
+                <span className="ap-txt">
+                  <i />
+                  <i />
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : shown.length === 0 ? (
+          <div className="ap-empty" role="status">
+            <span className="ap-empty-ico" aria-hidden>
+              {apps.length ? <SearchX size={20} /> : <AppWindow size={20} />}
+            </span>
+            <b>{apps.length ? t('No running app matches “{q}”', { q: q.trim() }) : t('No running apps found')}</b>
+            <small>{apps.length ? t('Try another name, or browse for the file.') : t('Browse for the app file instead.')}</small>
+          </div>
+        ) : (
+          <ul ref={list} className="ap-list" role="listbox" id={`${id}-list`} aria-labelledby={`${id}-h`}>
+            {shown.map((a, i) => (
+              <li
+                key={a}
+                id={optId(i)}
+                role="option"
+                aria-selected={i === cur}
+                className="ap-item"
+                onMouseMove={() => i !== cur && setActive(i)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pick(a)}
+              >
+                <span className="ap-ico" aria-hidden>
+                  <AppWindow size={20} />
+                </span>
+                <span className="ap-txt">
+                  <b>
+                    <Highlight text={appLabel(a)} q={needle} />
+                  </b>
+                  <small>{a}</small>
+                </span>
+                <CornerDownLeft className="ap-enter" size={16} aria-hidden />
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="ap-foot">
+          <button type="button" className="ap-browse" onClick={() => file.current?.click()}>
+            <FolderOpen size={18} aria-hidden />
             {t('Browse for an app')}
           </button>
           <input
