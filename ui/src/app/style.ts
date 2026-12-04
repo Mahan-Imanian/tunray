@@ -1128,4 +1128,8 @@ export const CSS = `
 /* Shape scale (Material 3): 4 extra small, 8 small (buttons, fields, menus, rows), 12 medium (tiles, cards), 16 large (panels), 28 extra large (dialogs). */
 .hy-menu { border-radius:8px !important; }
 .hy-dlg { border-radius:28px !important; }
+/* Elevation by tone: raised surfaces get a lighter container and only a small shadow. */
+.hy-dlg { background:var(--md-surface-high) !important; box-shadow:0 8px 24px rgba(0,0,0,.4), inset 0 0 0 1px rgba(255,255,255,.08); }
+.hy-dlg.clean-pop { border-radius:12px !important; }
+.hy-menu { background:var(--md-surface-high) !important; box-shadow:0 4px 12px rgba(0,0,0,.35), 0 0 0 1px rgba(255,255,255,.08) !important; }
 `
