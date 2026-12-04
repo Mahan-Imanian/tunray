@@ -11,6 +11,7 @@ use tokio::sync::{Mutex, broadcast};
 use vpn_core::journal::{Journal, SystemOps, WindowsOps};
 use vpn_core::model::Protocol;
 use vpn_core::netenv;
+use vpn_core::openvpn;
 use vpn_core::xray::config::{Credentials, LocalInbound, TunOptions, tun_config};
 use vpn_core::xray::core::{CoreStore, PINNED, config_check, sha256_cached};
 use vpn_core::xray::process::{CoreEvent, Supervisor, SupervisorOptions, free_port_except, free_ports};
@@ -90,6 +91,44 @@ fn source_cores() -> PathBuf {
 
 fn physical(adapters: &[netenv::Adapter]) -> Vec<netenv::Adapter> {
     adapters.iter().filter(|a| a.up && (a.if_type == 71 || a.if_type == 6) && !netenv::is_tunnel(a)).cloned().collect()
+}
+
+/// Why OpenVPN didn't end up behind Xray: the server itself failed, or Xray did and OpenVPN can still run on its own.
+enum NotFronted {
+    Failed(anyhow::Error),
+    Alone(anyhow::Error),
+}
+
+/// What an OpenVPN start needs, gathered once for the fronted and the plain attempt.
+struct OvpnFiles<'a> {
+    bin: &'a Path,
+    wintun: &'a Path,
+    work: &'a Path,
+    config: &'a str,
+    creds: &'a Option<(String, String)>,
+    resolved: &'a [(String, Vec<std::net::IpAddr>)],
+}
+
+/// Another VPN whose adapter Xray's TUN can't run beside, unless the plan chains through it.
+fn tun_conflict(plan: &StartPlan) -> Option<String> {
+    if plan.interface.is_some() {
+        return None;
+    }
+    netenv::scan(false).into_iter().find(|c| c.blocks_tun).map(|c| format!("Another VPN ({}) is active. Turn it off to use VPN mode, or use App ports / Whole PC.", c.name))
+}
+
+fn same_subnet(a: (std::net::Ipv4Addr, u8), b: (std::net::Ipv4Addr, u8)) -> bool {
+    let p = a.1.min(b.1).min(32);
+    let mask = if p == 0 { 0 } else { u32::MAX << (32 - u32::from(p)) };
+    u32::from(a.0) & mask == u32::from(b.0) & mask
+}
+
+/// Whether Xray's adapter and OpenVPN's share a subnet.
+fn subnets_clash() -> bool {
+    let list = netenv::adapters().unwrap_or_default();
+    let v4 = |name: &str| list.iter().find(|a| a.name == name).map(|a| a.ipv4.clone()).unwrap_or_default();
+    let (xray, ovpn) = (v4(netenv::OWN_ADAPTER), v4(netenv::OVPN_ADAPTER));
+    xray.iter().any(|a| ovpn.iter().any(|b| same_subnet(*a, *b)))
 }
 
 fn copy_if_changed(src: &Path, dst: &Path) -> Result<()> {
@@ -184,9 +223,14 @@ impl Controller {
         let _ = self.events.send(Event::Status { status: s });
     }
 
-    pub async fn start(self: &Arc<Self>, plan: StartPlan) -> Result<Status> {
+    /// `stopped` is true once a Stop has arrived after this request.
+    pub async fn start(self: &Arc<Self>, plan: StartPlan, stopped: impl Fn() -> bool) -> Result<Status> {
         let cancel = tokio_util::sync::CancellationToken::new();
         std::mem::replace(&mut *self.starting.lock().unwrap_or_else(|e| e.into_inner()), cancel.clone()).cancel();
+        // That Stop may have run before the token above was in place.
+        if stopped() {
+            cancel.cancel();
+        }
         let mut slot = self.session.lock().await;
         if cancel.is_cancelled() {
             bail!("{}", vpn_svc::proto::CANCELLED);
@@ -196,7 +240,17 @@ impl Controller {
             let had_openvpn = !matches!(s.engine, Engine::Xray(_));
             self.teardown(s, true).await;
             if had_openvpn {
-                wait_adapters_gone().await;
+                tokio::select! {
+                    () = wait_adapters_gone() => {}
+                    () = cancel.cancelled() => {}
+                }
+            }
+            if cancel.is_cancelled() {
+                tracing::info!("the start was cancelled after the previous session ended");
+                self.restore();
+                flush_dns();
+                self.set_status(Status::default());
+                bail!("{}", vpn_svc::proto::CANCELLED);
             }
         }
         let name = plan.profile.name.clone();
@@ -214,9 +268,11 @@ impl Controller {
             Ok((engine, verified_ms, local, base_rules)) => {
                 let generation = self.generation.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
                 let monitor = self.monitor(&engine, generation);
+                // OpenVPN behind Xray goes live once both are up, and takes its full check afterwards.
+                let check_later = plan.quick || matches!(engine, Engine::Fronted(..));
                 *slot = Some(Session { generation, engine, monitor, base_rules });
                 flush_dns();
-                if plan.quick {
+                if check_later {
                     self.check_after_start(generation, local, plan.probe.clone());
                 }
                 let s = Status { running: true, phase: Phase::Running, profile: Some(name), verified_ms: Some(verified_ms), adapter: Some(netenv::OWN_ADAPTER.into()), error: None };
@@ -241,10 +297,19 @@ impl Controller {
         let slot = self.session.lock().await;
         let Some(s) = slot.as_ref() else { bail!("VPN mode isn't on") };
         let Some(sup) = s.engine.xray() else { bail!("This session can't change its rules while running") };
+        let old = sup.rules();
         let mut rules = s.base_rules.clone();
         rules.extend(routing.xray_rules());
-        sup.set_rules(rules).await?;
+        sup.set_rules(rules.clone()).await?;
         tracing::info!("rules changed without a restart ({} active)", routing.xray_rules().len());
+        drop(slot);
+        // Open connections keep the route they started on, so the ones the change moves are reset and reconnect.
+        let t = std::time::Instant::now();
+        match tokio::task::spawn_blocking(move || crate::netreset::reset_adapter(&old, &rules)).await {
+            Ok(Ok(r)) => tracing::info!("reset {} connection(s) through the adapter, kept {}, in {} ms", r.reset, r.kept, t.elapsed().as_millis()),
+            Ok(Err(e)) => tracing::warn!("open connections couldn't be reset: {e}"),
+            Err(e) => tracing::warn!("open connections couldn't be reset: {e}"),
+        }
         Ok(())
     }
 
@@ -295,16 +360,21 @@ impl Controller {
         st.phase = Phase::Stopping;
         self.set_status(st);
         s.engine.stop().await;
-        // Give Windows a moment to remove the adapter before the setting is written back. A replacing session sets it
-        // again at once, so it skips the wait.
-        if !replacing {
-            tokio::time::sleep(Duration::from_millis(500)).await;
+        // A replacing session keeps the journal: the new Xray sets the same settings again at once, and a start that
+        // fails or is cancelled puts them back itself.
+        if replacing {
+            tracing::info!("VPN mode is off for the next server");
+            return;
+        }
+        // Windows takes the adapter down a moment after Xray exits. The settings go back once it's down, after 500 ms
+        // at most.
+        let t0 = std::time::Instant::now();
+        while t0.elapsed() < Duration::from_millis(500) && netenv::adapters().unwrap_or_default().iter().any(|a| netenv::is_own(&a.name) && a.up) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
         }
         self.restore();
-        if !replacing {
-            flush_dns();
-        }
-        tracing::info!("VPN mode is off");
+        flush_dns();
+        tracing::info!("VPN mode is off after {} ms of settling", t0.elapsed().as_millis());
     }
 
     fn monitor(self: &Arc<Self>, engine: &Engine, generation: u64) -> tokio::task::JoinHandle<()> {
@@ -391,17 +461,26 @@ impl Controller {
         if matches!(plan.profile.protocol, Protocol::OpenVpn { .. }) {
             return self.bring_up_openvpn(plan, &data).await;
         }
-        let (supervisor, local, base_rules, ms) = self.start_tun(plan, &data, None, &[]).await?;
+        let (supervisor, local, base_rules, ms) = self.start_tun(plan, &data, None, &[], false).await?;
         Ok((Engine::Xray(supervisor), ms, Some(local), base_rules))
     }
 
     /// Xray with its TUN inbound. `proxy_interface` sends proxied traffic into another tunnel (OpenVPN's) instead of to
-    /// a server, and `direct_ips` always leave through the real adapter (that tunnel's own server).
-    async fn start_tun(&self, plan: &StartPlan, data: &Path, proxy_interface: Option<&str>, direct_ips: &[String]) -> Result<(Supervisor, LocalInbound, Vec<serde_json::Value>, u32)> {
-        if plan.interface.is_none()
-            && let Some(c) = netenv::scan(false).into_iter().find(|c| c.blocks_tun)
+    /// a server, and `direct_ips` always leave through the real adapter (that tunnel's own server). With
+    /// `adapter_only` it returns once the adapter is up and addressed, without a traffic check, and the time is 0. The
+    /// caller checks for another VPN first when `proxy_interface` is set.
+    async fn start_tun(
+        &self,
+        plan: &StartPlan,
+        data: &Path,
+        proxy_interface: Option<&str>,
+        direct_ips: &[String],
+        adapter_only: bool,
+    ) -> Result<(Supervisor, LocalInbound, Vec<serde_json::Value>, u32)> {
+        if proxy_interface.is_none()
+            && let Some(why) = tun_conflict(plan)
         {
-            bail!("Another VPN ({}) is active. Turn it off to use VPN mode, or use App ports / Whole PC.", c.name);
+            bail!("{why}");
         }
         let adapters = netenv::adapters()?;
         if adapters.iter().any(|a| a.name == netenv::OWN_ADAPTER && a.up) {
@@ -474,6 +553,16 @@ impl Controller {
             }
         };
         tracing::info!("Xray started at {} ms", t0.elapsed().as_millis());
+        log_tun_lines(&supervisor);
+        if adapter_only {
+            return match wait_adapter_ready(true).await {
+                Ok(()) => Ok((supervisor, local, base_rules, 0)),
+                Err(e) => {
+                    supervisor.stop().await;
+                    Err(e)
+                }
+            };
+        }
         if plan.quick {
             return match wait_adapter().await {
                 Ok(()) => Ok((supervisor, local, base_rules, 0)),
@@ -506,28 +595,28 @@ impl Controller {
         let wintun = xray.parent().context("The Xray core folder is missing")?.join("wintun.dll");
         let bin = self.stage_openvpn(data)?;
         remove_stale_adapters();
+        let resolved = crate::ovpn::resolve_remotes(config).await;
         tracing::info!("OpenVPN staged in {} ms", t0.elapsed().as_millis());
         let creds = auth.as_ref().map(|a| (a.username.clone(), a.password.clone()));
         let work = data.join(OPENVPN_DIR);
-        let run = crate::ovpn::start(&bin, &wintun, &work, config, creds.clone(), &[], true).await?;
-        tracing::info!("OpenVPN connected at {} ms", t0.elapsed().as_millis());
-        // The server's address leaves through the real adapter even if OpenVPN's host route goes missing on a reconnect.
-        let direct: Vec<String> = run.remote_ip().map(|ip| format!("{ip}/32")).into_iter().collect();
-        match self.start_tun(plan, data, Some(netenv::OVPN_ADAPTER), &direct).await {
-            Ok((supervisor, local, base_rules, ms)) => {
-                tracing::info!("Xray in front of OpenVPN at {} ms", t0.elapsed().as_millis());
-                return Ok((Engine::Fronted(supervisor, run), ms, Some(local), base_rules));
-            }
-            Err(e) => {
-                tracing::warn!("Xray couldn't sit in front of OpenVPN, so it runs on its own without rules: {e:#}");
-                run.stop().await;
-                wait_adapters_gone().await;
-                remove_stale_adapters();
-            }
+        let ovpn = OvpnFiles { bin: &bin, wintun: &wintun, work: &work, config, creds: &creds, resolved: &resolved };
+        // Another VPN that blocks Xray's adapter: OpenVPN runs on its own straight away, not after a fronted connect
+        // that can't finish.
+        match tun_conflict(plan) {
+            Some(why) => tracing::warn!("{why} OpenVPN runs on its own without rules."),
+            None => match self.fronted_openvpn(plan, data, &ovpn, t0).await {
+                Ok(r) => return Ok(r),
+                Err(NotFronted::Failed(e)) => return Err(e),
+                Err(NotFronted::Alone(e)) => {
+                    tracing::warn!("Xray couldn't sit in front of OpenVPN, so it runs on its own without rules: {e:#}");
+                    wait_adapters_gone().await;
+                    remove_stale_adapters();
+                }
+            },
         }
         // The VPN DNS setting (1.1.1.1 unless changed), the same resolver VPN mode uses with Xray.
         let dns = vec![plan.dns.map(|d| d.to_string()).unwrap_or_else(|| "1.1.1.1".into())];
-        let run = crate::ovpn::start(&bin, &wintun, &work, config, creds, &dns, false).await?;
+        let run = crate::ovpn::start(&bin, &wintun, &work, config, creds, crate::ovpn::Role::Alone(&dns), openvpn::attempts(config, &resolved)).await?;
         wait_for_lookups(&plan.probe).await;
         let checked = if plan.quick { wait_adapter().await.map(|()| 0) } else { tcp_through_adapter(&dns).await };
         match checked {
@@ -537,6 +626,116 @@ impl Controller {
                 Err(e)
             }
         }
+    }
+
+    /// OpenVPN with Xray's TUN in front. When every server can be pinned to an address and given a host route, both
+    /// start together and Xray's adapter is ready by the time OpenVPN connects. Until then Xray sends nothing anywhere
+    /// but the direct rules: its proxy way out is bound to OpenVPN's adapter, which has no address or route yet, and
+    /// DNS outside the adapter is blocked. Otherwise Xray starts once OpenVPN is connected.
+    ///
+    /// The session goes live once both are up. The time returned is one round trip through OpenVPN's tunnel (0 for a
+    /// quick start), and the full check runs after going live.
+    async fn fronted_openvpn(
+        &self,
+        plan: &StartPlan,
+        data: &Path,
+        f: &OvpnFiles<'_>,
+        t0: std::time::Instant,
+    ) -> std::result::Result<(Engine, u32, Option<LocalInbound>, Vec<serde_json::Value>), NotFronted> {
+        let pinned = openvpn::pin_plan(f.config, f.resolved).and_then(|(text, ips)| match crate::ovpn::HostRoutes::add(f.work, &ips) {
+            Ok(routes) => Some((text, ips, routes)),
+            Err(e) => {
+                tracing::warn!("OpenVPN and Xray start one after the other: {e:#}");
+                None
+            }
+        });
+        let (run, mut xray, direct) = match pinned {
+            Some((text, ips, routes)) => {
+                tracing::info!("OpenVPN and Xray start together, with {} server address(es) pinned", ips.len());
+                let direct: Vec<String> = ips.iter().map(|ip| format!("{ip}/32")).collect();
+                let attempts = openvpn::remote_count(&text);
+                let (bin, wintun, work, creds) = (f.bin.to_path_buf(), f.wintun.to_path_buf(), f.work.to_path_buf(), f.creds.clone());
+                // Its own task, so creating its adapter and process doesn't hold up Xray. Dropping the set ends it.
+                let mut set = tokio::task::JoinSet::new();
+                set.spawn(async move {
+                    let run = crate::ovpn::start(&bin, &wintun, &work, &text, creds, crate::ovpn::Role::Fronted, attempts).await?;
+                    tracing::info!("OpenVPN connected at {} ms", t0.elapsed().as_millis());
+                    Ok(run)
+                });
+                let ovpn = async {
+                    let r = set.join_next().await.unwrap_or_else(|| Ok(Err(anyhow::anyhow!("OpenVPN's start was lost"))));
+                    r.map_err(anyhow::Error::from).and_then(|r| r)
+                };
+                let (ovpn, tun) = tokio::join!(ovpn, self.start_tun(plan, data, Some(netenv::OVPN_ADAPTER), &direct, true));
+                match (ovpn, tun) {
+                    (Err(e), tun) => {
+                        if let Ok((s, ..)) = tun {
+                            s.stop().await;
+                        }
+                        drop(routes);
+                        return Err(NotFronted::Failed(e));
+                    }
+                    (Ok(run), Err(e)) => {
+                        run.stop().await;
+                        drop(routes);
+                        return Err(NotFronted::Alone(e));
+                    }
+                    (Ok(mut run), Ok(xray)) => {
+                        run.keep_host_routes(routes);
+                        (run, xray, direct)
+                    }
+                }
+            }
+            None => {
+                let run =
+                    crate::ovpn::start(f.bin, f.wintun, f.work, f.config, f.creds.clone(), crate::ovpn::Role::Fronted, openvpn::attempts(f.config, f.resolved)).await.map_err(NotFronted::Failed)?;
+                tracing::info!("OpenVPN connected at {} ms", t0.elapsed().as_millis());
+                // The server's address leaves through the real adapter even if OpenVPN's host route goes missing on a reconnect.
+                let direct: Vec<String> = run.remote_ip().map(|ip| format!("{ip}/32")).into_iter().collect();
+                match self.start_tun(plan, data, Some(netenv::OVPN_ADAPTER), &direct, true).await {
+                    Ok(xray) => (run, xray, direct),
+                    Err(e) => {
+                        run.stop().await;
+                        return Err(NotFronted::Alone(e));
+                    }
+                }
+            }
+        };
+        // Xray picked its subnet before the server handed OpenVPN an address. In the rare case they overlap, Xray
+        // starts again on a free one.
+        if subnets_clash() {
+            tracing::warn!("OpenVPN's address overlaps Xray's adapter, so Xray starts again on another subnet");
+            xray.0.stop().await;
+            wait_gone(netenv::OWN_ADAPTER).await;
+            xray = match self.start_tun(plan, data, Some(netenv::OVPN_ADAPTER), &direct, true).await {
+                Ok(x) => x,
+                Err(e) => {
+                    run.stop().await;
+                    return Err(NotFronted::Alone(e));
+                }
+            };
+        }
+        let (supervisor, local, base_rules, _) = xray;
+        let ms = if plan.quick {
+            0
+        } else {
+            match tcp_through_openvpn().await {
+                Ok(ms) => ms,
+                Err(e) => {
+                    tracing::warn!("no quick round trip through OpenVPN ({e:#}), so the full check runs now");
+                    match verify(&local, &plan.probe).await {
+                        Ok(ms) => ms,
+                        Err(e) => {
+                            supervisor.stop().await;
+                            run.stop().await;
+                            return Err(NotFronted::Alone(e));
+                        }
+                    }
+                }
+            }
+        };
+        tracing::info!("Xray in front of OpenVPN at {} ms", t0.elapsed().as_millis());
+        Ok((Engine::Fronted(supervisor, run), ms, Some(local), base_rules))
     }
 
     pub async fn shutdown(&self) {
@@ -690,14 +889,77 @@ async fn wait_adapters_gone() {
 }
 
 async fn wait_adapter() -> Result<()> {
-    for _ in 0..150 {
-        if netenv::adapters().unwrap_or_default().iter().any(|a| a.name == netenv::OWN_ADAPTER && a.up) {
-            tracing::info!("the VPN adapter is up");
-            return Ok(());
+    wait_adapter_ready(false).await
+}
+
+/// Waits up to 15 s for Xray's adapter to be up, and with `addressed` for its IPv4 address too, which Xray sets after
+/// its routes. Logs when the adapter was first listed and the slowest listing, so a slow start shows where it went.
+async fn wait_adapter_ready(addressed: bool) -> Result<()> {
+    let t0 = std::time::Instant::now();
+    let mut listed = None;
+    let mut slowest = Duration::ZERO;
+    while t0.elapsed() < Duration::from_secs(15) {
+        let t = std::time::Instant::now();
+        let list = tokio::task::spawn_blocking(|| netenv::adapters().unwrap_or_default()).await.unwrap_or_default();
+        slowest = slowest.max(t.elapsed());
+        if let Some(a) = list.iter().find(|a| a.name == netenv::OWN_ADAPTER) {
+            let at = *listed.get_or_insert(t0.elapsed());
+            if a.up && (!addressed || !a.ipv4.is_empty()) {
+                tracing::info!("the VPN adapter is up after {} ms (listed at {} ms, slowest listing {} ms)", t0.elapsed().as_millis(), at.as_millis(), slowest.as_millis());
+                return Ok(());
+            }
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        tokio::time::sleep(Duration::from_millis(25)).await;
     }
-    bail!("Xray's VPN adapter did not come up")
+    match listed {
+        Some(at) => bail!("Xray's VPN adapter did not come up (it was listed after {} ms)", at.as_millis()),
+        None => bail!("Xray's VPN adapter did not come up"),
+    }
+}
+
+/// Waits up to 3 s for one adapter to be gone.
+async fn wait_gone(name: &str) {
+    let t0 = std::time::Instant::now();
+    while t0.elapsed() < Duration::from_secs(3) && netenv::adapters().unwrap_or_default().iter().any(|a| a.name == name) {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// Copies Xray's lines about its adapter into svc.log for the first 30 s, to show what its setup waited on.
+fn log_tun_lines(supervisor: &Supervisor) {
+    let mut rx = supervisor.events.subscribe();
+    tokio::spawn(async move {
+        let t0 = std::time::Instant::now();
+        while let Ok(Ok(ev)) = tokio::time::timeout(Duration::from_secs(30).saturating_sub(t0.elapsed()), rx.recv()).await {
+            if let CoreEvent::Log(line) = ev
+                && ["[tun]", "Interface configuration", "wintun", "Wintun", "TunRay"].iter().any(|m| line.contains(m))
+            {
+                tracing::info!("xray at {} ms: {}", t0.elapsed().as_millis(), line.trim());
+            }
+        }
+    });
+}
+
+/// One TCP handshake to a DoH resolver Xray uses, sent from OpenVPN's adapter address so it can only leave through
+/// OpenVPN's tunnel. A real round trip, shown as the connect time while the full check runs after going live. Port 443
+/// only: Xray blocks port 53 outside its own adapter.
+async fn tcp_through_openvpn() -> Result<u32> {
+    let ip = netenv::adapters()?.into_iter().find(|a| a.name == netenv::OVPN_ADAPTER).and_then(|a| a.ipv4.first().map(|(ip, _)| *ip)).context("OpenVPN's adapter has no address")?;
+    let mut last = None;
+    for host in [std::net::Ipv4Addr::new(1, 1, 1, 1), std::net::Ipv4Addr::new(8, 8, 8, 8)] {
+        let socket = tokio::net::TcpSocket::new_v4()?;
+        socket.bind((ip, 0).into())?;
+        let t = std::time::Instant::now();
+        match tokio::time::timeout(Duration::from_secs(3), socket.connect((host, 443).into())).await {
+            Ok(Ok(_)) => {
+                tracing::info!("traffic passed through OpenVPN's tunnel");
+                return Ok(t.elapsed().as_millis() as u32);
+            }
+            Ok(Err(e)) => last = Some(anyhow::Error::from(e)),
+            Err(_) => last = Some(anyhow::anyhow!("no answer from {host}:443 through the tunnel")),
+        }
+    }
+    Err(last.unwrap_or_else(|| anyhow::anyhow!("no answer through the tunnel")))
 }
 
 async fn through_adapter(probe: &str) -> Result<u32> {
@@ -769,3 +1031,17 @@ fn remove_stale_adapters() {
 
 #[cfg(not(windows))]
 fn remove_stale_adapters() {}
+
+#[cfg(test)]
+mod tests {
+    use super::same_subnet;
+
+    #[test]
+    fn subnets_overlap_by_the_shorter_prefix() {
+        let n = |s: &str, p: u8| (s.parse::<std::net::Ipv4Addr>().unwrap(), p);
+        assert!(same_subnet(n("172.19.0.1", 30), n("172.19.0.6", 24)));
+        assert!(!same_subnet(n("172.19.0.1", 30), n("172.19.0.6", 30)));
+        assert!(!same_subnet(n("172.19.0.1", 30), n("10.8.0.6", 24)));
+        assert!(same_subnet(n("10.8.0.1", 0), n("172.19.0.1", 30)));
+    }
+}
