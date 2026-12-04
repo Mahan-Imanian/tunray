@@ -27,6 +27,8 @@ pub const FIREWALL_BLOCKED: &str = "A firewall blocked traffic through the VPN a
 pub const OVPN_AUTH_REFUSED: &str = "The OpenVPN server refused the username or password";
 pub const OVPN_TURNED_AWAY: &str = "The OpenVPN server turned the connection down. It may be full, or it may need a username and password";
 /// Starts the error of a quick start whose check failed after it went live.
+/// A start ended by a stop or a newer start. It isn't a failure of the server.
+pub const CANCELLED: &str = "The start was cancelled";
 pub const QUICK_CHECK_FAILED: &str = "The server stopped answering after VPN mode went live";
 /// Part of a Start error when the server answered through Xray but apps' traffic didn't make it through the adapter.
 pub const ADAPTER_TRAFFIC_FAILED: &str = "Traffic did not pass through the VPN adapter";

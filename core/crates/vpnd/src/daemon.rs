@@ -323,6 +323,8 @@ pub struct Daemon {
     routing_lock: Mutex<()>,
     /// Bumped by every connect and disconnect, so an overtaken connect throws its result away instead of reconnecting.
     conn_gen: std::sync::atomic::AtomicU64,
+    /// Ends the connect that's running when the user cancels it, instead of letting it finish and then undoing it.
+    connecting: std::sync::Mutex<CancellationToken>,
     /// True while a connect runs, so a test running at the same time holds new probes back.
     hold_tests: tokio::sync::watch::Sender<bool>,
     pub events: broadcast::Sender<Event>,
@@ -380,6 +382,7 @@ impl Daemon {
             routing_kick: tokio::sync::Notify::new(),
             routing_lock: Mutex::new(()),
             conn_gen: std::sync::atomic::AtomicU64::new(0),
+            connecting: std::sync::Mutex::new(CancellationToken::new()),
             hold_tests: tokio::sync::watch::channel(false).0,
             inner: Mutex::new(Inner {
                 queued: None,
@@ -1073,6 +1076,7 @@ impl Daemon {
             let _ = self.hold_tests.send(true);
             // Bumped under the lock, like disconnect does, so whichever comes later always wins.
             let generation = self.conn_gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            *self.connecting.lock().unwrap_or_else(|e| e.into_inner()) = CancellationToken::new();
             (profile, inner.session.take(), inner.want_system_proxy, inner.settings.routing.clone(), inner.settings.probe_url.clone(), generation)
         };
         let (vpn_mode, service) = {
@@ -1085,7 +1089,7 @@ impl Daemon {
         }
         if vpn_mode && service != "missing" {
             let me = self.clone();
-            tokio::spawn(async move { me.connect_vpn(profile, current, routing, reopen, generation).await });
+            self.spawn_connect(async move { me.connect_vpn(profile, current, routing, reopen, generation).await });
             return Ok(());
         }
         // Leaving VPN mode: the adapter goes first so the proxy session can take over.
@@ -1122,7 +1126,7 @@ impl Daemon {
             }
         };
         let me = self.clone();
-        tokio::spawn(async move {
+        self.spawn_connect(async move {
             let had_session = current.is_some();
             // Around another VPN first. If its kill switch blocks the real adapter, go through it instead.
             let unbound = Tuning { interface: None, ..tuning.clone() };
@@ -1337,8 +1341,11 @@ impl Daemon {
         let _ = self.sysproxy.restore();
         let session = {
             let mut inner = self.inner.lock().await;
-            // Overtakes any connect still running, so it can't turn the connection back on.
+            // Overtakes any connect still running, so it can't turn the connection back on, and ends it at once: its
+            // half-started cores are dropped, which stops them.
             self.conn_gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.connecting.lock().unwrap_or_else(|e| e.into_inner()).cancel();
+            let _ = self.hold_tests.send(false);
             inner.phase = ConnPhase::Off;
             inner.target = None;
             inner.switching_from = None;
@@ -1874,6 +1881,17 @@ impl Daemon {
         ))
     }
 
+    /// Runs a connect that a disconnect can end at any point.
+    fn spawn_connect(&self, work: impl std::future::Future<Output = ()> + Send + 'static) {
+        let cancel = self.connecting.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        tokio::spawn(async move {
+            tokio::select! {
+                () = work => {}
+                () = cancel.cancelled() => {}
+            }
+        });
+    }
+
     async fn svc_call(self: &Arc<Self>, req: vpn_svc::proto::Request) -> Result<serde_json::Value> {
         let link = self.svc_link().await?;
         link.call(req).await
@@ -1883,7 +1901,8 @@ impl Daemon {
         let link = self.svc.lock().await.clone();
         if let Some(link) = link.filter(|l| l.alive()) {
             let st = link.call(vpn_svc::proto::Request::Status).await?;
-            if st.get("running").and_then(serde_json::Value::as_bool) == Some(true) {
+            // A start still running is stopped too: the service cancels it instead of finishing it first.
+            if st.get("running").and_then(serde_json::Value::as_bool) == Some(true) || st.get("phase").and_then(serde_json::Value::as_str) == Some("starting") {
                 link.call(vpn_svc::proto::Request::Stop).await?;
             }
         }

@@ -211,6 +211,8 @@ pub struct Supervisor {
     pub pid: watch::Receiver<u32>,
     cancel: CancellationToken,
     task: tokio::task::JoinHandle<()>,
+    /// A supervisor dropped without `stop` (a connect cancelled partway) still ends its Xray.
+    _ends_on_drop: tokio_util::sync::DropGuard,
     bin: PathBuf,
     /// What a restart after a crash runs, kept current when rules change at run time.
     config: std::sync::Arc<std::sync::Mutex<serde_json::Value>>,
@@ -298,7 +300,8 @@ impl Supervisor {
                 }
             }
         });
-        Ok(Self { events, running, pid, cancel, task, bin, config: shared })
+        let _ends_on_drop = cancel.clone().drop_guard();
+        Ok(Self { events, running, pid, cancel, task, _ends_on_drop, bin, config: shared })
     }
 
     /// A handle that can change the rules without holding on to the supervisor.

@@ -73,6 +73,8 @@ pub struct Controller {
     source_cores: PathBuf,
     status: std::sync::Mutex<Status>,
     session: Mutex<Option<Session>>,
+    /// Ends the start that's running, so a stop or a newer start doesn't wait for it to finish.
+    starting: std::sync::Mutex<tokio_util::sync::CancellationToken>,
     generation: std::sync::atomic::AtomicU64,
     /// Held while staging copies and hashes the cores, so a start and the launch warm-up never do it at once.
     staging: std::sync::Mutex<()>,
@@ -116,6 +118,7 @@ impl Controller {
             source_cores: source_cores(),
             status: Default::default(),
             session: Mutex::new(None),
+            starting: std::sync::Mutex::new(tokio_util::sync::CancellationToken::new()),
             generation: Default::default(),
             staging: Default::default(),
             events,
@@ -182,7 +185,12 @@ impl Controller {
     }
 
     pub async fn start(self: &Arc<Self>, plan: StartPlan) -> Result<Status> {
+        let cancel = tokio_util::sync::CancellationToken::new();
+        std::mem::replace(&mut *self.starting.lock().unwrap_or_else(|e| e.into_inner()), cancel.clone()).cancel();
         let mut slot = self.session.lock().await;
+        if cancel.is_cancelled() {
+            bail!("{}", vpn_svc::proto::CANCELLED);
+        }
         if let Some(s) = slot.take() {
             // Xray recreates its own adapter at once, as 0.2.6 did. OpenVPN's adapter can linger after the process exits.
             let had_openvpn = !matches!(s.engine, Engine::Xray(_));
@@ -193,7 +201,15 @@ impl Controller {
         }
         let name = plan.profile.name.clone();
         self.set_status(Status { phase: Phase::Starting, profile: Some(name.clone()), ..Default::default() });
-        let r = self.bring_up(&plan).await;
+        // Dropping a half-done start ends its processes (they're killed on drop) and its adapter goes with them.
+        let r = tokio::select! {
+            r = self.bring_up(&plan) => r,
+            _ = cancel.cancelled() => {
+                tracing::info!("the start was cancelled");
+                remove_stale_adapters();
+                Err(anyhow::anyhow!(vpn_svc::proto::CANCELLED))
+            }
+        };
         match r {
             Ok((engine, verified_ms, local, base_rules)) => {
                 let generation = self.generation.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
@@ -210,8 +226,11 @@ impl Controller {
             }
             Err(e) => {
                 self.restore();
-                tracing::warn!("VPN mode did not start: {e:#}");
-                self.set_status(Status { error: Some(format!("{e:#}")), ..Default::default() });
+                let cancelled = cancel.is_cancelled();
+                if !cancelled {
+                    tracing::warn!("VPN mode did not start: {e:#}");
+                }
+                self.set_status(Status { error: (!cancelled).then(|| format!("{e:#}")), ..Default::default() });
                 Err(e)
             }
         }
@@ -230,6 +249,7 @@ impl Controller {
     }
 
     pub async fn stop(&self) -> Status {
+        self.starting.lock().unwrap_or_else(|e| e.into_inner()).cancel();
         let mut slot = self.session.lock().await;
         if let Some(s) = slot.take() {
             self.teardown(s, false).await;
