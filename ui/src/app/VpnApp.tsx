@@ -750,6 +750,14 @@ export default function VpnApp() {
               <kbd aria-hidden>Ctrl F</kbd>
             )}
           </label>
+          <span id="hy-test-status" className="sr-only" aria-live="polite">
+            {announce}
+          </span>
+          <span className="sr-only" aria-live="polite">
+            {shownMsg}
+          </span>
+          {servers.length > 0 && (
+            <>
           <Tooltip>
             <TooltipTrigger
               render={<button className={`btn ghost test${busy ? ' busy' : ''}`} onClick={() => (busy ? stopTest() : testIds(null))} aria-disabled={engineDown || inGroup.length === 0} aria-describedby="hy-test-status" />}
@@ -768,12 +776,6 @@ export default function VpnApp() {
             </TooltipTrigger>
             <TooltipContent>{busy ? t('Stop the test') : t('Real delay test through Xray for every server shown')}</TooltipContent>
           </Tooltip>
-          <span id="hy-test-status" className="sr-only" aria-live="polite">
-            {announce}
-          </span>
-          <span className="sr-only" aria-live="polite">
-            {shownMsg}
-          </span>
           <Tooltip>
             <TooltipTrigger
               render={
@@ -800,6 +802,8 @@ export default function VpnApp() {
             </TooltipTrigger>
             <TooltipContent>{subs.length ? t('Download your subscriptions again (Ctrl U)') : t('Add a subscription to keep servers up to date')}</TooltipContent>
           </Tooltip>
+            </>
+          )}
           <Tooltip>
             <TooltipTrigger render={<button className="btn ghost" onClick={() => setAddOpen(true)} aria-disabled={engineDown} />}>
               <Plus size={15} aria-hidden />

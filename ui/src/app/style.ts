@@ -29,7 +29,8 @@ export const CSS = `
 .hy .btn:active { transform:scale(.98); }
 .hy .btn.ghost { background:rgba(255,255,255,.08); }
 .hy .btn.ghost:hover { background:rgba(255,255,255,.13); }
-.hy .btn[aria-disabled="true"] { cursor:default; }
+.hy .btn[aria-disabled="true"], .hy .cta[aria-disabled="true"], .hy-dlg .btn[aria-disabled="true"] { cursor:default; opacity:.38; transform:none; }
+.hy .btn.ghost[aria-disabled="true"]:hover { background:rgba(255,255,255,.08); }
 .hy .btn.test { width:176px; justify-content:flex-start; }
 .hy .btn.test svg { flex:none; }
 .hy .btn .track { flex:none; width:56px; height:4px; border-radius:2px; background:rgba(255,255,255,.14); overflow:hidden; }
