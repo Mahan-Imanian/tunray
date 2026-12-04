@@ -9,7 +9,7 @@
 
 <h1>TunRay：极速的 Xray 与 OpenVPN 客户端</h1>
 
-<p>v2rayN 等常用客户端测试服务器要花一秒以上，切换服务器时还会断开连接。TunRay 是用 Rust 编写的轻量 Windows 客户端。它约十分之一秒就能测完 20 台服务器，切换只需约 15&nbsp;毫秒，支持 VLESS、VMess、Trojan、Shadowsocks、Hysteria2、WireGuard 和 OpenVPN。</p>
+<p>v2rayN 等常用客户端测试服务器要花一秒以上，切换服务器时还会断开连接。TunRay 是用 Rust 编写的轻量 Windows 客户端。它约十分之一秒就能测完 20 台服务器，切换只需约 15&nbsp;毫秒（测试中途也一样），支持 VLESS、VMess、Trojan、Shadowsocks、Hysteria2、WireGuard 和 OpenVPN。</p>
 
 [![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)
@@ -38,12 +38,14 @@
 
 - **转眼间找到最快的服务器。** 大约十分之一秒测完 20 个服务器，比 v2rayN 快最多 28 倍。
 - **切换快到察觉不到。** 更换服务器时连接只中断约 15 毫秒，而 v2rayN 约需四分之三秒。
+- **多项操作同时进行。** 测试全部服务器时照常上网，测试中途也能切换服务器，修改规则无需重连。即使在完整测试中切换，连接也只中断约 15 毫秒。
+- **带上你的服务器。** 几次点击即可从 v2rayN、NekoRay 或 Throne 导入全部内容，这些应用保持原样。
+- **上手即会。** 测试进度实时显示，随时可以停止。列表自动把最快的排在前面，按 Ctrl K 即可找到任何服务器或命令。应用提供中文、英文、波斯语和俄语界面。
 - **一眼看出哪些服务器真的能用。** 每个服务器都用真实请求检测，在你的网络中被封锁的服务器会在你选择之前就显示为失败。
 - **规则立即生效。** 让某个网站或整个应用直连、走服务器或被屏蔽。连接中修改即可生效，连已经打开的标签页也一样。
 - **网银照常使用。** 一键让银行、税务和政府网站看到你的真实连接。伊朗网站有现成的预设。
 - **Xray 与 OpenVPN 并存。** 把 `.ovpn` 文件和其他链接放在一起，两者共用同一套规则。
 - **始终保持连接。** 睡眠或切换 Wi-Fi 后会自动重连，并选用最快的可用服务器。
-- **带上你的服务器。** 几次点击即可从 v2rayN、NekoRay 或 Throne 导入全部内容，这些应用保持原样。
 - **默认保护隐私。** 无需账号，不做追踪，每次更新都带签名。
 
 ## 性能测试

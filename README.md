@@ -9,7 +9,7 @@
 
 <h1>TunRay: an extremely fast Xray and OpenVPN client</h1>
 
-<p>Popular clients like v2rayN take over a second to test your servers and cut your connection when you switch. TunRay is a lightweight Windows client written in Rust. It tests 20 servers in about a tenth of a second, switches in around 15&nbsp;ms and works with VLESS, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard and OpenVPN.</p>
+<p>Popular clients like v2rayN take over a second to test your servers and cut your connection when you switch. TunRay is a lightweight Windows client written in Rust. It tests 20 servers in about a tenth of a second, switches in around 15&nbsp;ms, even mid-test, and works with VLESS, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard and OpenVPN.</p>
 
 [![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)
@@ -55,6 +55,14 @@
   tenth of a second, up to 28 times faster than v2rayN.
 - **Switches before you notice.** Changing servers drops the connection for
   around 15 milliseconds. In v2rayN it's about three quarters of a second.
+- **Does several things at once.** Keep browsing while every server is tested,
+  switch in the middle of a test and change rules without reconnecting.
+  Switching during a full test still drops the connection for only about 15 ms.
+- **Bring your servers along.** Import everything from v2rayN, NekoRay or
+  Throne in a few clicks. Those apps stay exactly as they were.
+- **Easy from the first minute.** Tests show live progress and stop whenever you
+  like. The list ranks itself fastest first, and Ctrl K finds any server or
+  command. The app comes in English, Persian, Chinese and Russian.
 - **Shows which servers really work.** Each one is checked with a real
   request, so a server that's blocked where you are shows up as failed before
   you pick it.
@@ -67,8 +75,6 @@
   links and use the same rules on both.
 - **Stays connected.** After sleep or a Wi-Fi change it reconnects on its own
   and picks the fastest server that's working.
-- **Bring your servers along.** Import everything from v2rayN, NekoRay or
-  Throne in a few clicks. Those apps stay exactly as they were.
 - **Private by default.** No account and no tracking, and every update is
   signed.
 
