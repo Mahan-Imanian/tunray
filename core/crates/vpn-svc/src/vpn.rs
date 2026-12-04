@@ -184,8 +184,12 @@ impl Controller {
     pub async fn start(self: &Arc<Self>, plan: StartPlan) -> Result<Status> {
         let mut slot = self.session.lock().await;
         if let Some(s) = slot.take() {
+            // Xray recreates its own adapter at once, as 0.2.6 did. OpenVPN's adapter can linger after the process exits.
+            let had_openvpn = !matches!(s.engine, Engine::Xray(_));
             self.teardown(s, true).await;
-            wait_adapters_gone().await;
+            if had_openvpn {
+                wait_adapters_gone().await;
+            }
         }
         let name = plan.profile.name.clone();
         self.set_status(Status { phase: Phase::Starting, profile: Some(name.clone()), ..Default::default() });
@@ -493,6 +497,8 @@ impl Controller {
             Err(e) => {
                 tracing::warn!("Xray couldn't sit in front of OpenVPN, so it runs on its own without rules: {e:#}");
                 run.stop().await;
+                wait_adapters_gone().await;
+                remove_stale_adapters();
             }
         }
         // The VPN DNS setting (1.1.1.1 unless changed), the same resolver VPN mode uses with Xray.
