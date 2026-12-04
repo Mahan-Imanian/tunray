@@ -1,16 +1,15 @@
-<h1 align="center">
+<div align="center">
+
+<p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/wordmark-dark.png">
     <img alt="TunRay" src="docs/assets/wordmark-light.png" width="340">
   </picture>
-</h1>
+</p>
 
-<div align="center">
+<h1>TunRay: an extremely fast Xray and OpenVPN client</h1>
 
-**An extremely fast Xray and OpenVPN client for Windows, written in Rust.**
-
-Works with **VLESS** (REALITY, XHTTP), **VMess**, **Trojan**, **Shadowsocks**, **Hysteria2**, **WireGuard** and **OpenVPN**.<br>
-Add servers from a link, a subscription, a QR code or an `.ovpn` file.
+<p>Popular clients like v2rayN take over a second to test your servers and cut your connection when you switch. TunRay is a lightweight Windows client written in Rust. It tests 20 servers in about a tenth of a second, switches in around 15&nbsp;ms and works with VLESS, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard and OpenVPN.</p>
 
 [![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)
@@ -34,7 +33,23 @@ Add servers from a link, a subscription, a QR code or an `.ovpn` file.
 > [!NOTE]
 > **Source available, not open source.** You can use TunRay, read the code and change it. You can't use its code to build or improve a competing app. See the [licence](LICENSE) and the [code use policy](AI_USAGE_POLICY.md).
 
-## Highlights
+## Table of Contents
+
+- [Why TunRay?](#why-tunray)
+- [Benchmarks](#benchmarks)
+- [Installation](#installation)
+- [Quick Start](#quick-start)
+- [Features](#features)
+- [Supported Protocols](#supported-protocols)
+- [Screenshots](#screenshots)
+- [How TunRay Works](#how-tunray-works)
+- [FAQ](#faq)
+- [Known Limitations](#known-limitations)
+- [Building from Source](#building-from-source)
+- [Contributing](#contributing)
+- [License](#license)
+
+## Why TunRay?
 
 - **Finds your fastest server in a blink.** Twenty servers tested in about a
   tenth of a second, up to 28 times faster than v2rayN.
@@ -115,7 +130,7 @@ which share their core with Windows 10 21H2 and Windows 11 24H2.
 > pinned SHA-256 hashes during the build. Only download TunRay from this
 > repository's Releases page.
 
-## Getting started
+## Quick Start
 
 1. **Add servers.** Press <kbd>Ctrl</kbd> <kbd>V</kbd> anywhere to paste share
    links, a subscription address or a screenshot of a QR code, or press
@@ -198,7 +213,7 @@ The [user guide](docs/user-guide.md) covers every setting.
   checked against TunRay's signature, and one click restarts into them and
   reconnects you.
 
-## Supported protocols
+## Supported Protocols
 
 | Protocol | Transports | Security |
 |---|---|---|
@@ -233,7 +248,7 @@ All from the real app. The demo and the Rules page use the local test servers
 from [benchmarks/](benchmarks/), and the other screenshots use public test
 servers renamed for clarity.
 
-## How it works
+## How TunRay Works
 
 ```mermaid
 flowchart LR
@@ -288,7 +303,7 @@ In `%LOCALAPPDATA%\app.tunray.desktop\`. Nothing is uploaded.
 
 More answers are in [Troubleshooting](docs/troubleshooting.md).
 
-## Known limitations
+## Known Limitations
 
 - VPN mode has been run live on one Windows 10 PC and one Windows 11 PC so
   far. It's unavailable if TunRay is installed outside Program Files.
@@ -307,7 +322,7 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
 - The translations haven't been reviewed by native speakers yet. Server names
   and engine messages stay in English.
 
-## Building from source
+## Building from Source
 
 Needs Rust (MSVC toolchain), Node 24, WebView2, and Python 3 for reading the
 OpenVPN installer. From the repository root:
@@ -352,7 +367,7 @@ the Twemoji Country Flags font, with artwork from
 [Twemoji](https://github.com/twitter/twemoji) (CC-BY 4.0). Not affiliated with
 Project X or the authors of v2rayN or NekoRay.
 
-## Code signing policy
+## Code Signing Policy
 
 The installer isn't code-signed yet. This section will name the certificate
 once there is one.

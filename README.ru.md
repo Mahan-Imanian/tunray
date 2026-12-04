@@ -1,16 +1,15 @@
-<h1 align="center">
+<div align="center">
+
+<p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/wordmark-dark.png">
     <img alt="TunRay" src="docs/assets/wordmark-light.png" width="340">
   </picture>
-</h1>
+</p>
 
-<div align="center">
+<h1>TunRay: невероятно быстрый клиент Xray и OpenVPN</h1>
 
-**Невероятно быстрый клиент Xray и OpenVPN для Windows, написанный на Rust.**
-
-Работает с **VLESS** (REALITY, XHTTP), **VMess**, **Trojan**, **Shadowsocks**, **Hysteria2**, **WireGuard** и **OpenVPN**.<br>
-Добавляйте серверы по ссылке, подписке, QR-коду или из файла `.ovpn`.
+<p>Популярным клиентам вроде v2rayN нужно больше секунды, чтобы проверить серверы, а при смене сервера они обрывают соединение. TunRay: лёгкий клиент для Windows, написанный на Rust. Он проверяет 20 серверов примерно за десятую долю секунды, переключается примерно за 15&nbsp;мс и работает с VLESS, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard и OpenVPN.</p>
 
 [![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)

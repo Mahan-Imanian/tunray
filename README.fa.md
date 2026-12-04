@@ -1,18 +1,17 @@
 <div dir="rtl">
 
-<h1 align="center">
+<div align="center">
+
+<p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/wordmark-dark.png">
     <img alt="TunRay" src="docs/assets/wordmark-light.png" width="340">
   </picture>
-</h1>
+</p>
 
-<div align="center">
+<h1>TunRay: کلاینت فوق‌العاده سریع Xray و OpenVPN</h1>
 
-**یک کلاینت فوق‌العاده سریع Xray و OpenVPN برای ویندوز، نوشته‌شده با Rust.**
-
-با **VLESS** (REALITY و XHTTP)، **VMess**، **Trojan**، **Shadowsocks**، **Hysteria2**، **WireGuard** و **OpenVPN** کار می‌کند.<br>
-سرورها را از لینک، اشتراک، کد QR یا فایل `.ovpn` اضافه کنید.
+<p>کلاینت‌های محبوبی مثل v2rayN برای تست سرورها بیش از یک ثانیه وقت می‌گیرند و وقتی سرور را عوض می‌کنید اتصال را قطع می‌کنند. TunRay یک کلاینت سبک ویندوز است که با Rust نوشته شده. ۲۰ سرور را در حدود یک‌دهم ثانیه تست می‌کند، در حدود ۱۵&nbsp;میلی‌ثانیه سرور را عوض می‌کند و با VLESS، VMess، Trojan، Shadowsocks، Hysteria2، WireGuard و OpenVPN کار می‌کند.</p>
 
 [![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)
