@@ -1,6 +1,6 @@
 // In-browser stand-in for vpnd so the UI can be developed without the desktop shell.
 import { t } from './i18n'
-import type { ActivityEntry, Backend, EngineEvent, HealthPoint, ImportSummary, LastResult, LinkStatus, LogLine, Request, ServerView, Settings, Snapshot, SubUpdate, SubView } from './types'
+import type { ActivityEntry, Backend, EngineEvent, HealthPoint, ImportSummary, LastResult, LinkStatus, LogLine, Request, RunningApp, ServerView, Settings, Snapshot, SubUpdate, SubView } from './types'
 
 const seed: [string, string, string, string, string, number][] = [
   ['Frankfurt REALITY', 'Main subscription', 'VLESS', 'TCP', 'REALITY', 443],
@@ -240,7 +240,16 @@ export function createDemoBackend(): Backend {
       case 'get_activity':
         return [...activity.values()]
       case 'list_apps':
-        return ['chrome.exe', 'Code.exe', 'Discord.exe', 'firefox.exe', 'steam.exe', 'Telegram.exe', 'WhatsApp.exe']
+        return [
+          { exe: 'Discord.exe', name: 'Discord', path: 'C:\\Users\\demo\\AppData\\Local\\Discord\\app-1.0.9187\\Discord.exe' },
+          { exe: 'firefox.exe', name: 'Firefox', path: 'C:\\Program Files\\Mozilla Firefox\\firefox.exe' },
+          { exe: 'chrome.exe', name: 'Google Chrome', path: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' },
+          { exe: 'steam.exe', name: 'Steam', path: 'C:\\Program Files (x86)\\Steam\\steam.exe' },
+          { exe: 'Telegram.exe', name: 'Telegram Desktop', path: 'C:\\Users\\demo\\AppData\\Roaming\\Telegram Desktop\\Telegram.exe' },
+          { exe: 'Code.exe', name: 'Visual Studio Code', path: 'C:\\Users\\demo\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe' },
+          { exe: 'WhatsApp.exe', name: 'WhatsApp', path: 'C:\\Program Files\\WindowsApps\\5319275A.WhatsAppDesktop_2.2450.6.0_x64__cv1g1gvanyjgm\\WhatsApp.exe' },
+          { exe: 'explorer.exe', name: 'Windows Explorer', path: 'C:\\Windows\\explorer.exe' },
+        ] satisfies RunningApp[]
       case 'clear_activity':
         activity.clear()
         return null

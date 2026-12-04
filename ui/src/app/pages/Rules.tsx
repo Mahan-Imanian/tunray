@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import { AppWindow, ArrowDown, ArrowUp, CornerDownLeft, FolderOpen, Info, Plus, Search, SearchX, Trash2, X } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import type { Rule, RuleAction } from '../types'
+import type { Rule, RuleAction, RunningApp } from '../types'
 import { useSettings } from './useSettings'
 import { Choice } from '../controls'
 import { ACTION_LABEL, describeMatcher, matches, type PageCtx } from './common'
@@ -11,10 +11,16 @@ import { t } from '../i18n'
 
 const ACTIONS: RuleAction[] = ['direct', 'proxy', 'block']
 
-/** Shown as the headline. The exact exe name stays as the supporting text and is what gets picked. */
-const appLabel = (exe: string) => {
-  const base = exe.replace(/\.exe$/i, '')
-  return base.charAt(0).toUpperCase() + base.slice(1)
+const squash = (s: string) => s.toLowerCase().replace(/\.exe$/, '').replace(/[^\p{L}\p{N}]/gu, '')
+
+/** Keeps both ends of a long path, which say the most. */
+const middle = (s: string, max = 34) => (s.length <= max ? s : `${s.slice(0, Math.ceil((max - 1) / 2))}…${s.slice(s.length - Math.floor((max - 1) / 2))}`)
+
+/** The exe name when the headline doesn't already say it, otherwise the folder the app runs from. */
+const appDetail = (a: RunningApp) => {
+  if (squash(a.name) !== squash(a.exe) || !a.path) return a.exe
+  const cut = a.path.lastIndexOf('\\')
+  return middle(cut > 0 ? a.path.slice(0, cut) : a.path)
 }
 
 function Highlight({ text, q }: { text: string; q: string }) {
@@ -32,16 +38,16 @@ function Highlight({ text, q }: { text: string; q: string }) {
 /** Running apps to pick from, or any .exe on disk. Names are kept exactly, since the engine matches them as written. */
 function AppPicker({ ctx, onPick, disabled }: { ctx: PageCtx; onPick: (name: string) => void; disabled: boolean }) {
   const [open, setOpen] = useState(false)
-  const [apps, setApps] = useState<string[] | null>(null)
+  const [apps, setApps] = useState<RunningApp[] | null>(null)
   const [q, setQ] = useState('')
   const [active, setActive] = useState(0)
   const file = useRef<HTMLInputElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLUListElement>(null)
   const id = useId()
-  const load = async () => setApps(await ctx.call<string[]>({ type: 'list_apps' }, { quiet: true }).catch(() => []))
+  const load = async () => setApps(await ctx.call<RunningApp[]>({ type: 'list_apps' }, { quiet: true }).catch(() => []))
   const needle = q.trim().toLowerCase()
-  const shown = (apps ?? []).filter((a) => a.toLowerCase().includes(needle))
+  const shown = (apps ?? []).filter((a) => [a.name, a.exe, a.path].some((s) => s.toLowerCase().includes(needle)))
   const cur = Math.min(active, shown.length - 1)
   const optId = (i: number) => `${id}-o${i}`
 
@@ -63,7 +69,7 @@ function AppPicker({ ctx, onPick, disabled }: { ctx: PageCtx; onPick: (name: str
       setActive(e.key === 'ArrowDown' || e.key === 'ArrowUp' ? (to + n) % n : Math.max(0, Math.min(n - 1, to)))
     } else if (e.key === 'Enter') {
       e.preventDefault()
-      pick(shown[cur])
+      pick(shown[cur].exe)
     }
   }
 
@@ -150,23 +156,25 @@ function AppPicker({ ctx, onPick, disabled }: { ctx: PageCtx; onPick: (name: str
           <ul ref={list} className="ap-list" role="listbox" id={`${id}-list`} aria-labelledby={`${id}-h`}>
             {shown.map((a, i) => (
               <li
-                key={a}
+                key={a.exe}
                 id={optId(i)}
                 role="option"
                 aria-selected={i === cur}
                 className="ap-item"
                 onMouseMove={() => i !== cur && setActive(i)}
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => pick(a)}
+                onClick={() => pick(a.exe)}
               >
-                <span className="ap-ico" aria-hidden>
-                  <AppWindow size={20} />
+                <span className="ap-ico" aria-hidden style={a.icon ? { background: 'none' } : undefined}>
+                  {a.icon ? <img src={a.icon} width={32} height={32} alt="" draggable={false} /> : <AppWindow size={20} />}
                 </span>
                 <span className="ap-txt">
                   <b>
-                    <Highlight text={appLabel(a)} q={needle} />
+                    <Highlight text={a.name} q={needle} />
                   </b>
-                  <small>{a}</small>
+                  <small title={a.path || undefined}>
+                    <Highlight text={appDetail(a)} q={needle} />
+                  </small>
                 </span>
                 <CornerDownLeft className="ap-enter" size={16} aria-hidden />
               </li>

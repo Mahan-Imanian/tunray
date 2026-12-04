@@ -127,6 +127,9 @@ export type Request =
   | { type: 'rename_server'; id: string; name: string }
   | { type: 'set_server_auth'; id: string; username: string; password: string }
 
+/** A running app from `list_apps`. `exe` is what an app rule matches on, the rest is for showing it. */
+export type RunningApp = { exe: string; name: string; path: string; icon?: string }
+
 export type LinkStatus = { connected: boolean; error?: string; reconnected?: boolean }
 
 export interface Backend {
