@@ -40,7 +40,7 @@ impl Session {
 
 /// Each core gets its own routing API port, so rule changes never need a restart.
 fn with_api(tuning: &Tuning, local: &LocalInbound) -> Tuning {
-    Tuning { api_port: free_port_except(&[local.socks_port, local.http_port]), ..tuning.clone() }
+    Tuning { api_port: free_port_except(&[local.socks_port, local.http_port, local.system_port.unwrap_or(0)]), ..tuning.clone() }
 }
 
 /// Slow but working servers on filtered networks answered within 4.4 s in testing. Dead ones fail well inside 10 s.
