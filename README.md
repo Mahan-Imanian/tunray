@@ -5,12 +5,13 @@
   <img alt="TunRay" src="docs/assets/wordmark-light.png" width="340">
 </picture>
 
-**A fast Xray and OpenVPN client for Windows, for the servers you already have.**
+**Lightning-fast Xray and OpenVPN for Windows. Tests in milliseconds, switches 40× faster than v2rayN.**
 
-Paste a share link, a subscription or a QR code, or drop an `.ovpn` file.
-TunRay tests every server for real from where you are, connects through the
-one that works, and keeps you connected when the network changes. Sites you
-choose, like your bank, skip the VPN with one click.
+A Rust engine for the servers you already have. Paste a share link, a
+subscription or a QR code, or drop an `.ovpn` file. TunRay tests every server
+for real from where you are, connects through the one that works, and keeps
+you connected when the network changes. Sites you choose, like your bank, skip
+the VPN with one click.
 
 [![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)
@@ -31,33 +32,61 @@ choose, like your bank, skip the VPN with one click.
 
 </div>
 
-## Why TunRay
+## Speed, measured
 
-Most Xray clients show you a list and leave the rest to you. TunRay is built
-around the questions you actually have: which of my servers works right now,
-which is fastest, and am I really protected?
+TunRay's engine is written in Rust and keeps Xray warm before you click, so
+testing, connecting and switching take milliseconds. Measured on one Windows 11
+PC against 20 local servers, so the internet stays out of the result:
 
-- **Fast from the engine up.** The engine is written in Rust and keeps Xray
-  ready before you click. On the same PC it tested 20 servers in 0.08 to
-  0.12 s, where v2rayN 8.0.2 took 1.4 to 2.3 s and Throne 0.27 to 0.29 s. A
-  switch left a 12 to 18 ms gap, against about 0.75 s in v2rayN and 0.23 s in
-  Throne. [How it was measured](docs/benchmark.md).
-- **Your bank sees you, not your VPN.** Pick a site in Activity and choose
-  **Always direct**: from then on it skips the VPN and sees your own IP, which
-  is what banking, tax and government sites expect. A preset does this for
-  .ir sites and large Iranian sites like Digikala and Aparat, and it works in
-  every mode, VPN mode included.
-- **It tests the way you'll use it.** Every server gets a real request through
-  Xray, not a TCP ping, so a server that's blocked on your network shows as
-  failed. Results stay honest while another VPN is on: tests go out through
-  your real network adapter.
-- **It says "Protected" only when you are.** A real request has to get through
-  the server first. Switching proves the new server before it moves over, and
-  a failed switch leaves you where you were.
-- **It looks after the connection.** After sleep, a network change or missed
-  checks it reconnects, then moves to the fastest working server without
-  dropping you first.
-- **It stays on your PC.** No accounts or telemetry. The only request of its own is a check for new versions on GitHub, which you can turn off.
+| | TunRay | v2rayN 8.0.2 | Throne 1.4.6 |
+|---|---|---|---|
+| Test 20 servers | **81–120 ms** | 1,399–2,266 ms | 268–288 ms |
+| No-connection gap while switching | **12–18 ms** | 740–778 ms | 216–249 ms |
+| Connect, to the first request through | **17–69 ms** | not measured | 254–273 ms |
+
+That's 12 to 28 times faster testing than v2rayN, and a switching gap 40 to 65
+times shorter. Each range covers 3 to 6 runs of TunRay 0.2.6. The method is in
+[docs/benchmark.md](docs/benchmark.md), and [benchmarks/](benchmarks/) has the
+scripts to repeat it on your own PC.
+
+## What sets it apart
+
+- **Rules apply live, even to pages already open.** Change a rule while
+  connected and it reaches the running connection in well under a tenth of a
+  second, without a reconnect. TunRay also resets the connections the change
+  moves, so a tab that's already open switches route straight away instead of
+  waiting to reconnect.
+- **Rules for whole apps.** Send Telegram through the server, a game direct, or
+  block an app outright. Pick it from the apps running now, shown with their
+  own icons and names, or browse for any `.exe`.
+- **Xray and OpenVPN in one client.** Drop an `.ovpn` file next to your VLESS
+  and Hysteria2 links. In VPN mode Xray sits in front of OpenVPN, so your rules
+  and direct sites work on OpenVPN servers too.
+- **"Protected" means proven.** TunRay only says you're protected once a real
+  request has gone through the server. A switch proves the new server before it
+  moves you, and a switch that fails leaves you where you were.
+- **Your bank sees you, not your VPN.** Pick any site in Activity and choose
+  **Always direct**. A built-in preset does it for .ir sites and large Iranian
+  sites such as Digikala and Aparat, in every mode.
+- **It heals itself.** After sleep, a network change or missed checks it
+  reconnects, then moves to the fastest working server without dropping you
+  first.
+- **It tells you what broke.** When a connection fails, TunRay checks whether
+  it's your internet, your network or the server, and says which.
+- **Honest results next to another VPN.** Tests go out through your real
+  network adapter, and servers that only answer through the other VPN are
+  marked, so you know what works on your own connection.
+- **Cancel and Disconnect are instant.** Stop a connect halfway and it stops at
+  once, in every mode.
+- **Bring your servers with you.** It reads your v2rayN, NekoRay and Throne
+  servers and subscriptions on the same PC, and changes nothing in those apps.
+- **Locked down by design.** `.ovpn` options that could run programs or touch
+  files are stripped on import. The VPN service only takes typed requests from
+  this PC and builds every Xray config itself. Bundled cores are checked against
+  pinned hashes, updates against TunRay's own signing key, and every release
+  carries a signed build attestation.
+- **Nothing leaves your PC.** No accounts and no telemetry. The only request of
+  its own is a check for new versions on GitHub, which you can turn off.
 
 ## Download
 
@@ -219,8 +248,9 @@ and their certificates and keys inline.
 | **Settings** | **Persian, right to left** |
 | ![Settings showing subscriptions and local ports](docs/screenshots/settings.png) | ![The server list in Persian](docs/screenshots/persian.png) |
 
-The screenshots and the demo above are from the real app, connected to public
-test servers renamed for clarity.
+All from the real app. The demo and the Rules page use the local test servers
+from [benchmarks/](benchmarks/), and the other screenshots use public test
+servers renamed for clarity.
 
 ## How it works
 
@@ -250,9 +280,10 @@ links or subscription.
 
 **How is it different from v2rayN or NekoRay?**
 It uses the same Xray engine, so your links work as they are, and it can
-import your servers from either app. TunRay focuses on getting you connected:
-real tests by default, connecting only once a request gets through, switching
-on the same ports, and recovering on its own.
+import your servers from either app. TunRay is Windows only and focuses on
+speed and staying connected: millisecond tests and switches, live rules, and
+recovering on its own. The [comparison page](https://mahan-imanian.github.io/tunray/compare/)
+sets out where each client is the better choice.
 
 **Which mode should I use?**
 VPN mode, the default, covers every app, including games and apps that ignore
