@@ -240,7 +240,8 @@ pub fn free_ports(n: usize) -> Result<Vec<u16>> {
 }
 
 /// Xray's warnings and errors from while it starts, so a failed start can say why. Its access log names the sites
-/// people visit, so plain lines like that are never kept.
+/// people visit, so plain lines like that are never kept. Xray logs to stdout. Only Wintun writes to stderr, and its
+/// lines are all problems, such as "Failed to take device installation mutex".
 #[derive(Default)]
 struct StartLog {
     lines: std::collections::VecDeque<String>,
@@ -250,12 +251,12 @@ struct StartLog {
 impl StartLog {
     const KEEP: usize = 3;
 
-    fn note(&mut self, line: &str) {
+    fn note(&mut self, line: &str, stderr: bool) {
         let line = line.trim();
         if line.contains("Interface configuration failed, retrying") {
             self.tun_retry = Some(Instant::now());
         }
-        let problem = ["[Error]", "[Warning]", "Failed to start", "panic:"].iter().any(|m| line.contains(m));
+        let problem = (stderr && !line.is_empty()) || ["[Error]", "[Warning]", "Failed to start", "panic:"].iter().any(|m| line.contains(m));
         if !problem || line.contains(" accepted ") || line.contains("core: Xray ") {
             return;
         }
@@ -281,9 +282,12 @@ type SharedStartLog = std::sync::Arc<std::sync::Mutex<StartLog>>;
 
 fn pipe_logs(child: &mut Child, tx: broadcast::Sender<CoreEvent>, start: Option<SharedStartLog>) -> Vec<tokio::task::JoinHandle<()>> {
     let mut readers = Vec::new();
-    for reader in [child.stdout.take().map(|s| Box::new(s) as Box<dyn tokio::io::AsyncRead + Unpin + Send>), child.stderr.take().map(|s| Box::new(s) as Box<dyn tokio::io::AsyncRead + Unpin + Send>)]
-        .into_iter()
-        .flatten()
+    for (reader, stderr) in [
+        (child.stdout.take().map(|s| Box::new(s) as Box<dyn tokio::io::AsyncRead + Unpin + Send>), false),
+        (child.stderr.take().map(|s| Box::new(s) as Box<dyn tokio::io::AsyncRead + Unpin + Send>), true),
+    ]
+    .into_iter()
+    .filter_map(|(r, e)| r.map(|r| (r, e)))
     {
         let tx = tx.clone();
         let start = start.clone();
@@ -291,7 +295,7 @@ fn pipe_logs(child: &mut Child, tx: broadcast::Sender<CoreEvent>, start: Option<
             let mut lines = BufReader::new(reader).lines();
             while let Ok(Some(l)) = lines.next_line().await {
                 if let Some(log) = &start {
-                    log.lock().unwrap_or_else(|e| e.into_inner()).note(&l);
+                    log.lock().unwrap_or_else(|e| e.into_inner()).note(&l, stderr);
                 }
                 let _ = tx.send(CoreEvent::Log(l));
             }
@@ -485,14 +489,14 @@ mod start_log_tests {
     #[test]
     fn keeps_the_last_errors_without_timestamps_or_visited_sites() {
         let mut log = StartLog::default();
-        log.note("Xray 26.11.9 (Xray, Penetrates Everything.) Custom (go1.25 windows/amd64)");
-        log.note("2026/12/05 10:00:00.123456 [Warning] core: Xray 26.11.9 started");
-        log.note("2026/12/05 10:00:01.000000 from 127.0.0.1:50000 accepted tcp:site.example:443 [in-socks >> proxy]");
+        log.note("Xray 26.11.9 (Xray, Penetrates Everything.) Custom (go1.25 windows/amd64)", false);
+        log.note("2026/12/05 10:00:00.123456 [Warning] core: Xray 26.11.9 started", false);
+        log.note("2026/12/05 10:00:01.000000 from 127.0.0.1:50000 accepted tcp:site.example:443 [in-socks >> proxy]", false);
         assert_eq!(log.said(), None);
         for n in 1..=4 {
-            log.note(&format!("2026/12/05 10:00:0{n}.000000 [Error] proxy/tun: Interface configuration failed, retrying attempt {n}/15"));
+            log.note(&format!("2026/12/05 10:00:0{n}.000000 [Error] proxy/tun: Interface configuration failed, retrying attempt {n}/15"), false);
         }
-        log.note("Failed to start: main: failed to start server > bind: Only one usage of each socket address");
+        log.note("Failed to start: main: failed to start server > bind: Only one usage of each socket address", false);
         let said = log.said().unwrap();
         assert!(said.starts_with("[Error] proxy/tun: Interface configuration failed, retrying attempt 3/15 | "), "{said}");
         assert!(said.ends_with("| Failed to start: main: failed to start server > bind: Only one usage of each socket address"), "{said}");
