@@ -377,6 +377,10 @@ impl Controller {
         self.restore();
         flush_dns();
         tracing::info!("VPN mode is off after {} ms of settling", t0.elapsed().as_millis());
+        let left = tokio::task::spawn_blocking(crate::readiness::leftovers).await.unwrap_or_default();
+        if !left.is_empty() {
+            tracing::warn!("after VPN mode ended, {}", left.join(", "));
+        }
     }
 
     fn monitor(self: &Arc<Self>, engine: &Engine, generation: u64) -> tokio::task::JoinHandle<()> {
