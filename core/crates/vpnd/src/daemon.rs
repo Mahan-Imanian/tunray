@@ -162,8 +162,12 @@ async fn direct_probe(url: &str) -> Option<u32> {
     r.status().is_success().then(|| start.elapsed().as_millis() as u32)
 }
 
-/// The full error text still goes to the log.
+/// The full error text still goes to the log. A start that failed on this PC is kept as it is: the words Xray adds
+/// to it ("unable to set DNS", "unexpected EOF") would otherwise read as a fault of the server.
 pub fn plain_error(e: &str) -> String {
+    if local_failure(e) {
+        return e.to_string();
+    }
     let l = e.to_ascii_lowercase();
     let why = if l.contains("handshake") || l.contains("eof") || l.contains("reset") {
         "The server closed the connection during the handshake. It may be blocked on this network or busy right now."
@@ -2787,7 +2791,7 @@ mod log_level_tests {
 
 #[cfg(test)]
 mod mode_tests {
-    use super::{ModeAction, local_failure, vpn_mode_action};
+    use super::{ModeAction, local_failure, plain_error, vpn_mode_action};
 
     fn ovpn(id: &str) -> bool {
         id == "ovpn"
@@ -2819,6 +2823,9 @@ mod mode_tests {
     #[test]
     fn a_port_that_did_not_open_is_not_blamed_on_the_server() {
         assert!(local_failure("Xray did not open port 7754 within 8000 ms"));
+        let tun = "Xray stopped while starting (exit code: 0xffffffff). Xray said: [Error] proxy/tun: Interface configuration failed, retrying attempt 15/15 > unable to set DNS > Element not found.";
+        assert_eq!(plain_error(tun), tun);
+        assert!(local_failure(&plain_error(tun)));
         assert!(local_failure("Xray's VPN adapter did not come up"));
         assert!(!local_failure("It didn't answer in time."));
         assert!(!local_failure("The server closed the connection during the handshake."));
