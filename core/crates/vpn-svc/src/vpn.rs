@@ -975,6 +975,7 @@ async fn tcp_through_openvpn() -> Result<u32> {
 
 async fn through_adapter(probe: &str) -> Result<u32> {
     wait_adapter().await?;
+    lookups_through_adapter(probe).await.context(vpn_svc::proto::ADAPTER_TRAFFIC_FAILED)?;
     let client = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(6)).build()?;
     retry(4, Duration::from_millis(500), || {
         let client = client.clone();
@@ -993,6 +994,33 @@ async fn through_adapter(probe: &str) -> Result<u32> {
     })
     .await
     .context(vpn_svc::proto::ADAPTER_TRAFFIC_FAILED)
+}
+
+/// The probe's name looked up with the system resolver, which the adapter's DNS now answers. A failure here is
+/// reported as a lookup failure, apart from traffic that fails after the name is known. Up to 6 s, like one request.
+async fn lookups_through_adapter(probe: &str) -> Result<()> {
+    let Some(host) = probe.split("://").nth(1).and_then(|r| r.split(['/', ':', '?']).next()).map(str::to_string) else { return Ok(()) };
+    if host.parse::<std::net::IpAddr>().is_ok() {
+        return Ok(());
+    }
+    let t0 = std::time::Instant::now();
+    let mut last = String::from("no answer");
+    while t0.elapsed() < Duration::from_secs(6) {
+        let h = host.clone();
+        match tokio::task::spawn_blocking(move || std::net::ToSocketAddrs::to_socket_addrs(&(h.as_str(), 443)).map(|a| a.count())).await {
+            Ok(Ok(n)) if n > 0 => {
+                if t0.elapsed() > Duration::from_millis(300) {
+                    tracing::info!("lookups through the VPN adapter work after {} ms", t0.elapsed().as_millis());
+                }
+                return Ok(());
+            }
+            Ok(Ok(_)) => last = String::from("an empty answer"),
+            Ok(Err(e)) => last = e.to_string(),
+            Err(e) => last = e.to_string(),
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    bail!("DNS lookups through the VPN adapter failed for {host}: {last}")
 }
 
 /// Removes TunRay's adapter device left from an earlier session. Windows keeps it, disconnected, after Xray closes the
