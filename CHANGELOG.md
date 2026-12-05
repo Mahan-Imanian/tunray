@@ -15,6 +15,10 @@ versions may change behaviour and settings.
 - A server list, settings or subscriptions file that TunRay can't read, for example after a power cut, going back to an older version, or another app locking it, is now left as it is and kept as a copy. TunRay won't save over it until it's fixed and TunRay restarts, and says so the first time it skips a save. Before, the next save erased it.
 - TunRay now writes its data files safely: each save is flushed to disk before it replaces the old file, the previous version is kept as a .bak file, and a broken or missing file is restored from it. A failed save, for example on a full disk, now shows a message instead of being ignored.
 - Whole PC now picks a new local port when another app has taken the old one. Before, it kept failing until TunRay was restarted.
+- VPN mode now counts as on only once the TunRay adapter has its address and Windows routes traffic into it. Before, a quick start went live as soon as the adapter was up, and another app's more specific routes could send traffic around the tunnel unnoticed.
+- When the name lookup through VPN mode fails, the error now says so, apart from traffic that fails after the lookup.
+- A local port counts as Xray's only when Windows confirms Xray is the app listening on it.
+- Error messages now stay on screen until closed or for 12 seconds, keep their line breaks, and show the technical details in a box you can expand, copy or open in Logs. Failures that start on this PC say so instead of blaming the server.
 
 ## [0.2.7] - 2026-12-04
 
