@@ -1,0 +1,44 @@
+{
+ "file": "D:\\tunray\\docs\\audit\\evidence\\xray-raw\\xr-001-006-007.json",
+ "serverReadyMs": 23.2,
+ "chainProbe": "ok",
+ "base": {
+  "n": 20,
+  "min": 249.9,
+  "median": 254.4,
+  "max": 277.5
+ },
+ "info": {
+  "n": 10,
+  "min": 250.1,
+  "median": 254.8,
+  "max": 266.9
+ },
+ "geo": {
+  "n": 0
+ },
+ "geoExit": [
+  [
+   23,
+   254
+  ],
+  [
+   23,
+   254
+  ],
+  [
+   23,
+   254.5
+  ]
+ ],
+ "geoipOnly": {
+  "n": 0
+ },
+ "plain": {
+  "n": 10,
+  "min": 251.1,
+  "median": 258.6,
+  "max": 273.4
+ },
+ "leftover": []
+}

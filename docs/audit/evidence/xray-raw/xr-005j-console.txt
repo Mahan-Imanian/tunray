@@ -1,0 +1,9 @@
+0 null Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)
+A unified platform for anti-censorship. | [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json} | [Info] transport/internet/tcp: listening tcp on 127.0.0.1:48334
+[Warning] core: Xray 26.11.9 started
+70000 null Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)
+A unified platform for anti-censorship. | [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json} | [Info] transport/internet/tcp: listening tcp on 127.0.0.1:4464 | [Info] transport/internet/tcp: listening tcp on 127.0.0.1:48340
+[Warning] core: Xray 26.11.9 started
+65536 4294967295 Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)
+A unified platform for anti-censorship. | [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json} | Failed to start: app/proxyman/inbound: failed to listen TCP on 0 > transport/internet: port 0 is not allowed for listening on TCP
+leftover []

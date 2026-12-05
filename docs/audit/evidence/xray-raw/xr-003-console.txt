@@ -1,0 +1,19 @@
+{
+ "iterations": 1000,
+ "singleCloseThenRebindSamePort": 0,
+ "freePorts2_overlap_consecutive": 0,
+ "freePorts2_overlap_withPreviousIteration": 0,
+ "nextPortIsPlusOne": 996,
+ "min": 36965,
+ "max": 64430,
+ "distinct": 2000,
+ "overlapSamples": [],
+ "netshDynamicPortTcp": "\r\nProtocol tcp Dynamic Port Range\r\n---------------------------------\r\nStart Port      : 1024\r\nNumber of Ports : 64511\r\n\r\n"
+}
+
+Protocol tcp Dynamic Port Range
+---------------------------------
+Start Port      : 1024
+Number of Ports : 64511
+
+

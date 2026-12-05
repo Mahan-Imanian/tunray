@@ -1,0 +1,287 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.62s
+     Running unittests src\lib.rs (target\debug\build\vpn-core/acb44399201053e2\out\vpn_core-acb44399201053e2.exe)
+
+running 28 tests
+test netenv::app_tests::running_apps_live ... ignored, reads this machine's processes
+test netenv::app_tests::windows_folder_apps_are_left_out_unless_known ... ok
+test netenv::app_tests::apps_dedupe_by_exe_and_sort_by_name ... ok
+test netenv::app_tests::checksums_match_known_values ... ok
+test netenv::app_tests::and_mask_gives_alpha ... ok
+test openvpn::tests::behind_xray_routes_and_dns_are_left_to_it ... ok
+test openvpn::tests::a_silent_server_fails_after_the_first_reply_time ... ok
+test openvpn::tests::counts_remotes ... ok
+test openvpn::tests::every_address_gets_its_try ... ok
+test openvpn::tests::pinned_remotes_keep_order_and_options ... ok
+test openvpn::tests::plans_pinning_from_lookups ... ok
+test openvpn::tests::reads_openvpns_progress ... ok
+test openvpn::tests::remotes_pin_only_when_safe ... ok
+test openvpn::tests::runtime_lines_come_after_the_config ... ok
+test xray::process::start_log_tests::keeps_a_crash_reason_over_its_stack_and_drops_warnings ... ok
+test xray::process::start_log_tests::keeps_the_last_errors_without_timestamps_or_visited_sites ... ok
+test xray::reroute::tests::a_new_domain_rule_moves_only_that_site ... ok
+test xray::reroute::tests::app_rules_follow_the_program ... ok
+test xray::reroute::tests::global_mode_and_removed_rules ... ok
+test xray::reroute::tests::ports_and_unknown_fields ... ok
+test xray::reroute::tests::proxy_mode_requests_by_name_skip_ip_rules ... ok
+test xray::reroute::tests::same_rules_change_nothing ... ok
+test xray::reroute::tests::rules_both_sets_share_decide_first ... ok
+test xray::reroute::tests::the_same_outbound_by_another_rule_is_no_change ... ok
+test secret::tests::round_trips_and_hides_the_text ... ok
+test xray::process::port_tests::a_listener_is_found_with_its_process ... ok
+test netenv::app_tests::png_round_trips ... ok
+test xray::process::port_tests::a_free_port_never_repeats_a_taken_one ... ok
+
+test result: ok. 27 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\apps.rs (target\debug\build\vpn-core/8ae65d933117ac23\out\apps-8ae65d933117ac23.exe)
+
+running 8 tests
+test real_installs_counts ... ignored
+test plain_link_lists_are_not_mistaken_for_configs ... ok
+test pasted_clash_yaml_is_detected ... ok
+test unknown_app_is_an_error ... ok
+test pasted_singbox_json_is_detected ... ok
+test nekobox_binary_records_are_skipped_with_a_reason ... ok
+test nekoray_json_profiles_keep_groups_and_reality ... ok
+test throne_database_outbounds_are_imported ... ok
+
+test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests\engine.rs (target\debug\build\vpn-core/e79ab7ad5bc9fa0c\out\engine-e79ab7ad5bc9fa0c.exe)
+
+running 13 tests
+test register_13_local_inbounds_require_auth_and_loopback ... ok
+test configs_that_go_around_another_vpn_are_valid_xray ... ok
+test hysteria2_links_make_valid_xray_configs ... ok
+test register_7_bad_core_update_rolls_back ... ok
+test register_13_socks_without_credentials_is_refused ... ok
+test a_server_xray_refuses_does_not_stop_the_rest_of_the_test ... ok
+test the_config_in_front_of_openvpn_passes_xray_validation ... ok
+test rules_change_on_a_live_connection_without_a_restart ... ok
+test register_9_generated_configs_pass_xray_validation ... ok
+test register_8_core_crash_is_restarted ... ok
+test real_delay_test_reports_working_and_dead_servers ... ok
+test register_11_dead_server_never_reports_connected ... ok
+test register_12_switch_to_dead_server_keeps_current_tunnel ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.90s
+
+     Running tests\fronted.rs (target\debug\build\vpn-core/0ab13e44c9d665c9\out\fronted-0ab13e44c9d665c9.exe)
+
+running 4 tests
+test fronted_dns_and_https_work_behind_socks ... ignored
+test in_front_of_openvpn_doh_needs_no_lookup_and_freedom_uses_xrays_dns ... ok
+test vpn_mode_without_openvpn_keeps_its_dns_and_outbounds ... ok
+test the_fronted_config_passes_xray_validation ... ok
+
+test result: ok. 3 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 4.01s
+
+     Running tests\journal.rs (target\debug\build\vpn-core/7b67cb27ea0bf56f\out\journal-7b67cb27ea0bf56f.exe)
+
+running 3 tests
+test reading_weak_host_send_works_without_admin ... ok
+test register_4_settings_come_back_after_a_crash ... ok
+test register_4_a_failed_restore_is_kept_for_the_next_start ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests\netenv.rs (target\debug\build\vpn-core/406f1c348b6eb27f\out\netenv-406f1c348b6eb27f.exe)
+
+running 10 tests
+test a_vpn_that_is_installed_but_disconnected_is_not_a_conflict ... ok
+test register_6_tun_subnet_avoids_ranges_in_use ... ok
+test register_5_another_vpn_adapter_is_reported_but_does_not_block_tun ... ok
+test tests_bind_to_wifi_only_while_another_vpn_is_connected ... ok
+test register_5_a_clean_system_has_no_conflicts ... ok
+test a_connected_vpn_is_named_by_product ... ok
+test tests_also_go_around_tunrays_own_vpn_mode ... ok
+test live_scan_is_fast ... ok
+test registers_1_to_3_vpn_mode_config_is_valid_xray ... ok
+test chaining_through_another_vpn_is_valid_xray ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.77s
+
+     Running tests\ovpn.rs (target\debug\build\vpn-core/356ae8ab0743f5fe\out\ovpn-356ae8ab0743f5fe.exe)
+
+running 17 tests
+test file_references_must_be_inline ... ok
+test connection_blocks_are_sanitised_too ... ok
+test ids_ignore_saved_sign_in_details ... ok
+test auth_user_pass_is_noted_and_inline_details_are_taken_out ... ok
+test a_certificate_without_its_key_is_left_out ... ok
+test commands_files_and_control_are_stripped ... ok
+test a_client_config_becomes_one_openvpn_server ... ok
+test protocols_other_apps_write_are_spelled_for_openvpn ... ok
+test old_configs_are_brought_up_to_openvpn_2_6 ... ok
+test pasted_configs_are_told_apart_from_links ... ok
+test server_tap_and_static_key_configs_are_refused ... ok
+test reachability::udp_with_tls_auth_is_not_guessed_at ... ok
+test the_service_check_accepts_clean_configs_only ... ok
+test reachability::udp_servers_answer_the_reset_packet ... ok
+test reachability::tcp_servers_are_pinged_with_an_openvpn_hello ... ok
+test reachability::a_closed_port_fails ... ok
+test reachability::a_handshake_alone_is_not_a_ping ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s
+
+     Running tests\ovpn_hello.rs (target\debug\build\vpn-core/b82129faba49b8dd\out\ovpn_hello-b82129faba49b8dd.exe)
+
+running 1 test
+test signed_and_encrypted_hellos_get_an_answer ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.10s
+
+     Running tests\parser.rs (target\debug\build\vpn-core/e32eb1ba72878aa1\out\parser-e32eb1ba72878aa1.exe)
+
+running 14 tests
+test a_raw_slash_in_the_password_does_not_lose_the_host ... ok
+test bare_scheme_words_are_rejected_not_panics ... ok
+test hysteria2_and_wireguard_parse ... ok
+test register_10_unknown_fields_never_reject_a_link ... ok
+test ids_are_stable_and_unique ... ok
+test register_10_bad_lines_are_reported_not_fatal ... ok
+test names_lose_hidden_direction_controls_but_keep_flags_and_emoji ... ok
+test non_ascii_hosts_become_punycode ... ok
+test trojan_defaults_to_tls ... ok
+test vless_reality_vision ... ok
+test shadowsocks_sip002_and_legacy ... ok
+test subscription_headers_are_read ... ok
+test vless_xhttp_with_extra_json ... ok
+test vmess_base64_json ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests\routing.rs (target\debug\build\vpn-core/4e9c32f7d1ad0f04\out\routing-4e9c32f7d1ad0f04.exe)
+
+running 7 tests
+test a_preset_turned_on_in_an_older_version_gains_its_new_sites ... ok
+test apps_become_process_rules_with_their_case_kept ... ok
+test first_enabled_rule_wins_and_global_mode_ignores_rules ... ok
+test matching_follows_xray_semantics ... ok
+test what_people_type_becomes_a_matcher ... ok
+test app_rules_are_valid_xray_and_steer_one_app ... ok
+test routed_config_is_valid_xray ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.94s
+
+     Running tests\startup.rs (target\debug\build\vpn-core/c5bb041f14e8b7b6\out\startup-c5bb041f14e8b7b6.exe)
+
+running 9 tests
+test vpn_002_a_core_that_exits_says_why ... ok
+test vpn_007_access_log_lines_stay_out_of_errors ... ok
+test vpn_005_a_port_held_by_another_app_is_not_taken_for_xray ... ok
+test vpn_006_a_normal_core_starts ... ok
+test vpn_008_a_core_killed_after_start_is_restarted ... ok
+test vpn_003_a_stuck_core_shows_its_last_error ... ok
+test vpn_009_wintun_errors_on_stderr_are_kept ... ok
+test vpn_001_a_core_still_setting_up_its_tun_is_not_failed_at_8_s ... ok
+test vpn_004_endless_tun_retries_still_end ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.04s
+
+     Running tests\system.rs (target\debug\build\vpn-core/d7e8d02c42092f59\out\system-d7e8d02c42092f59.exe)
+
+running 2 tests
+test register_14_system_proxy_is_journaled_and_restored ... ok
+test v2rayn_import_reads_password_column_and_groups ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+     Running unittests src\lib.rs (target\debug\build\vpn-ipc/ad23c98dbaac0787\out\vpn_ipc-ad23c98dbaac0787.exe)
+
+running 1 test
+test tests::import_sources_old_and_new_forms ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\build\vpn-svc/4866575036375bda\out\vpn_svc-4866575036375bda.exe)
+
+running 18 tests
+test proto::tests::accepts_hysteria2 ... ok
+test proto::tests::line_reader_caps_length ... ok
+test proto::openvpn_tests::a_sanitised_openvpn_config_passes ... ok
+test proto::tests::dns_and_mtu_are_checked ... ok
+test proto::openvpn_tests::sign_in_details_are_bounded ... ok
+test proto::tests::accepts_a_normal_start ... ok
+test proto::tests::parses_requests ... ok
+test proto::tests::reply_and_event_shapes ... ok
+test proto::tests::rejects_control_characters_and_long_fields ... ok
+test proto::tests::reset_ports_are_checked ... ok
+test proto::tests::rejects_unknown_requests_and_raw_config_fields ... ok
+test proto::openvpn_tests::a_config_that_was_not_sanitised_is_refused ... ok
+test secure::tests::program_files_check ... ok
+test proto::tests::rejects_bad_addresses ... ok
+test proto::tests::xhttp_extra_cannot_reach_files ... ok
+test secure::tests::descriptors_parse ... ok
+test proto::tests::routing_is_normalized_and_file_matchers_fail ... ok
+test proto::tests::a_line_read_in_two_tries_arrives_whole ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running unittests src\main.rs (target\debug\build\vpn-svc/c03d30c361da1831\out\tunray_svc-c03d30c361da1831.exe)
+
+running 4 tests
+test netreset::tests::a_port_nothing_listens_on_is_left_alone ... ok
+test netreset::tests::adapter_picks_only_its_own_changed_connections ... ok
+test vpn::tests::subnets_overlap_by_the_shorter_prefix ... ok
+test netreset::tests::loopback_picks_both_ends_and_keeps_the_unchanged ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\main.rs (target\debug\build\vpnctl/b8671b13c9d4610f\out\vpnctl-b8671b13c9d4610f.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\main.rs (target\debug\build\vpnd/3983a80a81a07243\out\tunrayd-3983a80a81a07243.exe)
+
+running 26 tests
+test daemon::mode_tests::leaving_vpn_mode_ends_openvpn_and_reopens_xray ... ok
+test daemon::mode_tests::unchanged_mode_leaves_a_vpn_session_alone ... ok
+test daemon::mode_tests::a_running_connect_is_not_replaced_by_the_server_it_leaves ... ok
+test daemon::mode_tests::a_port_that_did_not_open_is_not_blamed_on_the_server ... ok
+test daemon::log_level_tests::one_doh_server_missing_is_not_an_error ... ok
+test daemon::switch_and_reset_tests::only_a_recent_pass_skips_the_check ... ok
+test daemon::switch_and_reset_tests::the_apps_port_is_read_from_the_access_log ... ok
+test daemon::switch_and_reset_tests::proxy_flows_reset_only_when_their_route_moves ... ok
+test daemon::switch_and_reset_tests::a_failed_switch_goes_back_to_the_previous_server_only ... ok
+test daemon::test_join_tests::only_a_live_run_of_the_same_kind_is_joined ... ok
+test daemon::test_join_tests::requests_after_a_cancel_merge_into_one_run ... ok
+test diagnose::tests::classifies_the_three_cases ... ok
+test diagnostics::tests::addresses_and_ids_are_removed_but_ports_and_words_stay ... ok
+test resilience::tests::a_long_gap_between_ticks_means_sleep ... ok
+test resilience::tests::network_signature_ignores_noise_but_sees_real_changes ... ok
+test resilience::tests::network_signature_ignores_tunrays_own_adapter ... ok
+test diagnostics::tests::server_names_hosts_and_sni_are_removed ... ok
+test resilience::tests::retries_the_same_server_then_the_fastest_working_ones ... ok
+test subs::tests::limits_warn_near_expiry_and_quota ... ok
+test subs::tests::merge_keeps_the_live_server ... ok
+test subs::tests::merge_keeps_ids_adds_and_drops ... ok
+test daemon::load_tests::a_missing_or_good_file_keeps_no_copy ... ok
+test subs::tests::names_are_unique ... ok
+test daemon::system_port_tests::a_loopback_listener_counts_as_taken_with_lan_access_on ... ok
+test daemon::system_port_tests::a_taken_proxy_port_is_replaced_before_a_new_connection_only ... ok
+test daemon::load_tests::an_unreadable_file_is_kept_before_the_defaults_replace_it ... ok
+
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Doc-tests vpn_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests vpn_ipc
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests vpn_svc
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+exit=0

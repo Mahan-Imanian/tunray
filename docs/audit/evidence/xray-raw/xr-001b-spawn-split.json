@@ -1,0 +1,132 @@
+{
+  "runs": [
+    {
+      "args": "version",
+      "spawnCallMs": 218,
+      "firstStdoutMs": 247
+    },
+    {
+      "args": "run -config stdin:",
+      "spawnCallMs": 216.7,
+      "firstStdoutMs": 246.3
+    },
+    {
+      "args": "version",
+      "spawnCallMs": 218,
+      "firstStdoutMs": 249.2
+    },
+    {
+      "args": "run -config stdin:",
+      "spawnCallMs": 219.1,
+      "firstStdoutMs": 248.8
+    },
+    {
+      "args": "version",
+      "spawnCallMs": 218.1,
+      "firstStdoutMs": 247.4
+    },
+    {
+      "args": "run -config stdin:",
+      "spawnCallMs": 216.9,
+      "firstStdoutMs": 246.4
+    },
+    {
+      "args": "version",
+      "spawnCallMs": 218.6,
+      "firstStdoutMs": 248
+    },
+    {
+      "args": "run -config stdin:",
+      "spawnCallMs": 224.3,
+      "firstStdoutMs": 255.2
+    },
+    {
+      "args": "version",
+      "spawnCallMs": 217.3,
+      "firstStdoutMs": 246.4
+    },
+    {
+      "args": "run -config stdin:",
+      "spawnCallMs": 216.4,
+      "firstStdoutMs": 245.7
+    },
+    {
+      "args": "version",
+      "spawnCallMs": 220,
+      "firstStdoutMs": 249.3
+    },
+    {
+      "args": "run -config stdin:",
+      "spawnCallMs": 231,
+      "firstStdoutMs": 260.1
+    },
+    {
+      "args": "version",
+      "spawnCallMs": 216.3,
+      "firstStdoutMs": 248.3
+    },
+    {
+      "args": "run -config stdin:",
+      "spawnCallMs": 218.2,
+      "firstStdoutMs": 247.5
+    },
+    {
+      "args": "version",
+      "spawnCallMs": 218.7,
+      "firstStdoutMs": 249.1
+    },
+    {
+      "args": "run -config stdin:",
+      "spawnCallMs": 216.3,
+      "firstStdoutMs": 244.9
+    },
+    {
+      "args": "version",
+      "spawnCallMs": 217.3,
+      "firstStdoutMs": 247.1
+    },
+    {
+      "args": "run -config stdin:",
+      "spawnCallMs": 216.4,
+      "firstStdoutMs": 245.8
+    },
+    {
+      "args": "version",
+      "spawnCallMs": 218.9,
+      "firstStdoutMs": 249.9
+    },
+    {
+      "args": "run -config stdin:",
+      "spawnCallMs": 217,
+      "firstStdoutMs": 246.4
+    }
+  ],
+  "version": {
+    "spawn": {
+      "n": 10,
+      "min": 216.3,
+      "median": 218.1,
+      "max": 220
+    },
+    "first": {
+      "n": 10,
+      "min": 246.4,
+      "median": 248.2,
+      "max": 249.9
+    }
+  },
+  "run": {
+    "spawn": {
+      "n": 10,
+      "min": 216.3,
+      "median": 216.9,
+      "max": 231
+    },
+    "first": {
+      "n": 10,
+      "min": 244.9,
+      "median": 246.4,
+      "max": 260.1
+    }
+  }
+}

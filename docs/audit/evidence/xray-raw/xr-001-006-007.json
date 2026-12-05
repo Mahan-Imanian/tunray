@@ -1,0 +1,1538 @@
+{
+  "preExistingXrayPids": [
+    8256
+  ],
+  "serverReadyMs": 23.2,
+  "serverOutput": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n2026/12/05 08:32:58.550120 [Info] infra/conf/serial: Reading config: &{Name:D:\\trbench\\server.json Format:json}\r\n2026/12/05 08:32:58.550656 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n2026/12/05 08:32:58.551202 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n2026/12/05 08:32:58.551202 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n2026/12/05 08:32:58.551202 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n2026/12/05 08:32:58.551202 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n2026/12/05 08:32:58.551202 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n2026/12/05 08:32:58.551202 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n2026/12/05 08:32:58.551202 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n2026/12/05 08:32:58.551202 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n2026/12/05 08:32:58.551202 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n2026/12/05 08:32:58.551202 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n2026/12/05 08:32:58.551202 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n2026/12/05 08:32:58.551202 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n2026/12/05 08:32:58.551202 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n2026/12/05 08:32:58.551202 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n2026/12/05 08:32:58.551202 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n2026/12/05 08:32:58.551202 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n2026/12/05 08:32:58.551202 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n2026/12/05 08:32:58.551202 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n2026/12/05 08:32:58.551202 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n2026/12/05 08:32:58.551202 [Warning] infra/conf: The \"freedom.domainStrategy\" setting is deprecated and will be removed. For compatibility, its value has been automatically migrated to \"sockopt.domainStrategy\". Please update your config before removal.\r\n2026/12/05 08:32:58.559518 [Warning] core: Xray 26.11.9 started\r\n2026/12/05 08:32:58.560559 from 127.0.0.1:52350 rejected  common/drain: common/drain: unable to drain connection > EOF > proxy/shadowsocks: failed to read 50 bytes > EOF\r\n2026/12/05 08:33:05.787340 from 127.0.0.1:8488 accepted tcp:127.0.0.1:52347\r\n",
+  "chainProbe": "ok",
+  "base": {
+    "label": "XR-001 ss outbound, loglevel warning",
+    "stats": {
+      "n": 20,
+      "min": 249.9,
+      "median": 254.4,
+      "max": 277.5
+    },
+    "runs": [
+      {
+        "run": 1,
+        "socks": 52357,
+        "http": 52358,
+        "socksOpenMs": 254.2,
+        "httpOpenMs": 258.4,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            249.9,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            250.5,
+            "2026/12/05 08:32:59.078042 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            251.4,
+            "2026/12/05 08:32:59.079129 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            253.7,
+            "2026/12/05 08:32:59.081827 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 2,
+        "socks": 52364,
+        "http": 52365,
+        "socksOpenMs": 249.9,
+        "httpOpenMs": 262.6,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            246,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            246.4,
+            "2026/12/05 08:32:59.401050 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            247.4,
+            "2026/12/05 08:32:59.402145 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            249.5,
+            "2026/12/05 08:32:59.403943 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 3,
+        "socks": 48654,
+        "http": 48655,
+        "socksOpenMs": 250.8,
+        "httpOpenMs": 265.9,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            246.9,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            247.3,
+            "2026/12/05 08:32:59.734056 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            248.3,
+            "2026/12/05 08:32:59.735117 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            250.3,
+            "2026/12/05 08:32:59.736887 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 4,
+        "socks": 8346,
+        "http": 8347,
+        "socksOpenMs": 251.2,
+        "httpOpenMs": 263.5,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            247.1,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            247.5,
+            "2026/12/05 08:33:00.070132 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            248.4,
+            "2026/12/05 08:33:00.071217 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            250.9,
+            "2026/12/05 08:33:00.073546 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 5,
+        "socks": 8352,
+        "http": 8353,
+        "socksOpenMs": 251.3,
+        "httpOpenMs": 262.5,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            247.5,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            247.8,
+            "2026/12/05 08:33:00.404071 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            248.6,
+            "2026/12/05 08:33:00.404644 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            250.9,
+            "2026/12/05 08:33:00.406756 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 6,
+        "socks": 8359,
+        "http": 8360,
+        "socksOpenMs": 255.5,
+        "httpOpenMs": 264.1,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            251.4,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            251.8,
+            "2026/12/05 08:33:00.739808 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            252.9,
+            "2026/12/05 08:33:00.740860 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            255.1,
+            "2026/12/05 08:33:00.743012 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 7,
+        "socks": 8366,
+        "http": 8367,
+        "socksOpenMs": 257.2,
+        "httpOpenMs": 262,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            252.6,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            253,
+            "2026/12/05 08:33:01.076000 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            253.9,
+            "2026/12/05 08:33:01.077566 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            256.7,
+            "2026/12/05 08:33:01.080146 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 8,
+        "socks": 8377,
+        "http": 8378,
+        "socksOpenMs": 254.1,
+        "httpOpenMs": 267.1,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            250,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            250.4,
+            "2026/12/05 08:33:01.401513 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            251.4,
+            "2026/12/05 08:33:01.402557 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            253.6,
+            "2026/12/05 08:33:01.405113 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 9,
+        "socks": 8384,
+        "http": 8385,
+        "socksOpenMs": 254.9,
+        "httpOpenMs": 262.6,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            251.1,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            251.5,
+            "2026/12/05 08:33:01.740001 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            252.4,
+            "2026/12/05 08:33:01.741024 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            254.5,
+            "2026/12/05 08:33:01.743086 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 10,
+        "socks": 8391,
+        "http": 8392,
+        "socksOpenMs": 266.7,
+        "httpOpenMs": 277.3,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            262.8,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            263.1,
+            "2026/12/05 08:33:02.086230 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            264,
+            "2026/12/05 08:33:02.087253 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            266.2,
+            "2026/12/05 08:33:02.089340 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 11,
+        "socks": 8398,
+        "http": 8399,
+        "socksOpenMs": 251.8,
+        "httpOpenMs": 262,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            247.8,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            248.2,
+            "2026/12/05 08:33:02.417705 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            249.1,
+            "2026/12/05 08:33:02.418731 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            251.4,
+            "2026/12/05 08:33:02.421300 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 12,
+        "socks": 8405,
+        "http": 8406,
+        "socksOpenMs": 256.1,
+        "httpOpenMs": 266.4,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            252.1,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            252.5,
+            "2026/12/05 08:33:02.751738 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            253.3,
+            "2026/12/05 08:33:02.752588 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            255.6,
+            "2026/12/05 08:33:02.754728 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 13,
+        "socks": 8412,
+        "http": 8413,
+        "socksOpenMs": 254.4,
+        "httpOpenMs": 262.7,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            250.6,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            250.9,
+            "2026/12/05 08:33:03.074380 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            251.9,
+            "2026/12/05 08:33:03.074946 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            254.1,
+            "2026/12/05 08:33:03.077264 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 14,
+        "socks": 8419,
+        "http": 8420,
+        "socksOpenMs": 259.1,
+        "httpOpenMs": 261.9,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            255,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            255.4,
+            "2026/12/05 08:33:03.410952 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            256.3,
+            "2026/12/05 08:33:03.412065 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            258.6,
+            "2026/12/05 08:33:03.414188 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 15,
+        "socks": 8426,
+        "http": 8427,
+        "socksOpenMs": 250.9,
+        "httpOpenMs": 266.9,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            247.1,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            247.5,
+            "2026/12/05 08:33:03.733944 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            248.4,
+            "2026/12/05 08:33:03.735108 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            250.5,
+            "2026/12/05 08:33:03.737431 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 16,
+        "socks": 8437,
+        "http": 8438,
+        "socksOpenMs": 257.7,
+        "httpOpenMs": 261.3,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            253.7,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            254.1,
+            "2026/12/05 08:33:04.078449 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            255.1,
+            "2026/12/05 08:33:04.079504 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            257.3,
+            "2026/12/05 08:33:04.081624 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 17,
+        "socks": 8446,
+        "http": 8447,
+        "socksOpenMs": 277.5,
+        "httpOpenMs": 286.7,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            273.8,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            274.1,
+            "2026/12/05 08:33:04.431710 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            274.9,
+            "2026/12/05 08:33:04.432827 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            277.2,
+            "2026/12/05 08:33:04.434635 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 18,
+        "socks": 8457,
+        "http": 8458,
+        "socksOpenMs": 254.3,
+        "httpOpenMs": 271.4,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            250.5,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            250.9,
+            "2026/12/05 08:33:04.763862 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            251.7,
+            "2026/12/05 08:33:04.764953 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            253.9,
+            "2026/12/05 08:33:04.767131 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 19,
+        "socks": 8468,
+        "http": 8469,
+        "socksOpenMs": 263.4,
+        "httpOpenMs": 278.8,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            259.5,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            259.9,
+            "2026/12/05 08:33:05.113241 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            260.8,
+            "2026/12/05 08:33:05.114405 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            263,
+            "2026/12/05 08:33:05.116738 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 20,
+        "socks": 8476,
+        "http": 8477,
+        "socksOpenMs": 250,
+        "httpOpenMs": 263.1,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            246.1,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            246.5,
+            "2026/12/05 08:33:05.448381 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            247.4,
+            "2026/12/05 08:33:05.449486 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            249.7,
+            "2026/12/05 08:33:05.451279 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      }
+    ]
+  },
+  "logs": {
+    "warning": {
+      "socksOpenMs": 250.4,
+      "stdout": [
+        [
+          247,
+          "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+        ],
+        [
+          247.2,
+          "2026/12/05 08:33:06.041985 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+        ],
+        [
+          248,
+          "2026/12/05 08:33:06.042508 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+        ],
+        [
+          250.1,
+          "2026/12/05 08:33:06.044685 [Warning] core: Xray 26.11.9 started\r\n"
+        ]
+      ],
+      "stderr": []
+    },
+    "info": {
+      "socksOpenMs": 246.8,
+      "stdout": [
+        [
+          243.1,
+          "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+        ],
+        [
+          243.5,
+          "2026/12/05 08:33:06.805333 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+        ],
+        [
+          244.4,
+          "2026/12/05 08:33:06.805928 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+        ],
+        [
+          246.4,
+          "2026/12/05 08:33:06.808194 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:43555\r\n"
+        ],
+        [
+          246.8,
+          "2026/12/05 08:33:06.808737 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:43556\r\n2026/12/05 08:33:06.808737 [Warning] core: Xray 26.11.9 started\r\n"
+        ],
+        [
+          247,
+          "2026/12/05 08:33:06.808737 [Info] [815521476] proxy/socks: Connection closed immediately, likely health check connection\r\n"
+        ]
+      ],
+      "stderr": []
+    },
+    "debug": {
+      "socksOpenMs": 255.9,
+      "stdout": [
+        [
+          252.3,
+          "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+        ],
+        [
+          252.7,
+          "2026/12/05 08:33:07.578930 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+        ],
+        [
+          253.5,
+          "2026/12/05 08:33:07.580015 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+        ],
+        [
+          253.8,
+          "2026/12/05 08:33:07.580015 [Debug] app/log: Logger started\r\n"
+        ],
+        [
+          253.9,
+          "2026/12/05 08:33:07.580015 [Debug] app/proxyman/inbound: creating stream worker on 127.0.0.1:43561\r\n2026/12/05 08:33:07.580015 [Debug] app/proxyman/inbound: creating stream worker on 127.0.0.1:43562\r\n"
+        ],
+        [
+          255.5,
+          "2026/12/05 08:33:07.582140 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:43561\r\n"
+        ],
+        [
+          255.9,
+          "2026/12/05 08:33:07.582140 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:43562\r\n2026/12/05 08:33:07.582140 [Warning] core: Xray 26.11.9 started\r\n"
+        ],
+        [
+          256.5,
+          "2026/12/05 08:33:07.582678 [Info] [1575735307] proxy/socks: Connection closed immediately, likely health check connection\r\n"
+        ]
+      ],
+      "stderr": []
+    }
+  },
+  "infoRuns": {
+    "label": "XR-006 loglevel info time-to-port",
+    "stats": {
+      "n": 10,
+      "min": 250.1,
+      "median": 254.8,
+      "max": 266.9
+    },
+    "runs": [
+      {
+        "run": 1,
+        "socks": 43568,
+        "http": 43569,
+        "socksOpenMs": 266.9,
+        "httpOpenMs": 278.9,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            263.1,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            263.3,
+            "2026/12/05 08:33:08.356473 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            264.1,
+            "2026/12/05 08:33:08.357012 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            266.4,
+            "2026/12/05 08:33:08.359271 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:43568\r\n"
+          ],
+          [
+            266.8,
+            "2026/12/05 08:33:08.359785 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:43569\r\n2026/12/05 08:33:08.359785 [Warning] core: Xray 26.11.9 started\r\n"
+          ],
+          [
+            267.4,
+            "2026/12/05 08:33:08.360303 [Info] [1966947424] proxy/socks: Connection closed immediately, likely health check connection\r\n"
+          ],
+          [
+            279.2,
+            "2026/12/05 08:33:08.372378 [Info] [2989004995] app/proxyman/inbound: connection ends > proxy/http: failed to read http request > EOF\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 2,
+        "socks": 43574,
+        "http": 43575,
+        "socksOpenMs": 259.3,
+        "httpOpenMs": 264.1,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            255.6,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            256,
+            "2026/12/05 08:33:08.697696 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            257,
+            "2026/12/05 08:33:08.698768 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            258.9,
+            "2026/12/05 08:33:08.700381 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:43574\r\n"
+          ],
+          [
+            259.4,
+            "2026/12/05 08:33:08.700960 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:43575\r\n"
+          ],
+          [
+            259.5,
+            "2026/12/05 08:33:08.700960 [Warning] core: Xray 26.11.9 started\r\n"
+          ],
+          [
+            259.7,
+            "2026/12/05 08:33:08.701520 [Info] [4075380717] proxy/socks: Connection closed immediately, likely health check connection\r\n"
+          ],
+          [
+            264.4,
+            "2026/12/05 08:33:08.706121 [Info] [3136880794] app/proxyman/inbound: connection ends > proxy/http: failed to read http request > EOF\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 3,
+        "socks": 43582,
+        "http": 43583,
+        "socksOpenMs": 254.2,
+        "httpOpenMs": 259.8,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            250.2,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            250.6,
+            "2026/12/05 08:33:09.027438 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            251.6,
+            "2026/12/05 08:33:09.028501 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            253.7,
+            "2026/12/05 08:33:09.030680 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:43583\r\n2026/12/05 08:33:09.030680 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:43582\r\n"
+          ],
+          [
+            254.1,
+            "2026/12/05 08:33:09.030680 [Warning] core: Xray 26.11.9 started\r\n"
+          ],
+          [
+            254.6,
+            "2026/12/05 08:33:09.031753 [Info] [1455709891] proxy/socks: Connection closed immediately, likely health check connection\r\n"
+          ],
+          [
+            260.1,
+            "2026/12/05 08:33:09.037213 [Info] [55322758] app/proxyman/inbound: connection ends > proxy/http: failed to read http request > EOF\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 4,
+        "socks": 43591,
+        "http": 43592,
+        "socksOpenMs": 255.5,
+        "httpOpenMs": 266.9,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            251.9,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            252.1,
+            "2026/12/05 08:33:09.346126 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            253,
+            "2026/12/05 08:33:09.346738 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            255,
+            "2026/12/05 08:33:09.349112 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:43591\r\n"
+          ],
+          [
+            255.4,
+            "2026/12/05 08:33:09.349112 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:43592\r\n2026/12/05 08:33:09.349112 [Warning] core: Xray 26.11.9 started\r\n"
+          ],
+          [
+            256,
+            "2026/12/05 08:33:09.349635 [Info] [1429297984] proxy/socks: Connection closed immediately, likely health check connection\r\n"
+          ],
+          [
+            267.3,
+            "2026/12/05 08:33:09.361115 [Info] [3875850509] app/proxyman/inbound: connection ends > proxy/http: failed to read http request > EOF\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 5,
+        "socks": 43602,
+        "http": 43603,
+        "socksOpenMs": 250.8,
+        "httpOpenMs": 263.3,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            246.6,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            247,
+            "2026/12/05 08:33:09.676035 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            248,
+            "2026/12/05 08:33:09.677159 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            250.4,
+            "2026/12/05 08:33:09.678991 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:43602\r\n"
+          ],
+          [
+            250.8,
+            "2026/12/05 08:33:09.679566 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:43603\r\n2026/12/05 08:33:09.679566 [Warning] core: Xray 26.11.9 started\r\n"
+          ],
+          [
+            251.3,
+            "2026/12/05 08:33:09.680148 [Info] [1436737703] proxy/socks: Connection closed immediately, likely health check connection\r\n"
+          ],
+          [
+            263.7,
+            "2026/12/05 08:33:09.692523 [Info] [2496298590] app/proxyman/inbound: connection ends > proxy/http: failed to read http request > EOF\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 6,
+        "socks": 43608,
+        "http": 43609,
+        "socksOpenMs": 257.6,
+        "httpOpenMs": 262.2,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            253.6,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            254,
+            "2026/12/05 08:33:10.014938 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            254.9,
+            "2026/12/05 08:33:10.016043 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            257.2,
+            "2026/12/05 08:33:10.017730 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:43608\r\n2026/12/05 08:33:10.018248 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:43609\r\n"
+          ],
+          [
+            257.6,
+            "2026/12/05 08:33:10.018248 [Warning] core: Xray 26.11.9 started\r\n"
+          ],
+          [
+            258.1,
+            "2026/12/05 08:33:10.018838 [Info] [2737782636] proxy/socks: Connection closed immediately, likely health check connection\r\n"
+          ],
+          [
+            262.4,
+            "2026/12/05 08:33:10.023533 [Info] [3273252512] app/proxyman/inbound: connection ends > proxy/http: failed to read http request > EOF\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 7,
+        "socks": 43615,
+        "http": 43616,
+        "socksOpenMs": 255.4,
+        "httpOpenMs": 270.2,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            251.6,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            252,
+            "2026/12/05 08:33:10.345656 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            253,
+            "2026/12/05 08:33:10.346722 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            254.9,
+            "2026/12/05 08:33:10.348962 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:43615\r\n"
+          ],
+          [
+            255.4,
+            "2026/12/05 08:33:10.349479 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:43616\r\n2026/12/05 08:33:10.349479 [Warning] core: Xray 26.11.9 started\r\n"
+          ],
+          [
+            255.7,
+            "2026/12/05 08:33:10.350016 [Info] [1898149937] proxy/socks: Connection closed immediately, likely health check connection\r\n"
+          ],
+          [
+            270.6,
+            "2026/12/05 08:33:10.364548 [Info] [1795777835] app/proxyman/inbound: connection ends > proxy/http: failed to read http request > EOF\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 8,
+        "socks": 43621,
+        "http": 43622,
+        "socksOpenMs": 250.1,
+        "httpOpenMs": 263.2,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            246.1,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            246.5,
+            "2026/12/05 08:33:10.680108 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            247.4,
+            "2026/12/05 08:33:10.681283 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            249.7,
+            "2026/12/05 08:33:10.683097 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:43621\r\n2026/12/05 08:33:10.683668 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:43622\r\n"
+          ],
+          [
+            250,
+            "2026/12/05 08:33:10.683668 [Warning] core: Xray 26.11.9 started\r\n"
+          ],
+          [
+            250.4,
+            "2026/12/05 08:33:10.684188 [Info] [1528677045] proxy/socks: Connection closed immediately, likely health check connection\r\n"
+          ],
+          [
+            263.6,
+            "2026/12/05 08:33:10.697023 [Info] [1798556896] app/proxyman/inbound: connection ends > proxy/http: failed to read http request > EOF\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 9,
+        "socks": 43627,
+        "http": 43628,
+        "socksOpenMs": 252.3,
+        "httpOpenMs": 258,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            248.2,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            248.6,
+            "2026/12/05 08:33:11.009815 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            249.6,
+            "2026/12/05 08:33:11.010915 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            251.9,
+            "2026/12/05 08:33:11.013099 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:43627\r\n"
+          ],
+          [
+            252.3,
+            "2026/12/05 08:33:11.013648 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:43628\r\n2026/12/05 08:33:11.013648 [Warning] core: Xray 26.11.9 started\r\n"
+          ],
+          [
+            252.6,
+            "2026/12/05 08:33:11.014165 [Info] [3004528449] proxy/socks: Connection closed immediately, likely health check connection\r\n"
+          ],
+          [
+            258.3,
+            "2026/12/05 08:33:11.019769 [Info] [3433451495] app/proxyman/inbound: connection ends > proxy/http: failed to read http request > EOF\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 10,
+        "socks": 43634,
+        "http": 43635,
+        "socksOpenMs": 251.6,
+        "httpOpenMs": 261.5,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            248,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            248.3,
+            "2026/12/05 08:33:11.338553 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            249.2,
+            "2026/12/05 08:33:11.339757 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            251.1,
+            "2026/12/05 08:33:11.342033 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:43634\r\n2026/12/05 08:33:11.342033 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:43635\r\n"
+          ],
+          [
+            251.5,
+            "2026/12/05 08:33:11.342033 [Warning] core: Xray 26.11.9 started\r\n"
+          ],
+          [
+            251.8,
+            "2026/12/05 08:33:11.342576 [Info] [4165381284] proxy/socks: Connection closed immediately, likely health check connection\r\n"
+          ],
+          [
+            261.9,
+            "2026/12/05 08:33:11.352561 [Info] [2343298940] app/proxyman/inbound: connection ends > proxy/http: failed to read http request > EOF\r\n"
+          ]
+        ],
+        "stderr": []
+      }
+    ]
+  },
+  "geoRuns": {
+    "label": "XR-007 geosite:cn + geoip:private, no .dat files",
+    "stats": {
+      "n": 0
+    },
+    "runs": [
+      {
+        "run": 1,
+        "socks": 43641,
+        "http": 43642,
+        "socksOpenMs": null,
+        "httpOpenMs": null,
+        "exitedEarly": 23,
+        "exitAt": 254,
+        "stdout": [
+          [
+            248.2,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            248.5,
+            "2026/12/05 08:33:11.670714 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            249.3,
+            "Failed to start: main: failed to load config files: [stdin:] > infra/conf: failed to build routing configuration > infra/conf: invalid field rule > common/geodata: illegal domain rule: geosite:cn > common/geodata: failed to open geosite.dat > GetFileAttributesEx D:\\tunray\\core\\cores\\26.11.9\\geosite.dat: The system cannot find the file specified.\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 2,
+        "socks": 43647,
+        "http": 43648,
+        "socksOpenMs": null,
+        "httpOpenMs": null,
+        "exitedEarly": 23,
+        "exitAt": 254,
+        "stdout": [
+          [
+            247.1,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            247.5,
+            "2026/12/05 08:33:11.987057 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            248.3,
+            "Failed to start: main: failed to load config files: [stdin:] > infra/conf: failed to build routing configuration > infra/conf: invalid field rule > common/geodata: illegal domain rule: geosite:cn > common/geodata: failed to open geosite.dat > GetFileAttributesEx D:\\tunray\\core\\cores\\26.11.9\\geosite.dat: The system cannot find the file specified.\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 3,
+        "socks": 43654,
+        "http": 43655,
+        "socksOpenMs": null,
+        "httpOpenMs": null,
+        "exitedEarly": 23,
+        "exitAt": 254.5,
+        "stdout": [
+          [
+            249.4,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            249.9,
+            "2026/12/05 08:33:12.307784 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            250.7,
+            "Failed to start: main: failed to load config files: [stdin:] > infra/conf: failed to build routing configuration > infra/conf: invalid field rule > common/geodata: illegal domain rule: geosite:cn > common/geodata: failed to open geosite.dat > GetFileAttributesEx D:\\tunray\\core\\cores\\26.11.9\\geosite.dat: The system cannot find the file specified.\n"
+          ]
+        ],
+        "stderr": []
+      }
+    ]
+  },
+  "geoipOnly": {
+    "label": "XR-007b geoip:private only",
+    "stats": {
+      "n": 0
+    },
+    "runs": [
+      {
+        "run": 1,
+        "socks": 43659,
+        "http": 43660,
+        "socksOpenMs": null,
+        "httpOpenMs": null,
+        "exitedEarly": 23,
+        "exitAt": 253.8,
+        "stdout": [
+          [
+            248.7,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            249.1,
+            "2026/12/05 08:33:12.622240 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            249.9,
+            "Failed to start: main: failed to load config files: [stdin:] > infra/conf: failed to build routing configuration > infra/conf: invalid field rule > common/geodata: illegal ip rule: geoip:private > common/geodata: failed to open geoip.dat > GetFileAttributesEx D:\\tunray\\core\\cores\\26.11.9\\geoip.dat: The system cannot find the file specified.\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 2,
+        "socks": 43664,
+        "http": 43665,
+        "socksOpenMs": null,
+        "httpOpenMs": null,
+        "exitedEarly": 23,
+        "exitAt": 255.3,
+        "stdout": [
+          [
+            250.2,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            250.5,
+            "2026/12/05 08:33:12.938453 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            251.4,
+            "Failed to start: main: failed to load config files: [stdin:] > infra/conf: failed to build routing configuration > infra/conf: invalid field rule > common/geodata: illegal ip rule: geoip:private > common/geodata: failed to open geoip.dat > GetFileAttributesEx D:\\tunray\\core\\cores\\26.11.9\\geoip.dat: The system cannot find the file specified.\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 3,
+        "socks": 43670,
+        "http": 43671,
+        "socksOpenMs": null,
+        "httpOpenMs": null,
+        "exitedEarly": 23,
+        "exitAt": 254.8,
+        "stdout": [
+          [
+            250.1,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            250.3,
+            "2026/12/05 08:33:13.247488 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            250.9,
+            "Failed to start: main: failed to load config files: [stdin:] > infra/conf: failed to build routing configuration > infra/conf: invalid field rule > common/geodata: illegal ip rule: geoip:private > common/geodata: failed to open geoip.dat > GetFileAttributesEx D:\\tunray\\core\\cores\\26.11.9\\geoip.dat: The system cannot find the file specified.\n"
+          ]
+        ],
+        "stderr": []
+      }
+    ]
+  },
+  "plain": {
+    "label": "XR-007c plain domain/ip rules",
+    "stats": {
+      "n": 10,
+      "min": 251.1,
+      "median": 258.6,
+      "max": 273.4
+    },
+    "runs": [
+      {
+        "run": 1,
+        "socks": 43675,
+        "http": 43676,
+        "socksOpenMs": 251.1,
+        "httpOpenMs": 267.1,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            245.4,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            245.7,
+            "2026/12/05 08:33:13.557105 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            246.9,
+            "2026/12/05 08:33:13.558197 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            252,
+            "2026/12/05 08:33:13.563608 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 2,
+        "socks": 43682,
+        "http": 43683,
+        "socksOpenMs": 258.4,
+        "httpOpenMs": 268,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            251.1,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            251.5,
+            "2026/12/05 08:33:13.898796 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            252.7,
+            "2026/12/05 08:33:13.900518 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            258,
+            "2026/12/05 08:33:13.905462 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 3,
+        "socks": 43688,
+        "http": 43689,
+        "socksOpenMs": 255,
+        "httpOpenMs": 263.7,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            248,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            248.1,
+            "2026/12/05 08:33:14.232979 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            249.2,
+            "2026/12/05 08:33:14.234169 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            254.6,
+            "2026/12/05 08:33:14.239113 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 4,
+        "socks": 43695,
+        "http": 43696,
+        "socksOpenMs": 262.5,
+        "httpOpenMs": 278.6,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            256.7,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            257.1,
+            "2026/12/05 08:33:14.575282 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            258.2,
+            "2026/12/05 08:33:14.576314 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            263.2,
+            "2026/12/05 08:33:14.581262 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 5,
+        "socks": 43703,
+        "http": 43704,
+        "socksOpenMs": 273.4,
+        "httpOpenMs": 288.9,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            257.1,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            257.5,
+            "2026/12/05 08:33:14.924114 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            258.6,
+            "2026/12/05 08:33:14.925242 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            264.5,
+            "2026/12/05 08:33:14.931170 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 6,
+        "socks": 43711,
+        "http": 43712,
+        "socksOpenMs": 256.5,
+        "httpOpenMs": 265.6,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            249.4,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            249.6,
+            "2026/12/05 08:33:15.272439 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            250.6,
+            "2026/12/05 08:33:15.272980 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            255.8,
+            "2026/12/05 08:33:15.278523 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 7,
+        "socks": 43717,
+        "http": 43718,
+        "socksOpenMs": 252.5,
+        "httpOpenMs": 262.3,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            245.1,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            245.5,
+            "2026/12/05 08:33:15.602817 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            246.8,
+            "2026/12/05 08:33:15.604529 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            252.1,
+            "2026/12/05 08:33:15.610091 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 8,
+        "socks": 46420,
+        "http": 46421,
+        "socksOpenMs": 258.9,
+        "httpOpenMs": 271.4,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            251,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            251.5,
+            "2026/12/05 08:33:15.940915 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            252.7,
+            "2026/12/05 08:33:15.942604 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            258.5,
+            "2026/12/05 08:33:15.948744 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 9,
+        "socks": 57466,
+        "http": 57467,
+        "socksOpenMs": 264.5,
+        "httpOpenMs": 281,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            257,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            257.4,
+            "2026/12/05 08:33:16.288912 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            258.7,
+            "2026/12/05 08:33:16.289977 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            264.1,
+            "2026/12/05 08:33:16.295428 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      },
+      {
+        "run": 10,
+        "socks": 57473,
+        "http": 57474,
+        "socksOpenMs": 258.9,
+        "httpOpenMs": 265,
+        "exitedEarly": null,
+        "exitAt": null,
+        "stdout": [
+          [
+            251.1,
+            "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+          ],
+          [
+            251.4,
+            "2026/12/05 08:33:16.632313 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+          ],
+          [
+            252.6,
+            "2026/12/05 08:33:16.634000 [Warning] common/errors: The feature Shadowsocks (with no Forward Secrecy, etc.) is deprecated, not recommended for using and might be removed. Please migrate to VLESS Encryption as soon as possible.\r\n"
+          ],
+          [
+            258.5,
+            "2026/12/05 08:33:16.639421 [Warning] core: Xray 26.11.9 started\r\n"
+          ]
+        ],
+        "stderr": []
+      }
+    ]
+  },
+  "leftoverXrayPidsAfter": []
+}

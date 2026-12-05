@@ -1,0 +1,129 @@
+{
+ "summary": {
+  "tunLast": {
+   "runs": 40,
+   "socksAcceptedBeforeExit": 30,
+   "httpAcceptedBeforeExit": 35,
+   "exitedAccessDenied": 40,
+   "exitCodes": [
+    4294967295
+   ],
+   "listenOrderCounts": {
+    "socks>http": 30,
+    "(none)": 5,
+    "http": 5
+   },
+   "socksAcceptMs": {
+    "n": 30,
+    "min": 250.5,
+    "median": 262.5,
+    "max": 523.7
+   },
+   "httpAcceptMs": {
+    "n": 35,
+    "min": 250.6,
+    "median": 262.6,
+    "max": 523.8
+   },
+   "exitMs": {
+    "n": 40,
+    "min": 38.7,
+    "median": 269,
+    "max": 534.5
+   },
+   "acceptToExitGapMs": {
+    "n": 30,
+    "min": 3.5,
+    "median": 7.9,
+    "max": 11.8
+   }
+  },
+  "tunFirst": {
+   "runs": 20,
+   "socksAcceptedBeforeExit": 2,
+   "httpAcceptedBeforeExit": 6,
+   "exitedAccessDenied": 20,
+   "exitCodes": [
+    4294967295
+   ],
+   "listenOrderCounts": {
+    "(none)": 14,
+    "http": 4,
+    "socks>http": 2
+   },
+   "socksAcceptMs": {
+    "n": 2,
+    "min": 37.2,
+    "median": 39.7,
+    "max": 42.2
+   },
+   "httpAcceptMs": {
+    "n": 6,
+    "min": 35.6,
+    "median": 38.2,
+    "max": 42.9
+   },
+   "exitMs": {
+    "n": 20,
+    "min": 39.2,
+    "median": 44.4,
+    "max": 366.2
+   },
+   "acceptToExitGapMs": {
+    "n": 2,
+    "min": 6.4,
+    "median": 6.6,
+    "max": 6.8
+   }
+  },
+  "extra": {
+   "runs": 40,
+   "socksAcceptedBeforeExit": 26,
+   "httpAcceptedBeforeExit": 29,
+   "extraAcceptedBeforeExit": 34,
+   "exitedAccessDenied": 40,
+   "exitCodes": [
+    4294967295
+   ],
+   "listenOrderCounts": {
+    "http>extra": 3,
+    "socks>http>extra": 26,
+    "extra": 5,
+    "(none)": 6
+   },
+   "socksAcceptMs": {
+    "n": 26,
+    "min": 33.8,
+    "median": 36.3,
+    "max": 58.9
+   },
+   "httpAcceptMs": {
+    "n": 29,
+    "min": 33.9,
+    "median": 36.4,
+    "max": 59
+   },
+   "exitMs": {
+    "n": 40,
+    "min": 38.4,
+    "median": 41.5,
+    "max": 68.1
+   },
+   "acceptToExitGapMs": {
+    "n": 26,
+    "min": 2.8,
+    "median": 6.9,
+    "max": 14.3
+   }
+  }
+ },
+ "diff": {
+  "newAdapters": [],
+  "goneAdapters": [],
+  "newRoutes": [],
+  "goneRoutes": []
+ },
+ "leftover": [
+  3724
+ ]
+}

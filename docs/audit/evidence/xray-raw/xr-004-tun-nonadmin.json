@@ -1,0 +1,454 @@
+{
+  "isAdmin": "False",
+  "results": [
+    {
+      "id": "XR-004a",
+      "tunFirst": false,
+      "full": false,
+      "socks": 28370,
+      "http": 28371,
+      "socksOpenMs": 255,
+      "xrayExit": 4294967295,
+      "xrayExitMs": 264.2,
+      "newAdapters": [],
+      "goneAdapters": [],
+      "newRoutes": [],
+      "goneRoutes": [],
+      "auditAdapterSeen": false,
+      "stdout": [
+        [
+          250.5,
+          "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+        ],
+        [
+          251.2,
+          "2026/12/05 08:35:24.043226 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+        ],
+        [
+          252.5,
+          "2026/12/05 08:35:24.045310 [Debug] app/log: Logger started\r\n"
+        ],
+        [
+          252.9,
+          "2026/12/05 08:35:24.045310 [Debug] app/proxyman/inbound: creating stream worker on 127.0.0.1:28370\r\n2026/12/05 08:35:24.045310 [Debug] app/proxyman/inbound: creating stream worker on 127.0.0.1:28371\r\n"
+        ],
+        [
+          254.3,
+          "2026/12/05 08:35:24.046917 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:28370\r\n"
+        ],
+        [
+          254.7,
+          "2026/12/05 08:35:24.046917 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:28371\r\n"
+        ],
+        [
+          255.3,
+          "2026/12/05 08:35:24.047995 [Info] [1260347178] proxy/socks: Connection closed immediately, likely health check connection\r\n"
+        ],
+        [
+          258.3,
+          "Failed to start: app/proxyman/inbound: failed to start proxy > Access is denied.\n"
+        ]
+      ],
+      "stderr": [
+        [
+          258.2,
+          "2026/12/05 08:35:24.050763 Failed to create private namespace: Access is denied. (Code 0x00000005)\n2026/12/05 08:35:24.050763 Failed to take device installation mutex: Access is denied. (Code 0x00000005)\n"
+        ],
+        [
+          258.4,
+          "2026/12/05 08:35:24.050763 Failed to create private namespace: Access is denied. (Code 0x00000005)\n2026/12/05 08:35:24.050763 Failed to take device installation mutex: Access is denied. (Code 0x00000005)\n"
+        ]
+      ],
+      "config": {
+        "log": {
+          "loglevel": "debug"
+        },
+        "inbounds": [
+          {
+            "tag": "in-socks",
+            "listen": "127.0.0.1",
+            "port": 28370,
+            "protocol": "socks",
+            "settings": {
+              "auth": "password",
+              "accounts": [
+                {
+                  "user": "audit",
+                  "pass": "audit-pass-1"
+                }
+              ],
+              "udp": true
+            },
+            "sniffing": {
+              "enabled": true,
+              "destOverride": [
+                "http",
+                "tls",
+                "quic"
+              ],
+              "routeOnly": true
+            }
+          },
+          {
+            "tag": "in-http",
+            "listen": "127.0.0.1",
+            "port": 28371,
+            "protocol": "http",
+            "settings": {
+              "accounts": [
+                {
+                  "user": "audit",
+                  "pass": "audit-pass-1"
+                }
+              ]
+            }
+          },
+          {
+            "tag": "in-tun",
+            "protocol": "tun",
+            "settings": {
+              "name": "TunRay-audit-test",
+              "desc": "TunRay audit test",
+              "mtu": 1500,
+              "gateway": [
+                "10.255.254.1/30"
+              ],
+              "dns": [
+                "1.1.1.1"
+              ]
+            },
+            "sniffing": {
+              "enabled": true,
+              "destOverride": [
+                "http",
+                "tls",
+                "quic"
+              ],
+              "routeOnly": true
+            }
+          }
+        ],
+        "outbounds": [
+          {
+            "tag": "proxy",
+            "protocol": "freedom"
+          },
+          {
+            "tag": "direct",
+            "protocol": "freedom"
+          },
+          {
+            "tag": "block",
+            "protocol": "blackhole"
+          },
+          {
+            "tag": "dns-out",
+            "protocol": "dns"
+          }
+        ],
+        "routing": {
+          "domainStrategy": "AsIs",
+          "rules": []
+        }
+      }
+    },
+    {
+      "id": "XR-004b",
+      "tunFirst": false,
+      "full": true,
+      "socks": 20380,
+      "http": 20381,
+      "socksOpenMs": 251.7,
+      "xrayExit": 4294967295,
+      "xrayExitMs": 259.4,
+      "newAdapters": [],
+      "goneAdapters": [],
+      "newRoutes": [],
+      "goneRoutes": [],
+      "auditAdapterSeen": false,
+      "stdout": [
+        [
+          247.6,
+          "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+        ],
+        [
+          248.4,
+          "2026/12/05 08:35:35.019519 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+        ],
+        [
+          249.6,
+          "2026/12/05 08:35:35.021273 [Debug] app/log: Logger started\r\n"
+        ],
+        [
+          249.9,
+          "2026/12/05 08:35:35.021273 [Debug] app/proxyman/inbound: creating stream worker on 127.0.0.1:20380\r\n2026/12/05 08:35:35.021273 [Debug] app/proxyman/inbound: creating stream worker on 127.0.0.1:20381\r\n"
+        ],
+        [
+          251.4,
+          "2026/12/05 08:35:35.022987 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:20380\r\n2026/12/05 08:35:35.022987 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:20381\r\n"
+        ],
+        [
+          252,
+          "2026/12/05 08:35:35.023554 [Info] [3258444874] proxy/socks: Connection closed immediately, likely health check connection\r\n"
+        ],
+        [
+          254.9,
+          "Failed to start: app/proxyman/inbound: failed to start proxy > Access is denied.\n"
+        ]
+      ],
+      "stderr": [
+        [
+          254.8,
+          "2026/12/05 08:35:35.026508 Failed to create private namespace: Access is denied. (Code 0x00000005)\n2026/12/05 08:35:35.026508 Failed to take device installation mutex: Access is denied. (Code 0x00000005)\n"
+        ],
+        [
+          254.8,
+          "2026/12/05 08:35:35.026508 Failed to create private namespace: Access is denied. (Code 0x00000005)\n"
+        ],
+        [
+          254.8,
+          "2026/12/05 08:35:35.026508 Failed to take device installation mutex: Access is denied. (Code 0x00000005)\n"
+        ]
+      ],
+      "config": {
+        "log": {
+          "loglevel": "debug"
+        },
+        "inbounds": [
+          {
+            "tag": "in-socks",
+            "listen": "127.0.0.1",
+            "port": 20380,
+            "protocol": "socks",
+            "settings": {
+              "auth": "password",
+              "accounts": [
+                {
+                  "user": "audit",
+                  "pass": "audit-pass-1"
+                }
+              ],
+              "udp": true
+            },
+            "sniffing": {
+              "enabled": true,
+              "destOverride": [
+                "http",
+                "tls",
+                "quic"
+              ],
+              "routeOnly": true
+            }
+          },
+          {
+            "tag": "in-http",
+            "listen": "127.0.0.1",
+            "port": 20381,
+            "protocol": "http",
+            "settings": {
+              "accounts": [
+                {
+                  "user": "audit",
+                  "pass": "audit-pass-1"
+                }
+              ]
+            }
+          },
+          {
+            "tag": "in-tun",
+            "protocol": "tun",
+            "settings": {
+              "name": "TunRay-audit-test",
+              "desc": "TunRay audit test",
+              "mtu": 1500,
+              "gateway": [
+                "10.255.254.1/30"
+              ],
+              "dns": [
+                "1.1.1.1"
+              ],
+              "autoSystemRoutingTable": [
+                "192.0.2.0/30"
+              ],
+              "autoOutboundsInterface": "auto"
+            },
+            "sniffing": {
+              "enabled": true,
+              "destOverride": [
+                "http",
+                "tls",
+                "quic"
+              ],
+              "routeOnly": true
+            }
+          }
+        ],
+        "outbounds": [
+          {
+            "tag": "proxy",
+            "protocol": "freedom"
+          },
+          {
+            "tag": "direct",
+            "protocol": "freedom"
+          },
+          {
+            "tag": "block",
+            "protocol": "blackhole"
+          },
+          {
+            "tag": "dns-out",
+            "protocol": "dns"
+          }
+        ],
+        "routing": {
+          "domainStrategy": "AsIs",
+          "rules": []
+        }
+      }
+    },
+    {
+      "id": "XR-004c",
+      "tunFirst": true,
+      "full": true,
+      "socks": 7343,
+      "http": 7344,
+      "socksOpenMs": null,
+      "xrayExit": 4294967295,
+      "xrayExitMs": 264.7,
+      "newAdapters": [],
+      "goneAdapters": [],
+      "newRoutes": [],
+      "goneRoutes": [],
+      "auditAdapterSeen": false,
+      "stdout": [
+        [
+          255,
+          "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+        ],
+        [
+          255.5,
+          "2026/12/05 08:35:45.607649 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+        ],
+        [
+          256.6,
+          "2026/12/05 08:35:45.608746 [Debug] app/log: Logger started\r\n"
+        ],
+        [
+          256.9,
+          "2026/12/05 08:35:45.609318 [Debug] app/proxyman/inbound: creating stream worker on 127.0.0.1:7343\r\n2026/12/05 08:35:45.609318 [Debug] app/proxyman/inbound: creating stream worker on 127.0.0.1:7344\r\n"
+        ],
+        [
+          260.6,
+          "Failed to start: app/proxyman/inbound: failed to start proxy > Access is denied.\n"
+        ]
+      ],
+      "stderr": [
+        [
+          260.2,
+          "2026/12/05 08:35:45.612173 Failed to create private namespace: Access is denied. (Code 0x00000005)\n2026/12/05 08:35:45.612734 Failed to take device installation mutex: Access is denied. (Code 0x00000005)\n"
+        ],
+        [
+          260.5,
+          "2026/12/05 08:35:45.612734 Failed to create private namespace: Access is denied. (Code 0x00000005)\n2026/12/05 08:35:45.612734 Failed to take device installation mutex: Access is denied. (Code 0x00000005)\n"
+        ]
+      ],
+      "config": {
+        "log": {
+          "loglevel": "debug"
+        },
+        "inbounds": [
+          {
+            "tag": "in-tun",
+            "protocol": "tun",
+            "settings": {
+              "name": "TunRay-audit-test",
+              "desc": "TunRay audit test",
+              "mtu": 1500,
+              "gateway": [
+                "10.255.254.1/30"
+              ],
+              "dns": [
+                "1.1.1.1"
+              ],
+              "autoSystemRoutingTable": [
+                "192.0.2.0/30"
+              ],
+              "autoOutboundsInterface": "auto"
+            },
+            "sniffing": {
+              "enabled": true,
+              "destOverride": [
+                "http",
+                "tls",
+                "quic"
+              ],
+              "routeOnly": true
+            }
+          },
+          {
+            "tag": "in-socks",
+            "listen": "127.0.0.1",
+            "port": 7343,
+            "protocol": "socks",
+            "settings": {
+              "auth": "password",
+              "accounts": [
+                {
+                  "user": "audit",
+                  "pass": "audit-pass-1"
+                }
+              ],
+              "udp": true
+            },
+            "sniffing": {
+              "enabled": true,
+              "destOverride": [
+                "http",
+                "tls",
+                "quic"
+              ],
+              "routeOnly": true
+            }
+          },
+          {
+            "tag": "in-http",
+            "listen": "127.0.0.1",
+            "port": 7344,
+            "protocol": "http",
+            "settings": {
+              "accounts": [
+                {
+                  "user": "audit",
+                  "pass": "audit-pass-1"
+                }
+              ]
+            }
+          }
+        ],
+        "outbounds": [
+          {
+            "tag": "proxy",
+            "protocol": "freedom"
+          },
+          {
+            "tag": "direct",
+            "protocol": "freedom"
+          },
+          {
+            "tag": "block",
+            "protocol": "blackhole"
+          },
+          {
+            "tag": "dns-out",
+            "protocol": "dns"
+          }
+        ],
+        "routing": {
+          "domainStrategy": "AsIs",
+          "rules": []
+        }
+      }
+    }
+  ]
+}

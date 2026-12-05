@@ -1,0 +1,63 @@
+[
+  {
+    "port": 0,
+    "exit": null,
+    "stdout": [
+      [
+        248,
+        "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+      ],
+      [
+        248.9,
+        "2026/12/05 08:37:32.673125 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+      ],
+      [
+        251.9,
+        "2026/12/05 08:37:32.677256 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:48334\r\n2026/12/05 08:37:32.677256 [Warning] core: Xray 26.11.9 started\r\n"
+      ]
+    ],
+    "stderr": []
+  },
+  {
+    "port": 70000,
+    "exit": null,
+    "stdout": [
+      [
+        247.5,
+        "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+      ],
+      [
+        247.7,
+        "2026/12/05 08:37:34.410064 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+      ],
+      [
+        250.5,
+        "2026/12/05 08:37:34.412811 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:4464\r\n"
+      ],
+      [
+        250.9,
+        "2026/12/05 08:37:34.413360 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:48340\r\n2026/12/05 08:37:34.413360 [Warning] core: Xray 26.11.9 started\r\n"
+      ]
+    ],
+    "stderr": []
+  },
+  {
+    "port": 65536,
+    "exit": 4294967295,
+    "stdout": [
+      [
+        249.1,
+        "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+      ],
+      [
+        249.3,
+        "2026/12/05 08:37:36.143863 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+      ],
+      [
+        250.4,
+        "Failed to start: app/proxyman/inbound: failed to listen TCP on 0 > transport/internet: port 0 is not allowed for listening on TCP\n"
+      ]
+    ],
+    "stderr": []
+  }
+]

@@ -1,0 +1,4 @@
+{"id":"XR-004a","tunFirst":false,"full":false,"socksOpenMs":255,"exit":4294967295,"exitMs":264.2,"newAdapters":[],"goneAdapters":[],"newRoutes":0,"goneRoutes":0,"auditAdapterSeen":false,"lastOut":"Failed to start: app/proxyman/inbound: failed to start proxy > Access is denied.\n"}
+{"id":"XR-004b","tunFirst":false,"full":true,"socksOpenMs":251.7,"exit":4294967295,"exitMs":259.4,"newAdapters":[],"goneAdapters":[],"newRoutes":0,"goneRoutes":0,"auditAdapterSeen":false,"lastOut":"Failed to start: app/proxyman/inbound: failed to start proxy > Access is denied.\n"}
+{"id":"XR-004c","tunFirst":true,"full":true,"socksOpenMs":null,"exit":4294967295,"exitMs":264.7,"newAdapters":[],"goneAdapters":[],"newRoutes":0,"goneRoutes":0,"auditAdapterSeen":false,"lastOut":"Failed to start: app/proxyman/inbound: failed to start proxy > Access is denied.\n"}
+leftover []

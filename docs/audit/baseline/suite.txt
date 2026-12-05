@@ -1,0 +1,48 @@
+﻿   Compiling vpn-core v0.2.7 (D:\tunray\core\crates\vpn-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.31s
+     Running tests\startup.rs (target\debug\build\vpn-core/fadae530b8155830\out\startup-fadae530b8155830.exe)
+
+running 8 tests
+test vpn_002_a_core_that_exits_says_why ... FAILED
+test vpn_005_a_port_held_by_another_app_is_not_taken_for_xray ... FAILED
+test vpn_006_a_normal_core_starts ... ok
+test vpn_007_access_log_lines_stay_out_of_errors ... ok
+test vpn_008_a_core_killed_after_start_is_restarted ... ok
+test vpn_004_endless_tun_retries_still_end ... ok
+test vpn_001_a_core_still_setting_up_its_tun_is_not_failed_at_8_s ... FAILED
+test vpn_003_a_stuck_core_shows_its_last_error ... FAILED
+
+failures:
+
+---- vpn_002_a_core_that_exits_says_why stdout ----
+
+thread 'vpn_002_a_core_that_exits_says_why' (14308) panicked at crates\vpn-core\tests\startup.rs:70:5:
+Xray's own reason is missing: Xray stopped while starting (exit code: 23)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- vpn_005_a_port_held_by_another_app_is_not_taken_for_xray stdout ----
+
+thread 'vpn_005_a_port_held_by_another_app_is_not_taken_for_xray' (13540) panicked at crates\vpn-core\tests\startup.rs:45:18:
+the start was expected to fail
+
+---- vpn_001_a_core_still_setting_up_its_tun_is_not_failed_at_8_s stdout ----
+
+thread 'vpn_001_a_core_still_setting_up_its_tun_is_not_failed_at_8_s' (14252) panicked at crates\vpn-core\tests\startup.rs:58:19:
+failed after 8022 ms: Xray did not open port 46726 within 8000 ms
+
+---- vpn_003_a_stuck_core_shows_its_last_error stdout ----
+
+thread 'vpn_003_a_stuck_core_shows_its_last_error' (2760) panicked at crates\vpn-core\tests\startup.rs:81:5:
+Xray's own error is missing: Xray did not open port 46727 within 8000 ms
+
+
+failures:
+    vpn_001_a_core_still_setting_up_its_tun_is_not_failed_at_8_s
+    vpn_002_a_core_that_exits_says_why
+    vpn_003_a_stuck_core_shows_its_last_error
+    vpn_005_a_port_held_by_another_app_is_not_taken_for_xray
+
+test result: FAILED. 4 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.04s
+
+error: test failed, to rerun pass `-p vpn-core --test startup`
+exit=101

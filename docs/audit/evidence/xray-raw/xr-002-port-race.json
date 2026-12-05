@@ -1,0 +1,198 @@
+[
+  {
+    "id": "XR-002a",
+    "desc": "node TCP listener on 127.0.0.1:socksPort",
+    "socks": 4679,
+    "http": 4680,
+    "blockedPort": 4679,
+    "blocker": "ready",
+    "xrayExitCode": 4294967295,
+    "xrayExitMs": 256.8,
+    "connectOkMs_exitAware": 235.7,
+    "connectOkMs_exitBlind": 236.3,
+    "falseReady": true,
+    "stdout": [
+      [
+        250.3,
+        "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+      ],
+      [
+        250.6,
+        "2026/12/05 08:34:05.641644 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+      ],
+      [
+        252.8,
+        "Failed to start: app/proxyman/inbound: failed to listen TCP on 4679 > transport/internet: failed to listen on address: 127.0.0.1:4679 > transport/internet/tcp: failed to listen tcp on 127.0.0.1:4679 > listen tcp 127.0.0.1:4679: bind: Only one usage of each socket address (protocol/network address/port) is normally permitted.\n"
+      ]
+    ],
+    "stderr": []
+  },
+  {
+    "id": "XR-002b",
+    "desc": "node TCP listener on 0.0.0.0:socksPort",
+    "socks": 4683,
+    "http": 4684,
+    "blockedPort": 4683,
+    "blocker": "ready",
+    "xrayExitCode": "still running after 3 s (killed)",
+    "xrayExitMs": 3230,
+    "connectOkMs_exitAware": 222.8,
+    "connectOkMs_exitBlind": 223,
+    "falseReady": false,
+    "stdout": [
+      [
+        246.2,
+        "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+      ],
+      [
+        246.4,
+        "2026/12/05 08:34:05.967898 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+      ],
+      [
+        249.3,
+        "2026/12/05 08:34:05.970869 [Warning] core: Xray 26.11.9 started\r\n"
+      ]
+    ],
+    "stderr": []
+  },
+  {
+    "id": "XR-002c",
+    "desc": ".NET TcpListener on 127.0.0.1:socksPort",
+    "socks": 4687,
+    "http": 4688,
+    "blockedPort": 4687,
+    "blocker": "ready",
+    "xrayExitCode": 4294967295,
+    "xrayExitMs": 281.3,
+    "connectOkMs_exitAware": 255.4,
+    "connectOkMs_exitBlind": 255.5,
+    "falseReady": true,
+    "stdout": [
+      [
+        273.9,
+        "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+      ],
+      [
+        274.1,
+        "2026/12/05 08:34:10.931126 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+      ],
+      [
+        276.7,
+        "Failed to start: app/proxyman/inbound: failed to listen TCP on 4687 > transport/internet: failed to listen on address: 127.0.0.1:4687 > transport/internet/tcp: failed to listen tcp on 127.0.0.1:4687 > listen tcp 127.0.0.1:4687: bind: Only one usage of each socket address (protocol/network address/port) is normally permitted.\n"
+      ]
+    ],
+    "stderr": []
+  },
+  {
+    "id": "XR-002d",
+    "desc": ".NET TcpListener on 0.0.0.0:socksPort",
+    "socks": 7310,
+    "http": 7311,
+    "blockedPort": 7310,
+    "blocker": "ready",
+    "xrayExitCode": "still running after 3 s (killed)",
+    "xrayExitMs": 3308.9,
+    "connectOkMs_exitAware": 294.7,
+    "connectOkMs_exitBlind": 294.8,
+    "falseReady": false,
+    "stdout": [
+      [
+        324.3,
+        "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+      ],
+      [
+        324.5,
+        "2026/12/05 08:34:13.051782 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+      ],
+      [
+        327.5,
+        "2026/12/05 08:34:13.054894 [Warning] core: Xray 26.11.9 started\r\n"
+      ]
+    ],
+    "stderr": []
+  },
+  {
+    "id": "XR-002e",
+    "desc": "node TCP listener on 127.0.0.1:httpPort (socks port free)",
+    "socks": 13298,
+    "http": 13299,
+    "blockedPort": 13299,
+    "blocker": "ready",
+    "xrayExitCode": 4294967295,
+    "xrayExitMs": 266.3,
+    "connectOkMs_exitAware": 262.8,
+    "connectOkMs_exitBlind": 262.7,
+    "falseReady": true,
+    "stdout": [
+      [
+        258.4,
+        "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+      ],
+      [
+        259,
+        "2026/12/05 08:34:16.368849 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+      ],
+      [
+        261.9,
+        "Failed to start: app/proxyman/inbound: failed to listen TCP on 13299 > transport/internet: failed to listen on address: 127.0.0.1:13299 > transport/internet/tcp: failed to listen tcp on 127.0.0.1:13299 > listen tcp 127.0.0.1:13299: bind: Only one usage of each socket address (protocol/network address/port) is normally permitted.\n"
+      ]
+    ],
+    "stderr": []
+  },
+  {
+    "id": "XR-002f",
+    "desc": "connected outbound socket with local end 127.0.0.1:socksPort, no listener",
+    "socks": 13309,
+    "http": 13310,
+    "blockedPort": 13309,
+    "blocker": "ready",
+    "xrayExitCode": 4294967295,
+    "xrayExitMs": 255.8,
+    "connectOkMs_exitAware": null,
+    "connectOkMs_exitBlind": null,
+    "falseReady": false,
+    "stdout": [
+      [
+        249.1,
+        "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+      ],
+      [
+        249.6,
+        "2026/12/05 08:34:16.702636 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+      ],
+      [
+        251.8,
+        "Failed to start: app/proxyman/inbound: failed to listen TCP on 13309 > transport/internet: failed to listen on address: 127.0.0.1:13309 > transport/internet/tcp: failed to listen tcp on 127.0.0.1:13309 > listen tcp 127.0.0.1:13309: bind: Only one usage of each socket address (protocol/network address/port) is normally permitted.\n"
+      ]
+    ],
+    "stderr": []
+  },
+  {
+    "id": "XR-002g",
+    "desc": "node UDP socket on 127.0.0.1:socksPort (socks inbound has udp:true)",
+    "socks": 13506,
+    "http": 13507,
+    "blockedPort": 13506,
+    "blocker": "ready",
+    "xrayExitCode": "still running after 3 s (killed)",
+    "xrayExitMs": 3274.8,
+    "connectOkMs_exitAware": 264.7,
+    "connectOkMs_exitBlind": 264.8,
+    "falseReady": false,
+    "stdout": [
+      [
+        260.2,
+        "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 windows/amd64)\nA unified platform for anti-censorship.\n"
+      ],
+      [
+        260.8,
+        "2026/12/05 08:34:19.779284 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\r\n"
+      ],
+      [
+        264,
+        "2026/12/05 08:34:19.782730 [Warning] core: Xray 26.11.9 started\r\n"
+      ]
+    ],
+    "stderr": []
+  }
+]
