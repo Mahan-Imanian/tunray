@@ -704,6 +704,13 @@ const dict: Record<string, string> = {
   'everything this app sends': 'همهٔ ترافیک این برنامه',
   'All groups': 'همهٔ گروه‌ها',
   'Skip to servers': 'رفتن به سرورها',
+  "Technical details": "جزئیات فنی",
+  "Show all": "نمایش همه",
+  "Show less": "نمایش کمتر",
+  "Copy details": "کپی جزئیات",
+  "Open logs": "باز کردن لاگ‌ها",
+  "The problem is on this PC, not the server.": "مشکل از همین رایانه است، نه از سرور.",
+  "Try again, or restart TunRay if it keeps failing.": "دوباره امتحان کنید. اگر باز هم نشد، TunRay را دوباره راه‌اندازی کنید.",
 }
 
 export default dict

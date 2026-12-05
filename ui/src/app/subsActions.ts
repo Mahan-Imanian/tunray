@@ -2,6 +2,7 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
 import { toast } from 'sonner'
+import { engineText, notify } from './notify'
 import type { Request, SubUpdate } from './types'
 import { t } from './i18n'
 
@@ -14,7 +15,7 @@ export async function updateSubs(call: Call, ids: string[] | null) {
     const added = out.reduce((n, u) => n + u.added, 0)
     const removed = out.reduce((n, u) => n + u.removed, 0)
     if (out.length === 0) toast.info(t('No subscriptions yet'), { description: t('Paste a subscription address in Add servers.') })
-    else if (failed.length === out.length) toast.error(out.length === 1 ? t("Couldn't update {name}", { name: out[0].name }) : t("Couldn't update your subscriptions"), { description: failed[0].error ?? undefined })
+    else if (failed.length === out.length) notify('error', out.length === 1 ? t("Couldn't update {name}", { name: out[0].name }) : t("Couldn't update your subscriptions"), engineText(failed[0].error))
     else {
       const what = added || removed ? t('{added} new, {removed} gone', { added, removed }) : t('No changes')
       const title = out.length === 1 ? t('{name} updated', { name: out[0].name }) : t('Subscriptions updated')

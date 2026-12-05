@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 // In-browser stand-in for vpnd so the UI can be developed without the desktop shell.
-import { t } from './i18n'
 import type { ActivityEntry, Backend, EngineEvent, HealthPoint, ImportSummary, LastResult, LinkStatus, LogLine, Request, RunningApp, ServerView, Settings, Snapshot, SubUpdate, SubView } from './types'
 
 const seed: [string, string, string, string, string, number][] = [
@@ -38,6 +37,12 @@ const normalize = (m: string) => {
 }
 const hit = (m: string, h: string) => (m.startsWith('domain:') ? h === m.slice(7) || h.endsWith('.' + m.slice(7)) : m.startsWith('full:') ? h === m.slice(5) : m.startsWith('keyword:') ? h.includes(m.slice(8)) : false)
 type Req<K extends Request['type']> = Extract<Request, { type: K }>
+
+// ?fail=local or ?fail=server makes every connect fail, to check the failure toasts.
+const FAIL = new URLSearchParams(location.search).get('fail')
+const LOCAL_FAIL = "Xray did not open port 7754 within 8000 ms.\nXray's last lines:\nFailed to start: main: failed to load config files\n> infra/conf: failed to listen on 127.0.0.1:10880\n> bind: Only one usage of each socket address is normally permitted."
+// Like the engine: a failure on this PC comes without a diagnosis of the network.
+const diagnosis = (r: LastResult) => ('reason' in r && r.reason === LOCAL_FAIL ? {} : { diagnosis: 'server' as const })
 
 export function createDemoBackend(): Backend {
   let n = 0
@@ -112,7 +117,8 @@ export function createDemoBackend(): Backend {
   const pushState = () => emit({ type: 'state', snapshot: snap() })
   const outcome = (s: ServerView): LastResult => {
     const h = [...s.id].reduce((a, c) => a + c.charCodeAt(0), 0)
-    if (Math.random() < 0.12) return { result: 'failed', reason: 'Timed out after 6 s' }
+    if (FAIL === 'local') return { result: 'failed', reason: LOCAL_FAIL }
+    if (FAIL === 'server' || Math.random() < 0.12) return { result: 'failed', reason: 'Timed out after 6 s' }
     return { result: 'ok', ms: 90 + ((h * 37 + Math.floor(Math.random() * 60)) % 400) }
   }
 
@@ -162,11 +168,12 @@ export function createDemoBackend(): Backend {
     if (res.result !== 'ok') {
       if (prev) {
         conn.phase = 'on'
-        emit({ type: 'notice', level: 'error', title: t("Couldn't reach {name}", { name: s.name }), detail: t('Still connected through {name}', { name: prev.name }) })
+        emit({ type: 'notice', level: 'error', title: `${s.name} didn't answer`, detail: `Still connected through ${prev.name}. ${'reason' in res ? res.reason : ''}`, kind: 'switch_failed', server: s.name, kept: prev.name, ...diagnosis(res) })
         log('error', 'app', `Couldn't reach ${s.name}: still connected through ${prev.name}`)
       } else {
         Object.assign(conn, { phase: 'off', live_id: null, since: null, verified_ms: null })
-        emit({ type: 'notice', level: 'error', title: t("Couldn't connect to {name}", { name: s.name }), detail: 'reason' in res ? res.reason : null })
+        emit({ type: 'notice', level: 'error', title: `Couldn't connect to ${s.name}`, detail: 'reason' in res ? res.reason : null, kind: 'connect_failed', server: s.name, ...diagnosis(res) })
+        log('error', 'app', `Couldn't connect to ${s.name}: ${'reason' in res ? res.reason : ''}`)
       }
     } else {
       s.real = res

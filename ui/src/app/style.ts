@@ -1063,8 +1063,18 @@ export const CSS = `
 
 .hy [data-sonner-toaster] { --width:420px !important; }
 .hy .tt { min-height:44px !important; padding:10px 8px 10px 16px !important; font-size:13.5px !important; line-height:19px !important; gap:10px !important; border-radius:10px !important; }
-.hy .tt-body { flex-direction:row !important; flex-wrap:wrap; align-items:baseline; column-gap:6px !important; row-gap:0 !important; }
-.hy .tt-desc { font-size:13px !important; }
+.hy .tt { align-items:flex-start !important; }
+.hy .tt-body { flex-direction:column !important; row-gap:2px !important; }
+.hy [data-sonner-toast].tt [data-close-button] { margin-block:-6px !important; }
+.hy .tt-desc { font-size:13px !important; white-space:pre-line; }
+.hy .tt-desc:not(:has(.tt-more)) { max-height:108px; overflow-y:auto; }
+.hy .tt-more { display:flex; flex-direction:column; gap:6px; }
+.hy .tt-tech { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; padding:0 8px; border-block:6px solid transparent; border-radius:6px; background:color-mix(in srgb, transparent, var(--md-inverse-on-surface) 8%); font:12px/17px "Cascadia Mono",Consolas,ui-monospace,monospace; white-space:pre-wrap; overflow-wrap:anywhere; text-align:left; user-select:text; }
+.hy .tt-tech[data-open] { display:block; max-height:40vh; overflow-y:auto; }
+.hy .tt-links { display:flex; flex-wrap:wrap; gap:2px; margin-inline-start:-8px; }
+.hy .tt-links button { height:28px; padding:0 8px; border:0; border-radius:999px; background:transparent; color:var(--md-inverse-primary); font:inherit; font-size:13px; font-weight:600; cursor:pointer; transition:background-color .15s var(--md-ease); }
+.hy .tt-links button:hover { background:color-mix(in srgb, transparent, var(--md-inverse-primary) 10%); }
+.hy .tt-links button:focus-visible { outline:2px solid var(--md-inverse-primary); outline-offset:1px; }
 .hy .tt-title::after { content:""; }
 .hy .tt-icon svg { width:18px; height:18px; }
 

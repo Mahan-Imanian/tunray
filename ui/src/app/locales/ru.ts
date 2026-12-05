@@ -704,6 +704,13 @@ const dict: Record<string, string> = {
   'everything this app sends': 'весь трафик этого приложения',
   'All groups': 'Все группы',
   'Skip to servers': 'Перейти к серверам',
+  "Technical details": "Технические подробности",
+  "Show all": "Показать всё",
+  "Show less": "Свернуть",
+  "Copy details": "Скопировать подробности",
+  "Open logs": "Открыть журнал",
+  "The problem is on this PC, not the server.": "Проблема на этом компьютере, а не на сервере.",
+  "Try again, or restart TunRay if it keeps failing.": "Попробуйте ещё раз. Если не поможет, перезапустите TunRay.",
 }
 
 export default dict

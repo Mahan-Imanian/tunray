@@ -64,6 +64,16 @@ export function t(text: string, vars?: Record<string, string | number>) {
   return lang === 'fa' ? filled.replace(/([\d.,–-]+) ms/g, (_, n) => ms(n)) : filled
 }
 
+/** True when engine text is a fixed sentence the dictionaries know. */
+export function isKnown(text: string) {
+  return Object.hasOwn(fa, text)
+}
+
+/** Engine text: translated only when it is an exact known sentence, otherwise shown as it came. */
+export function known(text: string) {
+  return lang === 'en' ? text : (DICTS[lang][text] ?? text)
+}
+
 /** A delay like 752 ms, kept left-to-right inside Persian text. */
 export function ms(n: string | number) {
   return lang === 'fa' ? `⁦${n} ms⁩` : `${n} ms`

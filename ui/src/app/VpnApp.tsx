@@ -10,6 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { CSS } from './style'
 import { RES, ago, toRow, type Row } from './rows'
 import { useEngine } from './useEngine'
+import { ERROR_MS, engineText, notify, setLogsOpener } from './notify'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { mark } from './backend'
 import { ConnModule } from './ConnModule'
@@ -63,6 +64,10 @@ export default function VpnApp() {
   useLang()
   const { snap, link, error, call, onFinishRef, kind, activity, logs, clearActivity, clearLogs } = useEngine()
   const [page, setPage] = useState<Page>('servers')
+  useEffect(() => {
+    setLogsOpener(() => setPage('logs'))
+    return () => setLogsOpener(null)
+  }, [])
   const [paletteOpen, setPaletteOpen] = useState(false)
   const servers = useMemo(() => (snap?.servers ?? []).map(toRow), [snap?.servers])
   const conn = snap?.conn
@@ -244,7 +249,7 @@ export default function VpnApp() {
       }
     }
     if (failed.length === sources.length) {
-      toast.error(t("Couldn't add servers"), { id, description: t(failed[0]) })
+      notify('error', t("Couldn't add servers"), { id, ...engineText(failed[0]) })
       return false
     }
     {
@@ -256,8 +261,8 @@ export default function VpnApp() {
       ]
         .filter(Boolean)
         .join(t(', '))
-      if (r.added === 0 && r.skipped.length && !r.duplicates && !failed.length) toast.error(t('Nothing was added'), { id, description: t(r.skipped[0]) })
-      else if (r.added === 0 && failed.length) toast.error(t('Nothing was added'), { id, description: bits })
+      if (r.added === 0 && r.skipped.length && !r.duplicates && !failed.length) notify('error', t('Nothing was added'), { id, ...engineText(r.skipped[0]) })
+      else if (r.added === 0 && failed.length) toast.error(t('Nothing was added'), { id, description: bits, duration: ERROR_MS })
       else if (r.added === 0) toast(t('Your list is up to date'), { id, description: bits || undefined })
       else if (r.skipped.length || failed.length) toast(r.added === 1 ? t('Added 1 server') : t('Added {n} servers', { n: r.added }), { id, description: bits })
       // New servers appear and start testing on screen, which says it better than a toast.
@@ -294,11 +299,11 @@ export default function VpnApp() {
           toast.dismiss(id)
           sources.push(sourceFor(codes.join('\n')))
         } else if (!sources.length) {
-          toast.error(t('No QR code found in that image'), { id, description: t('Try a sharper screenshot, or crop it closer to the code.') })
+          toast.error(t('No QR code found in that image'), { id, description: t('Try a sharper screenshot, or crop it closer to the code.'), duration: ERROR_MS })
           return false
         } else toast.dismiss(id)
       } catch (e) {
-        toast.error(t("Couldn't read that image"), { id, description: String(e) })
+        notify('error', t("Couldn't read that image"), { id, ...engineText(String(e)) })
         if (!sources.length) return false
       }
     }
@@ -711,7 +716,7 @@ export default function VpnApp() {
           info: <Info size={16} />,
           loading: <Loader2 size={16} className="animate-spin" />,
         }}
-        toastOptions={{ unstyled: true, classNames: { toast: 'tt', title: 'tt-title', description: 'tt-desc', actionButton: 'tt-act', cancelButton: 'tt-cancel', closeButton: 'tt-close', icon: 'tt-icon', content: 'tt-body' } }}
+        toastOptions={{ unstyled: true, closeButtonAriaLabel: t('Close'), classNames: { toast: 'tt', title: 'tt-title', description: 'tt-desc', actionButton: 'tt-act', cancelButton: 'tt-cancel', closeButton: 'tt-close', icon: 'tt-icon', content: 'tt-body' } }}
       />
       <aside className={`side${rail ? ' rail' : ''}`} aria-label={t('Sidebar')}>
         <div className="brand">

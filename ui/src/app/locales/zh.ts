@@ -704,6 +704,13 @@ const dict: Record<string, string> = {
   'everything this app sends': '此应用的所有流量',
   'All groups': '所有分组',
   'Skip to servers': '跳到服务器列表',
+  "Technical details": "技术详情",
+  "Show all": "显示全部",
+  "Show less": "收起",
+  "Copy details": "复制详情",
+  "Open logs": "打开日志",
+  "The problem is on this PC, not the server.": "问题出在这台电脑上，不是服务器。",
+  "Try again, or restart TunRay if it keeps failing.": "请重试。如果一直失败，请重启 TunRay。",
 }
 
 export default dict

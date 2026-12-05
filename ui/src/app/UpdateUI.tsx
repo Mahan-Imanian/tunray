@@ -3,6 +3,7 @@
 
 import { useEffect, type ReactNode } from 'react'
 import { toast } from 'sonner'
+import { ERROR_MS, engineText, notify } from './notify'
 import { ArrowUp, CheckCircle2, CircleAlert, ExternalLink, Loader2, RefreshCw } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -16,7 +17,7 @@ const SWITCH_CLS = 'data-checked:bg-[var(--accent)]'
 const mb = (n: number) => (n / 1048576).toFixed(1)
 
 const restart = () =>
-  void updateActions.restart().catch((e) => toast.error(t('TunRay didn’t update'), { description: String(e), duration: 8000 }))
+  void updateActions.restart().catch((e) => notify('error', t('TunRay didn’t update'), engineText(String(e))))
 
 export function UpdatePill() {
   const u = useUpdates()
@@ -125,7 +126,7 @@ export function UpdateCard() {
         </span>
         <Switch
           checked={u.auto}
-          onCheckedChange={(v) => void updateActions.setAuto(v).catch(() => toast.error(t("Couldn't save that setting")))}
+          onCheckedChange={(v) => void updateActions.setAuto(v).catch(() => toast.error(t("Couldn't save that setting"), { duration: ERROR_MS }))}
           aria-label={t('Update automatically')}
           className={SWITCH_CLS}
         />
@@ -148,7 +149,7 @@ export function UpdateOutcome({ call, engineReady }: { call: (req: Request) => P
       })
       if (o.reconnect) void call({ type: 'connect', id: o.reconnect }).catch(() => {})
     } else {
-      toast.error(t('The update to {v} didn’t finish', { v: o.version }), { description: t('TunRay is still on {v}. Try again from Settings › About.', { v: u?.current ?? '' }), duration: 10000 })
+      toast.error(t('The update to {v} didn’t finish', { v: o.version }), { description: t('TunRay is still on {v}. Try again from Settings › About.', { v: u?.current ?? '' }), duration: ERROR_MS })
     }
   }, [ready, call, u])
   return null

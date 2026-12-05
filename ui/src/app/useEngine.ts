@@ -2,12 +2,14 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { backend } from './backend'
 import { explainFailure } from './failures'
+import { known } from './i18n'
+import { engineText, notify } from './notify'
 import type { ActivityEntry, EngineEvent, LinkStatus, LogLine, Request, Snapshot } from './types'
 
 const MAX_LOGS = 2000
+const QUIET = new Set(['Disconnected', 'Settings applied'])
 
 export const PROTOCOL_VERSION = 1
 
@@ -36,16 +38,19 @@ export function useEngine() {
           onFinishRef.current?.(e)
           break
         case 'notice': {
-          // Connecting, disconnecting and applied settings already show in the window itself.
-          if (e.level === 'success' || e.title === 'Disconnected' || e.title === 'Settings applied') break
-          const f = e.level === 'error' ? toast.error : e.level === 'warning' || e.level === 'warn' ? toast.warning : e.level === 'success' ? toast.success : toast
+          if (e.level === 'success') break
+          // Disconnecting and applied settings already show in the window itself. Failures always carry a kind.
+          if (!e.kind && QUIET.has(e.title)) break
+          const level = e.level === 'error' ? 'error' : e.level === 'warning' || e.level === 'warn' ? 'warning' : 'info'
           if (e.kind) {
-            const failure = explainFailure(e)
+            const f = explainFailure(e)
             // One toast per kind of failure, so a repeat replaces it instead of stacking up.
-            f(failure.title, { id: `notice-${e.kind}`, description: failure.description })
+            notify(level, f.title, { id: `notice-${e.kind}`, lead: f.lead, detail: f.detail, logs: level === 'error', persist: level === 'error' })
             break
           }
-          f(e.title, { id: `notice-${e.title}`, description: e.detail ?? undefined })
+          // Only errors get the technical box. Other notices read as plain text.
+          const more = level === 'error' ? engineText(e.detail) : { lead: e.detail ? known(e.detail) : undefined }
+          notify(level, known(e.title), { id: `notice-${e.title}`, ...more, logs: level === 'error' })
           break
         }
         case 'log':
@@ -96,7 +101,7 @@ export function useEngine() {
     try {
       return await backend.rpc<T>(req)
     } catch (e) {
-      if (!opts.quiet) toast.error(String(e), { id: `error-${String(e)}` })
+      if (!opts.quiet) notify('error', known(String(e)), { id: `error-${String(e)}` })
       throw e
     }
   }, [])

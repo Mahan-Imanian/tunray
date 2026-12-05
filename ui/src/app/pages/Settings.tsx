@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
+import { ERROR_MS } from '../notify'
 import { getAutostart, openLink, revealReport, setAutostart } from '../backend'
 import { UpdateCard } from '../UpdateUI'
 import { useUpdates } from '../updates'
@@ -290,7 +291,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                       onCheckedChange={(v) =>
                         void setAutostart(v)
                           .then(() => setAuto(v))
-                          .catch(() => toast.error(t("Couldn't change the Windows start-up setting")))
+                          .catch(() => toast.error(t("Couldn't change the Windows start-up setting"), { duration: ERROR_MS }))
                       }
                       aria-label={t('Start with Windows')}
                       className={SWITCH_CLS}
