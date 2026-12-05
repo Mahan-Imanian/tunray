@@ -431,9 +431,27 @@ fn to_last(o: &Outcome) -> Option<LastResult> {
     }
 }
 
+/// Reads one of the engine's data files. A file that exists but can't be parsed (cut short by a power loss, or
+/// written by a newer TunRay) is copied aside first, because the next save would overwrite it with the defaults.
+fn load_or_keep<T: serde::de::DeserializeOwned + Default>(data: &std::path::Path, name: &str) -> T {
+    let path = data.join(name);
+    let Ok(bytes) = std::fs::read(&path) else { return T::default() };
+    match serde_json::from_slice(&bytes) {
+        Ok(v) => v,
+        Err(e) => {
+            let kept = path.with_extension(format!("unreadable-{}.json", now_ms()));
+            match std::fs::copy(&path, &kept) {
+                Ok(_) => tracing::warn!("{name} could not be read ({e}). It was kept as {} and TunRay started without it", kept.display()),
+                Err(c) => tracing::warn!("{name} could not be read ({e}), and keeping a copy failed too: {c}"),
+            }
+            T::default()
+        }
+    }
+}
+
 impl Daemon {
     pub fn new(data: PathBuf, cores: CoreStore) -> Arc<Self> {
-        let mut profiles: Vec<Profile> = std::fs::read(data.join("profiles.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let mut profiles: Vec<Profile> = load_or_keep(&data, "profiles.json");
         // Clean names saved before import did it. The id doesn't depend on the name.
         for p in &mut profiles {
             let clean = vpn_core::parse::clean_name(&p.name);
@@ -441,10 +459,10 @@ impl Daemon {
                 p.name = clean;
             }
         }
-        let results = std::fs::read(data.join("results.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        let mut settings: Settings = std::fs::read(data.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let results = load_or_keep(&data, "results.json");
+        let mut settings: Settings = load_or_keep(&data, "settings.json");
         settings.routing.refresh_presets();
-        let subs: Vec<Subscription> = std::fs::read(data.join("subscriptions.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let subs: Vec<Subscription> = load_or_keep(&data, "subscriptions.json");
         // The local-port password stays the same across runs, so copied proxy URLs keep working.
         let creds =
             std::fs::read(data.join("local-auth.json")).ok().and_then(|b| serde_json::from_slice::<(String, String)>(&b).ok()).map(|(user, pass)| Credentials { user, pass }).unwrap_or_else(|| {
@@ -2678,6 +2696,47 @@ fn explain_service(state: &vpn_svc::scm::SvcState, err: &anyhow::Error) -> Strin
         SvcState::Stopped { .. } | SvcState::Starting => "The TunRay service is installed but didn't start. Restart your PC. If that doesn't fix it, run the installer again.".into(),
         SvcState::Running => format!("The TunRay service is running but didn't answer ({err:#}). Try again in a moment."),
         SvcState::Unknown(e) => format!("VPN mode needs the TunRay service, which the installer sets up. Run the installer again to add it. ({e}; {err:#})"),
+    }
+}
+
+#[cfg(test)]
+mod load_tests {
+    use super::{Settings, load_or_keep};
+
+    fn dir(tag: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("tunray-load-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn kept(d: &std::path::Path) -> Vec<std::path::PathBuf> {
+        std::fs::read_dir(d).unwrap().flatten().map(|e| e.path()).filter(|p| p.to_string_lossy().contains(".unreadable-")).collect()
+    }
+
+    #[test]
+    fn an_unreadable_file_is_kept_before_the_defaults_replace_it() {
+        let d = dir("bad");
+        let bad = br#"[{"id":"a","name":"x","protocol":{"type":"from-a-newer-version"}}]"#;
+        std::fs::write(d.join("profiles.json"), bad).unwrap();
+        let loaded: Vec<vpn_core::Profile> = load_or_keep(&d, "profiles.json");
+        assert!(loaded.is_empty());
+        let copies = kept(&d);
+        assert_eq!(copies.len(), 1);
+        assert_eq!(std::fs::read(&copies[0]).unwrap(), bad);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_missing_or_good_file_keeps_no_copy() {
+        let d = dir("good");
+        let missing: Settings = load_or_keep(&d, "settings.json");
+        assert_eq!(serde_json::to_value(&missing).unwrap(), serde_json::to_value(Settings::default()).unwrap());
+        std::fs::write(d.join("settings.json"), serde_json::to_vec(&Settings { socks_port: 20808, ..Settings::default() }).unwrap()).unwrap();
+        let good: Settings = load_or_keep(&d, "settings.json");
+        assert_eq!(good.socks_port, 20808);
+        assert!(kept(&d).is_empty());
+        let _ = std::fs::remove_dir_all(&d);
     }
 }
 
