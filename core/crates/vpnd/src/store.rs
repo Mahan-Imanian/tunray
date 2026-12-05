@@ -541,4 +541,47 @@ mod tests {
         assert_eq!(fs::read(d.join("local-auth.json")).unwrap(), bad);
         let _ = fs::remove_dir_all(&d);
     }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_subscription_update_leaves_a_held_server_list_alone() {
+        use std::io::Read;
+        let d = dir("sub-update");
+        let bad = br#"[{"id":"a","name":"Mine","protocol":{"type":"from-a-newer-version"}}]"#;
+        fs::write(d.join("profiles.json"), bad).unwrap();
+        // A subscription server on loopback that hands out one Shadowsocks server.
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = server.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for mut c in server.incoming().flatten() {
+                let mut buf = [0u8; 4096];
+                let _ = c.read(&mut buf);
+                let body = "ss://YWVzLTI1Ni1nY206cGFzcw@192.0.2.1:8388#Fetched\n";
+                let _ = write!(c, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            }
+        });
+        let subs = serde_json::json!([{ "id": "s1", "name": "Provider", "url": format!("http://127.0.0.1:{port}/sub") }]);
+        fs::write(d.join("subscriptions.json"), serde_json::to_vec(&subs).unwrap()).unwrap();
+        let daemon = crate::daemon::Daemon::new(d.clone(), vpn_core::xray::core::CoreStore::new(d.join("cores")));
+        let mut events = daemon.events.subscribe();
+        let notices = |events: &mut tokio::sync::broadcast::Receiver<vpn_ipc::Event>| {
+            let mut n = 0;
+            while let Ok(e) = events.try_recv() {
+                n += matches!(e, vpn_ipc::Event::Notice { ref title, .. } if title == "Your server list wasn't saved") as usize;
+            }
+            n
+        };
+        let up = daemon.update_sub("s1").await;
+        assert_eq!((up.error.as_deref(), up.added), (None, 1), "{up:?}");
+        assert_eq!(fs::read(d.join("profiles.json")).unwrap(), bad, "the held server list was written");
+        let saved: Subs = serde_json::from_slice(&fs::read(d.join("subscriptions.json")).unwrap()).unwrap();
+        assert!(saved[0].updated_at.is_some(), "the subscription file should still be saved");
+        assert_eq!(notices(&mut events), 1);
+        // Later saves don't repeat the notice, and still leave the file alone.
+        daemon.update_sub("s1").await;
+        assert_eq!(notices(&mut events), 0);
+        assert_eq!(fs::read(d.join("profiles.json")).unwrap(), bad);
+        drop(daemon);
+        let _ = fs::remove_dir_all(&d);
+    }
 }
