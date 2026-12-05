@@ -5,6 +5,7 @@ mod daemon;
 mod diagnose;
 mod diagnostics;
 mod resilience;
+mod store;
 mod subs;
 mod vpnsvc;
 

@@ -330,6 +330,10 @@ fn access_source(line: &str) -> Option<std::net::SocketAddr> {
     src.parse().ok()
 }
 const MAX_LOGS: usize = 2000;
+const PROFILES: &str = "profiles.json";
+const RESULTS: &str = "results.json";
+const SETTINGS: &str = "settings.json";
+const SUBSCRIPTIONS: &str = "subscriptions.json";
 const MAX_HOSTS: usize = 1000;
 const MAX_HEALTH: usize = 60;
 const HEALTH_EVERY: std::time::Duration = std::time::Duration::from_secs(30);
@@ -426,6 +430,7 @@ pub struct Daemon {
     recovering: std::sync::atomic::AtomicBool,
     bypass_dirty: std::sync::atomic::AtomicBool,
     warned: std::sync::Mutex<std::collections::HashSet<String>>,
+    store: crate::store::Store,
     svc: Mutex<Option<Arc<crate::vpnsvc::SvcLink>>>,
     logfile: crate::diagnostics::LogFile,
 }
@@ -456,29 +461,11 @@ fn system_port_for(current: Option<u16>, recheck: bool, taken: impl Fn(u16) -> b
     }
 }
 
-/// Reads one of the engine's data files. A file that exists but can't be parsed (cut short by a power loss, or
-/// written by a newer TunRay) is copied aside first, because the next save would overwrite it with the defaults.
-/// What it couldn't read is added to `notes`, for the engine's log.
-fn load_or_keep<T: serde::de::DeserializeOwned + Default>(data: &std::path::Path, name: &str, notes: &mut Vec<String>) -> T {
-    let path = data.join(name);
-    let Ok(bytes) = std::fs::read(&path) else { return T::default() };
-    match serde_json::from_slice(&bytes) {
-        Ok(v) => v,
-        Err(e) => {
-            let kept = path.with_extension(format!("unreadable-{}.json", now_ms()));
-            notes.push(match std::fs::copy(&path, &kept) {
-                Ok(_) => format!("{name} could not be read ({e}). It was kept as {} and TunRay started without it.", kept.display()),
-                Err(c) => format!("{name} could not be read ({e}), and keeping a copy failed too: {c}"),
-            });
-            T::default()
-        }
-    }
-}
-
 impl Daemon {
     pub fn new(data: PathBuf, cores: CoreStore) -> Arc<Self> {
+        let store = crate::store::Store::new(data.clone());
         let mut unreadable = Vec::new();
-        let mut profiles: Vec<Profile> = load_or_keep(&data, "profiles.json", &mut unreadable);
+        let mut profiles: Vec<Profile> = store.load(PROFILES, &mut unreadable).unwrap_or_default();
         // Clean names saved before import did it. The id doesn't depend on the name.
         for p in &mut profiles {
             let clean = vpn_core::parse::clean_name(&p.name);
@@ -486,10 +473,10 @@ impl Daemon {
                 p.name = clean;
             }
         }
-        let results = load_or_keep(&data, "results.json", &mut unreadable);
-        let mut settings: Settings = load_or_keep(&data, "settings.json", &mut unreadable);
+        let results = store.load(RESULTS, &mut unreadable).unwrap_or_default();
+        let mut settings: Settings = store.load(SETTINGS, &mut unreadable).unwrap_or_default();
         settings.routing.refresh_presets();
-        let subs: Vec<Subscription> = load_or_keep(&data, "subscriptions.json", &mut unreadable);
+        let subs: Vec<Subscription> = store.load(SUBSCRIPTIONS, &mut unreadable).unwrap_or_default();
         // The local-port password stays the same across runs, so copied proxy URLs keep working.
         let creds =
             std::fs::read(data.join("local-auth.json")).ok().and_then(|b| serde_json::from_slice::<(String, String)>(&b).ok()).map(|(user, pass)| Credentials { user, pass }).unwrap_or_else(|| {
@@ -543,6 +530,7 @@ impl Daemon {
             recovering: Default::default(),
             bypass_dirty: Default::default(),
             warned: Default::default(),
+            store,
             svc: Mutex::new(None),
             logfile,
         });
@@ -631,18 +619,53 @@ impl Daemon {
     }
 
     fn persist(&self, inner: &Inner) {
-        let _ = std::fs::create_dir_all(&self.data);
-        let write = |name: &str, bytes: Vec<u8>| {
-            let p = self.data.join(name);
-            let tmp = p.with_extension("tmp");
-            if std::fs::write(&tmp, bytes).is_ok() {
-                let _ = std::fs::rename(tmp, p);
+        let files = [
+            (PROFILES, serde_json::to_vec_pretty(&inner.profiles)),
+            (RESULTS, serde_json::to_vec(&inner.results)),
+            (SETTINGS, serde_json::to_vec_pretty(&Settings { system_proxy: inner.want_system_proxy, ..inner.settings.clone() })),
+            (SUBSCRIPTIONS, serde_json::to_vec_pretty(&inner.subs)),
+        ];
+        for (name, bytes) in files {
+            let Ok(bytes) = bytes else { continue };
+            if let Err(e) = self.store.save(name, &bytes) {
+                self.save_failed(name, e);
             }
+        }
+    }
+
+    /// One notice per held file, and one per kind of write error, so a failing disk doesn't flood the window.
+    fn save_failed(&self, name: &str, e: crate::store::SaveError) {
+        use crate::store::SaveError;
+        let key = match &e {
+            SaveError::Held(_) => format!("save:held:{name}"),
+            SaveError::Io(err) => format!("save:io:{:?}", err.kind()),
         };
-        write("profiles.json", serde_json::to_vec_pretty(&inner.profiles).unwrap_or_default());
-        write("results.json", serde_json::to_vec(&inner.results).unwrap_or_default());
-        write("settings.json", serde_json::to_vec_pretty(&Settings { system_proxy: inner.want_system_proxy, ..inner.settings.clone() }).unwrap_or_default());
-        write("subscriptions.json", serde_json::to_vec_pretty(&inner.subs).unwrap_or_default());
+        if !self.warned.lock().map(|mut w| w.insert(key)).unwrap_or(false) {
+            tracing::warn!("{name} not saved: {e:?}");
+            return;
+        }
+        match e {
+            SaveError::Held(h) => {
+                let title = match name {
+                    PROFILES => "Your server list wasn't saved",
+                    SETTINGS => "Your settings weren't saved",
+                    SUBSCRIPTIONS => "Your subscriptions weren't saved",
+                    _ => "Your test results weren't saved",
+                };
+                let kept = match &h.copy {
+                    Some(c) => format!(" A copy is in {}.", c.display()),
+                    None => String::new(),
+                };
+                self.notice(
+                    "warning",
+                    title,
+                    Some(format!("{}{kept} TunRay left the file as it is, so changes you make now last only until TunRay closes. Fix or remove the file, then restart TunRay.", h.reason)),
+                );
+            }
+            SaveError::Io(err) => {
+                self.notice("warning", "TunRay couldn't save your changes", Some(format!("Writing {name} in {} failed ({err}). The last saved version is still there.", self.data.display())))
+            }
+        }
     }
 
     fn core_view(&self) -> CoreView {
@@ -2753,50 +2776,6 @@ mod system_port_tests {
         let other_app = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let p = other_app.local_addr().unwrap().port();
         assert!(port_taken(true, p));
-    }
-}
-
-#[cfg(test)]
-mod load_tests {
-    use super::{Settings, load_or_keep};
-
-    fn dir(tag: &str) -> std::path::PathBuf {
-        let d = std::env::temp_dir().join(format!("tunray-load-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
-        d
-    }
-
-    fn kept(d: &std::path::Path) -> Vec<std::path::PathBuf> {
-        std::fs::read_dir(d).unwrap().flatten().map(|e| e.path()).filter(|p| p.to_string_lossy().contains(".unreadable-")).collect()
-    }
-
-    #[test]
-    fn an_unreadable_file_is_kept_before_the_defaults_replace_it() {
-        let d = dir("bad");
-        let bad = br#"[{"id":"a","name":"x","protocol":{"type":"from-a-newer-version"}}]"#;
-        std::fs::write(d.join("profiles.json"), bad).unwrap();
-        let mut notes = Vec::new();
-        let loaded: Vec<vpn_core::Profile> = load_or_keep(&d, "profiles.json", &mut notes);
-        assert!(loaded.is_empty());
-        let copies = kept(&d);
-        assert_eq!(copies.len(), 1);
-        assert_eq!(std::fs::read(&copies[0]).unwrap(), bad);
-        assert!(notes.len() == 1 && notes[0].contains("profiles.unreadable-"), "{notes:?}");
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn a_missing_or_good_file_keeps_no_copy() {
-        let d = dir("good");
-        let mut notes = Vec::new();
-        let missing: Settings = load_or_keep(&d, "settings.json", &mut notes);
-        assert_eq!(serde_json::to_value(&missing).unwrap(), serde_json::to_value(Settings::default()).unwrap());
-        std::fs::write(d.join("settings.json"), serde_json::to_vec(&Settings { socks_port: 20808, ..Settings::default() }).unwrap()).unwrap();
-        let good: Settings = load_or_keep(&d, "settings.json", &mut notes);
-        assert_eq!(good.socks_port, 20808);
-        assert!(kept(&d).is_empty() && notes.is_empty());
-        let _ = std::fs::remove_dir_all(&d);
     }
 }
 
