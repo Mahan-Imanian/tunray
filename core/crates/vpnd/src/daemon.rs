@@ -431,6 +431,21 @@ fn to_last(o: &Outcome) -> Option<LastResult> {
     }
 }
 
+/// Whether another app holds a local port, on the address Xray would listen on.
+fn port_taken(lan: bool, port: u16) -> bool {
+    let addr = if lan { std::net::Ipv4Addr::UNSPECIFIED } else { std::net::Ipv4Addr::LOCALHOST };
+    std::net::TcpListener::bind((addr, port)).is_err()
+}
+
+/// The Windows proxy port. It stays the same while connected, so a switch doesn't touch the Windows setting. Before a
+/// new connection it is checked again, since another app may have taken it since the last one.
+fn system_port_for(current: Option<u16>, recheck: bool, taken: impl Fn(u16) -> bool) -> Option<u16> {
+    match current {
+        Some(p) if !recheck || !taken(p) => Some(p),
+        _ => vpn_core::xray::process::free_ports(1).ok().map(|p| p[0]),
+    }
+}
+
 /// Reads one of the engine's data files. A file that exists but can't be parsed (cut short by a power loss, or
 /// written by a newer TunRay) is copied aside first, because the next save would overwrite it with the defaults.
 fn load_or_keep<T: serde::de::DeserializeOwned + Default>(data: &std::path::Path, name: &str) -> T {
@@ -2417,9 +2432,8 @@ impl Daemon {
             }
         }
         let system_port = if system_proxy {
-            if inner.system_port.is_none() {
-                inner.system_port = vpn_core::xray::process::free_ports(1).ok().map(|p| p[0]);
-            }
+            let lan = s.allow_lan;
+            inner.system_port = system_port_for(inner.system_port, !connected, |p| port_taken(lan, p));
             inner.system_port
         } else {
             None
@@ -2696,6 +2710,25 @@ fn explain_service(state: &vpn_svc::scm::SvcState, err: &anyhow::Error) -> Strin
         SvcState::Stopped { .. } | SvcState::Starting => "The TunRay service is installed but didn't start. Restart your PC. If that doesn't fix it, run the installer again.".into(),
         SvcState::Running => format!("The TunRay service is running but didn't answer ({err:#}). Try again in a moment."),
         SvcState::Unknown(e) => format!("VPN mode needs the TunRay service, which the installer sets up. Run the installer again to add it. ({e}; {err:#})"),
+    }
+}
+
+#[cfg(test)]
+mod system_port_tests {
+    use super::{port_taken, system_port_for};
+
+    #[test]
+    fn a_taken_proxy_port_is_replaced_before_a_new_connection_only() {
+        let other_app = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let p = other_app.local_addr().unwrap().port();
+        assert!(port_taken(false, p));
+        let fresh = system_port_for(Some(p), true, |q| port_taken(false, q)).unwrap();
+        assert_ne!(fresh, p);
+        assert!(!port_taken(false, fresh));
+        assert_eq!(system_port_for(Some(p), false, |q| port_taken(false, q)), Some(p));
+        drop(other_app);
+        assert_eq!(system_port_for(Some(p), true, |q| port_taken(false, q)), Some(p));
+        assert!(system_port_for(None, false, |_| false).is_some());
     }
 }
 
