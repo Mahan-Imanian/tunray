@@ -128,7 +128,7 @@ pub async fn spawn(bin: &std::path::Path, config: &serde_json::Value) -> Result<
 }
 
 pub async fn wait_port(port: u16, timeout: Duration) -> Result<()> {
-    port_open(port, timeout, None, || None).await
+    port_open(port, timeout, None, || None, || false).await
 }
 
 /// Like `wait_port`, but returns as soon as Xray exits instead of waiting out the timeout. The port counts as open
@@ -136,8 +136,17 @@ pub async fn wait_port(port: u16, timeout: Duration) -> Result<()> {
 /// Xray binds it, and would then answer in Xray's place while Xray fails.
 pub async fn wait_port_or_exit(child: &mut Child, port: u16, timeout: Duration) -> Result<()> {
     let pid = child.id();
-    port_open(port, timeout, pid, || child.try_wait().ok().flatten().map(|s| s.to_string())).await
+    port_open(port, timeout, pid, || child.try_wait().ok().flatten().map(|s| s.to_string()), || false).await
 }
+
+/// Xray 26.11.9 starts its inbounds one at a time in random order (Go map order). When the TUN goes first and
+/// Windows hasn't readied the new adapter yet, Xray retries the adapter's setup once a second, up to 15 times, before
+/// any later inbound listens. While it reports those retries the wait goes on, for at most this long past the normal
+/// limit. If the retries run out, Xray exits and says why.
+const TUN_SETUP_LIMIT: Duration = Duration::from_secs(16);
+
+/// How recent the last retry line must be to count as still retrying: two and a half of Xray's 1 s intervals.
+const TUN_RETRY_FRESH: Duration = Duration::from_millis(2500);
 
 /// The processes listening on a local IPv4 TCP port, or None when Windows can't say.
 #[cfg(windows)]
@@ -170,7 +179,7 @@ fn listening_pids(_port: u16) -> Option<Vec<u32>> {
     None
 }
 
-async fn port_open(port: u16, timeout: Duration, owner: Option<u32>, mut exited: impl FnMut() -> Option<String>) -> Result<()> {
+async fn port_open(port: u16, timeout: Duration, owner: Option<u32>, mut exited: impl FnMut() -> Option<String>, mut setting_up_tun: impl FnMut() -> bool) -> Result<()> {
     // On Windows a connect to a local port that isn't open yet hangs for ~500 ms instead of failing. So a new try
     // starts every 2 ms while the earlier ones wait, and the first one made after Xray listens connects at once.
     let start = Instant::now();
@@ -190,8 +199,9 @@ async fn port_open(port: u16, timeout: Duration, owner: Option<u32>, mut exited:
                 if let Some(status) = exited() {
                     bail!("Xray stopped while starting ({status})");
                 }
-                if start.elapsed() >= timeout {
-                    bail!("Xray did not open port {port} within {} ms", timeout.as_millis());
+                let waited = start.elapsed();
+                if waited >= timeout && (waited >= timeout + TUN_SETUP_LIMIT || !setting_up_tun()) {
+                    bail!("Xray did not open port {port} within {} ms", waited.as_millis().min((timeout + TUN_SETUP_LIMIT).as_millis()) / 1000 * 1000);
                 }
                 tries.push(async move { matches!(tokio::time::timeout(Duration::from_millis(25), tokio::net::TcpStream::connect(("127.0.0.1", port))).await, Ok(Ok(_))) });
             }
@@ -234,6 +244,7 @@ pub fn free_ports(n: usize) -> Result<Vec<u16>> {
 #[derive(Default)]
 struct StartLog {
     lines: std::collections::VecDeque<String>,
+    tun_retry: Option<Instant>,
 }
 
 impl StartLog {
@@ -241,6 +252,9 @@ impl StartLog {
 
     fn note(&mut self, line: &str) {
         let line = line.trim();
+        if line.contains("Interface configuration failed, retrying") {
+            self.tun_retry = Some(Instant::now());
+        }
         let problem = ["[Error]", "[Warning]", "Failed to start", "panic:"].iter().any(|m| line.contains(m));
         if !problem || line.contains(" accepted ") || line.contains("core: Xray ") {
             return;
@@ -323,7 +337,12 @@ impl Supervisor {
         let start_log = SharedStartLog::default();
         let readers = pipe_logs(&mut child, events.clone(), Some(start_log.clone()));
         if let Some(p) = opts.ready_port
-            && let Err(e) = wait_port_or_exit(&mut child, p, Duration::from_secs(8)).await
+            && let Err(e) = {
+                let log = start_log.clone();
+                let setting_up_tun = move || log.lock().unwrap_or_else(|e| e.into_inner()).tun_retry.is_some_and(|t| t.elapsed() < TUN_RETRY_FRESH);
+                let pid = child.id();
+                port_open(p, Duration::from_secs(8), pid, || child.try_wait().ok().flatten().map(|s| s.to_string()), setting_up_tun).await
+            }
         {
             let _ = child.kill().await;
             // Xray's pipes close once it has exited, so the readers end with its last lines read.
