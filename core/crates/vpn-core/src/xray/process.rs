@@ -128,15 +128,49 @@ pub async fn spawn(bin: &std::path::Path, config: &serde_json::Value) -> Result<
 }
 
 pub async fn wait_port(port: u16, timeout: Duration) -> Result<()> {
-    port_open(port, timeout, || None).await
+    port_open(port, timeout, None, || None).await
 }
 
-/// Like `wait_port`, but returns as soon as Xray exits instead of waiting out the timeout.
+/// Like `wait_port`, but returns as soon as Xray exits instead of waiting out the timeout. The port counts as open
+/// only once Xray itself listens on it: the port was free when it was picked, but another app can take it before
+/// Xray binds it, and would then answer in Xray's place while Xray fails.
 pub async fn wait_port_or_exit(child: &mut Child, port: u16, timeout: Duration) -> Result<()> {
-    port_open(port, timeout, || child.try_wait().ok().flatten().map(|s| s.to_string())).await
+    let pid = child.id();
+    port_open(port, timeout, pid, || child.try_wait().ok().flatten().map(|s| s.to_string())).await
 }
 
-async fn port_open(port: u16, timeout: Duration, mut exited: impl FnMut() -> Option<String>) -> Result<()> {
+/// The processes listening on a local IPv4 TCP port, or None when Windows can't say.
+#[cfg(windows)]
+fn listening_pids(port: u16) -> Option<Vec<u32>> {
+    use windows_sys::Win32::Foundation::ERROR_INSUFFICIENT_BUFFER;
+    use windows_sys::Win32::NetworkManagement::IpHelper::{GetExtendedTcpTable, MIB_TCPROW_OWNER_PID, TCP_TABLE_OWNER_PID_LISTENER};
+    use windows_sys::Win32::Networking::WinSock::AF_INET;
+    let mut size: u32 = 16 * 1024;
+    for _ in 0..5 {
+        let mut buf = vec![0u32; (size as usize).div_ceil(4)];
+        // SAFETY: `buf` is u32-aligned and `size` bytes long, and the call writes no more than `size` bytes.
+        let rc = unsafe { GetExtendedTcpTable(buf.as_mut_ptr().cast(), &mut size, 0, AF_INET as u32, TCP_TABLE_OWNER_PID_LISTENER, 0) };
+        if rc == ERROR_INSUFFICIENT_BUFFER {
+            size += 16 * 1024;
+            continue;
+        }
+        if rc != 0 {
+            return None;
+        }
+        let words = std::mem::size_of::<MIB_TCPROW_OWNER_PID>() / 4;
+        let count = (buf[0] as usize).min((buf.len() - 1) / words);
+        // Each row: state, local address, local port (network order), remote address, remote port, owner PID.
+        return Some((0..count).map(|i| &buf[1 + i * words..1 + (i + 1) * words]).filter(|w| u16::from_be(w[2] as u16) == port).map(|w| w[5]).collect());
+    }
+    None
+}
+
+#[cfg(not(windows))]
+fn listening_pids(_port: u16) -> Option<Vec<u32>> {
+    None
+}
+
+async fn port_open(port: u16, timeout: Duration, owner: Option<u32>, mut exited: impl FnMut() -> Option<String>) -> Result<()> {
     // On Windows a connect to a local port that isn't open yet hangs for ~500 ms instead of failing. So a new try
     // starts every 2 ms while the earlier ones wait, and the first one made after Xray listens connects at once.
     let start = Instant::now();
@@ -146,7 +180,9 @@ async fn port_open(port: u16, timeout: Duration, mut exited: impl FnMut() -> Opt
     loop {
         tokio::select! {
             Some(open) = futures::StreamExt::next(&mut tries), if !tries.is_empty() => {
-                if open {
+                // Someone else's listener: keep waiting, and Xray's own bind error ends the wait.
+                let someone_else = |pid| listening_pids(port).is_some_and(|pids| !pids.is_empty() && !pids.contains(&pid));
+                if open && !owner.is_some_and(someone_else) {
                     return Ok(());
                 }
             }
@@ -410,6 +446,16 @@ mod port_tests {
             let p = free_port_except(&taken).unwrap();
             assert!(!taken.contains(&p));
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_listener_is_found_with_its_process() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        assert_eq!(listening_pids(port), Some(vec![std::process::id()]));
+        drop(l);
+        assert_eq!(listening_pids(port), Some(vec![]));
     }
 }
 
