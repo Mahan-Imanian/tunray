@@ -711,6 +711,11 @@ const dict: Record<string, string> = {
   "Open logs": "Открыть журнал",
   "The problem is on this PC, not the server.": "Проблема на этом компьютере, а не на сервере.",
   "Try again, or restart TunRay if it keeps failing.": "Попробуйте ещё раз. Если не поможет, перезапустите TunRay.",
+  "Your server list wasn't saved": "Список серверов не сохранён",
+  "Your settings weren't saved": "Настройки не сохранены",
+  "Your subscriptions weren't saved": "Подписки не сохранены",
+  "Your test results weren't saved": "Результаты проверок не сохранены",
+  "TunRay couldn't save your changes": "TunRay не удалось сохранить изменения",
 }
 
 export default dict
