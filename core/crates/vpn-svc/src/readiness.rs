@@ -57,6 +57,30 @@ pub fn route_verdict(best: Result<Option<u64>>, tun: u64) -> Route {
     }
 }
 
+/// The routes' verdict: an error when no target goes into the adapter, otherwise notes about the ones that don't.
+/// A host route to one target, such as another VPN's own DNS server, doesn't stop the rest going through. A route
+/// that can't be read isn't a pass either: the traffic check that follows decides.
+pub fn judge_routes(verdicts: &[(Ipv4Addr, Route)], name: impl Fn(u64) -> String) -> Result<Vec<String>, String> {
+    let through = verdicts.iter().any(|(_, r)| *r == Route::Tunnel);
+    let mut notes = Vec::new();
+    for (ip, r) in verdicts {
+        match r {
+            Route::Tunnel => {}
+            Route::Elsewhere(other) if through => notes.push(format!("traffic for {ip} alone would leave through {}, not the VPN adapter", name(*other))),
+            Route::Absent if through => notes.push(format!("Windows has no route to {ip} alone")),
+            Route::Elsewhere(other) => {
+                return Err(format!(
+                    "Windows would send traffic for {ip} past the VPN adapter, through {}. Another app's routes are more specific than TunRay's, so VPN mode would not carry that traffic",
+                    name(*other)
+                ));
+            }
+            Route::Absent => return Err(format!("Windows has no route to {ip} through the VPN adapter, so VPN mode would not carry traffic")),
+            Route::Unknown(e) => notes.push(format!("couldn't confirm the route to {ip} goes through the VPN adapter: {e}")),
+        }
+    }
+    Ok(notes)
+}
+
 /// The interface Windows would send to `dest` through, by LUID. `None` when it has no route there.
 #[cfg(windows)]
 pub fn best_route(dest: IpAddr) -> Result<Option<u64>> {
@@ -135,23 +159,16 @@ pub async fn wait_tunnel(subnet: (Ipv4Addr, u8), skip: &[String]) -> Result<()> 
     let t1 = Instant::now();
     let verdicts = loop {
         let verdicts: Vec<(Ipv4Addr, Route)> = targets.iter().map(|ip| (*ip, route_verdict(best_route(IpAddr::V4(*ip)), luid))).collect();
-        if verdicts.iter().all(|(_, r)| *r == Route::Tunnel) || t1.elapsed() >= ROUTE_LIMIT {
+        // Xray adds all its routes at once, so one target routed into the adapter means they're in place.
+        if verdicts.iter().any(|(_, r)| *r == Route::Tunnel) || t1.elapsed() >= ROUTE_LIMIT {
             break verdicts;
         }
         tokio::time::sleep(Duration::from_millis(25)).await;
     };
     let list = list_adapters().await;
-    for (ip, r) in &verdicts {
-        match r {
-            Route::Tunnel => {}
-            Route::Elsewhere(other) => bail!(
-                "Windows would send traffic for {ip} past the VPN adapter, through {}. Another app's routes are more specific than TunRay's, so VPN mode would not carry that traffic",
-                adapter_name(&list, *other)
-            ),
-            Route::Absent => bail!("Windows has no route to {ip} through the VPN adapter, so VPN mode would not carry traffic"),
-            // The traffic check that follows still decides. A route that can't be read isn't treated as a pass.
-            Route::Unknown(e) => tracing::warn!("couldn't confirm the route to {ip} goes through the VPN adapter: {e}"),
-        }
+    match judge_routes(&verdicts, |luid| adapter_name(&list, luid)) {
+        Ok(notes) => notes.iter().for_each(|n| tracing::warn!("{n}")),
+        Err(e) => bail!("{e}"),
     }
     // Xray gives the adapter only a link-local IPv6 address, so Windows may have no usable IPv6 route through it.
     // That's fine: misconfigtun blocks IPv6 outside the adapter. A route through another interface is only logged,
@@ -207,6 +224,21 @@ mod tests {
         assert_eq!(route_verdict(Ok(Some(9)), 7), Route::Elsewhere(9));
         assert_eq!(route_verdict(Ok(None), 7), Route::Absent);
         assert!(matches!(route_verdict(Err(anyhow::anyhow!("error 87")), 7), Route::Unknown(e) if e.contains("87")));
+    }
+
+    #[test]
+    fn routes_fail_only_when_nothing_goes_through_the_adapter() {
+        let a = Ipv4Addr::new(1, 1, 1, 1);
+        let b = Ipv4Addr::new(8, 8, 8, 8);
+        let name = |l: u64| format!("if{l}");
+        assert_eq!(judge_routes(&[(a, Route::Tunnel), (b, Route::Tunnel)], name), Ok(vec![]));
+        let notes = judge_routes(&[(a, Route::Tunnel), (b, Route::Elsewhere(9))], name).unwrap();
+        assert!(notes[0].contains("8.8.8.8 alone") && notes[0].contains("if9"), "{notes:?}");
+        let e = judge_routes(&[(a, Route::Elsewhere(9)), (b, Route::Elsewhere(9))], name).unwrap_err();
+        assert!(e.contains("past the VPN adapter") && e.contains("so VPN mode would not carry"), "{e}");
+        assert!(judge_routes(&[(a, Route::Absent), (b, Route::Unknown("x".into()))], name).unwrap_err().contains("no route to 1.1.1.1"));
+        // Unreadable routes are only noted. The traffic check decides.
+        assert_eq!(judge_routes(&[(a, Route::Unknown("x".into())), (b, Route::Unknown("y".into()))], name).unwrap().len(), 2);
     }
 
     #[cfg(windows)]
