@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
+//! What VPN mode checks before it counts as on, after Xray owns its port: the adapter this start made, then the
+//! routes that send traffic into it. Lookups and real traffic are checked by the caller.
+
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::time::{Duration, Instant};
+
+use anyhow::{Result, bail};
+use vpn_core::netenv::{self, Adapter};
+
+/// Addresses whose route must lead into the adapter. Two, so one odd host route on the PC can't decide it alone.
+const IPV4_TARGETS: [Ipv4Addr; 2] = [Ipv4Addr::new(1, 1, 1, 1), Ipv4Addr::new(8, 8, 8, 8)];
+const IPV6_TARGET: Ipv6Addr = Ipv6Addr::new(0x2606, 0x4700, 0x4700, 0, 0, 0, 0, 0x1111);
+const ADAPTER_LIMIT: Duration = Duration::from_secs(15);
+/// Xray sets its routes before the adapter's address, so they should already be there. This only covers a slow PC.
+const ROUTE_LIMIT: Duration = Duration::from_secs(3);
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum AdapterState {
+    Missing,
+    Down,
+    Unaddressed,
+    /// An adapter with TunRay's name, but not the address this start gave it: another copy's, or a leftover.
+    Foreign(Vec<Ipv4Addr>),
+    Ready(u64),
+}
+
+pub fn own_adapter(list: &[Adapter], subnet: (Ipv4Addr, u8)) -> AdapterState {
+    let Some(a) = list.iter().find(|a| a.name == netenv::OWN_ADAPTER) else { return AdapterState::Missing };
+    if !a.up {
+        return AdapterState::Down;
+    }
+    if a.ipv4.is_empty() {
+        return AdapterState::Unaddressed;
+    }
+    let mask = u32::MAX.checked_shl(32 - u32::from(subnet.1)).unwrap_or(0);
+    if a.ipv4.iter().any(|(ip, _)| u32::from(*ip) & mask == u32::from(subnet.0) & mask) { AdapterState::Ready(a.luid) } else { AdapterState::Foreign(a.ipv4.iter().map(|(ip, _)| *ip).collect()) }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Route {
+    Tunnel,
+    /// Windows would send it through this other interface.
+    Elsewhere(u64),
+    Absent,
+    Unknown(String),
+}
+
+pub fn route_verdict(best: Result<Option<u64>>, tun: u64) -> Route {
+    match best {
+        Ok(Some(luid)) if luid == tun => Route::Tunnel,
+        Ok(Some(luid)) => Route::Elsewhere(luid),
+        Ok(None) => Route::Absent,
+        Err(e) => Route::Unknown(format!("{e:#}")),
+    }
+}
+
+/// The interface Windows would send to `dest` through, by LUID. `None` when it has no route there.
+#[cfg(windows)]
+pub fn best_route(dest: IpAddr) -> Result<Option<u64>> {
+    use windows_sys::Win32::NetworkManagement::IpHelper::{GetBestRoute2, MIB_IPFORWARD_ROW2};
+    use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_INET6, SOCKADDR_INET};
+    const ERROR_NOT_FOUND: u32 = 1168;
+    const ERROR_NETWORK_UNREACHABLE: u32 = 1231;
+    const ERROR_HOST_UNREACHABLE: u32 = 1232;
+    // SAFETY: one IP Helper call with an address and rows owned here, zeroed and then filled as the API asks.
+    unsafe {
+        let mut d: SOCKADDR_INET = std::mem::zeroed();
+        match dest {
+            IpAddr::V4(ip) => {
+                d.Ipv4.sin_family = AF_INET;
+                d.Ipv4.sin_addr.S_un.S_addr = u32::from(ip).to_be();
+            }
+            IpAddr::V6(ip) => {
+                d.Ipv6.sin6_family = AF_INET6;
+                d.Ipv6.sin6_addr.u.Byte = ip.octets();
+            }
+        }
+        let mut best: MIB_IPFORWARD_ROW2 = std::mem::zeroed();
+        let mut source: SOCKADDR_INET = std::mem::zeroed();
+        match GetBestRoute2(std::ptr::null(), 0, std::ptr::null(), &d, 0, &mut best, &mut source) {
+            0 => Ok(Some(best.InterfaceLuid.Value)),
+            ERROR_NOT_FOUND | ERROR_NETWORK_UNREACHABLE | ERROR_HOST_UNREACHABLE => Ok(None),
+            rc => bail!("Windows couldn't look up the route to {dest}: error {rc}"),
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub fn best_route(_dest: IpAddr) -> Result<Option<u64>> {
+    bail!("routes can only be read on Windows")
+}
+
+fn adapter_name(list: &[Adapter], luid: u64) -> String {
+    list.iter().find(|a| a.luid == luid).map_or_else(|| format!("interface {luid:#x}"), |a| a.name.clone())
+}
+
+async fn list_adapters() -> Vec<Adapter> {
+    tokio::task::spawn_blocking(|| netenv::adapters().unwrap_or_default()).await.unwrap_or_default()
+}
+
+/// Waits for the adapter this start made to be up with its address, then for Windows to route traffic into it.
+/// `skip` are addresses (bare or /32) meant to leave outside the tunnel, such as OpenVPN's own server, so they aren't
+/// used as targets.
+pub async fn wait_tunnel(subnet: (Ipv4Addr, u8), skip: &[String]) -> Result<()> {
+    let t0 = Instant::now();
+    let mut listed = None;
+    let luid = loop {
+        let list = list_adapters().await;
+        let state = own_adapter(&list, subnet);
+        if state != AdapterState::Missing {
+            listed.get_or_insert(t0.elapsed());
+        }
+        if let AdapterState::Ready(luid) = state {
+            break luid;
+        }
+        if t0.elapsed() >= ADAPTER_LIMIT {
+            let at = listed.map(|d| format!(" (it was listed after {} ms)", d.as_millis())).unwrap_or_default();
+            match state {
+                AdapterState::Foreign(ips) => bail!(
+                    "Xray's VPN adapter did not come up with the address TunRay gave it{at}. An adapter named TunRay has {}, so another copy of TunRay or a leftover adapter may be in the way",
+                    ips.iter().map(Ipv4Addr::to_string).collect::<Vec<_>>().join(", ")
+                ),
+                AdapterState::Unaddressed => bail!("Xray's VPN adapter did not come up: it never got its address{at}"),
+                _ => bail!("Xray's VPN adapter did not come up{at}"),
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    };
+    let adapter_ms = t0.elapsed().as_millis();
+
+    let targets: Vec<Ipv4Addr> = IPV4_TARGETS.into_iter().filter(|ip| !skip.iter().any(|s| s.trim_end_matches("/32") == ip.to_string())).collect();
+    let t1 = Instant::now();
+    let verdicts = loop {
+        let verdicts: Vec<(Ipv4Addr, Route)> = targets.iter().map(|ip| (*ip, route_verdict(best_route(IpAddr::V4(*ip)), luid))).collect();
+        if verdicts.iter().all(|(_, r)| *r == Route::Tunnel) || t1.elapsed() >= ROUTE_LIMIT {
+            break verdicts;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    };
+    let list = list_adapters().await;
+    for (ip, r) in &verdicts {
+        match r {
+            Route::Tunnel => {}
+            Route::Elsewhere(other) => bail!(
+                "Windows would send traffic for {ip} past the VPN adapter, through {}. Another app's routes are more specific than TunRay's, so VPN mode would not carry that traffic",
+                adapter_name(&list, *other)
+            ),
+            Route::Absent => bail!("Windows has no route to {ip} through the VPN adapter, so VPN mode would not carry traffic"),
+            // The traffic check that follows still decides. A route that can't be read isn't treated as a pass.
+            Route::Unknown(e) => tracing::warn!("couldn't confirm the route to {ip} goes through the VPN adapter: {e}"),
+        }
+    }
+    // Xray gives the adapter only a link-local IPv6 address, so Windows may have no usable IPv6 route through it.
+    // That's fine: misconfigtun blocks IPv6 outside the adapter. A route through another interface is only logged,
+    // because it hasn't been checked on a live PC whether Windows then really sends IPv6 that way.
+    match route_verdict(best_route(IpAddr::V6(IPV6_TARGET)), luid) {
+        Route::Elsewhere(other) => tracing::warn!("IPv6 traffic for {IPV6_TARGET} would leave through {}, not the VPN adapter", adapter_name(&list, other)),
+        Route::Unknown(e) => tracing::info!("the IPv6 route couldn't be read: {e}"),
+        Route::Tunnel | Route::Absent => {}
+    }
+    tracing::info!("the VPN adapter was ready after {adapter_ms} ms and its routes after {} ms more", t1.elapsed().as_millis());
+    Ok(())
+}
+
+/// After VPN mode ends: what is still left of it. Each line is a problem, and none means the PC is back as it was.
+pub fn leftovers() -> Vec<String> {
+    let list = netenv::adapters().unwrap_or_default();
+    let own: Vec<&Adapter> = list.iter().filter(|a| netenv::is_own(&a.name)).collect();
+    let mut left: Vec<String> = own.iter().filter(|a| a.up).map(|a| format!("the {} adapter is still up", a.name)).collect();
+    for ip in IPV4_TARGETS {
+        if let Ok(Some(luid)) = best_route(IpAddr::V4(ip))
+            && own.iter().any(|a| a.luid == luid)
+        {
+            left.push(format!("traffic for {ip} still routes into {}", adapter_name(&list, luid)));
+        }
+    }
+    left
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn adapter(name: &str, up: bool, ipv4: &[Ipv4Addr]) -> Adapter {
+        Adapter { luid: 7, name: name.into(), description: String::new(), if_type: 53, up, ipv4: ipv4.iter().map(|ip| (*ip, 30)).collect(), dialup_vpn: false }
+    }
+
+    const SUBNET: (Ipv4Addr, u8) = (Ipv4Addr::new(172, 19, 0, 0), 30);
+
+    #[test]
+    fn the_adapter_counts_only_with_this_starts_address() {
+        assert_eq!(own_adapter(&[], SUBNET), AdapterState::Missing);
+        assert_eq!(own_adapter(&[adapter("Ethernet", true, &[Ipv4Addr::new(172, 19, 0, 1)])], SUBNET), AdapterState::Missing);
+        assert_eq!(own_adapter(&[adapter("TunRay", false, &[Ipv4Addr::new(172, 19, 0, 1)])], SUBNET), AdapterState::Down);
+        assert_eq!(own_adapter(&[adapter("TunRay", true, &[])], SUBNET), AdapterState::Unaddressed);
+        assert_eq!(own_adapter(&[adapter("TunRay", true, &[Ipv4Addr::new(172, 20, 0, 1)])], SUBNET), AdapterState::Foreign(vec![Ipv4Addr::new(172, 20, 0, 1)]));
+        assert_eq!(own_adapter(&[adapter("TunRay", true, &[Ipv4Addr::new(172, 19, 0, 1)])], SUBNET), AdapterState::Ready(7));
+        assert_eq!(own_adapter(&[adapter("TunRay", true, &[Ipv4Addr::new(172, 19, 0, 2)])], SUBNET), AdapterState::Ready(7));
+    }
+
+    #[test]
+    fn a_route_counts_only_through_the_adapter() {
+        assert_eq!(route_verdict(Ok(Some(7)), 7), Route::Tunnel);
+        assert_eq!(route_verdict(Ok(Some(9)), 7), Route::Elsewhere(9));
+        assert_eq!(route_verdict(Ok(None), 7), Route::Absent);
+        assert!(matches!(route_verdict(Err(anyhow::anyhow!("error 87")), 7), Route::Unknown(e) if e.contains("87")));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn routes_are_read_without_admin_rights() {
+        // Loopback always has a route, through the loopback interface.
+        let lo = best_route(IpAddr::V4(Ipv4Addr::LOCALHOST)).unwrap();
+        assert!(lo.is_some());
+        let lo6 = best_route(IpAddr::V6(Ipv6Addr::LOCALHOST)).unwrap();
+        assert!(lo6.is_some());
+    }
+}

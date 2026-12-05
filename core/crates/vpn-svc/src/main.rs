@@ -4,6 +4,7 @@
 mod install;
 mod netreset;
 mod ovpn;
+mod readiness;
 #[cfg(windows)]
 mod server;
 #[cfg(windows)]

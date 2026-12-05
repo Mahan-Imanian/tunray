@@ -243,6 +243,8 @@ fn local_failure(detail: &str) -> bool {
         "Xray rejected the config",
         "failed its integrity check",
         "VPN adapter did not come up",
+        "past the VPN adapter",
+        "no route to",
         "TunRay service",
         "needs TunRay installed",
         "local port is already taken",

@@ -330,7 +330,7 @@ impl Controller {
         let me = self.clone();
         tokio::spawn(async move {
             let checked = match &local {
-                Some(l) => verify(l, &probe).await,
+                Some(l) => verify(l, &probe, async { Ok(()) }).await,
                 None => through_adapter(&probe).await,
             };
             match checked {
@@ -556,8 +556,9 @@ impl Controller {
         };
         tracing::info!("Xray started at {} ms", t0.elapsed().as_millis());
         log_tun_lines(&supervisor);
+        let tunnel = crate::readiness::wait_tunnel(subnet, direct_ips);
         if adapter_only {
-            return match wait_adapter_ready(true).await {
+            return match tunnel.await {
                 Ok(()) => Ok((supervisor, local, base_rules, 0)),
                 Err(e) => {
                     supervisor.stop().await;
@@ -566,7 +567,7 @@ impl Controller {
             };
         }
         if plan.quick {
-            return match wait_adapter().await {
+            return match tunnel.await {
                 Ok(()) => Ok((supervisor, local, base_rules, 0)),
                 Err(e) => {
                     supervisor.stop().await;
@@ -574,7 +575,7 @@ impl Controller {
                 }
             };
         }
-        match verify(&local, &plan.probe).await {
+        match verify(&local, &plan.probe, tunnel).await {
             Ok(ms) => Ok((supervisor, local, base_rules, ms)),
             Err(e) => {
                 supervisor.stop().await;
@@ -725,7 +726,7 @@ impl Controller {
                 Ok(ms) => ms,
                 Err(e) => {
                     tracing::warn!("no quick round trip through OpenVPN ({e:#}), so the full check runs now");
-                    match verify(&local, &plan.probe).await {
+                    match verify(&local, &plan.probe, async { Ok(()) }).await {
                         Ok(ms) => ms,
                         Err(e) => {
                             supervisor.stop().await;
@@ -766,11 +767,15 @@ where
 }
 
 /// First the server through Xray's own SOCKS port, then a plain request from the service, which
-/// the new routes send through the TUN adapter.
-async fn verify(local: &LocalInbound, probe: &str) -> Result<u32> {
+/// the new routes send through the TUN adapter. `tunnel` is the adapter and route check, which runs alongside the
+/// server check and must pass before the request.
+async fn verify(local: &LocalInbound, probe: &str, tunnel: impl std::future::Future<Output = Result<()>>) -> Result<u32> {
     let socks = format!("socks5h://{}:{}@127.0.0.1:{}", local.creds.user, local.creds.pass, local.socks_port);
     let server = vpn_core::connect::verify_retry(&socks, probe, 3, Duration::from_secs(8));
-    let adapter = through_adapter(probe);
+    let adapter = async {
+        tunnel.await?;
+        through_adapter(probe).await
+    };
     tokio::pin!(server, adapter);
     let mut server_ok = false;
     loop {
