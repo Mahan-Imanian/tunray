@@ -7,6 +7,12 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+### Fixed
+
+- VPN mode now waits while Xray is still setting up the TunRay adapter. Before, a connect could fail after 8 seconds with "Xray did not open port" when Windows was slow to ready the adapter.
+- When Xray can't start, the error now says why, in Xray's or Wintun's own words, instead of giving only a port number or an exit code.
+- If another app grabs the local port TunRay picked before Xray can use it, the connect now fails with the real reason instead of looking connected and breaking a moment later.
+
 ## [0.2.7] - 2026-12-04
 
 ### Added
