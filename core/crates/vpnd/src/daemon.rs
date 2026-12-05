@@ -243,8 +243,8 @@ fn local_failure(detail: &str) -> bool {
         "Xray rejected the config",
         "failed its integrity check",
         "VPN adapter did not come up",
-        "past the VPN adapter",
-        "no route to",
+        "so VPN mode would not carry",
+        "DNS lookups through the VPN adapter failed",
         "TunRay service",
         "needs TunRay installed",
         "local port is already taken",
@@ -2825,6 +2825,9 @@ mod mode_tests {
     #[test]
     fn a_port_that_did_not_open_is_not_blamed_on_the_server() {
         assert!(local_failure("Xray did not open port 7754 within 8000 ms"));
+        assert!(local_failure("Windows has no route to 1.1.1.1 through the VPN adapter, so VPN mode would not carry traffic"));
+        assert!(local_failure("Traffic did not pass through the VPN adapter: DNS lookups through the VPN adapter failed for www.gstatic.com: No such host is known."));
+        assert!(!local_failure("connect failed: no route to host"));
         let tun = "Xray stopped while starting (exit code: 0xffffffff). Xray said: [Error] proxy/tun: Interface configuration failed, retrying attempt 15/15 > unable to set DNS > Element not found.";
         assert_eq!(plain_error(tun), tun);
         assert!(local_failure(&plain_error(tun)));
