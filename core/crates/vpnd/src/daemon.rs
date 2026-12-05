@@ -165,10 +165,13 @@ async fn direct_probe(url: &str) -> Option<u32> {
 /// The full error text still goes to the log. A start that failed on this PC is kept as it is: the words Xray adds
 /// to it ("unable to set DNS", "unexpected EOF") would otherwise read as a fault of the server.
 pub fn plain_error(e: &str) -> String {
+    let l = e.to_ascii_lowercase();
+    if l.contains("address already in use") || l.contains("only one usage") {
+        return "A local port is already taken by another app. Pick other ports in Settings.".into();
+    }
     if local_failure(e) {
         return e.to_string();
     }
-    let l = e.to_ascii_lowercase();
     let why = if l.contains("handshake") || l.contains("eof") || l.contains("reset") {
         "The server closed the connection during the handshake. It may be blocked on this network or busy right now."
     } else if l.contains("timed out") || l.contains("timeout") || l.contains("deadline") {
@@ -2844,6 +2847,10 @@ mod mode_tests {
         let tun = "Xray stopped while starting (exit code: 0xffffffff). Xray said: [Error] proxy/tun: Interface configuration failed, retrying attempt 15/15 > unable to set DNS > Element not found.";
         assert_eq!(plain_error(tun), tun);
         assert!(local_failure(&plain_error(tun)));
+        let bind =
+            "Xray stopped while starting (exit code: 0xffffffff). Xray said: Failed to start: main: failed to listen TCP on 10808 > bind: Only one usage of each socket address is normally permitted.";
+        assert_eq!(plain_error(bind), "A local port is already taken by another app. Pick other ports in Settings.");
+        assert!(local_failure(&plain_error(bind)));
         assert!(local_failure("Xray's VPN adapter did not come up"));
         assert!(!local_failure("It didn't answer in time."));
         assert!(!local_failure("The server closed the connection during the handshake."));
