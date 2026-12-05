@@ -141,12 +141,9 @@ pub async fn wait_port_or_exit(child: &mut Child, port: u16, timeout: Duration) 
 
 /// Xray 26.11.9 starts its inbounds one at a time in random order (Go map order). When the TUN goes first and
 /// Windows hasn't readied the new adapter yet, Xray retries the adapter's setup once a second, up to 15 times, before
-/// any later inbound listens. While it reports those retries the wait goes on, for at most this long past the normal
+/// any later inbound listens. Once it has reported a retry the wait goes on, for at most this long past the normal
 /// limit. If the retries run out, Xray exits and says why.
 const TUN_SETUP_LIMIT: Duration = Duration::from_secs(16);
-
-/// How recent the last retry line must be to count as still retrying: two and a half of Xray's 1 s intervals.
-const TUN_RETRY_FRESH: Duration = Duration::from_millis(2500);
 
 /// The processes listening on a local IPv4 TCP port, or None when Windows can't say.
 #[cfg(windows)]
@@ -245,7 +242,7 @@ pub fn free_ports(n: usize) -> Result<Vec<u16>> {
 #[derive(Default)]
 struct StartLog {
     lines: std::collections::VecDeque<String>,
-    tun_retry: Option<Instant>,
+    tun_retry: bool,
 }
 
 impl StartLog {
@@ -254,7 +251,7 @@ impl StartLog {
     fn note(&mut self, line: &str, stderr: bool) {
         let line = line.trim();
         if line.contains("Interface configuration failed, retrying") {
-            self.tun_retry = Some(Instant::now());
+            self.tun_retry = true;
         }
         let problem = (stderr && !line.is_empty()) || ["[Error]", "[Warning]", "Failed to start", "panic:"].iter().any(|m| line.contains(m));
         if !problem || line.contains(" accepted ") || line.contains("core: Xray ") {
@@ -343,7 +340,8 @@ impl Supervisor {
         if let Some(p) = opts.ready_port
             && let Err(e) = {
                 let log = start_log.clone();
-                let setting_up_tun = move || log.lock().unwrap_or_else(|e| e.into_inner()).tun_retry.is_some_and(|t| t.elapsed() < TUN_RETRY_FRESH);
+                // A retry can take longer than Xray's 1 s pause when the routes are slow to set, so any retry counts.
+                let setting_up_tun = move || log.lock().unwrap_or_else(|e| e.into_inner()).tun_retry;
                 let pid = child.id();
                 port_open(p, Duration::from_secs(8), pid, || child.try_wait().ok().flatten().map(|s| s.to_string()), setting_up_tun).await
             }
