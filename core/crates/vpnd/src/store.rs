@@ -528,4 +528,17 @@ mod tests {
         assert!(!path.with_extension("tmp").exists());
         let _ = fs::remove_dir_all(&d);
     }
+
+    #[test]
+    fn a_held_local_password_is_not_replaced() {
+        let d = dir("auth");
+        let bad = br#"["user", "pa"#;
+        fs::write(d.join("local-auth.json"), bad).unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            drop(crate::daemon::Daemon::new(d.clone(), vpn_core::xray::core::CoreStore::new(d.join("cores"))));
+        });
+        assert_eq!(fs::read(d.join("local-auth.json")).unwrap(), bad);
+        let _ = fs::remove_dir_all(&d);
+    }
 }

@@ -334,6 +334,7 @@ const PROFILES: &str = "profiles.json";
 const RESULTS: &str = "results.json";
 const SETTINGS: &str = "settings.json";
 const SUBSCRIPTIONS: &str = "subscriptions.json";
+const LOCAL_AUTH: &str = "local-auth.json";
 const MAX_HOSTS: usize = 1000;
 const MAX_HEALTH: usize = 60;
 const HEALTH_EVERY: std::time::Duration = std::time::Duration::from_secs(30);
@@ -478,13 +479,12 @@ impl Daemon {
         settings.routing.refresh_presets();
         let subs: Vec<Subscription> = store.load(SUBSCRIPTIONS, &mut unreadable).unwrap_or_default();
         // The local-port password stays the same across runs, so copied proxy URLs keep working.
-        let creds =
-            std::fs::read(data.join("local-auth.json")).ok().and_then(|b| serde_json::from_slice::<(String, String)>(&b).ok()).map(|(user, pass)| Credentials { user, pass }).unwrap_or_else(|| {
-                let c = Credentials::random();
-                let _ = std::fs::create_dir_all(&data);
-                let _ = std::fs::write(data.join("local-auth.json"), serde_json::to_vec(&(&c.user, &c.pass)).unwrap_or_default());
-                c
-            });
+        let creds = store.load::<(String, String)>(LOCAL_AUTH, &mut unreadable).map(|(user, pass)| Credentials { user, pass }).unwrap_or_else(|| {
+            let c = Credentials::random();
+            // Refused while the file is held, so a password the user may still need stays on disk.
+            let _ = store.save(LOCAL_AUTH, &serde_json::to_vec(&(&c.user, &c.pass)).unwrap_or_default());
+            c
+        });
         let logfile = crate::diagnostics::LogFile::open(&data);
         let (events, _) = broadcast::channel(1024);
         let daemon = Arc::new(Self {
