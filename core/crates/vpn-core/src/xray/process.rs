@@ -193,19 +193,61 @@ pub fn free_ports(n: usize) -> Result<Vec<u16>> {
     Ok(listeners.iter().map(|l| l.local_addr().map(|a| a.port()).unwrap_or(0)).collect())
 }
 
-fn pipe_logs(child: &mut Child, tx: broadcast::Sender<CoreEvent>) {
+/// Xray's warnings and errors from while it starts, so a failed start can say why. Its access log names the sites
+/// people visit, so plain lines like that are never kept.
+#[derive(Default)]
+struct StartLog {
+    lines: std::collections::VecDeque<String>,
+}
+
+impl StartLog {
+    const KEEP: usize = 3;
+
+    fn note(&mut self, line: &str) {
+        let line = line.trim();
+        let problem = ["[Error]", "[Warning]", "Failed to start", "panic:"].iter().any(|m| line.contains(m));
+        if !problem || line.contains(" accepted ") || line.contains("core: Xray ") {
+            return;
+        }
+        if self.lines.len() == Self::KEEP {
+            self.lines.pop_front();
+        }
+        self.lines.push_back(line.to_string());
+    }
+
+    /// The kept lines without their timestamps, on one line.
+    fn said(&self) -> Option<String> {
+        let strip = |l: &str| -> String {
+            let b = l.as_bytes();
+            let stamped = b.len() > 27 && b[4] == b'/' && b[7] == b'/' && b[10] == b' ' && b[13] == b':';
+            let rest = if stamped { l.split_once(' ').and_then(|(_, r)| r.split_once(' ')).map_or(l, |(_, r)| r) } else { l };
+            rest.chars().take(300).collect()
+        };
+        (!self.lines.is_empty()).then(|| self.lines.iter().map(|l| strip(l)).collect::<Vec<_>>().join(" | "))
+    }
+}
+
+type SharedStartLog = std::sync::Arc<std::sync::Mutex<StartLog>>;
+
+fn pipe_logs(child: &mut Child, tx: broadcast::Sender<CoreEvent>, start: Option<SharedStartLog>) -> Vec<tokio::task::JoinHandle<()>> {
+    let mut readers = Vec::new();
     for reader in [child.stdout.take().map(|s| Box::new(s) as Box<dyn tokio::io::AsyncRead + Unpin + Send>), child.stderr.take().map(|s| Box::new(s) as Box<dyn tokio::io::AsyncRead + Unpin + Send>)]
         .into_iter()
         .flatten()
     {
         let tx = tx.clone();
-        tokio::spawn(async move {
+        let start = start.clone();
+        readers.push(tokio::spawn(async move {
             let mut lines = BufReader::new(reader).lines();
             while let Ok(Some(l)) = lines.next_line().await {
+                if let Some(log) = &start {
+                    log.lock().unwrap_or_else(|e| e.into_inner()).note(&l);
+                }
                 let _ = tx.send(CoreEvent::Log(l));
             }
-        });
+        }));
     }
+    readers
 }
 
 pub struct Supervisor {
@@ -241,12 +283,19 @@ impl Supervisor {
         let cancel = CancellationToken::new();
 
         let mut child = spawn(&bin, &config).await?;
-        pipe_logs(&mut child, events.clone());
+        // Nobody listens on `events` until start returns, so what Xray prints meanwhile is kept here as well.
+        let start_log = SharedStartLog::default();
+        let readers = pipe_logs(&mut child, events.clone(), Some(start_log.clone()));
         if let Some(p) = opts.ready_port
             && let Err(e) = wait_port_or_exit(&mut child, p, Duration::from_secs(8)).await
         {
             let _ = child.kill().await;
-            return Err(e);
+            // Xray's pipes close once it has exited, so the readers end with its last lines read.
+            let _ = tokio::time::timeout(Duration::from_secs(1), futures::future::join_all(readers)).await;
+            return Err(match start_log.lock().unwrap_or_else(|e| e.into_inner()).said() {
+                Some(said) => anyhow::anyhow!("{e:#}. Xray said: {said}"),
+                None => e,
+            });
         }
         let _ = events.send(CoreEvent::Started { pid: child.id().unwrap_or(0) });
         let _ = pid_tx.send(child.id().unwrap_or(0));
@@ -285,7 +334,7 @@ impl Supervisor {
                         let config = current.lock().unwrap_or_else(|e| e.into_inner()).clone();
                         match spawn(&bin, &config).await {
                             Ok(mut next) => {
-                                pipe_logs(&mut next, ev.clone());
+                                pipe_logs(&mut next, ev.clone(), None);
                                 if let Some(p) = opts.ready_port {
                                     let _ = wait_port(p, Duration::from_secs(8)).await;
                                 }
@@ -361,5 +410,26 @@ mod port_tests {
             let p = free_port_except(&taken).unwrap();
             assert!(!taken.contains(&p));
         }
+    }
+}
+
+#[cfg(test)]
+mod start_log_tests {
+    use super::StartLog;
+
+    #[test]
+    fn keeps_the_last_errors_without_timestamps_or_visited_sites() {
+        let mut log = StartLog::default();
+        log.note("Xray 26.11.9 (Xray, Penetrates Everything.) Custom (go1.25 windows/amd64)");
+        log.note("2026/12/05 10:00:00.123456 [Warning] core: Xray 26.11.9 started");
+        log.note("2026/12/05 10:00:01.000000 from 127.0.0.1:50000 accepted tcp:site.example:443 [in-socks >> proxy]");
+        assert_eq!(log.said(), None);
+        for n in 1..=4 {
+            log.note(&format!("2026/12/05 10:00:0{n}.000000 [Error] proxy/tun: Interface configuration failed, retrying attempt {n}/15"));
+        }
+        log.note("Failed to start: main: failed to start server > bind: Only one usage of each socket address");
+        let said = log.said().unwrap();
+        assert!(said.starts_with("[Error] proxy/tun: Interface configuration failed, retrying attempt 3/15 | "), "{said}");
+        assert!(said.ends_with("| Failed to start: main: failed to start server > bind: Only one usage of each socket address"), "{said}");
     }
 }
