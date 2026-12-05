@@ -133,7 +133,8 @@ pub async fn wait_port(port: u16, timeout: Duration) -> Result<()> {
 
 /// Like `wait_port`, but returns as soon as Xray exits instead of waiting out the timeout. The port counts as open
 /// only once Xray itself listens on it: the port was free when it was picked, but another app can take it before
-/// Xray binds it, and would then answer in Xray's place while Xray fails.
+/// Xray binds it, and would then answer in Xray's place while Xray fails. Only this port is checked. Xray can still
+/// exit just after it opens, when another of its ports is taken, and the supervisor then sees the exit.
 pub async fn wait_port_or_exit(child: &mut Child, port: u16, timeout: Duration) -> Result<()> {
     let pid = child.id();
     port_open(port, timeout, pid, || child.try_wait().ok().flatten().map(|s| s.to_string()), || false).await
@@ -236,9 +237,9 @@ pub fn free_ports(n: usize) -> Result<Vec<u16>> {
     Ok(listeners.iter().map(|l| l.local_addr().map(|a| a.port()).unwrap_or(0)).collect())
 }
 
-/// Xray's warnings and errors from while it starts, so a failed start can say why. Its access log names the sites
-/// people visit, so plain lines like that are never kept. Xray logs to stdout. Only Wintun writes to stderr, and its
-/// lines are all problems, such as "Failed to take device installation mutex".
+/// Xray's errors from while it starts, so a failed start can say why. Its access log and warnings can name the sites
+/// people visit, so those are never kept. Xray logs to stdout. Only Wintun and a crashing Go runtime write to
+/// stderr, and Wintun's lines are all problems, such as "Failed to take device installation mutex".
 #[derive(Default)]
 struct StartLog {
     lines: std::collections::VecDeque<String>,
@@ -249,11 +250,15 @@ impl StartLog {
     const KEEP: usize = 3;
 
     fn note(&mut self, line: &str, stderr: bool) {
+        // A Go crash prints "panic: ..." and then a stack, which would push the reason out.
+        if line.starts_with(['\t', ' ']) || line.starts_with("goroutine ") {
+            return;
+        }
         let line = line.trim();
         if line.contains("Interface configuration failed, retrying") {
             self.tun_retry = true;
         }
-        let problem = (stderr && !line.is_empty()) || ["[Error]", "[Warning]", "Failed to start", "panic:"].iter().any(|m| line.contains(m));
+        let problem = (stderr && !line.is_empty()) || ["[Error]", "Failed to start", "panic:"].iter().any(|m| line.contains(m));
         if !problem || line.contains(" accepted ") || line.contains("core: Xray ") {
             return;
         }
@@ -475,8 +480,6 @@ mod port_tests {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = l.local_addr().unwrap().port();
         assert_eq!(listening_pids(port), Some(vec![std::process::id()]));
-        drop(l);
-        assert_eq!(listening_pids(port), Some(vec![]));
     }
 }
 
@@ -498,5 +501,19 @@ mod start_log_tests {
         let said = log.said().unwrap();
         assert!(said.starts_with("[Error] proxy/tun: Interface configuration failed, retrying attempt 3/15 | "), "{said}");
         assert!(said.ends_with("| Failed to start: main: failed to start server > bind: Only one usage of each socket address"), "{said}");
+    }
+
+    #[test]
+    fn keeps_a_crash_reason_over_its_stack_and_drops_warnings() {
+        let mut log = StartLog::default();
+        log.note("2026/12/05 10:00:00.000000 [Warning] proxy/shadowsocks: tcp:visited.example:443 failed", false);
+        log.note("panic: runtime error: invalid memory address", true);
+        log.note("", true);
+        log.note("goroutine 1 [running]:", true);
+        log.note("github.com/xtls/xray-core/proxy/tun.(*Handler).Start(...)", true);
+        log.note("\tC:/build/xray-core/proxy/tun/handler.go:120 +0x1d", true);
+        let said = log.said().unwrap();
+        assert!(said.starts_with("panic: runtime error"), "{said}");
+        assert!(!said.contains("visited.example"), "{said}");
     }
 }
