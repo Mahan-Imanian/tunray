@@ -31,7 +31,7 @@
 </div>
 
 > [!NOTE]
-> **Source available, not open source.** You can use TunRay, read the code and change it. You can't use its code to build or improve a competing app. See the [licence](LICENSE) and the [code use policy](AI_USAGE_POLICY.md).
+> You can use TunRay, read the code and change it. You can't use its code to build or improve a competing app. See the [licence](LICENSE) and the [code use policy](AI_USAGE_POLICY.md).
 
 ## Table of Contents
 
