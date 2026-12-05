@@ -273,7 +273,7 @@ shows the new version and links to the download.
 
 | Where | What |
 |---|---|
-| `%LOCALAPPDATA%\app.tunray.desktop\` | Servers, subscriptions, settings, test results, the local-port password and a small rotating log. |
+| `%LOCALAPPDATA%\app.tunray.desktop\` | Servers, subscriptions, settings, test results, the local-port password and a small rotating log. Each data file keeps its previous version next to it as a `.bak` file. |
 | `%ProgramData%\TunRay\` | The service's copy of Xray and its VPN-mode config. Only SYSTEM and Administrators can write here. |
 
 TunRay has no accounts or telemetry. It connects to your servers, downloads

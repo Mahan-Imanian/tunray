@@ -94,6 +94,17 @@ This happened on sites that were blocked before you connected, because Windows
 reused your provider's old DNS answer. TunRay now clears the Windows DNS cache
 when VPN mode starts and stops. Update TunRay, then connect again.
 
+**VPN mode won't start: "Xray did not open port ...".**
+Xray, the core TunRay runs, didn't get ready in time. Since 0.2.8 TunRay waits
+while Windows is still setting up the TunRay adapter, and the message ends with
+what Xray or Wintun said. If it says another app listens on the port, close
+that app or try again, since TunRay picks new ports each time. Otherwise send a
+diagnostics report with the full message.
+
+**VPN mode won't start: "Windows would send traffic ... past the VPN adapter".**
+Another VPN or app has added routes that win over TunRay's, so traffic would go
+around the tunnel. Disconnect the other VPN, then try again.
+
 **"A local port is already taken by another app".**
 Another program uses port 10880 or 10881. Pick other ports in
 **Settings › Local ports**.
@@ -144,6 +155,19 @@ address may have changed. Copy the address from your provider again.
 **Update says "Nothing to download".**
 Your servers came from links, a QR code or another app, so there's no
 subscription address to download again. TunRay tests them instead.
+
+## Saved data
+
+**"Your server list wasn't saved" (or settings, subscriptions, test results).**
+TunRay couldn't read that file when it started, for example after a power cut
+or because another app had it locked. It leaves the file as it is instead of
+saving over it, and keeps a copy named like `profiles.unreadable-<number>.json`
+in the same folder. Changes you make now last only until TunRay closes. Fix or
+remove the file, then restart TunRay.
+
+**A file you deleted came back.**
+Each data file keeps its previous version as a `.bak` file, and TunRay restores
+a missing file from it. To start over, delete the `.bak` file too.
 
 ## Still stuck
 
