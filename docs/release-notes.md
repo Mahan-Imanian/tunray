@@ -20,7 +20,7 @@ TunRay 0.2.8 makes VPN mode start more reliably, tells you clearly what went wro
 | `latest.json` | Used by updates. You don't need to download it. |
 | `openvpn-2.6.23.tar.gz` | The source code of the OpenVPN that comes with TunRay, published as its GPLv2 licence asks. You don't need it to use TunRay. |
 
-Windows 10 and 11, 64-bit. The installer isn't code-signed yet, so Windows may say "Windows protected your PC". Choose **More info**, then **Run anyway**. Updates are checked against TunRay's own update key before they install, and each file has a build attestation you can check with `gh attestation verify <file> -R Mahan-Imanian/tunray`.
+Windows 10 and 11, 64-bit. The installer isn't code-signed yet, so Windows may say "Windows protected your PC". Choose **More info**, then **Run anyway**. Updates are checked against TunRay's own update key before they install, and the installer and portable zip each have a build attestation you can check with `gh attestation verify <file> -R Mahan-Imanian/tunray`.
 
 **Known limitations**
 
