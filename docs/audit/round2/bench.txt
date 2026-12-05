@@ -1,0 +1,4 @@
+54286e6 run 1: supervisor start over 30 runs: min 3.3 ms, median 3.8 ms, p90 5.1 ms, max 5.4 ms
+HEAD run 1: supervisor start over 30 runs: min 3.5 ms, median 3.8 ms, p90 4.0 ms, max 5.3 ms
+54286e6 run 2: supervisor start over 30 runs: min 3.2 ms, median 3.8 ms, p90 4.4 ms, max 4.7 ms
+HEAD run 2: supervisor start over 30 runs: min 3.2 ms, median 3.8 ms, p90 4.8 ms, max 5.1 ms

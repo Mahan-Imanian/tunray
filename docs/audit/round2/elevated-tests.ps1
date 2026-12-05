@@ -1,0 +1,137 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+# Copyright 2026 Mahan Imanian. See LICENSE.
+
+# VPN-mode checks that need administrator rights. Run on a test PC, never on a PC whose own connection must stay up:
+# VPN mode carries all of the PC's traffic while each case runs.
+#
+#   powershell -ExecutionPolicy Bypass -File elevated-tests.ps1 -Bin <folder with tunray-svc.exe, vpnctl.exe and cores> -Server 1
+#
+# -Server is a server number or name from `vpnctl list`. Results go to -Out as one line per case plus the service log.
+# A SYSTEM scheduled task turns VPN mode off after -WatchdogMinutes even if this script is stopped.
+
+param(
+    [Parameter(Mandatory)] [string] $Bin,
+    [Parameter(Mandatory)] [string] $Server,
+    [string] $Out = (Join-Path $PSScriptRoot "elevated-results"),
+    [int] $WarmRuns = 5,
+    [int] $WatchdogMinutes = 20
+)
+
+$ErrorActionPreference = 'Stop'
+if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw 'Run this from an elevated PowerShell.'
+}
+New-Item -ItemType Directory -Force $Out | Out-Null
+$vpnctl = Join-Path $Bin 'vpnctl.exe'
+$svc = Join-Path $Bin 'tunray-svc.exe'
+$results = Join-Path $Out 'results.txt'
+Set-Content -Encoding utf8 $results "TunRay elevated run on $env:COMPUTERNAME, $(Get-Date -Format s)"
+
+function Write-Result([string] $id, [string] $verdict, [string] $note) {
+    $line = "{0,-8} {1,-6} {2}" -f $id, $verdict, $note
+    Add-Content -Encoding utf8 $results $line
+    Write-Host $line
+}
+
+function Get-NetState {
+    [pscustomobject]@{
+        Routes = (Get-NetRoute -ErrorAction SilentlyContinue | Where-Object { $_.DestinationPrefix -notlike 'ff*' } |
+                  ForEach-Object { "$($_.DestinationPrefix) $($_.InterfaceAlias) $($_.NextHop)" } | Sort-Object) -join "`n"
+        Dns    = (Get-DnsClientServerAddress -ErrorAction SilentlyContinue | Where-Object ServerAddresses |
+                  ForEach-Object { "$($_.InterfaceAlias) $($_.AddressFamily) $($_.ServerAddresses -join ',')" } | Sort-Object) -join "`n"
+        Proxy  = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings').ProxyEnable
+    }
+}
+
+function Invoke-Svc([string[]] $argv, [int] $timeoutSec = 90) {
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    $p = Start-Process $vpnctl -ArgumentList (@('--any-owner', 'svc') + $argv) -NoNewWindow -PassThru `
+        -RedirectStandardOutput "$Out\last.out" -RedirectStandardError "$Out\last.err"
+    if (-not $p.WaitForExit($timeoutSec * 1000)) { $p.Kill(); return @{ ok = $false; ms = $t.ElapsedMilliseconds; text = 'timed out' } }
+    @{ ok = ($p.ExitCode -eq 0); ms = $t.ElapsedMilliseconds; text = ((Get-Content "$Out\last.out", "$Out\last.err" -Raw -ErrorAction SilentlyContinue) -join ' ').Trim() }
+}
+
+# Traffic must leave through TunRay's adapter, and the physical one must not carry it.
+function Test-Tunnel {
+    $own = Get-NetAdapter -Name 'TunRay' -ErrorAction SilentlyContinue
+    if (-not $own -or $own.Status -ne 'Up') { return 'adapter not up' }
+    $r4 = Find-NetRoute -RemoteIPAddress 1.1.1.1 -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($r4.InterfaceAlias -ne 'TunRay') { return "IPv4 route goes through $($r4.InterfaceAlias)" }
+    try { $null = Invoke-WebRequest 'https://www.gstatic.com/generate_204' -UseBasicParsing -TimeoutSec 10 } catch { return "no traffic: $($_.Exception.Message)" }
+    try { $null = Resolve-DnsName example.com -ErrorAction Stop } catch { return "no lookups: $($_.Exception.Message)" }
+    $r6 = Find-NetRoute -RemoteIPAddress 2606:4700:4700::1111 -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($r6 -and $r6.InterfaceAlias -ne 'TunRay') { return "ok, but IPv6 routes through $($r6.InterfaceAlias)" }
+    'ok'
+}
+
+# Watchdog: a SYSTEM task that turns VPN mode off and ends Xray if this script dies.
+$wd = 'TunRayElevatedWatchdog'
+$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -Command `"& '$vpnctl' --any-owner svc stop; Stop-Process -Name xray,tunray-svc -Force -ErrorAction SilentlyContinue`""
+$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes($WatchdogMinutes)
+Register-ScheduledTask -TaskName $wd -Action $action -Trigger $trigger -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
+
+$console = Start-Process $svc -ArgumentList 'run-console' -PassThru -WindowStyle Minimized
+Start-Sleep -Seconds 2
+try {
+    $before = Get-NetState
+
+    # EV-001 cold start: first start after the service came up.
+    $r = Invoke-Svc @('start', $Server)
+    Write-Result 'EV-001' $(if ($r.ok -and (Test-Tunnel) -like 'ok*') { 'pass' } else { 'FAIL' }) "cold start $($r.ms) ms; $(Test-Tunnel); $($r.text.Substring(0, [Math]::Min(300, $r.text.Length)))"
+
+    # EV-002 forced Xray kill: the supervisor restarts it, and traffic comes back.
+    Stop-Process -Name xray -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Seconds 5
+    Write-Result 'EV-002' $(if ((Test-Tunnel) -like 'ok*') { 'pass' } else { 'FAIL' }) "after killing xray: $(Test-Tunnel)"
+
+    # EV-003 stop restores routes, DNS and the proxy setting.
+    $r = Invoke-Svc @('stop')
+    Start-Sleep -Seconds 2
+    $after = Get-NetState
+    $same = ($after.Routes -eq $before.Routes) -and ($after.Dns -eq $before.Dns) -and ($after.Proxy -eq $before.Proxy)
+    Write-Result 'EV-003' $(if ($r.ok -and $same) { 'pass' } else { 'FAIL' }) "restored routes $($after.Routes -eq $before.Routes), dns $($after.Dns -eq $before.Dns), proxy $($after.Proxy -eq $before.Proxy)"
+    if (-not $same) { $before | Format-List | Out-File "$Out\EV-003-before.txt"; $after | Format-List | Out-File "$Out\EV-003-after.txt" }
+
+    # EV-004 warm starts, full check, then quick.
+    foreach ($quick in @($false, $true)) {
+        $times = @()
+        $fails = 0
+        for ($i = 0; $i -lt $WarmRuns; $i++) {
+            $argv = @('start', $Server) + $(if ($quick) { @('--quick') } else { @() })
+            $r = Invoke-Svc $argv
+            if ($r.ok -and (Test-Tunnel) -like 'ok*') { $times += $r.ms } else { $fails++; Add-Content "$Out\EV-004.txt" $r.text }
+            $null = Invoke-Svc @('stop')
+            Start-Sleep -Seconds 1
+        }
+        $sorted = $times | Sort-Object
+        $med = if ($sorted) { $sorted[[int]($sorted.Count / 2)] } else { 'n/a' }
+        Write-Result $(if ($quick) { 'EV-004q' } else { 'EV-004' }) $(if ($fails -eq 0) { 'pass' } else { 'FAIL' }) "$WarmRuns warm starts, $fails failed, median $med ms"
+    }
+
+    # EV-005 a second start while on: replaces the session without a gap in routes.
+    $null = Invoke-Svc @('start', $Server)
+    $r = Invoke-Svc @('start', $Server)
+    Write-Result 'EV-005' $(if ($r.ok -and (Test-Tunnel) -like 'ok*') { 'pass' } else { 'FAIL' }) "restart while on: $($r.ms) ms; $(Test-Tunnel)"
+    $null = Invoke-Svc @('stop')
+
+    # EV-006 service restart while on: the next service run must clean up and start again.
+    $null = Invoke-Svc @('start', $Server)
+    Stop-Process -Id $console.Id -Force
+    Stop-Process -Name xray -Force -ErrorAction SilentlyContinue
+    $console = Start-Process $svc -ArgumentList 'run-console' -PassThru -WindowStyle Minimized
+    Start-Sleep -Seconds 3
+    $r = Invoke-Svc @('start', $Server)
+    Write-Result 'EV-006' $(if ($r.ok -and (Test-Tunnel) -like 'ok*') { 'pass' } else { 'FAIL' }) "start after a killed service: $(Test-Tunnel); $($r.text.Substring(0, [Math]::Min(300, $r.text.Length)))"
+    $null = Invoke-Svc @('stop')
+    Start-Sleep -Seconds 2
+    $after = Get-NetState
+    Write-Result 'EV-007' $(if ($after.Routes -eq $before.Routes -and $after.Dns -eq $before.Dns) { 'pass' } else { 'FAIL' }) 'routes and DNS back after the service was killed and restarted'
+
+    Write-Result 'EV-008' 'manual' 'network drop, sleep and resume, another VPN connected, OpenVPN: see elevated-tests.md'
+}
+finally {
+    $null = Invoke-Svc @('stop') 30
+    Stop-Process -Id $console.Id -Force -ErrorAction SilentlyContinue
+    Unregister-ScheduledTask -TaskName $wd -Confirm:$false -ErrorAction SilentlyContinue
+    Copy-Item 'C:\ProgramData\TunRay\svc.log' "$Out\svc.log" -ErrorAction SilentlyContinue
+}

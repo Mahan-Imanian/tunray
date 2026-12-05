@@ -1,0 +1,10 @@
+fmt=0
+clippy=0
+test=0
+passed=187 failed=0 ignored=4
+suite=0
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.03s
+shell-clippy=0
+release=0
+    Finished `release` profile [optimized] target(s) in 2m 41s
+bc7b9ed

@@ -1,0 +1,16 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.47s
+     Running tests\startup.rs (target\debug\build\vpn-core/fadae530b8155830\out\startup-fadae530b8155830.exe)
+
+running 9 tests
+test vpn_002_a_core_that_exits_says_why ... ok
+test vpn_005_a_port_held_by_another_app_is_not_taken_for_xray ... ok
+test vpn_006_a_normal_core_starts ... ok
+test vpn_007_access_log_lines_stay_out_of_errors ... ok
+test vpn_008_a_core_killed_after_start_is_restarted ... ok
+test vpn_003_a_stuck_core_shows_its_last_error ... ok
+test vpn_001_a_core_still_setting_up_its_tun_is_not_failed_at_8_s ... ok
+test vpn_009_wintun_errors_on_stderr_are_kept ... ok
+test vpn_004_endless_tun_retries_still_end ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.03s
+
