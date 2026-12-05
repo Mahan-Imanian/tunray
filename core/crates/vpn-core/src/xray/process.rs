@@ -128,16 +128,17 @@ pub async fn spawn(bin: &std::path::Path, config: &serde_json::Value) -> Result<
 }
 
 pub async fn wait_port(port: u16, timeout: Duration) -> Result<()> {
-    port_open(port, timeout, None, || None, || false).await
+    port_open(port, timeout, None, || None, || false, || None).await
 }
 
 /// Like `wait_port`, but returns as soon as Xray exits instead of waiting out the timeout. The port counts as open
 /// only once Xray itself listens on it: the port was free when it was picked, but another app can take it before
-/// Xray binds it, and would then answer in Xray's place while Xray fails. Only this port is checked. Xray can still
-/// exit just after it opens, when another of its ports is taken, and the supervisor then sees the exit.
+/// Xray binds it, and would then answer in Xray's place while Xray fails. When Windows can't say who listens, the
+/// port doesn't count as Xray's. Only this port is checked. Xray can still exit just after it opens, when another of
+/// its ports is taken, and the supervisor then sees the exit.
 pub async fn wait_port_or_exit(child: &mut Child, port: u16, timeout: Duration) -> Result<()> {
     let pid = child.id();
-    port_open(port, timeout, pid, || child.try_wait().ok().flatten().map(|s| s.to_string()), || false).await
+    port_open(port, timeout, pid, || child.try_wait().ok().flatten().map(|s| s.to_string()), || false, || listening_pids(port)).await
 }
 
 /// Xray 26.11.9 starts its inbounds one at a time in random order (Go map order). When the TUN goes first and
@@ -177,21 +178,59 @@ fn listening_pids(_port: u16) -> Option<Vec<u32>> {
     None
 }
 
-async fn port_open(port: u16, timeout: Duration, owner: Option<u32>, mut exited: impl FnMut() -> Option<String>, mut setting_up_tun: impl FnMut() -> bool) -> Result<()> {
+/// Who answers on a port that accepted a connection.
+#[derive(Debug, Clone, PartialEq)]
+enum Owner {
+    Xray,
+    /// Another process listens there. Xray's own bind error usually ends the wait soon after.
+    Other(Vec<u32>),
+    /// Windows couldn't list the listeners, or listed none for a port that just answered.
+    Unknown,
+}
+
+fn owner_of(listeners: Option<Vec<u32>>, xray: u32) -> Owner {
+    match listeners {
+        Some(pids) if pids.contains(&xray) => Owner::Xray,
+        Some(pids) if !pids.is_empty() => Owner::Other(pids),
+        _ => Owner::Unknown,
+    }
+}
+
+/// How often the listener table is read while the port answers but isn't confirmed as Xray's.
+const OWNER_RECHECK: Duration = Duration::from_millis(50);
+
+async fn port_open(
+    port: u16,
+    timeout: Duration,
+    xray_pid: Option<u32>,
+    mut exited: impl FnMut() -> Option<String>,
+    mut setting_up_tun: impl FnMut() -> bool,
+    mut listeners: impl FnMut() -> Option<Vec<u32>>,
+) -> Result<()> {
     // On Windows a connect to a local port that isn't open yet hangs for ~500 ms instead of failing. So a new try
     // starts every 2 ms while the earlier ones wait, and the first one made after Xray listens connects at once.
     let start = Instant::now();
     let mut tries = futures::stream::FuturesUnordered::new();
     let mut tick = tokio::time::interval(Duration::from_millis(2));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut last_owner: Option<(Instant, Owner)> = None;
     loop {
         tokio::select! {
             Some(open) = futures::StreamExt::next(&mut tries), if !tries.is_empty() => {
-                // Someone else's listener: keep waiting, and Xray's own bind error ends the wait.
-                let someone_else = |pid| listening_pids(port).is_some_and(|pids| !pids.is_empty() && !pids.contains(&pid));
-                if open && !owner.is_some_and(someone_else) {
+                let open: bool = open;
+                if !open {
+                    continue;
+                }
+                // Only Windows can list a port's listeners. TunRay ships for Windows alone.
+                let Some(pid) = xray_pid.filter(|_| cfg!(windows)) else { return Ok(()) };
+                if last_owner.as_ref().is_some_and(|(at, _)| at.elapsed() < OWNER_RECHECK) {
+                    continue;
+                }
+                let owner = owner_of(listeners(), pid);
+                if owner == Owner::Xray {
                     return Ok(());
                 }
+                last_owner = Some((Instant::now(), owner));
             }
             _ = tick.tick() => {
                 if let Some(status) = exited() {
@@ -199,7 +238,12 @@ async fn port_open(port: u16, timeout: Duration, owner: Option<u32>, mut exited:
                 }
                 let waited = start.elapsed();
                 if waited >= timeout && (waited >= timeout + TUN_SETUP_LIMIT || !setting_up_tun()) {
-                    bail!("Xray did not open port {port} within {} ms", waited.as_millis().min((timeout + TUN_SETUP_LIMIT).as_millis()) / 1000 * 1000);
+                    let ms = waited.as_millis().min((timeout + TUN_SETUP_LIMIT).as_millis()) / 1000 * 1000;
+                    match last_owner.map(|(_, o)| o) {
+                        Some(Owner::Other(pids)) => bail!("Xray did not open port {port} within {ms} ms, because another app (process {}) listens on it", pids.iter().map(u32::to_string).collect::<Vec<_>>().join(", ")),
+                        Some(Owner::Unknown) => bail!("Xray did not open port {port} within {ms} ms that TunRay could confirm: the port answered, but Windows didn't say which app listens on it"),
+                        _ => bail!("Xray did not open port {port} within {ms} ms"),
+                    }
                 }
                 tries.push(async move { matches!(tokio::time::timeout(Duration::from_millis(25), tokio::net::TcpStream::connect(("127.0.0.1", port))).await, Ok(Ok(_))) });
             }
@@ -348,7 +392,7 @@ impl Supervisor {
                 // A retry can take longer than Xray's 1 s pause when the routes are slow to set, so any retry counts.
                 let setting_up_tun = move || log.lock().unwrap_or_else(|e| e.into_inner()).tun_retry;
                 let pid = child.id();
-                port_open(p, Duration::from_secs(8), pid, || child.try_wait().ok().flatten().map(|s| s.to_string()), setting_up_tun).await
+                port_open(p, Duration::from_secs(8), pid, || child.try_wait().ok().flatten().map(|s| s.to_string()), setting_up_tun, || listening_pids(p)).await
             }
         {
             let _ = child.kill().await;
@@ -480,6 +524,89 @@ mod port_tests {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = l.local_addr().unwrap().port();
         assert_eq!(listening_pids(port), Some(vec![std::process::id()]));
+    }
+}
+
+#[cfg(all(test, windows))]
+mod owner_tests {
+    use super::*;
+
+    const XRAY: u32 = 4242;
+
+    /// A port that answers, and a wait on it whose listener table is scripted.
+    async fn wait_with(table: Vec<Option<Vec<u32>>>, exit_after: Option<usize>) -> (Result<()>, Duration) {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let mut reads = table.into_iter();
+        let mut last = None;
+        let mut ticks = 0usize;
+        let t0 = Instant::now();
+        let r = port_open(
+            port,
+            Duration::from_millis(400),
+            Some(XRAY),
+            || {
+                ticks += 1;
+                exit_after.filter(|n| ticks > *n).map(|_| "exit code: 1".to_string())
+            },
+            || false,
+            || {
+                if let Some(next) = reads.next() {
+                    last = next;
+                }
+                last.clone()
+            },
+        )
+        .await;
+        drop(l);
+        (r, t0.elapsed())
+    }
+
+    #[tokio::test]
+    async fn xray_listening_is_ready_at_once() {
+        let (r, took) = wait_with(vec![Some(vec![XRAY])], None).await;
+        assert!(r.is_ok());
+        assert!(took < Duration::from_millis(300), "{took:?}");
+    }
+
+    #[tokio::test]
+    async fn another_app_listening_is_never_ready() {
+        let text = format!("{:#}", wait_with(vec![Some(vec![77])], None).await.0.unwrap_err());
+        assert!(text.contains("did not open port") && text.contains("another app (process 77)"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn an_unknown_owner_is_never_ready() {
+        for table in [vec![None], vec![Some(vec![])]] {
+            let text = format!("{:#}", wait_with(table, None).await.0.unwrap_err());
+            assert!(text.contains("did not open port") && text.contains("didn't say which app"), "{text}");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_owner_that_becomes_known_is_ready() {
+        let (r, _) = wait_with(vec![None, None, Some(vec![]), Some(vec![XRAY])], None).await;
+        assert!(r.is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_listener_with_another_pid_then_xray_is_ready() {
+        let (r, _) = wait_with(vec![Some(vec![77]), Some(vec![77, XRAY])], None).await;
+        assert!(r.is_ok());
+    }
+
+    #[tokio::test]
+    async fn an_exit_during_the_check_wins() {
+        let text = format!("{:#}", wait_with(vec![None], Some(20)).await.0.unwrap_err());
+        assert!(text.contains("Xray stopped while starting"), "{text}");
+    }
+
+    #[test]
+    fn owner_is_decided_from_the_listener_table() {
+        assert_eq!(owner_of(Some(vec![1, XRAY]), XRAY), Owner::Xray);
+        assert_eq!(owner_of(Some(vec![1]), XRAY), Owner::Other(vec![1]));
+        assert_eq!(owner_of(Some(vec![]), XRAY), Owner::Unknown);
+        assert_eq!(owner_of(None, XRAY), Owner::Unknown);
     }
 }
 
