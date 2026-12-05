@@ -13,7 +13,7 @@ export const CSS = `
 .hy .brand { display:flex; align-items:center; gap:10px; padding:4px 8px 14px; font-weight:600; font-size:14px; }
 .hy .brand i { width:26px; height:26px; border-radius:8px; background:var(--accent); display:grid; place-items:center; color:#fff; }
 .hy .sec { font-size:12px; line-height:16px; font-weight:500; color:var(--t2); padding:14px 10px 6px; }
-.hy .nav { display:flex; align-items:center; gap:10px; width:100%; height:36px; min-height:32px; padding:0 10px; border-radius:8px; border:0; background:none; cursor:pointer; text-align:left; transition:background-color .15s; }
+.hy .nav { display:flex; align-items:center; gap:10px; width:100%; height:32px; padding:0 10px; border-radius:8px; border:0; background:none; cursor:pointer; text-align:left; transition:background-color .15s; }
 .hy .nav svg { width:16px; height:16px; color:var(--t2); flex:none; }
 .hy .nav:hover { background:rgba(255,255,255,.06); }
 .hy .nav[aria-current] { background:rgba(255,255,255,.1); font-weight:500; }
@@ -145,11 +145,16 @@ export const CSS = `
 
 
 
-.hy .nav.sub { height:32px; padding-left:30px; font-size:12.5px; color:var(--t2); }
+.hy .nav.sub { height:28px; padding-left:30px; font-size:12.5px; color:var(--t2); }
 .hy .nav.sub svg { width:14px; height:14px; }
 .hy .nav.sub[aria-current] { color:var(--t1); }
 .hy .cnt.err { background:rgba(255,105,97,.18); color:var(--md-error); }
-.hy nav { display:flex; flex-direction:column; gap:2px; }
+.hy nav { display:flex; flex-direction:column; gap:1px; }
+/* Sidebar rows get 36 px (groups 32 px) when there's room, and all shrink together on short windows instead of scrolling. */
+.hy .side:not(.rail) nav { gap:2px; }
+.hy .side:not(.rail) nav > .nav { height:auto; flex:0 1 36px; min-height:24px; }
+.hy .side:not(.rail) nav > .nav-sub-wrap { display:flex; flex:0 1 32px; min-height:22px; }
+.hy .side:not(.rail) nav > .nav-sub-wrap > .nav.sub { height:auto; flex:1; }
 .hy .pg { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; }
 .hy .pg.flat { overflow:hidden; }
 .hy .pg > .stack, .hy .pg > .ov { padding:4px 20px 24px; }
