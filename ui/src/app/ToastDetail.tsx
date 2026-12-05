@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { t } from './i18n'
 
 type Props = {
@@ -16,7 +16,14 @@ type Props = {
 
 export function ToastDetail({ lead, detail, open, onToggle, onLogs }: Props) {
   const [copied, setCopied] = useState(false)
-  const long = !!detail && (detail.split('\n').length > 3 || detail.length > 160)
+  const box = useRef<HTMLDivElement>(null)
+  const [clamped, setClamped] = useState(false)
+  // The box is clamped to 3 lines, so "Show all" appears only when the text really overflows them.
+  useLayoutEffect(() => {
+    const el = box.current
+    if (el && !open) setClamped(el.scrollHeight > el.clientHeight + 1)
+  }, [detail, open])
+  const long = open || clamped
   const copy = () =>
     void navigator.clipboard
       .writeText(detail ?? '')
@@ -29,7 +36,7 @@ export function ToastDetail({ lead, detail, open, onToggle, onLogs }: Props) {
     <div className="tt-more">
       {lead && <div className="tt-lead">{lead}</div>}
       {detail && (
-        <div className="tt-tech" role="group" aria-label={t('Technical details')} dir="ltr" data-open={open || undefined}>
+        <div ref={box} className="tt-tech" role="group" aria-label={t('Technical details')} dir="ltr" data-open={open || undefined}>
           {detail}
         </div>
       )}

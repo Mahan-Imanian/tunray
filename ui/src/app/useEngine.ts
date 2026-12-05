@@ -2,6 +2,7 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { backend } from './backend'
 import { explainFailure } from './failures'
 import { known } from './i18n'
@@ -10,6 +11,7 @@ import type { ActivityEntry, EngineEvent, LinkStatus, LogLine, Request, Snapshot
 
 const MAX_LOGS = 2000
 const QUIET = new Set(['Disconnected', 'Settings applied'])
+const SETTLED_BY_CONNECT = ['connect_failed', 'switch_failed', 'vpn_failed', 'vpn_blocked', 'server_down']
 
 export const PROTOCOL_VERSION = 1
 
@@ -26,6 +28,8 @@ export function useEngine() {
       switch (e.type) {
         case 'state':
           setSnap(e.snapshot)
+          // A failure toast stays until closed, so it goes once a connection is up again.
+          if (e.snapshot.conn?.phase === 'on') for (const kind of SETTLED_BY_CONNECT) toast.dismiss(`notice-${kind}`)
           break
         case 'test_result':
           setSnap((s) => {
