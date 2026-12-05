@@ -435,14 +435,15 @@ fn to_last(o: &Outcome) -> Option<LastResult> {
     }
 }
 
-/// Whether another app holds a local port, on the address Xray would listen on.
+/// Whether another app holds a local port. The Windows proxy always points at 127.0.0.1, and another app there
+/// would get the traffic even while Xray listens on 0.0.0.0 for the LAN, so loopback is always checked.
 fn port_taken(lan: bool, port: u16) -> bool {
-    let addr = if lan { std::net::Ipv4Addr::UNSPECIFIED } else { std::net::Ipv4Addr::LOCALHOST };
-    std::net::TcpListener::bind((addr, port)).is_err()
+    let busy = |addr: std::net::Ipv4Addr| std::net::TcpListener::bind((addr, port)).is_err();
+    busy(std::net::Ipv4Addr::LOCALHOST) || (lan && busy(std::net::Ipv4Addr::UNSPECIFIED))
 }
 
-/// The Windows proxy port. It stays the same while connected, so a switch doesn't touch the Windows setting. Before a
-/// new connection it is checked again, since another app may have taken it since the last one.
+/// The Windows proxy port. It stays the same while the live session holds it, so a switch doesn't touch the Windows
+/// setting. Otherwise it is checked again, since another app may have taken it since TunRay last used it.
 fn system_port_for(current: Option<u16>, recheck: bool, taken: impl Fn(u16) -> bool) -> Option<u16> {
     match current {
         Some(p) if !recheck || !taken(p) => Some(p),
@@ -1249,7 +1250,7 @@ impl Daemon {
         if vpn_was_on {
             let _ = self.svc_call(vpn_svc::proto::Request::Stop).await;
         }
-        let (local, mut tuning) = self.local_for(sys, current.is_some()).await;
+        let (local, mut tuning) = self.local_for(sys, current.is_some(), current.as_ref().and_then(|c| c.local.system_port)).await;
         // Connect the way the test reached it: around another VPN only when the server answered that way while
         // the VPN was on, otherwise through it.
         let direct = self.inner.lock().await.results.get(&profile.id).is_some_and(|r| r.direct_around_vpn);
@@ -2409,7 +2410,8 @@ impl Daemon {
     }
 
     /// On a first connect, a port another app already holds is swapped for a free one instead of failing.
-    async fn local_for(&self, system_proxy: bool, connected: bool) -> (LocalInbound, Tuning) {
+    /// `held_system_port` is the Windows proxy port of the session being replaced, if it has one.
+    async fn local_for(&self, system_proxy: bool, connected: bool, held_system_port: Option<u16>) -> (LocalInbound, Tuning) {
         let mut inner = self.inner.lock().await;
         let s = inner.settings.clone();
         let (mut socks, mut http) = (s.socks_port, s.http_port);
@@ -2437,7 +2439,7 @@ impl Daemon {
         }
         let system_port = if system_proxy {
             let lan = s.allow_lan;
-            inner.system_port = system_port_for(inner.system_port, !connected, |p| port_taken(lan, p));
+            inner.system_port = system_port_for(inner.system_port, held_system_port != inner.system_port, |p| port_taken(lan, p));
             inner.system_port
         } else {
             None
@@ -2733,6 +2735,13 @@ mod system_port_tests {
         drop(other_app);
         assert_eq!(system_port_for(Some(p), true, |q| port_taken(false, q)), Some(p));
         assert!(system_port_for(None, false, |_| false).is_some());
+    }
+
+    #[test]
+    fn a_loopback_listener_counts_as_taken_with_lan_access_on() {
+        let other_app = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let p = other_app.local_addr().unwrap().port();
+        assert!(port_taken(true, p));
     }
 }
 
