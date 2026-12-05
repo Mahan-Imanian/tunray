@@ -7,6 +7,13 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+## [0.2.8] - 2026-12-05
+
+### Changed
+
+- Error messages now stay on screen until closed or for 12 seconds, keep their line breaks, and show the technical details in a box you can expand, copy or open in Logs. Failures that start on this PC say so instead of blaming the server.
+- The sidebar gives each item more room, and on a short window all items shrink to fit instead of scrolling.
+
 ### Fixed
 
 - VPN mode now waits while Xray is still setting up the TunRay adapter. Before, a connect could fail after 8 seconds with "Xray did not open port" when Windows was slow to ready the adapter.
@@ -18,7 +25,6 @@ versions may change behaviour and settings.
 - VPN mode now counts as on only once the TunRay adapter has its address and Windows routes traffic into it. Before, a quick start went live as soon as the adapter was up, and another app's more specific routes could send traffic around the tunnel unnoticed.
 - When the name lookup through VPN mode fails, the error now says so, apart from traffic that fails after the lookup.
 - A local port counts as Xray's only when Windows confirms Xray is the app listening on it.
-- Error messages now stay on screen until closed or for 12 seconds, keep their line breaks, and show the technical details in a box you can expand, copy or open in Logs. Failures that start on this PC say so instead of blaming the server.
 
 ## [0.2.7] - 2026-12-04
 
@@ -246,7 +252,8 @@ versions may change behaviour and settings.
   multiplexing and log detail.
 - A diagnostics report with addresses, names and IDs removed.
 
-[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.7...HEAD
+[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.8...HEAD
+[0.2.8]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.7...v0.2.8
 [0.2.7]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.6...v0.2.7
 [0.2.6]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.4...v0.2.5

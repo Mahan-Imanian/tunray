@@ -1,12 +1,12 @@
-TunRay 0.2.7 makes connecting, switching and stopping faster, and rules now apply while you're connected.
+TunRay 0.2.8 makes VPN mode start more reliably, tells you clearly what went wrong when it doesn't, and keeps your server list safe.
 
-- **Cancel any connect:** while TunRay connects, the Connect button turns into Cancel and stops it at once. Disconnect is instant too.
-- **Rules apply live:** a rule change applies to the running connection in well under a second, without a reconnect. Pages already open move to the new route.
-- **App rules:** send a whole app direct or through the server, or block it. Pick it from the apps running now, with their icons and names, or browse for its `.exe`.
-- **Faster OpenVPN:** in VPN mode an OpenVPN server connects in about the time of its own handshake. A server that never answers fails after about 8 seconds instead of 30.
-- **A steady list:** servers keep their place when you connect or switch, and only move after a test.
-- **Fairer tests:** a server is only marked failed when a second try fails too.
-- **Fixes:** websites behind OpenVPN in VPN mode, older `.ovpn` files (Blowfish, `udp-client`), real pings for tls-auth and tls-crypt servers, and more. The full list is in the [changelog](https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md).
+- **VPN mode waits for a slow adapter:** when Windows takes a while to set up the TunRay adapter, the connect now waits for it. Before, it could fail after 8 seconds with "Xray did not open port".
+- **On means on:** VPN mode only counts as connected once the adapter has its address and Windows really sends traffic into it. If another app's routes would send traffic around the tunnel, TunRay says so instead of showing you as protected.
+- **Errors you can read:** error messages stay until you close them, keep their line breaks, and put the technical details in a box you can expand, copy or open in Logs. When Xray or Wintun can't start, you see their own words.
+- **Blames the right thing:** problems on your PC, like a taken port or a failed name lookup through the tunnel, say so instead of calling your server blocked.
+- **Your data stays safe:** a server list, settings or subscriptions file TunRay can't read is left alone and kept as a copy, never replaced with an empty one. Every save keeps the previous version as a `.bak` file.
+- **Whole PC recovers on its own:** if another app takes its local port, Whole PC picks a new one.
+- **A roomier sidebar:** each item gets more space, and on a short window they all shrink to fit, so nothing scrolls. The full list is in the [changelog](https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md).
 
 **Updating:** 0.2.1 and later offer this version themselves. You can also run `winget upgrade MahanImanian.TunRay` once winget has it. 0.2.0 can't update itself, so install it once with the installer below.
 
@@ -14,8 +14,8 @@ TunRay 0.2.7 makes connecting, switching and stopping faster, and rules now appl
 
 | File | What it is |
 |---|---|
-| `TunRay_0.2.7_x64-setup.exe` | The installer. Most people want this one. It also installs the service VPN mode needs, and it is what updates use. Keep the folder it suggests (Program Files) so VPN mode works. |
-| `TunRay_0.2.7_x64-portable.zip` | Runs from any folder without installing. App ports and Whole PC work, but VPN mode and OpenVPN need the installer. It can't update itself and links to the download instead. |
+| `TunRay_0.2.8_x64-setup.exe` | The installer. Most people want this one. It also installs the service VPN mode needs, and it is what updates use. Keep the folder it suggests (Program Files) so VPN mode works. |
+| `TunRay_0.2.8_x64-portable.zip` | Runs from any folder without installing. App ports and Whole PC work, but VPN mode and OpenVPN need the installer. It can't update itself and links to the download instead. |
 | `SHA256SUMS.txt` | Checksums for both. |
 | `latest.json` | Used by updates. You don't need to download it. |
 | `openvpn-2.6.23.tar.gz` | The source code of the OpenVPN that comes with TunRay, published as its GPLv2 licence asks. You don't need it to use TunRay. |
@@ -24,7 +24,10 @@ Windows 10 and 11, 64-bit. The installer isn't code-signed yet, so Windows may s
 
 **Known limitations**
 
-- VPN mode has been run live on one Windows 10 PC and one Windows 11 PC so far. It's unavailable if TunRay is installed outside Program Files, or next to a VPN whose firewall blocks other adapters (Windscribe's, for one).
+- The VPN-mode changes in this version were checked against Xray's own behaviour and in automated tests, but haven't been run on a live VPN-mode connection yet. If VPN mode still fails to start, the error now carries the reason. Please include it when you report it.
+- OpenVPN servers in VPN mode don't get the new route check yet.
+- VPN mode is unavailable if TunRay is installed outside Program Files, or next to a VPN whose firewall blocks other adapters.
+- If a data file is damaged and you delete it to start over, TunRay restores it from its `.bak` copy. Delete the `.bak` file too.
 - OpenVPN servers work in VPN mode only, with `dev tun` configs that carry their certificates inline.
 - After a rule change, IPv6 and QUIC connections keep their old route until they close.
 - Hysteria2 links with port hopping (a port range) are skipped on import.
