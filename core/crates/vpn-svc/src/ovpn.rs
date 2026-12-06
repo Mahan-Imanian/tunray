@@ -85,8 +85,8 @@ pub struct OvpnRun {
     mgmt: (u16, String),
     work: PathBuf,
     remote: Arc<Mutex<Option<String>>>,
-    /// Set the lookup rule, so stop has to remove it.
-    own_dns: bool,
+    /// The lookup rule this session set, removed on stop (or by its guard if the session is dropped).
+    dns_rule: Option<DnsRule>,
     host_routes: Option<HostRoutes>,
 }
 
@@ -117,10 +117,12 @@ pub fn recover(work: &Path) {
     }
     if let Ok(ip) = std::fs::read_to_string(work.join(REMOTE)) {
         remove_host_route(ip.trim());
-        // A session that ended this way may also have left its lookup rule.
-        restore_dns();
-        tracing::warn!("removed the host route and lookup rule an earlier OpenVPN session left");
+        tracing::warn!("removed the host route an earlier OpenVPN session left");
     }
+    // A lookup rule can be left without any file (the service ended while OpenVPN was still connecting). Only
+    // TunRay's own rule is touched, and on a thread, since PowerShell takes about a second.
+    let epoch = rule_epoch();
+    std::thread::spawn(move || remove_rule_unless_newer(epoch));
     for f in FILES {
         let _ = std::fs::remove_file(work.join(f));
     }
@@ -275,9 +277,9 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
     std::fs::create_dir_all(work)?;
     // The lookup rule goes in while OpenVPN connects (PowerShell takes about a second, and Windows a moment more to
     // apply it), so lookups work as soon as the tunnel is up. Until then 1.1.1.1 answers over the normal route.
-    let dns_rule = (!fronted).then(|| {
+    let mut dns_rule = (!fronted).then(|| {
         let dns = dns.to_vec();
-        std::thread::spawn(move || send_dns_to_tunnel(&dns))
+        DnsRule { add: Some(std::thread::spawn(move || send_dns_to_tunnel(&dns))), epoch: rule_epoch() + 1 }
     });
     let name = if fronted { netenv::OVPN_ADAPTER } else { netenv::OWN_ADAPTER };
     let adapter = create_adapter(wintun, name)?;
@@ -370,7 +372,7 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
     }
 
     let signed_in = auth.is_some();
-    let run = OvpnRun { events, adapter: Some(adapter), kill: Some(kill_tx), exited, mgmt: (port, pass), work: work.to_path_buf(), remote, own_dns: !fronted, host_routes: None };
+    let run = OvpnRun { events, adapter: Some(adapter), kill: Some(kill_tx), exited, mgmt: (port, pass), work: work.to_path_buf(), remote, dns_rule: None, host_routes: None };
     let outcome = tokio::time::timeout(READY_TIMEOUT, async {
         let mut exited = run.exited.clone();
         let mut quiet = 0;
@@ -402,21 +404,93 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
         Err(_) => Some(anyhow::anyhow!("OpenVPN didn't finish connecting to the server within {} seconds", READY_TIMEOUT.as_secs())),
     };
     if let Some(e) = failure {
-        let last = tail.lock().ok().and_then(|t| t.iter().rev().find(|l| l.contains("rror") || l.contains("TLS") || l.contains("failed")).or(t.last()).cloned());
+        let last = tail.lock().ok().and_then(|t| last_reason(t.iter()).cloned());
         run.stop().await;
+        // Removed before the next start can add its own, once the add has finished.
+        if let Some(r) = dns_rule.take() {
+            let _ = tokio::task::spawn_blocking(move || r.remove()).await;
+        }
         return Err(match last {
             Some(l) => anyhow::anyhow!("{e:#} (OpenVPN's last line: {})", l.trim()),
             None => e,
         });
     }
-    if let Some(t) = dns_rule {
-        let _ = t.join();
+    let mut run = run;
+    if let Some(mut r) = dns_rule.take() {
+        r.settle();
+        run.dns_rule = Some(r);
     }
     // The sign-in file is only read at connect and renegotiation, so it stays in the protected folder until stop.
     Ok(run)
 }
 
 const NRPT_COMMENT: &str = "TunRay VPN mode";
+
+/// The lookup rule an OpenVPN session sets, and the thread still adding it. Whatever ends the session, an early
+/// return, a failed connect or a cancelled start, the rule goes too: otherwise every Windows lookup keeps going to
+/// the tunnel's resolver over the normal network, which fails where that resolver is blocked.
+struct DnsRule {
+    add: Option<std::thread::JoinHandle<u64>>,
+    /// Which add this is. A removal that runs late leaves a newer session's rule alone.
+    epoch: u64,
+}
+
+impl DnsRule {
+    /// Waits for the add to finish.
+    fn settle(&mut self) {
+        if let Some(t) = self.add.take()
+            && let Ok(e) = t.join()
+        {
+            self.epoch = e;
+        }
+    }
+
+    /// Removes the rule once the add has finished. Blocks for about a second.
+    fn remove(mut self) {
+        self.settle();
+        remove_rule_unless_newer(self.epoch);
+        std::mem::forget(self);
+    }
+}
+
+impl Drop for DnsRule {
+    fn drop(&mut self) {
+        let (add, mut epoch) = (self.add.take(), self.epoch);
+        std::thread::spawn(move || {
+            if let Some(t) = add
+                && let Ok(e) = t.join()
+            {
+                epoch = e;
+            }
+            remove_rule_unless_newer(epoch);
+        });
+    }
+}
+
+/// Counts the rule adds, and orders adds and removals so they never interleave.
+static RULES: std::sync::Mutex<u64> = std::sync::Mutex::new(0);
+
+fn rule_epoch() -> u64 {
+    *RULES.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Removes TunRay's lookup rule unless a session added a newer one after `epoch`.
+fn remove_rule_unless_newer(epoch: u64) {
+    let g = RULES.lock().unwrap_or_else(|e| e.into_inner());
+    if *g <= epoch {
+        restore_dns();
+    }
+    drop(g);
+}
+
+/// The line that best explains a failed connect: the server's refusal with any reason it gave, else the last error.
+/// A TLS line alone is no reason, since OpenVPN logs its progress with that word too.
+fn last_reason<'a>(lines: impl DoubleEndedIterator<Item = &'a String> + Clone) -> Option<&'a String> {
+    let mut rev = lines.clone().rev();
+    rev.find(|l| l.contains("AUTH_FAILED"))
+        .or_else(|| lines.clone().rev().find(|l| l.contains("rror") || l.contains("failed") || l.contains("TLS Error") || l.contains("TLS handshake failed")))
+        .or_else(|| lines.clone().next_back())
+}
 
 fn powershell(script: &str) -> Option<std::process::Output> {
     let exe = std::env::var("SystemRoot").map(|r| format!("{r}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe")).unwrap_or_else(|_| "powershell.exe".into());
@@ -434,10 +508,13 @@ fn powershell(script: &str) -> Option<std::process::Output> {
 /// it ranks as high as TunRay's (another VPN's does), and waits about 12 s before trying the tunnel. A Name Resolution
 /// Policy rule for every name sends lookups straight to the tunnel's resolver, as OpenVPN's own Windows service
 /// does. Removed on stop, and on the service's next start after a crash.
-fn send_dns_to_tunnel(dns: &[String]) {
+fn send_dns_to_tunnel(dns: &[String]) -> u64 {
+    let mut g = RULES.lock().unwrap_or_else(|e| e.into_inner());
+    *g += 1;
+    let epoch = *g;
     let servers: Vec<&String> = dns.iter().filter(|d| d.parse::<std::net::IpAddr>().is_ok()).collect();
     if servers.is_empty() {
-        return;
+        return epoch;
     }
     let list = servers.iter().map(|s| format!("'{s}'")).collect::<Vec<_>>().join(",");
     let script = format!(
@@ -448,9 +525,11 @@ fn send_dns_to_tunnel(dns: &[String]) {
         Some(o) => tracing::warn!("couldn't send lookups to the tunnel's resolver: {}", String::from_utf8_lossy(&o.stderr).trim()),
         None => tracing::warn!("couldn't run PowerShell to set the tunnel's resolver"),
     }
+    epoch
 }
 
-pub fn restore_dns() {
+/// Only through `remove_rule_unless_newer`, which orders it after any add still running.
+fn restore_dns() {
     let script = format!("$r = Get-DnsClientNrptRule | Where-Object Comment -eq '{NRPT_COMMENT}'; if ($r) {{ $r | Remove-DnsClientNrptRule -Force; Clear-DnsClientCache }}");
     let _ = powershell(&script);
 }
@@ -518,8 +597,8 @@ impl OvpnRun {
             }
         }
         // PowerShell takes about a second, so only when this session set the rule.
-        if self.own_dns {
-            restore_dns();
+        if let Some(r) = self.dns_rule.take() {
+            r.remove();
         }
         drop(self.adapter.take());
         drop(self.host_routes.take());
@@ -553,4 +632,16 @@ pub fn stage(source_cores: &Path, data: &Path, copy_if_changed: impl Fn(&Path, &
         }
     }
     Ok(dst)
+}
+
+#[cfg(test)]
+mod reason_tests {
+    #[test]
+    fn a_refusal_beats_tls_progress() {
+        let t: Vec<String> =
+            ["TLS: tls_multi_process: initial untrusted session promoted to trusted", "AUTH: Received control message: AUTH_FAILED,Account expired", "SIGTERM received"].map(String::from).to_vec();
+        assert_eq!(super::last_reason(t.iter()).unwrap(), &t[1]);
+        let t: Vec<String> = ["TCP connection failed", "TLS: tls_multi_process: initial untrusted session promoted to trusted"].map(String::from).to_vec();
+        assert_eq!(super::last_reason(t.iter()).unwrap(), &t[0]);
+    }
 }

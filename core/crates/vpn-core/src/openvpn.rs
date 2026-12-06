@@ -37,6 +37,9 @@ pub fn runtime_config(clean: &str, adapter: &str, mgmt_port: u16, mgmt_file: &st
     c.push_str("ip-win32 ipapi\n");
     c.push_str("verb 3\n");
     c.push_str(&format!("server-poll-timeout {FIRST_REPLY_SECS}\n"));
+    // A reconnect reuses the server's address: the name can't be looked up while the tunnel that answers lookups is
+    // down (alone, lookups go to the tunnel's resolver; in front of Xray, to Xray's DNS).
+    c.push_str("persist-remote-ip\n");
     c.push_str(&format!("management 127.0.0.1 {mgmt_port} \"{mgmt_file}\"\n"));
     if let Some(f) = auth_file {
         c.push_str(&format!("auth-user-pass \"{f}\"\nauth-retry none\n"));
@@ -76,8 +79,6 @@ pub fn runtime_config_fronted(clean: &str, adapter: &str, mgmt_port: u16, mgmt_f
     }
     // No IPv6 routes: on a server without IPv6 they make OpenVPN finish "With Errors". Xray hands out IPv4
     // addresses only in this mode, so apps don't try IPv6.
-    // A reconnect reuses the server's address: the name can't be looked up while the tunnel that answers lookups is down.
-    c.push_str("persist-remote-ip\n");
     c
 }
 
@@ -326,6 +327,11 @@ mod tests {
             assert!(c.contains(l), "{l}");
         }
         assert!(!runtime_config("redirect-gateway def1 bypass-dhcp\n", "TunRay", 1, "m", None, &[], false).contains("auth-user-pass"));
+    }
+
+    #[test]
+    fn a_reconnect_keeps_the_servers_address_alone_too() {
+        assert!(runtime_config("client\nremote a 1\n", "TunRay", 1, "m", None, &[], true).contains("persist-remote-ip\n"));
     }
 
     #[test]

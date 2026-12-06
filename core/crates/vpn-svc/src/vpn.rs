@@ -368,6 +368,12 @@ impl Controller {
             tracing::info!("VPN mode is off for the next server");
             return;
         }
+        self.settle().await;
+    }
+
+    /// After a session's engine has stopped: waits for its adapter to go down, puts the settings back and clears
+    /// the DNS cache of the tunnel's answers.
+    async fn settle(&self) {
         // Windows takes the adapter down a moment after Xray exits. The settings go back once it's down, after 500 ms
         // at most.
         let t0 = std::time::Instant::now();
@@ -426,7 +432,7 @@ impl Controller {
         {
             // Not teardown(): it would abort this very task.
             s.engine.stop().await;
-            self.restore();
+            self.settle().await;
             tracing::warn!("Xray kept stopping, so VPN mode is off");
             self.set_status(Status { error: Some(format!("VPN mode turned off: {reason}")), ..Default::default() });
         }
@@ -488,12 +494,17 @@ impl Controller {
         {
             bail!("{why}");
         }
-        let adapters = netenv::adapters()?;
-        if adapters.iter().any(|a| a.name == netenv::OWN_ADAPTER && a.up) {
-            bail!("The TunRay adapter is already up in another process, so VPN mode can't start twice");
+        if proxy_interface.is_none() {
+            own_adapter_settled().await?;
         }
+        let adapters = netenv::adapters()?;
         let t0 = std::time::Instant::now();
         let bin = self.stage_core(data)?;
+        // Looked up now, while Windows still resolves names outside the tunnel. Behind OpenVPN there's no server.
+        let server_ips = match proxy_interface {
+            Some(_) => Vec::new(),
+            None => server_addresses(&plan.profile.address).await?,
+        };
         if proxy_interface.is_none() {
             remove_stale_adapters();
         }
@@ -522,6 +533,7 @@ impl Controller {
             lan_interface: if chained { phys.first().map(|a| a.name.clone()) } else { None },
             api_port: free_port_except(&ports),
             proxy_interface: proxy_interface.map(str::to_string),
+            server_ips,
             ..Default::default()
         };
         // Behind OpenVPN, Xray's own sockets are pinned to the real adapter by name: OpenVPN's /1 routes would
@@ -593,9 +605,7 @@ impl Controller {
         if *needs_auth && auth.is_none() {
             bail!("This OpenVPN server needs a username and password");
         }
-        if netenv::adapters()?.iter().any(|a| a.name == netenv::OWN_ADAPTER && a.up) {
-            bail!("The TunRay adapter is already up in another process, so VPN mode can't start twice");
-        }
+        own_adapter_settled().await?;
         let t0 = std::time::Instant::now();
         // wintun.dll is checked with the Xray core it ships with.
         let xray = self.stage_core(data)?;
@@ -673,7 +683,19 @@ impl Controller {
                     let r = set.join_next().await.unwrap_or_else(|| Ok(Err(anyhow::anyhow!("OpenVPN's start was lost"))));
                     r.map_err(anyhow::Error::from).and_then(|r| r)
                 };
-                let (ovpn, tun) = tokio::join!(ovpn, self.start_tun(plan, data, Some(netenv::OVPN_ADAPTER), &direct, true));
+                // An OpenVPN that fails first (a refused password, a silent server) ends the wait for Xray's adapter.
+                // Dropping that half-done start stops its Xray, and its adapter goes with it.
+                let (ovpn, tun) = {
+                    let tun = self.start_tun(plan, data, Some(netenv::OVPN_ADAPTER), &direct, true);
+                    tokio::pin!(ovpn, tun);
+                    tokio::select! {
+                        o = &mut ovpn => match o {
+                            Err(e) => (Err(e), Err(anyhow::anyhow!("not started"))),
+                            Ok(run) => (Ok(run), tun.await),
+                        },
+                        t = &mut tun => (ovpn.await, t),
+                    }
+                };
                 match (ovpn, tun) {
                     (Err(e), tun) => {
                         if let Ok((s, ..)) = tun {
@@ -883,6 +905,59 @@ fn flush_dns() {
     if let Err(e) = cmd.spawn() {
         tracing::warn!("couldn't clear the DNS cache: {e}");
     }
+}
+
+/// Fails only when the TunRay adapter stays up: Windows takes it down a moment after the Xray of a session that just
+/// ended or failed exits, and a start in that moment isn't a second copy of VPN mode.
+async fn own_adapter_settled() -> Result<()> {
+    let up = || netenv::adapters().map(|l| l.iter().any(|a| netenv::is_own(&a.name) && a.up));
+    if !up()? {
+        return Ok(());
+    }
+    let t0 = std::time::Instant::now();
+    while t0.elapsed() < Duration::from_secs(3) {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        if !up()? {
+            tracing::info!("the previous adapter went down after {} ms", t0.elapsed().as_millis());
+            return Ok(());
+        }
+    }
+    bail!("The TunRay adapter is already up in another process, so VPN mode can't start twice")
+}
+
+/// The server's addresses when the profile names it by domain, looked up with Windows before the adapter exists.
+/// Empty for an address. Two tries, since the first lookup after a previous session's DNS block lifts can fail.
+async fn server_addresses(host: &str) -> Result<Vec<std::net::IpAddr>> {
+    let host = host.trim_start_matches('[').trim_end_matches(']').to_string();
+    if host.parse::<std::net::IpAddr>().is_ok() {
+        return Ok(Vec::new());
+    }
+    let mut last = String::new();
+    for attempt in 0..2 {
+        if attempt > 0 {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        let h = host.clone();
+        let r = tokio::time::timeout(Duration::from_secs(5), tokio::task::spawn_blocking(move || std::net::ToSocketAddrs::to_socket_addrs(&(h.as_str(), 0)))).await;
+        match r {
+            Ok(Ok(Ok(addrs))) => {
+                let mut ips: Vec<std::net::IpAddr> = Vec::new();
+                for ip in addrs.map(|a| a.ip()) {
+                    if !ips.contains(&ip) {
+                        ips.push(ip);
+                    }
+                }
+                if !ips.is_empty() {
+                    return Ok(ips);
+                }
+                last = "no addresses".into();
+            }
+            Ok(Ok(Err(e))) => last = e.to_string(),
+            Ok(Err(e)) => last = e.to_string(),
+            Err(_) => last = "no answer in 5 s".into(),
+        }
+    }
+    bail!("{}: {host} ({last})", vpn_svc::proto::SERVER_LOOKUP_FAILED)
 }
 
 async fn wait_adapters_gone() {
