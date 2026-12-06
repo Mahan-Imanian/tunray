@@ -18,6 +18,10 @@ type Found = HashMap<String, (Instant, Vec<IpAddr>)>;
 
 static FOUND: Mutex<Option<Found>> = Mutex::new(None);
 
+/// Counts forget() calls. A lookup that started before one doesn't save its answer, since it may have gone through
+/// the resolver that was just dropped.
+static FORGETS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 /// The addresses a lookup found for this name in the last half hour.
 pub fn remembered(host: &str) -> Option<Vec<IpAddr>> {
     let g = FOUND.lock().unwrap_or_else(|e| e.into_inner());
@@ -33,6 +37,7 @@ fn remember(host: &str, ips: &[IpAddr]) {
 
 /// Drops what was found for these names, so the next start looks them up again.
 pub fn forget(hosts: &[String]) {
+    FORGETS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     if let Some(map) = FOUND.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
         for h in hosts {
             map.remove(h);
@@ -42,6 +47,7 @@ pub fn forget(hosts: &[String]) {
 
 /// One lookup with Windows, each address once. Remembered when it finds any.
 pub async fn lookup(host: &str, timeout: Duration) -> Result<Vec<IpAddr>, String> {
+    let epoch = FORGETS.load(std::sync::atomic::Ordering::SeqCst);
     let h = host.to_string();
     let r = tokio::time::timeout(timeout, tokio::task::spawn_blocking(move || std::net::ToSocketAddrs::to_socket_addrs(&(h.as_str(), 0)))).await;
     let addrs = match r {
@@ -59,7 +65,9 @@ pub async fn lookup(host: &str, timeout: Duration) -> Result<Vec<IpAddr>, String
     if ips.is_empty() {
         return Err("no addresses".into());
     }
-    remember(host, &ips);
+    if FORGETS.load(std::sync::atomic::Ordering::SeqCst) == epoch {
+        remember(host, &ips);
+    }
     Ok(ips)
 }
 

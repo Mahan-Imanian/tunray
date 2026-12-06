@@ -64,6 +64,8 @@ struct Session {
     generation: u64,
     engine: Engine,
     monitor: tokio::task::JoinHandle<()>,
+    /// The check that runs after going live, stopped with the session so it never reports on the next one.
+    check: Option<tokio::task::JoinHandle<()>>,
     /// The session's own rules (DNS, local network), which come before the user's.
     base_rules: Vec<serde_json::Value>,
 }
@@ -84,6 +86,8 @@ pub struct Controller {
     /// When a start last failed or was cancelled. Its processes were killed, and Windows removes their adapters a
     /// moment later.
     killed_at: std::sync::Mutex<Option<std::time::Instant>>,
+    /// Set once the running start has launched Xray or OpenVPN, so only a start that made an adapter sets `killed_at`.
+    made_adapter: std::sync::atomic::AtomicBool,
     pub events: broadcast::Sender<Event>,
 }
 
@@ -166,18 +170,25 @@ impl Controller {
             generation: Default::default(),
             staging: Default::default(),
             killed_at: Default::default(),
+            made_adapter: Default::default(),
             events,
         });
         c.recover();
         // Copying and hashing the cores takes about half a second the first time. Doing it now lets the first connect skip it.
         if c.elevated && c.data.is_some() {
             let me = c.clone();
+            let rt = tokio::runtime::Handle::try_current().ok();
             std::thread::spawn(move || {
                 if let Some(d) = me.data.clone() {
                     let t0 = std::time::Instant::now();
-                    let core = me.stage_core(&d).is_ok();
+                    let core = me.stage_core(&d);
+                    // Xray processes started now and kept waiting, so the first connect doesn't pay for creating one.
+                    if let (Ok(bin), Some(rt)) = (&core, &rt) {
+                        let _g = rt.enter();
+                        vpn_core::xray::process::prewarm(bin);
+                    }
                     let ovpn = me.stage_openvpn(&d).is_ok();
-                    tracing::info!("cores staged ahead of time in {} ms (Xray {core}, OpenVPN {ovpn})", t0.elapsed().as_millis());
+                    tracing::info!("cores staged ahead of time in {} ms (Xray {}, OpenVPN {ovpn})", t0.elapsed().as_millis(), core.is_ok());
                 }
             });
         }
@@ -239,10 +250,17 @@ impl Controller {
         }
         // Looked up while the previous session still runs: Windows answers slowly for a moment after it ends.
         let names = crate::lookup::names(&plan.profile);
-        let warm = tokio::spawn(crate::lookup::warm(names.clone()));
+        let mut warm = tokio::spawn(crate::lookup::warm(names.clone()));
         let mut slot = self.session.lock().await;
         if cancel.is_cancelled() {
             bail!("{}", vpn_svc::proto::CANCELLED);
+        }
+        // A cancelled OpenVPN start may still be removing its rule that sends every lookup to the tunnel's resolver.
+        // What was looked up under it is looked up again.
+        if crate::ovpn::rule_removed().await {
+            warm.abort();
+            crate::lookup::forget(&names);
+            warm = tokio::spawn(crate::lookup::warm(names.clone()));
         }
         let replacing = slot.is_some();
         if let Some(s) = slot.take() {
@@ -281,10 +299,16 @@ impl Controller {
                 () = cancel.cancelled() => {}
             }
         }
-        tokio::select! {
-            _ = warm => {}
-            () = cancel.cancelled() => {}
-        }
+        // While replacing, those lookups went through the old session's tunnel, which may be the reason for the
+        // switch. After a second the start goes on, and looks up itself whatever wasn't found by then.
+        let warm_wait = if replacing { Duration::from_secs(1) } else { Duration::from_secs(5) };
+        let _ = tokio::time::timeout(warm_wait, async {
+            tokio::select! {
+                _ = warm => {}
+                () = cancel.cancelled() => {}
+            }
+        })
+        .await;
         if cancel.is_cancelled() {
             tracing::info!("the start was cancelled before it began");
             self.restore();
@@ -293,11 +317,11 @@ impl Controller {
             bail!("{}", vpn_svc::proto::CANCELLED);
         }
         // Dropping a half-done start ends its processes (they're killed on drop) and its adapter goes with them.
+        self.made_adapter.store(false, std::sync::atomic::Ordering::Relaxed);
         let r = tokio::select! {
             r = self.bring_up(&plan) => r,
             _ = cancel.cancelled() => {
                 tracing::info!("the start was cancelled");
-                remove_stale_adapters();
                 Err(anyhow::anyhow!(vpn_svc::proto::CANCELLED))
             }
         };
@@ -305,22 +329,34 @@ impl Controller {
             Ok((engine, verified_ms, later, base_rules)) => {
                 let generation = self.generation.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
                 let monitor = self.monitor(&engine, generation);
-                *slot = Some(Session { generation, engine, monitor, base_rules });
+                let check = match later {
+                    Later::Nothing => None,
+                    Later::Adapter => Some(self.check_after_start(generation, None, plan.probe.clone(), names)),
+                    Later::Full(local) => Some(self.check_after_start(generation, Some(local), plan.probe.clone(), names)),
+                };
+                *slot = Some(Session { generation, engine, monitor, check, base_rules });
                 flush_dns();
-                match later {
-                    Later::Nothing => {}
-                    Later::Adapter => self.check_after_start(generation, None, plan.probe.clone()),
-                    Later::Full(local) => self.check_after_start(generation, Some(local), plan.probe.clone()),
-                }
                 let s = Status { running: true, phase: Phase::Running, profile: Some(name), verified_ms: Some(verified_ms), adapter: Some(netenv::OWN_ADAPTER.into()), error: None };
                 self.set_status(s.clone());
                 tracing::info!("VPN mode is on");
                 Ok(s)
             }
             Err(e) => {
-                *self.killed_at.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
-                self.restore();
                 let cancelled = cancel.is_cancelled();
+                // A dropped OpenVPN start skipped its own cleanup: the sign-in file and the host route to its server.
+                if matches!(plan.profile.protocol, Protocol::OpenVpn { .. })
+                    && let Some(d) = &self.data
+                {
+                    crate::ovpn::clean_up_dropped(&d.join(OPENVPN_DIR)).await;
+                }
+                if cancelled {
+                    remove_stale_adapters();
+                }
+                // Before Xray or OpenVPN started there's no adapter for the next start to wait for.
+                if self.made_adapter.load(std::sync::atomic::Ordering::Relaxed) {
+                    *self.killed_at.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
+                }
+                self.restore();
                 if !cancelled {
                     tracing::warn!("VPN mode did not start: {e:#}");
                     // A server that didn't answer may have moved, so the next start looks it up again.
@@ -367,7 +403,7 @@ impl Controller {
     }
 
     /// The check a quick start skipped. A miss stops this session, unless another has replaced it meanwhile.
-    fn check_after_start(self: &Arc<Self>, generation: u64, local: Option<LocalInbound>, probe: String) {
+    fn check_after_start(self: &Arc<Self>, generation: u64, local: Option<LocalInbound>, probe: String, names: Vec<String>) -> tokio::task::JoinHandle<()> {
         let me = self.clone();
         tokio::spawn(async move {
             let checked = match &local {
@@ -376,9 +412,9 @@ impl Controller {
             };
             match checked {
                 Ok(ms) => {
-                    tracing::info!("VPN mode passed its check after going live, in {ms} ms");
                     let mut s = me.status();
-                    if s.running {
+                    if me.generation.load(std::sync::atomic::Ordering::Relaxed) == generation && s.running {
+                        tracing::info!("VPN mode passed its check after going live, in {ms} ms");
                         s.verified_ms = Some(ms);
                         me.set_status(s);
                     }
@@ -386,23 +422,32 @@ impl Controller {
                 Err(e) => {
                     let mut slot = me.session.lock().await;
                     if slot.as_ref().is_some_and(|s| s.generation == generation)
-                        && let Some(s) = slot.take()
+                        && let Some(mut s) = slot.take()
                     {
+                        // Not aborted by teardown: this is that task.
+                        s.check = None;
+                        // The server may have moved, so the reconnect looks it up again.
+                        crate::lookup::forget(&names);
                         me.teardown(s, false).await;
                         tracing::warn!("VPN mode failed its check after going live: {e:#}");
                         me.set_status(Status { error: Some(format!("{}: {e:#}", vpn_svc::proto::QUICK_CHECK_FAILED)), ..Default::default() });
                     }
                 }
             }
-        });
+        })
     }
 
     async fn teardown(&self, s: Session, replacing: bool) {
         s.monitor.abort();
+        if let Some(c) = &s.check {
+            c.abort();
+        }
         let mut st = self.status();
         st.phase = Phase::Stopping;
         self.set_status(st);
+        let t0 = std::time::Instant::now();
         s.engine.stop().await;
+        tracing::info!("stopped the {} session in {} ms", if replacing { "previous" } else { "running" }, t0.elapsed().as_millis());
         // A replacing session keeps the journal: the new Xray sets the same settings again at once, and a start that
         // fails or is cancelled puts them back itself.
         if replacing {
@@ -472,6 +517,9 @@ impl Controller {
             && let Some(s) = slot.take()
         {
             // Not teardown(): it would abort this very task.
+            if let Some(c) = &s.check {
+                c.abort();
+            }
             s.engine.stop().await;
             self.settle().await;
             tracing::warn!("Xray kept stopping, so VPN mode is off");
@@ -547,7 +595,8 @@ impl Controller {
         let adapters = netenv::adapters()?;
         let t0 = std::time::Instant::now();
         let bin = self.stage_core(data)?;
-        // Looked up now, while Windows still resolves names outside the tunnel. Behind OpenVPN there's no server.
+        // Looked up before this session's adapter exists. A switch may have found it through the previous session's
+        // tunnel already. Behind OpenVPN there's no server.
         let server_ips = match proxy_interface {
             Some(_) => Vec::new(),
             None => server_addresses(&plan.profile.address).await?,
@@ -610,6 +659,7 @@ impl Controller {
         tracing::info!("core staged in {} ms{}", t0.elapsed().as_millis(), if chained { ", chained through another VPN" } else { "" });
 
         // Started straight away. `xray -test` only runs to explain a start that failed.
+        self.made_adapter.store(true, std::sync::atomic::Ordering::Relaxed);
         let supervisor = match Supervisor::start(bin.clone(), cfg.clone(), SupervisorOptions { max_restarts: 3, ready_port: Some(local.socks_port), ..Default::default() }).await {
             Ok(s) => s,
             Err(e) => return Err(explain_start_failure(&bin, &cfg, e).await),
@@ -664,6 +714,7 @@ impl Controller {
         }
         // The VPN DNS setting (1.1.1.1 unless changed), the same resolver VPN mode uses with Xray.
         let dns = vec![plan.dns.map(|d| d.to_string()).unwrap_or_else(|| "1.1.1.1".into())];
+        self.made_adapter.store(true, std::sync::atomic::Ordering::Relaxed);
         let run = crate::ovpn::start(&bin, &wintun, &work, config, creds, crate::ovpn::Role::Alone(&dns), openvpn::attempts(config, &resolved)).await?;
         wait_for_lookups(&plan.probe).await;
         let checked = if plan.quick { wait_adapter().await.map(|()| 0) } else { tcp_through_adapter(&dns).await };
@@ -699,26 +750,36 @@ impl Controller {
                 let (bin, wintun, work, creds) = (f.bin.to_path_buf(), f.wintun.to_path_buf(), f.work.to_path_buf(), f.creds.clone());
                 // Its own task, so creating its adapter and process doesn't hold up Xray. Dropping the set ends it.
                 let mut set = tokio::task::JoinSet::new();
+                self.made_adapter.store(true, std::sync::atomic::Ordering::Relaxed);
                 set.spawn(async move {
                     let run = crate::ovpn::start(&bin, &wintun, &work, &text, creds, crate::ovpn::Role::Fronted, attempts).await?;
                     tracing::info!("OpenVPN connected at {} ms", t0.elapsed().as_millis());
                     Ok(run)
                 });
-                let ovpn = async {
-                    let r = set.join_next().await.unwrap_or_else(|| Ok(Err(anyhow::anyhow!("OpenVPN's start was lost"))));
-                    r.map_err(anyhow::Error::from).and_then(|r| r)
+                let joined = |r: Option<std::result::Result<Result<crate::ovpn::OvpnRun>, tokio::task::JoinError>>| {
+                    r.unwrap_or_else(|| Ok(Err(anyhow::anyhow!("OpenVPN's start was lost")))).map_err(anyhow::Error::from).and_then(|r| r)
                 };
                 // An OpenVPN that fails first (a refused password, a silent server) ends the wait for Xray's adapter.
                 // Dropping that half-done start stops its Xray, and its adapter goes with it.
                 let (ovpn, tun) = {
                     let tun = self.start_tun(plan, data, Some(netenv::OVPN_ADAPTER), &direct, Check::Tunnel);
-                    tokio::pin!(ovpn, tun);
+                    tokio::pin!(tun);
                     tokio::select! {
-                        o = &mut ovpn => match o {
+                        o = set.join_next() => match joined(o) {
                             Err(e) => (Err(e), Err(anyhow::anyhow!("not started"))),
                             Ok(run) => (Ok(run), tun.await),
                         },
-                        t = &mut tun => (ovpn.await, t),
+                        t = &mut tun => match t {
+                            Ok(x) => (joined(set.join_next().await), Ok(x)),
+                            // OpenVPN alone connects again from the start anyway, so its handshake isn't waited for.
+                            Err(e) => {
+                                set.abort_all();
+                                while set.join_next().await.is_some() {}
+                                crate::ovpn::clean_up_dropped(f.work).await;
+                                drop(routes);
+                                return Err(NotFronted::Alone(e));
+                            }
+                        },
                     }
                 };
                 match (ovpn, tun) {
@@ -741,6 +802,7 @@ impl Controller {
                 }
             }
             None => {
+                self.made_adapter.store(true, std::sync::atomic::Ordering::Relaxed);
                 let run =
                     crate::ovpn::start(f.bin, f.wintun, f.work, f.config, f.creds.clone(), crate::ovpn::Role::Fronted, openvpn::attempts(f.config, f.resolved)).await.map_err(NotFronted::Failed)?;
                 tracing::info!("OpenVPN connected at {} ms", t0.elapsed().as_millis());
@@ -1097,21 +1159,42 @@ fn log_tun_lines(supervisor: &Supervisor) {
 /// only: Xray blocks port 53 outside its own adapter.
 async fn tcp_through_openvpn() -> Result<u32> {
     let ip = netenv::adapters()?.into_iter().find(|a| a.name == netenv::OVPN_ADAPTER).and_then(|a| a.ipv4.first().map(|(ip, _)| *ip)).context("OpenVPN's adapter has no address")?;
-    let mut last = None;
-    for host in [std::net::Ipv4Addr::new(1, 1, 1, 1), std::net::Ipv4Addr::new(8, 8, 8, 8)] {
-        let socket = tokio::net::TcpSocket::new_v4()?;
-        socket.bind((ip, 0).into())?;
-        let t = std::time::Instant::now();
-        match tokio::time::timeout(Duration::from_secs(3), socket.connect((host, 443).into())).await {
-            Ok(Ok(_)) => {
-                tracing::info!("traffic passed through OpenVPN's tunnel");
-                return Ok(t.elapsed().as_millis() as u32);
-            }
-            Ok(Err(e)) => last = Some(anyhow::Error::from(e)),
-            Err(_) => last = Some(anyhow::anyhow!("no answer from {host}:443 through the tunnel")),
-        }
+    let r = first_handshake(ip, &[std::net::Ipv4Addr::new(1, 1, 1, 1), std::net::Ipv4Addr::new(8, 8, 8, 8)], 443, Duration::from_secs(3)).await;
+    if r.is_ok() {
+        tracing::info!("traffic passed through OpenVPN's tunnel");
     }
-    Err(last.unwrap_or_else(|| anyhow::anyhow!("no answer through the tunnel")))
+    r
+}
+
+/// TCP handshakes from `from` to every host at once. The first to finish wins, with its time. All share one timeout.
+async fn first_handshake(from: std::net::Ipv4Addr, hosts: &[std::net::Ipv4Addr], port: u16, timeout: Duration) -> Result<u32> {
+    let mut set = tokio::task::JoinSet::new();
+    for &host in hosts {
+        set.spawn(async move {
+            let socket = tokio::net::TcpSocket::new_v4()?;
+            socket.bind((from, 0).into())?;
+            let t = std::time::Instant::now();
+            socket.connect((host, port).into()).await.with_context(|| format!("{host}:{port}"))?;
+            Ok::<u32, anyhow::Error>(t.elapsed().as_millis() as u32)
+        });
+    }
+    let mut last = None;
+    let raced = tokio::time::timeout(timeout, async {
+        while let Some(r) = set.join_next().await {
+            match r {
+                Ok(Ok(ms)) => return Some(ms),
+                Ok(Err(e)) => last = Some(e),
+                Err(e) => last = Some(e.into()),
+            }
+        }
+        None
+    })
+    .await;
+    match raced {
+        Ok(Some(ms)) => Ok(ms),
+        Ok(None) => Err(last.unwrap_or_else(|| anyhow::anyhow!("no answer through the tunnel"))),
+        Err(_) => Err(anyhow::anyhow!("no answer on port {port} through the tunnel within {} s", timeout.as_secs())),
+    }
 }
 
 async fn through_adapter(probe: &str) -> Result<u32> {
@@ -1215,6 +1298,18 @@ fn remove_stale_adapters() {}
 #[cfg(test)]
 mod tests {
     use super::same_subnet;
+
+    #[tokio::test]
+    async fn the_first_handshake_wins_and_a_silent_host_waits_once() {
+        let open = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = open.local_addr().unwrap().port();
+        let lo = std::net::Ipv4Addr::LOCALHOST;
+        // 192.0.2.1 (TEST-NET-1) can't be reached from loopback, and its failure doesn't end the race.
+        let t0 = std::time::Instant::now();
+        assert!(super::first_handshake(lo, &[std::net::Ipv4Addr::new(192, 0, 2, 1), lo], port, std::time::Duration::from_secs(2)).await.is_ok());
+        assert!(t0.elapsed() < std::time::Duration::from_secs(1));
+        drop(open);
+    }
 
     #[test]
     fn subnets_overlap_by_the_shorter_prefix() {

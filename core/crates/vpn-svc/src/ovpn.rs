@@ -16,6 +16,8 @@ use vpn_core::openvpn::{self, LineState};
 use vpn_core::xray::process::{CoreEvent, contain, free_ports, hide_window};
 
 const READY_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long a stop waits for OpenVPN to exit on its own before killing it.
+const GRACE: Duration = Duration::from_millis(1500);
 const CONFIG: &str = "openvpn.ovpn";
 const MGMT: &str = "management.txt";
 const AUTH: &str = "auth.txt";
@@ -126,6 +128,30 @@ pub fn recover(work: &Path) {
     for f in FILES {
         let _ = std::fs::remove_file(work.join(f));
     }
+}
+
+/// The exit of the OpenVPN started last, so a cleanup after a dropped start can wait until the killed process is gone.
+static LAST_EXIT: Mutex<Option<watch::Receiver<bool>>> = Mutex::new(None);
+
+/// After a start that was dropped before `OvpnRun::stop` could run (cancelled, or ended by Xray failing first): waits up
+/// to 3 s for the killed OpenVPN to exit, then removes the host route it added towards its server and its files, the
+/// sign-in file among them. `routes.txt` is left to `HostRoutes`, which removes it when dropped.
+pub async fn clean_up_dropped(work: &Path) {
+    let exit = LAST_EXIT.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    if let Some(mut exited) = exit {
+        let _ = tokio::time::timeout(Duration::from_secs(3), async { while !*exited.borrow() && exited.changed().await.is_ok() {} }).await;
+    }
+    let work = work.to_path_buf();
+    let _ = tokio::task::spawn_blocking(move || {
+        if let Ok(ip) = std::fs::read_to_string(work.join(REMOTE)) {
+            remove_host_route(ip.trim());
+            tracing::info!("removed the host route of an OpenVPN start that didn't finish");
+        }
+        for f in [CONFIG, MGMT, AUTH, REMOTE] {
+            let _ = std::fs::remove_file(work.join(f));
+        }
+    })
+    .await;
 }
 
 /// Looks up every server name in the config at once, IPv4 and IPv6, each for at most 3 s. A name that fails gets an
@@ -346,6 +372,7 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
     // One task owns the child: it reports the exit, or kills OpenVPN when asked.
     let (kill_tx, kill_rx) = oneshot::channel::<()>();
     let (exit_tx, exited) = watch::channel(false);
+    *LAST_EXIT.lock().unwrap_or_else(|e| e.into_inner()) = Some(exited.clone());
     {
         let events = events.clone();
         tokio::spawn(async move {
@@ -409,8 +436,13 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
     }
     let mut run = run;
     if let Some(mut r) = dns_rule.take() {
-        r.settle();
-        run.dns_rule = Some(r);
+        // Joins a thread running PowerShell, so not on the runtime's own threads.
+        run.dns_rule = tokio::task::spawn_blocking(move || {
+            r.settle();
+            r
+        })
+        .await
+        .ok();
     }
     // The sign-in file is only read at connect and renegotiation, so it stays in the protected folder until stop.
     Ok(run)
@@ -448,15 +480,48 @@ impl DnsRule {
 impl Drop for DnsRule {
     fn drop(&mut self) {
         let (add, mut epoch) = (self.add.take(), self.epoch);
-        std::thread::spawn(move || {
+        note_removal(std::thread::spawn(move || {
             if let Some(t) = add
                 && let Ok(e) = t.join()
             {
                 epoch = e;
             }
             remove_rule_unless_newer(epoch);
-        });
+        }));
     }
+}
+
+/// Rule removals a dropped session left running on their own threads.
+static REMOVALS: Mutex<Vec<std::thread::JoinHandle<()>>> = Mutex::new(Vec::new());
+
+fn note_removal(h: std::thread::JoinHandle<()>) {
+    let mut g = REMOVALS.lock().unwrap_or_else(|e| e.into_inner());
+    g.retain(|h| !h.is_finished());
+    g.push(h);
+}
+
+/// Waits, up to 3 s, for the lookup rule of a dropped session (a cancelled start) to be removed, so the next start's
+/// lookups don't all go to the old tunnel's resolver. True when a removal was still running.
+pub async fn rule_removed() -> bool {
+    let pending: Vec<_> = std::mem::take(&mut *REMOVALS.lock().unwrap_or_else(|e| e.into_inner())).into_iter().filter(|h| !h.is_finished()).collect();
+    if pending.is_empty() {
+        return false;
+    }
+    let t0 = std::time::Instant::now();
+    let joined = tokio::time::timeout(
+        Duration::from_secs(3),
+        tokio::task::spawn_blocking(move || {
+            for h in pending {
+                let _ = h.join();
+            }
+        }),
+    )
+    .await;
+    match joined {
+        Ok(_) => tracing::info!("waited {} ms for the last start's lookup rule to go", t0.elapsed().as_millis()),
+        Err(_) => tracing::warn!("the last start's lookup rule was still being removed after 3 s"),
+    }
+    true
 }
 
 /// Counts the rule adds, and orders adds and removals so they never interleave.
@@ -583,9 +648,12 @@ impl OvpnRun {
 
     /// Stops through the management socket so OpenVPN removes its routes, or kills it if it doesn't answer.
     pub async fn stop(mut self) {
+        let t0 = std::time::Instant::now();
         let graceful = !*self.exited.borrow() && self.ask_to_stop().await;
         let mut exited = self.exited.clone();
-        let done = graceful && tokio::time::timeout(Duration::from_secs(4), async { while !*exited.borrow() && exited.changed().await.is_ok() {} }).await.is_ok();
+        // With `explicit-exit-notify n`, common in UDP configs, OpenVPN tells the server for n seconds before it exits.
+        // A kill after GRACE costs nothing: closing the adapter drops OpenVPN's routes and the host route goes below.
+        let done = graceful && tokio::time::timeout(GRACE, async { while !*exited.borrow() && exited.changed().await.is_ok() {} }).await.is_ok();
         if !done {
             if let Some(k) = self.kill.take() {
                 let _ = k.send(());
@@ -595,15 +663,16 @@ impl OvpnRun {
                 remove_host_route(&ip);
             }
         }
-        // PowerShell takes about a second, so only when this session set the rule.
+        // PowerShell takes about a second, so only when this session set the rule, and off the runtime's threads.
         if let Some(r) = self.dns_rule.take() {
-            r.remove();
+            let _ = tokio::task::spawn_blocking(move || r.remove()).await;
         }
         drop(self.adapter.take());
         drop(self.host_routes.take());
         for f in FILES {
             let _ = std::fs::remove_file(self.work.join(f));
         }
+        tracing::info!("OpenVPN stopped in {} ms ({})", t0.elapsed().as_millis(), if done { "cleanly" } else { "killed" });
     }
 
     async fn ask_to_stop(&self) -> bool {
@@ -646,6 +715,15 @@ mod reason_tests {
         assert_eq!(super::last_reason(t.iter()).unwrap(), &t[0]);
         let t: Vec<String> = ["UDPv4 link remote: [AF_INET]192.0.2.1:1194", "Options error: option 'tcp-nodelay' cannot be used in this context ([PUSH-OPTIONS])"].map(String::from).to_vec();
         assert_eq!(super::last_reason(t.iter()).unwrap(), &t[0]);
+    }
+
+    #[tokio::test]
+    async fn waits_for_a_rule_removal_left_running() {
+        super::note_removal(std::thread::spawn(|| std::thread::sleep(std::time::Duration::from_millis(300))));
+        let t0 = std::time::Instant::now();
+        assert!(super::rule_removed().await);
+        assert!(t0.elapsed() >= std::time::Duration::from_millis(200));
+        assert!(!super::rule_removed().await);
     }
 
     #[test]
