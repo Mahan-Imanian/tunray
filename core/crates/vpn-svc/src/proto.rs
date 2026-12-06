@@ -32,6 +32,8 @@ pub const OVPN_TURNED_AWAY: &str = "The OpenVPN server turned the connection dow
 /// A start ended by a stop or a newer start. It isn't a failure of the server.
 pub const CANCELLED: &str = "The start was cancelled";
 pub const QUICK_CHECK_FAILED: &str = "The server stopped answering after VPN mode went live";
+/// Starts a Start error when Windows couldn't look up the server's name before VPN mode began.
+pub const SERVER_LOOKUP_FAILED: &str = "Windows couldn't look up the server's address";
 /// Part of a Start error when the server answered through Xray but apps' traffic didn't make it through the adapter.
 pub const ADAPTER_TRAFFIC_FAILED: &str = "Traffic did not pass through the VPN adapter";
 

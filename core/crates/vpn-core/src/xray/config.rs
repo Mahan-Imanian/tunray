@@ -281,6 +281,8 @@ pub struct TunOptions {
     /// Send proxied traffic out through this adapter instead of to a server: OpenVPN's tunnel, when Xray sits in
     /// front of it.
     pub proxy_interface: Option<String>,
+    /// The server's addresses, looked up before the adapter came up, when the profile names it by domain.
+    pub server_ips: Vec<std::net::IpAddr>,
 }
 
 impl Default for TunOptions {
@@ -294,7 +296,30 @@ impl Default for TunOptions {
             lan_interface: None,
             api_port: None,
             proxy_interface: None,
+            server_ips: Vec::new(),
         }
+    }
+}
+
+/// Pins a server given by name to the addresses found before the adapter came up. Without this Xray looks the name up
+/// through Windows, whose lookups this TUN captures and answers with DoH through that same server: once the Windows
+/// cache is cleared, no new connection to the server can open. One address family only, since Xray picks an address
+/// at random and an IPv6 one fails on a network without IPv6.
+fn pin_server(cfg: &mut Value, p: &Profile, ips: &[std::net::IpAddr]) {
+    if p.address.parse::<std::net::IpAddr>().is_ok() || ips.is_empty() {
+        return;
+    }
+    let v4: Vec<String> = ips.iter().filter(|ip| ip.is_ipv4()).map(|ip| ip.to_string()).collect();
+    let (list, v6) = if v4.is_empty() { (ips.iter().map(|ip| ip.to_string()).collect::<Vec<_>>(), true) } else { (v4, false) };
+    cfg["dns"]["hosts"] = json!({ p.address.clone(): list });
+    let Some(o) = cfg["outbounds"].as_array_mut().expect("outbounds").iter_mut().find(|o| o["tag"] == "proxy") else { return };
+    // WireGuard looks its endpoint up with Xray's DNS by itself, so the hosts entry is enough. Its own strategy also
+    // decides how sites inside its tunnel are looked up, so it's left as it is.
+    if o["protocol"] != "wireguard" {
+        if !o["streamSettings"].is_object() {
+            o["streamSettings"] = json!({});
+        }
+        o["streamSettings"]["sockopt"]["domainStrategy"] = json!(if v6 { "UseIPv6" } else { "UseIPv4" });
     }
 }
 
@@ -342,6 +367,9 @@ pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result
     // Behind OpenVPN there's no IPv6 way out, so lookups answer with IPv4 only and apps don't stall on IPv6.
     let strategy = if tun.proxy_interface.is_some() { "UseIPv4" } else { "UseIP" };
     cfg["dns"] = json!({ "tag": "dns-internal", "servers": servers, "queryStrategy": strategy, "enableParallelQuery": true, "serveStale": true, "serveExpiredTTL": 3600 });
+    if tun.proxy_interface.is_none() {
+        pin_server(&mut cfg, p, &tun.server_ips);
+    }
     if tun.proxy_interface.is_some()
         && let Some(o) = cfg["outbounds"].as_array_mut().expect("outbounds").iter_mut().find(|o| o["tag"] == "direct")
     {
@@ -438,5 +466,35 @@ pub fn mask_secrets(v: &mut Value) {
         }
         Value::Array(a) => a.iter_mut().for_each(mask_secrets),
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tun(link: &str, ips: &[&str]) -> Value {
+        let p = crate::parse::parse_link(link).unwrap();
+        let local = LocalInbound::loopback(10880, 10881, Credentials::random());
+        tun_config(&p, &local, &TunOptions { server_ips: ips.iter().map(|i| i.parse().unwrap()).collect(), ..Default::default() }).unwrap()
+    }
+
+    const NAMED: &str = "vless://1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10@srv.example.net:443?type=tcp&security=none&encryption=none#n";
+
+    #[test]
+    fn a_named_server_is_pinned_to_one_address_family() {
+        let c = tun(NAMED, &["2001:db8::1", "198.51.100.7", "198.51.100.8"]);
+        assert_eq!(c["dns"]["hosts"]["srv.example.net"], json!(["198.51.100.7", "198.51.100.8"]));
+        assert_eq!(c["outbounds"][0]["streamSettings"]["sockopt"]["domainStrategy"], "UseIPv4");
+        let c = tun(NAMED, &["2001:db8::1"]);
+        assert_eq!(c["dns"]["hosts"]["srv.example.net"], json!(["2001:db8::1"]));
+        assert_eq!(c["outbounds"][0]["streamSettings"]["sockopt"]["domainStrategy"], "UseIPv6");
+    }
+
+    #[test]
+    fn a_server_given_by_address_is_left_alone() {
+        let c = tun("vless://1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10@198.51.100.7:443?type=tcp&security=none&encryption=none#a", &["198.51.100.7"]);
+        assert!(c["dns"].get("hosts").is_none());
+        assert!(c["outbounds"][0]["streamSettings"].get("sockopt").is_none());
     }
 }

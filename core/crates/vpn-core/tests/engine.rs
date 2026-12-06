@@ -290,3 +290,66 @@ async fn the_config_in_front_of_openvpn_passes_xray_validation() {
     assert_eq!(cfg["api"]["services"], serde_json::json!(["RoutingService"]));
     config_check(&bin, &cfg).await.unwrap();
 }
+
+/// VPN mode with a server given by name. Windows can never look up `srv.invalid`, so each connection only works when
+/// Xray dials the address pinned before the adapter came up. The TUN inbound is left out: it needs administrator
+/// rights, and the dial to the server doesn't depend on it.
+#[tokio::test]
+async fn vpn_mode_dials_a_named_server_by_its_pinned_address() {
+    use vpn_core::xray::config::{TunOptions, tun_config};
+    let Some(bin) = xray() else { return };
+    let port = free_ports(1).unwrap()[0];
+    let allow = json!([{ "protocol": "freedom", "settings": { "finalRules": [{ "action": "allow", "ip": ["127.0.0.0/8", "::1/128"] }] } }]);
+    let servers = [
+        (
+            json!({ "listen": "127.0.0.1", "port": port, "protocol": "vless", "settings": { "clients": [{ "id": UUID }], "decryption": "none" } }),
+            format!("vless://{UUID}@srv.invalid:{port}?type=tcp&security=none&encryption=none#v"),
+        ),
+        (json!({ "listen": "127.0.0.1", "port": port, "protocol": "shadowsocks", "settings": { "method": "aes-128-gcm", "password": "pinned-test" } }), {
+            use base64::Engine;
+            format!("ss://{}@srv.invalid:{port}#s", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode("aes-128-gcm:pinned-test"))
+        }),
+        (json!({ "listen": "127.0.0.1", "port": port, "protocol": "vmess", "settings": { "clients": [{ "id": UUID }] } }), {
+            use base64::Engine;
+            let v = json!({ "v": "2", "ps": "m", "add": "srv.invalid", "port": port.to_string(), "id": UUID, "aid": "0", "net": "tcp", "type": "none", "tls": "" });
+            format!("vmess://{}", base64::engine::general_purpose::STANDARD.encode(v.to_string()))
+        }),
+    ];
+    let probe = format!("http://127.0.0.1:{}/", probe_server().await);
+    for (inbound, link) in servers {
+        let server = spawn(&bin, &json!({ "log": { "loglevel": "error" }, "inbounds": [inbound], "outbounds": allow })).await.unwrap();
+        wait_port(port, Duration::from_secs(8)).await.unwrap();
+        let p = parse_link(&link).unwrap();
+        let ports = free_ports(2).unwrap();
+        let local = LocalInbound::loopback(ports[0], ports[1], Credentials::random());
+        for (ips, works) in [(vec![], false), (vec!["127.0.0.1".parse().unwrap(), "::1".parse().unwrap()], true)] {
+            let mut cfg = tun_config(&p, &local, &TunOptions { server_ips: ips, ..Default::default() }).unwrap();
+            config_check(&bin, &cfg).await.unwrap();
+            cfg["inbounds"].as_array_mut().unwrap().retain(|i| i["tag"] != "in-tun");
+            cfg["routing"]["rules"] = json!([]);
+            let s = Supervisor::start(bin.clone(), cfg, SupervisorOptions { ready_port: Some(local.socks_port), ..Default::default() }).await.unwrap();
+            let url = format!("socks5h://{}:{}@127.0.0.1:{}", local.creds.user, local.creds.pass, local.socks_port);
+            let r = connect::verify_through(&url, &probe, Duration::from_secs(4)).await;
+            s.stop().await;
+            assert_eq!(r.is_ok(), works, "{link} with pinned addresses {works}: {r:?}");
+        }
+        drop(server);
+    }
+}
+
+#[tokio::test]
+async fn pinned_wireguard_and_hysteria2_configs_pass_xray_validation() {
+    use vpn_core::xray::config::{TunOptions, tun_config};
+    let Some(bin) = xray() else { return };
+    let local = LocalInbound::loopback(10910, 10911, Credentials::random());
+    let pins = TunOptions { server_ips: vec!["203.0.113.9".parse().unwrap()], ..Default::default() };
+    for link in [
+        "wireguard://YNQCDwSh2T%2BhsZZShJ%2BuWb6Ytd9Ywl6LTcG4ULpQMlE%3D@wg.example.net:51820?publickey=bmXOC%2BF1FxEMF9dyiK2H5%2F1SUtzH0JuVo51h2wPfgyo%3D&address=10.0.0.2%2F32#wg",
+        "hysteria2://secret@hy.example.net:8443?sni=hy.example.net#hy",
+    ] {
+        let p = parse_link(link).unwrap();
+        let cfg = tun_config(&p, &local, &pins).unwrap();
+        assert_eq!(cfg["dns"]["hosts"][p.address.as_str()], json!(["203.0.113.9"]), "{link}");
+        config_check(&bin, &cfg).await.unwrap_or_else(|e| panic!("{link}: {e:#}"));
+    }
+}
