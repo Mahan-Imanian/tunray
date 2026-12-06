@@ -167,10 +167,19 @@ pub fn rejection_reason(output: &str) -> String {
     }
 }
 
+/// Why Xray didn't start: its own refusal of the config when it gives one, otherwise the start error. A check that
+/// times out or can't run, as on a busy PC just after waking, says nothing about the server.
+pub async fn explain_start_failure(bin: &Path, config: &serde_json::Value, start: anyhow::Error) -> anyhow::Error {
+    match config_check(bin, config).await {
+        Err(c) if format!("{c}").starts_with("Xray rejected") => c,
+        _ => start,
+    }
+}
+
 pub async fn config_check(bin: &Path, config: &serde_json::Value) -> Result<()> {
     use tokio::io::AsyncWriteExt;
     let mut cmd = tokio::process::Command::new(bin);
-    cmd.args(["run", "-test", "-config", "stdin:"]).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
+    cmd.args(["run", "-test", "-config", "stdin:"]).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
     super::process::hide_window(&mut cmd);
     let mut child = cmd.spawn()?;
     let mut stdin = child.stdin.take().context("no stdin")?;

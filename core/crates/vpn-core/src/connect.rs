@@ -8,7 +8,7 @@ use anyhow::{Result, bail};
 use crate::model::Profile;
 use crate::routing::Routing;
 use crate::xray::config::{Credentials, LocalInbound, Tuning, connect_config_tuned};
-use crate::xray::core::config_check;
+use crate::xray::core::explain_start_failure;
 use crate::xray::process::{Supervisor, SupervisorOptions, free_port_except, free_ports};
 
 pub struct Session {
@@ -103,10 +103,7 @@ pub async fn open_on(bin: &std::path::Path, profile: &Profile, probe_url: &str, 
     // Starting straight away saves a separate `xray -test` run. Only a failed start is checked, to say why.
     let supervisor = match Supervisor::start(bin.to_path_buf(), config.clone(), SupervisorOptions { ready_port: Some(local.socks_port), ..Default::default() }).await {
         Ok(s) => s,
-        Err(e) => {
-            config_check(bin, &config).await?;
-            return Err(e);
-        }
+        Err(e) => return Err(explain_start_failure(bin, &config, e).await),
     };
     let ready = t0.elapsed().as_millis();
     let verified = verify_retry(&socks_url_of(&local), probe_url, 3, VERIFY_TIMEOUT).await;

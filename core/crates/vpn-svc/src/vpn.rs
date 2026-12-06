@@ -15,7 +15,7 @@ use vpn_core::model::Protocol;
 use vpn_core::netenv;
 use vpn_core::openvpn;
 use vpn_core::xray::config::{Credentials, LocalInbound, TunOptions, tun_config};
-use vpn_core::xray::core::{CoreStore, PINNED, config_check, sha256_cached};
+use vpn_core::xray::core::{CoreStore, PINNED, explain_start_failure, sha256_cached};
 use vpn_core::xray::process::{CoreEvent, Supervisor, SupervisorOptions, free_port_except, free_ports};
 use vpn_svc::proto::{Event, Phase, StartPlan, Status};
 
@@ -565,10 +565,7 @@ impl Controller {
         // Started straight away. `xray -test` only runs to explain a start that failed.
         let supervisor = match Supervisor::start(bin.clone(), cfg.clone(), SupervisorOptions { max_restarts: 3, ready_port: Some(local.socks_port), ..Default::default() }).await {
             Ok(s) => s,
-            Err(e) => {
-                config_check(&bin, &cfg).await?;
-                return Err(e);
-            }
+            Err(e) => return Err(explain_start_failure(&bin, &cfg, e).await),
         };
         tracing::info!("Xray started at {} ms", t0.elapsed().as_millis());
         log_tun_lines(&supervisor);
