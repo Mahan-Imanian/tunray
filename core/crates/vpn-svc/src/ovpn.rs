@@ -268,7 +268,9 @@ pub enum Role<'a> {
     Alone(&'a [String]),
 }
 
-/// `attempts`: how many server addresses may go quiet or refuse before the start gives up.
+/// `attempts`: how many server addresses there are. Each may go quiet or refuse once, and a single address twice, since
+/// a first packet lost on a busy network shouldn't end the start when another app would just try again. More would
+/// run into READY_TIMEOUT and lose the clearer "didn't answer".
 pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth: Option<(String, String)>, role: Role<'_>, attempts: usize) -> Result<OvpnRun> {
     let (fronted, dns) = match role {
         Role::Fronted => (true, &[][..]),
@@ -387,7 +389,7 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
                     Some(LineState::Remote(_)) => {}
                     Some(LineState::NoAnswer) => {
                         quiet += 1;
-                        if quiet >= attempts.max(1) {
+                        if quiet >= quiet_limit(attempts) {
                             bail!("{NO_ANSWER}");
                         }
                     }
@@ -484,13 +486,19 @@ fn remove_rule_unless_newer(epoch: u64) {
 }
 
 /// The line that best explains a failed connect: the server's refusal with any reason it gave, else the last error.
+/// How many quiet or refused tries end the start: two rounds while they fit in READY_TIMEOUT, at least one.
+fn quiet_limit(attempts: usize) -> usize {
+    let fit = (READY_TIMEOUT.as_secs() as usize / openvpn::FIRST_REPLY_SECS as usize).saturating_sub(1);
+    (attempts.max(1) * 2).min(fit).max(attempts.max(1))
+}
+
 /// A TLS line alone is no reason, since OpenVPN logs its progress with that word too.
 fn last_reason<'a>(lines: impl DoubleEndedIterator<Item = &'a String> + Clone) -> Option<&'a String> {
     let mut rev = lines.clone().rev();
     rev.find(|l| l.contains("AUTH_FAILED"))
         // A pushed option OpenVPN skipped never explains a failure.
         .or_else(|| lines.clone().rev().filter(|l| !l.contains("[PUSH-OPTIONS]")).find(|l| l.contains("rror") || l.contains("failed") || l.contains("TLS Error") || l.contains("TLS handshake failed")))
-        .or_else(|| lines.clone().next_back())
+        .or_else(|| lines.clone().rev().find(|l| !l.contains("[PUSH-OPTIONS]")))
 }
 
 fn powershell(script: &str) -> Option<std::process::Output> {
@@ -646,5 +654,14 @@ mod reason_tests {
         assert_eq!(super::last_reason(t.iter()).unwrap(), &t[0]);
         let t: Vec<String> = ["TLS Error: TLS handshake failed", "Options error: option 'tcp-nodelay' cannot be used in this context ([PUSH-OPTIONS])"].map(String::from).to_vec();
         assert_eq!(super::last_reason(t.iter()).unwrap(), &t[0]);
+        let t: Vec<String> = ["UDPv4 link remote: [AF_INET]192.0.2.1:1194", "Options error: option 'tcp-nodelay' cannot be used in this context ([PUSH-OPTIONS])"].map(String::from).to_vec();
+        assert_eq!(super::last_reason(t.iter()).unwrap(), &t[0]);
+    }
+
+    #[test]
+    fn quiet_servers_get_a_second_try_while_it_fits() {
+        assert_eq!(super::quiet_limit(1), 2);
+        assert_eq!(super::quiet_limit(2), 2);
+        assert_eq!(super::quiet_limit(4), 4);
     }
 }
