@@ -248,6 +248,20 @@ fn local_failure(detail: &str) -> bool {
         "TunRay service",
         "needs TunRay installed",
         "local port is already taken",
+        vpn_svc::proto::ADAPTER_TRAFFIC_FAILED,
+        vpn_svc::proto::FIREWALL_BLOCKED,
+        "VPN adapter couldn't be created",
+        "VPN adapter did not come up",
+        "adapter is already up in another process",
+        "wintun.dll",
+        "No free private subnet",
+        "OpenVPN couldn't be started",
+        "OpenVPN isn't installed",
+        "doesn't match the pinned",
+        "No pinned Xray core",
+        "could not secure its data folder",
+        "route to the OpenVPN server",
+        "Windows couldn't look up the route",
     ]
     .iter()
     .any(|m| detail.contains(m))
@@ -572,18 +586,19 @@ impl Daemon {
     }
 
     /// While recovering on its own this only logs, unless `always` is set.
-    fn failure(self: &Arc<Self>, kind: &'static str, server: String, kept: Option<String>, title: String, detail: String, always: bool) {
+    /// Returns the task checking the network directly, when one runs.
+    fn failure(self: &Arc<Self>, kind: &'static str, server: String, kept: Option<String>, title: String, detail: String, always: bool) -> Option<tokio::task::JoinHandle<()>> {
         if !always && self.recovering.load(std::sync::atomic::Ordering::SeqCst) {
             self.push_log("warning", "app", format!("{title}: {detail}"));
-            return;
+            return None;
         }
         if local_failure(&detail) {
             self.push_log("error", "app", format!("{title}: {detail}"));
             let _ = self.events.send(Event::Notice { level: "error".into(), title, detail: Some(detail), kind: Some(kind.into()), server: Some(server), kept, diagnosis: None, amount: None });
-            return;
+            return None;
         }
         let me = self.clone();
-        tokio::spawn(async move {
+        Some(tokio::spawn(async move {
             let probe = me.inner.lock().await.settings.probe_url.clone();
             let d = crate::diagnose::run(&probe).await;
             me.push_log("error", "app", format!("{title}: {detail} (direct check: {})", d.code()));
@@ -597,7 +612,7 @@ impl Daemon {
                 diagnosis: Some(d.code().into()),
                 amount: None,
             });
-        });
+        }))
     }
 
     fn notice(&self, level: &str, title: impl Into<String>, detail: Option<String>) {
@@ -1460,7 +1475,12 @@ impl Daemon {
     }
 
     /// The latency of a passed test from the last few minutes, which lets a connect go live before its check.
+    /// Never during a recovery: the server just stopped answering, so an unchecked start would report it reconnected
+    /// and skip the other servers, then drop when the check after it fails.
     async fn fresh_result(&self, id: &str) -> Option<u32> {
+        if self.recovering.load(std::sync::atomic::Ordering::SeqCst) {
+            return None;
+        }
         let inner = self.inner.lock().await;
         let openvpn = inner.profiles.iter().any(|p| p.id == id && matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }));
         inner.results.get(id).and_then(|r| fresh_ms(r, now_ms(), openvpn))
@@ -1505,6 +1525,21 @@ impl Daemon {
                 }
             }
         }
+    }
+
+    /// Queues `id` once `check` (a direct check of the network) has finished, so the check doesn't run through the
+    /// tunnel that connect brings up. Dropped if another connect or a disconnect came first.
+    async fn queue_after(self: &Arc<Self>, check: Option<tokio::task::JoinHandle<()>>, id: String) {
+        let Some(check) = check else { return self.queue(id).await };
+        let me = self.clone();
+        let asked = self.conn_gen.load(std::sync::atomic::Ordering::SeqCst);
+        tokio::spawn(async move {
+            let _ = check.await;
+            let idle = me.inner.lock().await.phase == ConnPhase::Off;
+            if idle && me.conn_gen.load(std::sync::atomic::Ordering::SeqCst) == asked {
+                me.queue(id).await;
+            }
+        });
     }
 
     async fn queue(&self, id: String) {
@@ -2187,9 +2222,12 @@ impl Daemon {
                         }
                         let back = match (&was, quick_failed) {
                             (Some((p, _)), true) => {
-                                let e = inner.results.entry(p.id.clone()).or_default();
-                                e.real = Some(LastResult::Failed { reason: "It stopped answering".into() });
-                                e.tested_at = Some(now_ms());
+                                // A fault on this PC (adapter, firewall, lookups) says nothing about the server.
+                                if !status.error.as_deref().is_some_and(local_failure) {
+                                    let e = inner.results.entry(p.id.clone()).or_default();
+                                    e.real = Some(LastResult::Failed { reason: "It stopped answering".into() });
+                                    e.tested_at = Some(now_ms());
+                                }
                                 prev.and_then(|id| inner.profiles.iter().find(|x| x.id == id).map(|x| (x.id.clone(), x.name.clone())))
                             }
                             _ => None,
@@ -2198,13 +2236,20 @@ impl Daemon {
                     };
                     if let (Some((p, _)), true) = (&dropped, quick_failed) {
                         let why = plain_error(status.error.as_deref().unwrap_or_default());
+                        let here = status.error.as_deref().is_some_and(local_failure);
                         self.push_log("error", "app", format!("{} didn't answer after VPN mode went live: {}", p.name, status.error.as_deref().unwrap_or_default()));
                         match back {
                             Some((id, name)) => {
-                                self.failure("switch_failed", p.name.clone(), Some(name.clone()), format!("{} didn't answer", p.name), format!("Back on {name}. {why}"), false);
-                                self.queue(id).await;
+                                let title = if here { "VPN mode stopped".to_string() } else { format!("{} didn't answer", p.name) };
+                                let check = self.failure(if here { "vpn_failed" } else { "switch_failed" }, p.name.clone(), Some(name.clone()), title, format!("Back on {name}. {why}"), false);
+                                self.queue_after(check, id).await;
                             }
-                            None => self.failure("connect_failed", p.name.clone(), None, format!("Couldn't connect to {}", p.name), why, false),
+                            None if here => {
+                                self.failure("vpn_failed", p.name.clone(), None, "VPN mode stopped".to_string(), why, false);
+                            }
+                            None => {
+                                self.failure("connect_failed", p.name.clone(), None, format!("Couldn't connect to {}", p.name), why, false);
+                            }
                         }
                         self.broadcast_state().await;
                     } else if dropped.is_some() {
@@ -2356,14 +2401,24 @@ impl Daemon {
                 }
             }
             Err(e) => {
+                // Asked only when no Start went out: the service's own word on whether that session still runs.
+                let still_on = wire.is_err()
+                    && current.is_none()
+                    && self.svc_call(vpn_svc::proto::Request::Status).await.ok().and_then(|v| v.get("running").and_then(serde_json::Value::as_bool)).unwrap_or(false);
                 let (kept, back) = {
                     let mut inner = self.inner.lock().await;
                     // The service ended the previous VPN-mode server before starting this one, so that one is started
-                    // again. A proxy session never stopped and simply carries on.
-                    let before = inner.vpn.take();
+                    // again. A proxy session never stopped and simply carries on. When the sign-in couldn't even be
+                    // prepared, no Start went out and the previous VPN-mode server is still running as it was.
+                    let untouched = still_on && inner.vpn.is_some();
+                    let before = if untouched { None } else { inner.vpn.take() };
                     inner.target = None;
                     inner.switching_from = None;
                     match current.take() {
+                        None if untouched => {
+                            inner.phase = ConnPhase::On;
+                            (None, None)
+                        }
                         Some(s) => {
                             let name = s.profile.name.clone();
                             inner.session = Some(s);
@@ -2381,20 +2436,17 @@ impl Daemon {
                 if let Some(name) = &kept {
                     self.notice("info", format!("Still connected through {name}"), Some("VPN mode didn't start, so the App ports connection stays on".into()));
                 }
-                if let Some((id, name)) = back {
-                    self.notice("info", format!("Going back to {name}"), Some(format!("{} didn't start in VPN mode", profile.name)));
-                    self.queue(id).await;
-                }
                 self.push_log("error", "app", format!("VPN mode couldn't start through {}: {e:#}", profile.name));
                 let text = format!("{e:#}");
                 // Only a refusal Windows reported as a firewall (WSAEACCES) is called one. Other adapter failures next to
                 // another VPN only say that VPN may be the reason, since a slow or failing resolver looks the same.
-                if !text.contains(vpn_svc::proto::FIREWALL_BLOCKED)
+                let check = if !text.contains(vpn_svc::proto::FIREWALL_BLOCKED)
                     && let Some(name) = other.as_ref().filter(|_| text.contains(vpn_svc::proto::ADAPTER_TRAFFIC_FAILED))
                 {
                     let detail =
                         format!("The server answered, but traffic didn't pass through TunRay's adapter. If {name} has a firewall or kill switch on, turn it off or disconnect {name}, then try again.");
                     self.notice("error", format!("Couldn't start VPN mode through {}", profile.name), Some(detail));
+                    None
                 } else if text.contains(vpn_svc::proto::FIREWALL_BLOCKED) {
                     // Not the server's fault, so no server diagnosis: the way out is on this PC.
                     let (title, detail) = match &other {
@@ -2419,6 +2471,7 @@ impl Daemon {
                         diagnosis: None,
                         amount: None,
                     });
+                    None
                 } else {
                     // OpenVPN's own reasons say more than a check of the network would.
                     let own = [
@@ -2433,10 +2486,17 @@ impl Daemon {
                     .find(|m| text.contains(*m));
                     match own {
                         Some(_) if is_ovpn => {
-                            self.notice("error", format!("Couldn't start VPN mode through {}", profile.name), Some(text.split(" (OpenVPN's last line").next().unwrap_or(&text).to_string()))
+                            self.notice("error", format!("Couldn't start VPN mode through {}", profile.name), Some(text.split(" (OpenVPN's last line").next().unwrap_or(&text).to_string()));
+                            None
                         }
                         _ => self.failure("vpn_failed", profile.name.clone(), None, format!("Couldn't start VPN mode through {}", profile.name), plain_error(&format!("{e:#}")), false),
                     }
+                };
+                // The previous server starts again only after the direct check, which would otherwise run through
+                // its tunnel while that comes up, and only if nothing else was asked for meanwhile.
+                if let Some((id, name)) = back {
+                    self.notice("info", format!("Going back to {name}"), Some(format!("{} didn't start in VPN mode", profile.name)));
+                    self.queue_after(check, id).await;
                 }
             }
         }
