@@ -267,15 +267,15 @@ impl Controller {
             }
         };
         match r {
-            Ok((engine, verified_ms, local, base_rules)) => {
+            Ok((engine, verified_ms, later, base_rules)) => {
                 let generation = self.generation.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
                 let monitor = self.monitor(&engine, generation);
-                // OpenVPN behind Xray goes live once both are up, and takes its full check afterwards.
-                let check_later = plan.quick || matches!(engine, Engine::Fronted(..));
                 *slot = Some(Session { generation, engine, monitor, base_rules });
                 flush_dns();
-                if check_later {
-                    self.check_after_start(generation, local, plan.probe.clone());
+                match later {
+                    Later::Nothing => {}
+                    Later::Adapter => self.check_after_start(generation, None, plan.probe.clone()),
+                    Later::Full(local) => self.check_after_start(generation, Some(local), plan.probe.clone()),
                 }
                 let s = Status { running: true, phase: Phase::Running, profile: Some(name), verified_ms: Some(verified_ms), adapter: Some(netenv::OWN_ADAPTER.into()), error: None };
                 self.set_status(s.clone());
@@ -463,7 +463,7 @@ impl Controller {
         bail!("No pinned Xray core was found next to the service")
     }
 
-    async fn bring_up(&self, plan: &StartPlan) -> Result<(Engine, u32, Option<LocalInbound>, Vec<serde_json::Value>)> {
+    async fn bring_up(&self, plan: &StartPlan) -> Result<(Engine, u32, Later, Vec<serde_json::Value>)> {
         if !self.elevated {
             bail!("VPN mode needs the TunRay service, which runs with administrator rights, and this copy of TunRay doesn't have it");
         }
@@ -473,22 +473,28 @@ impl Controller {
         if matches!(plan.profile.protocol, Protocol::OpenVpn { .. }) {
             return self.bring_up_openvpn(plan, &data).await;
         }
-        let (supervisor, local, base_rules, ms) = self.start_tun(plan, &data, None, &[], false).await?;
-        Ok((Engine::Xray(supervisor), ms, Some(local), base_rules))
+        // Next to another VPN, or when the caller has a connection to keep if this fails, the adapter is checked
+        // before going live. Otherwise VPN mode goes live once the server has answered, as other apps do at once.
+        let alongside = plan.check_first || plan.interface.is_some() || tokio::task::spawn_blocking(|| netenv::adapters().ok().is_some_and(|a| netenv::other_vpn(&a).is_some())).await.unwrap_or(true);
+        let check = match (plan.quick, alongside) {
+            (true, _) => Check::Tunnel,
+            (false, true) => Check::Full,
+            (false, false) => Check::Server,
+        };
+        let (supervisor, local, base_rules, ms) = self.start_tun(plan, &data, None, &[], check).await?;
+        let later = match check {
+            Check::Tunnel => Later::Full(local),
+            Check::Server => Later::Adapter,
+            Check::Full => Later::Nothing,
+        };
+        Ok((Engine::Xray(supervisor), ms, later, base_rules))
     }
 
     /// Xray with its TUN inbound. `proxy_interface` sends proxied traffic into another tunnel (OpenVPN's) instead of to
     /// a server, and `direct_ips` always leave through the real adapter (that tunnel's own server). With
-    /// `adapter_only` it returns once the adapter is up and addressed, without a traffic check, and the time is 0. The
+    /// `Check::Tunnel` it returns once the adapter is up and addressed, without a traffic check, and the time is 0. The
     /// caller checks for another VPN first when `proxy_interface` is set.
-    async fn start_tun(
-        &self,
-        plan: &StartPlan,
-        data: &Path,
-        proxy_interface: Option<&str>,
-        direct_ips: &[String],
-        adapter_only: bool,
-    ) -> Result<(Supervisor, LocalInbound, Vec<serde_json::Value>, u32)> {
+    async fn start_tun(&self, plan: &StartPlan, data: &Path, proxy_interface: Option<&str>, direct_ips: &[String], check: Check) -> Result<(Supervisor, LocalInbound, Vec<serde_json::Value>, u32)> {
         if proxy_interface.is_none()
             && let Some(why) = tun_conflict(plan)
         {
@@ -570,25 +576,12 @@ impl Controller {
         tracing::info!("Xray started at {} ms", t0.elapsed().as_millis());
         log_tun_lines(&supervisor);
         let tunnel = crate::readiness::wait_tunnel(subnet, direct_ips);
-        if adapter_only {
-            return match tunnel.await {
-                Ok(()) => Ok((supervisor, local, base_rules, 0)),
-                Err(e) => {
-                    supervisor.stop().await;
-                    Err(e)
-                }
-            };
-        }
-        if plan.quick {
-            return match tunnel.await {
-                Ok(()) => Ok((supervisor, local, base_rules, 0)),
-                Err(e) => {
-                    supervisor.stop().await;
-                    Err(e)
-                }
-            };
-        }
-        match verify(&local, &plan.probe, tunnel).await {
+        let checked = match check {
+            Check::Tunnel => tunnel.await.map(|()| 0),
+            Check::Server => server_and_tunnel(&local, &plan.probe, tunnel).await,
+            Check::Full => verify(&local, &plan.probe, tunnel).await,
+        };
+        match checked {
             Ok(ms) => Ok((supervisor, local, base_rules, ms)),
             Err(e) => {
                 supervisor.stop().await;
@@ -597,7 +590,7 @@ impl Controller {
         }
     }
 
-    async fn bring_up_openvpn(&self, plan: &StartPlan, data: &Path) -> Result<(Engine, u32, Option<LocalInbound>, Vec<serde_json::Value>)> {
+    async fn bring_up_openvpn(&self, plan: &StartPlan, data: &Path) -> Result<(Engine, u32, Later, Vec<serde_json::Value>)> {
         let Protocol::OpenVpn { config, auth, needs_auth } = &plan.profile.protocol else { bail!("not an OpenVPN server") };
         if *needs_auth && auth.is_none() {
             bail!("This OpenVPN server needs a username and password");
@@ -634,7 +627,7 @@ impl Controller {
         wait_for_lookups(&plan.probe).await;
         let checked = if plan.quick { wait_adapter().await.map(|()| 0) } else { tcp_through_adapter(&dns).await };
         match checked {
-            Ok(ms) => Ok((Engine::OpenVpn(run), ms, None, Vec::new())),
+            Ok(ms) => Ok((Engine::OpenVpn(run), ms, if plan.quick { Later::Adapter } else { Later::Nothing }, Vec::new())),
             Err(e) => {
                 run.stop().await;
                 Err(e)
@@ -649,13 +642,7 @@ impl Controller {
     ///
     /// The session goes live once both are up. The time returned is one round trip through OpenVPN's tunnel (0 for a
     /// quick start), and the full check runs after going live.
-    async fn fronted_openvpn(
-        &self,
-        plan: &StartPlan,
-        data: &Path,
-        f: &OvpnFiles<'_>,
-        t0: std::time::Instant,
-    ) -> std::result::Result<(Engine, u32, Option<LocalInbound>, Vec<serde_json::Value>), NotFronted> {
+    async fn fronted_openvpn(&self, plan: &StartPlan, data: &Path, f: &OvpnFiles<'_>, t0: std::time::Instant) -> std::result::Result<(Engine, u32, Later, Vec<serde_json::Value>), NotFronted> {
         let pinned = openvpn::pin_plan(f.config, f.resolved).and_then(|(text, ips)| match crate::ovpn::HostRoutes::add(f.work, &ips) {
             Ok(routes) => Some((text, ips, routes)),
             Err(e) => {
@@ -683,7 +670,7 @@ impl Controller {
                 // An OpenVPN that fails first (a refused password, a silent server) ends the wait for Xray's adapter.
                 // Dropping that half-done start stops its Xray, and its adapter goes with it.
                 let (ovpn, tun) = {
-                    let tun = self.start_tun(plan, data, Some(netenv::OVPN_ADAPTER), &direct, true);
+                    let tun = self.start_tun(plan, data, Some(netenv::OVPN_ADAPTER), &direct, Check::Tunnel);
                     tokio::pin!(ovpn, tun);
                     tokio::select! {
                         o = &mut ovpn => match o {
@@ -718,7 +705,7 @@ impl Controller {
                 tracing::info!("OpenVPN connected at {} ms", t0.elapsed().as_millis());
                 // The server's address leaves through the real adapter even if OpenVPN's host route goes missing on a reconnect.
                 let direct: Vec<String> = run.remote_ip().map(|ip| format!("{ip}/32")).into_iter().collect();
-                match self.start_tun(plan, data, Some(netenv::OVPN_ADAPTER), &direct, true).await {
+                match self.start_tun(plan, data, Some(netenv::OVPN_ADAPTER), &direct, Check::Tunnel).await {
                     Ok(xray) => (run, xray, direct),
                     Err(e) => {
                         run.stop().await;
@@ -733,7 +720,7 @@ impl Controller {
             tracing::warn!("OpenVPN's address overlaps Xray's adapter, so Xray starts again on another subnet");
             xray.0.stop().await;
             wait_gone(netenv::OWN_ADAPTER).await;
-            xray = match self.start_tun(plan, data, Some(netenv::OVPN_ADAPTER), &direct, true).await {
+            xray = match self.start_tun(plan, data, Some(netenv::OVPN_ADAPTER), &direct, Check::Tunnel).await {
                 Ok(x) => x,
                 Err(e) => {
                     run.stop().await;
@@ -761,12 +748,32 @@ impl Controller {
             }
         };
         tracing::info!("Xray in front of OpenVPN at {} ms", t0.elapsed().as_millis());
-        Ok((Engine::Fronted(supervisor, run), ms, Some(local), base_rules))
+        Ok((Engine::Fronted(supervisor, run), ms, Later::Full(local), base_rules))
     }
 
     pub async fn shutdown(&self) {
         self.stop().await;
     }
+}
+
+/// What a start checks before VPN mode goes live.
+#[derive(Clone, Copy)]
+enum Check {
+    /// The adapter is up and addressed.
+    Tunnel,
+    /// That, and the server answers through Xray.
+    Server,
+    /// That, and lookups and traffic pass through the adapter.
+    Full,
+}
+
+/// What is checked once VPN mode is live.
+enum Later {
+    Nothing,
+    /// Lookups and traffic through the adapter.
+    Adapter,
+    /// The server through this local port, then the adapter.
+    Full(LocalInbound),
 }
 
 async fn retry<F, Fut>(times: u32, gap: Duration, mut f: F) -> Result<u32>
@@ -787,6 +794,38 @@ where
         }
     }
     Err(last.unwrap_or_else(|| anyhow::anyhow!("no attempts")))
+}
+
+/// The server through Xray's own SOCKS port, alongside the adapter and route check. Returns once both pass, with the
+/// server's time. The traffic check through the adapter runs after going live.
+async fn server_and_tunnel(local: &LocalInbound, probe: &str, tunnel: impl std::future::Future<Output = Result<()>>) -> Result<u32> {
+    let socks = format!("socks5h://{}:{}@127.0.0.1:{}", local.creds.user, local.creds.pass, local.socks_port);
+    let server = vpn_core::connect::verify_retry(&socks, probe, 3, Duration::from_secs(8));
+    tokio::pin!(server, tunnel);
+    let (mut answered, mut up) = (None, false);
+    loop {
+        tokio::select! {
+            r = &mut tunnel, if !up => match r {
+                Ok(()) => match answered {
+                    Some(ms) => return Ok(ms),
+                    None => up = true,
+                },
+                // The server not answering explains the adapter failing too, and is the more useful message.
+                Err(e) if answered.is_none() => {
+                    return match server.await {
+                        Err(s) => Err(s.context("The server did not answer through Xray")),
+                        Ok(_) => Err(e),
+                    };
+                }
+                Err(e) => return Err(e),
+            },
+            r = &mut server, if answered.is_none() => match r {
+                Ok(ms) if up => return Ok(ms),
+                Ok(ms) => answered = Some(ms),
+                Err(e) => return Err(e.context("The server did not answer through Xray")),
+            },
+        }
+    }
 }
 
 /// First the server through Xray's own SOCKS port, then a plain request from the service, which

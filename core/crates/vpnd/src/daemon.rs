@@ -2238,14 +2238,16 @@ impl Daemon {
                         let why = plain_error(status.error.as_deref().unwrap_or_default());
                         let here = status.error.as_deref().is_some_and(local_failure);
                         self.push_log("error", "app", format!("{} didn't answer after VPN mode went live: {}", p.name, status.error.as_deref().unwrap_or_default()));
+                        let firewall = status.error.as_deref().is_some_and(|e| e.contains(vpn_svc::proto::FIREWALL_BLOCKED));
+                        let stopped = if firewall { "A firewall blocks VPN mode" } else { "VPN mode stopped" };
                         match back {
                             Some((id, name)) => {
-                                let title = if here { "VPN mode stopped".to_string() } else { format!("{} didn't answer", p.name) };
+                                let title = if here { stopped.to_string() } else { format!("{} didn't answer", p.name) };
                                 let check = self.failure(if here { "vpn_failed" } else { "switch_failed" }, p.name.clone(), Some(name.clone()), title, format!("Back on {name}. {why}"), false);
                                 self.queue_after(check, id).await;
                             }
                             None if here => {
-                                self.failure("vpn_failed", p.name.clone(), None, "VPN mode stopped".to_string(), why, false);
+                                self.failure("vpn_failed", p.name.clone(), None, stopped.to_string(), why, false);
                             }
                             None => {
                                 self.failure("connect_failed", p.name.clone(), None, format!("Couldn't connect to {}", p.name), why, false);
@@ -2326,6 +2328,10 @@ impl Daemon {
         // Next to another VPN, Xray servers take the full check so its firewall gets named. An OpenVPN server that just
         // connected alongside it has already shown it gets through.
         let fresh = if other.is_none() || is_ovpn { self.fresh_result(&profile.id).await } else { None };
+        // A running App ports connection stays if VPN mode fails, and next to another VPN a failed adapter check can
+        // still try the other way past it, so those starts check everything before going live. Other starts go live
+        // once the server answers and check the adapter right after.
+        let check_first = current.is_some() || other.is_some();
         let start = |wire: &Profile, interface: Option<String>| vpn_svc::proto::Request::Start {
             profile: Box::new(wire.clone()),
             routing: routing.clone(),
@@ -2334,6 +2340,7 @@ impl Daemon {
             probe: Some(probe.clone()),
             interface,
             quick: fresh.is_some(),
+            check_first,
         };
         let blocked = |r: &Result<serde_json::Value>| r.as_ref().is_err_and(|e| format!("{e:#}").contains(vpn_svc::proto::FIREWALL_BLOCKED));
         let mut result = match &wire {
@@ -2378,7 +2385,8 @@ impl Daemon {
                 {
                     let mut inner = self.inner.lock().await;
                     inner.vpn = Some((profile.clone(), ms));
-                    inner.vpn_prev = if fresh.is_some() { prev.filter(|p| *p != profile.id) } else { None };
+                    // A start that checks after going live can still fail, and then goes back to this one.
+                    inner.vpn_prev = if fresh.is_some() || !check_first { prev.filter(|p| *p != profile.id) } else { None };
                     inner.phase = ConnPhase::On;
                     inner.target = None;
                     inner.switching_from = None;

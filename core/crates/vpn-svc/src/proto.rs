@@ -65,6 +65,11 @@ pub enum Request {
         /// that starts with QUICK_CHECK_FAILED. For a server that passed a test moments ago.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         quick: bool,
+        /// Check lookups and traffic through the adapter before reporting success, as when a running connection
+        /// should stay if VPN mode fails. Otherwise a start reports success once the server answers, and checks
+        /// the adapter right after.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        check_first: bool,
     },
     Stop,
     Status,
@@ -136,6 +141,7 @@ pub struct StartPlan {
     pub probe: String,
     pub interface: Option<String>,
     pub quick: bool,
+    pub check_first: bool,
 }
 
 fn check_strings(v: &Value, path: &str) -> Result<(), String> {
@@ -284,7 +290,7 @@ pub fn validate_start(profile: &Profile, routing: &Routing, dns: Option<&str>, m
         Some(s) if s.len() <= 256 && !s.chars().any(char::is_control) => Some(s.to_string()),
         Some(_) => return Err("The adapter name isn't valid".into()),
     };
-    Ok(StartPlan { profile: profile.clone(), routing, dns, mtu, probe, interface, quick: false })
+    Ok(StartPlan { profile: profile.clone(), routing, dns, mtu, probe, interface, quick: false, check_first: false })
 }
 
 /// The engine's SOCKS, HTTP and Windows proxy ports, plus one spare.

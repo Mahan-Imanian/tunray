@@ -44,9 +44,10 @@ async fn handle(ctrl: Arc<Controller>, req: Request, stops_seen: u64) -> (bool, 
                 tracing::info!("reset {} local connection(s), kept {}, in {} ms", s.reset, s.kept, t.elapsed().as_millis());
                 serde_json::to_value(s)?
             }
-            Request::Start { profile, routing, dns, mtu, probe, interface, quick } => {
+            Request::Start { profile, routing, dns, mtu, probe, interface, quick, check_first } => {
                 let mut plan = validate_start(&profile, &routing, dns.as_deref(), mtu, probe.as_deref(), interface.as_deref()).map_err(anyhow::Error::msg)?;
                 plan.quick = quick;
+                plan.check_first = check_first;
                 serde_json::to_value(ctrl.start(plan, move || STOPS.load(Ordering::SeqCst) != stops_seen).await?)?
             }
         })
