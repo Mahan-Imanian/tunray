@@ -133,7 +133,7 @@ build, every file checked against a pinned SHA-256):
 3. TunRay adds a management socket on 127.0.0.1 with a random password, used
    only to stop OpenVPN cleanly, and the sign-in file when the server asks for
    one. These files sit in the service's protected folder and are deleted on
-   stop.
+   stop, or as soon as a start is cancelled.
 4. Lookups go to the tunnel: a Windows Name Resolution Policy rule, set while
    OpenVPN connects, sends every name to the VPN DNS setting (1.1.1.1 unless
    changed), and DNS outside the tunnel is blocked. Without that rule, Windows
@@ -150,7 +150,8 @@ build, every file checked against a pinned SHA-256):
    two tries when it has one address). Options the server pushes that don't apply here
    are skipped, as OpenVPN itself does. On stop or a crash TunRay removes the
    adapter, the lookup rule and the host route OpenVPN added to reach its
-   server.
+   server. A stop gives OpenVPN 1.5 seconds to tell the server it's leaving,
+   then ends it, so `explicit-exit-notify` in a config doesn't hold up a switch.
 
 Sign-in passwords are protected with Windows DPAPI for your account; the engine
 unprotects one only to hand it to the service over its admin-only pipe.

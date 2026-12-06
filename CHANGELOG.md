@@ -9,10 +9,22 @@ versions may change behaviour and settings.
 
 ### Changed
 
+- Connecting checks the server with one request instead of two, so a start without a recent test is a little faster. The time shown after connecting now comes from that one request. Server tests still count the faster of two.
+- Switching away from or turning off an OpenVPN server waits at most 1.5 seconds for OpenVPN to tell the server it's leaving. Configs with `explicit-exit-notify` made it wait up to 4 seconds.
 - VPN mode connects faster. It goes live as soon as the adapter is up and the server answers, then checks lookups and traffic through the adapter while you're already connected. If it then fails, TunRay goes back to the server you were on. Next to another VPN, or when switching from App ports, TunRay still checks everything first so the running connection can stay.
 
 ### Fixed
 
+- Cancelling an OpenVPN connect, or picking another server while it connects, now deletes its sign-in file and removes the route to that server at once. Before, they stayed until another OpenVPN connection ended or the service restarted.
+- A start right after a cancelled OpenVPN connect waits until its lookup rule is gone, so the next server's name isn't looked up through 1.1.1.1 on networks that block it.
+- When Xray's adapter can't come up in front of OpenVPN, OpenVPN starts on its own at once. Before, TunRay finished a first OpenVPN connect, threw it away and connected again.
+- Switching from a server that stopped answering no longer waits up to 3 seconds for name lookups through its tunnel.
+- A start right after one that failed before anything was launched, for example a missing password or a failed lookup, no longer waits a second for an adapter that was never made.
+- The check that runs after going live now stops when you switch or turn VPN mode off. It could show the old server's time on the new one and log a pass for a connection that had already ended.
+- A server that fails its check after going live is looked up again on the next try, so a server whose address changed isn't tried at the old one again.
+- The OpenVPN tunnel check tries both test addresses at once, so a server that filters them costs up to 3 seconds less.
+- The first VPN mode connect after the service starts no longer waits for Windows to create Xray's process.
+- Stopping an OpenVPN connection no longer ties up one of the service's two worker threads while Windows removes the lookup rule.
 - OpenVPN servers given by name start about 2 seconds sooner when you switch to them. TunRay looks the name up while the previous connection still runs and remembers the answer for half an hour, since Windows answers slowly for a moment after a connection ends.
 - A VPN mode start right after one that failed or was cancelled no longer hangs for 15 seconds with "VPN adapter did not come up". TunRay waits until Windows has removed the old adapter.
 - OpenVPN servers that push an option this PC can't use (for example `tcp-nodelay`) now connect. OpenVPN skips such an option and goes on, but TunRay used to stop it with "Options error: ... ([PUSH-OPTIONS])".
