@@ -214,6 +214,15 @@ pub async fn reach_openvpn_all<F: FnMut(&TestResult) + Send>(profiles: &[Profile
 /// Delay as other clients report it: the faster of two requests on one connection, since the first also pays for
 /// the tunnel and TLS handshakes.
 pub async fn measure_delay(client: &reqwest::Client, url: &str) -> Result<Result<u32, u16>, reqwest::Error> {
+    measure(client, url, true).await
+}
+
+/// One request only, for a connect that just needs to know the server answers. Its time includes the handshakes.
+pub async fn measure_once(client: &reqwest::Client, url: &str) -> Result<Result<u32, u16>, reqwest::Error> {
+    measure(client, url, false).await
+}
+
+async fn measure(client: &reqwest::Client, url: &str, twice: bool) -> Result<Result<u32, u16>, reqwest::Error> {
     let start = Instant::now();
     let r = client.get(url).send().await?;
     let status = r.status();
@@ -221,6 +230,9 @@ pub async fn measure_delay(client: &reqwest::Client, url: &str) -> Result<Result
     let first = start.elapsed().as_millis() as u32;
     if !status.is_success() {
         return Ok(Err(status.as_u16()));
+    }
+    if !twice {
+        return Ok(Ok(first));
     }
     let start = Instant::now();
     let again = match client.get(url).send().await {
@@ -384,4 +396,53 @@ async fn pass(
     // Not awaited: the results are in, and the process is gone a few ms later.
     let _ = child.start_kill();
     Ok(results)
+}
+
+#[cfg(test)]
+mod delay_tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    /// A local HTTP server that answers 204 on one kept-alive connection and counts the requests.
+    async fn counting_server() -> (String, Arc<AtomicUsize>) {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/generate_204", l.local_addr().unwrap());
+        let n = Arc::new(AtomicUsize::new(0));
+        let count = n.clone();
+        tokio::spawn(async move {
+            while let Ok((mut s, _)) = l.accept().await {
+                let count = count.clone();
+                tokio::spawn(async move {
+                    let mut buf = Vec::new();
+                    let mut chunk = [0u8; 1024];
+                    while let Ok(k) = s.read(&mut chunk).await {
+                        if k == 0 {
+                            return;
+                        }
+                        buf.extend_from_slice(&chunk[..k]);
+                        while let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                            buf.drain(..end + 4);
+                            count.fetch_add(1, Ordering::SeqCst);
+                            if s.write_all(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n").await.is_err() {
+                                return;
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        (url, n)
+    }
+
+    #[tokio::test]
+    async fn a_connect_check_sends_one_request_and_a_test_two() {
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let (url, n) = counting_server().await;
+        assert!(matches!(super::measure_once(&client, &url).await, Ok(Ok(_))));
+        assert_eq!(n.load(Ordering::SeqCst), 1);
+        let (url, n) = counting_server().await;
+        assert!(matches!(super::measure_delay(&client, &url).await, Ok(Ok(_))));
+        assert_eq!(n.load(Ordering::SeqCst), 2);
+    }
 }

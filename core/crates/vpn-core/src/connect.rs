@@ -57,6 +57,15 @@ pub async fn verify_through(socks_url: &str, probe_url: &str, timeout: Duration)
     }
 }
 
+/// One request through the proxy, for a connect that only needs to know the server answers.
+async fn verify_once(socks_url: &str, probe_url: &str, timeout: Duration) -> Result<u32> {
+    let client = reqwest::Client::builder().proxy(reqwest::Proxy::all(socks_url)?).timeout(timeout).build()?;
+    match crate::tester::measure_once(&client, probe_url).await? {
+        Ok(ms) => Ok(ms),
+        Err(code) => bail!("the reachability probe returned HTTP {code}"),
+    }
+}
+
 /// A fresh core's first TLS or REALITY handshake often fails while it warms up, so quick misses are retried but timeouts are not.
 pub async fn verify_retry(socks_url: &str, probe_url: &str, attempts: u32, timeout: Duration) -> Result<u32> {
     let mut last = None;
@@ -65,7 +74,7 @@ pub async fn verify_retry(socks_url: &str, probe_url: &str, attempts: u32, timeo
             tokio::time::sleep(Duration::from_millis(300 * i as u64)).await;
         }
         let started = Instant::now();
-        match verify_through(socks_url, probe_url, timeout).await {
+        match verify_once(socks_url, probe_url, timeout).await {
             Ok(ms) => return Ok(ms),
             Err(e) => {
                 last = Some(e);
