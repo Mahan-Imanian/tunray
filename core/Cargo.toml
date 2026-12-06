@@ -4,7 +4,7 @@ members = ["crates/vpn-core", "crates/vpn-ipc", "crates/vpn-svc", "crates/vpnd",
 
 [workspace.package]
 edition = "2024"
-version = "0.2.11"
+version = "0.2.9"
 license-file = "../LICENSE"
 publish = false
 
