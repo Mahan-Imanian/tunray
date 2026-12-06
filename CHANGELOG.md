@@ -13,6 +13,8 @@ versions may change behaviour and settings.
 
 ### Fixed
 
+- OpenVPN servers given by name start about 2 seconds sooner when you switch to them. TunRay looks the name up while the previous connection still runs and remembers the answer for half an hour, since Windows answers slowly for a moment after a connection ends.
+- A VPN mode start right after one that failed or was cancelled no longer hangs for 15 seconds with "VPN adapter did not come up". TunRay waits until Windows has removed the old adapter.
 - OpenVPN servers that push an option this PC can't use (for example `tcp-nodelay`) now connect. OpenVPN skips such an option and goes on, but TunRay used to stop it with "Options error: ... ([PUSH-OPTIONS])".
 - OpenVPN servers that finish with "Initialization Sequence Completed With Errors" now connect when traffic passes, as in other OpenVPN apps. Before, TunRay waited 30 seconds and gave up.
 - OpenVPN tries a server with one address twice before giving up, so one lost first packet on a busy network no longer fails the start.
