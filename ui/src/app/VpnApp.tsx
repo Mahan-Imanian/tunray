@@ -704,7 +704,7 @@ export default function VpnApp() {
         theme="dark"
         position="bottom-center"
         dir={getLang() === 'fa' ? 'rtl' : 'ltr'}
-        visibleToasts={2}
+        visibleToasts={3}
         gap={8}
         offset={24}
         duration={3200}

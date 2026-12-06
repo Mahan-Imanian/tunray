@@ -1041,7 +1041,7 @@ export const CSS = `
 .hy [data-slot=switch][data-checked]:focus-visible { box-shadow:none !important; }
 
 .hy [data-sonner-toaster] { --width:380px; }
-.hy .tt { position:relative; display:flex; align-items:center; gap:12px; width:var(--width); min-height:48px; padding:12px 16px; border-radius:8px; color:var(--md-inverse-on-surface); font:14px/20px "TunRay Flags","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; background:var(--md-inverse-surface); box-shadow:0 3px 6px rgba(0,0,0,.3), 0 6px 18px rgba(0,0,0,.25); }
+.hy .tt { display:flex; align-items:center; gap:12px; width:var(--width); min-height:48px; padding:12px 16px; border-radius:8px; color:var(--md-inverse-on-surface); font:14px/20px "TunRay Flags","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; background:var(--md-inverse-surface); box-shadow:0 3px 6px rgba(0,0,0,.3), 0 6px 18px rgba(0,0,0,.25); }
 .hy .tt-icon { flex:none; width:20px; height:20px; margin:0; display:grid; place-items:center; color:var(--md-inverse-on-surface); }
 .hy .tt[data-type=error] .tt-icon { color:#ba1a1a; }
 .hy .tt[data-type=success] .tt-icon, .hy .tt[data-type=info] .tt-icon, .hy .tt[data-type=loading] .tt-icon { color:var(--md-inverse-primary); }
@@ -1082,6 +1082,20 @@ export const CSS = `
 .hy .tt-links button:focus-visible { outline:2px solid var(--md-inverse-primary); outline-offset:1px; }
 .hy .tt-title::after { content:""; }
 .hy .tt-icon svg { width:18px; height:18px; }
+/* Toast motion. Sonner stacks toasts with transforms, so they stay absolutely positioned. */
+.hy [data-sonner-toaster] [data-sonner-toast].tt { position:absolute; transition-property:transform, opacity, height, box-shadow; transition-duration:300ms; transition-timing-function:var(--md-ease-emph); }
+.hy [data-sonner-toaster] [data-sonner-toast].tt > * { transition:opacity 200ms var(--md-ease); }
+/* A px height in every state lets a toast resize smoothly when it moves to or from the front. */
+.hy [data-sonner-toaster] [data-sonner-toast].tt[data-mounted=true][data-front=true][data-expanded=false] { height:var(--initial-height); }
+/* Sonner hides the content of toasts behind the front one only for its own styled toasts. */
+.hy [data-sonner-toaster] [data-sonner-toast].tt[data-expanded=false][data-front=false] { overflow:hidden; }
+.hy [data-sonner-toaster] [data-sonner-toast].tt[data-expanded=false][data-front=false] > * { opacity:0; }
+/* Sonner unmounts a closed toast after 200ms, so the exit has to finish sooner. */
+.hy [data-sonner-toaster] [data-sonner-toast].tt[data-removed=true][data-swipe-out=false] { transition-duration:180ms; transition-timing-function:var(--md-ease); }
+@media (prefers-reduced-motion: reduce) {
+  .hy [data-sonner-toaster] [data-sonner-toast].tt, .hy [data-sonner-toaster] [data-sonner-toast].tt > * { transition:opacity 200ms linear !important; }
+  .hy [data-sonner-toaster] [data-sonner-toast].tt[data-removed=true] { transition:opacity 150ms linear, transform 0s linear 150ms !important; }
+}
 
 .hy .srow { flex-wrap:wrap; row-gap:10px; }
 .hy .srow > span:first-child { flex:1 1 280px; }

@@ -2,11 +2,10 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { backend } from './backend'
 import { explainFailure } from './failures'
 import { known } from './i18n'
-import { engineText, notify } from './notify'
+import { dismiss, engineText, notify } from './notify'
 import type { ActivityEntry, EngineEvent, LinkStatus, LogLine, Request, Snapshot } from './types'
 
 const MAX_LOGS = 2000
@@ -29,7 +28,7 @@ export function useEngine() {
         case 'state':
           setSnap(e.snapshot)
           // A failure toast stays until closed, so it goes once a connection is up again.
-          if (e.snapshot.conn?.phase === 'on') for (const kind of SETTLED_BY_CONNECT) toast.dismiss(`notice-${kind}`)
+          if (e.snapshot.conn?.phase === 'on') for (const kind of SETTLED_BY_CONNECT) dismiss(`notice-${kind}`)
           break
         case 'test_result':
           setSnap((s) => {
