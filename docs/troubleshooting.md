@@ -127,7 +127,10 @@ a text editor and paste each file's contents between `<ca>` and `</ca>` (or
 `<cert>`, `<key>`, `<tls-auth>`, `<tls-crypt>`), then import it again.
 
 **"The OpenVPN server refused the username or password".**
-Choose **Sign-in › Change** in the server details and enter them again.
+Choose **Sign-in › Change** in the server details and enter them again. Free
+or shared accounts stop working when they expire or too many people use them
+at once, and other OpenVPN apps get the same refusal then. **Logs** shows the
+server's reply, with its reason if it gave one.
 
 **"The OpenVPN server turned the connection down".**
 The server said no without being asked for a sign-in. Free servers do this when

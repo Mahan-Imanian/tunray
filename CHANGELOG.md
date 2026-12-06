@@ -7,6 +7,18 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+### Fixed
+
+- VPN mode now works with servers given by a domain name. TunRay looks the server up before the adapter comes up and keeps that address, so the connection no longer drops right after going live. Before, the server's own name was looked up through the tunnel it carried, and new connections stopped working once Windows cleared its DNS cache.
+- A VPN mode start right after one that failed or ended no longer fails with "already up in another process" while Windows is still removing the old adapter.
+- An OpenVPN server that refuses the sign-in now fails at once, without waiting for Xray's adapter. The log now shows the server's refusal and any reason it gave, instead of an unrelated TLS line.
+- A failed or cancelled OpenVPN start no longer leaves a Windows rule that sends every lookup to 1.1.1.1. Before, other servers could fail to connect afterwards on networks that block 1.1.1.1. TunRay also removes such a rule when it starts.
+- OpenVPN keeps the server's address when it reconnects on its own, so a server given by name no longer gets stuck reconnecting through the tunnel that's down.
+- Recovering a connection that stopped answering now checks the server before saying "Reconnected", and moves on to other servers when it fails.
+- Problems on this PC during or after a VPN mode start (the adapter, a firewall, the Wintun driver) are no longer blamed on the server or marked as the server failing.
+- When VPN mode fails and TunRay goes back to the previous server, it waits until the check of your network has finished, and doesn't go back if you picked another server meanwhile.
+- If the sign-in of an OpenVPN server can't be prepared, the VPN mode connection that's running stays on instead of being restarted.
+
 ## [0.2.8] - 2026-12-05
 
 ### Changed
