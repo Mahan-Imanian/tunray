@@ -149,22 +149,10 @@ pub async fn resolve_remotes(clean: &str) -> Vec<(String, Vec<std::net::IpAddr>)
         if let Ok(ip) = h.parse::<std::net::IpAddr>() {
             return (h, vec![ip]);
         }
-        let name = h.clone();
-        let found = tokio::time::timeout(Duration::from_secs(3), tokio::task::spawn_blocking(move || std::net::ToSocketAddrs::to_socket_addrs(&(name.as_str(), 0))))
-            .await
-            .ok()
-            .and_then(|r| r.ok())
-            .and_then(|r| r.ok())
-            .map(|a| {
-                let mut ips: Vec<std::net::IpAddr> = Vec::new();
-                for ip in a.map(|s| s.ip()) {
-                    if !ips.contains(&ip) {
-                        ips.push(ip);
-                    }
-                }
-                ips
-            })
-            .unwrap_or_default();
+        let found = match crate::lookup::remembered(&h) {
+            Some(ips) => ips,
+            None => crate::lookup::lookup(&h, Duration::from_secs(3)).await.unwrap_or_default(),
+        };
         (h, found)
     });
     join_all(lookups).await
@@ -284,8 +272,10 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
         DnsRule { add: Some(std::thread::spawn(move || send_dns_to_tunnel(&dns))), epoch: rule_epoch() + 1 }
     });
     let name = if fronted { netenv::OVPN_ADAPTER } else { netenv::OWN_ADAPTER };
+    let t0 = std::time::Instant::now();
     let adapter = create_adapter(wintun, name)?;
     prepare_adapter(adapter.luid, if fronted { 50 } else { 1 });
+    tracing::info!("OpenVPN's adapter is ready after {} ms", t0.elapsed().as_millis());
     let pass = random_secret();
     std::fs::write(work.join(MGMT), format!("{pass}\n"))?;
     let auth_path = match &auth {

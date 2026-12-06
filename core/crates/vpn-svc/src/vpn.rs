@@ -81,6 +81,9 @@ pub struct Controller {
     generation: std::sync::atomic::AtomicU64,
     /// Held while staging copies and hashes the cores, so a start and the launch warm-up never do it at once.
     staging: std::sync::Mutex<()>,
+    /// When a start last failed or was cancelled. Its processes were killed, and Windows removes their adapters a
+    /// moment later.
+    killed_at: std::sync::Mutex<Option<std::time::Instant>>,
     pub events: broadcast::Sender<Event>,
 }
 
@@ -162,6 +165,7 @@ impl Controller {
             starting: std::sync::Mutex::new(tokio_util::sync::CancellationToken::new()),
             generation: Default::default(),
             staging: Default::default(),
+            killed_at: Default::default(),
             events,
         });
         c.recover();
@@ -233,10 +237,14 @@ impl Controller {
         if stopped() {
             cancel.cancel();
         }
+        // Looked up while the previous session still runs: Windows answers slowly for a moment after it ends.
+        let names = crate::lookup::names(&plan.profile);
+        let warm = tokio::spawn(crate::lookup::warm(names.clone()));
         let mut slot = self.session.lock().await;
         if cancel.is_cancelled() {
             bail!("{}", vpn_svc::proto::CANCELLED);
         }
+        let replacing = slot.is_some();
         if let Some(s) = slot.take() {
             // Xray recreates its own adapter at once, as 0.2.6 did. OpenVPN's adapter can linger after the process exits.
             let had_openvpn = !matches!(s.engine, Engine::Xray(_));
@@ -257,6 +265,33 @@ impl Controller {
         }
         let name = plan.profile.name.clone();
         self.set_status(Status { phase: Phase::Starting, profile: Some(name.clone()), ..Default::default() });
+        if !replacing {
+            // A start that failed or was cancelled a moment ago leaves its adapter for Windows to remove. A new one
+            // made 60 ms after such a failure hung for 15 s, one made seconds later came up at once.
+            let since = self.killed_at.lock().unwrap_or_else(|e| e.into_inner()).take().map(|t| t.elapsed());
+            if let Some(left) = since.and_then(|e| Duration::from_secs(1).checked_sub(e)) {
+                tracing::info!("waiting {} ms for the last failed start's adapter to go", left.as_millis());
+                tokio::select! {
+                    () = tokio::time::sleep(left) => {}
+                    () = cancel.cancelled() => {}
+                }
+            }
+            tokio::select! {
+                () = wait_adapters_gone() => {}
+                () = cancel.cancelled() => {}
+            }
+        }
+        tokio::select! {
+            _ = warm => {}
+            () = cancel.cancelled() => {}
+        }
+        if cancel.is_cancelled() {
+            tracing::info!("the start was cancelled before it began");
+            self.restore();
+            flush_dns();
+            self.set_status(Status::default());
+            bail!("{}", vpn_svc::proto::CANCELLED);
+        }
         // Dropping a half-done start ends its processes (they're killed on drop) and its adapter goes with them.
         let r = tokio::select! {
             r = self.bring_up(&plan) => r,
@@ -283,10 +318,16 @@ impl Controller {
                 Ok(s)
             }
             Err(e) => {
+                *self.killed_at.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
                 self.restore();
                 let cancelled = cancel.is_cancelled();
                 if !cancelled {
                     tracing::warn!("VPN mode did not start: {e:#}");
+                    // A server that didn't answer may have moved, so the next start looks it up again.
+                    let text = format!("{e:#}");
+                    if ["did not answer", "didn't answer", "didn't finish connecting", vpn_svc::proto::SERVER_LOOKUP_FAILED].iter().any(|m| text.contains(m)) {
+                        crate::lookup::forget(&names);
+                    }
                 }
                 self.set_status(Status { error: (!cancelled).then(|| format!("{e:#}")), ..Default::default() });
                 Err(e)
@@ -968,29 +1009,17 @@ async fn server_addresses(host: &str) -> Result<Vec<std::net::IpAddr>> {
     if host.parse::<std::net::IpAddr>().is_ok() {
         return Ok(Vec::new());
     }
+    if let Some(ips) = crate::lookup::remembered(&host) {
+        return Ok(ips);
+    }
     let mut last = String::new();
     for attempt in 0..2 {
         if attempt > 0 {
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
-        let h = host.clone();
-        let r = tokio::time::timeout(Duration::from_secs(5), tokio::task::spawn_blocking(move || std::net::ToSocketAddrs::to_socket_addrs(&(h.as_str(), 0)))).await;
-        match r {
-            Ok(Ok(Ok(addrs))) => {
-                let mut ips: Vec<std::net::IpAddr> = Vec::new();
-                for ip in addrs.map(|a| a.ip()) {
-                    if !ips.contains(&ip) {
-                        ips.push(ip);
-                    }
-                }
-                if !ips.is_empty() {
-                    return Ok(ips);
-                }
-                last = "no addresses".into();
-            }
-            Ok(Ok(Err(e))) => last = e.to_string(),
-            Ok(Err(e)) => last = e.to_string(),
-            Err(_) => last = "no answer in 5 s".into(),
+        match crate::lookup::lookup(&host, Duration::from_secs(5)).await {
+            Ok(ips) => return Ok(ips),
+            Err(e) => last = e,
         }
     }
     bail!("{}: {host} ({last})", vpn_svc::proto::SERVER_LOOKUP_FAILED)
@@ -998,8 +1027,9 @@ async fn server_addresses(host: &str) -> Result<Vec<std::net::IpAddr>> {
 
 async fn wait_adapters_gone() {
     let t0 = std::time::Instant::now();
+    let present = || async { tokio::task::spawn_blocking(|| netenv::adapters().unwrap_or_default().iter().any(|a| netenv::is_own(&a.name))).await.unwrap_or(false) };
     while t0.elapsed() < Duration::from_secs(3) {
-        if !netenv::adapters().unwrap_or_default().iter().any(|a| netenv::is_own(&a.name)) {
+        if !present().await {
             if t0.elapsed() > Duration::from_millis(50) {
                 tracing::info!("the old adapter was gone after {} ms", t0.elapsed().as_millis());
             }

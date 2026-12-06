@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+//! Server name lookups for VPN mode, remembered for half an hour. Right after a session or a failed start ends,
+//! Windows can take about 2 s to answer while the old adapter goes away, so a switch looks names up while the old
+//! session still runs and uses what it found before.
+
+use std::collections::HashMap;
+use std::net::IpAddr;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use vpn_core::model::{Profile, Protocol};
+
+const KEEP: Duration = Duration::from_secs(30 * 60);
+
+/// Each name with when it was looked up and what was found.
+type Found = HashMap<String, (Instant, Vec<IpAddr>)>;
+
+static FOUND: Mutex<Option<Found>> = Mutex::new(None);
+
+/// The addresses a lookup found for this name in the last half hour.
+pub fn remembered(host: &str) -> Option<Vec<IpAddr>> {
+    let g = FOUND.lock().unwrap_or_else(|e| e.into_inner());
+    g.as_ref()?.get(host).filter(|(at, _)| at.elapsed() < KEEP).map(|(_, ips)| ips.clone())
+}
+
+fn remember(host: &str, ips: &[IpAddr]) {
+    let mut g = FOUND.lock().unwrap_or_else(|e| e.into_inner());
+    let map = g.get_or_insert_with(HashMap::new);
+    map.retain(|_, (at, _)| at.elapsed() < KEEP);
+    map.insert(host.to_string(), (Instant::now(), ips.to_vec()));
+}
+
+/// Drops what was found for these names, so the next start looks them up again.
+pub fn forget(hosts: &[String]) {
+    if let Some(map) = FOUND.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        for h in hosts {
+            map.remove(h);
+        }
+    }
+}
+
+/// One lookup with Windows, each address once. Remembered when it finds any.
+pub async fn lookup(host: &str, timeout: Duration) -> Result<Vec<IpAddr>, String> {
+    let h = host.to_string();
+    let r = tokio::time::timeout(timeout, tokio::task::spawn_blocking(move || std::net::ToSocketAddrs::to_socket_addrs(&(h.as_str(), 0)))).await;
+    let addrs = match r {
+        Ok(Ok(Ok(a))) => a,
+        Ok(Ok(Err(e))) => return Err(e.to_string()),
+        Ok(Err(e)) => return Err(e.to_string()),
+        Err(_) => return Err(format!("no answer in {} s", timeout.as_secs())),
+    };
+    let mut ips: Vec<IpAddr> = Vec::new();
+    for ip in addrs.map(|a| a.ip()) {
+        if !ips.contains(&ip) {
+            ips.push(ip);
+        }
+    }
+    if ips.is_empty() {
+        return Err("no addresses".into());
+    }
+    remember(host, &ips);
+    Ok(ips)
+}
+
+/// The names a server is reached by: its address for Xray, the `remote` names of an OpenVPN config. Addresses
+/// given as IPs need no lookup and aren't listed.
+pub fn names(p: &Profile) -> Vec<String> {
+    let mut out: Vec<String> = match &p.protocol {
+        Protocol::OpenVpn { config, .. } => config
+            .lines()
+            .filter_map(|l| {
+                let mut w = l.split_whitespace();
+                (w.next() == Some("remote")).then(|| w.next().map(str::to_string)).flatten()
+            })
+            .collect(),
+        _ => vec![p.address.trim_start_matches('[').trim_end_matches(']').to_string()],
+    };
+    let mut seen = Vec::new();
+    out.retain(|h| {
+        !h.is_empty() && h.parse::<IpAddr>().is_err() && !seen.contains(h) && {
+            seen.push(h.clone());
+            true
+        }
+    });
+    out
+}
+
+/// Looks the names up together, so a start finds them remembered. Up to 3 s.
+pub async fn warm(names: Vec<String>) {
+    let t0 = Instant::now();
+    let tasks: Vec<_> = names.into_iter().filter(|h| remembered(h).is_none()).map(|h| tokio::spawn(async move { lookup(&h, Duration::from_secs(3)).await.is_ok() })).collect();
+    if tasks.is_empty() {
+        return;
+    }
+    let n = tasks.len();
+    let mut ok = 0;
+    for t in tasks {
+        if matches!(t.await, Ok(true)) {
+            ok += 1;
+        }
+    }
+    tracing::info!("looked up {ok} of {n} server name(s) in {} ms", t0.elapsed().as_millis());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remembers_and_forgets() {
+        let ip: IpAddr = "192.0.2.7".parse().unwrap();
+        remember("srv.example.invalid", &[ip]);
+        assert_eq!(remembered("srv.example.invalid"), Some(vec![ip]));
+        forget(&["srv.example.invalid".to_string()]);
+        assert_eq!(remembered("srv.example.invalid"), None);
+    }
+}

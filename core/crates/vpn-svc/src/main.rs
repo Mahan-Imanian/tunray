@@ -2,6 +2,7 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 #[cfg(windows)]
 mod install;
+mod lookup;
 mod netreset;
 mod ovpn;
 mod readiness;
