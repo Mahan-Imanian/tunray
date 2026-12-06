@@ -206,7 +206,9 @@ pub enum LineState {
 /// Reads one line of OpenVPN's output (`verb 3`, with or without its timestamp).
 pub fn classify(line: &str) -> Option<LineState> {
     let l = line.trim();
-    if l.contains("Initialization Sequence Completed") && !l.contains("With Errors") {
+    // "With Errors" means a route or setting failed while the tunnel itself is up. Other OpenVPN apps count it as
+    // connected, and the traffic check after it shows whether the tunnel carries traffic.
+    if l.contains("Initialization Sequence Completed") {
         return Some(LineState::Ready);
     }
     if l.contains("AUTH_FAILED") {
@@ -242,7 +244,7 @@ mod tests {
     #[test]
     fn reads_openvpns_progress() {
         assert_eq!(classify("2026-12-02 17:26:23 Initialization Sequence Completed"), Some(LineState::Ready));
-        assert_eq!(classify("Initialization Sequence Completed With Errors"), None);
+        assert_eq!(classify("Initialization Sequence Completed With Errors ( see http://openvpn.net/faq.html#dhcpclientserv )"), Some(LineState::Ready));
         assert_eq!(classify("2026-12-02 AUTH: Received control message: AUTH_FAILED"), Some(LineState::AuthFailed));
         assert_eq!(classify("2026-12-02 17:26:16 TCP connection established with [AF_INET]219.100.37.207:443"), Some(LineState::Remote("219.100.37.207".into())));
         assert!(matches!(classify("Options error: Unrecognized option or missing parameter(s)"), Some(LineState::Fatal(_))));
