@@ -105,9 +105,14 @@ included.
   server answers that way) while local-network traffic keeps using the real
   adapter. It journals the one network setting it changes, clears the
   Windows DNS cache when VPN mode starts and stops so old answers aren't
-  reused, and checks a real request to your test address through the tunnel before
-  reporting success. The portable build has no service, so it connects with
-  the app ports instead and says so.
+  reused. It goes live once the adapter is up and a real request to your test
+  address has passed through the server, then checks lookups and a request
+  through the adapter itself. If that check fails, VPN mode stops and says
+  why. Next to another VPN, or when App ports is running, both checks pass
+  before it goes live. A server
+  given by name is looked up before the adapter comes up, and Xray keeps that
+  address. The portable build has no service, so it connects with the app
+  ports instead and says so.
 
 ## OpenVPN servers
 
@@ -137,11 +142,13 @@ build, every file checked against a pinned SHA-256):
    and OpenVPN sets its address through IP Helper (`ip-win32 ipapi`) instead
    of netsh, which stalled for about 3 s.
 5. VPN mode reports success after OpenVPN prints "Initialization Sequence
-   Completed", the system resolver answers through the tunnel and a TCP
+   Completed" (with or without "With Errors"), the system resolver answers through the tunnel and a TCP
    connection has gone through the adapter. Xray starts alongside OpenVPN
    instead of after it, and the connection goes live before its last check,
    so a connect takes about the time of OpenVPN's own handshake. A server
-   that never answers fails after about 8 seconds. On stop or a crash TunRay removes the
+   that never answers fails after about 16 seconds (8 seconds a try, and
+   two tries when it has one address). Options the server pushes that don't apply here
+   are skipped, as OpenVPN itself does. On stop or a crash TunRay removes the
    adapter, the lookup rule and the host route OpenVPN added to reach its
    server.
 

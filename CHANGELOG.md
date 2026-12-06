@@ -7,7 +7,16 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+### Changed
+
+- VPN mode connects faster. It goes live as soon as the adapter is up and the server answers, then checks lookups and traffic through the adapter while you're already connected. If it then fails, TunRay goes back to the server you were on. Next to another VPN, or when switching from App ports, TunRay still checks everything first so the running connection can stay.
+
 ### Fixed
+
+- OpenVPN servers that push an option this PC can't use (for example `tcp-nodelay`) now connect. OpenVPN skips such an option and goes on, but TunRay used to stop it with "Options error: ... ([PUSH-OPTIONS])".
+- OpenVPN servers that finish with "Initialization Sequence Completed With Errors" now connect when traffic passes, as in other OpenVPN apps. Before, TunRay waited 30 seconds and gave up.
+- OpenVPN tries a server with one address twice before giving up, so one lost first packet on a busy network no longer fails the start.
+- A VPN mode start that failed while the PC was busy, for example just after waking, now shows the real reason instead of "config check timed out", and no longer blames the server.
 
 - VPN mode now works with servers given by a domain name. TunRay looks the server up before the adapter comes up and keeps that address, so the connection no longer drops right after going live. Before, the server's own name was looked up through the tunnel it carried, and new connections stopped working once Windows cleared its DNS cache.
 - A VPN mode start right after one that failed or ended no longer fails with "already up in another process" while Windows is still removing the old adapter.
