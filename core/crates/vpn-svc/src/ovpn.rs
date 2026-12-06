@@ -488,7 +488,8 @@ fn remove_rule_unless_newer(epoch: u64) {
 fn last_reason<'a>(lines: impl DoubleEndedIterator<Item = &'a String> + Clone) -> Option<&'a String> {
     let mut rev = lines.clone().rev();
     rev.find(|l| l.contains("AUTH_FAILED"))
-        .or_else(|| lines.clone().rev().find(|l| l.contains("rror") || l.contains("failed") || l.contains("TLS Error") || l.contains("TLS handshake failed")))
+        // A pushed option OpenVPN skipped never explains a failure.
+        .or_else(|| lines.clone().rev().filter(|l| !l.contains("[PUSH-OPTIONS]")).find(|l| l.contains("rror") || l.contains("failed") || l.contains("TLS Error") || l.contains("TLS handshake failed")))
         .or_else(|| lines.clone().next_back())
 }
 
@@ -642,6 +643,8 @@ mod reason_tests {
             ["TLS: tls_multi_process: initial untrusted session promoted to trusted", "AUTH: Received control message: AUTH_FAILED,Account expired", "SIGTERM received"].map(String::from).to_vec();
         assert_eq!(super::last_reason(t.iter()).unwrap(), &t[1]);
         let t: Vec<String> = ["TCP connection failed", "TLS: tls_multi_process: initial untrusted session promoted to trusted"].map(String::from).to_vec();
+        assert_eq!(super::last_reason(t.iter()).unwrap(), &t[0]);
+        let t: Vec<String> = ["TLS Error: TLS handshake failed", "Options error: option 'tcp-nodelay' cannot be used in this context ([PUSH-OPTIONS])"].map(String::from).to_vec();
         assert_eq!(super::last_reason(t.iter()).unwrap(), &t[0]);
     }
 }

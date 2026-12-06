@@ -216,6 +216,10 @@ pub fn classify(line: &str) -> Option<LineState> {
     if l.contains(",server_poll]") || l.contains(",connection-failed]") {
         return Some(LineState::NoAnswer);
     }
+    // OpenVPN skips a bad option the server pushed and goes on connecting.
+    if l.contains("[PUSH-OPTIONS]") {
+        return None;
+    }
     for marker in ["Options error:", "Exiting due to fatal error", "Cannot load", "Error opening configuration file", "Failed to open"] {
         if let Some(i) = l.find(marker) {
             return Some(LineState::Fatal(l[i..].to_string()));
@@ -242,6 +246,8 @@ mod tests {
         assert_eq!(classify("2026-12-02 AUTH: Received control message: AUTH_FAILED"), Some(LineState::AuthFailed));
         assert_eq!(classify("2026-12-02 17:26:16 TCP connection established with [AF_INET]219.100.37.207:443"), Some(LineState::Remote("219.100.37.207".into())));
         assert!(matches!(classify("Options error: Unrecognized option or missing parameter(s)"), Some(LineState::Fatal(_))));
+        assert_eq!(classify("2026-12-07 01:30:27 Options error: option 'tcp-nodelay' cannot be used in this context ([PUSH-OPTIONS])"), None);
+        assert_eq!(classify("Options error: Unrecognized option or missing parameter(s) in [PUSH-OPTIONS]:3: foo (2.6.23)"), None);
         assert_eq!(classify("2026-12-02 17:26:23 Data Channel: cipher 'AES-128-CBC'"), None);
         assert_eq!(classify("2026-12-04 10:00:08 SIGUSR1[soft,server_poll] received, process restarting"), Some(LineState::NoAnswer));
         assert_eq!(classify("SIGUSR1[connection failed(soft),connection-failed] received, process restarting"), Some(LineState::NoAnswer));
