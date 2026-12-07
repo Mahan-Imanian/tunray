@@ -330,6 +330,9 @@ pub struct TunOptions {
     pub fragment: Option<Fragment>,
     /// Loopback port for the traffic counters, as in `Tuning`.
     pub metrics_port: Option<u16>,
+    /// Give the adapter its IPv6 address and routes. Without them Xray's misconfigtun filter blocks IPv6 outside the
+    /// adapter, and lookups answer with IPv4 only.
+    pub ipv6: bool,
 }
 
 impl Default for TunOptions {
@@ -346,6 +349,7 @@ impl Default for TunOptions {
             server_ips: Vec::new(),
             fragment: None,
             metrics_port: None,
+            ipv6: true,
         }
     }
 }
@@ -426,6 +430,8 @@ pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result
     let mut cfg = assemble(proxy, &LocalInbound { system_port: None, ..local.clone() }, &crate::routing::Routing::default(), &Tuning::default());
     let gateway = std::net::Ipv4Addr::from(u32::from(tun.subnet.0) + 1);
     let leaks: Vec<&str> = if tun.block_leaks { vec!["dns", "misconfigtun"] } else { vec!["misconfigtun"] };
+    let gateways: Vec<String> = std::iter::once(format!("{gateway}/{}", tun.subnet.1)).chain(tun.ipv6.then(|| TUN_IPV6.to_string())).collect();
+    let routes: Vec<&str> = TUN_ROUTES.iter().copied().filter(|r| tun.ipv6 || !r.contains(':')).collect();
     cfg["inbounds"].as_array_mut().expect("inbounds").push(json!({
         "tag": "in-tun",
         "protocol": "tun",
@@ -433,9 +439,9 @@ pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result
             "name": crate::netenv::OWN_ADAPTER,
             "desc": "TunRay",
             "mtu": tun.mtu,
-            "gateway": [format!("{gateway}/{}", tun.subnet.1), TUN_IPV6],
+            "gateway": gateways,
             "dns": tun.dns,
-            "autoSystemRoutingTable": TUN_ROUTES,
+            "autoSystemRoutingTable": routes,
             "autoOutboundsInterface": tun.outbound_interface.as_deref().unwrap_or("auto"),
             "autoSystemWfpBlockLeak": leaks,
         },
@@ -446,8 +452,9 @@ pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result
     // site wait out its timeout.
     let resolvers = if tun.proxy_interface.is_some() { FRONTED_DNS } else { TUN_DNS };
     let servers: Vec<Value> = resolvers.iter().map(|s| json!({ "address": s, "timeoutMs": DNS_TIMEOUT_MS })).collect();
-    // Behind OpenVPN there's no IPv6 way out, so lookups answer with IPv4 only and apps don't stall on IPv6.
-    let strategy = if tun.proxy_interface.is_some() { "UseIPv4" } else { "UseIP" };
+    // Behind OpenVPN, or without IPv6 on the adapter, there's no IPv6 way out, so lookups answer with IPv4 only and
+    // apps don't stall on IPv6.
+    let strategy = if tun.proxy_interface.is_some() || !tun.ipv6 { "UseIPv4" } else { "UseIP" };
     let hosts: serde_json::Map<String, Value> = DOH_HOSTS.iter().map(|(name, ips)| (name.to_string(), json!(ips))).collect();
     cfg["dns"] = json!({ "tag": "dns-internal", "servers": servers, "hosts": hosts, "queryStrategy": strategy, "enableParallelQuery": true, "serveStale": true, "serveExpiredTTL": 3600 });
     if tun.proxy_interface.is_none() {
@@ -790,6 +797,21 @@ mod tests {
         assert!(ip.is_unique_local(), "a unique local source keeps IPv4 preferred");
         assert_eq!(prefix, "126");
         assert!(tun["autoSystemRoutingTable"].as_array().unwrap().iter().any(|r| r == "::/2"));
+    }
+
+    #[test]
+    fn without_ipv6_the_adapter_gets_ipv4_only_and_misconfigtun_stays() {
+        let p = crate::parse::parse_link(NAMED).unwrap();
+        let local = LocalInbound::loopback(10880, 10881, Credentials::random());
+        for block_leaks in [true, false] {
+            let c = tun_config(&p, &local, &TunOptions { ipv6: false, block_leaks, ..Default::default() }).unwrap();
+            let tun = &c["inbounds"].as_array().unwrap().iter().find(|i| i["tag"] == "in-tun").unwrap()["settings"];
+            assert_eq!(tun["gateway"], json!(["172.19.0.1/30"]));
+            assert_eq!(tun["autoSystemRoutingTable"], json!(["0.0.0.0/2", "64.0.0.0/2", "128.0.0.0/2", "192.0.0.0/2"]));
+            // With no IPv6 route into the adapter, misconfigtun blocks IPv6 outside it.
+            assert!(tun["autoSystemWfpBlockLeak"].as_array().unwrap().iter().any(|l| l == "misconfigtun"));
+            assert_eq!(c["dns"]["queryStrategy"], "UseIPv4");
+        }
     }
 
     #[test]
