@@ -211,9 +211,10 @@ fn shaping(s: &Settings) -> vpn_core::antifilter::Shaping {
 const FRAGMENT_OLD_SERVICE: &str = "Splitting the TLS hello in VPN mode needs a newer TunRay service";
 
 /// The split a VPN-mode Start asks for. Sent only to a service that knows the field, since an older one refuses the
-/// whole Start. Without it the server would be dialled in a way the user turned off.
-fn fragment_for_start(s: &Settings, service_version: u32) -> Result<Option<vpn_core::antifilter::Fragment>, String> {
-    if !s.fragment {
+/// whole Start. Without it the server would be dialled in a way the user turned off. A server the split doesn't apply
+/// to (OpenVPN, Hysteria2, plain) starts without it on any service.
+fn fragment_for_start(s: &Settings, p: &Profile, service_version: u32) -> Result<Option<vpn_core::antifilter::Fragment>, String> {
+    if !s.fragment || !vpn_core::antifilter::fragment_applies(p) {
         return Ok(None);
     }
     if service_version < vpn_svc::proto::FRAGMENT_VERSION {
@@ -3012,13 +3013,13 @@ impl Daemon {
         let settings = self.inner.lock().await.settings.clone();
         let (dns, probe) = (settings.vpn_dns.clone(), settings.probe_url.clone());
         // Asked each time, since the service can be updated while the engine runs.
-        let version = if settings.kill_switch || settings.fragment {
+        let version = if settings.kill_switch || (settings.fragment && vpn_core::antifilter::fragment_applies(&profile)) {
             self.svc_call(vpn_svc::proto::Request::Hello).await.and_then(|v| Ok(serde_json::from_value::<vpn_svc::proto::Hello>(v)?.version)).map_err(|e| format!("{e:#}"))
         } else {
             Ok(vpn_svc::proto::PROTOCOL_VERSION)
         };
         let (kill, fragment) = match version {
-            Ok(v) => (kill_options(&settings, v), fragment_for_start(&settings, v)),
+            Ok(v) => (kill_options(&settings, v), fragment_for_start(&settings, &profile, v)),
             Err(e) => (Err(e.clone()), Err(e)),
         };
         // A refused split stops the start the same way a refused kill switch does.
@@ -3842,7 +3843,11 @@ mod cause_tests {
             (&format!("{} (WireGuard). Turn that VPN off, or turn the kill switch off.", p::KILL_SWITCH_OTHER_VPN), "kill_switch_other_vpn"),
             (&format!("{}: FwpmTransactionCommit0 failed (0x80320009)", p::KILL_SWITCH_FAILED), "kill_switch_failed"),
             (&super::kill_options(&super::Settings { kill_switch: true, ..Default::default() }, 1).unwrap_err(), "kill_switch_old_service"),
-            (&super::fragment_for_start(&super::Settings { fragment: true, ..Default::default() }, 2).unwrap_err(), "fragment_old_service"),
+            (
+                &super::fragment_for_start(&super::Settings { fragment: true, ..Default::default() }, &vpn_core::parse::parse_link("trojan://pw@203.0.113.1:443?sni=a.example#t").unwrap(), 2)
+                    .unwrap_err(),
+                "fragment_old_service",
+            ),
             (vpn_core::certpin::INSECURE_REASON, "insecure_link"),
             (vpn_core::certpin::INSECURE_REASON_NO_PIN, "insecure_link"),
         ];
@@ -3961,9 +3966,13 @@ mod kill_switch_tests {
     #[test]
     fn a_start_carries_the_split_only_when_on_and_the_service_knows_it() {
         let on = Settings { fragment: true, ..Default::default() };
-        assert_eq!(fragment_for_start(&Settings::default(), 1), Ok(None));
-        assert_eq!(fragment_for_start(&on, vpn_svc::proto::FRAGMENT_VERSION), Ok(Some(vpn_core::antifilter::Fragment::default())));
-        let e = fragment_for_start(&on, vpn_svc::proto::FRAGMENT_VERSION - 1).unwrap_err();
+        let tls = vpn_core::parse::parse_link("trojan://pw@203.0.113.1:443?sni=a.example#t").unwrap();
+        assert_eq!(fragment_for_start(&Settings::default(), &tls, 1), Ok(None));
+        assert_eq!(fragment_for_start(&on, &tls, vpn_svc::proto::FRAGMENT_VERSION), Ok(Some(vpn_core::antifilter::Fragment::default())));
+        // Hysteria2 has no TCP hello to split, so an older service still starts it.
+        let hy = vpn_core::parse::parse_link("hy2://pw@203.0.113.1:443?sni=a.example#h").unwrap();
+        assert_eq!(fragment_for_start(&on, &hy, 1), Ok(None));
+        let e = fragment_for_start(&on, &tls, vpn_svc::proto::FRAGMENT_VERSION - 1).unwrap_err();
         assert!(e.starts_with(FRAGMENT_OLD_SERVICE) && local_failure(&e), "{e}");
     }
 
