@@ -87,7 +87,7 @@ winget install MahanImanian.TunRay
 
 - 支持 VLESS（REALITY、XHTTP）、VMess、Trojan、Shadowsocks、Hysteria2 和 WireGuard。
 - 支持 OpenVPN 的 .ovpn 文件，可以一次拖入多个（仅限 VPN 模式，内置 OpenVPN 2.6.23）。连接所需的时间和 OpenVPN 自身的握手差不多，完全没有响应的服务器约 8 秒后判定失败。配置里会运行程序或读写文件的选项会在导入时移除，TunRay 会列出移除了哪些。
-- 下载速度测试：可以测所选服务器，也可以测当前连接，能看出哪些服务器虽然能连通但被限速。每次通过 Cloudflare 的测速服务（或你自己设置的地址）下载最多 5、10 或 25 MB，一次测一个服务器，只在你运行测速时才会下载。
+- 下载速度测试：可以测所选服务器，也可以测当前连接，能看出哪些服务器虽然能连通但被限速。每次通过 Cloudflare 的测速服务（`speed.cloudflare.com`，或你自己设置的地址）下载最多 5、10 或 25 MB，一次测一个服务器，只在你运行测速时才会下载。
 - 可以从分享链接、base64 列表、Clash 或 sing-box 配置、订阅地址和二维码导入。
 - 一键导入本机 v2rayN、NekoRay 和 Throne 里的服务器和订阅，不会改动它们。
 - 订阅可以手动更新（<kbd>Ctrl</kbd> <kbd>U</kbd>），也可以定时更新。所有线路会同时尝试，订阅地址被封也不会拖慢速度。

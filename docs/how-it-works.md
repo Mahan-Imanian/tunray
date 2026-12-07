@@ -57,7 +57,11 @@ the speed is the bytes after that first chunk divided by the time since. A
 download ends at the chosen size, at the end of the body or at the time limit,
 whichever comes first. One cut short by the time limit still gives a speed
 from what arrived. An error status or a body with no data counts as failed.
-Failures aren't retried, since each try costs traffic. Testing the live
+Failures aren't retried, since each try costs traffic. While VPN mode is on,
+Xray reaches the servers from the real network adapter, as delay tests do, so
+a speed test doesn't run inside TunRay's own tunnel. With another VPN
+connected, servers whose delay test answered from the real adapter are
+measured that way too, and the rest go through the other VPN. Testing the live
 connection downloads through its local SOCKS port in App ports and Whole PC,
 and in VPN mode goes wherever Windows routes it, which is the tunnel, the same
 way the health check does. Downloads made through the SOCKS port for these
