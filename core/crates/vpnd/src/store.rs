@@ -131,6 +131,11 @@ impl Store {
         }
     }
 
+    /// The file couldn't be loaded at start-up, so the engine runs on defaults for it and won't save over it.
+    pub fn is_held(&self, name: &str) -> bool {
+        self.state().held.contains_key(name)
+    }
+
     /// Writes `name` so that a crash or a failed write at any point leaves either the old or the new complete file.
     pub fn save(&self, name: &str, bytes: &[u8]) -> Result<(), SaveError> {
         let mut st = self.state();

@@ -188,6 +188,45 @@ pub struct SubOptions {
     pub filter: Option<String>,
 }
 
+/// Checks and tidies settings from the window or a backup. Values out of range are clamped, and ones that can't
+/// work are refused with the reason.
+pub(crate) fn check_settings(next: &mut Settings) -> Result<()> {
+    for r in &mut next.routing.rules {
+        r.matcher = vpn_core::routing::normalize(&r.matcher).map_err(|e| anyhow::anyhow!("{e}"))?;
+        if r.id.is_empty() {
+            r.id = format!("r{:x}", now_ms() ^ (r.matcher.len() as u64) << 40);
+        }
+    }
+    next.test_concurrency = next.test_concurrency.clamp(1, 64);
+    next.test_timeout_secs = next.test_timeout_secs.clamp(2, 30);
+    next.sub_auto_hours = next.sub_auto_hours.min(24 * 7);
+    if next.socks_port < 1024 || next.http_port < 1024 || next.socks_port == next.http_port {
+        bail!("Pick two different local ports from 1024 to 65535");
+    }
+    if !["debug", "info", "warning", "error", "none"].contains(&next.log_level.as_str()) {
+        next.log_level = "warning".into();
+    }
+    if !["off", "last", "fastest"].contains(&next.connect_on_launch.as_str()) {
+        next.connect_on_launch = "off".into();
+    }
+    next.bypass = next.bypass.split([';', ',', '\n']).map(str::trim).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(";");
+    let probe_ok = url::Url::parse(&next.probe_url).is_ok_and(|u| matches!(u.scheme(), "https" | "http") && u.host_str().is_some_and(|h| !h.is_empty()));
+    if !probe_ok {
+        bail!("The test address has to be a full web address, such as https://www.gstatic.com/generate_204");
+    }
+    next.speed_url = next.speed_url.trim().to_string();
+    if !speed_url_ok(&next.speed_url) {
+        bail!("The speed test address has to be a full web address, such as https://speed.cloudflare.com/__down?bytes={{bytes}}");
+    }
+    next.speed_mb = next.speed_mb.clamp(1, 100);
+    next.speed_secs = next.speed_secs.clamp(3, 60);
+    next.fragment_settings.validate().map_err(anyhow::Error::msg)?;
+    if !vpn_core::antifilter::valid_fingerprint(&next.default_fingerprint) {
+        bail!("That TLS fingerprint isn't one Xray knows");
+    }
+    Ok(())
+}
+
 /// The Windows proxy, with `tunrayd --restore-proxy` set to run at the next sign-in while TunRay holds it.
 pub fn proxy_with_sign_in_restore(proxy: SystemProxy) -> SystemProxy {
     match std::env::current_exe() {
@@ -924,18 +963,27 @@ impl Daemon {
     }
 
     fn persist(&self, inner: &Inner) {
-        let files = [
-            (PROFILES, serde_json::to_vec_pretty(&inner.profiles)),
-            (RESULTS, serde_json::to_vec(&inner.results)),
-            (SETTINGS, serde_json::to_vec_pretty(&Settings { system_proxy: inner.want_system_proxy, ..inner.settings.clone() })),
-            (SUBSCRIPTIONS, serde_json::to_vec_pretty(&inner.subs)),
-        ];
-        for (name, bytes) in files {
+        self.persist_in(inner, &[PROFILES, RESULTS, SETTINGS, SUBSCRIPTIONS]);
+    }
+
+    /// Saves the files in this order and returns the ones that weren't saved.
+    fn persist_in(&self, inner: &Inner, order: &[&'static str]) -> Vec<&'static str> {
+        let mut failed = Vec::new();
+        for &name in order {
+            let bytes = match name {
+                PROFILES => serde_json::to_vec_pretty(&inner.profiles),
+                RESULTS => serde_json::to_vec(&inner.results),
+                SETTINGS => serde_json::to_vec_pretty(&Settings { system_proxy: inner.want_system_proxy, ..inner.settings.clone() }),
+                SUBSCRIPTIONS => serde_json::to_vec_pretty(&inner.subs),
+                _ => continue,
+            };
             let Ok(bytes) = bytes else { continue };
             if let Err(e) = self.store.save(name, &bytes) {
                 self.save_failed(name, e);
+                failed.push(name);
             }
         }
+        failed
     }
 
     /// One notice per held file, and one per kind of write error, so a failing disk doesn't flood the window.
@@ -2441,6 +2489,103 @@ impl Daemon {
         Ok(path.display().to_string())
     }
 
+    pub async fn save_backup(&self) -> Result<String> {
+        self.save_backup_to(&crate::diagnostics::downloads_dir()).await
+    }
+
+    async fn save_backup_to(&self, dir: &std::path::Path) -> Result<String> {
+        // A file that couldn't be read at start-up left defaults in memory, and a backup of those would look complete.
+        for name in [PROFILES, SUBSCRIPTIONS, SETTINGS] {
+            if self.store.is_held(name) {
+                bail!("{name} couldn't be read when TunRay started, so a backup now would miss what's in it. Fix or remove the file and restart TunRay first");
+            }
+        }
+        let bytes = {
+            let inner = self.inner.lock().await;
+            serde_json::to_vec_pretty(&crate::backup::build(&inner.profiles, &inner.subs, &inner.settings, now_ms()))?
+        };
+        let stamp = crate::backup::stamp(now_ms());
+        let mut path = dir.join(format!("tunray-backup-{stamp}.json"));
+        let mut n = 2;
+        while path.exists() {
+            path = dir.join(format!("tunray-backup-{stamp}-{n}.json"));
+            n += 1;
+        }
+        std::fs::write(&path, bytes).with_context(|| format!("saving {}", path.display()))?;
+        self.push_log("info", "app", "Saved a backup to the Downloads folder".into());
+        Ok(path.display().to_string())
+    }
+
+    /// Nothing is changed until the whole file has been read and checked. Replace disconnects first, since the server
+    /// in use may not be in the backup.
+    pub async fn restore_backup(self: &Arc<Self>, base64: String, mode: RestoreMode, take_settings: bool) -> Result<RestoreReport> {
+        use base64::Engine;
+        if base64.len() > crate::backup::MAX_BYTES / 3 * 4 + 8 {
+            bail!("This file is too large to be a TunRay backup");
+        }
+        let bytes = base64::engine::general_purpose::STANDARD.decode(base64.trim()).map_err(|_| anyhow::anyhow!("This file isn't a TunRay backup"))?;
+        let parsed = crate::backup::read(&bytes).map_err(anyhow::Error::msg)?;
+        let replace = mode == RestoreMode::Replace;
+        if replace {
+            let busy = {
+                let inner = self.inner.lock().await;
+                if inner.testing.is_some() {
+                    bail!("Wait for the test to finish before you restore a backup");
+                }
+                if !inner.updating.is_empty() {
+                    bail!("Wait for the subscription update to finish before you restore a backup");
+                }
+                // A file that would be refused below is refused before the disconnect too.
+                let cur = crate::backup::State { profiles: inner.profiles.clone(), subs: inner.subs.clone(), settings: inner.settings.clone() };
+                crate::backup::restore(&cur, parsed.clone(), mode, take_settings, String::new).map_err(anyhow::Error::msg)?;
+                inner.phase != ConnPhase::Off || inner.queued.is_some()
+            };
+            if busy || self.blocked.load(std::sync::atomic::Ordering::SeqCst) {
+                self.disconnect().await?;
+            }
+        }
+        let (mut report, settings, failed) = {
+            let mut inner = self.inner.lock().await;
+            if replace && (inner.phase != ConnPhase::Off || inner.testing.is_some() || !inner.updating.is_empty()) {
+                bail!("Something started while the backup was read. Try the restore again");
+            }
+            let cur = crate::backup::State { profiles: inner.profiles.clone(), subs: inner.subs.clone(), settings: inner.settings.clone() };
+            let mut n = 0u32;
+            let base = now_ms();
+            let (next, mut report) = crate::backup::restore(&cur, parsed, mode, take_settings, || {
+                n += 1;
+                format!("{base:x}{n}")
+            })
+            .map_err(anyhow::Error::msg)?;
+            inner.profiles = next.profiles;
+            inner.subs = next.subs;
+            let ids: std::collections::HashSet<String> = inner.profiles.iter().map(|p| p.id.clone()).collect();
+            inner.results.retain(|k, _| ids.contains(k));
+            if inner.settings.last_server.as_ref().is_some_and(|id| !ids.contains(id)) {
+                inner.settings.last_server = None;
+            }
+            // Settings go in through set_settings below, which also refreshes a live connection when they need it.
+            // Server list last, so a failure part-way leaves subscriptions that a later update fills in.
+            let failed = self.persist_in(&inner, &[SUBSCRIPTIONS, RESULTS, PROFILES]);
+            for name in &failed {
+                report.notes.push(format!("{name} couldn't be saved, so what was restored into it lasts only until TunRay closes."));
+            }
+            (report, next.settings, failed)
+        };
+        if failed.is_empty() {
+            self.push_log("info", "app", format!("Restored a backup: {} servers, {} subscriptions and {} rules added", report.servers_added, report.subs_added, report.rules_added));
+        }
+        let mut body = serde_json::to_value(&settings)?;
+        if let Some(o) = body.as_object_mut() {
+            o.remove("presets");
+        }
+        if let Err(e) = self.set_settings(body).await {
+            report.notes.push(format!("The restored settings couldn't be applied: {e:#}"));
+        }
+        self.broadcast_state().await;
+        Ok(report)
+    }
+
     pub fn activity(&self) -> Vec<ActivityEntry> {
         let mut v: Vec<ActivityEntry> = self.activity.lock().map(|g| g.0.values().cloned().collect()).unwrap_or_default();
         v.sort_by_key(|e| std::cmp::Reverse(e.last));
@@ -2477,39 +2622,7 @@ impl Daemon {
     /// option changes reconnect it.
     pub async fn set_settings(self: &Arc<Self>, value: serde_json::Value) -> Result<serde_json::Value> {
         let mut next: Settings = serde_json::from_value(value).context("those settings are not in a shape the engine understands")?;
-        for r in &mut next.routing.rules {
-            r.matcher = vpn_core::routing::normalize(&r.matcher).map_err(|e| anyhow::anyhow!("{e}"))?;
-            if r.id.is_empty() {
-                r.id = format!("r{:x}", now_ms() ^ (r.matcher.len() as u64) << 40);
-            }
-        }
-        next.test_concurrency = next.test_concurrency.clamp(1, 64);
-        next.test_timeout_secs = next.test_timeout_secs.clamp(2, 30);
-        next.sub_auto_hours = next.sub_auto_hours.min(24 * 7);
-        if next.socks_port < 1024 || next.http_port < 1024 || next.socks_port == next.http_port {
-            bail!("Pick two different local ports from 1024 to 65535");
-        }
-        if !["debug", "info", "warning", "error", "none"].contains(&next.log_level.as_str()) {
-            next.log_level = "warning".into();
-        }
-        if !["off", "last", "fastest"].contains(&next.connect_on_launch.as_str()) {
-            next.connect_on_launch = "off".into();
-        }
-        next.bypass = next.bypass.split([';', ',', '\n']).map(str::trim).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(";");
-        let probe_ok = url::Url::parse(&next.probe_url).is_ok_and(|u| matches!(u.scheme(), "https" | "http") && u.host_str().is_some_and(|h| !h.is_empty()));
-        if !probe_ok {
-            bail!("The test address has to be a full web address, such as https://www.gstatic.com/generate_204");
-        }
-        next.speed_url = next.speed_url.trim().to_string();
-        if !speed_url_ok(&next.speed_url) {
-            bail!("The speed test address has to be a full web address, such as https://speed.cloudflare.com/__down?bytes={{bytes}}");
-        }
-        next.speed_mb = next.speed_mb.clamp(1, 100);
-        next.speed_secs = next.speed_secs.clamp(3, 60);
-        next.fragment_settings.validate().map_err(anyhow::Error::msg)?;
-        if !vpn_core::antifilter::valid_fingerprint(&next.default_fingerprint) {
-            bail!("That TLS fingerprint isn't one Xray knows");
-        }
+        check_settings(&mut next)?;
         let (routing_changed, conn_changed, live, kill_changed, vpn_live) = {
             let mut inner = self.inner.lock().await;
             let routing_changed = inner.settings.routing != next.routing;
@@ -4428,6 +4541,96 @@ mod share_tests {
         }
         assert!(daemon.inner.lock().await.profiles.iter().any(|p| p.id == a.id), "a refused edit left the server alone");
         drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod backup_tests {
+    use super::*;
+
+    fn dir(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("tunray-backup-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn server(link: &str, group: &str) -> Profile {
+        let mut p = vpn_core::parse::parse_link(link).unwrap();
+        p.group = group.into();
+        p
+    }
+
+    fn b64(bytes: &[u8]) -> String {
+        use base64::Engine;
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    }
+
+    #[tokio::test]
+    async fn a_replace_keeps_the_old_files_as_bak() {
+        let d = dir("replace");
+        let old_profiles = serde_json::to_vec_pretty(&vec![server("trojan://pw@203.0.113.1:443?sni=a.example#Old", "Mine")]).unwrap();
+        let old_subs = serde_json::to_vec_pretty(&vec![Subscription::new("s1".into(), "Old provider".into(), "https://example.com/old".into())]).unwrap();
+        std::fs::write(d.join(PROFILES), &old_profiles).unwrap();
+        std::fs::write(d.join(SUBSCRIPTIONS), &old_subs).unwrap();
+        std::fs::write(d.join(SETTINGS), serde_json::to_vec_pretty(&Settings::default()).unwrap()).unwrap();
+        let daemon = Daemon::new(d.clone(), CoreStore::new(d.join("cores")));
+        let mut theirs = Settings::default();
+        theirs.routing.rules.push(vpn_core::routing::Rule { id: "r1".into(), matcher: "domain:example.org".into(), action: vpn_core::routing::Action::Direct, enabled: true, preset: None });
+        let new = vec![server("trojan://pw@203.0.113.2:443?sni=b.example#New", "Provider")];
+        let subs = vec![Subscription::new("s2".into(), "Provider".into(), "https://example.com/new".into())];
+        let file = serde_json::to_vec(&crate::backup::build(&new, &subs, &theirs, 0)).unwrap();
+        let report = daemon.restore_backup(b64(&file), RestoreMode::Replace, false).await.unwrap();
+        assert_eq!((report.servers_added, report.subs_added, report.rules_added), (1, 1, 1));
+        assert!(report.notes.is_empty(), "{:?}", report.notes);
+        let saved: Vec<Profile> = serde_json::from_slice(&std::fs::read(d.join(PROFILES)).unwrap()).unwrap();
+        assert_eq!(saved, new);
+        assert_eq!(std::fs::read(d.join("profiles.bak")).unwrap(), old_profiles);
+        assert_eq!(std::fs::read(d.join("subscriptions.bak")).unwrap(), old_subs);
+        assert!(d.join("settings.bak").exists(), "the old rules are kept as settings.bak");
+        let settings: Settings = serde_json::from_slice(&std::fs::read(d.join(SETTINGS)).unwrap()).unwrap();
+        assert_eq!(settings.routing.rules.len(), 1);
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn a_bad_file_changes_nothing() {
+        let d = dir("bad");
+        let daemon = Daemon::new(d.clone(), CoreStore::new(d.join("cores")));
+        daemon.inner.lock().await.profiles.push(server("trojan://pw@203.0.113.1:443?sni=a.example#Mine", "g"));
+        for (body, why) in [(b64(b"junk"), "isn't a TunRay backup"), ("@@@".to_string(), "isn't a TunRay backup"), (b64(br#"{"format":"tunray-backup","version":9}"#), "newer TunRay")] {
+            let e = daemon.restore_backup(body, RestoreMode::Replace, true).await.unwrap_err().to_string();
+            assert!(e.contains(why), "{e}");
+        }
+        assert_eq!(daemon.inner.lock().await.profiles.len(), 1);
+        assert!(!d.join(PROFILES).exists());
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn a_backup_is_saved_and_refused_while_a_file_is_held() {
+        let d = dir("save");
+        let out = d.join("out");
+        std::fs::create_dir_all(&out).unwrap();
+        let daemon = Daemon::new(d.clone(), CoreStore::new(d.join("cores")));
+        daemon.inner.lock().await.profiles.push(server("trojan://pw@203.0.113.1:443?sni=a.example#Mine", "g"));
+        let first = daemon.save_backup_to(&out).await.unwrap();
+        let second = daemon.save_backup_to(&out).await.unwrap();
+        assert_ne!(first, second, "a second backup in the same minute gets its own name");
+        assert!(std::path::Path::new(&first).file_name().unwrap().to_string_lossy().starts_with("tunray-backup-"));
+        let parsed = crate::backup::read(&std::fs::read(&first).unwrap()).unwrap();
+        assert_eq!(parsed.profiles.len(), 1);
+        assert!(!std::fs::read_to_string(&first).unwrap().contains(&daemon.inner.lock().await.creds.pass), "the local-port password stays out");
+        drop(daemon);
+
+        std::fs::write(d.join(PROFILES), b"[{broken").unwrap();
+        let held = Daemon::new(d.clone(), CoreStore::new(d.join("cores")));
+        let e = held.save_backup_to(&out).await.unwrap_err().to_string();
+        assert!(e.contains("profiles.json couldn't be read"), "{e}");
+        drop(held);
         let _ = std::fs::remove_dir_all(&d);
     }
 }

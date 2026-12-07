@@ -157,7 +157,43 @@ pub enum Request {
         id: String,
         sha256: String,
     },
+    /// Writes servers, subscriptions, rules and settings to one file in the Downloads folder. Replies with
+    /// `{ "path": ... }`. OpenVPN passwords and the local-port password are left out.
+    SaveBackup,
+    /// Restores a file from SaveBackup, sent as base64. Replies with a `RestoreReport`.
+    RestoreBackup {
+        base64: String,
+        mode: RestoreMode,
+        /// Also take the backup's settings. Rules come back either way.
+        #[serde(default)]
+        settings: bool,
+    },
     Shutdown,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum RestoreMode {
+    /// Adds what isn't there yet and keeps everything else.
+    Merge,
+    /// Swaps the server list, subscriptions and rules for the backup's.
+    Replace,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct RestoreReport {
+    pub servers_added: usize,
+    pub subs_added: usize,
+    pub rules_added: usize,
+    /// Servers, subscriptions and rules already in the list, so not added again.
+    pub duplicates: usize,
+    /// Entries in the file this version can't read.
+    pub skipped: usize,
+    /// OpenVPN servers that need their username and password again, since backups don't hold them.
+    pub need_sign_in: usize,
+    pub settings: bool,
+    /// Plain sentences for anything else, such as a file that couldn't be saved.
+    pub notes: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -517,11 +553,14 @@ mod tests {
     }
 
     #[test]
-    fn sub_edits_with_and_without_options() {
+    fn backup_requests_and_older_sub_edits() {
         let old: Request = serde_json::from_str(r#"{"type":"edit_sub","id":"s","auto":false}"#).unwrap();
         assert!(matches!(old, Request::EditSub { user_agent: None, filter: None, auto: Some(false), .. }));
         let new: Request = serde_json::from_str(r#"{"type":"edit_sub","id":"s","user_agent":"clash","filter":"!test"}"#).unwrap();
         assert!(matches!(new, Request::EditSub { user_agent: Some(u), filter: Some(f), .. } if u == "clash" && f == "!test"));
+        assert!(matches!(serde_json::from_str(r#"{"type":"save_backup"}"#).unwrap(), Request::SaveBackup));
+        let restore: Request = serde_json::from_str(r#"{"type":"restore_backup","base64":"e30=","mode":"replace"}"#).unwrap();
+        assert!(matches!(restore, Request::RestoreBackup { mode: RestoreMode::Replace, settings: false, .. }));
         let up: SubUpdate = serde_json::from_str(r#"{"id":"s","name":"n","added":0,"removed":0,"total":0,"error":null}"#).unwrap();
         assert_eq!(up.filtered, 0);
     }

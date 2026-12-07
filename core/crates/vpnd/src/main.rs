@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
+mod backup;
 mod daemon;
 mod diagnose;
 mod diagnostics;
@@ -92,6 +93,8 @@ async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Value) 
             }
             Request::GetLogs => serde_json::to_value(daemon.logs())?,
             Request::SaveDiagnostics => serde_json::json!({ "path": daemon.save_diagnostics().await? }),
+            Request::SaveBackup => serde_json::json!({ "path": daemon.save_backup().await? }),
+            Request::RestoreBackup { base64, mode, settings } => serde_json::to_value(daemon.restore_backup(base64, mode, settings).await?)?,
             Request::UpdateSubs { ids } => serde_json::to_value(daemon.update_subs(ids).await)?,
             Request::EditSub { id, name, url, auto, user_agent, filter } => {
                 daemon.edit_sub(id, name, url, auto, daemon::SubOptions { user_agent, filter }).await?;
