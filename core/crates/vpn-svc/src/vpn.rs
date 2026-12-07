@@ -14,7 +14,7 @@ use vpn_core::journal::{Journal, SystemOps, WindowsOps};
 use vpn_core::model::Protocol;
 use vpn_core::netenv;
 use vpn_core::openvpn;
-use vpn_core::xray::config::{Credentials, LocalInbound, TunOptions, on_local_network, server_routes, tun_config};
+use vpn_core::xray::config::{Credentials, DNS_CHECK_IP, DNS_TIMEOUT_MS, LocalInbound, TunOptions, on_local_network, server_routes, tun_config};
 use vpn_core::xray::core::{CoreStore, PINNED, explain_start_failure, sha256_cached};
 use vpn_core::xray::process::{CoreEvent, Supervisor, SupervisorOptions, free_port_except, free_ports};
 use vpn_svc::proto::{Event, Phase, StartPlan, Status};
@@ -1188,11 +1188,10 @@ where
     Err(last.unwrap_or_else(|| anyhow::anyhow!("no attempts")))
 }
 
-/// The server through Xray's own SOCKS port, alongside the adapter and route check. Returns once both pass, with the
-/// server's time. The traffic check through the adapter runs after going live.
+/// The server through Xray's own SOCKS port, and lookups through it, alongside the adapter and route check. Returns
+/// once both pass, with the server's time. The traffic check through the adapter runs after going live.
 async fn server_and_tunnel(local: &LocalInbound, probe: &str, tunnel: impl std::future::Future<Output = Result<()>>) -> Result<u32> {
-    let socks = format!("socks5h://{}:{}@127.0.0.1:{}", local.creds.user, local.creds.pass, local.socks_port);
-    let server = vpn_core::connect::verify_retry(&socks, probe, 3, Duration::from_secs(8));
+    let server = server_check(local, probe);
     tokio::pin!(server, tunnel);
     let (mut answered, mut up) = (None, false);
     loop {
@@ -1205,8 +1204,8 @@ async fn server_and_tunnel(local: &LocalInbound, probe: &str, tunnel: impl std::
                 // The server not answering explains the adapter failing too, and is the more useful message.
                 Err(e) if answered.is_none() => {
                     return match server.await {
-                        Err(s) => Err(s.context(SERVER_SILENT)),
-                        Ok(_) => Err(e),
+                        Err(s) if silent(&s) => Err(s),
+                        _ => Err(e),
                     };
                 }
                 Err(e) => return Err(e),
@@ -1214,18 +1213,17 @@ async fn server_and_tunnel(local: &LocalInbound, probe: &str, tunnel: impl std::
             r = &mut server, if answered.is_none() => match r {
                 Ok(ms) if up => return Ok(ms),
                 Ok(ms) => answered = Some(ms),
-                Err(e) => return Err(e.context(SERVER_SILENT)),
+                Err(e) => return Err(e),
             },
         }
     }
 }
 
-/// First the server through Xray's own SOCKS port, then a plain request from the service, which
+/// First the server and lookups through Xray's own SOCKS port, then a plain request from the service, which
 /// the new routes send through the TUN adapter. `tunnel` is the adapter and route check, which runs alongside the
 /// server check and must pass before the request.
 async fn verify(local: &LocalInbound, probe: &str, tunnel: impl std::future::Future<Output = Result<()>>) -> Result<u32> {
-    let socks = format!("socks5h://{}:{}@127.0.0.1:{}", local.creds.user, local.creds.pass, local.socks_port);
-    let server = vpn_core::connect::verify_retry(&socks, probe, 3, Duration::from_secs(8));
+    let server = server_check(local, probe);
     let adapter = async {
         tunnel.await?;
         through_adapter(probe).await
@@ -1240,9 +1238,10 @@ async fn verify(local: &LocalInbound, probe: &str, tunnel: impl std::future::Fut
                         tracing::info!("traffic passed through the VPN adapter");
                         Ok(ms)
                     }
-                    // The server not answering explains the adapter failing too, and is the more useful message.
+                    // The server not answering, or lookups through it failing, explain the adapter failing too, and are
+                    // the more useful message.
                     Err(e) if !server_ok => match server.await {
-                        Err(s) => Err(s.context(SERVER_SILENT)),
+                        Err(s) => Err(s),
                         Ok(_) => Err(e),
                     },
                     Err(e) => Err(e),
@@ -1250,10 +1249,45 @@ async fn verify(local: &LocalInbound, probe: &str, tunnel: impl std::future::Fut
             }
             r = &mut server, if !server_ok => match r {
                 Ok(_) => server_ok = true,
-                Err(e) => return Err(e.context(SERVER_SILENT)),
+                Err(e) => return Err(e),
             },
         }
     }
+}
+
+/// The server through Xray's own SOCKS port, and the test address's name looked up through Xray's own DNS, which is
+/// what the adapter's lookups reach. Both run at once. An error from the server not answering carries `SERVER_SILENT`
+/// and comes first, since it explains a failed lookup too.
+async fn server_check(local: &LocalInbound, probe: &str) -> Result<u32> {
+    let socks = format!("socks5h://{}:{}@127.0.0.1:{}", local.creds.user, local.creds.pass, local.socks_port);
+    let (server, lookups) = tokio::join!(vpn_core::connect::verify_retry(&socks, probe, 3, Duration::from_secs(8)), server_lookups(local, probe));
+    let ms = server.context(SERVER_SILENT)?;
+    lookups?;
+    Ok(ms)
+}
+
+fn silent(e: &anyhow::Error) -> bool {
+    format!("{e:#}").contains(SERVER_SILENT)
+}
+
+/// The test address's name looked up through Xray's own DNS, from its SOCKS port, as the adapter's lookups go. Xray
+/// was just started, so the answer isn't cached and the lookup really goes through the server. Two tries, each a
+/// little longer than Xray's own wait for its resolvers.
+async fn server_lookups(local: &LocalInbound, probe: &str) -> Result<()> {
+    let Some(host) = vpn_core::dnscheck::host_of(probe) else { return Ok(()) };
+    let wait = Duration::from_millis(DNS_TIMEOUT_MS + 2000);
+    let mut last = None;
+    for _ in 0..2 {
+        match vpn_core::dnscheck::lookup_tcp(local.socks_port, &local.creds, (DNS_CHECK_IP, 53), &host, wait).await {
+            Ok(ms) => {
+                tracing::info!("{host} was looked up through the server in {ms} ms");
+                return Ok(());
+            }
+            Err(e) => last = Some(e),
+        }
+    }
+    let e = last.unwrap_or_else(|| anyhow::anyhow!("no answer"));
+    Err(e.context(format!("{} for {host}", vpn_svc::proto::SERVER_DNS_FAILED)))
 }
 
 /// OpenVPN reports ready before Windows has taken up the tunnel's resolver, and a request sent at once failed with "No

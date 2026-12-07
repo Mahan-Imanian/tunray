@@ -45,6 +45,8 @@ pub const CANCELLED: &str = "The start was cancelled";
 pub const QUICK_CHECK_FAILED: &str = "The server stopped answering after VPN mode went live";
 /// Starts a Start error when Windows couldn't look up the server's name before VPN mode began.
 pub const SERVER_LOOKUP_FAILED: &str = "Windows couldn't look up the server's address";
+/// The server carries traffic, but Xray's lookups through it fail, so apps in VPN mode can't find any site.
+pub const SERVER_DNS_FAILED: &str = "Name lookups through the server failed";
 /// Part of a Start error when the server answered through Xray but apps' traffic didn't make it through the adapter.
 pub const ADAPTER_TRAFFIC_FAILED: &str = "Traffic did not pass through the VPN adapter";
 /// Starts a Start error when OpenVPN on its own connected and was meant to carry all traffic, but Windows doesn't route

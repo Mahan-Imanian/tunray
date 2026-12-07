@@ -331,6 +331,12 @@ fn to_speed(o: tester::SpeedOutcome) -> Option<SpeedResult> {
 
 const OPENVPN_SPEED: &str = "OpenVPN servers run in VPN mode only, so their speed can be tested only while connected";
 
+/// A server that carries traffic but not VPN mode's lookups, as the app says it. The test says the same, and both
+/// carry the `server_dns` cause.
+fn server_dns_reason() -> String {
+    format!("{}.", vpn_core::tester::LOOKUPS_FAILED)
+}
+
 /// The full error text still goes to the log. A start that failed on this PC is kept as it is: the words Xray adds
 /// to it ("unable to set DNS", "unexpected EOF") would otherwise read as a fault of the server.
 pub fn plain_error(e: &str) -> String {
@@ -340,6 +346,9 @@ pub fn plain_error(e: &str) -> String {
     }
     if local_failure(e) {
         return e.to_string();
+    }
+    if l.contains(&vpn_svc::proto::SERVER_DNS_FAILED.to_ascii_lowercase()) {
+        return server_dns_reason();
     }
     let why = if l.contains("handshake") || l.contains("eof") || l.contains("reset") {
         "The server closed the connection during the handshake. It may be blocked on this network or busy right now."
@@ -562,6 +571,7 @@ const CAUSES: &[(&str, &[&str])] = &[
     ("service_stopped", &[SERVICE_GONE, "VPN-mode service closed the connection"]),
     ("service_missing", &["TunRay service", "needs TunRay installed"]),
     ("core_missing", &["No pinned Xray core", "doesn't match the pinned", "failed its integrity check", "OpenVPN isn't installed", "wintun.dll", "Xray core folder is missing"]),
+    ("server_dns", &[vpn_svc::proto::SERVER_DNS_FAILED, vpn_core::tester::LOOKUPS_FAILED]),
     ("adapter_traffic", &[vpn_svc::proto::ADAPTER_TRAFFIC_FAILED]),
     ("tunnel_dns", &["DNS lookups through the VPN adapter failed"]),
     ("lookup_failed", &[vpn_svc::proto::SERVER_LOOKUP_FAILED]),
@@ -967,8 +977,9 @@ impl Daemon {
         }
         let cause = cause_of(&detail).map(str::to_string);
         // While the kill switch blocks traffic, a direct check of the network can only fail, and would blame the network.
-        // A link with insecure=1 fails on the certificate whatever the network does.
-        if local_failure(&detail) || cause.as_deref() == Some("insecure_link") || self.blocked.load(std::sync::atomic::Ordering::SeqCst) {
+        // A link with insecure=1 fails on the certificate whatever the network does, and a server whose lookups failed
+        // has already answered.
+        if local_failure(&detail) || matches!(cause.as_deref(), Some("insecure_link" | "server_dns")) || self.blocked.load(std::sync::atomic::Ordering::SeqCst) {
             self.push_log("error", "app", format!("{title}: {detail}"));
             let _ = self.events.send(Event::Notice { level: "error".into(), title, detail: Some(detail), kind: Some(kind.into()), server: Some(server), kept, diagnosis: None, amount: None, cause });
             return None;
@@ -1511,7 +1522,7 @@ impl Daemon {
         }
         let test_cfg = {
             let inner = self.inner.lock().await;
-            (inner.settings.test_concurrency, inner.settings.test_timeout_secs, inner.settings.probe_url.clone(), shaping(&inner.settings))
+            (inner.settings.test_concurrency, inner.settings.test_timeout_secs, inner.settings.probe_url.clone(), shaping(&inner.settings), inner.settings.vpn_mode)
         };
         let bin = self.cores.active_binary().map(|(_, b)| b);
         // With another VPN on, test from the real adapter, so results hold once that VPN is off.
@@ -1527,6 +1538,8 @@ impl Daemon {
             interface,
             hold: Some(self.hold_tests.subscribe()),
             shaping: test_cfg.3,
+            // VPN mode looks names up through the server, which App ports and Whole PC leave to the server itself.
+            lookups: test_cfg.4,
         };
         let (mut ok, retry, _, failed) = self.test_pass(profiles, kind, &opts, &bin, cancel, around, false).await;
         if retry.is_empty() {
@@ -3329,7 +3342,8 @@ impl Daemon {
                                 // A fault on this PC (adapter, firewall, lookups) says nothing about the server.
                                 if !status.error.as_deref().is_some_and(local_failure) {
                                     let e = inner.results.entry(p.id.clone()).or_default();
-                                    e.real = Some(LastResult::Failed { reason: "It stopped answering".into() });
+                                    let dns = status.error.as_deref().is_some_and(|e| cause_of(e) == Some("server_dns"));
+                                    e.real = Some(LastResult::Failed { reason: if dns { server_dns_reason() } else { "It stopped answering".into() } });
                                     e.tested_at = Some(now_ms());
                                 }
                                 prev.and_then(|id| inner.profiles.iter().find(|x| x.id == id).map(|x| (x.id.clone(), x.name.clone())))
@@ -4404,6 +4418,10 @@ mod cause_tests {
             ),
             (vpn_core::certpin::INSECURE_REASON, "insecure_link"),
             (vpn_core::certpin::INSECURE_REASON_NO_PIN, "insecure_link"),
+            (&format!("{} for www.gstatic.com: no answer within 6000 ms", p::SERVER_DNS_FAILED), "server_dns"),
+            (&format!("{}: {} for www.gstatic.com: no answer within 6000 ms", p::QUICK_CHECK_FAILED, p::SERVER_DNS_FAILED), "server_dns"),
+            (&super::plain_error(&format!("{} for x: the local SOCKS port refused the connection", p::SERVER_DNS_FAILED)), "server_dns"),
+            (&format!("{} (no answer within 6000 ms)", vpn_core::tester::LOOKUPS_FAILED), "server_dns"),
         ];
         for (error, want) in table {
             assert_eq!(cause_of(error), Some(*want), "{error}");
