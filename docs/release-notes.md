@@ -1,7 +1,7 @@
-TunRay 0.2.9 is the biggest update so far. It adds a kill switch for VPN mode, a light theme, a speed test and live traffic, and it makes OpenVPN connect and switch much faster.
+TunRay 0.2.9 is the biggest update so far. It adds a kill switch for VPN mode, a light theme, a speed test and live traffic, and it makes VPN mode and OpenVPN connect faster and more reliably.
 
 - **A kill switch for VPN mode:** turn it on in Settings › Connection and apps can only reach the internet through VPN mode. If VPN mode drops, the window and tray say "Traffic blocked" while TunRay reconnects. Disconnect or Quit lifts the block.
-- **Faster OpenVPN and VPN mode:** VPN mode goes live as soon as the server answers and checks the rest while you're connected. OpenVPN servers given by name switch about 2 seconds sooner, and servers that push an option Windows can't use, like `tcp-nodelay`, now connect.
+- **VPN mode that connects more reliably:** IPv6 now goes into the tunnel instead of hanging outside it, a slow first handshake no longer fails the start, and Hysteria2 servers work in VPN mode. OpenVPN servers given by name switch about 2 seconds sooner, and servers that push an option Windows can't use, like `tcp-nodelay`, now connect.
 - **See how fast it really is:** a download speed test for any server or the connection in use (#16), and live download and upload speed on the Overview. Turn on Retest in the background to keep the list fresh while you're connected.
 - **Light theme and a smarter window:** pick System, Light or Dark. The window opens where you left it (#18), the tray menu can connect, switch servers and change the mode, and global shortcuts work from any app.
 - **More servers come in:** Xray JSON configs and subscriptions, SOCKS5 and HTTP proxies, Hysteria2 links with port hopping, and `.ovpn` files with separate certificate and key files. Share any server as a link or QR code, or change it through its link.
@@ -26,7 +26,7 @@ Windows 10 and 11, 64-bit. The installer isn't code-signed yet, so Windows may s
 
 **Known limitations**
 
-- The kill switch and live speed in VPN mode were checked in automated tests but haven't been run on a live PC yet. While connected, some UDP that Xray sends direct can still leave outside the tunnel (Xray issue #7533).
+- The kill switch, live speed in VPN mode, and the VPN-mode fixes for IPv6, Hysteria2 and slow starts were checked in automated tests but haven't been run on a live PC yet. While connected, some UDP that Xray sends direct can still leave outside the tunnel (Xray issue #7533).
 - Splitting the TLS hello and port hopping were checked against Xray and local test servers, not against a real filter yet.
 - OpenVPN servers work in VPN mode only, with `dev tun` configs. Their speed can only be tested while connected, and their live speed isn't counted.
 - HTTP proxies carry TCP only, so calls and games don't work through them.
