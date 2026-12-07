@@ -198,6 +198,22 @@ The [user guide](docs/user-guide.md) covers every setting.
 - Optional global shortcuts that connect or disconnect and show the window,
   even while TunRay is in the tray.
 
+**Censored networks**
+- **Split the TLS hello**, off by default, in **Settings › Censorship**. The
+  start of each TLS or REALITY connection over TCP goes out in small pieces,
+  which helps where a filter reads the server name. Which packets, the piece
+  size and the pause between pieces can be changed.
+- A default TLS fingerprint (Chrome, Firefox, Safari, Edge or random) for
+  links that don't name one. Links that name one keep it.
+- Hysteria2 port hopping. Links with a port list or range, like
+  `:443,20000-30000` or `mport=`, change port every 30 seconds unless the link
+  sets `hop-interval`.
+- Servers with their own certificate whose links say `insecure=1`, which
+  Xray no longer accepts, now say so when they fail. Right-click one and pick
+  **Trust certificate…** to see the SHA-256 of the certificate it shows and
+  trust it. TunRay then accepts that certificate and no other. Reading it
+  connects only to that server.
+
 **Servers and subscriptions**
 - Share links, base64 lists, whole Clash (Mihomo) or sing-box configs,
   subscription addresses, and QR codes in a screenshot or photo.
@@ -248,7 +264,7 @@ The [user guide](docs/user-guide.md) covers every setting.
 | VMess | TCP, WebSocket, gRPC, XHTTP, HTTPUpgrade, mKCP | TLS, none |
 | Trojan | TCP, WebSocket, gRPC | TLS, REALITY |
 | Shadowsocks | TCP | none |
-| Hysteria2 | QUIC, with salamander obfuscation | TLS |
+| Hysteria2 | QUIC, with salamander obfuscation and port hopping | TLS |
 | WireGuard | UDP | built in |
 | OpenVPN (VPN mode only) | UDP, TCP | TLS |
 
@@ -339,8 +355,11 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
   OpenVPN through, so tests and reconnects work while it blocks. That also
   means some UDP that Xray sends direct while connected can still leave
   outside the tunnel (Xray issue #7533).
-- Hysteria2 links with port hopping (a port range) aren't supported yet and
-  are skipped on import.
+- Splitting the TLS hello and Hysteria2 port hopping were checked against
+  Xray and local test servers, not against a real filter yet. Port hopping
+  only works if the server accepts every port in the link's range.
+- **Trust certificate** works for servers over TCP. Hysteria2 links with
+  `insecure=1` need a new link with `pcs` from your provider.
 - OpenVPN servers can only have their download speed tested while you're
   connected to them, since they run in VPN mode only.
 - OpenVPN servers work in VPN mode only, and only client configs with

@@ -259,6 +259,43 @@ The permits for TunRay's own cores mean a UDP flow Xray keeps for a direct
 route can still leave outside the tunnel while connected, as described in
 Xray issue #7533. The kill switch doesn't change that.
 
+## Censored networks
+
+**Split the TLS hello** adds Xray's `fragment` mask to the server's outbound
+(`streamSettings.finalmask.tcp`), with the packets, lengths and delays from
+Settings. It goes only on TLS and REALITY servers over TCP-based transports,
+in tests, App ports, Whole PC and VPN mode. Before, a split like this needed
+an extra `freedom` outbound. The mask works on the outbound itself, so a test
+or connection bound to your real adapter stays bound. In VPN mode the engine
+sends the split to the service with the start request. A service older than
+the app refuses the field, so the engine asks the service's version first and
+says so instead of starting without the split.
+
+**Default TLS fingerprint** fills `tlsSettings.fingerprint` for TLS servers
+whose link names none, when a config is built. It is never saved to the
+server, so it doesn't change server ids or what the link says. In VPN mode
+the engine fills it into the copy of the server it sends to the service.
+
+**Hysteria2 port hopping.** The parser reads a port list from the address
+(`host:443,20000-30000`) or from `mport`, keeps it tidied in the server's
+extras with `hop-interval`, and puts the first port in the server's port. The
+list is part of the server's id, so the same server with another port list is
+another server. The outbound gets Xray's `udphop` mask first in
+`finalmask.udp`, ahead of salamander, with the ports and an interval (30
+seconds by default, 5 seconds at least). Xray then dials a new port from the
+list at each interval.
+
+**Servers with `insecure=1`.** Xray 26 refuses `allowInsecure`, so TunRay
+leaves it out and such servers fail their certificate check. Their test and
+connect failures say why. **Trust certificate** opens a TLS connection to the
+server with the link's SNI and ALPN, accepts whatever certificate it shows,
+and closes once the certificate is in. The window shows its SHA-256 and asks.
+On yes, the engine saves it as the server's `pcs` pin, which Xray checks as
+`pinnedPeerCertSha256`. A pinned certificate is accepted even when it is
+self-signed, and any other is refused. Hysteria2 shows its certificate over
+QUIC, which this doesn't read, so those servers need a link with `pcs`. While
+the kill switch blocks traffic, the certificate can't be read.
+
 ## Staying connected
 
 If Xray stops, it is started again, up to 3 times a minute in VPN mode and 5 in
@@ -322,7 +359,9 @@ into the app, when you choose Restart to update. While the kill switch is on,
 the service looks up server names over HTTPS from Cloudflare (`1.1.1.1`) and
 Google (`8.8.8.8`), outside the tunnel. When you run a speed test, it
 downloads from Cloudflare's speed test (`speed.cloudflare.com`) or the address
-set in Settings › Testing, through the servers being tested. It makes no other
+set in Settings › Testing, through the servers being tested. **Trust
+certificate** opens one direct TLS connection to that server to read its
+certificate. It makes no other
 requests: no telemetry, accounts or IP lookups.
 
 ## When a connection fails

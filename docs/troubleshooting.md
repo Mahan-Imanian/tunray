@@ -34,6 +34,31 @@ icon stays, sign out and back in.
    blocked where you are, every server looks dead.
 3. Raise **Give up after** in **Settings › Testing** for slow servers.
 4. Update the subscription. Providers change server addresses and keys.
+5. If servers fail only on one network, such as at work or in a country that
+   filters traffic, try **Split the TLS hello** in **Settings › Censorship**.
+   It helps only where a filter reads the server name, and it can slow
+   connections down, so turn it off again if it changes nothing.
+
+**"This link turns certificate checks off (insecure=1)".**
+The server uses its own certificate, and its link asks to skip the check.
+Xray no longer allows that. Right-click the server, pick **Trust
+certificate…**, compare the fingerprint with the one your provider gives if
+you can, and click **Trust certificate**. TunRay then accepts only that
+certificate. If the server later gets a new certificate, it fails again:
+ask your provider for the new fingerprint or a link with `pcs`. Hysteria2
+servers can't be trusted this way and need a link with `pcs`.
+
+**"Trust certificate" says the server didn't answer.**
+*"The server didn't accept the connection"* or *"didn't answer in time"*: the
+server is offline or blocked on your network, so its certificate can't be
+read now. Try again later or from another network. While the kill switch
+blocks traffic, disconnect first.
+
+**A Hysteria2 server with port hopping fails.**
+Port hopping works only if the server accepts every port in the link's list,
+usually by forwarding the range to one port. If some ports aren't open,
+connections can stall after a hop to one of them. Ask your provider for the
+right range, or remove the range from the link to use a single port.
 
 **A server works in another app but fails in TunRay.**
 Open **Logs** right after the test and look for the server's error.
@@ -73,8 +98,8 @@ VPN that's connected. It may stop working once that VPN is off.
 
 **A link was skipped on import.**
 The import message gives the reason for each skipped line, for example a
-missing port or password. Hysteria2 links with port hopping (a port range)
-aren't supported yet.
+missing port or password, or a Hysteria2 port list that isn't made of ports
+and ranges like `443,20000-30000`.
 
 ## Connecting
 
@@ -146,6 +171,12 @@ no TunRay app is connected to it.
 The kill switch blocks every adapter but TunRay's, which would cut off the
 other VPN. Disconnect the other VPN, or turn the kill switch off in
 **Settings › Connection**. The message has a button that takes you there.
+
+**"Splitting the TLS hello in VPN mode needs a newer TunRay service".**
+The installed service is older than the app and doesn't know the split. VPN
+mode doesn't start rather than connect without it. Run the installer again to
+update the service, or turn **Split the TLS hello** off in **Settings ›
+Censorship**.
 
 **"The kill switch couldn't be turned on" or "needs a newer TunRay service".**
 Windows refused the kill switch's filters, or the installed service is older

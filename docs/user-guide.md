@@ -10,6 +10,7 @@ start with [Troubleshooting](troubleshooting.md).
 - [Connect](#connect)
 - [Choose who uses the connection](#choose-who-uses-the-connection)
 - [Kill switch](#kill-switch)
+- [Censored networks](#censored-networks)
 - [Subscriptions](#subscriptions)
 - [Rules](#rules)
 - [Activity and logs](#activity-and-logs)
@@ -240,6 +241,49 @@ The kill switch can't be used while another VPN is connected, because it
 would cut that VPN off. TunRay says so when you connect. If the TunRay service
 is older than the app, VPN mode doesn't start with the kill switch on, and
 reinstalling TunRay updates the service.
+
+## Censored networks
+
+**Settings › Censorship** holds ways to reach your servers on networks that
+filter them. Leave them off unless servers fail only on such a network.
+
+- **Split the TLS hello** (off by default) sends the start of each connection
+  in small pieces, so a filter that reads the server name has a harder time.
+  It's used for TLS and REALITY servers over TCP, WebSocket, gRPC,
+  HTTPUpgrade and XHTTP, in every mode. It can slow connections down a
+  little. **How to split** sets which packets are split (`tlshello` for only
+  the TLS hello, or a range like `1-3` for the first packets of any kind), the
+  piece size in bytes and the pause between pieces in milliseconds. Sizes and
+  pauses are ranges, and each piece picks a value in between. **Use the usual
+  values** puts back `tlshello`, `100-200` and `10-20`.
+- **Default TLS fingerprint** is the browser your TLS servers see TunRay as,
+  for links that don't name one. Links that name one keep it. **Xray
+  default**, the default, keeps what TunRay did before. Hysteria2 servers
+  don't use it.
+
+Changing either while connected reconnects once to apply it. In VPN mode the
+split needs the TunRay service from the same version. If the service is
+older, VPN mode doesn't start with the split on, and reinstalling TunRay
+updates the service.
+
+**Hysteria2 port hopping.** A Hysteria2 link can list several ports, like
+`hysteria2://…@example.com:443,20000-30000` or `mport=20000-30000`. TunRay
+then changes port every 30 seconds, or as often as the link's `hop-interval`
+says (from 5 seconds up). The server list tags such servers **port hopping**.
+The server has to accept every port in the list, usually by forwarding the
+range to one port.
+
+**Servers with their own certificate.** Some links say `insecure=1` because
+the server uses a certificate no browser would trust. Xray no longer accepts
+that setting, so these servers fail, and the failure now says why. To use one
+anyway, right-click it and pick **Trust certificate…**. TunRay connects to
+that server, shows the SHA-256 fingerprint of the certificate it shows and
+asks before trusting it. Trust it only if you expect this server to use its
+own certificate. If someone on the network was in the way just then, the
+certificate is theirs, so compare it with the fingerprint your provider gives
+if you can. Once trusted, TunRay accepts that certificate and no other, and
+tests the server again. This works for servers over TCP. A Hysteria2 link
+with `insecure=1` needs a new link with `pcs` from your provider.
 
 ## Subscriptions
 

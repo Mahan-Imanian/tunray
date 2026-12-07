@@ -86,6 +86,9 @@ winget install MahanImanian.TunRay
 ## 功能
 
 - 支持 VLESS（REALITY、XHTTP）、VMess、Trojan、Shadowsocks、Hysteria2 和 WireGuard。
+- 针对有过滤的网络，在 **设置 › 审查** 中：「拆分 TLS hello」（默认关闭）会把每个基于 TCP 的 TLS 或 REALITY 连接的开头分成小段发送，让读取服务器名称的过滤更难生效。「默认 TLS 指纹」用于没有指定指纹的链接。
+- Hysteria2 端口跳跃：带端口列表或范围的链接，比如 `:443,20000-30000` 或 `mport=`，每 30 秒换一次端口，链接设置了 `hop-interval` 时按链接的来。服务器需要接受该范围内的所有端口。
+- 使用自有证书、链接里写着 `insecure=1` 的服务器，Xray 已不再接受这一设置，现在失败时会说明原因。右键点击这类服务器并选择「信任证书…」，可以看到它的证书的 SHA-256 并信任它。之后 TunRay 只接受这一张证书。读取证书时只会连接这台服务器。此功能适用于基于 TCP 的服务器，带 `insecure=1` 的 Hysteria2 链接需要向提供商要一个带 `pcs` 的新链接。
 - 支持 OpenVPN 的 .ovpn 文件，可以一次拖入多个（仅限 VPN 模式，内置 OpenVPN 2.6.23）。连接所需的时间和 OpenVPN 自身的握手差不多，完全没有响应的服务器约 8 秒后判定失败。配置里会运行程序或读写文件的选项会在导入时移除，TunRay 会列出移除了哪些。
 - 下载速度测试：可以测所选服务器，也可以测当前连接，能看出哪些服务器虽然能连通但被限速。每次通过 Cloudflare 的测速服务（`speed.cloudflare.com`，或你自己设置的地址）下载最多 5、10 或 25 MB，一次测一个服务器，只在你运行测速时才会下载。
 - 可以从分享链接、base64 列表、Clash 或 sing-box 配置、订阅地址和二维码导入。
