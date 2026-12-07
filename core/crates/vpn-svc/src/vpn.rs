@@ -371,8 +371,7 @@ impl Controller {
                 let monitor = self.monitor(&engine, generation);
                 let check = match later {
                     Later::Nothing => None,
-                    Later::Adapter => Some(self.check_after_start(generation, None, plan.probe.clone(), names)),
-                    Later::Full(local) => Some(self.check_after_start(generation, Some(local), plan.probe.clone(), names)),
+                    later => Some(self.check_after_start(generation, later, plan.probe.clone(), names)),
                 };
                 *slot = Some(Session { generation, engine, monitor, check, base_rules });
                 flush_dns();
@@ -459,13 +458,43 @@ impl Controller {
         self.status()
     }
 
-    /// The check a quick start skipped. A miss stops this session, unless another has replaced it meanwhile.
-    fn check_after_start(self: &Arc<Self>, generation: u64, local: Option<LocalInbound>, probe: String, names: Vec<String>) -> tokio::task::JoinHandle<()> {
+    /// The check a quick start skipped. A miss is tried again with the same Xray while the server still answers through
+    /// Xray's own port, for up to AFTER_LIVE_GRACE: the first handshakes through a server after a cold start can take
+    /// seconds, and a restart would make them slow again. A miss after that stops this session, unless another has
+    /// replaced it meanwhile.
+    fn check_after_start(self: &Arc<Self>, generation: u64, later: Later, probe: String, names: Vec<String>) -> tokio::task::JoinHandle<()> {
         let me = self.clone();
         tokio::spawn(async move {
-            let checked = match &local {
-                Some(l) => verify(l, &probe, async { Ok(()) }).await,
-                None => through_adapter(&probe).await,
+            let t0 = std::time::Instant::now();
+            let checked = loop {
+                let r = match &later {
+                    Later::Full(l) => verify(l, &probe, async { Ok(()) }).await,
+                    _ => through_adapter(&probe).await,
+                };
+                let e = match r {
+                    Ok(ms) => break Ok(ms),
+                    Err(e) => e,
+                };
+                let text = format!("{e:#}");
+                let firewall = text.contains(vpn_svc::proto::FIREWALL_BLOCKED);
+                let local = match &later {
+                    Later::Adapter(Some(l)) | Later::Full(l) => Some(l),
+                    _ => None,
+                };
+                // verify() has just asked the server when it says it didn't answer.
+                let server = match local {
+                    Some(l) if !firewall && t0.elapsed() < AFTER_LIVE_GRACE && !text.contains(SERVER_SILENT) => server_answers(l, &probe).await,
+                    _ => false,
+                };
+                match after_live_next(server, firewall, t0.elapsed()) {
+                    AfterLive::Fail => break Err(e),
+                    AfterLive::Retry => {
+                        tracing::info!("VPN mode missed its check after going live, but the server answers through Xray, so it's checked again: {text}");
+                        // Windows keeps a failed lookup for a while, and would answer the next one from it.
+                        flush_dns();
+                        tokio::time::sleep(Duration::from_secs(1)).await;
+                    }
+                }
             };
             match checked {
                 Ok(ms) => {
@@ -755,7 +784,7 @@ impl Controller {
         let (supervisor, local, base_rules, ms, routes) = self.start_tun(plan, &data, None, &[], check).await?;
         let later = match check {
             Check::Tunnel => Later::Full(local),
-            Check::Server => Later::Adapter,
+            Check::Server => Later::Adapter(Some(local)),
             Check::Full => Later::Nothing,
         };
         Ok((Engine::Xray(supervisor, routes), ms, later, base_rules))
@@ -935,7 +964,7 @@ impl Controller {
         wait_for_lookups(&plan.probe).await;
         let checked = if plan.quick { wait_adapter().await.map(|()| 0) } else { tcp_through_adapter(&dns).await };
         match checked {
-            Ok(ms) => Ok((Engine::OpenVpn(run), ms, if plan.quick { Later::Adapter } else { Later::Nothing }, Vec::new())),
+            Ok(ms) => Ok((Engine::OpenVpn(run), ms, if plan.quick { Later::Adapter(None) } else { Later::Nothing }, Vec::new())),
             Err(e) => {
                 run.stop().await;
                 Err(e)
@@ -1093,10 +1122,34 @@ enum Check {
 /// What is checked once VPN mode is live.
 enum Later {
     Nothing,
-    /// Lookups and traffic through the adapter.
-    Adapter,
+    /// Lookups and traffic through the adapter. The local port, when Xray runs, tells a slow start from a dead server.
+    Adapter(Option<LocalInbound>),
     /// The server through this local port, then the adapter.
     Full(LocalInbound),
+}
+
+/// How long the check after going live keeps trying with the same Xray while the server answers through it.
+const AFTER_LIVE_GRACE: Duration = Duration::from_secs(30);
+
+/// What `verify` says when the server itself didn't answer through Xray's own port.
+const SERVER_SILENT: &str = "The server did not answer through Xray";
+
+#[derive(Debug, PartialEq)]
+enum AfterLive {
+    Retry,
+    Fail,
+}
+
+/// What a missed check after going live does next. It's tried again only while the server answers through Xray's own
+/// port and the grace lasts. A firewall that refuses won't change its mind, and a server that doesn't answer is dead.
+fn after_live_next(server_answers: bool, firewall: bool, elapsed: Duration) -> AfterLive {
+    if server_answers && !firewall && elapsed < AFTER_LIVE_GRACE { AfterLive::Retry } else { AfterLive::Fail }
+}
+
+/// Whether the server answers through Xray's own SOCKS port right now. Two tries, each up to 8 s.
+async fn server_answers(local: &LocalInbound, probe: &str) -> bool {
+    let socks = format!("socks5h://{}:{}@127.0.0.1:{}", local.creds.user, local.creds.pass, local.socks_port);
+    vpn_core::connect::verify_retry(&socks, probe, 2, Duration::from_secs(8)).await.is_ok()
 }
 
 async fn retry<F, Fut>(times: u32, gap: Duration, mut f: F) -> Result<u32>
@@ -1136,7 +1189,7 @@ async fn server_and_tunnel(local: &LocalInbound, probe: &str, tunnel: impl std::
                 // The server not answering explains the adapter failing too, and is the more useful message.
                 Err(e) if answered.is_none() => {
                     return match server.await {
-                        Err(s) => Err(s.context("The server did not answer through Xray")),
+                        Err(s) => Err(s.context(SERVER_SILENT)),
                         Ok(_) => Err(e),
                     };
                 }
@@ -1145,7 +1198,7 @@ async fn server_and_tunnel(local: &LocalInbound, probe: &str, tunnel: impl std::
             r = &mut server, if answered.is_none() => match r {
                 Ok(ms) if up => return Ok(ms),
                 Ok(ms) => answered = Some(ms),
-                Err(e) => return Err(e.context("The server did not answer through Xray")),
+                Err(e) => return Err(e.context(SERVER_SILENT)),
             },
         }
     }
@@ -1173,7 +1226,7 @@ async fn verify(local: &LocalInbound, probe: &str, tunnel: impl std::future::Fut
                     }
                     // The server not answering explains the adapter failing too, and is the more useful message.
                     Err(e) if !server_ok => match server.await {
-                        Err(s) => Err(s.context("The server did not answer through Xray")),
+                        Err(s) => Err(s.context(SERVER_SILENT)),
                         Ok(_) => Err(e),
                     },
                     Err(e) => Err(e),
@@ -1181,7 +1234,7 @@ async fn verify(local: &LocalInbound, probe: &str, tunnel: impl std::future::Fut
             }
             r = &mut server, if !server_ok => match r {
                 Ok(_) => server_ok = true,
-                Err(e) => return Err(e.context("The server did not answer through Xray")),
+                Err(e) => return Err(e.context(SERVER_SILENT)),
             },
         }
     }
@@ -1517,7 +1570,21 @@ fn remove_stale_adapters() {}
 
 #[cfg(test)]
 mod tests {
-    use super::same_subnet;
+    use super::{AFTER_LIVE_GRACE, AfterLive, after_live_next, same_subnet};
+    use std::time::Duration;
+
+    #[test]
+    fn a_missed_check_after_going_live_is_retried_only_while_the_server_answers() {
+        // A cold start: the server answers through Xray, so the same Xray is checked again.
+        assert_eq!(after_live_next(true, false, Duration::from_secs(8)), AfterLive::Retry);
+        // A dead server fails at once.
+        assert_eq!(after_live_next(false, false, Duration::from_secs(8)), AfterLive::Fail);
+        // A firewall that refuses won't change its mind.
+        assert_eq!(after_live_next(true, true, Duration::from_secs(2)), AfterLive::Fail);
+        // The grace runs out.
+        assert_eq!(after_live_next(true, false, AFTER_LIVE_GRACE), AfterLive::Fail);
+        assert_eq!(after_live_next(true, false, AFTER_LIVE_GRACE - Duration::from_millis(1)), AfterLive::Retry);
+    }
 
     #[tokio::test]
     async fn the_first_handshake_wins_and_a_silent_host_waits_once() {
