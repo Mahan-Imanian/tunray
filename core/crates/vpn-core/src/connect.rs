@@ -16,6 +16,8 @@ pub struct Session {
     pub local: LocalInbound,
     pub verified_ms: u32,
     pub supervisor: Supervisor,
+    /// Loopback port of this core's traffic counters.
+    pub metrics_port: Option<u16>,
 }
 
 impl Session {
@@ -31,6 +33,14 @@ impl Session {
         self.supervisor.stop().await;
     }
 
+    /// Bytes through the server since this core started, from its loopback counters.
+    pub async fn traffic(&self) -> Result<crate::xray::stats::Counters> {
+        match self.metrics_port {
+            Some(port) => crate::xray::stats::read(port).await,
+            None => bail!("This connection has no traffic counters"),
+        }
+    }
+
     pub fn rules_handle(&self) -> crate::xray::process::RulesHandle {
         self.supervisor.rules_handle()
     }
@@ -41,9 +51,13 @@ impl Session {
     }
 }
 
-/// Each core gets its own routing API port, so rule changes never need a restart.
+/// Each core gets its own routing API port, so rule changes never need a restart, and its own port for the traffic
+/// counters.
 fn with_api(tuning: &Tuning, local: &LocalInbound) -> Tuning {
-    Tuning { api_port: free_port_except(&[local.socks_port, local.http_port, local.system_port.unwrap_or(0)]), ..tuning.clone() }
+    let taken = [local.socks_port, local.http_port, local.system_port.unwrap_or(0)];
+    let api_port = free_port_except(&taken);
+    let metrics_port = free_port_except(&[taken[0], taken[1], taken[2], api_port.unwrap_or(0)]);
+    Tuning { api_port, metrics_port, ..tuning.clone() }
 }
 
 /// Slow but working servers on filtered networks answered within 4.4 s in testing. Dead ones fail well inside 10 s.
@@ -108,7 +122,8 @@ pub async fn open_routed(bin: &std::path::Path, profile: &Profile, probe_url: &s
 
 pub async fn open_on(bin: &std::path::Path, profile: &Profile, probe_url: &str, local: LocalInbound, routing: &Routing, tuning: &Tuning) -> Result<Session> {
     let t0 = Instant::now();
-    let config = connect_config_tuned(profile, &local, routing, &with_api(tuning, &local))?;
+    let tuning = with_api(tuning, &local);
+    let config = connect_config_tuned(profile, &local, routing, &tuning)?;
     // Starting straight away saves a separate `xray -test` run. Only a failed start is checked, to say why.
     let supervisor = match Supervisor::start(bin.to_path_buf(), config.clone(), SupervisorOptions { ready_port: Some(local.socks_port), ..Default::default() }).await {
         Ok(s) => s,
@@ -118,7 +133,7 @@ pub async fn open_on(bin: &std::path::Path, profile: &Profile, probe_url: &str, 
     let verified = verify_retry(&socks_url_of(&local), probe_url, 3, VERIFY_TIMEOUT).await;
     tracing::debug!("open_on: xray ready {ready} ms, verified at {} ms", t0.elapsed().as_millis());
     match verified {
-        Ok(ms) => Ok(Session { profile: profile.clone(), local, verified_ms: ms, supervisor }),
+        Ok(ms) => Ok(Session { profile: profile.clone(), local, verified_ms: ms, supervisor, metrics_port: tuning.metrics_port }),
         Err(e) => {
             supervisor.stop().await;
             bail!("{} did not answer: {e:#}", profile.name)
@@ -128,9 +143,10 @@ pub async fn open_on(bin: &std::path::Path, profile: &Profile, probe_url: &str, 
 
 /// Starts a core without the reachability check, for a server that just passed one with the same config.
 pub async fn start_on(bin: &std::path::Path, profile: &Profile, local: LocalInbound, routing: &Routing, tuning: &Tuning, verified_ms: u32) -> Result<Session> {
-    let config = connect_config_tuned(profile, &local, routing, &with_api(tuning, &local))?;
+    let tuning = with_api(tuning, &local);
+    let config = connect_config_tuned(profile, &local, routing, &tuning)?;
     let supervisor = Supervisor::start(bin.to_path_buf(), config, SupervisorOptions { ready_port: Some(local.socks_port), ..Default::default() }).await?;
-    Ok(Session { profile: profile.clone(), local, verified_ms, supervisor })
+    Ok(Session { profile: profile.clone(), local, verified_ms, supervisor, metrics_port: tuning.metrics_port })
 }
 
 pub enum SwitchOutcome {

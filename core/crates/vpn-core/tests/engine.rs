@@ -635,3 +635,32 @@ async fn socks_and_http_configs_pass_xray_validation() {
         config_check(&bin, &cfg).await.unwrap_or_else(|e| panic!("{}: {e:#}", p.name));
     }
 }
+
+#[tokio::test]
+async fn live_traffic_counts_a_download_and_its_counters_stay_on_loopback() {
+    let Some(bin) = xray() else { return };
+    let (_server, profile) = local_vless_server(&bin).await;
+    let probe = format!("http://localhost:{}/", probe_server().await);
+    let session = connect::open(&bin, &profile, &probe, None).await.unwrap();
+    let port = session.metrics_port.expect("a live connection has traffic counters");
+    let before = session.traffic().await.unwrap();
+    // By name, so it goes through the server as a site would. The connection sends loopback addresses straight out.
+    let url = download_server(2_000_000, Duration::ZERO).await.replace("{bytes}", "2000000").replace("127.0.0.1", "localhost");
+    let http = reqwest::Client::builder().proxy(reqwest::Proxy::all(session.socks_url()).unwrap()).timeout(Duration::from_secs(10)).build().unwrap();
+    let body = http.get(&url).send().await.unwrap().bytes().await.unwrap();
+    assert_eq!(body.len(), 2_000_000);
+    let after = session.traffic().await.unwrap();
+    assert!(after.down - before.down >= 2_000_000, "downlink grew by {} bytes", after.down - before.down);
+    assert!(after.up > before.up);
+    // Reachable on loopback, and not on this PC's own network address. The UDP socket only picks a route, it sends nothing.
+    let udp = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
+    if udp.connect("192.0.2.1:9").is_ok()
+        && let Ok(addr) = udp.local_addr()
+        && !addr.ip().is_loopback()
+        && !addr.ip().is_unspecified()
+    {
+        let outside = tokio::time::timeout(Duration::from_secs(2), tokio::net::TcpStream::connect((addr.ip(), port))).await;
+        assert!(!matches!(outside, Ok(Ok(_))), "the counters answered on {}", addr.ip());
+    }
+    session.stop().await;
+}

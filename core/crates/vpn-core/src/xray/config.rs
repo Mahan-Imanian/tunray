@@ -62,11 +62,13 @@ pub struct Tuning {
     pub api_port: Option<u16>,
     /// TLS hello splitting and the default fingerprint, as for tests.
     pub shaping: Shaping,
+    /// Loopback port where Xray serves its traffic counters. Live connections only, never tests.
+    pub metrics_port: Option<u16>,
 }
 
 impl Default for Tuning {
     fn default() -> Self {
-        Self { mux: false, log_level: "warning".into(), interface: None, api_port: None, shaping: Shaping::default() }
+        Self { mux: false, log_level: "warning".into(), interface: None, api_port: None, shaping: Shaping::default(), metrics_port: None }
     }
 }
 
@@ -244,6 +246,14 @@ pub fn api_section(port: u16) -> Value {
     json!({ "tag": "api", "listen": format!("127.0.0.1:{port}"), "services": ["RoutingService"] })
 }
 
+/// Counts the bytes of every inbound and serves the counters as JSON at `/debug/vars` on a loopback port, for the
+/// live speed. Nothing listens beyond 127.0.0.1, and test configs never get it.
+pub fn with_metrics(cfg: &mut Value, port: u16) {
+    cfg["stats"] = json!({});
+    cfg["policy"] = json!({ "system": { "statsInboundUplink": true, "statsInboundDownlink": true } });
+    cfg["metrics"] = json!({ "tag": "metrics", "listen": format!("127.0.0.1:{port}") });
+}
+
 /// The rules of a proxy-mode connection: loopback stays local, then the user's rules.
 pub fn proxy_rules(routing: &crate::routing::Routing) -> Vec<Value> {
     std::iter::once(json!({ "type": "field", "ip": ["127.0.0.0/8", "::1/128"], "outboundTag": "direct" })).chain(routing.xray_rules()).collect()
@@ -279,6 +289,9 @@ fn assemble(proxy: Value, local: &LocalInbound, routing: &crate::routing::Routin
     if let Some(port) = tuning.api_port {
         cfg["api"] = api_section(port);
     }
+    if let Some(port) = tuning.metrics_port {
+        with_metrics(&mut cfg, port);
+    }
     cfg
 }
 
@@ -305,6 +318,8 @@ pub struct TunOptions {
     pub server_ips: Vec<std::net::IpAddr>,
     /// Split the TLS hello. The default fingerprint is already in the profile the engine sent.
     pub fragment: Option<Fragment>,
+    /// Loopback port for the traffic counters, as in `Tuning`.
+    pub metrics_port: Option<u16>,
 }
 
 impl Default for TunOptions {
@@ -320,6 +335,7 @@ impl Default for TunOptions {
             proxy_interface: None,
             server_ips: Vec::new(),
             fragment: None,
+            metrics_port: None,
         }
     }
 }
@@ -418,6 +434,9 @@ pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result
     ]);
     if let Some(port) = tun.api_port {
         cfg["api"] = api_section(port);
+    }
+    if let Some(port) = tun.metrics_port {
+        with_metrics(&mut cfg, port);
     }
     Ok(cfg)
 }
@@ -639,5 +658,22 @@ mod tests {
         let c = tun("vless://1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10@198.51.100.7:443?type=tcp&security=none&encryption=none#a", &["198.51.100.7"]);
         assert!(c["dns"].get("hosts").is_none());
         assert!(c["outbounds"][0]["streamSettings"].get("sockopt").is_none());
+    }
+
+    #[test]
+    fn traffic_counters_go_on_live_configs_only_and_stay_on_loopback() {
+        let p = crate::parse::parse_link(&format!("vless://{UUID}@198.51.100.7:443?type=tcp&security=none&encryption=none#a")).unwrap();
+        let local = LocalInbound::loopback(10880, 10881, Credentials::random());
+        let live = connect_config_tuned(&p, &local, &crate::routing::Routing::default(), &Tuning { metrics_port: Some(10990), ..Default::default() }).unwrap();
+        assert_eq!(live["metrics"], json!({ "tag": "metrics", "listen": "127.0.0.1:10990" }));
+        assert_eq!(live["stats"], json!({}));
+        assert_eq!(live["policy"]["system"], json!({ "statsInboundUplink": true, "statsInboundDownlink": true }));
+        let tun = tun_config(&p, &local, &TunOptions { metrics_port: Some(10991), ..Default::default() }).unwrap();
+        assert_eq!(tun["metrics"]["listen"], "127.0.0.1:10991");
+        let plain = connect_config_tuned(&p, &local, &crate::routing::Routing::default(), &Tuning::default()).unwrap();
+        let test = test_config(std::slice::from_ref(&p), &[10992], &Credentials::random()).config;
+        for c in [&plain, &test, &tun_config(&p, &local, &TunOptions::default()).unwrap()] {
+            assert!(c.get("metrics").is_none() && c.get("stats").is_none() && c.get("policy").is_none(), "{c}");
+        }
     }
 }
