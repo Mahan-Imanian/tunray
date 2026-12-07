@@ -74,6 +74,12 @@ versions may change behaviour and settings.
 - Problems on this PC during or after a VPN mode start (the adapter, a firewall, the Wintun driver) are no longer blamed on the server or marked as the server failing.
 - When VPN mode fails and TunRay goes back to the previous server, it waits until the check of your network has finished, and doesn't go back if you picked another server meanwhile.
 - If the sign-in of an OpenVPN server can't be prepared, the VPN mode connection that's running stays on instead of being restarted.
+- VPN mode now carries IPv6 too. TunRay's adapter gets its own IPv6 address, so IPv6 follows the VPN routes into the tunnel instead of leaving through Teredo outside it, where connections hung. Windows still tries IPv4 first for names that have both. This hasn't been run live on a PC yet.
+- In VPN mode, Xray answers lookups of `dns.google` and `cloudflare-dns.com` from their fixed IPv4 addresses, so apps that look them up never wait for a lookup or try IPv6.
+- A VPN mode connection that misses its check after going live is checked again with the same Xray for up to 30 seconds while the server still answers, instead of being torn down and restarted. The first handshakes through a server after a cold start can take a few seconds. A server that doesn't answer still fails.
+- Hysteria2 servers failed in VPN mode while they worked with App ports. Their UDP packets could follow the VPN routes back into the tunnel, so TunRay now adds a route to the server through the real adapter while VPN mode runs and removes it when VPN mode stops. This hasn't been run live on a PC yet.
+- Xray's "Unables to find local process name" line, logged for every connection an app rule can't match to a program, now shows in Logs once every 10 minutes.
+- A VPN app that runs in the background while disconnected, such as Mullvad, no longer counts as another VPN. A VPN counts once its adapter has an address.
 
 ## [0.2.8] - 2026-12-05
 

@@ -106,7 +106,10 @@ instead.
 
 App rules use Xray's `process` matcher, which looks up the program that
 opened each connection. The name is matched as written, capital letters
-included.
+included. When Windows won't say which program opened a connection, for
+example one from a protected system process, Xray logs "Unables to find local
+process name" for each one. TunRay keeps one such line every 10 minutes in
+Logs.
 
 ## The three modes
 
@@ -129,15 +132,28 @@ included.
 - **VPN mode.** The service runs Xray's TUN inbound. Xray adds the routes,
   binds its own connections to the physical adapter so they can't loop, answers
   DNS over DoH through the proxy, and adds Windows Filtering Platform rules
-  that stop DNS leaking outside the tunnel. With another VPN connected, Xray
+  that stop DNS leaking outside the tunnel. The adapter gets an IPv4 address
+  and a unique local IPv6 address (`fd54:756e:5261::1/126`), so IPv6 for the
+  internet follows the IPv6 routes into the tunnel instead of leaving through
+  Teredo or the real adapter. With only a unique local IPv6 address, Windows
+  still tries IPv4 first for names that have both. The DoH servers' own names
+  (`dns.google`, `cloudflare-dns.com`) are answered by Xray from fixed IPv4
+  addresses, so apps that look them up never wait for a lookup. A Hysteria2
+  server gets a host route through the real adapter while VPN mode runs, so
+  its UDP packets can't follow the VPN routes back into the tunnel. The route
+  is removed when VPN mode stops, and after a crash when the service starts. With another VPN connected, Xray
   leaves through that VPN's adapter (or around it, when a test showed the
   server answers that way) while local-network traffic keeps using the real
   adapter. It journals the one network setting it changes, clears the
   Windows DNS cache when VPN mode starts and stops so old answers aren't
   reused. It goes live once the adapter is up and a real request to your test
   address has passed through the server, then checks lookups and a request
-  through the adapter itself. If that check fails, VPN mode stops and says
-  why. Next to another VPN, or when App ports is running, both checks pass
+  through the adapter itself. A server's first encrypted handshakes after a
+  cold start can take a few seconds, so when that check fails while the
+  server still answers through Xray, the service clears the Windows DNS cache
+  and checks again with the same Xray, for up to 30 seconds. If the server
+  doesn't answer, a firewall refuses, or the 30 seconds run out, VPN mode
+  stops and says why. Next to another VPN, or when App ports is running, both checks pass
   before it goes live. A server
   given by name is looked up before the adapter comes up, and Xray keeps that
   address. The portable build has no service, so it connects with the app
@@ -201,8 +217,9 @@ unprotects one only to hand it to the service over its admin-only pipe.
 ## Other VPNs
 
 Every 3 seconds the engine checks the network adapters and the Windows proxy
-(read-only, about 15 ms). Another VPN counts only while its adapter is up, and
-another app's proxy only while it is set; an installed or running VPN app that
+(read-only, about 15 ms). Another VPN counts only while its adapter is up with
+an IPv4 address that isn't link-local, and another app's proxy only while it
+is set; an installed or running VPN app that
 isn't connected is ignored. Dial-up VPNs (IKEv2, SSTP, L2TP, PPTP) count too:
 Windows reports which dial-up connections are VPNs, so broadband PPPoE doesn't.
 When that changes, the window updates straight away.

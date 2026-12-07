@@ -161,6 +161,15 @@ diagnostics report with the full message.
 Another VPN or app has added routes that win over TunRay's, so traffic would go
 around the tunnel. Disconnect the other VPN, then try again.
 
+**VPN mode stops: "The server stopped answering after VPN mode went live".**
+After going live, VPN mode checks a lookup and a request through its adapter.
+Since 0.2.9 a miss is checked again with the same Xray for up to 30 seconds
+while the server still answers, because the first handshakes through a server
+can take a few seconds after a cold start. If it still stops, the server
+stopped answering or something on this PC blocks the adapter. The message
+after the colon says which. Test the server, or try App ports or Whole PC with
+it.
+
 **"A local port is already taken by another app".**
 Another program uses port 10880 or 10881. Pick other ports in
 **Settings › Local ports**. The message has an **Open Local ports** button that
