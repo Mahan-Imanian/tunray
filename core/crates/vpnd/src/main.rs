@@ -206,7 +206,7 @@ async fn main() -> Result<()> {
     // Run by Windows at sign-in after a shutdown that left the Windows proxy pointing at TunRay.
     if std::env::args().any(|a| a == "--restore-proxy") {
         let proxy = daemon::proxy_with_sign_in_restore(vpn_core::sysproxy::SystemProxy::new(data.join("sysproxy.journal.json")));
-        match vpn_core::sysproxy::restore_at_sign_in(&proxy, engine_running(&name)) {
+        match vpn_core::sysproxy::restore_at_sign_in(&proxy, || engine_running(&name)) {
             Ok(true) => tracing::info!("restored the Windows proxy settings TunRay had changed before the PC shut down"),
             Ok(false) => tracing::info!("nothing to restore, or the engine is running and restores it itself"),
             Err(e) => tracing::warn!("could not restore the Windows proxy settings: {e:#}"),

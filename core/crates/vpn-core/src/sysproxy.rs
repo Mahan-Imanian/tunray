@@ -233,9 +233,14 @@ impl SystemProxy {
 
 /// What `tunrayd --restore-proxy` does at sign-in: puts the proxy back from the journal and removes the RunOnce value,
 /// unless an engine is running. A live engine owns the journal and restores it itself when it starts.
-pub fn restore_at_sign_in(proxy: &SystemProxy, engine_running: bool) -> Result<bool> {
-    if engine_running {
+/// `engine_running` is asked while the journal lock is held. An engine opens its pipe before it touches the journal,
+/// so one that starts after the answer waits for this restore and then journals the restored setting.
+pub fn restore_at_sign_in(proxy: &SystemProxy, engine_running: impl FnOnce() -> bool) -> Result<bool> {
+    #[cfg(windows)]
+    let _lock = JournalLock::take();
+    if engine_running() {
         return Ok(false);
     }
+    // The mutex is recursive for this thread, so restore's own lock doesn't wait on this one.
     proxy.restore()
 }

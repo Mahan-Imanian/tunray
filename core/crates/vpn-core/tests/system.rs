@@ -59,12 +59,12 @@ fn whole_pc_proxy_is_restored_at_the_next_sign_in() {
     // The PC shuts down with the proxy on. At sign-in a live engine is left to restore it itself.
     engine.enable(24558).unwrap();
     let at_sign_in = SystemProxy::with_key(&journal, &key).restore_at_sign_in(&run_once, "unused".into());
-    assert!(!restore_at_sign_in(&at_sign_in, true).unwrap());
+    assert!(!restore_at_sign_in(&at_sign_in, || true).unwrap());
     assert!(journal.exists(), "a live engine's journal must be left alone");
     assert_eq!(at_sign_in.read().unwrap().enable, 1);
 
     // Without an engine, the proxy goes back and the value goes.
-    assert!(restore_at_sign_in(&at_sign_in, false).unwrap());
+    assert!(restore_at_sign_in(&at_sign_in, || false).unwrap());
     assert_eq!(at_sign_in.read().unwrap().enable, 0);
     assert!(!journal.exists());
     assert_eq!(at_sign_in.sign_in_command(), None);
@@ -72,7 +72,7 @@ fn whole_pc_proxy_is_restored_at_the_next_sign_in() {
     assert!(k.get_value::<String, _>(RUN_ONCE_NAME).is_err());
 
     // A second run finds nothing to do.
-    assert!(!restore_at_sign_in(&at_sign_in, false).unwrap());
+    assert!(!restore_at_sign_in(&at_sign_in, || false).unwrap());
 
     let _ = hkcu.delete_subkey_all(&root);
     let _ = std::fs::remove_dir_all(dir);
