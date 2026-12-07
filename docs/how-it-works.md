@@ -380,12 +380,15 @@ file go through the same checks as a change made in the window.
 
 - **Add** keeps everything you have and brings in servers by id,
   subscriptions by address and rules by what they match. A subscription whose
-  name is taken gets a number after it, and its servers move with it. Your
-  settings stay unless you turn on **Also restore settings**.
+  name is taken by a subscription or a group gets a number after it, and its
+  servers move with it. Servers added by hand in a group named like one of
+  your subscriptions go to a numbered group too, since an update replaces
+  every server in a subscription's group. Your settings stay unless you turn
+  on **Also restore settings**.
 - **Replace** disconnects first, then swaps the servers, subscriptions and
-  rules for the file's. It waits for a running test or subscription update,
-  and refuses a file in which it could read no server or subscription, so a
-  file from a newer TunRay can't empty your list.
+  rules for the file's. It is refused while a test or subscription update is
+  running, and for a file in which it could read no server or subscription,
+  so an empty file or one from a newer TunRay can't empty your list.
 
 The new state is built in memory, then saved file by file, subscriptions
 first and the server list last. Each save keeps the previous file as `.bak`,
