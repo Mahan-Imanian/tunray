@@ -48,7 +48,12 @@ export type ConnView = {
   vpn_service?: 'ready' | 'missing' | 'lost' | 'unknown' | ''
   /** The kill switch blocks traffic outside VPN mode's tunnel, and no session carries it. */
   blocked?: boolean
+  /** Bytes since connecting, as last counted. */
+  traffic?: { up_total: number; down_total: number } | null
 }
+
+/** Live speeds in bytes a second and the bytes since connecting, once a second while the window watches. */
+export type Traffic = { up_per_sec: number; down_per_sec: number; up_total: number; down_total: number }
 
 export type Mode = 'ports' | 'system' | 'vpn'
 
@@ -87,7 +92,8 @@ export type FailureCause =
 export type Snapshot = {
   servers: ServerView[]
   conn: ConnView
-  testing: { kind: TestKind; done: number; total: number; started_at: number } | null
+  /** `background`: the engine started this run on its own schedule (Retest in the background). */
+  testing: { kind: TestKind; done: number; total: number; started_at: number; background?: boolean } | null
   core: { version: string; verified: boolean; error: string | null }
   conflicts?: Conflict[]
   health?: HealthPoint[]
@@ -145,6 +151,10 @@ export type Settings = {
   fragment_settings?: Fragment
   /** TLS fingerprint for links that name none. Empty keeps Xray's own. */
   default_fingerprint?: string
+  /** Minutes between real tests of the live server's group while connected: 0 (off), 15, 30 or 60. */
+  retest_minutes?: number
+  /** After a background retest, move to a server that answered much faster. */
+  switch_to_faster?: boolean
   last_server?: string | null
   presets?: Preset[]
 }
@@ -164,11 +174,12 @@ export type EngineEvent =
   | { type: 'state'; snapshot: Snapshot }
   | { type: 'test_result'; id: string; kind: TestKind; result: LastResult; done: number; total: number }
   | { type: 'speed_result'; id: string; result: SpeedResult; done: number; total: number }
-  | { type: 'test_finished'; kind: TestKind; ok: number; total: number; cancelled: boolean; removed?: number }
-  | { type: 'notice'; level: string; title: string; detail: string | null; kind?: 'connect_failed' | 'switch_failed' | 'vpn_failed' | 'vpn_blocked' | 'server_down' | 'sub_expiring' | 'sub_quota' | 'kill_switch_blocking' | 'tests_blocked'; server?: string; kept?: string; diagnosis?: 'offline' | 'filtered' | 'server'; amount?: number; cause?: FailureCause }
+  | { type: 'test_finished'; kind: TestKind; ok: number; total: number; cancelled: boolean; removed?: number; background?: boolean }
+  | { type: 'notice'; level: string; title: string; detail: string | null; kind?: 'connect_failed' | 'switch_failed' | 'vpn_failed' | 'vpn_blocked' | 'server_down' | 'sub_expiring' | 'sub_quota' | 'kill_switch_blocking' | 'tests_blocked' | 'moved_faster'; server?: string; kept?: string; diagnosis?: 'offline' | 'filtered' | 'server'; amount?: number; cause?: FailureCause }
   | { type: 'log'; entry: LogLine }
   | { type: 'activity'; entries: ActivityEntry[] }
   | { type: 'health'; point: HealthPoint }
+  | ({ type: 'traffic' } & Traffic)
 
 export type Request =
   | { type: 'hello'; version: number }
@@ -203,6 +214,7 @@ export type Request =
   | { type: 'set_server_auth'; id: string; username: string; password: string }
   | { type: 'cert_fingerprint'; id: string }
   | { type: 'pin_certificate'; id: string; sha256: string }
+  | { type: 'watch_traffic'; on: boolean }
 
 /** A running app from `list_apps`. `exe` is what an app rule matches on, the rest is for showing it. */
 export type RunningApp = { exe: string; name: string; path: string; icon?: string }

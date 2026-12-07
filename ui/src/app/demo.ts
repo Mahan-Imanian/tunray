@@ -97,7 +97,7 @@ export function createDemoBackend(): Backend {
   if (want > seed.length) servers.forEach((s, i) => (s.name = `${s.name} ${i + 1}`))
   const conn: Snapshot['conn'] = { phase: 'off', live_id: null, target_id: null, verified_ms: null, since: null, socks: null, http: null, system_proxy: false, ...(BLOCKED ? { vpn_mode: true, vpn_service: 'ready' as const, blocked: true } : {}) }
   let testing: Snapshot['testing'] = null
-  let settings: Settings = { system_proxy: false, routing: { mode: 'rules', rules: [] }, test_concurrency: 16, test_timeout_secs: 6, probe_url: 'https://www.gstatic.com/generate_204', auto_switch: true, socks_port: 10880, http_port: 10881, local_auth: true, allow_lan: false, mux: false, log_level: 'warning', bypass: 'localhost;127.*;10.*;192.168.*;<local>', sub_auto_hours: 12, sub_via_proxy: true, connect_on_launch: 'off', kill_switch: BLOCKED, kill_switch_lan: true, speed_url: 'https://speed.cloudflare.com/__down?bytes={bytes}', speed_mb: 10, speed_secs: 10, fragment: false, fragment_settings: { packets: 'tlshello', length: [100, 200], delay: [10, 20] }, default_fingerprint: '' }
+  let settings: Settings = { system_proxy: false, routing: { mode: 'rules', rules: [] }, test_concurrency: 16, test_timeout_secs: 6, probe_url: 'https://www.gstatic.com/generate_204', auto_switch: true, socks_port: 10880, http_port: 10881, local_auth: true, allow_lan: false, mux: false, log_level: 'warning', bypass: 'localhost;127.*;10.*;192.168.*;<local>', sub_auto_hours: 12, sub_via_proxy: true, connect_on_launch: 'off', kill_switch: BLOCKED, kill_switch_lan: true, speed_url: 'https://speed.cloudflare.com/__down?bytes={bytes}', speed_mb: 10, speed_secs: 10, fragment: false, fragment_settings: { packets: 'tlshello', length: [100, 200], delay: [10, 20] }, default_fingerprint: '', retest_minutes: 0, switch_to_faster: false }
   const groups = [...new Set(servers.map((s) => s.group))]
   const subs: SubView[] = groups.slice(0, 2).map((g, i) => ({ id: 'ds' + i, name: g, url: `https://provider${i + 1}.example/sub`, updated_at: Date.now() - (i + 1) * 3_600_000 * 5, error: null, auto: true, count: 0, updating: false }))
   const activity = new Map<string, ActivityEntry>()
@@ -132,6 +132,28 @@ export function createDemoBackend(): Backend {
     if (health.length > 60) health.shift()
     emit({ type: 'health', point })
   }, 4000)
+  // Live traffic, sent once a second while the page watches, like the engine. Browsing comes in bursts.
+  let watching = false
+  const totals = { up: 0, down: 0 }
+  setInterval(() => {
+    if (conn.phase !== 'on') return
+    const burst = Math.random() < 0.3
+    const down = Math.round((burst ? 1.5e6 + Math.random() * 4e6 : 20e3 + Math.random() * 300e3))
+    const up = Math.round(down * (0.04 + Math.random() * 0.08))
+    totals.down += down
+    totals.up += up
+    conn.traffic = { up_total: totals.up, down_total: totals.down }
+    if (watching) emit({ type: 'traffic', up_per_sec: up, down_per_sec: down, up_total: totals.up, down_total: totals.down })
+  }, 1000)
+  // The background retest. Here a minute of the setting passes in a second, so it shows within a short look.
+  let lastRetest = 0
+  setInterval(() => {
+    const every = settings.retest_minutes ?? 0
+    if (!every || conn.phase !== 'on' || testing || Date.now() - Math.max(lastRetest, conn.since ?? 0) < every * 1000) return
+    lastRetest = Date.now()
+    const live = servers.find((s) => s.id === conn.live_id)
+    if (live) void test({ type: 'test', ids: servers.filter((s) => s.group === live.group).map((s) => s.id), kind: 'real', concurrency: 4 }, live.id)
+  }, 1000)
   let cancel = false
   const evs = new Set<(e: EngineEvent) => void>()
   const emit = (e: EngineEvent) => evs.forEach((f) => f(e))
@@ -194,11 +216,12 @@ export function createDemoBackend(): Backend {
     return null
   }
 
-  async function test(r: Req<'test'>) {
+  /** `background` is the live server when the demo's own schedule started the run. */
+  async function test(r: Req<'test'>, background?: string) {
     if (testing) throw new Error('A test is already running')
     if (r.kind === 'speed') return speedTest(servers.filter((s) => !r.ids || r.ids.includes(s.id)))
     const list = servers.filter((s) => !r.ids || r.ids.includes(s.id))
-    const t = { kind: r.kind, done: 0, total: list.length, started_at: Date.now() }
+    const t = { kind: r.kind, done: 0, total: list.length, started_at: Date.now(), ...(background ? { background: true } : {}) }
     testing = t
     cancel = false
     pushState()
@@ -219,10 +242,23 @@ export function createDemoBackend(): Backend {
         }),
       )
       testing = null
-      emit({ type: 'test_finished', kind: r.kind, ok, total: t.total, cancelled: cancel })
+      emit({ type: 'test_finished', kind: r.kind, ok, total: t.total, cancelled: cancel, ...(background ? { background: true } : {}) })
       pushState()
+      if (background && !cancel && settings.switch_to_faster) moveIfFaster(background, list)
     })()
     return null
+  }
+
+  // Like the engine: the live server at least twice as slow and 150 ms slower than the best one.
+  function moveIfFaster(liveId: string, list: ServerView[]) {
+    const live = servers.find((s) => s.id === liveId)
+    if (!live || conn.live_id !== liveId || live.real?.result !== 'ok') return
+    const best = list.filter((s) => s.id !== liveId && s.real?.result === 'ok').sort((a, b) => (a.real as { ms: number }).ms - (b.real as { ms: number }).ms)[0]
+    const [from, to] = [live.real.ms, best?.real?.result === 'ok' ? best.real.ms : Infinity]
+    if (!best || from < to * 2 || from - to < 150) return
+    Object.assign(conn, { live_id: best.id, verified_ms: to })
+    emit({ type: 'notice', level: 'info', title: `Moved to ${best.name}`, detail: `It answered in ${to} ms, and ${live.name} in ${from} ms.`, kind: 'moved_faster', server: best.name, kept: live.name, amount: to })
+    pushState()
   }
 
   let connGen = 0
@@ -424,7 +460,9 @@ export function createDemoBackend(): Backend {
         return connect(req)
       case 'disconnect':
         connGen++
-        Object.assign(conn, { phase: 'off', live_id: null, target_id: null, since: null, verified_ms: null, socks: null, http: null, blocked: false })
+        Object.assign(conn, { phase: 'off', live_id: null, target_id: null, since: null, verified_ms: null, socks: null, http: null, blocked: false, traffic: null })
+        totals.up = 0
+        totals.down = 0
         pushState()
         return null
       case 'set_vpn_mode':
@@ -447,6 +485,9 @@ export function createDemoBackend(): Backend {
       }
       case 'get_activity':
         return [...activity.values()]
+      case 'watch_traffic':
+        watching = req.on
+        return null
       case 'list_apps':
         return [
           { exe: 'Discord.exe', name: 'Discord', path: 'C:\\Users\\demo\\AppData\\Local\\Discord\\app-1.0.9187\\Discord.exe' },

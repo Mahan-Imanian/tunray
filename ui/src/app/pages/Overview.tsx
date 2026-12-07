@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { toast } from 'sonner'
 import { ArrowRight, Copy, Download, Loader2, Play, Power, ShieldAlert, Zap } from 'lucide-react'
 import { RES, SLOW_MS } from '../rows'
@@ -10,7 +10,8 @@ import { PageHead, RoutePill } from './ui'
 import { SessionClock } from '../SessionClock'
 import { Sparkline } from './Sparkline'
 import { StateGlyph } from '../controls'
-import { mbps, ms, t } from '../i18n'
+import { mbps, ms, rate, size, t } from '../i18n'
+import { watchTraffic } from '../backend'
 
 export default function Overview({ ctx }: { ctx: PageCtx }) {
   const { snap, servers } = ctx
@@ -37,6 +38,22 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
   const misses = health.length - okPoints.length
   const top = useMemo(() => [...ctx.activity.values()].filter((a) => a.outbound !== 'dns-out').sort((a, b) => b.count - a.count).slice(0, 6), [ctx.activity])
   const busy = snap?.testing != null
+
+  // Live traffic comes only while this page is in sight, so it costs nothing otherwise.
+  useEffect(() => {
+    const sync = () => watchTraffic(document.visibilityState === 'visible')
+    sync()
+    document.addEventListener('visibilitychange', sync)
+    return () => {
+      document.removeEventListener('visibilitychange', sync)
+      watchTraffic(false)
+    }
+  }, [])
+  const tr = ctx.traffic
+  // Before the first reading, the engine's last totals stand in.
+  const counted = tr.now ?? (conn?.traffic ? { up_per_sec: 0, down_per_sec: 0, ...conn.traffic } : null)
+  const downPts = useMemo(() => tr.history.map((h) => ({ at: h.at, ms: h.down })), [tr.history])
+  const upPts = useMemo(() => tr.history.map((h) => ({ at: h.at, ms: h.up })), [tr.history])
 
   const mode = [
     { k: t('Mode'), v: MODE_LABEL[modeOf(conn)] },
@@ -137,6 +154,49 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
           ) : (
             <div className="card-empty">{on ? t('The first checks arrive within a minute of connecting.') : t('Connect to see how your server holds up over time.')}</div>
           )}
+          {on && (
+            <div className="traffic" role="group" aria-label={t('Traffic')}>
+              <div className="card-h">
+                <h3>{t('Traffic')}</h3>
+                <span className="card-note">{t('Counted on this PC since you connected')}</span>
+              </div>
+              {counted ? (
+                <>
+                  <div className="stats four" aria-live="off">
+                    <div>
+                      <b>{tr.now ? rate(counted.down_per_sec) : '–'}</b>
+                      <span>{t('Download')}</span>
+                    </div>
+                    <div>
+                      <b>{tr.now ? rate(counted.up_per_sec) : '–'}</b>
+                      <span>{t('Upload')}</span>
+                    </div>
+                    <div>
+                      <b>{size(counted.down_total)}</b>
+                      <span>{t('Downloaded')}</span>
+                    </div>
+                    <div>
+                      <b>{size(counted.up_total)}</b>
+                      <span>{t('Uploaded')}</span>
+                    </div>
+                  </div>
+                  {downPts.length >= 2 && (
+                    <Sparkline
+                      height={56}
+                      points={downPts}
+                      format={rate}
+                      floor={50_000}
+                      name={t('Down')}
+                      label={t('Speed over the last {n} seconds, download {down}, upload {up}', { n: downPts.length, down: rate(counted.down_per_sec), up: rate(counted.up_per_sec) })}
+                      second={{ points: upPts, tone: '--org-t', name: t('Up') }}
+                    />
+                  )}
+                </>
+              ) : (
+                <div className="card-empty">{t("Speeds show here a moment after connecting. OpenVPN servers aren't counted.")}</div>
+              )}
+            </div>
+          )}
         </section>
 
         <section className="card" aria-label={t('Servers')}>
@@ -160,7 +220,11 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
           <div className="card-actions">
             <button className="btn ghost" onClick={ctx.testAll} disabled={busy || ctx.engineDown || servers.length === 0}>
               <Play size={14} aria-hidden />
-              {busy ? t('Testing {done} of {total}', { done: snap?.testing?.done ?? 0, total: snap?.testing?.total ?? 0 }) : t('Test all')}
+              {busy
+                ? snap?.testing?.background
+                  ? t('Retesting in the background, {done} of {total}', { done: snap.testing.done, total: snap.testing.total })
+                  : t('Testing {done} of {total}', { done: snap?.testing?.done ?? 0, total: snap?.testing?.total ?? 0 })
+                : t('Test all')}
             </button>
             <button className="btn link" onClick={() => ctx.go('servers')}>
               {t('Open servers')} <ArrowRight size={14} aria-hidden />

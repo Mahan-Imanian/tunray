@@ -71,7 +71,7 @@ export default function VpnApp() {
   useLang()
   const theme = useTheme()
   const dark = theme === 'dark' ? ' dark' : ''
-  const { snap, link, error, call, onFinishRef, kind, activity, logs, clearActivity, clearLogs } = useEngine()
+  const { snap, link, error, call, onFinishRef, kind, activity, logs, clearActivity, clearLogs, traffic } = useEngine()
   const [page, setPage] = useState<Page>('servers')
   useEffect(() => {
     setLogsOpener(() => setPage('logs'))
@@ -236,6 +236,8 @@ export default function VpnApp() {
   useEffect(() => {
     onFinishRef.current = (e) => {
       setPending(new Set())
+      // Nobody asked for a background run, so it ends without a word. The list shows its results.
+      if (e.background) return
       setTestsDone((n) => n + 1)
       const one = single
       setSingle(null)
@@ -776,6 +778,7 @@ export default function VpnApp() {
     clearLogs,
     addServers: () => setAddOpen(true),
     engineDown,
+    traffic,
   }
   const engineMsg = error ?? (snap && !snap.core.verified ? `${t('The Xray engine failed its integrity check.')} ${snap.core.error ?? ''}` : link.error ?? t('Starting the engine…'))
 
@@ -959,7 +962,7 @@ export default function VpnApp() {
                 <>{group ? t('Test group') : t('Test all')}</>
               )}
             </TooltipTrigger>
-            <TooltipContent>{busy ? t('Stop the test') : t('Real delay test through Xray for every server shown')}</TooltipContent>
+            <TooltipContent>{busy ? (testingNow?.background ? t('Stop the background retest') : t('Stop the test')) : t('Real delay test through Xray for every server shown')}</TooltipContent>
           </Tooltip>
           <Tooltip>
             <TooltipTrigger

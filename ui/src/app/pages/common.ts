@@ -4,6 +4,7 @@
 import { getLang, t } from '../i18n'
 import type { Row } from '../rows'
 import type { ActivityEntry, LogLine, Request, RuleAction, Snapshot, Mode } from '../types'
+import type { TrafficState } from '../useEngine'
 
 export type Page = 'overview' | 'servers' | 'rules' | 'activity' | 'logs' | 'settings'
 
@@ -23,6 +24,8 @@ export type PageCtx = {
   clearLogs: () => void
   addServers: () => void
   engineDown: boolean
+  /** Live speeds and totals, while the Overview watches them. */
+  traffic: TrafficState
 }
 
 // Getters, so labels follow the language picked after this module loads.

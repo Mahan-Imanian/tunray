@@ -6,9 +6,15 @@ import { backend } from './backend'
 import { explainFailure } from './failures'
 import { known } from './i18n'
 import { dismiss, engineText, notify } from './notify'
-import type { ActivityEntry, EngineEvent, LinkStatus, LogLine, Request, Snapshot } from './types'
+import type { ActivityEntry, EngineEvent, LinkStatus, LogLine, Request, Snapshot, Traffic } from './types'
 
 const MAX_LOGS = 2000
+/** Seconds of live speed kept for the Overview's chart. */
+const MAX_RATES = 60
+
+/** The latest live traffic and the speeds of the last minute. Empty while disconnected. */
+export type TrafficState = { now: Traffic | null; history: { at: number; down: number; up: number }[] }
+const NO_TRAFFIC: TrafficState = { now: null, history: [] }
 const QUIET = new Set(['Disconnected', 'Settings applied'])
 const SETTLED_BY_CONNECT = ['connect_failed', 'switch_failed', 'vpn_failed', 'vpn_blocked', 'server_down', 'kill_switch_blocking']
 
@@ -20,6 +26,7 @@ export function useEngine() {
   const [error, setError] = useState<string | null>(null)
   const [activity, setActivity] = useState<Map<string, ActivityEntry>>(() => new Map())
   const [logs, setLogs] = useState<LogLine[]>([])
+  const [traffic, setTraffic] = useState<TrafficState>(NO_TRAFFIC)
   const onFinishRef = useRef<((e: Extract<EngineEvent, { type: 'test_finished' }>) => void) | null>(null)
 
   useEffect(() => {
@@ -27,6 +34,8 @@ export function useEngine() {
       switch (e.type) {
         case 'state':
           setSnap(e.snapshot)
+          // A new connection counts from zero.
+          if (e.snapshot.conn?.phase !== 'on') setTraffic(NO_TRAFFIC)
           // A failure toast stays until closed, so it goes once a connection is up again.
           if (e.snapshot.conn?.phase === 'on') for (const kind of SETTLED_BY_CONNECT) dismiss(`notice-${kind}`)
           // The window shows the block itself, so its toast goes once the block ends.
@@ -80,6 +89,11 @@ export function useEngine() {
         case 'health':
           setSnap((s) => (s ? { ...s, health: [...(s.health ?? []).slice(-59), e.point] } : s))
           break
+        case 'traffic': {
+          const now: Traffic = { up_per_sec: e.up_per_sec, down_per_sec: e.down_per_sec, up_total: e.up_total, down_total: e.down_total }
+          setTraffic((tr) => ({ now, history: [...tr.history.slice(-(MAX_RATES - 1)), { at: Date.now(), down: now.down_per_sec, up: now.up_per_sec }] }))
+          break
+        }
       }
     })
     const offSt = backend.onStatus((s) => {
@@ -129,5 +143,5 @@ export function useEngine() {
     void backend.rpc({ type: 'clear_logs' }).catch(() => {})
   }, [])
 
-  return { snap, link, error, call, onFinishRef, kind: backend.kind, activity, logs, clearActivity, clearLogs }
+  return { snap, link, error, call, onFinishRef, kind: backend.kind, activity, logs, clearActivity, clearLogs, traffic }
 }

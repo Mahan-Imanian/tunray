@@ -16,6 +16,7 @@ const TITLES = {
   sub_quota: () => '{name} has used {n}% of its traffic',
   kill_switch_blocking: () => 'VPN mode dropped, so traffic is blocked',
   tests_blocked: () => "Failed tests weren't saved",
+  moved_faster: () => 'Moved to {name}',
 } as const
 
 const WHY = {
@@ -96,6 +97,7 @@ export function explainFailure(e: Notice): Failure {
   }
   const title = e.kind ? t(TITLES[e.kind](), { name: e.server ?? '', n: e.amount ?? 0 }) : known(e.title)
   if (e.kind === 'sub_expiring' || e.kind === 'sub_quota') return { title, lead: t('Renew it with your provider to keep using its servers.') }
+  if (e.kind === 'moved_faster') return { title, lead: t('A background retest found it answers in {ms} ms, much faster than {name}.', { ms: e.amount ?? 0, name: e.kept ?? '' }) }
   if (e.kind === 'tests_blocked') return { title, lead: t('The kill switch blocked traffic during the test, so a failed result may not mean the server is down. Results left out: {n}.', { n: e.amount ?? 0 }) }
   if (e.kind === 'kill_switch_blocking') {
     // Why VPN mode dropped, then what happens now. The usual next step would be to connect again, which TunRay already does.

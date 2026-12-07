@@ -92,6 +92,27 @@ export function setTrayLabels(labels: Record<string, string>) {
   void import('@tauri-apps/api/core').then(({ invoke }) => invoke('set_tray_labels', { labels })).catch(() => {})
 }
 
+/**
+ * Starts or stops the live traffic events. In the app the shell decides, since the tray tooltip may want them too,
+ * and the engine reads its counters only while someone does.
+ */
+export function watchTraffic(on: boolean) {
+  if (!isTauri) return void backend.rpc({ type: 'watch_traffic', on }).catch(() => {})
+  void import('@tauri-apps/api/core').then(({ invoke }) => invoke('watch_traffic', { on })).catch(() => {})
+}
+
+/** Whether the tray tooltip shows the live speed. Null in the browser preview, which has no tray. */
+export async function getTraySpeed(): Promise<boolean | null> {
+  if (!isTauri) return null
+  const { invoke } = await import('@tauri-apps/api/core')
+  return invoke<boolean>('get_tray_speed').catch(() => null)
+}
+
+export async function setTraySpeed(enabled: boolean) {
+  const { invoke } = await import('@tauri-apps/api/core')
+  await invoke('set_tray_speed', { enabled })
+}
+
 /** Asks the shell for what the tray left for the window: 'vpn' when VPN mode was picked there. */
 export async function takeTrayRequest(): Promise<string | null> {
   if (!isTauri) return null

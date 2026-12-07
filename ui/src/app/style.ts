@@ -228,6 +228,12 @@ export const CSS = `
 .hy .stats b { display:block; font-size:18px; line-height:24px; font-weight:600; font-variant-numeric:tabular-nums; }
 .hy .stats span { font-size:12px; color:var(--t2); }
 .hy .spark { height:84px; margin-top:12px; }
+.hy .traffic { margin-top:20px; padding-top:16px; border-top:1px solid var(--hair-row); }
+.hy .traffic h3 { margin:0; font-size:14px; line-height:20px; font-weight:600; }
+.hy .stats.four { grid-template-columns:repeat(4, minmax(0,1fr)); }
+.hy .stats.four b { font-size:17px; line-height:24px; white-space:nowrap; }
+.hy .traffic .spark { height:56px; }
+@media (max-width: 760px) { .hy .stats.four { grid-template-columns:repeat(2, minmax(0,1fr)); row-gap:12px; } }
 .hy .meter { display:flex; height:8px; border-radius:4px; overflow:hidden; background:var(--fg-08); gap:2px; }
 .hy .meter i { display:block; height:100%; }
 .hy .legend { list-style:none; margin:12px 0 0; padding:0; display:grid; grid-template-columns:1fr 1fr; gap:6px 16px; }

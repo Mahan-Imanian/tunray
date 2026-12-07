@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { ERROR_MS } from '../notify'
-import { getAutostart, openLink, revealReport, setAutostart } from '../backend'
+import { getAutostart, getTraySpeed, openLink, revealReport, setAutostart, setTraySpeed } from '../backend'
 import { UpdateCard } from '../UpdateUI'
 import { useUpdates } from '../updates'
 import { Archive, Cable, Check, Cpu, EyeOff, FileDown, Gauge, Heart, Info, Keyboard, Languages, LifeBuoy, Lock, Monitor, Plug, Rss, ShieldCheck, SunMoon, Waypoints, X } from 'lucide-react'
@@ -295,8 +295,10 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
     }
   }
   const [autostart, setAuto] = useState<boolean | null>(null)
+  const [traySpeed, setTraySpeedShown] = useState<boolean | null>(null)
   useEffect(() => {
     void getAutostart().then(setAuto)
+    void getTraySpeed().then(setTraySpeedShown)
   }, [])
   const upd = useUpdates()
   const put = (patch: Partial<SettingsT>, done?: string) => settings && save({ ...settings, ...patch }, done)
@@ -419,6 +421,24 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                           .catch(() => toast.error(t("Couldn't change the Windows start-up setting"), { duration: ERROR_MS }))
                       }
                       aria-label={t('Start with Windows')}
+                      className={SWITCH_CLS}
+                    />
+                  </label>
+                )}
+                {traySpeed != null && (
+                  <label className="srow">
+                    <span>
+                      <b>{t('Show speed in the tray tooltip')}</b>
+                      <small>{t('While connected, pointing at the tray icon shows the download and upload speed.')}</small>
+                    </span>
+                    <Switch
+                      checked={traySpeed}
+                      onCheckedChange={(v) =>
+                        void setTraySpeed(v)
+                          .then(() => setTraySpeedShown(v))
+                          .catch(() => toast.error(t("Couldn't change the tray setting"), { duration: ERROR_MS }))
+                      }
+                      aria-label={t('Show speed in the tray tooltip')}
                       className={SWITCH_CLS}
                     />
                   </label>
@@ -547,6 +567,37 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                   </span>
                   <Switch checked={settings?.test_after_import ?? true} disabled={disabled} onCheckedChange={(v) => put({ test_after_import: v })} aria-label={t('Test servers when they are added')} className={SWITCH_CLS} />
                 </div>
+                <div className="srow">
+                  <span>
+                    <b>{t('Retest in the background')}</b>
+                    <small>{t("While connected, test the live server's group again on a schedule, at most 200 servers and 4 at a time, so the list stays current. It uses a little data each time.")}</small>
+                  </span>
+                  <Choice
+                    label={t('Retest in the background')}
+                    value={String(settings?.retest_minutes ?? 0)}
+                    disabled={disabled}
+                    onChange={(v) => put({ retest_minutes: Number(v) })}
+                    items={[
+                      { value: '0', label: t('Off') },
+                      { value: '15', label: t('Every {n} min', { n: 15 }) },
+                      { value: '30', label: t('Every {n} min', { n: 30 }) },
+                      { value: '60', label: t('Every hour') },
+                    ]}
+                  />
+                </div>
+                <label className="srow nested">
+                  <span>
+                    <b>{t('Move to a much faster server')}</b>
+                    <small>{t('After a background retest, switch when another server answered at least twice as fast and 150 ms sooner. Never within 10 minutes of the last connect or switch. Open connections may drop when it switches.')}</small>
+                  </span>
+                  <Switch
+                    checked={settings?.switch_to_faster ?? false}
+                    disabled={disabled || !settings?.retest_minutes}
+                    onCheckedChange={(v) => put({ switch_to_faster: v })}
+                    aria-label={t('Move to a much faster server')}
+                    className={SWITCH_CLS}
+                  />
+                </label>
                 <div className="srow">
                   <span>
                     <b>{t('Remove failed servers after a test')}</b>
@@ -738,6 +789,10 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                 <li>
                   <Check size={14} aria-hidden />
                   <span>{t('Speed tests download from Cloudflare, or the address you set under Testing, only when you run one.')}</span>
+                </li>
+                <li>
+                  <Check size={14} aria-hidden />
+                  <span>{t('Live speeds are counted on this PC from Xray, which serves them only to this computer.')}</span>
                 </li>
                 <li>
                   <Check size={14} aria-hidden />
