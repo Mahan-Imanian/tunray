@@ -11,6 +11,7 @@ import { CSS } from './style'
 import { RES, ago, toRow, type Row } from './rows'
 import { useEngine } from './useEngine'
 import { ERROR_MS, engineText, notify, setLogsOpener } from './notify'
+import { setSettingsOpener } from './failures'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { mark } from './backend'
 import { ConnModule } from './ConnModule'
@@ -66,7 +67,15 @@ export default function VpnApp() {
   const [page, setPage] = useState<Page>('servers')
   useEffect(() => {
     setLogsOpener(() => setPage('logs'))
-    return () => setLogsOpener(null)
+    // The section scrolls into view once the Settings page has rendered.
+    setSettingsOpener((section) => {
+      setPage('settings')
+      setTimeout(() => document.getElementById(`set-${section}`)?.scrollIntoView({ block: 'start' }), 60)
+    })
+    return () => {
+      setLogsOpener(null)
+      setSettingsOpener(null)
+    }
   }, [])
   const [paletteOpen, setPaletteOpen] = useState(false)
   const servers = useMemo(() => (snap?.servers ?? []).map(toRow), [snap?.servers])
@@ -790,6 +799,7 @@ export default function VpnApp() {
           conflicts={conflicts}
           disabled={engineDown}
           linkLost={!link.connected && snap != null}
+          serviceLost={conn?.vpn_service === 'lost'}
           compact={page === 'overview'}
           rail={rail}
           onConnect={() => {

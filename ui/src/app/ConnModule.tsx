@@ -61,6 +61,8 @@ export function ConnModule(p: {
   rail?: boolean
   /** The window lost its link to the engine, so the last known state may be out of date. */
   linkLost?: boolean
+  /** The engine lost its link to the VPN-mode service and is checking that VPN mode still runs. */
+  serviceLost?: boolean
   compact?: boolean
   onConnect: () => void
   onDisconnect: () => void
@@ -69,15 +71,15 @@ export function ConnModule(p: {
   const { phase, server } = p
   const shown: Phase = p.switching ? 'on' : phase
 
-  const title = p.linkLost ? t('Reconnecting to the engine…') : phase === 'connecting' ? (p.switching ? t('Switching…') : t('Connecting…')) : phase === 'on' ? t('Protected') : t('Not protected')
+  const title = p.linkLost ? t('Reconnecting to the engine…') : p.serviceLost && phase === 'on' ? t('Checking VPN mode…') : phase === 'connecting' ? (p.switching ? t('Switching…') : t('Connecting…')) : phase === 'on' ? t('Protected') : t('Not protected')
   const serverSub = phase === 'connecting' ? t('Checking it answers…') : phase === 'on' ? `${server?.security === 'REALITY' ? 'REALITY' : server?.protocol ?? ''} · ${server?.transport ?? ''} · ${ms(p.verifiedMs ?? server?.delay ?? '–')}` : server ? (server.delay != null ? t('Ready · {ms} ms', { ms: server.delay }) : t('Ready, not tested yet')) : t('Pick a server to connect')
   const internetSub = phase === 'on' && server ? t('Through {name}', { name: server.name }) : t('Directly from this PC')
   const mode = p.mode
   const head = (
     <div className="cm-head" aria-live="polite">
-      <StateGlyph state={p.linkLost || phase === 'connecting' ? 'connecting' : phase} />
+      <StateGlyph state={p.linkLost || phase === 'connecting' || (p.serviceLost && phase === 'on') ? 'connecting' : phase} />
       <span className="cm-title">{title}</span>
-      {phase === 'on' && !p.linkLost && p.since && (
+      {phase === 'on' && !p.linkLost && !p.serviceLost && p.since && (
         <SessionClock className="cm-time" since={p.since} />
       )}
     </div>

@@ -45,10 +45,10 @@ export function useEngine() {
           // Disconnecting and applied settings already show in the window itself. Failures always carry a kind.
           if (!e.kind && QUIET.has(e.title)) break
           const level = e.level === 'error' ? 'error' : e.level === 'warning' || e.level === 'warn' ? 'warning' : 'info'
-          if (e.kind) {
+          if (e.kind || e.cause) {
             const f = explainFailure(e)
             // One toast per kind of failure, so a repeat replaces it instead of stacking up.
-            notify(level, f.title, { id: `notice-${e.kind}`, lead: f.lead, detail: f.detail, logs: level === 'error', persist: level === 'error' })
+            notify(level, f.title, { id: `notice-${e.kind ?? e.title}`, lead: f.lead, detail: f.detail, action: f.action, logs: level === 'error', persist: level === 'error' })
             break
           }
           // Only errors get the technical box. Other notices read as plain text.

@@ -25,7 +25,53 @@ const WHY = {
 // A start that failed on this PC arrives without a diagnosis, since checking the server's network would mislead.
 const LOCAL = new Set<Notice['kind']>(['connect_failed', 'switch_failed', 'vpn_failed'])
 
-export type Failure = { title: string; lead?: string; detail?: string }
+export type Cause = NonNullable<Notice['cause']>
+
+/** What happened and what to do next, for each cause code the engine sends. English is the key, as with t(). */
+const CAUSES: Record<Cause, { why: () => string; next?: () => string; settings?: string }> = {
+  port_taken: { why: () => t('Another app is using one of the local ports TunRay needs.'), next: () => t('Pick other ports in Settings, under Local ports.'), settings: 'ports' },
+  firewall_blocked: { why: () => t("A firewall or security app on this PC refused traffic through TunRay's adapter."), next: () => t('Allow TunRay in that app, or use Whole PC or App ports.') },
+  other_vpn: { why: () => t("Another VPN on this PC may be blocking traffic through TunRay's adapter."), next: () => t('Turn off its firewall or kill switch, or disconnect it, then try again.') },
+  adapter_down: { why: () => t("Windows didn't bring up TunRay's network adapter."), next: () => t('Try again. If it keeps failing, restart the PC.') },
+  adapter_traffic: { why: () => t("The server answered, but apps' traffic didn't pass through TunRay's adapter."), next: () => t('A firewall, security app or another VPN may be in the way. Turn it off and try again.') },
+  routes_elsewhere: { why: () => t("Windows sends traffic past TunRay's adapter, because another app's routes win over TunRay's."), next: () => t('Turn off other VPNs and try again.') },
+  tunnel_dns: { why: () => t("Website names couldn't be looked up through TunRay's adapter."), next: () => t('Try again, or try another server.') },
+  lookup_failed: { why: () => t("Windows couldn't look up the server's address."), next: () => t('Check that your internet works, then try again.') },
+  service_missing: { why: () => t("VPN mode needs the TunRay service, and it isn't installed or running."), next: () => t('Reinstall TunRay, or use Whole PC or App ports.') },
+  service_stopped: { why: () => t('The TunRay service stopped, and VPN mode with it.'), next: () => t('Turn VPN mode on again. If it keeps happening, save a diagnostics report in Settings, under Help.') },
+  core_missing: { why: () => t('A part of TunRay is missing or was changed.'), next: () => t('Reinstall TunRay to put it back.') },
+  core_failed: { why: () => t("The engine behind the connection didn't start."), next: () => t('Try again, or restart TunRay if it keeps failing.') },
+  core_crashed: { why: () => t('The engine behind the connection stopped several times in a row.'), next: () => t('Connect again. If it keeps happening, save a diagnostics report in Settings, under Help.') },
+  quick_check_failed: { why: () => t('The server stopped answering just after VPN mode went live.'), next: () => t('Try again, or try another server.') },
+  server_silent: { why: () => t("The OpenVPN server didn't answer."), next: () => t('It may be offline or blocked on this network. Try another server.') },
+  ovpn_auth_refused: { why: () => t('The OpenVPN server refused the username or password.'), next: () => t("Check them with Change sign-in in the server's menu.") },
+  ovpn_turned_away: { why: () => t('The OpenVPN server turned the connection down. It may be full, or it may need a username and password.'), next: () => t('Try again later, or try another server.') },
+  ovpn_needs_auth: { why: () => t('This OpenVPN server needs a username and password.'), next: () => t("Add them with Change sign-in in the server's menu.") },
+  ovpn_password: { why: () => t("The saved password can't be read on this PC."), next: () => t("Enter it again with Change sign-in in the server's menu.") },
+  ovpn_config: { why: () => t("This OpenVPN config uses an option TunRay doesn't allow."), next: () => t('Ask your provider for a standard config.') },
+  ovpn_stopped: { why: () => t('OpenVPN stopped. Its own reason is in the details.') },
+  ovpn_routes_missing: { why: () => t("OpenVPN connected, but Windows doesn't send traffic into its tunnel."), next: () => t("Another app's routes may win over OpenVPN's. Turn off other VPNs and try again.") },
+  cancelled: { why: () => t('The start was cancelled.') },
+}
+
+/** Opens a section of Settings, set by the app window. */
+let openSettings: ((section: string) => void) | null = null
+export function setSettingsOpener(f: ((section: string) => void) | null) {
+  openSettings = f
+}
+
+export type Failure = { title: string; lead?: string; detail?: string; action?: { label: string; run: () => void } }
+
+/** A cause's explanation and next step, and a button to the setting that fixes it. */
+function explainCause(cause: Cause | undefined, diagnosed: boolean): Pick<Failure, 'action'> & { lines: string[] } {
+  const c = cause ? CAUSES[cause] : undefined
+  if (!c) return { lines: [] }
+  // A diagnosis of the network says more about what to do than a generic next step.
+  const lines = [c.why(), ...(c.next && !diagnosed ? [c.next()] : [])]
+  const section = c.settings
+  const action = section && openSettings ? { label: t('Open Local ports'), run: () => openSettings?.(section) } : undefined
+  return { lines, action }
+}
 
 export function explainFailure(e: Notice): Failure {
   if (e.kind === 'sub_expiring' && e.amount === 0) return { title: t('{name} has expired', { name: e.server ?? '' }), lead: t('Renew it with your provider to keep using its servers.') }
@@ -33,12 +79,16 @@ export function explainFailure(e: Notice): Failure {
     if (!e.server) return { title: t('A firewall blocks VPN mode'), lead: t("A firewall or security app on this PC refused traffic through TunRay's adapter. Whole PC and App ports still work.") }
     return { title: t(TITLES.vpn_blocked(), { name: e.server }), lead: t("{name}'s firewall only lets traffic out through its own adapter. To use VPN mode, turn off its firewall or kill switch, or disconnect it. Whole PC and App ports work alongside it.", { name: e.server }) }
   }
-  const title = e.kind ? t(TITLES[e.kind](), { name: e.server ?? '', n: e.amount ?? 0 }) : e.title
+  const title = e.kind ? t(TITLES[e.kind](), { name: e.server ?? '', n: e.amount ?? 0 }) : known(e.title)
   if (e.kind === 'sub_expiring' || e.kind === 'sub_quota') return { title, lead: t('Renew it with your provider to keep using its servers.') }
   const lines: string[] = []
   if (e.kept) lines.push(t('Still connected through {name}', { name: e.kept }) + '.')
+  // Codes from an older or newer engine that this app doesn't know fall back to the text matching below.
+  const cause = e.cause && Object.hasOwn(CAUSES, e.cause) ? e.cause : undefined
+  const { lines: why, action } = explainCause(cause, !!e.diagnosis)
+  lines.push(...why)
   if (e.diagnosis) lines.push(WHY[e.diagnosis]())
-  else if (LOCAL.has(e.kind)) lines.push(t('The problem is on this PC, not the server.'), t('Try again, or restart TunRay if it keeps failing.'))
+  else if (!cause && LOCAL.has(e.kind)) lines.push(t('The problem is on this PC, not the server.'), t('Try again, or restart TunRay if it keeps failing.'))
   let detail = e.detail?.trim() || undefined
   // The engine repeats the kept server at the start of the detail. The line above already says it.
   const repeat = e.kept ? [`Still connected through ${e.kept}. `, `Back on ${e.kept}. `].find((p) => detail?.startsWith(p)) : undefined
@@ -50,5 +100,5 @@ export function explainFailure(e: Notice): Failure {
   }
   // server_down's detail is a fixed engine sentence the diagnosis already covers.
   if (e.kind === 'server_down' && lines.length) detail = undefined
-  return { title, lead: lines.join('\n') || undefined, detail }
+  return { title, lead: lines.join('\n') || undefined, detail, action }
 }

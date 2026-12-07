@@ -35,10 +35,37 @@ export type ConnView = {
   system_proxy: boolean
   auth?: string | null
   vpn_mode?: boolean
-  vpn_service?: 'ready' | 'missing' | 'unknown' | ''
+  /** 'lost': the link to the service dropped while VPN mode was on, and the engine is checking that it still runs. */
+  vpn_service?: 'ready' | 'missing' | 'lost' | 'unknown' | ''
 }
 
 export type Mode = 'ports' | 'system' | 'vpn'
+
+/** Why a failure happened, from the engine's `cause_of`. */
+export type FailureCause =
+  | 'port_taken'
+  | 'firewall_blocked'
+  | 'other_vpn'
+  | 'adapter_down'
+  | 'adapter_traffic'
+  | 'routes_elsewhere'
+  | 'tunnel_dns'
+  | 'lookup_failed'
+  | 'service_missing'
+  | 'service_stopped'
+  | 'core_missing'
+  | 'core_failed'
+  | 'core_crashed'
+  | 'quick_check_failed'
+  | 'server_silent'
+  | 'ovpn_auth_refused'
+  | 'ovpn_turned_away'
+  | 'ovpn_needs_auth'
+  | 'ovpn_password'
+  | 'ovpn_config'
+  | 'ovpn_stopped'
+  | 'ovpn_routes_missing'
+  | 'cancelled'
 
 export type Snapshot = {
   servers: ServerView[]
@@ -97,7 +124,7 @@ export type EngineEvent =
   | { type: 'state'; snapshot: Snapshot }
   | { type: 'test_result'; id: string; kind: TestKind; result: LastResult; done: number; total: number }
   | { type: 'test_finished'; kind: TestKind; ok: number; total: number; cancelled: boolean; removed?: number }
-  | { type: 'notice'; level: string; title: string; detail: string | null; kind?: 'connect_failed' | 'switch_failed' | 'vpn_failed' | 'vpn_blocked' | 'server_down' | 'sub_expiring' | 'sub_quota'; server?: string; kept?: string; diagnosis?: 'offline' | 'filtered' | 'server'; amount?: number }
+  | { type: 'notice'; level: string; title: string; detail: string | null; kind?: 'connect_failed' | 'switch_failed' | 'vpn_failed' | 'vpn_blocked' | 'server_down' | 'sub_expiring' | 'sub_quota'; server?: string; kept?: string; diagnosis?: 'offline' | 'filtered' | 'server'; amount?: number; cause?: FailureCause }
   | { type: 'log'; entry: LogLine }
   | { type: 'activity'; entries: ActivityEntry[] }
   | { type: 'health'; point: HealthPoint }

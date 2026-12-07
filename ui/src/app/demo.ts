@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 // In-browser stand-in for vpnd so the UI can be developed without the desktop shell.
-import type { ActivityEntry, Backend, EngineEvent, HealthPoint, ImportSummary, LastResult, LinkStatus, LogLine, Request, RunningApp, ServerView, Settings, Snapshot, SubUpdate, SubView } from './types'
+import type { ActivityEntry, Backend, EngineEvent, FailureCause, HealthPoint, ImportSummary, LastResult, LinkStatus, LogLine, Request, RunningApp, ServerView, Settings, Snapshot, SubUpdate, SubView } from './types'
 
 const seed: [string, string, string, string, string, number][] = [
   ['Frankfurt REALITY', 'Main subscription', 'VLESS', 'TCP', 'REALITY', 443],
@@ -41,8 +41,12 @@ type Req<K extends Request['type']> = Extract<Request, { type: K }>
 // ?fail=local or ?fail=server makes every connect fail, to check the failure toasts.
 const FAIL = new URLSearchParams(location.search).get('fail')
 const LOCAL_FAIL = "Xray did not open port 7754 within 8000 ms.\nXray's last lines:\nFailed to start: main: failed to load config files\n> infra/conf: failed to listen on 127.0.0.1:10880\n> bind: Only one usage of each socket address is normally permitted."
-// Like the engine: a failure on this PC comes without a diagnosis of the network.
-const diagnosis = (r: LastResult) => ('reason' in r && r.reason === LOCAL_FAIL ? {} : { diagnosis: 'server' as const })
+// Like the engine: a failure on this PC comes with its cause instead of a diagnosis of the network.
+const diagnosis = (r: LastResult) => ('reason' in r && r.reason === LOCAL_FAIL ? { cause: 'port_taken' as const } : { diagnosis: 'server' as const })
+// ?cause=adapter_down (any cause code) makes every connect fail in VPN mode with that cause, to check its toast.
+const CAUSE = new URLSearchParams(location.search).get('cause') as FailureCause | null
+// ?lost=1 shows a VPN-mode connection whose engine is checking a dropped link to the service.
+const LOST = new URLSearchParams(location.search).has('lost')
 
 export function createDemoBackend(): Backend {
   let n = 0
@@ -165,6 +169,12 @@ export function createDemoBackend(): Backend {
     if (gen !== connGen) return null
     const res = outcome(s)
     conn.target_id = null
+    if (CAUSE) {
+      Object.assign(conn, { phase: 'off', live_id: null, since: null, verified_ms: null })
+      emit({ type: 'notice', level: 'error', title: `Couldn't start VPN mode through ${s.name}`, detail: `Demo engine text for ${CAUSE}`, kind: 'vpn_failed', server: s.name, cause: CAUSE })
+      pushState()
+      return null
+    }
     if (res.result !== 'ok') {
       if (prev) {
         conn.phase = 'on'
@@ -178,6 +188,7 @@ export function createDemoBackend(): Backend {
     } else {
       s.real = res
       Object.assign(conn, { phase: 'on', live_id: s.id, since: Date.now(), verified_ms: res.ms, socks: '127.0.0.1:10880', http: '127.0.0.1:10881', auth: 'demo:demo' })
+      if (LOST) Object.assign(conn, { vpn_mode: true, vpn_service: 'lost' })
       log('info', 'app', `Connected to ${s.name}: verified in ${res.ms} ms`)
     }
     pushState()

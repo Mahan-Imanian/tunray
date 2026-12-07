@@ -12,9 +12,11 @@ type Props = {
   open: boolean
   onToggle: () => void
   onLogs?: () => void
+  /** A button that leads to the fix. */
+  action?: { label: string; run: () => void }
 }
 
-export function ToastDetail({ lead, detail, open, onToggle, onLogs }: Props) {
+export function ToastDetail({ lead, detail, open, onToggle, onLogs, action }: Props) {
   const [copied, setCopied] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const [clamped, setClamped] = useState(false)
@@ -40,8 +42,13 @@ export function ToastDetail({ lead, detail, open, onToggle, onLogs }: Props) {
           {detail}
         </div>
       )}
-      {(detail || onLogs) && (
+      {(detail || onLogs || action) && (
         <div className="tt-links">
+          {action && (
+            <button type="button" onClick={action.run}>
+              {action.label}
+            </button>
+          )}
           {long && (
             <button type="button" aria-expanded={open} onClick={onToggle}>
               {open ? t('Show less') : t('Show all')}

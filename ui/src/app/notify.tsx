@@ -28,6 +28,8 @@ type Opts = {
   logs?: boolean
   /** Keep an error until it is closed. */
   persist?: boolean
+  /** A button that leads to the fix, such as the setting to change. */
+  action?: { label: string; run: () => void }
 }
 
 let seq = 0
@@ -71,12 +73,13 @@ export function notify(level: 'error' | 'warning' | 'info', title: string, o: Op
   const f = level === 'error' ? toast.error : level === 'warning' ? toast.warning : toast
   const duration = level === 'error' ? (o.persist ? Infinity : ERROR_MS) : undefined
   const onLogs = o.logs && openLogs ? () => (dismiss(id), openLogs?.()) : undefined
+  const action = o.action && { label: o.action.label, run: () => (dismiss(id), o.action?.run()) }
   // Shown again with the same id on toggle, so Sonner measures the new height.
   const show = (open: boolean) =>
     f(title, {
       id,
       duration,
-      description: o.detail || onLogs ? <ToastDetail lead={o.lead} detail={o.detail} open={open} onToggle={() => show(!open)} onLogs={onLogs} /> : o.lead,
+      description: o.detail || onLogs || action ? <ToastDetail lead={o.lead} detail={o.detail} open={open} onToggle={() => show(!open)} onLogs={onLogs} action={action} /> : o.lead,
     })
   arrive(id, () => show(false))
   return id
