@@ -5,6 +5,7 @@ pub mod antifilter;
 pub mod apps;
 pub mod certpin;
 pub mod connect;
+pub mod dnscheck;
 pub mod journal;
 pub mod model;
 pub mod netenv;

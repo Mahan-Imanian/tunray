@@ -62,11 +62,13 @@ pub struct TestOptions {
     pub hold: Option<tokio::sync::watch::Receiver<bool>>,
     /// TLS hello splitting and the default fingerprint, the same as connects use, so a test predicts a connect.
     pub shaping: Shaping,
+    /// Also look the test address up through the server, as VPN mode does. On while VPN mode is on.
+    pub lookups: bool,
 }
 
 impl Default for TestOptions {
     fn default() -> Self {
-        Self { concurrency: 16, timeout: Duration::from_secs(6), probe_url: DEFAULT_PROBE.to_string(), interface: None, hold: None, shaping: Shaping::default() }
+        Self { concurrency: 16, timeout: Duration::from_secs(6), probe_url: DEFAULT_PROBE.to_string(), interface: None, hold: None, shaping: Shaping::default(), lookups: false }
     }
 }
 
@@ -261,11 +263,32 @@ async fn probe(port: u16, creds: &Credentials, opts: &TestOptions) -> Outcome {
         Err(e) => return Outcome::Failed { reason: e.to_string() },
     };
     match measure_delay(&client, &opts.probe_url).await {
+        Ok(Ok(ms)) if opts.lookups => match lookups(port, creds, &client, opts).await {
+            Ok(()) => Outcome::Ok { ms },
+            Err(e) => Outcome::Failed { reason: format!("{LOOKUPS_FAILED} ({e:#})") },
+        },
         Ok(Ok(ms)) => Outcome::Ok { ms },
         Ok(Err(code)) => Outcome::Failed { reason: format!("The probe returned HTTP {code}") },
         Err(e) => Outcome::Failed { reason: classify(&e) },
     }
 }
+
+/// What a test says about a server that carries traffic but not VPN mode's name lookups.
+pub const LOOKUPS_FAILED: &str = "It connects, but name lookups through it failed, and VPN mode needs them. App ports and Whole PC may still work";
+
+/// The test address's name looked up through the server the two ways VPN mode's Xray asks, both at once: DNS over TCP
+/// to 8.8.8.8 and over HTTPS from dns.google. Either answering is enough, as it is in VPN mode.
+async fn lookups(port: u16, creds: &Credentials, client: &reqwest::Client, opts: &TestOptions) -> Result<()> {
+    let Some(host) = crate::dnscheck::host_of(&opts.probe_url) else { return Ok(()) };
+    type Lookup<'a> = std::pin::Pin<Box<dyn std::future::Future<Output = Result<u32>> + Send + 'a>>;
+    let tcp: Lookup = Box::pin(crate::dnscheck::lookup_tcp(port, creds, (TCP_RESOLVER, 53), &host, opts.timeout));
+    let https: Lookup = Box::pin(crate::dnscheck::lookup_https(client, HTTPS_RESOLVER, &host));
+    futures::future::select_ok([tcp, https]).await.map(drop)
+}
+
+/// The resolvers in `TUN_DNS`, as the test asks them.
+const TCP_RESOLVER: std::net::Ipv4Addr = std::net::Ipv4Addr::new(8, 8, 8, 8);
+const HTTPS_RESOLVER: &str = "https://dns.google/dns-query";
 
 async fn rejected(bin: &std::path::Path, profiles: &[Profile], creds: &Credentials, shaping: &Shaping) -> Vec<(String, String)> {
     let checks: Vec<_> = profiles.iter().map(|p| (p.id.clone(), test_config_via(std::slice::from_ref(p), &[20000], creds, None, shaping).config)).collect();
@@ -621,6 +644,11 @@ mod delay_tests {
         let (url, n) = counting_server().await;
         assert!(matches!(super::measure_delay(&client, &url).await, Ok(Ok(_))));
         assert_eq!(n.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn the_test_asks_the_resolvers_vpn_mode_asks() {
+        assert_eq!(crate::xray::config::TUN_DNS, [format!("tcp://{}", super::TCP_RESOLVER).as_str(), super::HTTPS_RESOLVER]);
     }
 }
 
