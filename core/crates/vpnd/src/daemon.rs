@@ -298,6 +298,26 @@ pub fn plain_error(e: &str) -> String {
     why.to_string()
 }
 
+/// The files picked together with a .ovpn file, decoded. The window sends at most a little over 64 KB of each, and
+/// only the ones the config names are used.
+fn sibling_files(siblings: &[SiblingFile]) -> Result<Vec<vpn_core::parse::ovpn::OvpnFile>> {
+    use base64::Engine;
+    if siblings.len() > 32 {
+        bail!("Too many files were picked together with the .ovpn file. Pick the .ovpn file with only its certificate and key files");
+    }
+    let mut total = 0usize;
+    let mut files = Vec::with_capacity(siblings.len());
+    for f in siblings {
+        let bytes = base64::engine::general_purpose::STANDARD.decode(f.base64.trim()).with_context(|| format!("{} couldn't be read", f.name))?;
+        total += bytes.len();
+        if total > 4 * 1024 * 1024 {
+            bail!("The files picked together with the .ovpn file are too large");
+        }
+        files.push(vpn_core::parse::ovpn::OvpnFile { name: f.name.clone(), bytes });
+    }
+    Ok(files)
+}
+
 /// The OpenVPN password is unprotected only for the hand-over to the service. The config is sanitised again
 /// so a server imported by an older version still passes the service's check.
 fn plain_sign_in(p: &Profile) -> Result<Profile> {
@@ -1069,7 +1089,7 @@ impl Daemon {
     pub async fn import(self: &Arc<Self>, source: ImportSource) -> Result<ImportSummary> {
         let report: ImportReport = match source {
             ImportSource::Text { text } => import_text(&text),
-            ImportSource::File { name, base64 } => {
+            ImportSource::File { name, base64, siblings } => {
                 use base64::Engine;
                 let bytes = base64::engine::general_purpose::STANDARD.decode(base64.trim()).context("The file couldn't be read")?;
                 if bytes.len() > 4 * 1024 * 1024 {
@@ -1078,7 +1098,8 @@ impl Daemon {
                 let lower = name.to_ascii_lowercase();
                 let stem = std::path::Path::new(&name).file_stem().map(|s| s.to_string_lossy().to_string());
                 if lower.ends_with(".ovpn") || lower.ends_with(".conf") {
-                    vpn_core::parse::import_ovpn(&String::from_utf8_lossy(&bytes), stem.as_deref())
+                    let files = sibling_files(&siblings)?;
+                    vpn_core::parse::import_ovpn_with(&String::from_utf8_lossy(&bytes), stem.as_deref(), &files)
                 } else {
                     import_text(&String::from_utf8_lossy(&bytes))
                 }
@@ -3725,6 +3746,26 @@ mod system_port_tests {
         let other_app = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let p = other_app.local_addr().unwrap().port();
         assert!(port_taken(true, p));
+    }
+}
+
+#[cfg(test)]
+mod sibling_tests {
+    use super::sibling_files;
+    use vpn_ipc::SiblingFile;
+
+    fn file(name: &str, base64: &str) -> SiblingFile {
+        SiblingFile { name: name.into(), base64: base64.into() }
+    }
+
+    #[test]
+    fn picked_files_are_decoded_and_bounded() {
+        let files = sibling_files(&[file("ca.crt", "eA=="), file("ta.key", "eXk=")]).unwrap();
+        assert_eq!(files[0].name, "ca.crt");
+        assert_eq!(files[1].bytes, b"yy");
+        assert!(sibling_files(&[file("ca.crt", "not base64!")]).is_err());
+        let many: Vec<_> = (0..33).map(|i| file(&format!("{i}.crt"), "")).collect();
+        assert!(sibling_files(&many).is_err());
     }
 }
 

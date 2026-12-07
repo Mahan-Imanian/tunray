@@ -22,6 +22,13 @@ pub enum TestKind {
     Speed,
 }
 
+/// A file picked together with a .ovpn file, by its name without a folder.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SiblingFile {
+    pub name: String,
+    pub base64: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "from", rename_all = "lowercase")]
 pub enum ImportSource {
@@ -32,6 +39,9 @@ pub enum ImportSource {
     File {
         name: String,
         base64: String,
+        /// Other files picked together with a .ovpn file. The certificate and key files it names are put inline.
+        #[serde(default)]
+        siblings: Vec<SiblingFile>,
     },
     Url {
         url: String,
@@ -480,6 +490,10 @@ mod tests {
         assert!(matches!(app, Request::Import { source: ImportSource::App { app, path: Some(_) } } if app == "nekoray"));
         let bare: Request = serde_json::from_str(r#"{"type":"import","source":{"from":"app","app":"clash"}}"#).unwrap();
         assert!(matches!(bare, Request::Import { source: ImportSource::App { path: None, .. } }));
+        let file: Request = serde_json::from_str(r#"{"type":"import","source":{"from":"file","name":"a.ovpn","base64":""}}"#).unwrap();
+        assert!(matches!(file, Request::Import { source: ImportSource::File { siblings, .. } } if siblings.is_empty()));
+        let with: Request = serde_json::from_str(r#"{"type":"import","source":{"from":"file","name":"a.ovpn","base64":"","siblings":[{"name":"ca.crt","base64":"eA=="}]}}"#).unwrap();
+        assert!(matches!(with, Request::Import { source: ImportSource::File { siblings, .. } } if siblings[0].name == "ca.crt"));
         let detect: Request = serde_json::from_str(r#"{"type":"detect_apps"}"#).unwrap();
         assert!(matches!(detect, Request::DetectApps));
         let export: Request = serde_json::from_str(r#"{"type":"export_links","ids":["a","b"]}"#).unwrap();
