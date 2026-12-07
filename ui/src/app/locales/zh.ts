@@ -971,6 +971,7 @@ const dict: Record<string, string> = {
   "Wait for the test to finish before you change this server": "请等测试结束后再修改这个服务器",
   "That link is already in your list as another server": "这个链接已作为另一个服务器在你的列表中",
   "That link can't be read. The Logs page says why.": "无法读取这个链接，原因见日志页面。",
+  "That server no longer exists": "该服务器已不存在",
 }
 
 export default dict

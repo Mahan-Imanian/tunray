@@ -971,6 +971,7 @@ const dict: Record<string, string> = {
   "Wait for the test to finish before you change this server": "Дождитесь окончания проверки, прежде чем менять этот сервер",
   "That link is already in your list as another server": "Эта ссылка уже есть в вашем списке как другой сервер",
   "That link can't be read. The Logs page says why.": "Эту ссылку не удалось прочитать. Причина указана на странице журнала.",
+  "That server no longer exists": "Этого сервера больше нет",
 }
 
 export default dict
