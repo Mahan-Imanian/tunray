@@ -124,7 +124,7 @@ pub struct Settings {
     pub connect_on_launch: String,
     pub last_server: Option<String>,
     pub vpn_mode: bool,
-    /// DNS server the VPN adapter hands out. Xray answers it over DoH through the proxy.
+    /// DNS server the VPN adapter hands out. Xray answers it through the proxy.
     pub vpn_dns: String,
     /// Remove servers that failed once a full real test finishes, if any server worked.
     pub remove_failed_after_test: bool,
@@ -710,11 +710,19 @@ fn keep_repeated(last: &mut Option<u64>, now: u64, every: u64) -> bool {
     true
 }
 
+/// What Xray's DNS over TCP resolver logs when one lookup fails, lower case.
+const TCP_RESOLVER_FAILURES: &[&str] =
+    &["failed to dial namesever", "failed to send query", "failed to read response length", "failed to parse response length", "failed to parse dns over tcp response"];
+
 fn log_level(line: &str) -> &'static str {
     let l = line.to_ascii_lowercase();
-    // VPN mode asks several DoH servers at once, so one failing isn't an error. A lookup that fails on all of them
-    // is logged without a server URL and still counts.
+    // VPN mode asks its resolvers at once, so one failing isn't an error. A lookup that fails on all of them is
+    // logged without a server URL and still counts. The DNS over TCP resolver's own failures name no server either,
+    // and come from that one resolver only.
     if l.contains("app/dns: failed to retrieve response") && l.contains("> post \"") {
+        return "debug";
+    }
+    if l.contains("app/dns: ") && TCP_RESOLVER_FAILURES.iter().any(|m| l.contains(m)) {
         return "debug";
     }
     if l.contains("[error]") || l.contains("failed") {
@@ -4233,6 +4241,9 @@ mod log_level_tests {
     fn one_doh_server_missing_is_not_an_error() {
         assert_eq!(log_level(r#"[Error] app/dns: failed to retrieve response for www.google.com. > Post "https://dns.quad9.net/dns-query": context deadline exceeded"#), "debug");
         assert_eq!(log_level("[Error] app/dns: failed to retrieve response for www.google.com. > context deadline exceeded"), "error");
+        assert_eq!(log_level("[Error] app/dns: failed to dial namesever > common/retry: all retry attempts failed"), "debug");
+        assert_eq!(log_level("[Error] app/dns: failed to read response length > io: read/write on closed pipe"), "debug");
+        assert_eq!(log_level("[Error] app/dispatcher: failed to read response length"), "error");
         assert_eq!(log_level("[Warning] core: something"), "warning");
     }
 }
