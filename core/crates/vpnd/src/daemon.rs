@@ -4823,7 +4823,7 @@ mod share_tests {
             inner.results.insert(b.id.clone(), failed(super::server_dns_reason()));
         }
         assert_eq!(daemon.remove_failed_where(false).await.unwrap(), 1);
-        assert_eq!(daemon.inner.lock().await.profiles.iter().map(|p| p.id.clone()).collect::<Vec<_>>(), [b.id.clone()]);
+        assert_eq!(daemon.inner.lock().await.profiles.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), [b.id.as_str()]);
         // Asked for by the user, every failed server goes.
         assert_eq!(daemon.remove_failed().await.unwrap(), 1);
         assert!(daemon.inner.lock().await.profiles.is_empty());
