@@ -403,8 +403,8 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
 - Whole PC mode only carries TCP from apps that follow the Windows proxy.
   WebRTC, calls and most games go out directly, and Microsoft Store apps can't
   use it without a loopback exemption. Use VPN mode for those.
-- Newer NekoBox builds keep their profiles in a database TunRay can't read;
-  paste their share links instead.
+- Newer NekoBox builds keep their profiles in a database TunRay can't read.
+  Paste their share links instead.
 - OpenVPN servers and HTTP proxies can't be shared as a link or edited
   through one. A server from a subscription that you edit goes back to the
   provider's version at the next update.

@@ -7,6 +7,8 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+## [0.2.9] - 2026-12-07
+
 ### Added
 
 - A kill switch for VPN mode, off by default, in Settings › Connection. While it's on, apps can only reach the internet through VPN mode, from the moment you connect until you disconnect. If VPN mode drops, the window and tray say "Traffic blocked" and TunRay keeps reconnecting. Disconnect, leaving VPN mode or Quit lifts the block, and so does the TunRay service stopping. The local network stays reachable unless you turn that off. It can't be used while another VPN is connected, and it hasn't been run live on a PC yet.
@@ -63,7 +65,6 @@ versions may change behaviour and settings.
 - OpenVPN servers that finish with "Initialization Sequence Completed With Errors" now connect when traffic passes, as in other OpenVPN apps. Before, TunRay waited 30 seconds and gave up.
 - OpenVPN tries a server with one address twice before giving up, so one lost first packet on a busy network no longer fails the start.
 - A VPN mode start that failed while the PC was busy, for example just after waking, now shows the real reason instead of "config check timed out", and no longer blames the server.
-
 - VPN mode now works with servers given by a domain name. TunRay looks the server up before the adapter comes up and keeps that address, so the connection no longer drops right after going live. Before, the server's own name was looked up through the tunnel it carried, and new connections stopped working once Windows cleared its DNS cache.
 - A VPN mode start right after one that failed or ended no longer fails with "already up in another process" while Windows is still removing the old adapter.
 - An OpenVPN server that refuses the sign-in now fails at once, without waiting for Xray's adapter. The log now shows the server's refusal and any reason it gave, instead of an unrelated TLS line.
@@ -319,7 +320,8 @@ versions may change behaviour and settings.
   multiplexing and log detail.
 - A diagnostics report with addresses, names and IDs removed.
 
-[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.8...HEAD
+[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.9...HEAD
+[0.2.9]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.8...v0.2.9
 [0.2.8]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.7...v0.2.8
 [0.2.7]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.6...v0.2.7
 [0.2.6]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.5...v0.2.6
