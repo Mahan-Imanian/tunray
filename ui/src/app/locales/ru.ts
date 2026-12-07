@@ -1026,6 +1026,14 @@ const dict: Record<string, string> = {
   "Wait for the test to finish before you restore a backup": "Дождитесь окончания проверки, прежде чем восстанавливать резервную копию",
   "Wait for the subscription update to finish before you restore a backup": "Дождитесь окончания обновления подписки, прежде чем восстанавливать резервную копию",
   "Something started while the backup was read. Try the restore again": "Пока читалась резервная копия, началось другое действие. Попробуйте восстановить ещё раз",
+  "Couldn't save the backup": "Не удалось сохранить резервную копию",
+  "{name}: its User-Agent couldn't be used, so TunRay's own is sent.": "{name}: его User-Agent нельзя использовать, поэтому отправляется User-Agent самого TunRay.",
+  "{name}: its name filter couldn't be read, so all its servers are kept.": "{name}: его фильтр по имени не удалось прочитать, поэтому все его серверы остаются.",
+  "{file} couldn't be saved, so what was restored into it lasts only until TunRay closes.": "{file} не удалось сохранить, поэтому восстановленное в нём сохранится только до закрытия TunRay.",
+  "{file} couldn't be read when TunRay started, so a backup now would miss what's in it. Fix or remove the file and restart TunRay first": "{file} не удалось прочитать при запуске TunRay, поэтому резервная копия сейчас не будет содержать его данные. Сначала исправьте или удалите файл и перезапустите TunRay",
+  "The restored settings couldn't be applied: {reason}": "Не удалось применить восстановленные настройки: {reason}",
+  "The settings in this backup can't be used: {reason}": "Настройки из этой резервной копии нельзя использовать: {reason}",
+  "The settings in this backup can't be read": "Настройки из этой резервной копии не удаётся прочитать",
 }
 
 export default dict

@@ -1026,6 +1026,14 @@ const dict: Record<string, string> = {
   "Wait for the test to finish before you restore a backup": "پیش از بازگردانی پشتیبان، صبر کنید تا تست تمام شود",
   "Wait for the subscription update to finish before you restore a backup": "پیش از بازگردانی پشتیبان، صبر کنید تا به‌روزرسانی اشتراک تمام شود",
   "Something started while the backup was read. Try the restore again": "هنگام خواندن پشتیبان کار دیگری شروع شد. بازگردانی را دوباره امتحان کنید",
+  "Couldn't save the backup": "ذخیرهٔ پشتیبان انجام نشد",
+  "{name}: its User-Agent couldn't be used, so TunRay's own is sent.": "{name}: نمی‌شد از User-Agent آن استفاده کرد، پس User-Agent خود TunRay فرستاده می‌شود.",
+  "{name}: its name filter couldn't be read, so all its servers are kept.": "{name}: فیلتر نام آن خوانده نشد، پس همهٔ سرورهایش می‌مانند.",
+  "{file} couldn't be saved, so what was restored into it lasts only until TunRay closes.": "{file} ذخیره نشد، پس آنچه در آن بازگردانی شد فقط تا بسته شدن TunRay می‌ماند.",
+  "{file} couldn't be read when TunRay started, so a backup now would miss what's in it. Fix or remove the file and restart TunRay first": "{file} هنگام شروع TunRay خوانده نشد، پس پشتیبانی که الان ساخته شود محتوای آن را ندارد. اول فایل را درست یا حذف کنید و TunRay را دوباره باز کنید",
+  "The restored settings couldn't be applied: {reason}": "تنظیمات بازگردانی‌شده اعمال نشد: {reason}",
+  "The settings in this backup can't be used: {reason}": "تنظیمات این پشتیبان قابل استفاده نیست: {reason}",
+  "The settings in this backup can't be read": "تنظیمات این پشتیبان خوانده نمی‌شود",
 }
 
 export default dict

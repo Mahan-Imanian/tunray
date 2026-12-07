@@ -1026,6 +1026,14 @@ const dict: Record<string, string> = {
   "Wait for the test to finish before you restore a backup": "请等测试结束后再恢复备份",
   "Wait for the subscription update to finish before you restore a backup": "请等订阅更新结束后再恢复备份",
   "Something started while the backup was read. Try the restore again": "读取备份时有其他操作开始了。请再试一次恢复",
+  "Couldn't save the backup": "无法保存备份",
+  "{name}: its User-Agent couldn't be used, so TunRay's own is sent.": "{name}：它的 User-Agent 无法使用，因此会发送 TunRay 自己的。",
+  "{name}: its name filter couldn't be read, so all its servers are kept.": "{name}：它的名称过滤规则无法读取，因此保留它的所有服务器。",
+  "{file} couldn't be saved, so what was restored into it lasts only until TunRay closes.": "{file} 无法保存，因此恢复到其中的内容只保留到 TunRay 关闭为止。",
+  "{file} couldn't be read when TunRay started, so a backup now would miss what's in it. Fix or remove the file and restart TunRay first": "TunRay 启动时无法读取 {file}，现在备份会缺少其中的内容。请先修复或删除该文件，然后重新启动 TunRay",
+  "The restored settings couldn't be applied: {reason}": "无法应用恢复的设置：{reason}",
+  "The settings in this backup can't be used: {reason}": "无法使用此备份中的设置：{reason}",
+  "The settings in this backup can't be read": "无法读取此备份中的设置",
 }
 
 export default dict

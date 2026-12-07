@@ -345,6 +345,7 @@ export function createDemoBackend(): Backend {
     }
     if (b?.format !== 'tunray-backup' || !b.version) throw new Error("This file isn't a TunRay backup")
     if (b.version > 1) throw new Error('This backup was saved by a newer TunRay. Update TunRay, then restore it')
+    if (req.mode === 'replace' && !(b.profiles?.length || b.subs?.length)) throw new Error("TunRay couldn't read any servers in this backup, so nothing was replaced")
     if (req.mode === 'replace' && conn.phase !== 'off') await handle({ type: 'disconnect' })
     await sleep(400)
     const r: RestoreReport = { servers_added: 0, subs_added: 0, rules_added: 0, duplicates: 0, skipped: 0, need_sign_in: 0, settings: false, notes: [] }
