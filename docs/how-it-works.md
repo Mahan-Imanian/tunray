@@ -140,24 +140,26 @@ Logs.
   (`dns.google`, `cloudflare-dns.com`) are answered by Xray from fixed IPv4
   addresses, so apps that look them up never wait for a lookup. A Hysteria2
   server gets a host route through the real adapter while VPN mode runs, so
-  its UDP packets can't follow the VPN routes back into the tunnel. The route
-  is removed when VPN mode stops, and after a crash when the service starts. With another VPN connected, Xray
-  leaves through that VPN's adapter (or around it, when a test showed the
-  server answers that way) while local-network traffic keeps using the real
-  adapter. It journals the one network setting it changes, clears the
-  Windows DNS cache when VPN mode starts and stops so old answers aren't
-  reused. It goes live once the adapter is up and a real request to your test
-  address has passed through the server, then checks lookups and a request
-  through the adapter itself. A server's first encrypted handshakes after a
-  cold start can take a few seconds, so when that check fails while the
-  server still answers through Xray, the service clears the Windows DNS cache
-  and checks again with the same Xray, for up to 30 seconds. If the server
-  doesn't answer, a firewall refuses, or the 30 seconds run out, VPN mode
-  stops and says why. Next to another VPN, or when App ports is running, both checks pass
-  before it goes live. A server
-  given by name is looked up before the adapter comes up, and Xray keeps that
-  address. The portable build has no service, so it connects with the app
-  ports instead and says so.
+  its UDP packets can't follow the VPN routes back into the tunnel. Without the
+  kill switch, everything else sent to that server's address leaves outside
+  the tunnel too. The route is removed when VPN mode stops, and after a crash
+  when the service starts. It isn't moved when the PC changes networks during
+  a session. With another VPN connected, Xray leaves through that VPN's
+  adapter (or around it, when a test showed the server answers that way) while
+  local-network traffic keeps using the real adapter. It journals the one
+  network setting it changes, clears the Windows DNS cache when VPN mode starts
+  and stops so old answers aren't reused. It goes live once the adapter is up
+  and a real request to your test address has passed through the server, then
+  checks lookups and a request through the adapter itself. A server's first
+  encrypted handshakes after a cold start can take a few seconds, so when that
+  check fails while the server still answers through Xray, the service checks
+  again with the same Xray until 30 seconds after the check began, clearing the
+  Windows DNS cache first when a lookup failed. If the server doesn't answer, a
+  firewall refuses, or the 30 seconds run out, VPN mode stops and says why.
+  Next to another VPN, or when App ports is running, both checks pass before
+  it goes live. A server given by name is looked up before the adapter comes
+  up, and Xray keeps that address. The portable build has no service, so it
+  connects with the app ports instead and says so.
 
 ## OpenVPN servers
 
@@ -218,10 +220,12 @@ unprotects one only to hand it to the service over its admin-only pipe.
 
 Every 3 seconds the engine checks the network adapters and the Windows proxy
 (read-only, about 15 ms). Another VPN counts only while its adapter is up with
-an IPv4 address that isn't link-local, and another app's proxy only while it
-is set; an installed or running VPN app that
-isn't connected is ignored. Dial-up VPNs (IKEv2, SSTP, L2TP, PPTP) count too:
-Windows reports which dial-up connections are VPNs, so broadband PPPoE doesn't.
+an IPv4 or IPv6 address that isn't link-local, and another app's proxy only
+while it is set. An installed or running VPN app that isn't connected is
+ignored. TunRay chains through another VPN, or refuses the kill switch next to
+it, only when that VPN has an IPv4 address. Dial-up VPNs (IKEv2, SSTP, L2TP,
+PPTP) count too: Windows reports which dial-up connections are VPNs, so
+broadband PPPoE doesn't.
 When that changes, the window updates straight away.
 
 Some VPNs, Windscribe among them, run a firewall that only lets traffic out
