@@ -216,22 +216,31 @@ where
 pub struct HostRoutes {
     #[cfg(windows)]
     rows: Vec<windows_sys::Win32::NetworkManagement::IpHelper::MIB_IPFORWARD_ROW2>,
+    /// The addresses whose route this added. A route that was there already isn't TunRay's to remove.
+    owned: Vec<std::net::IpAddr>,
     work: PathBuf,
 }
 
 impl HostRoutes {
-    /// Fails, removing what it added, unless every address got its route.
+    /// Fails, removing what it added, unless every address got its route. The list for a crash names every address
+    /// while routes go in, then only those whose route this added, so the cleanup never removes someone else's.
     pub fn add(work: &Path, ips: &[std::net::IpAddr]) -> Result<HostRoutes> {
         std::fs::create_dir_all(work)?;
-        std::fs::write(work.join(ROUTES), ips.iter().map(|ip| format!("{ip}\n")).collect::<String>())?;
+        std::fs::write(work.join(ROUTES), list(ips))?;
         #[allow(unused_mut)]
         let mut routes = HostRoutes {
             #[cfg(windows)]
             rows: Vec::new(),
+            owned: Vec::new(),
             work: work.to_path_buf(),
         };
         for ip in ips {
             routes.add_one(*ip)?;
+        }
+        if routes.owned.is_empty() {
+            let _ = std::fs::remove_file(work.join(ROUTES));
+        } else {
+            std::fs::write(work.join(ROUTES), list(&routes.owned))?;
         }
         Ok(routes)
     }
@@ -270,7 +279,10 @@ impl HostRoutes {
             row.NextHop = best.NextHop;
             row.Metric = 0;
             match CreateIpForwardEntry2(&row) {
-                0 => self.rows.push(row),
+                0 => {
+                    self.rows.push(row);
+                    self.owned.push(ip);
+                }
                 // Not ours to remove later.
                 ERROR_OBJECT_ALREADY_EXISTS => {}
                 rc => bail!("couldn't add the route to the server {ip}: error {rc}"),
@@ -283,6 +295,11 @@ impl HostRoutes {
     fn add_one(&mut self, _ip: std::net::IpAddr) -> Result<()> {
         bail!("host routes need Windows")
     }
+}
+
+/// Addresses one per line, as `recover_routes` reads them.
+fn list(ips: &[std::net::IpAddr]) -> String {
+    ips.iter().map(|ip| format!("{ip}\n")).collect()
 }
 
 impl Drop for HostRoutes {
