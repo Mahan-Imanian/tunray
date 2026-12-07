@@ -131,6 +131,14 @@ adapter, so it refuses traffic from TunRay's. Turn that firewall off in the
 VPN's settings, or disconnect it, then try again. App ports and Whole PC work
 next to it as they are.
 
+**VPN mode won't start: "(VPN name) is connected, and its firewall, kill switch or routes may be keeping VPN mode from starting".**
+Another VPN was connected when VPN mode started, and the start failed on this
+PC: the TunRay adapter didn't come up or carry traffic, Windows sent traffic
+past it, or Xray stopped while setting it up. Disconnect that VPN or turn off
+its firewall or kill switch, then try again. App ports and Whole PC work next
+to it. The details under the message show what failed. A server that didn't
+answer, or turned the sign-in down, isn't blamed on the other VPN.
+
 **VPN mode isn't available.**
 VPN mode runs through the TunRay service, which only the installer sets up. It
 isn't available in the portable build. When the service can't be reached,

@@ -361,8 +361,9 @@ tunnel, which shows roughly three to four times more for the same server.
 App ports and Whole PC can, and tests go around the other VPN so results match
 your own connection. VPN mode tries too, through the other VPN or around it,
 but a VPN whose firewall or kill switch only lets traffic out through its own
-adapter (Windscribe's does) blocks it. TunRay then says so within seconds;
-turn that firewall off or disconnect the other VPN to use VPN mode.
+adapter (Windscribe's does) blocks it. When VPN mode then fails on this PC,
+the message names that VPN. Turn its firewall or kill switch off or disconnect
+it to use VPN mode, or keep it and use App ports or Whole PC.
 
 **Where are my servers stored?**
 In `%LOCALAPPDATA%\app.tunray.desktop\`. Nothing is uploaded.

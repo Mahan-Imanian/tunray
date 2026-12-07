@@ -286,6 +286,16 @@ reach TunRay over loopback and Xray leaves through that VPN. VPN mode can't:
 the firewall refuses connections from TunRay's adapter, and the service stops
 at the second refusal and names the VPN instead of blaming the server.
 
+When another VPN was connected as VPN mode started and the start fails on this
+PC without a refusal Windows reports as a firewall, the failure carries the
+cause `other_vpn` and that VPN's name. That covers an adapter that didn't come
+up or carry traffic, lookups through the adapter that failed, routes that send
+traffic past the adapter (OpenVPN's too), and Xray stopping while it sets the
+adapter up. The app then names the VPN and says to disconnect it or turn off
+its firewall or kill switch, or to use App ports or Whole PC. Failures that
+come from the server, such as no answer or a refused sign-in, keep their own
+explanation. Without another VPN these failures keep their usual cause.
+
 ## Kill switch
 
 The kill switch is a setting for VPN mode. The engine sends it with every
