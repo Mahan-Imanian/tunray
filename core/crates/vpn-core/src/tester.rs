@@ -455,11 +455,13 @@ pub struct SpeedOptions {
     pub concurrency: usize,
     /// While true (a connect is running), no new download starts.
     pub hold: Option<tokio::sync::watch::Receiver<bool>>,
+    /// The adapter Xray reaches the servers through, as with delay tests. None lets Windows route it.
+    pub interface: Option<String>,
 }
 
 impl Default for SpeedOptions {
     fn default() -> Self {
-        Self { url: DEFAULT_SPEED_URL.into(), max_bytes: 10_000_000, max_time: Duration::from_secs(10), concurrency: 1, hold: None }
+        Self { url: DEFAULT_SPEED_URL.into(), max_bytes: 10_000_000, max_time: Duration::from_secs(10), concurrency: 1, hold: None, interface: None }
     }
 }
 
@@ -539,7 +541,7 @@ pub async fn speed_all<F: FnMut(&SpeedResult) + Send>(bin: &std::path::Path, pro
         on_result(&r);
         results.push(r);
     };
-    let Some((mut child, runnable)) = launch(bin, profiles, &creds, None, cancel, &mut early).await? else { return Ok(results) };
+    let Some((mut child, runnable)) = launch(bin, profiles, &creds, opts.interface.as_deref(), cancel, &mut early).await? else { return Ok(results) };
     let url = speed_url(&opts.url, opts.max_bytes);
     let mut stream = futures::stream::iter(runnable)
         .map(|(id, port)| {

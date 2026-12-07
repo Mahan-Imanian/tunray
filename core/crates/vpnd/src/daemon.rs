@@ -202,6 +202,7 @@ fn speed_options(s: &Settings, concurrency: Option<usize>, hold: Option<tokio::s
         max_time: std::time::Duration::from_secs(s.speed_secs),
         concurrency: concurrency.unwrap_or(1).clamp(1, 4),
         hold,
+        interface: None,
     }
 }
 
@@ -1174,6 +1175,10 @@ impl Daemon {
                 bail!("There are no servers to test");
             }
             let running = inner.testing.as_ref().map(|t| (&t.kind, t.cancel.is_cancelled()));
+            // A speed test of the live connection shares the line, so a run of them waits for it.
+            if kind == TestKind::Speed && self.speed_current.load(std::sync::atomic::Ordering::SeqCst) {
+                bail!("A speed test is already running");
+            }
             match test_join(running, &kind) {
                 TestJoin::Busy => bail!("A test is already running"),
                 TestJoin::AfterCancelled => {
@@ -1433,10 +1438,18 @@ impl Daemon {
     /// only, so only the live one is measured, through the live connection. Failures aren't retried: a speed test
     /// costs traffic, and a server that answered the delay test but fails here is the slow kind this test is for.
     async fn speed_batch(self: &Arc<Self>, profiles: &[Profile], concurrency: Option<usize>, cancel: &CancellationToken) -> (usize, Option<anyhow::Error>) {
-        let (opts, live_ovpn) = {
+        // A tunnel is up (VPN mode or another VPN): reach servers from the real adapter, as delay tests do, so a test
+        // doesn't run inside TunRay's own tunnel. Around another VPN, only servers whose delay test answered that way.
+        let interface = tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().ok().and_then(|a| vpn_core::netenv::physical_adapter(&a))).await.ok().flatten();
+        let (opts, live_ovpn, around) = {
             let inner = self.inner.lock().await;
             let live_ovpn = inner.vpn.as_ref().filter(|_| inner.phase == ConnPhase::On).map(|v| v.0.id.clone());
-            (speed_options(&inner.settings, concurrency, Some(self.hold_tests.subscribe())), live_ovpn)
+            let own_tunnel = inner.vpn.is_some();
+            let around: std::collections::HashSet<String> = match &interface {
+                Some(_) => profiles.iter().filter(|p| own_tunnel || inner.results.get(&p.id).is_some_and(|r| r.direct_around_vpn)).map(|p| p.id.clone()).collect(),
+                None => Default::default(),
+            };
+            (speed_options(&inner.settings, concurrency, Some(self.hold_tests.subscribe())), live_ovpn, around)
         };
         let (ovpn, xray): (Vec<Profile>, Vec<Profile>) = profiles.iter().cloned().partition(|p| matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }));
         let mut ok = 0usize;
@@ -1470,7 +1483,17 @@ impl Daemon {
                 ok
             })
         };
-        let failed = tester::speed_all(&bin, &xray, &opts, cancel, |r| drop(tx.send(r.clone()))).await.err();
+        let (direct, routed): (Vec<Profile>, Vec<Profile>) = xray.into_iter().partition(|p| around.contains(&p.id));
+        let mut failed = None;
+        for (group, interface) in [(routed, None), (direct, interface)] {
+            if group.is_empty() || cancel.is_cancelled() {
+                continue;
+            }
+            let opts = tester::SpeedOptions { interface, ..opts.clone() };
+            if let Err(e) = tester::speed_all(&bin, &group, &opts, cancel, |r| drop(tx.send(r.clone()))).await {
+                failed.get_or_insert(e);
+            }
+        }
         drop(tx);
         (ok + updater.await.unwrap_or(0), failed)
     }
@@ -1532,14 +1555,24 @@ impl Daemon {
             if vpn.is_none() && proxy.is_none() {
                 bail!("Connect first to test this connection's speed");
             }
+            // Taken under the lock, so a speed test of servers can't start in between.
+            if self.speed_current.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                bail!("A speed test is already running");
+            }
             (live, proxy, speed_options(&inner.settings, None, None))
         };
-        if self.speed_current.swap(true, std::sync::atomic::Ordering::SeqCst) {
-            bail!("A speed test is already running");
-        }
         let r = Self::measure_current(proxy, &opts).await;
         self.speed_current.store(false, std::sync::atomic::Ordering::SeqCst);
         let outcome: tester::SpeedOutcome = r.into();
+        // A disconnect or switch during the download says nothing about the server it started on.
+        let same = {
+            let inner = self.inner.lock().await;
+            let now = inner.session.as_ref().map(|s| s.profile.id.clone()).or_else(|| inner.vpn.as_ref().map(|v| v.0.id.clone()));
+            inner.phase == ConnPhase::On && now == live
+        };
+        if !same {
+            bail!("The connection changed during the speed test, so its result wasn't saved");
+        }
         let saved = match &live {
             Some(id) => self.record_speed(id, outcome.clone(), false).await,
             None => None,
@@ -3914,6 +3947,19 @@ mod speed_tests {
         let saved = daemon.set_settings(v).await.unwrap();
         assert_eq!(saved["speed_url"], "https://example.com/file.bin");
         assert_eq!((saved["speed_mb"].as_u64(), saved["speed_secs"].as_u64()), (Some(100), Some(3)));
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn servers_wait_while_the_connection_speed_runs() {
+        let (d, daemon) = daemon("busy");
+        let p = vpn_core::parse::ovpn::parse_ovpn("client\nremote vpn.example.net 1194\n", None).unwrap().profile;
+        daemon.inner.lock().await.profiles.push(p.clone());
+        daemon.speed_current.store(true, std::sync::atomic::Ordering::SeqCst);
+        let e = daemon.test(Some(vec![p.id.clone()]), super::TestKind::Speed, None).await.unwrap_err();
+        assert!(format!("{e}").contains("already running"), "{e}");
+        assert!(daemon.inner.lock().await.testing.is_none());
         drop(daemon);
         let _ = std::fs::remove_dir_all(&d);
     }
