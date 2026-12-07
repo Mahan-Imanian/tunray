@@ -331,8 +331,8 @@ Click the field, then press the keys. A shortcut needs <kbd>Ctrl</kbd>,
 <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>V</kbd>. <kbd>Esc</kbd> cancels and
 **Clear** turns a shortcut off. If another app already uses those keys,
 TunRay says so and keeps the old ones. If another app takes them before
-TunRay starts, the shortcut stays off and Settings says why, until you pick
-other keys. Some keys that Windows keeps for itself, such as
+TunRay starts, the shortcut stays off and Settings says why. Setting it again,
+with other keys or the same ones once that app is closed, turns it back on. Some keys that Windows keeps for itself, such as
 <kbd>Win</kbd> <kbd>L</kbd>, never reach TunRay.
 
 ### In the window
