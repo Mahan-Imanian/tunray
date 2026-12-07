@@ -372,6 +372,21 @@ fn pin_server(cfg: &mut Value, p: &Profile, ips: &[std::net::IpAddr]) {
     }
 }
 
+/// The addresses Xray sends to for a server whose traffic is UDP, which get a host route through the real adapter
+/// while VPN mode is on. Xray's Hysteria2 socket isn't always bound to the real adapter as its TCP connections are,
+/// and without the route its packets follow the VPN routes back into the tunnel. Empty for other protocols. Pinned
+/// addresses as `pin_server` picks them: IPv4 when there are any.
+pub fn server_routes(p: &Profile, looked_up: &[std::net::IpAddr]) -> Vec<std::net::IpAddr> {
+    if !matches!(p.protocol, Protocol::Hysteria2 { .. }) {
+        return Vec::new();
+    }
+    if let Ok(ip) = p.address.trim_matches(|c| c == '[' || c == ']').parse::<std::net::IpAddr>() {
+        return vec![ip];
+    }
+    let v4: Vec<std::net::IpAddr> = looked_up.iter().filter(|ip| ip.is_ipv4()).copied().collect();
+    if v4.is_empty() { looked_up.to_vec() } else { v4 }
+}
+
 pub const TUN_DOH: &[&str] = &["https://dns.google/dns-query", "https://cloudflare-dns.com/dns-query", "https://1.1.1.1/dns-query", "https://8.8.8.8/dns-query"];
 
 /// DoH in front of OpenVPN. A DoH host given by name would need a lookup first, and with a plain `freedom` outbound
@@ -698,6 +713,18 @@ mod tests {
         assert!(tun["autoSystemRoutingTable"].as_array().unwrap().iter().any(|r| r == "::/2"));
     }
 
+    #[test]
+    fn only_hysteria2_servers_get_host_routes() {
+        let ips: Vec<std::net::IpAddr> = vec!["2001:db8::1".parse().unwrap(), "198.51.100.7".parse().unwrap()];
+        let hy = crate::parse::parse_link("hy2://pw@srv.example.net:443?sni=a.example#hy").unwrap();
+        assert_eq!(server_routes(&hy, &ips), vec!["198.51.100.7".parse::<std::net::IpAddr>().unwrap()]);
+        assert_eq!(server_routes(&hy, &ips[..1]), vec!["2001:db8::1".parse::<std::net::IpAddr>().unwrap()]);
+        assert!(server_routes(&hy, &[]).is_empty());
+        let by_ip = crate::parse::parse_link("hy2://pw@203.0.113.1:443?sni=a.example#hy").unwrap();
+        assert_eq!(server_routes(&by_ip, &[]), vec!["203.0.113.1".parse::<std::net::IpAddr>().unwrap()]);
+        let vless = crate::parse::parse_link(NAMED).unwrap();
+        assert!(server_routes(&vless, &ips).is_empty());
+    }
 
     #[test]
     fn traffic_counters_go_on_live_configs_only_and_stay_on_loopback() {

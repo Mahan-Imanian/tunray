@@ -99,13 +99,14 @@ fn random_secret() -> String {
     vpn_core::xray::config::Credentials::random().pass
 }
 
-/// Removes the host route OpenVPN adds towards its server, when OpenVPN couldn't remove it itself.
+/// Removes a host route towards a server, when the run that added it couldn't remove it itself.
 fn remove_host_route(ip: &str) {
-    if ip.parse::<std::net::Ipv4Addr>().is_err() {
-        return;
-    }
     let mut cmd = std::process::Command::new(std::env::var("SystemRoot").map(|r| format!("{r}\\System32\\route.exe")).unwrap_or_else(|_| "route.exe".into()));
-    cmd.args(["delete", ip, "mask", "255.255.255.255"]);
+    match ip.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(_)) => cmd.args(["delete", ip, "mask", "255.255.255.255"]),
+        Ok(std::net::IpAddr::V6(_)) => cmd.args(["delete", &format!("{ip}/128")]),
+        Err(_) => return,
+    };
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -116,8 +117,7 @@ fn remove_host_route(ip: &str) {
 
 /// Cleans up after a service crash that left OpenVPN's files or host route behind.
 pub fn recover(work: &Path) {
-    if let Ok(ips) = std::fs::read_to_string(work.join(ROUTES)) {
-        ips.lines().for_each(|ip| remove_host_route(ip.trim()));
+    if recover_routes(work) {
         tracing::warn!("removed the host routes an earlier OpenVPN session left");
     }
     if let Ok(ip) = std::fs::read_to_string(work.join(REMOTE)) {
@@ -131,6 +131,14 @@ pub fn recover(work: &Path) {
     for f in FILES {
         let _ = std::fs::remove_file(work.join(f));
     }
+}
+
+/// Removes the host routes listed by a `HostRoutes` in `work` that a crash left behind. True when there was a list.
+pub fn recover_routes(work: &Path) -> bool {
+    let Ok(ips) = std::fs::read_to_string(work.join(ROUTES)) else { return false };
+    ips.lines().for_each(|ip| remove_host_route(ip.trim()));
+    let _ = std::fs::remove_file(work.join(ROUTES));
+    true
 }
 
 /// The exit of the OpenVPN started last, so a cleanup after a dropped start can wait until the killed process is gone.
@@ -201,9 +209,10 @@ where
     out
 }
 
-/// /32 routes to the server's addresses through the adapter Windows uses for them now, the real one. Added before
-/// Xray's routes exist, so OpenVPN's own packets never enter Xray's adapter while both start together. OpenVPN adds
-/// the same route later, finds it there, and carries on. Removed when dropped.
+/// Host routes (/32, or /128 for IPv6) to a server's addresses through the adapter Windows uses for them now, the
+/// real one. Added before Xray's routes exist, so the server's own packets never enter Xray's adapter: OpenVPN's while
+/// both start together (OpenVPN adds the same route later, finds it there, and carries on), and Hysteria2's in VPN
+/// mode. Removed when dropped, and listed in `work` so a crash can't leave them.
 pub struct HostRoutes {
     #[cfg(windows)]
     rows: Vec<windows_sys::Win32::NetworkManagement::IpHelper::MIB_IPFORWARD_ROW2>,
@@ -212,7 +221,7 @@ pub struct HostRoutes {
 
 impl HostRoutes {
     /// Fails, removing what it added, unless every address got its route.
-    pub fn add(work: &Path, ips: &[std::net::Ipv4Addr]) -> Result<HostRoutes> {
+    pub fn add(work: &Path, ips: &[std::net::IpAddr]) -> Result<HostRoutes> {
         std::fs::create_dir_all(work)?;
         std::fs::write(work.join(ROUTES), ips.iter().map(|ip| format!("{ip}\n")).collect::<String>())?;
         #[allow(unused_mut)]
@@ -228,40 +237,50 @@ impl HostRoutes {
     }
 
     #[cfg(windows)]
-    fn add_one(&mut self, ip: std::net::Ipv4Addr) -> Result<()> {
+    fn add_one(&mut self, ip: std::net::IpAddr) -> Result<()> {
         use windows_sys::Win32::NetworkManagement::IpHelper::{CreateIpForwardEntry2, GetBestRoute2, InitializeIpForwardEntry, MIB_IPFORWARD_ROW2};
-        use windows_sys::Win32::Networking::WinSock::{AF_INET, SOCKADDR_INET};
+        use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_INET6, SOCKADDR_INET};
         const ERROR_OBJECT_ALREADY_EXISTS: u32 = 5010;
         // SAFETY: plain IP Helper calls on rows and addresses owned here, zeroed and then filled as the API asks.
         unsafe {
             let mut dest: SOCKADDR_INET = std::mem::zeroed();
-            dest.Ipv4.sin_family = AF_INET;
-            dest.Ipv4.sin_addr.S_un.S_addr = u32::from(ip).to_be();
+            let prefix = match ip {
+                std::net::IpAddr::V4(v4) => {
+                    dest.Ipv4.sin_family = AF_INET;
+                    dest.Ipv4.sin_addr.S_un.S_addr = u32::from(v4).to_be();
+                    32
+                }
+                std::net::IpAddr::V6(v6) => {
+                    dest.Ipv6.sin6_family = AF_INET6;
+                    dest.Ipv6.sin6_addr.u.Byte = v6.octets();
+                    128
+                }
+            };
             let mut best: MIB_IPFORWARD_ROW2 = std::mem::zeroed();
             let mut source: SOCKADDR_INET = std::mem::zeroed();
             let rc = GetBestRoute2(std::ptr::null(), 0, std::ptr::null(), &dest, 0, &mut best, &mut source);
             if rc != 0 {
-                bail!("no route to the OpenVPN server {ip}: error {rc}");
+                bail!("no route to the server {ip}: error {rc}");
             }
             let mut row: MIB_IPFORWARD_ROW2 = std::mem::zeroed();
             InitializeIpForwardEntry(&mut row);
             row.InterfaceLuid = best.InterfaceLuid;
             row.DestinationPrefix.Prefix = dest;
-            row.DestinationPrefix.PrefixLength = 32;
+            row.DestinationPrefix.PrefixLength = prefix;
             row.NextHop = best.NextHop;
             row.Metric = 0;
             match CreateIpForwardEntry2(&row) {
                 0 => self.rows.push(row),
                 // Not ours to remove later.
                 ERROR_OBJECT_ALREADY_EXISTS => {}
-                rc => bail!("couldn't add the route to the OpenVPN server {ip}: error {rc}"),
+                rc => bail!("couldn't add the route to the server {ip}: error {rc}"),
             }
         }
         Ok(())
     }
 
     #[cfg(not(windows))]
-    fn add_one(&mut self, _ip: std::net::Ipv4Addr) -> Result<()> {
+    fn add_one(&mut self, _ip: std::net::IpAddr) -> Result<()> {
         bail!("host routes need Windows")
     }
 }

@@ -14,7 +14,7 @@ use vpn_core::journal::{Journal, SystemOps, WindowsOps};
 use vpn_core::model::Protocol;
 use vpn_core::netenv;
 use vpn_core::openvpn;
-use vpn_core::xray::config::{Credentials, LocalInbound, TunOptions, tun_config};
+use vpn_core::xray::config::{Credentials, LocalInbound, TunOptions, on_local_network, server_routes, tun_config};
 use vpn_core::xray::core::{CoreStore, PINNED, explain_start_failure, sha256_cached};
 use vpn_core::xray::process::{CoreEvent, Supervisor, SupervisorOptions, free_port_except, free_ports};
 use vpn_svc::proto::{Event, Phase, StartPlan, Status};
@@ -24,10 +24,13 @@ use crate::killswitch::{Engage, Firewall, KillSwitch, SessionEvent};
 const CONFIG_FILE: &str = "xray-config.json";
 const JOURNAL_FILE: &str = "vpn.journal.json";
 const OPENVPN_DIR: &str = "openvpn";
+/// Where Xray sessions list the host routes they add towards their server, for the cleanup after a crash.
+const ROUTES_DIR: &str = "routes";
 
 /// What carries VPN mode: Xray with its TUN inbound, or OpenVPN on TunRay's Wintun adapter.
 enum Engine {
-    Xray(Supervisor),
+    /// With host routes to a Hysteria2 server, removed once Xray has stopped.
+    Xray(Supervisor, Option<crate::ovpn::HostRoutes>),
     OpenVpn(crate::ovpn::OvpnRun),
     /// OpenVPN's tunnel with Xray's TUN in front, so rules, lookups and the activity list work as with any server.
     Fronted(Supervisor, crate::ovpn::OvpnRun),
@@ -36,7 +39,7 @@ enum Engine {
 impl Engine {
     fn subscribe(&self) -> Vec<broadcast::Receiver<CoreEvent>> {
         match self {
-            Engine::Xray(s) => vec![s.events.subscribe()],
+            Engine::Xray(s, _) => vec![s.events.subscribe()],
             Engine::OpenVpn(o) => vec![o.events.subscribe()],
             Engine::Fronted(s, o) => vec![s.events.subscribe(), o.events.subscribe()],
         }
@@ -44,14 +47,17 @@ impl Engine {
 
     fn xray(&self) -> Option<&Supervisor> {
         match self {
-            Engine::Xray(s) | Engine::Fronted(s, _) => Some(s),
+            Engine::Xray(s, _) | Engine::Fronted(s, _) => Some(s),
             Engine::OpenVpn(_) => None,
         }
     }
 
     async fn stop(self) {
         match self {
-            Engine::Xray(s) => s.stop().await,
+            Engine::Xray(s, routes) => {
+                s.stop().await;
+                drop(routes);
+            }
             Engine::OpenVpn(o) => o.stop().await,
             // Xray's adapter and routes go first, so traffic never falls back to the real adapter in between.
             Engine::Fronted(s, o) => {
@@ -238,6 +244,9 @@ impl Controller {
         if let Some(d) = &self.data {
             let _ = std::fs::remove_file(d.join(CONFIG_FILE));
             crate::ovpn::recover(&d.join(OPENVPN_DIR));
+            if crate::ovpn::recover_routes(&d.join(ROUTES_DIR)) {
+                tracing::warn!("removed the host routes an earlier VPN mode session left");
+            }
         }
     }
 
@@ -293,7 +302,7 @@ impl Controller {
         let replacing = slot.is_some();
         if let Some(s) = slot.take() {
             // Xray recreates its own adapter at once, as 0.2.6 did. OpenVPN's adapter can linger after the process exits.
-            let had_openvpn = !matches!(s.engine, Engine::Xray(_));
+            let had_openvpn = !matches!(s.engine, Engine::Xray(..));
             self.teardown(s, true).await;
             let _ = self.kill_event(SessionEvent::Replaced);
             if had_openvpn {
@@ -743,20 +752,21 @@ impl Controller {
             (false, true) => Check::Full,
             (false, false) => Check::Server,
         };
-        let (supervisor, local, base_rules, ms) = self.start_tun(plan, &data, None, &[], check).await?;
+        let (supervisor, local, base_rules, ms, routes) = self.start_tun(plan, &data, None, &[], check).await?;
         let later = match check {
             Check::Tunnel => Later::Full(local),
             Check::Server => Later::Adapter,
             Check::Full => Later::Nothing,
         };
-        Ok((Engine::Xray(supervisor), ms, later, base_rules))
+        Ok((Engine::Xray(supervisor, routes), ms, later, base_rules))
     }
 
     /// Xray with its TUN inbound. `proxy_interface` sends proxied traffic into another tunnel (OpenVPN's) instead of to
     /// a server, and `direct_ips` always leave through the real adapter (that tunnel's own server). With
     /// `Check::Tunnel` it returns once the adapter is up and addressed, without a traffic check, and the time is 0. The
-    /// caller checks for another VPN first when `proxy_interface` is set.
-    async fn start_tun(&self, plan: &StartPlan, data: &Path, proxy_interface: Option<&str>, direct_ips: &[String], check: Check) -> Result<(Supervisor, LocalInbound, Vec<serde_json::Value>, u32)> {
+    /// caller checks for another VPN first when `proxy_interface` is set. The host routes to a Hysteria2 server come
+    /// back with Xray, and must outlive it.
+    async fn start_tun(&self, plan: &StartPlan, data: &Path, proxy_interface: Option<&str>, direct_ips: &[String], check: Check) -> Result<TunStart> {
         if proxy_interface.is_none()
             && let Some(why) = tun_conflict(plan)
         {
@@ -773,6 +783,26 @@ impl Controller {
         let server_ips = match proxy_interface {
             Some(_) => Vec::new(),
             None => server_addresses(&plan.profile.address).await?,
+        };
+        // Before Xray's routes exist, so Windows still names the real adapter as the way to the server. Not when
+        // chaining: the other VPN carries Xray's connections there.
+        let route_ips = match (proxy_interface, &plan.interface) {
+            (None, None) if !on_local_network(&plan.profile.address) => server_routes(&plan.profile, &server_ips),
+            _ => Vec::new(),
+        };
+        let routes = if route_ips.is_empty() {
+            None
+        } else {
+            match crate::ovpn::HostRoutes::add(&data.join(ROUTES_DIR), &route_ips) {
+                Ok(r) => {
+                    tracing::info!("added host routes to the server's {} address(es) through the real adapter", route_ips.len());
+                    Some(r)
+                }
+                Err(e) => {
+                    tracing::warn!("the server's host routes couldn't be added, so its UDP traffic may loop into the adapter: {e:#}");
+                    None
+                }
+            }
         };
         if proxy_interface.is_none() {
             remove_stale_adapters();
@@ -842,16 +872,18 @@ impl Controller {
         };
         tracing::info!("Xray started at {} ms", t0.elapsed().as_millis());
         log_tun_lines(&supervisor);
-        let tunnel = crate::readiness::wait_tunnel(subnet, direct_ips);
+        let skip: Vec<String> = direct_ips.iter().cloned().chain(route_ips.iter().map(|ip| ip.to_string())).collect();
+        let tunnel = crate::readiness::wait_tunnel(subnet, &skip);
         let checked = match check {
             Check::Tunnel => tunnel.await.map(|()| 0),
             Check::Server => server_and_tunnel(&local, &plan.probe, tunnel).await,
             Check::Full => verify(&local, &plan.probe, tunnel).await,
         };
         match checked {
-            Ok(ms) => Ok((supervisor, local, base_rules, ms)),
+            Ok(ms) => Ok((supervisor, local, base_rules, ms, routes)),
             Err(e) => {
                 supervisor.stop().await;
+                drop(routes);
                 Err(e)
             }
         }
@@ -919,7 +951,7 @@ impl Controller {
     /// The session goes live once both are up. The time returned is one round trip through OpenVPN's tunnel (0 for a
     /// quick start), and the full check runs after going live.
     async fn fronted_openvpn(&self, plan: &StartPlan, data: &Path, f: &OvpnFiles<'_>, t0: std::time::Instant) -> std::result::Result<(Engine, u32, Later, Vec<serde_json::Value>), NotFronted> {
-        let pinned = openvpn::pin_plan(f.config, f.resolved).and_then(|(text, ips)| match crate::ovpn::HostRoutes::add(f.work, &ips) {
+        let pinned = openvpn::pin_plan(f.config, f.resolved).and_then(|(text, ips)| match crate::ovpn::HostRoutes::add(f.work, &ips.iter().map(|ip| std::net::IpAddr::V4(*ip)).collect::<Vec<_>>()) {
             Ok(routes) => Some((text, ips, routes)),
             Err(e) => {
                 tracing::warn!("OpenVPN and Xray start one after the other: {e:#}");
@@ -1015,7 +1047,7 @@ impl Controller {
                 }
             };
         }
-        let (supervisor, local, base_rules, _) = xray;
+        let (supervisor, local, base_rules, ..) = xray;
         let ms = if plan.quick {
             0
         } else {
@@ -1042,6 +1074,10 @@ impl Controller {
         self.stop().await;
     }
 }
+
+/// Xray with its TUN inbound, as `start_tun` brings it up: the local port of its check, the session's own rules, the
+/// check's time and the host routes to its server.
+type TunStart = (Supervisor, LocalInbound, Vec<serde_json::Value>, u32, Option<crate::ovpn::HostRoutes>);
 
 /// What a start checks before VPN mode goes live.
 #[derive(Clone, Copy)]
