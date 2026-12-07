@@ -282,6 +282,8 @@ const SERVICE_GONE: &str = "The VPN-mode service stopped";
 /// How often a dropped service link is tried again, and how long VPN mode stays on without an answer.
 const LINK_RETRY: std::time::Duration = std::time::Duration::from_secs(2);
 const LINK_GRACE: std::time::Duration = std::time::Duration::from_secs(30);
+/// How long one Status question to the service may take while the link is being checked.
+const LINK_ASK: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// What the engine learned while its link to the service was down.
 #[derive(Debug, Clone, PartialEq)]
@@ -2351,9 +2353,13 @@ impl Daemon {
                 break None;
             }
             let check = match self.svc_link_running().await {
-                Ok(link) => match link.call(vpn_svc::proto::Request::Status).await.and_then(|v| Ok(serde_json::from_value::<vpn_svc::proto::Status>(v)?)) {
-                    Ok(status) => LinkCheck::Status(status),
-                    Err(_) => LinkCheck::NoService { stopped: false },
+                // A service that takes the pipe but never answers must not hold VPN mode on past LINK_GRACE.
+                Ok(link) => match tokio::time::timeout(LINK_ASK, link.call(vpn_svc::proto::Request::Status)).await {
+                    Ok(Ok(v)) => match serde_json::from_value::<vpn_svc::proto::Status>(v) {
+                        Ok(status) => LinkCheck::Status(status),
+                        Err(_) => LinkCheck::NoService { stopped: false },
+                    },
+                    _ => LinkCheck::NoService { stopped: false },
                 },
                 Err(_) => LinkCheck::NoService { stopped: service_stopped().await },
             };
