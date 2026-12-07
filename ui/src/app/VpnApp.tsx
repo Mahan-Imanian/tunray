@@ -4,7 +4,7 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { Toaster, toast } from 'sonner'
-import { AlertTriangle, CheckCircle2, Info, XCircle, ArrowDown, ArrowUp, ChevronsUpDown, ClipboardPaste, Download, Database, Globe, LayoutDashboard, Link2, Loader2, Play, Plus, Power, ScrollText, Search, SearchX, Square, Trash2, X, Pencil, RefreshCw, Rss } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Info, XCircle, ArrowDown, ArrowUp, ChevronsUpDown, ClipboardPaste, CircleGauge, Database, Globe, LayoutDashboard, Link2, Loader2, Play, Plus, Power, ScrollText, Search, SearchX, Square, Trash2, X, Pencil, RefreshCw, Rss } from 'lucide-react'
 import { ArrowsRightLeftIcon, Cog6ToothIcon, ServerStackIcon, SignalIcon } from '@heroicons/react/24/outline'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { CSS } from './style'
@@ -1193,7 +1193,7 @@ export default function VpnApp() {
                       <span className="bl">{t('Test')}</span>
                     </button>
                     <button className="btn ghost" disabled={busy} onClick={() => testSpeed(picks)} aria-label={t('Speed')} title={t('Downloads up to {mb} MB through each server, one at a time.', { mb: speedMb })}>
-                      <Download size={14} aria-hidden />
+                      <CircleGauge size={14} aria-hidden />
                       <span className="bl">{t('Speed')}</span>
                     </button>
                     <button className="btn ghost icon" onClick={() => void copyLinks(call, picks).catch(() => {})} aria-label={t('Copy links')} title={t('Copies their share links, one per line.')}>
@@ -1311,7 +1311,7 @@ export default function VpnApp() {
                           {cur.speed_at != null && <div className="kv"><span>{t('Speed tested')}</span><span>{ago(cur.speed_at)}</span></div>}
                         </div>
                         <button className="btn ghost small speed-btn" disabled={busy || engineDown || (cur.vpn_only && !(protectedNow && liveId === cur.id))} onClick={() => testSpeed([cur.id])}>
-                          {isSpeedTesting(cur.id) ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <Download size={13} aria-hidden />}
+                          {isSpeedTesting(cur.id) ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <CircleGauge size={13} aria-hidden />}
                           {isSpeedTesting(cur.id) ? t('Measuring…') : t('Test download speed, {mb} MB', { mb: speedMb })}
                         </button>
                       </div>

@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo } from 'react'
 import { toast } from 'sonner'
-import { ArrowRight, Copy, Download, Loader2, Play, Power, ShieldAlert, Zap } from 'lucide-react'
+import { ArrowRight, Copy, CircleGauge, Loader2, Play, Power, ShieldAlert, Zap } from 'lucide-react'
 import { RES, SLOW_MS } from '../rows'
 import { MODE_LABEL, fmtTime, modeOf, type PageCtx } from './common'
 import { PageHead, RoutePill } from './ui'
@@ -121,7 +121,7 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
               <b className="hs-v">{ctx.speed.running ? t('Measuring…') : live?.bps != null ? mbps(live.bps) : live?.speed ? t('failed') : '—'}</b>
               {!ctx.speed.running && live?.speed_at != null && <small>{t('Measured {time}', { time: fmtTime(live.speed_at) })}</small>}
               <button className="btn ghost small" disabled={ctx.speed.running || ctx.engineDown} onClick={ctx.speed.run}>
-                {ctx.speed.running ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <Download size={13} aria-hidden />}
+                {ctx.speed.running ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <CircleGauge size={13} aria-hidden />}
                 {t('Test speed, {mb} MB', { mb: ctx.speed.mb })}
               </button>
             </div>

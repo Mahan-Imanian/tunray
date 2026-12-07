@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
-import { Copy, Download, Filter, Gauge, KeyRound, Link2, Pencil, Play, Plus, Power, QrCode, Repeat, ShieldCheck, SquarePen, Trash2 } from 'lucide-react'
+import { Copy, CircleGauge, Filter, Gauge, KeyRound, Link2, Pencil, Play, Plus, Power, QrCode, Repeat, ShieldCheck, SquarePen, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
 import { Signal } from './controls'
@@ -96,7 +96,7 @@ export function ServerMenu(p: Props) {
         {!p.busy && <Key k="Ctrl T" />}
       </ContextMenuItem>
       <ContextMenuItem disabled={p.speedBusy || s.result === 'unsupported' || (!!s.vpn_only && !p.live)} onClick={() => p.onSpeed(s.id)}>
-        <Download /> {p.speedCount > 1 ? t('Test download speed of {n} servers, {mb} MB each', { n: p.speedCount, mb: p.speedMb }) : t('Test download speed, {mb} MB', { mb: p.speedMb })}
+        <CircleGauge /> {p.speedCount > 1 ? t('Test download speed of {n} servers, {mb} MB each', { n: p.speedCount, mb: p.speedMb }) : t('Test download speed, {mb} MB', { mb: p.speedMb })}
       </ContextMenuItem>
       <ContextMenuSeparator />
       <ContextMenuItem onClick={() => p.onRename(s)}>

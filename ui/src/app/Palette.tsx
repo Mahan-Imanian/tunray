@@ -2,7 +2,7 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
 import { Command } from 'cmdk'
-import { Activity, Download, Moon, ShieldCheck, Sun, SunMoon, RefreshCw, Gauge, LayoutDashboard, Monitor, Play, Plug, Plus, Power, Route, ScrollText, Server, Settings2, Trash2, Zap } from 'lucide-react'
+import { Activity, CircleGauge, Moon, ShieldCheck, Sun, SunMoon, RefreshCw, Gauge, LayoutDashboard, Monitor, Play, Plug, Plus, Power, Route, ScrollText, Server, Settings2, Trash2, Zap } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import type { Page } from './pages/common'
 import type { Row } from './rows'
@@ -86,7 +86,7 @@ export function Palette(p: Props) {
               )}
               {p.speedCurrent && (
                 <Command.Item value="test this connection speed download bandwidth" keywords={[t("Test this connection's speed")]} onSelect={run(p.speedCurrent)}>
-                  <Download size={15} />
+                  <CircleGauge size={15} />
                   {t("Test this connection's speed")}
                   <span className="cmd-meta">{t('{mb} MB', { mb: p.speedMb })}</span>
                 </Command.Item>
@@ -114,7 +114,7 @@ export function Palette(p: Props) {
               </Command.Item>
               {p.speedCount > 0 && !p.busy && (
                 <Command.Item value="test download speed of selected servers bandwidth" keywords={[t('Test download speed of selected servers')]} onSelect={run(p.speedSelected)}>
-                  <Download size={15} />
+                  <CircleGauge size={15} />
                   {t('Test download speed of selected servers')}
                   <span className="cmd-meta">{p.speedCount === 1 ? t('1 server, {mb} MB', { mb: p.speedMb }) : t('{n} servers, {mb} MB each', { n: p.speedCount, mb: p.speedMb })}</span>
                 </Command.Item>
