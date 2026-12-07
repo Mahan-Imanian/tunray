@@ -241,7 +241,7 @@ mod tests {
     use super::*;
 
     fn adapter(name: &str, up: bool, ipv4: &[Ipv4Addr]) -> Adapter {
-        Adapter { luid: 7, name: name.into(), description: String::new(), if_type: 53, up, ipv4: ipv4.iter().map(|ip| (*ip, 30)).collect(), dialup_vpn: false }
+        Adapter { luid: 7, name: name.into(), description: String::new(), if_type: 53, up, ipv4: ipv4.iter().map(|ip| (*ip, 30)).collect(), ipv6: Vec::new(), dialup_vpn: false }
     }
 
     const SUBNET: (Ipv4Addr, u8) = (Ipv4Addr::new(172, 19, 0, 0), 30);

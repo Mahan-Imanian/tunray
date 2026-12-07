@@ -6,7 +6,7 @@ use std::net::Ipv4Addr;
 use vpn_core::netenv::{Adapter, ConflictKind, conflicts, pick_tun_subnet};
 
 fn adapter(name: &str, description: &str, if_type: u32, ip: [u8; 4], prefix: u8) -> Adapter {
-    Adapter { luid: 0, name: name.into(), description: description.into(), if_type, up: true, ipv4: vec![(Ipv4Addr::from(ip), prefix)], dialup_vpn: false }
+    Adapter { luid: 0, name: name.into(), description: description.into(), if_type, up: true, ipv4: vec![(Ipv4Addr::from(ip), prefix)], ipv6: Vec::new(), dialup_vpn: false }
 }
 
 #[test]
@@ -120,6 +120,20 @@ fn an_idle_vpn_service_is_not_a_conflict_but_a_connected_one_is() {
     let list = [wifi, connected];
     assert_eq!(conflicts(&list, None).iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Mullvad"]);
     assert_eq!(vpn_core::netenv::other_vpn(&list), Some("Mullvad".into()));
+}
+
+#[test]
+fn a_vpn_with_only_ipv6_is_listed_but_not_chained_through() {
+    let wifi = adapter("Wi-Fi", "Intel Wireless-AC 9560", 71, [192, 168, 1, 20], 24);
+    let mut v6 = adapter("Mullvad", "Mullvad Tunnel", 65, [0, 0, 0, 0], 0);
+    v6.ipv4.clear();
+    v6.ipv6 = vec!["fe80::1".parse().unwrap()];
+    assert!(conflicts(&[wifi.clone(), v6.clone()], None).is_empty(), "link-local only is idle");
+    v6.ipv6.push("fc00:bbbb:bbbb:bb01::1".parse().unwrap());
+    let list = [wifi, v6];
+    assert_eq!(conflicts(&list, None).iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Mullvad"]);
+    assert_eq!(vpn_core::netenv::other_vpn(&list), None);
+    assert_eq!(vpn_core::netenv::chain_adapter(&list), None);
 }
 
 #[test]

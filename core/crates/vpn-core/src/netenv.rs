@@ -2,7 +2,7 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 //! Read-only view of adapters, other VPN or proxy apps, and a free subnet for our TUN adapter.
 
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, Ipv6Addr};
 
 use serde::{Deserialize, Serialize};
 
@@ -14,6 +14,9 @@ pub struct Adapter {
     pub if_type: u32,
     pub up: bool,
     pub ipv4: Vec<(Ipv4Addr, u8)>,
+    /// IPv6 addresses, link-local ones included.
+    #[serde(default)]
+    pub ipv6: Vec<Ipv6Addr>,
     /// A dial-up connection Windows reports as a VPN (IKEv2, SSTP, L2TP, PPTP), as opposed to broadband (PPPoE).
     #[serde(default)]
     pub dialup_vpn: bool,
@@ -123,15 +126,20 @@ fn ras_vpn_names() -> Vec<String> {
     conns.iter().take(count as usize).filter(|c| text(&c.szDeviceType).eq_ignore_ascii_case("vpn")).map(|c| text(&c.szEntryName)).collect()
 }
 
-/// A VPN adapter that is connected: up, with an address traffic can use. A VPN app whose service runs while it's
-/// disconnected, such as Mullvad's, can leave its adapter up with no address or a link-local one only.
+/// A VPN adapter that is connected: up, with an IPv4 or IPv6 address traffic can use. A VPN app whose service runs
+/// while it's disconnected, such as Mullvad's, can leave its adapter up with no address or link-local ones only.
 pub fn vpn_connected(a: &Adapter) -> bool {
-    a.up && is_tunnel(a) && a.ipv4.iter().any(|(ip, _)| !ip.is_link_local() && !ip.is_unspecified())
+    a.up && is_tunnel(a) && (has_ipv4(a) || a.ipv6.iter().any(|ip| !ip.is_unicast_link_local() && !ip.is_unspecified() && !ip.is_loopback()))
 }
 
-/// The other VPN's adapter, to chain through when its firewall blocks the physical adapter.
+/// A usable IPv4 address, which chaining through a VPN needs.
+fn has_ipv4(a: &Adapter) -> bool {
+    a.ipv4.iter().any(|(ip, _)| !ip.is_link_local() && !ip.is_unspecified())
+}
+
+/// The other VPN's adapter, to chain through when its firewall blocks the physical adapter. One with IPv4.
 pub fn other_vpn(adapters: &[Adapter]) -> Option<String> {
-    adapters.iter().find(|a| vpn_connected(a)).map(|a| a.name.clone())
+    adapters.iter().find(|a| vpn_connected(a) && has_ipv4(a)).map(|a| a.name.clone())
 }
 
 /// An app that is only running, with no active adapter and no Windows proxy, isn't in the way, so it isn't listed.
@@ -176,7 +184,7 @@ pub fn physical_adapter(adapters: &[Adapter]) -> Option<String> {
 
 /// Exactly one active tunnel with a real address. With two or more, VPN mode refuses rather than guess.
 pub fn chain_adapter(adapters: &[Adapter]) -> Option<Adapter> {
-    let mut up = adapters.iter().filter(|a| vpn_connected(a));
+    let mut up = adapters.iter().filter(|a| vpn_connected(a) && has_ipv4(a));
     match (up.next(), up.next()) {
         (Some(a), None) => Some(a.clone()),
         _ => None,
@@ -199,7 +207,7 @@ pub fn pick_tun_subnet(used: &[(Ipv4Addr, u8)]) -> Option<(Ipv4Addr, u8)> {
 #[cfg(windows)]
 pub fn adapters() -> anyhow::Result<Vec<Adapter>> {
     use windows_sys::Win32::NetworkManagement::IpHelper::*;
-    use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_UNSPEC, SOCKADDR_IN};
+    use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_INET6, AF_UNSPEC, SOCKADDR_IN, SOCKADDR_IN6};
 
     let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
     let mut len: u32 = 32 * 1024;
@@ -231,6 +239,7 @@ pub fn adapters() -> anyhow::Result<Vec<Adapter>> {
     while !cur.is_null() {
         let a = unsafe { &*cur };
         let mut ipv4 = Vec::new();
+        let mut ipv6 = Vec::new();
         let mut u = a.FirstUnicastAddress;
         while !u.is_null() {
             let ua = unsafe { &*u };
@@ -239,12 +248,15 @@ pub fn adapters() -> anyhow::Result<Vec<Adapter>> {
                 let sin = unsafe { &*(sa as *const SOCKADDR_IN) };
                 let raw = unsafe { sin.sin_addr.S_un.S_addr };
                 ipv4.push((Ipv4Addr::from(u32::from_be(raw)), ua.OnLinkPrefixLength));
+            } else if !sa.is_null() && unsafe { (*sa).sa_family } == AF_INET6 {
+                let sin6 = unsafe { &*(sa as *const SOCKADDR_IN6) };
+                ipv6.push(Ipv6Addr::from(unsafe { sin6.sin6_addr.u.Byte }));
             }
             u = ua.Next;
         }
         let name = wide(a.FriendlyName);
         let dialup_vpn = a.IfType == IF_TYPE_PPP && vpn_dialups.iter().any(|n| n.eq_ignore_ascii_case(&name));
-        out.push(Adapter { luid: unsafe { a.Luid.Value }, name, description: wide(a.Description), if_type: a.IfType, up: a.OperStatus == 1, ipv4, dialup_vpn });
+        out.push(Adapter { luid: unsafe { a.Luid.Value }, name, description: wide(a.Description), if_type: a.IfType, up: a.OperStatus == 1, ipv4, ipv6, dialup_vpn });
         cur = a.Next;
     }
     Ok(out)
