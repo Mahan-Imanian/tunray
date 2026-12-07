@@ -223,7 +223,9 @@ The [user guide](docs/user-guide.md) covers every setting.
   in about the time of OpenVPN's own handshake. A server that never answers
   fails after about 8 seconds. Options that run programs, read or write files or take control
   of OpenVPN are removed and listed, and a username and password, where asked,
-  are kept encrypted for your Windows account.
+  are kept encrypted for your Windows account. A config that names separate
+  certificate or key files (`ca ca.crt`) imports when you pick or drop those
+  files together with it. TunRay puts them inline.
 - Imports from v2rayN, NekoRay and Throne on the same PC, subscriptions
   included, without changing them.
 - Share a server as a link or a QR code, one or many at once, from its
@@ -281,8 +283,8 @@ from Clash, sing-box and Xray configs only, since an `http://` address is a
 subscription. Subscriptions: plain or base64 link lists, as served by most
 providers and panels such as 3x-ui and Marzban, and Xray JSON lists. Links that pin
 the server certificate (`pcs`, `vcn`) or use Encrypted Client Hello (`ech`)
-pass those settings to Xray. OpenVPN: client `.ovpn` configs with `dev tun`
-and their certificates and keys inline.
+pass those settings to Xray. OpenVPN: client `.ovpn` configs with `dev tun`,
+with their certificates and keys inline or picked together with the file.
 
 ## Screenshots
 
@@ -372,10 +374,12 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
 - OpenVPN servers can only have their download speed tested while you're
   connected to them, since they run in VPN mode only.
 - OpenVPN servers work in VPN mode only, and only client configs with
-  `dev tun` and inline certificates and keys. Another VPN whose firewall or
-  kill switch is on (Windscribe's, for one) blocks OpenVPN in VPN mode, as it
-  does Xray. If another VPN blocks Xray's adapter, OpenVPN runs on its own,
-  without rules.
+  `dev tun`. Separate certificate and key files must be picked together with
+  the `.ovpn` file and named in it without a folder, up to 64 KB each.
+  Credential files for `http-proxy` or `socks-proxy` aren't read. Another VPN
+  whose firewall or kill switch is on (Windscribe's, for one) blocks OpenVPN
+  in VPN mode, as it does Xray. If another VPN blocks Xray's adapter, OpenVPN
+  runs on its own, without rules.
 - After a rule change, IPv6 and QUIC connections keep their old route until
   they close. Without the installed service (the portable build), open
   connections keep their old route until they reconnect.

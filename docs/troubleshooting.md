@@ -250,10 +250,21 @@ through WebRTC. Use VPN mode to send that traffic through the server too.
 App ports and Whole PC run through Xray, which can't carry OpenVPN. Switch the
 mode to VPN, then connect.
 
-**"points to a separate file; put its contents inline".**
-The `.ovpn` names a certificate or key file (`ca ca.crt`). Open the config in
-a text editor and paste each file's contents between `<ca>` and `</ca>` (or
-`<cert>`, `<key>`, `<tls-auth>`, `<tls-crypt>`), then import it again.
+**"points to a separate file. Pick that file together with the .ovpn file".**
+The `.ovpn` names a certificate or key file (`ca ca.crt`) that wasn't picked
+with it. Select the `.ovpn` file and its certificate and key files together in
+**Open files**, or drop them on the window together. You can also open the
+config in a text editor and paste each file's contents between `<ca>` and
+`</ca>` (or `<cert>`, `<key>`, `<tls-auth>`, `<tls-crypt>`).
+
+**"points to ..., which includes a folder".**
+The config names the file with a folder (`keys/ca.crt` or a full path).
+TunRay only reads files picked together with the `.ovpn` file, so edit the
+line to the file name alone (`ca ca.crt`) and pick both.
+
+**"isn't a certificate or key file TunRay can read" or "is larger than 64 KB".**
+The picked file with that name isn't a PEM certificate or key, or is too large
+to be one. Check that you picked the files that came with this config.
 
 **"The OpenVPN server refused the username or password".**
 Choose **Sign-in › Change** in the server details and enter them again. Free

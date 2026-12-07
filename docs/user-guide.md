@@ -68,8 +68,12 @@ they are:
   on the main window also works, and several screenshots of QR codes can come
   in the same way. OpenVPN options that run programs,
   read or write files or take control of OpenVPN are removed, and TunRay lists
-  what it left out. A config that points to separate certificate or key files
-  is refused; put their contents inline.
+  what it left out. If a config names separate certificate or key files
+  (`ca ca.crt`, `tls-auth ta.key 1`), pick or drop them together with the
+  `.ovpn` file, and TunRay puts their contents inline. It reads only the files
+  you picked, matched by name, and only names without a folder (`ca.crt`, not
+  `keys/ca.crt` or `..\ca.crt`). Each file can be up to 64 KB. Other picked
+  files are ignored.
 - **QR code.** Open, drop or paste a screenshot or photo. Every QR code in the
   image comes in. On Windows, <kbd>Win</kbd> <kbd>Shift</kbd> <kbd>S</kbd> then
   <kbd>Ctrl</kbd> <kbd>V</kbd> is the quickest way.
