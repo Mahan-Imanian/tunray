@@ -66,13 +66,13 @@
 <ol class="crumbs"><li><a href="../">TunRay</a></li><li aria-current="page">Privacy</li></ol>
 <h1>Privacy: every connection TunRay makes</h1>
 <p class="lede">TunRay has no accounts, no analytics and no telemetry. It does make some network requests of its own, though, and this page lists each one, when it happens and who can see it.</p>
-<p class="meta">For TunRay 0.2.8. Taken from the source code on 5 December 2026, with file paths so you can check. This is a reading of the code, not a packet capture.</p>
+<p class="meta">For TunRay 0.2.9. Taken from the source code on 7 December 2026, with file paths so you can check. This is a reading of the code, not a packet capture.</p>
 
 <h2 id="summary">In short</h2>
 <ul>
   <li>Your servers, subscriptions, rules and activity history stay on your PC. There is no TunRay server, and nothing is sent to the developer.</li>
   <li>There is no analytics, crash-reporting or IP-lookup service in the app.</li>
-  <li>The requests TunRay makes on its own are server tests, connection checks, subscription updates and a check for new versions on GitHub. Each is described below.</li>
+  <li>The requests TunRay makes on its own are server tests, connection checks, subscription updates and a check for new versions on GitHub, plus a speed test and kill switch lookups when you turn those on. Each is described below.</li>
 </ul>
 
 <h2 id="connections">What TunRay connects to</h2>
@@ -85,6 +85,8 @@
     <tr><th scope="row">The test address and 1.1.1.1, directly</th><td>Only when a connection fails</td><td>One request to the test address and one TCP connection to Cloudflare's 1.1.1.1 on port 443, without the server, to tell whether your internet, your network or the server is at fault. These see your own IP.</td></tr>
     <tr><th scope="row">Subscription addresses</th><td>When you add or update a subscription, by hand or on its schedule</td><td>The provider sees the request and a <code>TunRay/&lt;version&gt;</code> user agent. TunRay tries every route at once (your normal connection, around another VPN, and through its own connection when connected) and takes the first answer, so the provider can see your own IP.</td></tr>
     <tr><th scope="row">DNS in VPN mode</th><td>While VPN mode is on</td><td>With an Xray server, lookups go through the server to Google (<code>dns.google</code>, 8.8.8.8) and Cloudflare (<code>cloudflare-dns.com</code>, 1.1.1.1) over HTTPS. With OpenVPN, they go through the tunnel to the VPN DNS setting (1.1.1.1 unless changed). Either way the resolver sees the server's IP and the names looked up, not your IP.</td></tr>
+    <tr><th scope="row">The speed test address, through a server</th><td>Only when you run a speed test</td><td>A download of 5, 10 or 25&nbsp;MB from Cloudflare's speed test (<code>speed.cloudflare.com</code>) or the address you set in Settings › Testing. It goes through the server being measured, so the address sees the server's IP, not yours.</td></tr>
+    <tr><th scope="row">Cloudflare and Google DNS, directly</th><td>Only while the kill switch is on</td><td>Windows can't look names up while the kill switch blocks traffic, so the TunRay service looks up your servers' names over HTTPS at 1.1.1.1 and 8.8.8.8. These see your own IP and your servers' names.</td></tr>
     <tr><th scope="row">GitHub, for updates</th><td>A few seconds after TunRay starts, when its window is opened after more than an hour, and every 6 hours. Turn it off under Settings › About › Update automatically.</td><td>GitHub sees a request for <code>releases/latest/download/latest.json</code> from your IP. If you install an update, the installer comes from GitHub Releases and is checked against TunRay's signing key before it runs.</td></tr>
     <tr><th scope="row">Microsoft, on Windows 10</th><td>Once, during install, only if WebView2 is missing</td><td>The installer downloads Microsoft Edge WebView2, which the TunRay window needs. Windows 11 already includes it.</td></tr>
   </tbody>
@@ -107,6 +109,8 @@
   <li>Failure diagnosis (test address and 1.1.1.1): <code>core/crates/vpnd/src/diagnose.rs</code></li>
   <li>Subscriptions: <code>core/crates/vpn-core/src/parse/mod.rs</code> and the update code in <code>core/crates/vpnd/src/daemon.rs</code></li>
   <li>VPN-mode DNS: <code>TUN_DOH</code> in <code>core/crates/vpn-core/src/xray/config.rs</code>, and <code>vpn_dns</code> in <code>core/crates/vpnd/src/daemon.rs</code> for OpenVPN</li>
+  <li>Speed test: <code>DEFAULT_SPEED_URL</code> in <code>core/crates/vpn-core/src/tester.rs</code></li>
+  <li>Kill switch lookups: <code>DOH</code> in <code>core/crates/vpn-svc/src/lookup.rs</code></li>
   <li>Update check: <code>ui/src-tauri/src/update.rs</code> and the updater endpoint in <code>ui/src-tauri/tauri.conf.json</code></li>
 </ul>
 <p>To watch it happen, run TunRay with Windows Firewall logging, TCPView or Wireshark open. If you see a connection this page doesn't explain, please <a href="https://github.com/Mahan-Imanian/tunray/security/advisories/new">report it privately</a> or <a href="https://github.com/Mahan-Imanian/tunray/issues">open an issue</a>.</p>
