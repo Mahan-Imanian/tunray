@@ -96,6 +96,8 @@ pub struct Controller {
     killed_at: std::sync::Mutex<Option<std::time::Instant>>,
     /// Set once the running start has launched Xray or OpenVPN, so only a start that made an adapter sets `killed_at`.
     made_adapter: std::sync::atomic::AtomicBool,
+    /// Why Xray's adapter gets no IPv6 for the rest of this service run: a start failed with it and came up without.
+    no_ipv6: std::sync::Mutex<Option<String>>,
     /// Kept outside the session: the block lasts from a Start that asked for it until Stop, across failures.
     kill: std::sync::Mutex<KillSwitch>,
     pub events: broadcast::Sender<Event>,
@@ -197,6 +199,7 @@ impl Controller {
             staging: Default::default(),
             killed_at: Default::default(),
             made_adapter: Default::default(),
+            no_ipv6: Default::default(),
             kill: std::sync::Mutex::new(KillSwitch::new(firewall())),
             events,
         });
@@ -307,7 +310,7 @@ impl Controller {
             let _ = self.kill_event(SessionEvent::Replaced);
             if had_openvpn {
                 tokio::select! {
-                    () = wait_adapters_gone() => {}
+                    () = wait_adapters_gone(Duration::from_secs(3)) => {}
                     () = cancel.cancelled() => {}
                 }
             }
@@ -332,8 +335,10 @@ impl Controller {
                     () = cancel.cancelled() => {}
                 }
             }
+            // A failed start's adapter is known to be going away, so it's given longer than one of unknown origin.
+            let limit = if since.is_some() { FAILED_ADAPTER_LIMIT } else { Duration::from_secs(3) };
             tokio::select! {
-                () = wait_adapters_gone() => {}
+                () = wait_adapters_gone(limit) => {}
                 () = cancel.cancelled() => {}
             }
         }
@@ -801,6 +806,50 @@ impl Controller {
     /// caller checks for another VPN first when `proxy_interface` is set. The host routes to a Hysteria2 server come
     /// back with Xray, and must outlive it.
     async fn start_tun(&self, plan: &StartPlan, data: &Path, proxy_interface: Option<&str>, direct_ips: &[String], check: Check) -> Result<TunStart> {
+        let known = self.no_ipv6.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let skip = match known {
+            Some(why) => Some(why),
+            None => tokio::task::spawn_blocking(netenv::ipv6_unusable).await.unwrap_or(None),
+        };
+        if let Some(why) = &skip {
+            tracing::info!("the VPN adapter gets no IPv6, because {why}. IPv6 outside it is blocked");
+            return self.start_tun_once(plan, data, proxy_interface, direct_ips, check, false).await;
+        }
+        let e = match self.start_tun_once(plan, data, proxy_interface, direct_ips, check, true).await {
+            Ok(started) => return Ok(started),
+            Err(e) => e,
+        };
+        let first = format!("{e:#}");
+        if !adapter_failed(&first) {
+            return Err(e);
+        }
+        tracing::warn!("VPN mode starts once more without IPv6 on its adapter, because with IPv6: {first}");
+        wait_failed_adapter_gone().await;
+        match self.start_tun_once(plan, data, proxy_interface, direct_ips, check, false).await {
+            Ok(started) => {
+                self.remember_no_ipv6(&first);
+                Ok(started)
+            }
+            Err(e) => {
+                let second = format!("{e:#}");
+                if adapter_failed(&second) {
+                    // Without IPv6 it failed the same way, so IPv6 wasn't the reason and stays on for the next start.
+                    bail!("{first}. Without IPv6 on the adapter it failed too: {second}");
+                }
+                // The adapter came up without IPv6, and this start failed later, on the server or its checks.
+                self.remember_no_ipv6(&first);
+                Err(e)
+            }
+        }
+    }
+
+    fn remember_no_ipv6(&self, first: &str) {
+        tracing::warn!("the VPN adapter came up without IPv6, so it gets none until the service restarts");
+        *self.no_ipv6.lock().unwrap_or_else(|e| e.into_inner()) = Some(format!("a start with IPv6 failed earlier in this service run ({first})"));
+    }
+
+    /// One try of `start_tun`. `ipv6` gives the adapter its IPv6 address and routes.
+    async fn start_tun_once(&self, plan: &StartPlan, data: &Path, proxy_interface: Option<&str>, direct_ips: &[String], check: Check, ipv6: bool) -> Result<TunStart> {
         if proxy_interface.is_none()
             && let Some(why) = tun_conflict(plan)
         {
@@ -870,6 +919,7 @@ impl Controller {
             proxy_interface: proxy_interface.map(str::to_string),
             server_ips,
             fragment: plan.fragment.clone(),
+            ipv6,
             ..Default::default()
         };
         // Behind OpenVPN, Xray's own sockets are pinned to the real adapter by name: OpenVPN's /1 routes would
@@ -904,10 +954,11 @@ impl Controller {
             Ok(s) => s,
             Err(e) => return Err(explain_start_failure(&bin, &cfg, e).await),
         };
-        tracing::info!("Xray started at {} ms", t0.elapsed().as_millis());
+        tracing::info!("Xray started at {} ms{}", t0.elapsed().as_millis(), if ipv6 { "" } else { ", without IPv6 on its adapter" });
         log_tun_lines(&supervisor);
+        let watch = crate::readiness::XrayWatch::new(&supervisor);
         let skip: Vec<String> = direct_ips.iter().cloned().chain(route_ips.iter().map(|ip| ip.to_string())).collect();
-        let tunnel = crate::readiness::wait_tunnel(subnet, &skip);
+        let tunnel = crate::readiness::wait_tunnel(subnet, &skip, ipv6, &watch);
         let checked = match check {
             Check::Tunnel => tunnel.await.map(|()| 0),
             Check::Server => server_and_tunnel(&local, &plan.probe, tunnel).await,
@@ -949,7 +1000,7 @@ impl Controller {
                 Err(NotFronted::Failed(e)) => return Err(e),
                 Err(NotFronted::Alone(e)) => {
                     tracing::warn!("Xray couldn't sit in front of OpenVPN, so it runs on its own without rules: {e:#}");
-                    wait_adapters_gone().await;
+                    wait_adapters_gone(Duration::from_secs(3)).await;
                     remove_stale_adapters();
                 }
             },
@@ -1410,10 +1461,14 @@ async fn server_addresses(host: &str) -> Result<Vec<std::net::IpAddr>> {
     bail!("{}: {host} ({last})", vpn_svc::proto::SERVER_LOOKUP_FAILED)
 }
 
-async fn wait_adapters_gone() {
+/// How long the next start waits for the adapter of a start that failed or was cancelled to go. Xray reuses an
+/// adapter of the same name if one is still there, and a new one made just after such a failure hung for 15 s.
+const FAILED_ADAPTER_LIMIT: Duration = Duration::from_secs(8);
+
+async fn wait_adapters_gone(limit: Duration) {
     let t0 = std::time::Instant::now();
     let present = || async { tokio::task::spawn_blocking(|| netenv::adapters().unwrap_or_default().iter().any(|a| netenv::is_own(&a.name))).await.unwrap_or(false) };
-    while t0.elapsed() < Duration::from_secs(3) {
+    while t0.elapsed() < limit {
         if !present().await {
             if t0.elapsed() > Duration::from_millis(50) {
                 tracing::info!("the old adapter was gone after {} ms", t0.elapsed().as_millis());
@@ -1422,7 +1477,29 @@ async fn wait_adapters_gone() {
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    tracing::warn!("the old adapter was still there after 3 s");
+    tracing::warn!("the old adapter was still there after {} s", limit.as_secs());
+}
+
+/// After an attempt whose Xray was stopped: waits for its adapter to go, and at least a second, before the next one.
+async fn wait_failed_adapter_gone() {
+    let t0 = std::time::Instant::now();
+    while t0.elapsed() < FAILED_ADAPTER_LIMIT {
+        let present = tokio::task::spawn_blocking(|| netenv::adapters().unwrap_or_default().iter().any(|a| a.name == netenv::OWN_ADAPTER)).await.unwrap_or(false);
+        if !present {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    if let Some(left) = Duration::from_secs(1).checked_sub(t0.elapsed()) {
+        tokio::time::sleep(left).await;
+    }
+    tracing::info!("waited {} ms for the failed attempt's adapter to go", t0.elapsed().as_millis());
+}
+
+/// A failure of the adapter itself, which a start without IPv6 on the adapter may get past: it didn't come up, or
+/// Xray's TUN setup failed or kept retrying. A server that doesn't answer is not one.
+fn adapter_failed(text: &str) -> bool {
+    ["VPN adapter did not come up", "Interface configuration failed", "proxy/tun: unable to", "failed to start proxy"].iter().any(|m| text.contains(m))
 }
 
 async fn wait_adapter() -> Result<()> {
@@ -1469,7 +1546,7 @@ fn log_tun_lines(supervisor: &Supervisor) {
         let t0 = std::time::Instant::now();
         while let Ok(Ok(ev)) = tokio::time::timeout(Duration::from_secs(30).saturating_sub(t0.elapsed()), rx.recv()).await {
             if let CoreEvent::Log(line) = ev
-                && ["[tun]", "Interface configuration", "wintun", "Wintun", "TunRay"].iter().any(|m| line.contains(m))
+                && ["[tun]", "Interface configuration", "Failed to start", "Creating adapter", "wintun", "Wintun", "TunRay"].iter().any(|m| line.contains(m))
             {
                 tracing::info!("xray at {} ms: {}", t0.elapsed().as_millis(), line.trim());
             }
@@ -1620,7 +1697,7 @@ fn remove_stale_adapters() {}
 
 #[cfg(test)]
 mod tests {
-    use super::{AFTER_LIVE_GRACE, AfterLive, after_live_next, same_subnet};
+    use super::{AFTER_LIVE_GRACE, AfterLive, adapter_failed, after_live_next, same_subnet};
     use std::time::Duration;
 
     #[test]
@@ -1646,6 +1723,26 @@ mod tests {
         assert!(super::first_handshake(lo, &[std::net::Ipv4Addr::new(192, 0, 2, 1), lo], port, std::time::Duration::from_secs(2)).await.is_ok());
         assert!(t0.elapsed() < std::time::Duration::from_secs(1));
         drop(open);
+    }
+
+    #[test]
+    fn only_adapter_failures_start_again_without_ipv6() {
+        for text in [
+            "Xray's VPN adapter did not come up: it got its IPv4 address but not its IPv6 address within 4000 ms",
+            "Xray's VPN adapter did not come up: Xray stopped while setting it up",
+            "Xray did not open port 54041 within 24000 ms, because its VPN adapter did not come up: Wintun was still creating it. Xray said: Using existing driver 0.14 | Creating adapter",
+            "Xray stopped while starting (exit code: 0xffffffff). Xray said: Failed to start: main: failed to start server > app/proxyman/inbound: failed to start proxy > proxy/tun: unable to set ips > The parameter is incorrect.",
+            "Xray stopped while starting (exit code: 0xffffffff). Xray said: Failed to start: main: failed to start server > app/proxyman/inbound: failed to start proxy > Element not found.",
+        ] {
+            assert!(adapter_failed(text), "{text}");
+        }
+        for text in [
+            "Xray did not open port 54041 within 8000 ms, because another app (process 77) listens on it",
+            "The server did not answer through the tunnel",
+            "Windows would send traffic for 1.1.1.1 past the VPN adapter, through Ethernet. Another app's routes are more specific than TunRay's, so VPN mode would not carry that traffic",
+        ] {
+            assert!(!adapter_failed(text), "{text}");
+        }
     }
 
     #[test]
