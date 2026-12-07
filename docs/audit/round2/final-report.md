@@ -12,10 +12,10 @@ test with simulated inputs, or an untested procedure, and is marked as such.
 | Round 1 item | What round 2 found | Status |
 |---|---|---|
 | Port ownership: "if Windows can't say, it counts as before" | Confirmed: an unreadable or empty listener table made the port count as Xray's | Fixed (`2df0649`) |
-| VPN mode counts as on after the adapter is merely up (quick start), and the traffic check can't tell traffic through the tunnel from traffic around it | Confirmed by reading `vpn.rs`. The quick path went live on `a.up` alone, with no address or route check | Fixed for Xray VPN mode (`ee4f72b`, `8d8d740`). OpenVPN on its own is not covered, see 8 |
+| VPN mode counts as on after the adapter is merely up (quick start), and the traffic check can't tell traffic through the tunnel from traffic around it | Confirmed by reading `vpn.rs`. The quick path went live on `a.up` alone, with no address or route check | Fixed for Xray VPN mode (`ee4f72b`, `8d8d740`). OpenVPN on its own got a route check later (`5470ed7`), not live-verified, see 8 |
 | A data file that can't be read is kept as a copy, but a locked or access-denied file gets no copy and the next save overwrites it. Copies pile up | Confirmed | Fixed (`88dade9`, `5ebf043`) |
 | Error toasts close after 3.2 s, collapse line breaks and pass engine text through `t()` | Confirmed in the demo build | Fixed (`28c79c9`, `bc7b9ed`) |
-| The supervisor's restart path uses the unchecked `wait_port` and ignores its result (R7) | Still true (`process.rs`, restart loop) | Left, see 8 |
+| The supervisor's restart path uses the unchecked `wait_port` and ignores its result (R7) | Still true (`process.rs`, restart loop) | Fixed later (`b6c8547`, VPN-010 and VPN-011), not live-verified |
 
 ## 2. New issues found in round 2
 
@@ -121,23 +121,26 @@ start time when it's run.
 ## 8. Remaining risks
 
 - **VPN mode, live**: everything in section 4.
-- **OpenVPN on its own** still goes live once its adapter is up and checks traffic with a plain connection that would
-  also pass around the tunnel. A route check there was left out: OpenVPN servers that don't push a default route
-  would fail it, and that couldn't be tested.
+- **OpenVPN on its own** now gets a route check before going live when its config or the server sets
+  `redirect-gateway` for IPv4 (`5470ed7`). TunRay adds `redirect-gateway def1` to configs without one, so in practice
+  the check nearly always runs. It wasn't run live (EV-020).
 - **IPv6**: a route through another interface is only logged, not failed. Xray gives the adapter only a link-local
   IPv6 address, and whether Windows then sends IPv6 around the tunnel wasn't checked live.
 - **The adapter address**: the check expects Xray to give the TunRay adapter an address inside the subnet in its
   `gateway` setting. That's how Xray's config reads, but it wasn't seen on a live adapter in this round.
-- **R7**: the supervisor's restart path doesn't check port ownership and ignores the wait's result.
+- **R7**: fixed later (`b6c8547`). A restart is judged by the same readiness check as the first start, and a failed
+  one counts as another stop. Covered by VPN-010 and VPN-011 with the fake core, not live-verified (EV-019).
+- **R2**: fixed later (`af2bbf0`). A dropped link to the service no longer shows VPN mode as Off. The engine asks the
+  service again for up to 30 s and goes Off only when it really stopped. Unit-tested, not live-verified (EV-021).
 - **Xray #7533** and the WFP gap during restarts (section 3).
 - **Data files**: a real full disk, power cut or crash was simulated with test hooks, not done. Replacing a file that
   another app holds open with delete sharing wasn't tested. Deleting `profiles.json` brings it back from `.bak`.
-- **Engine-side cause codes**: the UI still decides "local failure" from a missing diagnosis. A cause code on the
-  notice (port taken, adapter down, and so on) would let it give a specific next step. Not done.
+- **Engine-side cause codes**: done later (`c8cdd5b`, `f6b327a`). Failure notices carry a cause code, and the UI
+  gives a specific reason and next step for it. Notices without one still use the old diagnosis.
 
 ## 9. Tests not executed, and why
 
-- Not run: every elevated case (EV-001 to EV-018), because the PC has no admin rights, VPN mode there would carry
+- Not run: every elevated case (EV-001 to EV-024), because the PC has no admin rights, VPN mode there would carry
   this PC's own connection, and the test PC was offline.
 - Not run: the user's Shadowsocks server on port 2083, because it wasn't available.
 - Not run: the installer, the updater and a Tauri bundle build, because they weren't changed and D: had too little

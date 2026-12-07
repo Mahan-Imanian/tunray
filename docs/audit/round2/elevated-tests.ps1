@@ -127,7 +127,20 @@ try {
     $after = Get-NetState
     Write-Result 'EV-007' $(if ($after.Routes -eq $before.Routes -and $after.Dns -eq $before.Dns) { 'pass' } else { 'FAIL' }) 'routes and DNS back after the service was killed and restarted'
 
-    Write-Result 'EV-008' 'manual' 'network drop, sleep and resume, another VPN connected, OpenVPN: see elevated-tests.md'
+    # EV-019 Xray killed 4 times within a minute: VPN mode allows 3 restarts, so the 4th stop must end it.
+    $r = Invoke-Svc @('start', $Server)
+    for ($i = 0; $i -lt 4; $i++) {
+        Stop-Process -Name xray -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 3
+    }
+    $st = Invoke-Svc @('status')
+    $own = Get-NetAdapter -Name 'TunRay' -ErrorAction SilentlyContinue
+    $gone = (-not $own) -or ($own.Status -ne 'Up')
+    Write-Result 'EV-019' $(if ($r.ok -and $st.text -like '*stopped 4 times*' -and $gone) { 'pass' } else { 'FAIL' }) "after 4 kills: adapter gone $gone; $($st.text.Substring(0, [Math]::Min(300, $st.text.Length)))"
+    $null = Invoke-Svc @('stop')
+    Start-Sleep -Seconds 2
+
+    Write-Result 'EV-008' 'manual' 'network drop, sleep and resume, another VPN connected, OpenVPN, EV-020 to EV-024: see elevated-tests.md'
 }
 finally {
     $null = Invoke-Svc @('stop') 30

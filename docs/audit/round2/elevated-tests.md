@@ -29,6 +29,7 @@ the task when it ends.
 | EV-005 | Start again while on | The new session passes the same checks |
 | EV-006 | Service killed while on, then started again | The next start succeeds |
 | EV-007 | After EV-006 and a stop | Routes and DNS are back as before |
+| EV-019 | Xray killed 4 times, 3 s apart, while on | VPN mode ends: `vpnctl --any-owner svc status` shows "stopped 4 times" and the TunRay adapter is gone. It must never show as running with no Xray (R7) |
 
 The script's own tunnel check also reports an IPv6 route that leaves through another adapter.
 
@@ -48,6 +49,11 @@ routes after ... ms more") and for "after VPN mode ended" warnings.
 | EV-016 | IPv6 on the physical adapter, VPN mode on, then `Test-NetConnection -ComputerName ipv6.google.com -Port 443` | Fails or goes through TunRay. A success through the physical adapter is a leak |
 | EV-017 | The UDP check from `upstream-xray.md` test 4.1 (Xray #7533) | No DNS answers from the physical adapter in the pktmon capture |
 | EV-018 | The reported case: a Shadowsocks server on port 2083, VPN mode, ten starts | No "did not open port" errors. If one happens, the error now carries Xray's or Wintun's own text |
+| EV-020 | OpenVPN server on its own (no Xray adapter), full start. Then again with another VPN connected that adds routes more specific than `0.0.0.0/1` and `128.0.0.0/1` | The first start passes and `Find-NetRoute -RemoteIPAddress 1.1.1.1` shows the OpenVPN adapter. The second fails with "OpenVPN connected, but Windows doesn't send traffic into its tunnel" and leaves no OpenVPN adapter up |
+| EV-021 | In the app, VPN mode on. Then `sc stop tunray-svc`, and in a second run kill `tunray-svc.exe` and let Windows restart it | The sidebar shows "Checking VPN mode…" at most briefly. After the stop, VPN mode shows Off with a notice within 30 s. It must never show as on while the service runs nothing (R2) |
+| EV-022 | Whole PC on, then a forced shutdown (`shutdown /s /f /t 0`) without disconnecting. Sign in as the same user | The proxy setting is back as before the connect, without starting TunRay. `HKCU\Software\Microsoft\Windows\CurrentVersion\RunOnce` has no `TunRayRestoreProxy` value. With TunRay set to start at sign-in, the result is the same |
+| EV-023 | VPN mode on, 10 minutes of normal browsing and a video call. Watch CPU of `xray.exe` and `tunray-svc.exe`, and DNS queries in a pktmon capture | No DNS loop: no rising stream of lookups to the same name, CPU stays low when idle, lookups keep working |
+| EV-024 | VPN mode with a Hyper-V or VirtualBox VM running (NAT and bridged), and separately on a PPPoE dial-up connection | VPN mode starts, the host's traffic goes through TunRay, the VM's network still works, and stop restores the PPPoE routes. A failure must name the adapter or route, not the server |
 
 ## What the code now checks on its own
 
