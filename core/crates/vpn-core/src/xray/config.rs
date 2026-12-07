@@ -373,8 +373,9 @@ fn pin_server(cfg: &mut Value, p: &Profile, ips: &[std::net::IpAddr]) {
 }
 
 /// The addresses Xray sends to for a server whose traffic is UDP, which get a host route through the real adapter
-/// while VPN mode is on. Xray's Hysteria2 socket isn't always bound to the real adapter as its TCP connections are,
-/// and without the route its packets follow the VPN routes back into the tunnel. Empty for other protocols. Pinned
+/// while VPN mode is on. Hysteria2 failed in VPN mode although Xray 26.11.9 binds its UDP sockets to the real adapter
+/// as it does TCP ones. The route keeps the server's packets out of the VPN routes even if that binding doesn't hold,
+/// which hasn't been confirmed on a live PC. Empty for other protocols. Pinned
 /// addresses as `pin_server` picks them: IPv4 when there are any.
 pub fn server_routes(p: &Profile, looked_up: &[std::net::IpAddr]) -> Vec<std::net::IpAddr> {
     if !matches!(p.protocol, Protocol::Hysteria2 { .. }) {
