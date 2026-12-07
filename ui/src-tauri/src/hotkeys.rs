@@ -262,15 +262,26 @@ pub async fn set_hotkey(app: AppHandle, action: String, keys: Option<String>) ->
 pub async fn pause_hotkeys(app: AppHandle, paused: bool) -> Value {
     let mut g = live();
     let saved = window_state::get().hotkeys;
+    set_paused(&mut Plugin(&app), &mut g, &saved, paused);
+    report(&saved, &g.refused)
+}
+
+fn set_paused(reg: &mut impl Registrar, g: &mut Live, saved: &Hotkeys, paused: bool) {
     if paused != g.paused {
         g.paused = paused;
         if paused {
-            unregister_all(&mut Plugin(&app), &saved);
+            unregister_all(reg, saved);
         } else {
-            g.refused = register_all(&mut Plugin(&app), &saved);
+            g.refused = register_all(reg, saved);
         }
     }
-    report(&saved, &g.refused)
+}
+
+/// Holds the shortcuts again if the page was hidden or unloaded while it recorded keys, since it
+/// can't ask for that itself then. Called off the main thread, like every other registration.
+pub fn resume(app: &AppHandle) {
+    let mut g = live();
+    set_paused(&mut Plugin(app), &mut g, &window_state::get().hotkeys, false);
 }
 
 /// Stands in for Windows while paused: everything is free, and the real check runs on resume.
@@ -386,6 +397,20 @@ mod tests {
         // A broken saved value is skipped, not reported.
         let broken = Hotkeys { toggle: Some("nonsense".into()), show: None };
         assert!(register_all(&mut Fake::default(), &broken).is_empty());
+    }
+
+    #[test]
+    fn resuming_holds_the_keys_again_once() {
+        let saved = Hotkeys { toggle: Some("Ctrl+Alt+V".into()), show: None };
+        let mut win = Fake::default();
+        let mut g = Live { refused: register_all(&mut win, &saved), paused: false };
+        set_paused(&mut win, &mut g, &saved, true);
+        assert!(win.held.is_empty());
+        set_paused(&mut win, &mut g, &saved, false);
+        assert_eq!(win.held, [id("Ctrl+Alt+V")]);
+        // A second resume, as when the window is hidden and then unloaded, registers nothing twice.
+        set_paused(&mut win, &mut g, &saved, false);
+        assert!(g.refused.is_empty() && !g.paused);
     }
 
     #[test]

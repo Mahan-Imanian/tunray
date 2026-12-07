@@ -464,6 +464,9 @@ fn hide_main(w: &WebviewWindow) {
     let _ = w.hide();
     set_background(w, true);
     let app = w.app_handle().clone();
+    // A hidden page can't end its own key recording, so the global shortcuts come back here.
+    let resume = app.clone();
+    tauri::async_runtime::spawn_blocking(move || hotkeys::resume(&resume));
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(unload_after()).await;
         if HIDE_GEN.load(Ordering::Relaxed) == mine
@@ -503,6 +506,12 @@ fn main() {
                 && let Some(wv) = w.app_handle().get_webview_window(w.label())
             {
                 save_soon(&wv);
+            }
+            if let WindowEvent::Destroyed = e
+                && w.label() == "main"
+            {
+                let app = w.app_handle().clone();
+                tauri::async_runtime::spawn_blocking(move || hotkeys::resume(&app));
             }
             if let WindowEvent::CloseRequested { api, .. } = e
                 && let Some(wv) = w.app_handle().get_webview_window(w.label())
