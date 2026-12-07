@@ -11,7 +11,8 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri::window::Color;
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, Theme, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::windows::named_pipe::ClientOptions;
 use tokio::sync::{Mutex, mpsc, oneshot};
@@ -262,6 +263,33 @@ fn open_link(url: String) -> Result<(), String> {
     std::process::Command::new("explorer").arg(&url).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// The page's theme, kept so a window built again after the tray unload opens in it.
+static THEME: std::sync::Mutex<Option<(Theme, Color)>> = std::sync::Mutex::new(None);
+
+/// The title bar theme and the colour shown before the page paints, matching the page's --bg.
+fn theme_paint(theme: &str) -> Option<(Theme, Color)> {
+    match theme {
+        "light" => Some((Theme::Light, Color(0xf5, 0xf5, 0xf7, 0xff))),
+        "dark" => Some((Theme::Dark, Color(0x14, 0x14, 0x16, 0xff))),
+        _ => None,
+    }
+}
+
+fn paint_window(w: &WebviewWindow, (theme, bg): (Theme, Color)) {
+    let _ = w.set_theme(Some(theme));
+    let _ = w.set_background_color(Some(bg));
+}
+
+#[tauri::command]
+fn set_window_theme(window: WebviewWindow, theme: String) -> Result<(), String> {
+    let paint = theme_paint(&theme).ok_or("Unknown theme")?;
+    if let Ok(mut saved) = THEME.lock() {
+        *saved = Some(paint);
+    }
+    paint_window(&window, paint);
+    Ok(())
+}
+
 /// Only report files are accepted.
 #[tauri::command]
 fn reveal_report(path: String) -> Result<(), String> {
@@ -389,6 +417,9 @@ fn show_main(app: &AppHandle) {
         None => match app.config().app.windows.first().map(|c| WebviewWindowBuilder::from_config(app, c).and_then(|b| b.build())) {
             Some(Ok(w)) => {
                 fit_to_screen(&w);
+                if let Some(paint) = THEME.lock().ok().and_then(|t| *t) {
+                    paint_window(&w, paint);
+                }
                 w
             }
             _ => return,
@@ -469,6 +500,7 @@ fn main() {
             open_link,
             get_autostart,
             set_autostart,
+            set_window_theme,
             update::update_state,
             update::update_set_auto,
             update::update_check,
@@ -548,4 +580,17 @@ fn main() {
                 api.prevent_exit();
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn theme_paint_matches_the_page_background() {
+        assert_eq!(theme_paint("light"), Some((Theme::Light, Color(0xf5, 0xf5, 0xf7, 0xff))));
+        assert_eq!(theme_paint("dark"), Some((Theme::Dark, Color(0x14, 0x14, 0x16, 0xff))));
+        assert_eq!(theme_paint("system"), None);
+        assert_eq!(theme_paint(""), None);
+    }
 }
