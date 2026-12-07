@@ -122,6 +122,10 @@ impl Spec {
 
     fn proxy_link(&self, scheme: &str) -> Result<String, String> {
         self.check()?;
+        // The proxy link has no transport field, so a proxy over another transport would quietly lose it.
+        if self.net() != "tcp" || !matches!(self.header_type.as_str(), "" | "none") {
+            return Err(format!("{scheme} proxies over {} aren't supported", if self.net() == "tcp" { "an HTTP header" } else { self.net() }));
+        }
         let mut q = form_urlencoded::Serializer::new(String::new());
         match self.security.as_str() {
             "" | "none" => {}

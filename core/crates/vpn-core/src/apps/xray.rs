@@ -53,7 +53,8 @@ pub fn entries(v: &Value, group: &str, notes: &mut Vec<String>) -> Vec<Entry> {
         let Some(obs) = c.get("outbounds").and_then(Value::as_array) else { continue };
         let servers: Vec<&Value> = obs.iter().filter(|o| !NOT_SERVERS.contains(&protocol(o).unwrap_or_default().to_ascii_lowercase().as_str())).collect();
         for o in &servers {
-            let tag = s(o, "tag");
+            // v2rayN and most panels tag every server "proxy", which says nothing, so the address names it instead.
+            let tag = Some(s(o, "tag")).filter(|t| !t.eq_ignore_ascii_case("proxy")).unwrap_or_default();
             let name = match (remarks.is_empty(), tag.is_empty()) {
                 (false, true) => remarks.clone(),
                 (false, false) if servers.len() == 1 => remarks.clone(),

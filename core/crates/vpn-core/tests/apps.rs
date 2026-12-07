@@ -367,3 +367,16 @@ fn clash_and_singbox_socks_and_http_proxies() {
     assert_eq!(r.profiles[0].protocol, Protocol::Socks { user: Some("u".into()), pass: Some("p".into()) });
     assert!(matches!(&r.profiles[1].security, Security::Tls { sni, .. } if sni.as_deref() == Some("h.example")));
 }
+
+#[test]
+fn xray_proxies_over_other_transports_are_skipped_and_proxy_tags_dont_name_servers() {
+    let ws = r#"{"remarks":"SW","outbounds":[{"protocol":"socks","settings":{"servers":[{"address":"203.0.113.85","port":1080}]},"streamSettings":{"network":"ws","wsSettings":{"path":"/x"}}}]}"#;
+    let r = import_text(ws);
+    assert!(r.profiles.is_empty(), "a SOCKS proxy over WebSocket must not come in as plain TCP");
+    assert_eq!(r.skipped.len(), 1);
+    assert!(r.skipped[0].reason.contains("ws"), "{}", r.skipped[0].reason);
+    let tagged = r#"{"outbounds":[{"tag":"proxy","protocol":"socks","settings":{"servers":[{"address":"203.0.113.86","port":1080}]}}]}"#;
+    let r = import_text(tagged);
+    assert_eq!(r.profiles.len(), 1, "{:?}", r.skipped);
+    assert_eq!(r.profiles[0].name, "203.0.113.86");
+}
