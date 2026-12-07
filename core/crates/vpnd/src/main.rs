@@ -109,6 +109,11 @@ async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Value) 
                 daemon.set_server_auth(id, username, password).await?;
                 serde_json::Value::Null
             }
+            Request::CertFingerprint { id } => daemon.cert_fingerprint(id).await?,
+            Request::PinCertificate { id, sha256 } => {
+                daemon.pin_certificate(id, sha256).await?;
+                serde_json::Value::Null
+            }
             Request::ClearLogs => {
                 daemon.clear_logs();
                 serde_json::Value::Null

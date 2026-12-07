@@ -121,6 +121,16 @@ pub enum Request {
         username: String,
         password: String,
     },
+    /// Reads the certificate a TLS server shows now, for a link with insecure=1. Replies with `{ "sha256": hex }` for
+    /// the user to confirm. Connects only to that server.
+    CertFingerprint {
+        id: String,
+    },
+    /// Trusts that certificate from now on: saved as the server's `pcs`, which Xray checks on every connection.
+    PinCertificate {
+        id: String,
+        sha256: String,
+    },
     Shutdown,
 }
 
@@ -186,6 +196,12 @@ pub struct ServerView {
     pub speed: Option<SpeedResult>,
     #[serde(default)]
     pub speed_at: Option<u64>,
+    /// A Hysteria2 server that hops between the ports of a port list.
+    #[serde(default)]
+    pub hops_ports: bool,
+    /// A TLS server whose link turns certificate checks off and pins nothing, so its certificate can be trusted.
+    #[serde(default)]
+    pub can_pin: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

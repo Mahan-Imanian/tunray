@@ -136,6 +136,11 @@ pub struct Settings {
     /// Megabytes a speed test downloads at most, and the seconds it may take.
     pub speed_mb: u32,
     pub speed_secs: u64,
+    /// Split the TLS hello of every TLS or REALITY connection, with these ranges. The ranges stay while it's off.
+    pub fragment: bool,
+    pub fragment_settings: vpn_core::antifilter::Fragment,
+    /// TLS fingerprint for links that name none. Empty keeps Xray's own, as before this setting existed.
+    pub default_fingerprint: String,
 }
 
 impl Default for Settings {
@@ -169,6 +174,9 @@ impl Default for Settings {
             speed_url: tester::DEFAULT_SPEED_URL.into(),
             speed_mb: 10,
             speed_secs: 10,
+            fragment: false,
+            fragment_settings: vpn_core::antifilter::Fragment::default(),
+            default_fingerprint: String::new(),
         }
     }
 }
@@ -194,6 +202,34 @@ fn speed_url_ok(template: &str) -> bool {
     url::Url::parse(&tester::speed_url(template, 1)).is_ok_and(|u| matches!(u.scheme(), "https" | "http") && u.host_str().is_some_and(|h| !h.is_empty()))
 }
 
+/// How every connection is shaped, for tests and connects alike.
+fn shaping(s: &Settings) -> vpn_core::antifilter::Shaping {
+    vpn_core::antifilter::Shaping { fragment: s.fragment.then(|| s.fragment_settings.clone()), fingerprint: s.default_fingerprint.clone() }
+}
+
+/// Said when the TLS hello split is on but the installed service is from before it.
+const FRAGMENT_OLD_SERVICE: &str = "Splitting the TLS hello in VPN mode needs a newer TunRay service";
+
+/// The split a VPN-mode Start asks for. Sent only to a service that knows the field, since an older one refuses the
+/// whole Start. Without it the server would be dialled in a way the user turned off.
+fn fragment_for_start(s: &Settings, service_version: u32) -> Result<Option<vpn_core::antifilter::Fragment>, String> {
+    if !s.fragment {
+        return Ok(None);
+    }
+    if service_version < vpn_svc::proto::FRAGMENT_VERSION {
+        return Err(format!("{FRAGMENT_OLD_SERVICE}. Reinstall TunRay to update it, or turn the split off in Settings, under Censorship."));
+    }
+    Ok(Some(s.fragment_settings.clone()))
+}
+
+/// A failure of a server whose link turns certificate checks off gets that named, since it's the likely cause.
+fn with_insecure_hint(p: &Profile, why: String) -> String {
+    match vpn_core::certpin::insecure_reason(p) {
+        Some(r) if !why.contains(r) => format!("{why} {r}"),
+        _ => why,
+    }
+}
+
 /// Settings for one speed test.
 fn speed_options(s: &Settings, concurrency: Option<usize>, hold: Option<tokio::sync::watch::Receiver<bool>>) -> tester::SpeedOptions {
     tester::SpeedOptions {
@@ -203,6 +239,7 @@ fn speed_options(s: &Settings, concurrency: Option<usize>, hold: Option<tokio::s
         concurrency: concurrency.unwrap_or(1).clamp(1, 4),
         hold,
         interface: None,
+        shaping: shaping(s),
     }
 }
 
@@ -322,6 +359,7 @@ fn local_failure(detail: &str) -> bool {
         vpn_svc::proto::KILL_SWITCH_OTHER_VPN,
         vpn_svc::proto::KILL_SWITCH_FAILED,
         KILL_SWITCH_OLD_SERVICE,
+        FRAGMENT_OLD_SERVICE,
     ]
     .iter()
     .any(|m| detail.contains(m))
@@ -410,6 +448,8 @@ const CAUSES: &[(&str, &[&str])] = &[
     ("kill_switch_other_vpn", &[vpn_svc::proto::KILL_SWITCH_CHAINED, vpn_svc::proto::KILL_SWITCH_OTHER_VPN]),
     ("kill_switch_failed", &[vpn_svc::proto::KILL_SWITCH_FAILED]),
     ("kill_switch_old_service", &[KILL_SWITCH_OLD_SERVICE]),
+    ("fragment_old_service", &[FRAGMENT_OLD_SERVICE]),
+    ("insecure_link", &["turns certificate checks off (insecure=1)"]),
     ("ovpn_auth_refused", &[vpn_svc::proto::OVPN_AUTH_REFUSED]),
     ("ovpn_turned_away", &[vpn_svc::proto::OVPN_TURNED_AWAY]),
     ("server_silent", &[vpn_svc::proto::OVPN_NO_ANSWER]),
@@ -789,7 +829,8 @@ impl Daemon {
         }
         let cause = cause_of(&detail).map(str::to_string);
         // While the kill switch blocks traffic, a direct check of the network can only fail, and would blame the network.
-        if local_failure(&detail) || self.blocked.load(std::sync::atomic::Ordering::SeqCst) {
+        // A link with insecure=1 fails on the certificate whatever the network does.
+        if local_failure(&detail) || cause.as_deref() == Some("insecure_link") || self.blocked.load(std::sync::atomic::Ordering::SeqCst) {
             self.push_log("error", "app", format!("{title}: {detail}"));
             let _ = self.events.send(Event::Notice { level: "error".into(), title, detail: Some(detail), kind: Some(kind.into()), server: Some(server), kept, diagnosis: None, amount: None, cause });
             return None;
@@ -917,6 +958,8 @@ impl Daemon {
                     has_auth: matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { auth: Some(_), .. }),
                     speed: r.speed,
                     speed_at: r.speed_at,
+                    hops_ports: vpn_core::antifilter::hops_ports(p),
+                    can_pin: vpn_core::certpin::can_pin(p),
                 }
             })
             .collect();
@@ -1301,7 +1344,7 @@ impl Daemon {
         }
         let test_cfg = {
             let inner = self.inner.lock().await;
-            (inner.settings.test_concurrency, inner.settings.test_timeout_secs, inner.settings.probe_url.clone())
+            (inner.settings.test_concurrency, inner.settings.test_timeout_secs, inner.settings.probe_url.clone(), shaping(&inner.settings))
         };
         let bin = self.cores.active_binary().map(|(_, b)| b);
         // With another VPN on, test from the real adapter, so results hold once that VPN is off.
@@ -1316,6 +1359,7 @@ impl Daemon {
             probe_url: test_cfg.2,
             interface,
             hold: Some(self.hold_tests.subscribe()),
+            shaping: test_cfg.3,
         };
         let (mut ok, retry, _, failed) = self.test_pass(profiles, kind, &opts, &bin, cancel, around, false).await;
         if retry.is_empty() {
@@ -1352,12 +1396,18 @@ impl Daemon {
         last: bool,
     ) -> (usize, Vec<tester::TestResult>, Vec<String>, Option<anyhow::Error>) {
         let (tx, mut rx) = mpsc::unbounded_channel::<tester::TestResult>();
+        // A link with insecure=1 fails because Xray no longer skips certificate checks, which says more than the
+        // probe's own error.
+        let insecure: HashMap<String, &'static str> = profiles.iter().filter_map(|p| vpn_core::certpin::insecure_reason(p).map(|r| (p.id.clone(), r))).collect();
         let updater = {
             let me = self.clone();
             let kind = kind.clone();
             tokio::spawn(async move {
                 let (mut ok, mut held, mut seen) = (0usize, Vec::new(), Vec::new());
-                while let Some(r) = rx.recv().await {
+                while let Some(mut r) = rx.recv().await {
+                    if let (Outcome::Failed { reason }, Some(why), TestKind::Real) = (&mut r.outcome, insecure.get(&r.id), &kind) {
+                        *reason = why.to_string();
+                    }
                     if !last && matches!(r.outcome, Outcome::Failed { .. }) {
                         held.push(r);
                         continue;
@@ -1775,7 +1825,14 @@ impl Daemon {
                             inner.switching_from = None;
                             drop(inner);
                             me.push_log("error", "app", format!("Couldn't connect to {}: {error:#}", profile.name));
-                            me.failure("connect_failed", profile.name.clone(), None, format!("Couldn't connect to {}", profile.name), plain_error(&format!("{error:#}")), false);
+                            me.failure(
+                                "connect_failed",
+                                profile.name.clone(),
+                                None,
+                                format!("Couldn't connect to {}", profile.name),
+                                with_insecure_hint(&profile, plain_error(&format!("{error:#}"))),
+                                false,
+                            );
                             me.broadcast_state().await;
                             return;
                         }
@@ -1854,7 +1911,7 @@ impl Daemon {
                         profile.name.clone(),
                         Some(back.clone()),
                         format!("{} didn't answer", profile.name),
-                        format!("Still connected through {back}. {}", plain_error(&format!("{error:#}"))),
+                        format!("Still connected through {back}. {}", with_insecure_hint(&profile, plain_error(&format!("{error:#}")))),
                         false,
                     );
                 }
@@ -2401,14 +2458,21 @@ impl Daemon {
         }
         next.speed_mb = next.speed_mb.clamp(1, 100);
         next.speed_secs = next.speed_secs.clamp(3, 60);
+        next.fragment_settings.validate().map_err(anyhow::Error::msg)?;
+        if !vpn_core::antifilter::valid_fingerprint(&next.default_fingerprint) {
+            bail!("That TLS fingerprint isn't one Xray knows");
+        }
         let (routing_changed, conn_changed, live, kill_changed, vpn_live) = {
             let mut inner = self.inner.lock().await;
             let routing_changed = inner.settings.routing != next.routing;
             let o = &inner.settings;
-            let kill_changed = (o.kill_switch, o.kill_switch_lan) != (next.kill_switch, next.kill_switch_lan);
+            // A changed split or fingerprint changes how the live server is dialled, so the connection starts again.
+            let shape_changed = shaping(o) != shaping(&next);
+            let kill_changed = (o.kill_switch, o.kill_switch_lan) != (next.kill_switch, next.kill_switch_lan) || shape_changed;
             let vpn_live = inner.vpn.as_ref().filter(|_| inner.phase == ConnPhase::On).map(|v| v.0.id.clone());
-            let conn_changed =
-                (o.socks_port, o.http_port, o.local_auth, o.allow_lan, o.mux, &o.log_level) != (next.socks_port, next.http_port, next.local_auth, next.allow_lan, next.mux, &next.log_level);
+            let conn_changed = (o.socks_port, o.http_port, o.local_auth, o.allow_lan, o.mux, &o.log_level)
+                != (next.socks_port, next.http_port, next.local_auth, next.allow_lan, next.mux, &next.log_level)
+                || shape_changed;
             let bypass_changed = o.bypass != next.bypass;
             // The engine owns this. A settings object fetched earlier must not roll it back.
             next.last_server = o.last_server.clone();
@@ -2948,13 +3012,19 @@ impl Daemon {
         let settings = self.inner.lock().await.settings.clone();
         let (dns, probe) = (settings.vpn_dns.clone(), settings.probe_url.clone());
         // Asked each time, since the service can be updated while the engine runs.
-        let kill = if settings.kill_switch {
-            match self.svc_call(vpn_svc::proto::Request::Hello).await.and_then(|v| Ok(serde_json::from_value::<vpn_svc::proto::Hello>(v)?)) {
-                Ok(h) => kill_options(&settings, h.version),
-                Err(e) => Err(format!("{e:#}")),
-            }
+        let version = if settings.kill_switch || settings.fragment {
+            self.svc_call(vpn_svc::proto::Request::Hello).await.and_then(|v| Ok(serde_json::from_value::<vpn_svc::proto::Hello>(v)?.version)).map_err(|e| format!("{e:#}"))
         } else {
-            Ok(None)
+            Ok(vpn_svc::proto::PROTOCOL_VERSION)
+        };
+        let (kill, fragment) = match version {
+            Ok(v) => (kill_options(&settings, v), fragment_for_start(&settings, v)),
+            Err(e) => (Err(e.clone()), Err(e)),
+        };
+        // A refused split stops the start the same way a refused kill switch does.
+        let (kill, fragment) = match (kill, fragment) {
+            (Ok(k), Ok(f)) => (Ok(k), f),
+            (Err(e), _) | (_, Err(e)) => (Err(e), None),
         };
         let other = tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().ok().and_then(|a| vpn_core::netenv::other_vpn(&a))).await.ok().flatten();
         // With another VPN on, go the way the last test proved: the real adapter only if the server answered there
@@ -2965,8 +3035,9 @@ impl Daemon {
         let is_ovpn = matches!(profile.protocol, vpn_core::model::Protocol::OpenVpn { .. });
         // The kill switch can't chain through another VPN: the service refuses it, and says so.
         let first = if direct || is_ovpn || matches!(kill, Ok(Some(_))) { None } else { other.clone() };
+        // The default fingerprint goes into the copy sent to the service, so the service needs no setting for it.
         let wire = match &kill {
-            Ok(_) => plain_sign_in(&profile),
+            Ok(_) => plain_sign_in(&profile).map(|p| vpn_core::antifilter::with_fingerprint(&p, &settings.default_fingerprint)),
             Err(e) => Err(anyhow::anyhow!("{e}")),
         };
         let kill = kill.ok().flatten();
@@ -2987,6 +3058,7 @@ impl Daemon {
             quick: fresh.is_some(),
             check_first,
             kill_switch: kill,
+            fragment: fragment.clone(),
         };
         let blocked = |r: &Result<serde_json::Value>| r.as_ref().is_err_and(|e| format!("{e:#}").contains(vpn_svc::proto::FIREWALL_BLOCKED));
         let mut result = match &wire {
@@ -3157,7 +3229,14 @@ impl Daemon {
                             self.notice_full("error", format!("Couldn't start VPN mode through {}", profile.name), Some(detail), Some("vpn_failed"), Some(profile.name.clone()), cause_of(&text));
                             None
                         }
-                        _ => self.failure("vpn_failed", profile.name.clone(), None, format!("Couldn't start VPN mode through {}", profile.name), plain_error(&format!("{e:#}")), false),
+                        _ => self.failure(
+                            "vpn_failed",
+                            profile.name.clone(),
+                            None,
+                            format!("Couldn't start VPN mode through {}", profile.name),
+                            with_insecure_hint(&profile, plain_error(&format!("{e:#}"))),
+                            false,
+                        ),
                     }
                 };
                 // The previous server starts again only after the direct check, which would otherwise run through
@@ -3221,7 +3300,7 @@ impl Daemon {
             None
         };
         let local = LocalInbound { socks_port: socks, http_port: http, creds: inner.creds.clone(), system_port, allow_lan: s.allow_lan, auth: s.local_auth };
-        (local, Tuning { mux: s.mux, log_level: s.log_level.clone(), ..Default::default() })
+        (local, Tuning { mux: s.mux, log_level: s.log_level.clone(), shaping: shaping(&s), ..Default::default() })
     }
 
     async fn connect_on_launch(self: &Arc<Self>) {
@@ -3439,6 +3518,44 @@ impl Daemon {
         } else {
             self.broadcast_state().await;
         }
+        Ok(())
+    }
+
+    /// The certificate the server shows now, for the user to confirm before it's trusted. It connects only to that
+    /// server, the same address and name its link gives.
+    pub async fn cert_fingerprint(self: &Arc<Self>, id: String) -> Result<serde_json::Value> {
+        let p = self.inner.lock().await.profiles.iter().find(|p| p.id == id).cloned().context("That server no longer exists")?;
+        if !vpn_core::certpin::can_pin(&p) {
+            bail!("Only TLS servers whose link turns certificate checks off can be trusted this way");
+        }
+        if self.blocked.load(std::sync::atomic::Ordering::SeqCst) {
+            bail!("The kill switch blocks traffic right now, so the server can't be reached");
+        }
+        let sha256 = vpn_core::certpin::fetch_sha256(&p, std::time::Duration::from_secs(8)).await?;
+        self.push_log("info", "app", format!("Read the certificate of {}", p.name));
+        Ok(serde_json::json!({ "sha256": sha256 }))
+    }
+
+    /// Saves the certificate's SHA-256 as the server's pin. Xray then accepts that certificate and no other.
+    pub async fn pin_certificate(self: &Arc<Self>, id: String, sha256: String) -> Result<()> {
+        let sha = vpn_core::certpin::normalize_sha256(&sha256).context("That isn't a SHA-256 fingerprint")?;
+        let mut inner = self.inner.lock().await;
+        let p = inner.profiles.iter_mut().find(|p| p.id == id).context("That server no longer exists")?;
+        if !matches!(p.security, vpn_core::model::Security::Tls { .. }) {
+            bail!("This server doesn't use TLS");
+        }
+        p.extra.insert("pcs".into(), sha);
+        let name = p.name.clone();
+        // The failure came from the missing pin, so it no longer describes the server.
+        if let Some(r) = inner.results.get_mut(&id)
+            && matches!(r.real, Some(LastResult::Failed { .. }))
+        {
+            r.real = None;
+        }
+        self.persist(&inner);
+        drop(inner);
+        self.push_log("info", "app", format!("Trusted the certificate of {name}"));
+        self.broadcast_state().await;
         Ok(())
     }
 
@@ -3725,6 +3842,9 @@ mod cause_tests {
             (&format!("{} (WireGuard). Turn that VPN off, or turn the kill switch off.", p::KILL_SWITCH_OTHER_VPN), "kill_switch_other_vpn"),
             (&format!("{}: FwpmTransactionCommit0 failed (0x80320009)", p::KILL_SWITCH_FAILED), "kill_switch_failed"),
             (&super::kill_options(&super::Settings { kill_switch: true, ..Default::default() }, 1).unwrap_err(), "kill_switch_old_service"),
+            (&super::fragment_for_start(&super::Settings { fragment: true, ..Default::default() }, 2).unwrap_err(), "fragment_old_service"),
+            (vpn_core::certpin::INSECURE_REASON, "insecure_link"),
+            (vpn_core::certpin::INSECURE_REASON_NO_PIN, "insecure_link"),
         ];
         for (error, want) in table {
             assert_eq!(cause_of(error), Some(*want), "{error}");
@@ -3792,7 +3912,7 @@ mod link_tests {
 
 #[cfg(test)]
 mod kill_switch_tests {
-    use super::{KILL_SWITCH_OLD_SERVICE, Settings, blocked_retry_wait, kill_options, local_failure};
+    use super::{FRAGMENT_OLD_SERVICE, KILL_SWITCH_OLD_SERVICE, Settings, blocked_retry_wait, fragment_for_start, kill_options, local_failure, shaping, with_insecure_hint};
     use vpn_svc::proto::{KILL_SWITCH_VERSION, KillOptions};
 
     #[test]
@@ -3823,6 +3943,40 @@ mod kill_switch_tests {
         let e = kill_options(&on, KILL_SWITCH_VERSION - 1).unwrap_err();
         assert!(e.starts_with(KILL_SWITCH_OLD_SERVICE), "{e}");
         assert!(local_failure(&e));
+    }
+
+    #[test]
+    fn censorship_settings_start_off_and_old_files_keep_todays_behaviour() {
+        let old: Settings = serde_json::from_str(r#"{"vpn_mode":true,"vpn_dns":"1.1.1.1"}"#).unwrap();
+        assert!(!old.fragment);
+        assert_eq!(old.fragment_settings, vpn_core::antifilter::Fragment::default());
+        assert_eq!(old.default_fingerprint, "");
+        assert_eq!(shaping(&old), vpn_core::antifilter::Shaping::default());
+        let on = Settings { fragment: true, default_fingerprint: "chrome".into(), ..Default::default() };
+        let s = shaping(&on);
+        assert_eq!(s.fragment, Some(vpn_core::antifilter::Fragment::default()));
+        assert_eq!(s.fingerprint, "chrome");
+    }
+
+    #[test]
+    fn a_start_carries_the_split_only_when_on_and_the_service_knows_it() {
+        let on = Settings { fragment: true, ..Default::default() };
+        assert_eq!(fragment_for_start(&Settings::default(), 1), Ok(None));
+        assert_eq!(fragment_for_start(&on, vpn_svc::proto::FRAGMENT_VERSION), Ok(Some(vpn_core::antifilter::Fragment::default())));
+        let e = fragment_for_start(&on, vpn_svc::proto::FRAGMENT_VERSION - 1).unwrap_err();
+        assert!(e.starts_with(FRAGMENT_OLD_SERVICE) && local_failure(&e), "{e}");
+    }
+
+    #[test]
+    fn an_insecure_link_names_the_likely_cause_once() {
+        let p = vpn_core::parse::parse_link("trojan://pw@203.0.113.1:443?sni=a.example&allowInsecure=1#t").unwrap();
+        let why = with_insecure_hint(&p, "It didn't answer in time.".into());
+        assert_eq!(why, format!("It didn't answer in time. {}", vpn_core::certpin::INSECURE_REASON));
+        assert_eq!(with_insecure_hint(&p, why.clone()), why);
+        let hy = vpn_core::parse::parse_link("hy2://pw@203.0.113.1:443?sni=a.example&insecure=1#h").unwrap();
+        assert!(with_insecure_hint(&hy, "x".into()).ends_with(vpn_core::certpin::INSECURE_REASON_NO_PIN));
+        let safe = vpn_core::parse::parse_link("trojan://pw@203.0.113.1:443?sni=a.example#t").unwrap();
+        assert_eq!(with_insecure_hint(&safe, "x".into()), "x");
     }
 
     #[test]
@@ -3947,6 +4101,38 @@ mod speed_tests {
         let saved = daemon.set_settings(v).await.unwrap();
         assert_eq!(saved["speed_url"], "https://example.com/file.bin");
         assert_eq!((saved["speed_mb"].as_u64(), saved["speed_secs"].as_u64()), (Some(100), Some(3)));
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn censorship_settings_are_checked_and_never_touch_saved_servers() {
+        let (d, daemon) = daemon("censor");
+        let p = vpn_core::parse::parse_link("trojan://pw@203.0.113.1:443?sni=a.example&allowInsecure=1#t").unwrap();
+        daemon.inner.lock().await.profiles.push(p.clone());
+        let mut v = daemon.settings().await;
+        assert_eq!((v["fragment"].as_bool(), v["default_fingerprint"].as_str()), (Some(false), Some("")));
+        v["default_fingerprint"] = "curl".into();
+        assert!(daemon.set_settings(v.clone()).await.is_err());
+        v["default_fingerprint"] = "chrome".into();
+        v["fragment"] = true.into();
+        v["fragment_settings"] = serde_json::json!({ "packets": "tlshello", "length": [0, 10], "delay": [0, 0] });
+        assert!(daemon.set_settings(v.clone()).await.is_err());
+        v["fragment_settings"] = serde_json::json!({ "packets": "1-3", "length": [1, 5], "delay": [0, 2] });
+        let saved = daemon.set_settings(v).await.unwrap();
+        assert_eq!(saved["fragment_settings"]["packets"], "1-3");
+        let kept = daemon.inner.lock().await.profiles[0].clone();
+        assert_eq!(kept, p, "a setting changed a saved server");
+        // Trusting the certificate saves the pin and keeps the id.
+        daemon.inner.lock().await.results.insert(p.id.clone(), super::Results { real: Some(super::LastResult::Failed { reason: "x".into() }), ..Default::default() });
+        assert!(daemon.pin_certificate(p.id.clone(), "zz".into()).await.is_err());
+        daemon.pin_certificate(p.id.clone(), "AB:".repeat(31) + "AB").await.unwrap();
+        let inner = daemon.inner.lock().await;
+        assert_eq!(inner.profiles[0].id, p.id);
+        assert_eq!(inner.profiles[0].extra.get("pcs"), Some(&"ab".repeat(32)));
+        assert!(inner.results.get(&p.id).is_some_and(|r| r.real.is_none()));
+        assert!(!vpn_core::certpin::can_pin(&inner.profiles[0]));
+        drop(inner);
         drop(daemon);
         let _ = std::fs::remove_dir_all(&d);
     }
