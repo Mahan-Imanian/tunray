@@ -50,6 +50,17 @@ enum Cmd {
         #[arg(long, help = "Test address, for example http://bench.test:18080/generate_204")]
         url: Option<String>,
     },
+    #[command(about = "Download speed through servers, one at a time")]
+    Speed {
+        #[arg(help = "Server numbers or names; every server when left out")]
+        targets: Vec<String>,
+        #[arg(long, default_value_t = 10, help = "Megabytes to download at most")]
+        mb: u64,
+        #[arg(long, default_value_t = 10, help = "Seconds a download may take")]
+        secs: u64,
+        #[arg(long, help = "Download address; {bytes} becomes the size")]
+        url: Option<String>,
+    },
     #[command(about = "Connect to a server by number or name, or `fastest`")]
     Connect {
         target: String,
@@ -207,6 +218,30 @@ async fn main() -> Result<()> {
             }
             let ok = results.iter().filter(|r| matches!(r.outcome, Outcome::Ok { .. })).count();
             println!("\n{ok} of {} servers work.", results.len());
+        }
+        Cmd::Speed { targets, mb, secs, url } => {
+            let all = load(&store)?;
+            let profiles: Vec<Profile> = if targets.is_empty() { all.clone() } else { targets.iter().map(|t| pick(&all, t).cloned()).collect::<Result<_>>()? };
+            let (_, bin) = cores.active_binary()?;
+            let opts = tester::SpeedOptions { url: url.unwrap_or_else(|| tester::DEFAULT_SPEED_URL.into()), max_bytes: mb * 1_000_000, max_time: Duration::from_secs(secs), ..Default::default() };
+            let cancel = CancellationToken::new();
+            let stop = cancel.clone();
+            tokio::spawn(async move {
+                if tokio::signal::ctrl_c().await.is_ok() {
+                    stop.cancel();
+                }
+            });
+            tester::speed_all(&bin, &profiles, &opts, &cancel, |r| {
+                let name = profiles.iter().find(|p| p.id == r.id).map_or("?", |p| p.name.as_str());
+                let what = match &r.outcome {
+                    tester::SpeedOutcome::Ok { bytes_per_sec, bytes, ms } => format!("{:.1} MB/s ({:.1} MB in {:.1} s)", *bytes_per_sec as f64 / 1e6, *bytes as f64 / 1e6, *ms as f64 / 1000.0),
+                    tester::SpeedOutcome::Failed { reason } => format!("failed: {reason}"),
+                    tester::SpeedOutcome::Unsupported { reason } => format!("skipped: {reason}"),
+                    tester::SpeedOutcome::Cancelled => "cancelled".into(),
+                };
+                println!("{name:<34} {what}");
+            })
+            .await?;
         }
         Cmd::Connect { target, port, url } => {
             let profiles = load(&store)?;

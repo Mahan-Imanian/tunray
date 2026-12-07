@@ -49,6 +49,7 @@ The protocol is one JSON object per line. Requests look like `{"id":1,"req":{"ty
 vpnctl import <file | url | link> [--proxy http://127.0.0.1:10881] [--append]
 vpnctl list
 vpnctl test [--ping] [-j 16] [--timeout 6]
+vpnctl speed [number | name ...] [--mb 10] [--secs 10] [--url address]
 vpnctl connect <number | name | fastest> [--port 1080]
 vpnctl config <number> [--out file] [--tun]
 vpnctl core
@@ -57,7 +58,7 @@ vpnctl svc <hello | status | start <number> [--dns ip] [--mtu n] [--kill-switch 
 vpnctl tun-test <number> --dir <folder> [--minutes 15] [--chain]   (run as administrator)
 ```
 
-Servers are stored in `%LOCALAPPDATA%\app.tunray.desktop\profiles.json`, outside the repo. `vpnctl config` masks secrets unless you pass `--out`. With `--tun` it builds the VPN-mode config and has Xray validate it without starting anything. `vpnctl env` shows adapters, conflicting apps and the subnet VPN mode would use; it changes nothing. `vpnctl tun-test` is the live VPN-mode test. It needs administrator rights and ends itself when the `heartbeat` file in `--dir` is older than 60 s, when `control` says `stop`, or at the time limit. It then restores the journal and writes `report.json`.
+Servers are stored in `%LOCALAPPDATA%\app.tunray.desktop\profiles.json`, outside the repo. `vpnctl config` masks secrets unless you pass `--out`. With `--tun` it builds the VPN-mode config and has Xray validate it without starting anything. `vpnctl speed` downloads through each server in turn, from Cloudflare's speed test unless you pass `--url`. `vpnctl env` shows adapters, conflicting apps and the subnet VPN mode would use; it changes nothing. `vpnctl tun-test` is the live VPN-mode test. It needs administrator rights and ends itself when the `heartbeat` file in `--dir` is older than 60 s, when `control` says `stop`, or at the time limit. It then restores the journal and writes `report.json`.
 
 ## Known limits
 
