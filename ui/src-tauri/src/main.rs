@@ -26,6 +26,8 @@ static SHOW_WHEN_READY: AtomicBool = AtomicBool::new(false);
 struct Shown {
     on: bool,
     server: Option<String>,
+    /// The kill switch blocks traffic until VPN mode runs again.
+    blocked: bool,
 }
 
 static SHOWN: std::sync::Mutex<Option<Shown>> = std::sync::Mutex::new(None);
@@ -48,7 +50,8 @@ fn on_state(app: &AppHandle, snap: &Value) {
     let on = conn["phase"].as_str() == Some("on");
     let live = conn["live_id"].as_str();
     let server = live.and_then(|id| snap["servers"].as_array()?.iter().find(|s| s["id"].as_str() == Some(id))?["name"].as_str().map(String::from));
-    let now = Shown { on, server: if on { server.clone() } else { None } };
+    let blocked = !on && conn["blocked"].as_bool() == Some(true);
+    let now = Shown { on, server: if on { server.clone() } else { None }, blocked };
     let before = {
         let mut g = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
         if g.as_ref() == Some(&now) {
@@ -58,7 +61,13 @@ fn on_state(app: &AppHandle, snap: &Value) {
     };
     let name = server.unwrap_or_else(|| "the server".into());
     if let Some(tray) = app.tray_by_id("main") {
-        let tip = if on { format!("TunRay · Protected through {name}") } else { "TunRay · Not protected".into() };
+        let tip = if on {
+            format!("TunRay · Protected through {name}")
+        } else if blocked {
+            "TunRay · Blocked until VPN mode reconnects".into()
+        } else {
+            "TunRay · Not protected".into()
+        };
         let _ = tray.set_tooltip(Some(&tip));
         let icon = if on { app.default_window_icon().cloned() } else { tauri::image::Image::from_bytes(include_bytes!("../icons/tray-off.png")).ok() };
         if let Some(icon) = icon {
@@ -66,7 +75,8 @@ fn on_state(app: &AppHandle, snap: &Value) {
         }
     }
     if let Some(item) = app.try_state::<TrayItems>() {
-        let _ = item.disconnect.set_enabled(on);
+        // Disconnect also lifts the kill switch's block.
+        let _ = item.disconnect.set_enabled(on || blocked);
     }
     // The first state after start isn't news, and a window in front already shows it.
     let Some(before) = before else { return };
@@ -81,6 +91,12 @@ fn on_state(app: &AppHandle, snap: &Value) {
         "App ports"
     };
     let ms = conn["verified_ms"].as_u64().map(|m| format!(" · {m} ms")).unwrap_or_default();
+    if blocked {
+        if !before.blocked {
+            notify(app, "TunRay is blocking traffic", "VPN mode dropped. The kill switch blocks traffic until it reconnects or you disconnect.");
+        }
+        return;
+    }
     match (before.on, on) {
         (false, true) => notify(app, &format!("Connected to {name}"), &format!("Protected · {mode}{ms}")),
         (true, true) => notify(app, &format!("Switched to {name}"), &format!("Still protected · {mode}{ms}")),
@@ -431,11 +447,11 @@ fn main() {
                 let _ = wv.hide();
                 let app = w.app_handle().clone();
                 tauri::async_runtime::spawn(async move {
-                    let phase = call(&app.state::<Engine>(), json!({ "type": "get_state" }), Duration::from_millis(800))
-                        .await
-                        .ok()
-                        .and_then(|v| v.pointer("/conn/phase").and_then(Value::as_str).map(String::from));
-                    if matches!(phase.as_deref(), Some("on") | Some("connecting")) {
+                    let conn = call(&app.state::<Engine>(), json!({ "type": "get_state" }), Duration::from_millis(800)).await.ok().and_then(|v| v.get("conn").cloned());
+                    let phase = conn.as_ref().and_then(|c| c["phase"].as_str().map(String::from));
+                    // Quitting would lift the kill switch's block, so a blocking app stays in the tray too.
+                    let blocked = conn.as_ref().is_some_and(|c| c["blocked"].as_bool() == Some(true));
+                    if blocked || matches!(phase.as_deref(), Some("on") | Some("connecting")) {
                         hide_main(&wv);
                     } else {
                         quit(app).await;
