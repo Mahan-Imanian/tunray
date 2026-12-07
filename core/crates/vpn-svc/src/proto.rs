@@ -14,11 +14,13 @@ use vpn_core::model::{Protocol, Security, Transport};
 use vpn_core::routing::Routing;
 
 /// Raised with each change an older service would refuse. The engine reads it from Hello before it sends new fields.
-pub const PROTOCOL_VERSION: u32 = 3;
+pub const PROTOCOL_VERSION: u32 = 4;
 /// The first version that takes `kill_switch` in Start and answers Lookup.
 pub const KILL_SWITCH_VERSION: u32 = 2;
 /// The first version that takes `fragment` in Start.
 pub const FRAGMENT_VERSION: u32 = 3;
+/// The first version that takes SOCKS and HTTP proxy servers. An older one can't read the server and refuses Start.
+pub const PROXY_SERVER_VERSION: u32 = 4;
 
 /// Longest request line accepted. A profile with every field filled is a few KB.
 pub const MAX_LINE: usize = 256 * 1024;
@@ -628,6 +630,22 @@ mod tests {
         let mut p = profile();
         p.protocol = Protocol::Hysteria2 { password: "x".into(), obfs: None, obfs_password: None };
         assert!(validate_profile(&p).is_ok());
+    }
+
+    #[test]
+    fn accepts_socks_and_http_proxies_with_checked_fields() {
+        for protocol in [Protocol::Socks { user: Some("u".into()), pass: Some("p".into()) }, Protocol::Http { user: None, pass: None }] {
+            let mut p = profile();
+            p.protocol = protocol.clone();
+            assert!(validate_profile(&p).is_ok(), "{protocol:?}");
+            p.address = "bad host/name".into();
+            assert!(validate_profile(&p).is_err(), "{protocol:?}");
+        }
+        let mut p = profile();
+        p.protocol = Protocol::Socks { user: Some("u\nx".into()), pass: None };
+        assert!(validate_profile(&p).is_err());
+        p.protocol = Protocol::Http { user: Some("u".into()), pass: Some("p".repeat(MAX_STRING + 1)) };
+        assert!(validate_profile(&p).is_err());
     }
 
     #[test]
