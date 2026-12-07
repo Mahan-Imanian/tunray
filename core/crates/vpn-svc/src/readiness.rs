@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
 use vpn_core::netenv::{self, Adapter};
+use vpn_core::xray::process::{CoreEvent, Supervisor};
 
 /// Addresses whose route must lead into the adapter. Two, so one odd host route on the PC can't decide it alone.
 const IPV4_TARGETS: [Ipv4Addr; 2] = [Ipv4Addr::new(1, 1, 1, 1), Ipv4Addr::new(8, 8, 8, 8)];
@@ -16,6 +17,94 @@ const IPV6_TARGET: Ipv6Addr = Ipv6Addr::new(0x2606, 0x4700, 0x4700, 0, 0, 0, 0, 
 const ADAPTER_LIMIT: Duration = Duration::from_secs(15);
 /// Xray sets its routes before the adapter's address, so they should already be there. This only covers a slow PC.
 const ROUTE_LIMIT: Duration = Duration::from_secs(3);
+/// Xray 26.11.9 sets up IPv4 and then IPv6 in one pass, so the IPv6 address follows the IPv4 one at once. When it
+/// doesn't, Xray is retrying a step Windows refused, once a second, and fails after 15 tries.
+const IPV6_LIMIT: Duration = Duration::from_secs(4);
+
+/// The adapter's IPv6 address, as `TUN_IPV6` gives it.
+fn tun_ipv6() -> Ipv6Addr {
+    vpn_core::xray::config::TUN_IPV6.split_once('/').and_then(|(ip, _)| ip.parse().ok()).unwrap_or(Ipv6Addr::UNSPECIFIED)
+}
+
+/// What Xray says and does while its adapter comes up: its setup lines and whether it stopped. Xray 26.11.9 exits
+/// when the TUN's setup fails, after the local ports may already be open, and the supervisor then starts it again.
+pub struct XrayWatch {
+    said: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<String>>>,
+    stopped: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    running: tokio::sync::watch::Receiver<bool>,
+    pid: tokio::sync::watch::Receiver<u32>,
+    first_pid: u32,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl XrayWatch {
+    pub fn new(supervisor: &Supervisor) -> Self {
+        let said = std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new()));
+        let stopped = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let mut rx = supervisor.events.subscribe();
+        let task = {
+            let (said, stopped) = (said.clone(), stopped.clone());
+            tokio::spawn(async move {
+                loop {
+                    match rx.recv().await {
+                        Ok(CoreEvent::Log(line)) => {
+                            if let Some(l) = setup_line(&line) {
+                                let mut said = said.lock().unwrap_or_else(|e| e.into_inner());
+                                if said.len() == 3 {
+                                    said.pop_front();
+                                }
+                                said.push_back(l);
+                            }
+                        }
+                        Ok(CoreEvent::Exited { .. } | CoreEvent::GaveUp { .. }) => stopped.store(true, std::sync::atomic::Ordering::Relaxed),
+                        Ok(CoreEvent::Started { .. }) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
+                    }
+                }
+            })
+        };
+        let first_pid = *supervisor.pid.borrow();
+        Self { said, stopped, running: supervisor.running.clone(), pid: supervisor.pid.clone(), first_pid, task }
+    }
+
+    /// Xray stopped since the watch began, even if the supervisor has started it again.
+    pub fn stopped(&self) -> bool {
+        self.stopped.load(std::sync::atomic::Ordering::Relaxed) || !*self.running.borrow() || *self.pid.borrow() != self.first_pid
+    }
+
+    /// The last lines Xray printed about its adapter, on one line.
+    pub fn said(&self) -> Option<String> {
+        let said = self.said.lock().unwrap_or_else(|e| e.into_inner());
+        (!said.is_empty()).then(|| said.iter().cloned().collect::<Vec<_>>().join(" | "))
+    }
+
+    fn with_said(&self, text: String) -> String {
+        match self.said() {
+            Some(said) => format!("{text}. Xray said: {said}"),
+            None => text,
+        }
+    }
+}
+
+impl Drop for XrayWatch {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+/// A line of Xray's about its adapter's setup, without its timestamp. Lines that can name sites are never kept: only
+/// its own TUN notes, the setup retries, a failed start and Wintun's lines.
+pub fn setup_line(line: &str) -> Option<String> {
+    let line = line.trim();
+    let wanted = ["[tun]", "Interface configuration failed", "Failed to start", "Creating adapter", "existing driver"].iter().any(|m| line.contains(m));
+    if !wanted || line.contains(" accepted ") {
+        return None;
+    }
+    let b = line.as_bytes();
+    let stamped = b.len() > 27 && b[4] == b'/' && b[7] == b'/' && b[10] == b' ' && b[13] == b':';
+    let rest = if stamped { line.split_once(' ').and_then(|(_, r)| r.split_once(' ')).map_or(line, |(_, r)| r) } else { line };
+    Some(rest.chars().take(300).collect())
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum AdapterState {
@@ -24,10 +113,13 @@ pub enum AdapterState {
     Unaddressed,
     /// An adapter with TunRay's name, but not the address this start gave it: another copy's, or a leftover.
     Foreign(Vec<Ipv4Addr>),
+    /// It has this start's IPv4 address, but not yet the IPv6 one it was given.
+    NoIpv6(u64),
     Ready(u64),
 }
 
-pub fn own_adapter(list: &[Adapter], subnet: (Ipv4Addr, u8)) -> AdapterState {
+/// `ipv6` is whether this start gave the adapter its IPv6 address.
+pub fn own_adapter(list: &[Adapter], subnet: (Ipv4Addr, u8), ipv6: bool) -> AdapterState {
     let Some(a) = list.iter().find(|a| a.name == netenv::OWN_ADAPTER) else { return AdapterState::Missing };
     if !a.up {
         return AdapterState::Down;
@@ -36,7 +128,10 @@ pub fn own_adapter(list: &[Adapter], subnet: (Ipv4Addr, u8)) -> AdapterState {
         return AdapterState::Unaddressed;
     }
     let mask = u32::MAX.checked_shl(32 - u32::from(subnet.1)).unwrap_or(0);
-    if a.ipv4.iter().any(|(ip, _)| u32::from(*ip) & mask == u32::from(subnet.0) & mask) { AdapterState::Ready(a.luid) } else { AdapterState::Foreign(a.ipv4.iter().map(|(ip, _)| *ip).collect()) }
+    if !a.ipv4.iter().any(|(ip, _)| u32::from(*ip) & mask == u32::from(subnet.0) & mask) {
+        return AdapterState::Foreign(a.ipv4.iter().map(|(ip, _)| *ip).collect());
+    }
+    if ipv6 && !a.ipv6.contains(&tun_ipv6()) { AdapterState::NoIpv6(a.luid) } else { AdapterState::Ready(a.luid) }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -125,31 +220,45 @@ async fn list_adapters() -> Vec<Adapter> {
     tokio::task::spawn_blocking(|| netenv::adapters().unwrap_or_default()).await.unwrap_or_default()
 }
 
-/// Waits for the adapter this start made to be up with its address, then for Windows to route traffic into it.
+/// Waits for the adapter this start made to be up with its addresses, then for Windows to route traffic into it.
 /// `skip` are addresses (bare or /32) meant to leave outside the tunnel, such as OpenVPN's own server, so they aren't
-/// used as targets.
-pub async fn wait_tunnel(subnet: (Ipv4Addr, u8), skip: &[String]) -> Result<()> {
+/// used as targets. `ipv6` is whether the adapter was given its IPv6 address and routes. Fails at once when Xray
+/// stops meanwhile, and says what was last seen of the adapter and what Xray said about it.
+pub async fn wait_tunnel(subnet: (Ipv4Addr, u8), skip: &[String], ipv6: bool, xray: &XrayWatch) -> Result<()> {
     let t0 = Instant::now();
     let mut listed = None;
+    let mut ipv4_at = None;
     let luid = loop {
         let list = list_adapters().await;
-        let state = own_adapter(&list, subnet);
+        let state = own_adapter(&list, subnet, ipv6);
         if state != AdapterState::Missing {
             listed.get_or_insert(t0.elapsed());
         }
         if let AdapterState::Ready(luid) = state {
             break luid;
         }
+        let at = listed.map(|d| format!(" (it was listed after {} ms)", d.as_millis())).unwrap_or_default();
+        if xray.stopped() {
+            bail!("{}", xray.with_said(format!("Xray's VPN adapter did not come up: Xray stopped while setting it up{at}")));
+        }
+        if let AdapterState::NoIpv6(_) = state {
+            let since = *ipv4_at.get_or_insert_with(Instant::now);
+            if since.elapsed() >= IPV6_LIMIT {
+                bail!("{}", xray.with_said(format!("Xray's VPN adapter did not come up: it got its IPv4 address but not its IPv6 address within {} ms", IPV6_LIMIT.as_millis())));
+            }
+        }
         if t0.elapsed() >= ADAPTER_LIMIT {
-            let at = listed.map(|d| format!(" (it was listed after {} ms)", d.as_millis())).unwrap_or_default();
-            match state {
-                AdapterState::Foreign(ips) => bail!(
+            let secs = ADAPTER_LIMIT.as_secs();
+            let text = match state {
+                AdapterState::Foreign(ips) => format!(
                     "Xray's VPN adapter did not come up with the address TunRay gave it{at}. An adapter named TunRay has {}, so another copy of TunRay or a leftover adapter may be in the way",
                     ips.iter().map(Ipv4Addr::to_string).collect::<Vec<_>>().join(", ")
                 ),
-                AdapterState::Unaddressed => bail!("Xray's VPN adapter did not come up: it never got its address{at}"),
-                _ => bail!("Xray's VPN adapter did not come up{at}"),
-            }
+                AdapterState::Unaddressed => format!("Xray's VPN adapter did not come up: it never got its address{at}"),
+                AdapterState::Down => format!("Xray's VPN adapter did not come up: it stayed down for {secs} s{at}"),
+                _ => format!("Xray's VPN adapter did not come up: Windows didn't list it within {secs} s"),
+            };
+            bail!("{}", xray.with_said(text));
         }
         tokio::time::sleep(Duration::from_millis(25)).await;
     };
@@ -161,13 +270,16 @@ pub async fn wait_tunnel(subnet: (Ipv4Addr, u8), skip: &[String]) -> Result<()> 
         Ok(notes) => notes.iter().for_each(|n| tracing::warn!("{n}")),
         Err(e) => bail!("{e}"),
     }
-    // The adapter has its own IPv6 address (TUN_IPV6), so the ::/2 routes carry IPv6 for the internet into it ahead
-    // of Teredo's ::/0. misconfigtun doesn't cover IPv6 then, since routes lead into the adapter. A route through
+    // With its own IPv6 address (TUN_IPV6), the ::/2 routes carry IPv6 for the internet into the adapter ahead of
+    // Teredo's ::/0. misconfigtun doesn't cover IPv6 then, since routes lead into the adapter. A route through
     // another interface means a more specific IPv6 route elsewhere. It's logged, not failed, as it was before.
-    match route_verdict(best_route(IpAddr::V6(IPV6_TARGET)), luid) {
-        Route::Elsewhere(other) => tracing::warn!("IPv6 traffic for {IPV6_TARGET} would leave through {}, not the VPN adapter", adapter_name(&list, other)),
-        Route::Unknown(e) => tracing::info!("the IPv6 route couldn't be read: {e}"),
-        Route::Tunnel | Route::Absent => {}
+    // Without IPv6 on the adapter there are no IPv6 routes into it, and misconfigtun blocks IPv6 outside it.
+    if ipv6 {
+        match route_verdict(best_route(IpAddr::V6(IPV6_TARGET)), luid) {
+            Route::Elsewhere(other) => tracing::warn!("IPv6 traffic for {IPV6_TARGET} would leave through {}, not the VPN adapter", adapter_name(&list, other)),
+            Route::Unknown(e) => tracing::info!("the IPv6 route couldn't be read: {e}"),
+            Route::Tunnel | Route::Absent => {}
+        }
     }
     tracing::info!("the VPN adapter was ready after {adapter_ms} ms and its routes after {} ms more", t1.elapsed().as_millis());
     Ok(())
@@ -248,13 +360,41 @@ mod tests {
 
     #[test]
     fn the_adapter_counts_only_with_this_starts_address() {
-        assert_eq!(own_adapter(&[], SUBNET), AdapterState::Missing);
-        assert_eq!(own_adapter(&[adapter("Ethernet", true, &[Ipv4Addr::new(172, 19, 0, 1)])], SUBNET), AdapterState::Missing);
-        assert_eq!(own_adapter(&[adapter("TunRay", false, &[Ipv4Addr::new(172, 19, 0, 1)])], SUBNET), AdapterState::Down);
-        assert_eq!(own_adapter(&[adapter("TunRay", true, &[])], SUBNET), AdapterState::Unaddressed);
-        assert_eq!(own_adapter(&[adapter("TunRay", true, &[Ipv4Addr::new(172, 20, 0, 1)])], SUBNET), AdapterState::Foreign(vec![Ipv4Addr::new(172, 20, 0, 1)]));
-        assert_eq!(own_adapter(&[adapter("TunRay", true, &[Ipv4Addr::new(172, 19, 0, 1)])], SUBNET), AdapterState::Ready(7));
-        assert_eq!(own_adapter(&[adapter("TunRay", true, &[Ipv4Addr::new(172, 19, 0, 2)])], SUBNET), AdapterState::Ready(7));
+        assert_eq!(own_adapter(&[], SUBNET, false), AdapterState::Missing);
+        assert_eq!(own_adapter(&[adapter("Ethernet", true, &[Ipv4Addr::new(172, 19, 0, 1)])], SUBNET, false), AdapterState::Missing);
+        assert_eq!(own_adapter(&[adapter("TunRay", false, &[Ipv4Addr::new(172, 19, 0, 1)])], SUBNET, false), AdapterState::Down);
+        assert_eq!(own_adapter(&[adapter("TunRay", true, &[])], SUBNET, false), AdapterState::Unaddressed);
+        assert_eq!(own_adapter(&[adapter("TunRay", true, &[Ipv4Addr::new(172, 20, 0, 1)])], SUBNET, false), AdapterState::Foreign(vec![Ipv4Addr::new(172, 20, 0, 1)]));
+        assert_eq!(own_adapter(&[adapter("TunRay", true, &[Ipv4Addr::new(172, 19, 0, 1)])], SUBNET, false), AdapterState::Ready(7));
+        assert_eq!(own_adapter(&[adapter("TunRay", true, &[Ipv4Addr::new(172, 19, 0, 2)])], SUBNET, false), AdapterState::Ready(7));
+    }
+
+    #[test]
+    fn with_ipv6_the_adapter_counts_once_it_has_its_ipv6_address_too() {
+        let mut a = adapter("TunRay", true, &[Ipv4Addr::new(172, 19, 0, 1)]);
+        a.ipv6 = vec!["fe80::1".parse().unwrap()];
+        assert_eq!(own_adapter(std::slice::from_ref(&a), SUBNET, true), AdapterState::NoIpv6(7));
+        assert_eq!(own_adapter(std::slice::from_ref(&a), SUBNET, false), AdapterState::Ready(7));
+        a.ipv6.push(tun_ipv6());
+        assert_eq!(own_adapter(&[a], SUBNET, true), AdapterState::Ready(7));
+        assert!(tun_ipv6().is_unique_local());
+    }
+
+    #[test]
+    fn only_setup_lines_are_kept_without_their_timestamps() {
+        assert_eq!(
+            setup_line("2026/12/08 21:15:01.000000 [Error] proxy/tun: Interface configuration failed, retrying attempt 1/15 > unable to set ips > Element not found."),
+            Some("[Error] proxy/tun: Interface configuration failed, retrying attempt 1/15 > unable to set ips > Element not found.".into())
+        );
+        assert_eq!(
+            setup_line("Failed to start: main: failed to start server > app/proxyman/inbound: failed to start proxy > proxy/tun: unable to set ips > x")
+                .as_deref()
+                .map(|l| l.starts_with("Failed to start")),
+            Some(true)
+        );
+        assert_eq!(setup_line("Creating adapter").as_deref(), Some("Creating adapter"));
+        assert_eq!(setup_line("2026/12/08 21:15:01.000000 from 127.0.0.1:50000 accepted tcp:site.example:443 [in-socks >> proxy]"), None);
+        assert_eq!(setup_line("2026/12/08 21:15:01.000000 [Warning] proxy/tun: tcp:site.example:443 failed"), None);
     }
 
     #[test]
