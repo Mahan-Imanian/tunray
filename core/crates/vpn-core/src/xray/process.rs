@@ -141,10 +141,11 @@ pub async fn wait_port_or_exit(child: &mut Child, port: u16, timeout: Duration) 
     port_open(port, timeout, pid, || child.try_wait().ok().flatten().map(|s| s.to_string()), || false, || listening_pids(port)).await
 }
 
-/// Xray 26.11.9 starts its inbounds one at a time in random order (Go map order). When the TUN goes first and
-/// Windows hasn't readied the new adapter yet, Xray retries the adapter's setup once a second, up to 15 times, before
-/// any later inbound listens. Once it has reported a retry the wait goes on, for at most this long past the normal
-/// limit. If the retries run out, Xray exits and says why.
+/// Xray 26.11.9 starts its inbounds one at a time in random order (Go map order). When the TUN goes first, no later
+/// inbound listens until its adapter is made and set up. Wintun can take longer than the normal limit to create the
+/// adapter, and when Windows hasn't readied it yet Xray retries the setup once a second, up to 15 times. Once Wintun
+/// has said it's creating the adapter, or Xray has reported a retry, the wait goes on for at most this long past the
+/// normal limit. If the retries run out, Xray exits and says why.
 const TUN_SETUP_LIMIT: Duration = Duration::from_secs(16);
 
 /// The processes listening on a local IPv4 TCP port, or None when Windows can't say.
@@ -288,6 +289,8 @@ pub fn free_ports(n: usize) -> Result<Vec<u16>> {
 struct StartLog {
     lines: std::collections::VecDeque<String>,
     tun_retry: bool,
+    /// Wintun said it's creating the adapter.
+    creating_adapter: bool,
 }
 
 impl StartLog {
@@ -302,6 +305,14 @@ impl StartLog {
         if line.contains("Interface configuration failed, retrying") {
             self.tun_retry = true;
         }
+        if line.contains("Creating adapter") {
+            self.creating_adapter = true;
+        }
+        // Xray opens an adapter of that name first and creates one when there's none, so this miss is the normal
+        // way to a new adapter, not a problem.
+        if line.contains("Failed to find matching adapter name") {
+            return;
+        }
         let problem = (stderr && !line.is_empty()) || ["[Error]", "Failed to start", "panic:"].iter().any(|m| line.contains(m));
         if !problem || line.contains(" accepted ") || line.contains("core: Xray ") {
             return;
@@ -310,6 +321,17 @@ impl StartLog {
             self.lines.pop_front();
         }
         self.lines.push_back(line.to_string());
+    }
+
+    /// Where the TUN's setup was, when it was still going on.
+    fn tun_step(&self) -> Option<&'static str> {
+        if self.tun_retry {
+            Some("Xray was still retrying its settings")
+        } else if self.creating_adapter {
+            Some("Wintun was still creating it")
+        } else {
+            None
+        }
     }
 
     /// The kept lines without their timestamps, on one line.
@@ -356,7 +378,10 @@ async fn ready_or_kill(child: &mut Child, port: u16, log: &SharedStartLog, reade
     let checked = {
         let log = log.clone();
         // A retry can take longer than Xray's 1 s pause when the routes are slow to set, so any retry counts.
-        let setting_up_tun = move || log.lock().unwrap_or_else(|e| e.into_inner()).tun_retry;
+        let setting_up_tun = move || {
+            let log = log.lock().unwrap_or_else(|e| e.into_inner());
+            log.tun_retry || log.creating_adapter
+        };
         let pid = child.id();
         port_open(port, Duration::from_secs(8), pid, || child.try_wait().ok().flatten().map(|s| s.to_string()), setting_up_tun, || listening_pids(port)).await
     };
@@ -364,7 +389,12 @@ async fn ready_or_kill(child: &mut Child, port: u16, log: &SharedStartLog, reade
     let _ = child.kill().await;
     // Xray's pipes close once it has exited, so the readers end with its last lines read.
     let _ = tokio::time::timeout(Duration::from_secs(1), futures::future::join_all(readers)).await;
-    Err(match log.lock().unwrap_or_else(|e| e.into_inner()).said() {
+    let log = log.lock().unwrap_or_else(|e| e.into_inner());
+    let e = match log.tun_step() {
+        Some(step) if format!("{e:#}").contains("did not open port") => anyhow::anyhow!("{e:#}, because its VPN adapter did not come up: {step}"),
+        _ => e,
+    };
+    Err(match log.said() {
         Some(said) => anyhow::anyhow!("{e:#}. Xray said: {said}"),
         None => e,
     })
@@ -661,6 +691,20 @@ mod start_log_tests {
         let said = log.said().unwrap();
         assert!(said.starts_with("[Error] proxy/tun: Interface configuration failed, retrying attempt 3/15 | "), "{said}");
         assert!(said.ends_with("| Failed to start: main: failed to start server > bind: Only one usage of each socket address"), "{said}");
+    }
+
+    #[test]
+    fn wintun_creating_the_adapter_counts_as_tun_setup_and_its_first_miss_is_dropped() {
+        let mut log = StartLog::default();
+        assert_eq!(log.tun_step(), None);
+        log.note("2026/12/08 21:15:00.000000 [Warning] core: Xray 26.11.9 started", false);
+        log.note("Failed to find matching adapter name: Element not found. (Code 0x00000490)", true);
+        log.note("Using existing driver 0.14", true);
+        log.note("Creating adapter", true);
+        assert_eq!(log.tun_step(), Some("Wintun was still creating it"));
+        assert_eq!(log.said().unwrap(), "Using existing driver 0.14 | Creating adapter");
+        log.note("2026/12/08 21:15:09.000000 [Error] proxy/tun: Interface configuration failed, retrying attempt 1/15 > Element not found.", false);
+        assert_eq!(log.tun_step(), Some("Xray was still retrying its settings"));
     }
 
     #[test]
