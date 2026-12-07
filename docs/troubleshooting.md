@@ -167,14 +167,14 @@ through it, and VPN mode needs that: apps would connect and find no site. App
 ports and Whole PC leave the lookup to the server, so the same server may still
 work there. VPN mode asks two resolvers through the server at once, DNS over
 TCP to `8.8.8.8` and DNS over HTTPS from `dns.google`, and either answering is
-enough. Some free servers block both. Use App ports or Whole PC with it, or try
+enough, so this means neither answered. Use App ports or Whole PC with it, or try
 another server in VPN mode. While VPN mode is on, tests check these lookups
 too, so a server that fails them shows as failed with this reason.
 
 **VPN mode stops: "The server stopped answering after VPN mode went live".**
-Before going live, VPN mode checks that the server answers and that a name can
-be looked up through it. After going live, it checks a lookup and a request
-through its adapter.
+VPN mode checks that the server answers and that a name can be looked up
+through it, before going live or, after a recent passed test, right after.
+After going live, it checks a lookup and a request through its adapter.
 Since 0.2.9 a miss is checked again with the same Xray for up to 30 seconds
 while the server still answers, because the first handshakes through a server
 can take a few seconds after a cold start. If it still stops, the server
