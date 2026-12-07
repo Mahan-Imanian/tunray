@@ -131,7 +131,8 @@ fn host_port(u: &Url) -> Result<(String, u16), LinkError> {
     } else {
         raw.to_string()
     };
-    let port = u.port().ok_or(LinkError::Missing("port"))?;
+    // Only http:// has a known default port (80), which the URL parser hides.
+    let port = u.port_or_known_default().ok_or(LinkError::Missing("port"))?;
     Ok((host, port))
 }
 
@@ -168,7 +169,7 @@ pub fn parse_link(raw: &str) -> Result<Profile, LinkError> {
     // The parsers below slice past "scheme://", so a bare word like "vmess" must stop here.
     let Some((scheme, _)) = s.split_once("://") else { return Err(LinkError::Malformed("no scheme".into())) };
     let scheme = scheme.to_ascii_lowercase();
-    let escaped = if matches!(scheme.as_str(), "vless" | "trojan" | "hysteria2" | "hy2") { escape_userinfo(s) } else { s.into() };
+    let escaped = if matches!(scheme.as_str(), "vless" | "trojan" | "hysteria2" | "hy2" | "socks" | "socks5") { escape_userinfo(s) } else { s.into() };
     let s = escaped.as_ref();
     match scheme.as_str() {
         "vless" => parse_vless(s),
@@ -177,6 +178,7 @@ pub fn parse_link(raw: &str) -> Result<Profile, LinkError> {
         "ss" => parse_ss(s),
         "hysteria2" | "hy2" => parse_hy2(s),
         "wireguard" | "wg" => parse_wg(s),
+        "socks" | "socks5" => parse_proxy(s, false),
         "" => Err(LinkError::Malformed("no scheme".into())),
         other => Err(LinkError::Scheme(other.to_string())),
     }
@@ -424,6 +426,46 @@ fn parse_wg(s: &str) -> Result<Profile, LinkError> {
             reserved: q.get("reserved").and_then(|r| r.split(',').map(|x| x.trim().parse::<u8>().ok()).collect()),
             mtu: q.get("mtu").and_then(|m| m.parse().ok()),
         },
+        extra: extras(&q),
+        group: String::new(),
+        address,
+        port,
+    }))
+}
+
+/// An HTTP proxy written as http://user:pass@host:port#name. Only importers call this: a pasted http:// address is a
+/// subscription, never a server.
+pub(crate) fn parse_http_proxy(raw: &str) -> Result<Profile, LinkError> {
+    parse_proxy(&escape_userinfo(raw.trim()), true)
+}
+
+/// SOCKS and HTTP proxies. The sign-in is either user:pass, or base64 of it the way v2rayN writes socks:// links.
+fn parse_proxy(s: &str, http: bool) -> Result<Profile, LinkError> {
+    let u = Url::parse(s).map_err(|e| LinkError::Malformed(e.to_string()))?;
+    let (user, pass) = match (pct(u.username()), u.password().map(pct)) {
+        (name, Some(pass)) => (name, Some(pass)),
+        (name, None) => match decode_b64(&name).and_then(|b| String::from_utf8(b).ok()).and_then(|d| d.split_once(':').map(|(a, b)| (a.to_string(), b.to_string()))) {
+            Some((a, b)) => (a, Some(b)),
+            None => (name, None),
+        },
+    };
+    let user = Some(user).filter(|x| !x.is_empty());
+    let pass = if user.is_some() { pass.filter(|x| !x.is_empty()) } else { None };
+    let (address, port) = host_port(&u)?;
+    let q = query_map(&u);
+    if !matches!(q.get("type").map(String::as_str), None | Some("" | "tcp" | "raw")) {
+        return Err(LinkError::Malformed("SOCKS and HTTP proxies run over plain TCP only".into()));
+    }
+    let security = security_from(&q, &address)?;
+    if matches!(security, Security::Reality { .. }) {
+        return Err(LinkError::Malformed("SOCKS and HTTP proxies can't use REALITY".into()));
+    }
+    Ok(finish(Profile {
+        id: String::new(),
+        name: name_of(&u, &address),
+        transport: Transport::Tcp { header: None, host: None, path: None },
+        security,
+        protocol: if http { Protocol::Http { user, pass } } else { Protocol::Socks { user, pass } },
         extra: extras(&q),
         group: String::new(),
         address,

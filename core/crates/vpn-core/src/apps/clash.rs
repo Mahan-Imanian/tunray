@@ -55,6 +55,18 @@ pub fn spec_of(p: &Value) -> std::result::Result<Spec, String> {
             sp.obfs_password = s(p, "obfs-password");
             return Ok(sp);
         }
+        "socks5" | "http" => {
+            sp.kind = if kind == "http" { "http".into() } else { "socks".into() };
+            sp.user = s(p, "username");
+            sp.pass = s(p, "password");
+            if b(p, "tls") {
+                sp.security = "tls".into();
+                sp.sni = s(p, "sni");
+                sp.fp = s(p, "client-fingerprint");
+                sp.insecure = b(p, "skip-cert-verify");
+            }
+            return Ok(sp);
+        }
         "" => return Err("proxy has no type".into()),
         other => return Err(format!("{other} proxies are not supported yet")),
     }
@@ -123,7 +135,7 @@ pub fn spec_of(p: &Value) -> std::result::Result<Spec, String> {
 
 pub fn entries_from_value(v: &Value, group: &str) -> Vec<Entry> {
     let Some(proxies) = v.get("proxies").and_then(Value::as_array) else { return Vec::new() };
-    proxies.iter().map(|p| Entry::new(spec_of(p).and_then(|sp| sp.to_link()), group)).collect()
+    proxies.iter().map(|p| Entry::from_spec(spec_of(p), group)).collect()
 }
 
 pub fn entries_from_text(text: &str, group: &str) -> Result<Vec<Entry>> {

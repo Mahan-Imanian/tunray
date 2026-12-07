@@ -2,7 +2,7 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
 //! Share links written from a saved server, in the forms other clients read: vless, vmess (v2rayN JSON), trojan, ss
-//! (SIP002), hysteria2 and wireguard. `parse::parse_link` reads every one of them back to the same server.
+//! (SIP002), hysteria2, wireguard and socks (v2rayN). `parse::parse_link` reads every one of them back to the same server.
 
 use std::collections::BTreeMap;
 
@@ -203,6 +203,21 @@ pub fn to_link(p: &Profile) -> Result<String, ShareError> {
             q.extra(&p.extra);
             Ok(url_link("wireguard", secret_key, p, &q))
         }
+        Protocol::Socks { user, pass } => {
+            let mut q = Query::new();
+            // The v2rayN form has no security field, so only TLS is written out.
+            if matches!(p.security, Security::Tls { .. }) {
+                security_query(&mut q, &p.security);
+            }
+            q.extra(&p.extra);
+            let auth = match user {
+                Some(u) => format!("{}@", URL_SAFE_NO_PAD.encode(format!("{u}:{}", pass.as_deref().unwrap_or_default()))),
+                None => String::new(),
+            };
+            Ok(format!("socks://{auth}{}:{}{}#{}", host(&p.address), p.port, q.render(), enc(&p.name)))
+        }
+        // An http:// address is a subscription everywhere, so an HTTP proxy has no link that reads back as one.
+        Protocol::Http { .. } => Err(ShareError::Unsupported("HTTP proxy")),
         Protocol::OpenVpn { .. } => Err(ShareError::Unsupported("OpenVPN")),
     }
 }

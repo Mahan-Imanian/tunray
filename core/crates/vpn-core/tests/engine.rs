@@ -583,3 +583,55 @@ async fn hysteria2_hops_between_ports_and_keeps_working() {
     assert!(answers(2).await, "no answer after a hop");
     let _ = client.kill().await;
 }
+
+async fn local_proxy_server(bin: &std::path::Path, protocol: &str) -> (tokio::process::Child, u16) {
+    let port = free_ports(1).unwrap()[0];
+    let settings = if protocol == "socks" {
+        json!({ "auth": "password", "accounts": [{ "user": "alice", "pass": "s3cret" }], "udp": true })
+    } else {
+        json!({ "accounts": [{ "user": "alice", "pass": "s3cret" }] })
+    };
+    let cfg = json!({
+        "log": { "loglevel": "error" },
+        "inbounds": [{ "listen": "127.0.0.1", "port": port, "protocol": protocol, "settings": settings }],
+        "outbounds": [{ "protocol": "freedom", "settings": { "finalRules": [{ "action": "allow", "ip": ["127.0.0.0/8", "::1/128"] }] } }]
+    });
+    let child = spawn(bin, &cfg).await.unwrap();
+    wait_port(port, Duration::from_secs(8)).await.unwrap();
+    (child, port)
+}
+
+#[tokio::test]
+async fn socks_and_http_servers_pass_a_real_delay_test() {
+    let Some(bin) = xray() else { return };
+    let (_socks, sp) = local_proxy_server(&bin, "socks").await;
+    let (_http, hp) = local_proxy_server(&bin, "http").await;
+    let socks = parse_link(&format!("socks://YWxpY2U6czNjcmV0@127.0.0.1:{sp}#local-socks")).unwrap();
+    let wrong = parse_link(&format!("socks5://alice:wrong@127.0.0.1:{sp}#wrong-password")).unwrap();
+    let text = format!("proxies:\n  - {{name: local-http, type: http, server: 127.0.0.1, port: {hp}, username: alice, password: s3cret}}\n");
+    let http = vpn_core::parse::import_text(&text).profiles.remove(0);
+    let probe = format!("http://localhost:{}/", probe_server().await);
+    let opts = TestOptions { probe_url: probe, timeout: Duration::from_secs(4), ..Default::default() };
+    let results = tester::real_delay_all(&bin, &[socks.clone(), http.clone(), wrong.clone()], &opts, &CancellationToken::new(), |_| {}).await.unwrap();
+    let get = |id: &str| results.iter().find(|r| r.id == id).unwrap().outcome.clone();
+    assert!(matches!(get(&socks.id), Outcome::Ok { .. }), "{:?}", get(&socks.id));
+    assert!(matches!(get(&http.id), Outcome::Ok { .. }), "{:?}", get(&http.id));
+    assert!(matches!(get(&wrong.id), Outcome::Failed { .. }), "{:?}", get(&wrong.id));
+}
+
+#[tokio::test]
+async fn socks_and_http_configs_pass_xray_validation() {
+    let Some(bin) = xray() else { return };
+    let text = "proxies:\n  - {name: h, type: http, server: proxy.example.com, port: 443, username: u, password: p, tls: true, sni: proxy.example.com}\n  - {name: o, type: http, server: 203.0.113.70, port: 3128}\n";
+    let mut servers = vpn_core::parse::import_text(text).profiles;
+    servers.push(parse_link("socks://203.0.113.71:1080#open").unwrap());
+    servers.push(parse_link("socks5://u:p@203.0.113.72:1080#auth").unwrap());
+    assert_eq!(servers.len(), 4);
+    for p in &servers {
+        let local = LocalInbound { socks_port: 20520, http_port: 20521, creds: Credentials::random(), system_port: None, allow_lan: false, auth: true };
+        let tuning = vpn_core::xray::config::Tuning { mux: true, ..Default::default() };
+        let cfg = vpn_core::xray::config::connect_config_tuned(p, &local, &vpn_core::routing::Routing::default(), &tuning).unwrap();
+        assert!(cfg["outbounds"][0].get("mux").is_none(), "{}: no mux for proxies", p.name);
+        config_check(&bin, &cfg).await.unwrap_or_else(|e| panic!("{}: {e:#}", p.name));
+    }
+}

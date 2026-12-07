@@ -230,3 +230,30 @@ fn real_installs_counts() {
         }
     }
 }
+
+#[test]
+fn clash_and_singbox_socks_and_http_proxies() {
+    let clash = r#"proxies:
+  - {name: c-socks, type: socks5, server: 203.0.113.90, port: 1080, username: u, password: p}
+  - {name: c-http, type: http, server: 203.0.113.91, port: 8443, username: h, password: q, tls: true, sni: h.example, skip-cert-verify: true}
+  - {name: c-open, type: http, server: 203.0.113.92, port: 3128}
+"#;
+    let r = import_text(clash);
+    assert_eq!(r.profiles.len(), 3, "{:?}", r.skipped);
+    assert_eq!(r.profiles[0].protocol, Protocol::Socks { user: Some("u".into()), pass: Some("p".into()) });
+    assert_eq!(r.profiles[1].protocol, Protocol::Http { user: Some("h".into()), pass: Some("q".into()) });
+    assert!(matches!(&r.profiles[1].security, Security::Tls { sni, allow_insecure: true, .. } if sni.as_deref() == Some("h.example")));
+    assert_eq!(r.profiles[2].protocol, Protocol::Http { user: None, pass: None });
+    assert_eq!(r.profiles[2].port, 3128);
+
+    let sb = r#"{"outbounds":[
+  {"type":"socks","tag":"s-socks","server":"203.0.113.93","server_port":1080,"version":"5","username":"u","password":"p"},
+  {"type":"socks","tag":"s-socks4","server":"203.0.113.94","server_port":1080,"version":"4"},
+  {"type":"http","tag":"s-http","server":"203.0.113.95","server_port":443,"username":"h","password":"q","tls":{"enabled":true,"server_name":"h.example"}}
+]}"#;
+    let r = import_text(sb);
+    assert_eq!(r.profiles.len(), 2, "{:?}", r.skipped);
+    assert_eq!(r.skipped.len(), 1, "SOCKS4 isn't supported");
+    assert_eq!(r.profiles[0].protocol, Protocol::Socks { user: Some("u".into()), pass: Some("p".into()) });
+    assert!(matches!(&r.profiles[1].security, Security::Tls { sni, .. } if sni.as_deref() == Some("h.example")));
+}

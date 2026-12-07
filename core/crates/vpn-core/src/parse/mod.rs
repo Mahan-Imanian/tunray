@@ -6,6 +6,7 @@ pub mod ovpn;
 
 use std::time::Duration;
 
+pub(crate) use link::parse_http_proxy;
 pub use link::{LinkError, clean_name, decode_b64, parse_link};
 
 use crate::model::Profile;

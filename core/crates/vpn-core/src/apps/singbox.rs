@@ -35,6 +35,13 @@ pub fn spec_of(o: &Value) -> std::result::Result<Option<Spec>, String> {
             let opts = s(o, "plugin_opts");
             sp.plugin = if opts.is_empty() { plugin } else { format!("{plugin};{opts}") };
         }
+        "socks" | "http" => {
+            if kind == "socks" && !matches!(s(o, "version").as_str(), "" | "5") {
+                return Err("only SOCKS5 proxies are supported".into());
+            }
+            sp.user = s(o, "username");
+            sp.pass = s(o, "password");
+        }
         "" => return Err("outbound has no type".into()),
         other => return Err(format!("{other} outbounds are not supported yet")),
     }
@@ -88,7 +95,7 @@ pub fn entries(config: &Value, group: &str) -> Vec<Entry> {
     obs.iter()
         .filter_map(|o| match spec_of(o) {
             Ok(None) => None,
-            Ok(Some(sp)) => Some(Entry::new(sp.to_link(), group)),
+            Ok(Some(sp)) => Some(Entry::from_spec(Ok(sp), group)),
             Err(e) => Some(Entry::new(Err(e), group)),
         })
         .collect()

@@ -210,3 +210,40 @@ fn vmess_reads_v2rayn_modes_seeds_and_text_fields() {
     assert_eq!(t.extra.get("pcs").map(String::as_str), Some("cd"), "a text field keeps no JSON quotes");
     assert_eq!(t.extra.get("n").map(String::as_str), Some("7"));
 }
+
+#[test]
+fn socks_links_in_v2rayn_and_userinfo_forms() {
+    let b64 = base64::engine::general_purpose::STANDARD.encode("alice:p@ss/w+rd=");
+    let p = parse_link(&format!("socks://{b64}@203.0.113.30:1080#v2rayN%20socks")).unwrap();
+    assert_eq!(p.name, "v2rayN socks");
+    assert_eq!((p.address.as_str(), p.port), ("203.0.113.30", 1080));
+    assert_eq!(p.protocol, Protocol::Socks { user: Some("alice".into()), pass: Some("p@ss/w+rd=".into()) });
+    assert!(matches!(p.transport, Transport::Tcp { header: None, host: None, path: None }));
+    assert_eq!(p.security, Security::None);
+
+    let q = parse_link("socks5://bob:s%3Acret@proxy.example.com:1081#plain").unwrap();
+    assert_eq!(q.protocol, Protocol::Socks { user: Some("bob".into()), pass: Some("s:cret".into()) });
+    assert_eq!(q.address, "proxy.example.com");
+
+    let open = parse_link("socks://[2001:db8::5]:1080").unwrap();
+    assert_eq!(open.protocol, Protocol::Socks { user: None, pass: None });
+    assert_eq!(open.address, "2001:db8::5");
+    assert_eq!(open.name, "2001:db8::5");
+
+    let tls = parse_link("socks://u:p@203.0.113.31:443?security=tls&sni=s.example#tls").unwrap();
+    assert!(matches!(&tls.security, Security::Tls { sni, .. } if sni.as_deref() == Some("s.example")));
+
+    assert!(parse_link("socks://u:p@203.0.113.31:443?type=ws").is_err());
+    assert!(parse_link("socks://u:p@203.0.113.31:443?security=reality&pbk=k").is_err());
+    assert!(parse_link("socks://u:p@203.0.113.31").is_err(), "a SOCKS link needs a port");
+    assert_ne!(p.id, q.id);
+}
+
+#[test]
+fn a_pasted_http_address_stays_a_subscription_not_a_proxy() {
+    // http:// lines aren't servers. The app sends a lone http(s) address as a subscription before it gets here.
+    let r = import_text("http://user:pass@203.0.113.32:8080#proxy");
+    assert!(r.profiles.is_empty());
+    assert_eq!(r.skipped.len(), 1);
+    assert!(parse_link("http://user:pass@203.0.113.32:8080").is_err());
+}

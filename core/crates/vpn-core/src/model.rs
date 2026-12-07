@@ -38,6 +38,16 @@ pub enum Protocol {
         reserved: Option<Vec<u8>>,
         mtu: Option<u32>,
     },
+    /// A SOCKS5 proxy. Without a user it signs in with no password.
+    Socks {
+        user: Option<String>,
+        pass: Option<String>,
+    },
+    /// An HTTP proxy, plain or over TLS. It carries TCP only, never UDP.
+    Http {
+        user: Option<String>,
+        pass: Option<String>,
+    },
     /// An OpenVPN client config, already sanitised (see `parse::ovpn`), run by the service in VPN mode only.
     #[serde(rename = "openvpn")]
     OpenVpn {
@@ -67,6 +77,8 @@ impl Protocol {
             Protocol::Shadowsocks { .. } => "Shadowsocks",
             Protocol::Hysteria2 { .. } => "Hysteria2",
             Protocol::Wireguard { .. } => "WireGuard",
+            Protocol::Socks { .. } => "SOCKS",
+            Protocol::Http { .. } => "HTTP",
             Protocol::OpenVpn { .. } => "OpenVPN",
         }
     }

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
-//! Importers for other desktop proxy clients. Each source is turned into share links and fed
-//! through the link parser, so protocol handling lives in one place.
+//! Importers for other desktop proxy clients and pasted configs. Each source is turned into share links and fed
+//! through the link parser, so protocol handling lives in one place. HTTP proxies, which have no share link, go
+//! through the parser's importer-only HTTP form.
 
 pub mod clash;
 pub mod nekoray;
@@ -17,14 +18,23 @@ pub use spec::Spec;
 
 use crate::parse::{ImportReport, Skipped, parse_link, scheme_of};
 
+pub enum Item {
+    Link(String),
+    Profile(Box<crate::model::Profile>),
+}
+
 pub struct Entry {
-    pub link: Result<String, String>,
+    pub item: Result<Item, String>,
     pub group: String,
 }
 
 impl Entry {
     pub fn new(link: Result<String, String>, group: impl Into<String>) -> Self {
-        Entry { link, group: group.into() }
+        Entry { item: link.map(Item::Link), group: group.into() }
+    }
+
+    pub fn from_spec(spec: Result<Spec, String>, group: impl Into<String>) -> Self {
+        Entry { item: spec.and_then(|sp| sp.item()), group: group.into() }
     }
 }
 
@@ -33,19 +43,21 @@ pub fn report_from(entries: Vec<Entry>, source: &str) -> ImportReport {
     let mut seen = HashSet::new();
     for (i, e) in entries.into_iter().enumerate() {
         let line = i + 1;
-        match e.link {
-            Err(reason) => report.skipped.push(Skipped { line, scheme: source.to_string(), reason }),
-            Ok(link) => match parse_link(&link) {
-                Ok(mut p) => {
-                    if seen.insert(p.id.clone()) {
-                        p.group = e.group;
-                        report.profiles.push(p);
-                    } else {
-                        report.duplicates += 1;
-                    }
+        let parsed = match e.item {
+            Err(reason) => Err(Skipped { line, scheme: source.to_string(), reason }),
+            Ok(Item::Profile(p)) => Ok(*p),
+            Ok(Item::Link(link)) => parse_link(&link).map_err(|err| Skipped { line, scheme: scheme_of(&link), reason: err.to_string() }),
+        };
+        match parsed {
+            Err(s) => report.skipped.push(s),
+            Ok(mut p) => {
+                if seen.insert(p.id.clone()) {
+                    p.group = e.group;
+                    report.profiles.push(p);
+                } else {
+                    report.duplicates += 1;
                 }
-                Err(err) => report.skipped.push(Skipped { line, scheme: scheme_of(&link), reason: err.to_string() }),
-            },
+            }
         }
     }
     report

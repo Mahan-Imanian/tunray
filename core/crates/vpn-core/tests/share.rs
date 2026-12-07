@@ -188,3 +188,18 @@ fn old_vmess_extras_saved_as_json_text_come_back_as_text() {
     let back = parse_link(&to_link(&p).unwrap()).unwrap();
     assert_eq!(back.extra.get("pcs").map(String::as_str), Some("cd"));
 }
+
+#[test]
+fn socks_servers_share_as_v2rayn_links() {
+    for l in [
+        "socks://YWxpY2U6cHc@203.0.113.30:1080#v2rayN",
+        "socks5://bob:s%3Acret@proxy.example.com:1081#plain",
+        "socks://203.0.113.31:1080#open",
+        "socks://u:p@203.0.113.31:443?security=tls&sni=s.example&custom=1#tls",
+    ] {
+        round_trip(&parse_link(l).unwrap());
+    }
+    let p = parse_link("socks5://bob:s%3Acret@proxy.example.com:1081#plain").unwrap();
+    let link = to_link(&p).unwrap();
+    assert_eq!(link, format!("socks://{}@proxy.example.com:1081#plain", URL_SAFE_NO_PAD.encode("bob:s:cret")));
+}

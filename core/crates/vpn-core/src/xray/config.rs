@@ -176,6 +176,17 @@ pub fn outbound(p: &Profile, tag: &str) -> Result<Value, ConfigError> {
                 "mtu": mtu.unwrap_or(1420),
             },
         }),
+        Protocol::Socks { user, pass } | Protocol::Http { user, pass } => {
+            let mut server = json!({ "address": p.address, "port": p.port });
+            if let Some(u) = user {
+                server["users"] = json!([{ "user": u, "pass": pass.clone().unwrap_or_default() }]);
+            }
+            json!({
+                "protocol": if matches!(p.protocol, Protocol::Http { .. }) { "http" } else { "socks" },
+                "settings": { "servers": [server] },
+                "streamSettings": stream(p),
+            })
+        }
         Protocol::Hysteria2 { password, obfs, obfs_password } => {
             // Xray runs Hysteria2 as the "hysteria" protocol, version 2, over its own QUIC transport.
             let mut st = stream(p);
@@ -216,7 +227,7 @@ fn inbound_pair(local: &LocalInbound) -> [Value; 2] {
 
 fn mux_allowed(p: &Profile) -> bool {
     let vision = matches!(&p.protocol, Protocol::Vless { flow: Some(f), .. } if !f.is_empty());
-    !vision && !matches!(p.transport, Transport::Xhttp { .. }) && !matches!(p.protocol, Protocol::Wireguard { .. } | Protocol::Hysteria2 { .. })
+    !vision && !matches!(p.transport, Transport::Xhttp { .. }) && !matches!(p.protocol, Protocol::Wireguard { .. } | Protocol::Hysteria2 { .. } | Protocol::Socks { .. } | Protocol::Http { .. })
 }
 
 pub fn connect_config(p: &Profile, local: &LocalInbound) -> Result<Value, ConfigError> {

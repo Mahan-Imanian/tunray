@@ -299,7 +299,7 @@ fn throne_entries(db: &Path, fallback: &str) -> Result<Vec<Entry>> {
             Some(Err(e)) => Err(format!("outbound is not valid JSON: {e}")),
             None => Err("profile has no outbound".into()),
         };
-        out.push(Entry::new(link.and_then(|sp| sp.to_link()), group));
+        out.push(Entry::from_spec(link, group));
     }
     Ok(out)
 }
