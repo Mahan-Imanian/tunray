@@ -96,7 +96,8 @@ impl Labels {
 pub fn rate(bytes_per_sec: u64) -> String {
     match bytes_per_sec {
         b if b < 1_000 => format!("{b} B/s"),
-        b if b < 1_000_000 => format!("{} KB/s", (b as f64 / 1e3).round()),
+        // Below 999.5 KB/s, which would round up to "1000 KB/s".
+        b if b < 999_500 => format!("{} KB/s", (b as f64 / 1e3).round()),
         b => format!("{:.1} MB/s", b as f64 / 1e6),
     }
 }
@@ -277,6 +278,9 @@ fn menu_text(s: &str) -> String {
     short.replace('&', "&&")
 }
 
+/// The most UTF-16 units a Windows tray tooltip shows.
+const TIP_MAX: usize = 127;
+
 /// `rates` is the live (up, down) speed, shown in the tooltip while connected.
 pub fn view(l: &Labels, e: &Conn, recent: &[String], update: Option<&str>, rates: Option<(u64, u64)>) -> View {
     let (list, split) = choices(e, recent);
@@ -291,9 +295,19 @@ pub fn view(l: &Labels, e: &Conn, recent: &[String], update: Option<&str>, rates
     let active = e.on || e.connecting || e.blocked;
     let name = e.live_name().map(String::from).unwrap_or_else(|| l.get("the_server").to_string());
     let tip = if e.on {
-        let tip = l.fill("tip_on", &[("name", &name)]);
+        let mut tip = l.fill("tip_on", &[("name", &name)]);
         match rates {
-            Some((up, down)) => format!("{tip}\n{}", l.speed(up, down)),
+            Some((up, down)) => {
+                let speed = l.speed(up, down);
+                // Windows cuts a tooltip after 127 characters, so a long server name gives way to the speed.
+                let room = TIP_MAX.saturating_sub(speed.encode_utf16().count() + 1);
+                let mut short: Vec<char> = name.chars().collect();
+                while tip.encode_utf16().count() > room && !short.is_empty() {
+                    short.pop();
+                    tip = l.fill("tip_on", &[("name", &format!("{}…", short.iter().collect::<String>()))]);
+                }
+                format!("{tip}\n{speed}")
+            }
             None => tip,
         }
     } else if e.blocked {
@@ -799,6 +813,20 @@ mod tests {
     }
 
     #[test]
+    fn a_long_server_name_gives_way_to_the_speed() {
+        let l = Labels::default();
+        let mut e = engine_with(vec![srv("a", Some(300), true)]);
+        e.servers[0].name = "x".repeat(150);
+        e.on = true;
+        e.live = Some("a".into());
+        let tip = view(&l, &e, &[], None, Some((2_400, 3_450_000))).tip;
+        assert!(tip.encode_utf16().count() <= TIP_MAX, "{tip}");
+        assert!(tip.ends_with("…\nDown 3.5 MB/s · Up 2 KB/s"), "{tip}");
+        // Before, the plain cut at 127 characters took the whole speed line.
+        assert!(tip.lines().next().unwrap().starts_with("TunRay · Protected through xxx"));
+    }
+
+    #[test]
     fn traffic_is_read_only_while_something_shows_it() {
         assert!(wants_traffic(true, false, false), "the window shows it");
         assert!(wants_traffic(false, true, true), "the tooltip shows it while connected");
@@ -808,7 +836,7 @@ mod tests {
 
     #[test]
     fn rates_read_like_the_window() {
-        assert_eq!([rate(0), rate(999), rate(1_499), rate(999_499), rate(12_340_000)], ["0 B/s", "999 B/s", "1 KB/s", "999 KB/s", "12.3 MB/s"]);
+        assert_eq!([rate(0), rate(999), rate(1_499), rate(999_499), rate(999_500), rate(12_340_000)], ["0 B/s", "999 B/s", "1 KB/s", "999 KB/s", "1.0 MB/s", "12.3 MB/s"]);
     }
 
     #[test]
