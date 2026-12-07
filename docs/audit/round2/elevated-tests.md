@@ -30,6 +30,12 @@ the task when it ends.
 | EV-006 | Service killed while on, then started again | The next start succeeds |
 | EV-007 | After EV-006 and a stop | Routes and DNS are back as before |
 | EV-019 | Xray killed 4 times, 3 s apart, while on | VPN mode ends: `vpnctl --any-owner svc status` shows "stopped 4 times" and the TunRay adapter is gone. It must never show as running with no Xray (R7) |
+| EV-025 | Kill switch: `svc start <n> --kill-switch --allow-lan --hold` | The tunnel check passes and `netsh wfp show filters` lists "TunRay kill switch" filters. The note records whether the default gateway answers a ping |
+| EV-026 | Kill switch on, Xray killed 4 times | `svc status` shows `"blocking": true`, a web request fails and `Resolve-DnsName -DnsOnly` fails |
+| EV-027 | While EV-026 blocks: `svc lookup example.com`, then a new `svc start <n> --kill-switch` | The lookup finds addresses (over HTTPS from the service) and the start passes the tunnel check |
+| EV-028 | `svc stop` | No "TunRay kill switch" filters are left and a web request works |
+| EV-029 | Kill switch on and blocking, then the holding `vpnctl` is killed | The filters are still there 5 s later and gone 40 s later, and a web request works |
+| EV-030 | Kill switch on and blocking, then `tunray-svc.exe` is killed | The filters are gone at once and a web request works |
 
 The script's own tunnel check also reports an IPv6 route that leaves through another adapter.
 
