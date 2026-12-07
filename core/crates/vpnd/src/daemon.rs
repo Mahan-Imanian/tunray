@@ -1782,6 +1782,17 @@ impl Daemon {
         }
     }
 
+    /// On disconnect: stops a background retest, which is only for while connected, and clears the traffic totals
+    /// now rather than on the next tick, so a quick reconnect counts from zero.
+    fn end_connected_work(&self, inner: &Inner) {
+        if let Some(t) = inner.testing.as_ref().filter(|t| t.background.is_some()) {
+            t.cancel.cancel();
+        }
+        if let Ok(mut t) = self.traffic.lock() {
+            *t = Default::default();
+        }
+    }
+
     /// One app connection starts or stops watching the live traffic.
     pub fn watch_traffic(&self, on: bool) {
         use std::sync::atomic::Ordering::SeqCst;
@@ -1936,7 +1947,8 @@ impl Daemon {
         let (from, to, from_ms, to_ms) = (name(&live), name(&best), ms_of(&live), ms_of(&best));
         self.push_log("info", "app", format!("{to} answered in {to_ms} ms and {from} in {from_ms} ms, so TunRay is moving to {to}"));
         if !self.connect_wait(best.clone(), false).await {
-            self.push_log("warning", "app", format!("Moving to {to} didn't work, so the connection stays on {from}"));
+            // The connect's own failure handling says what happened and brings back the old server when it can.
+            self.push_log("warning", "app", format!("Moving from {from} to {to} didn't work"));
             return;
         }
         let title = format!("Moved to {to}");
@@ -2336,6 +2348,7 @@ impl Daemon {
             inner.queued = None;
             inner.queued_reopen = false;
             inner.vpn.take().map(|_| ()).into_iter().for_each(drop);
+            self.end_connected_work(&inner);
             inner.session.take()
         };
         // The window shows "off" first. Then the Windows proxy, the service's session and the local core all stop at once.
@@ -5057,6 +5070,27 @@ mod retest_tests {
         daemon.tick_traffic().await;
         assert!(daemon.snapshot().await.conn.traffic.is_none(), "off: the next connection counts from zero");
         assert!(events.try_recv().is_err(), "nothing to read while off");
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn a_disconnect_stops_the_background_run_and_clears_the_totals() {
+        let (d, daemon) = daemon("disconnect");
+        let a = server(1);
+        daemon.inner.lock().await.profiles.push(a.clone());
+        daemon.inner.lock().await.testing = Some(background_run(&a.id, &[&a.id]));
+        daemon.traffic.lock().unwrap().1 = Some(TrafficTotals { up_total: 10, down_total: 20 });
+        // disconnect() itself also restores the Windows proxy, which a test must not touch, so this calls its part.
+        daemon.end_connected_work(&*daemon.inner.lock().await);
+        assert!(daemon.inner.lock().await.testing.as_ref().unwrap().cancel.is_cancelled());
+        assert!(daemon.snapshot().await.conn.traffic.is_none());
+        // A test the user started keeps going.
+        let mut theirs = background_run(&a.id, &[&a.id]);
+        theirs.background = None;
+        daemon.inner.lock().await.testing = Some(theirs);
+        daemon.end_connected_work(&*daemon.inner.lock().await);
+        assert!(!daemon.inner.lock().await.testing.as_ref().unwrap().cancel.is_cancelled());
         drop(daemon);
         let _ = std::fs::remove_dir_all(&d);
     }
