@@ -54,8 +54,10 @@ or in a fork used to improve TunRay.
   that their pull request text and review replies be their own words. Help
   with the code, and let them write the description.
 - TunRay sends nothing about its users anywhere except their own servers,
-  subscriptions and the test address. Don't add telemetry, accounts, remote
-  config or third-party lookups.
+  subscriptions and the test address. While VPN mode's kill switch is on, the
+  service also looks server names up over HTTPS from Cloudflare (1.1.1.1) and
+  Google (8.8.8.8), because Windows lookups are blocked then. Don't add
+  telemetry, accounts, remote config or other third-party lookups.
 
 ## Layout
 
