@@ -13,7 +13,10 @@ use vpn_core::Profile;
 use vpn_core::model::{Protocol, Security, Transport};
 use vpn_core::routing::Routing;
 
-pub const PROTOCOL_VERSION: u32 = 1;
+/// Raised with each change an older service would refuse. The engine reads it from Hello before it sends new fields.
+pub const PROTOCOL_VERSION: u32 = 2;
+/// The first version that takes `kill_switch` in Start and answers Lookup.
+pub const KILL_SWITCH_VERSION: u32 = 2;
 
 /// Longest request line accepted. A profile with every field filled is a few KB.
 pub const MAX_LINE: usize = 256 * 1024;
@@ -41,6 +44,14 @@ pub const ADAPTER_TRAFFIC_FAILED: &str = "Traffic did not pass through the VPN a
 /// Starts a Start error when OpenVPN on its own connected and was meant to carry all traffic, but Windows doesn't route
 /// the test addresses into its adapter.
 pub const OVPN_ROUTES_MISSING: &str = "OpenVPN connected, but Windows doesn't send traffic into its tunnel";
+/// Starts a Start error when the kill switch was asked for while VPN mode goes through another VPN's adapter.
+pub const KILL_SWITCH_CHAINED: &str = "The kill switch can't be used while VPN mode goes through another VPN";
+/// Starts a Start error when the kill switch was asked for while another VPN is connected. It would cut that VPN off.
+pub const KILL_SWITCH_OTHER_VPN: &str = "The kill switch can't be used while another VPN is connected";
+/// Starts a Start error when Windows refused the kill switch's filters. VPN mode doesn't start without them.
+pub const KILL_SWITCH_FAILED: &str = "The kill switch couldn't be turned on";
+/// Most names one Lookup takes.
+pub const MAX_LOOKUP_NAMES: usize = 32;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ClientMessage {
@@ -75,6 +86,9 @@ pub enum Request {
         /// the adapter right after.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         check_first: bool,
+        /// Block traffic outside TunRay's tunnel until Stop, or a Start without this. Needs KILL_SWITCH_VERSION.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kill_switch: Option<KillOptions>,
     },
     Stop,
     Status,
@@ -91,6 +105,19 @@ pub enum Request {
         #[serde(default)]
         keep: Vec<u16>,
     },
+    /// Looks server names up from the service. While the kill switch blocks traffic, Windows' own resolver can't
+    /// reach the network, and the service still can. Needs KILL_SWITCH_VERSION.
+    Lookup {
+        names: Vec<String>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(deny_unknown_fields)]
+pub struct KillOptions {
+    /// Let traffic to the local network (private, link-local and multicast addresses) through.
+    #[serde(default)]
+    pub allow_lan: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -135,6 +162,9 @@ pub struct Status {
     pub verified_ms: Option<u32>,
     pub adapter: Option<String>,
     pub error: Option<String>,
+    /// The kill switch is on and no session runs, so traffic outside TunRay's tunnel is blocked.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub blocking: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -147,6 +177,7 @@ pub struct StartPlan {
     pub interface: Option<String>,
     pub quick: bool,
     pub check_first: bool,
+    pub kill_switch: Option<KillOptions>,
 }
 
 fn check_strings(v: &Value, path: &str) -> Result<(), String> {
@@ -295,7 +326,25 @@ pub fn validate_start(profile: &Profile, routing: &Routing, dns: Option<&str>, m
         Some(s) if s.len() <= 256 && !s.chars().any(char::is_control) => Some(s.to_string()),
         Some(_) => return Err("The adapter name isn't valid".into()),
     };
-    Ok(StartPlan { profile: profile.clone(), routing, dns, mtu, probe, interface, quick: false, check_first: false })
+    Ok(StartPlan { profile: profile.clone(), routing, dns, mtu, probe, interface, quick: false, check_first: false, kill_switch: None })
+}
+
+/// Names for Lookup: host names only, each once, a few dozen at most.
+pub fn validate_lookup(names: &[String]) -> Result<Vec<String>, String> {
+    let mut out: Vec<String> = Vec::new();
+    for n in names {
+        let n = n.trim().trim_end_matches('.').to_ascii_lowercase();
+        if n.parse::<IpAddr>().is_ok() || !valid_address(&n) {
+            return Err(format!("“{}” isn't a host name", n.chars().take(64).collect::<String>()));
+        }
+        if !out.contains(&n) {
+            out.push(n);
+        }
+    }
+    if out.is_empty() || out.len() > MAX_LOOKUP_NAMES {
+        return Err(format!("Give between 1 and {MAX_LOOKUP_NAMES} names"));
+    }
+    Ok(out)
 }
 
 /// The engine's SOCKS, HTTP and Windows proxy ports, plus one spare.
@@ -399,6 +448,59 @@ mod tests {
         assert_eq!(e, json!({ "event": { "type": "log", "line": "x" } }));
         let s = serde_json::to_value(Status::default()).unwrap();
         assert_eq!(s, json!({ "running": false, "phase": "idle", "profile": null, "verified_ms": null, "adapter": null, "error": null }));
+    }
+
+    #[test]
+    fn kill_switch_round_trips_and_stays_off_the_wire_when_unset() {
+        let start = |kill: Option<KillOptions>| Request::Start {
+            profile: Box::new(profile()),
+            routing: Routing::default(),
+            dns: None,
+            mtu: None,
+            probe: None,
+            interface: None,
+            quick: false,
+            check_first: false,
+            kill_switch: kill,
+        };
+        let v = serde_json::to_value(start(None)).unwrap();
+        assert!(v.get("kill_switch").is_none(), "an older service would refuse the field");
+        let v = serde_json::to_value(start(Some(KillOptions { allow_lan: true }))).unwrap();
+        assert_eq!(v["kill_switch"], json!({ "allow_lan": true }));
+        let back: Request = serde_json::from_value(v).unwrap();
+        assert!(matches!(back, Request::Start { kill_switch: Some(KillOptions { allow_lan: true }), .. }));
+        // An engine from before the kill switch sends no such field.
+        let old = json!({ "type": "start", "profile": profile(), "dns": "1.1.1.1", "quick": true });
+        assert!(matches!(serde_json::from_value::<Request>(old).unwrap(), Request::Start { kill_switch: None, .. }));
+        let lan_default = json!({ "type": "start", "profile": profile(), "kill_switch": {} });
+        assert!(matches!(serde_json::from_value::<Request>(lan_default).unwrap(), Request::Start { kill_switch: Some(KillOptions { allow_lan: false }), .. }));
+        let junk = json!({ "type": "start", "profile": profile(), "kill_switch": { "allow_lan": true, "allow_app": "C:\\x.exe" } });
+        assert!(serde_json::from_value::<Request>(junk).is_err());
+        let junk = json!({ "type": "start", "profile": profile(), "kill_switch": { "allow_lan": true }, "permit": "all" });
+        assert!(serde_json::from_value::<Request>(junk).is_err());
+    }
+
+    #[test]
+    fn blocking_shows_only_when_set() {
+        let s = Status { blocking: true, ..Default::default() };
+        assert_eq!(serde_json::to_value(&s).unwrap()["blocking"], json!(true));
+        let back: Status = serde_json::from_value(json!({ "running": false, "phase": "idle", "profile": null, "verified_ms": null, "adapter": null, "error": null })).unwrap();
+        assert!(!back.blocking);
+    }
+
+    #[test]
+    fn lookup_names_are_checked() {
+        let names = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(validate_lookup(&names(&["Srv.Example.com.", "srv.example.com", "b.example"])).unwrap(), ["srv.example.com", "b.example"]);
+        for bad in ["1.2.3.4", "::1", "", "a b", "C:\\x", "x..y"] {
+            assert!(validate_lookup(&names(&[bad])).is_err(), "{bad}");
+        }
+        assert!(validate_lookup(&[]).is_err());
+        let many: Vec<String> = (0..MAX_LOOKUP_NAMES + 1).map(|i| format!("s{i}.example")).collect();
+        assert!(validate_lookup(&many).is_err());
+        let m: ClientMessage = serde_json::from_str(r#"{"id":1,"req":{"type":"lookup","names":["a.example"]}}"#).unwrap();
+        assert!(matches!(m.req, Request::Lookup { ref names } if names == &["a.example"]));
+        assert!(serde_json::from_str::<ClientMessage>(r#"{"id":1,"req":{"type":"lookup","names":["a.example"],"server":"9.9.9.9"}}"#).is_err());
     }
 
     #[test]

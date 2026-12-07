@@ -26,6 +26,32 @@ static NEXT_CLIENT: AtomicU64 = AtomicU64::new(1);
 /// right after a Start could otherwise run first and miss the start it was meant to end.
 static STOPS: AtomicU64 = AtomicU64::new(0);
 
+/// Looks names up together, a few seconds at most, with what was found in the last half hour first.
+async fn lookup(names: Vec<String>) -> Value {
+    let tasks: Vec<_> = names
+        .into_iter()
+        .map(|n| {
+            tokio::spawn(async move {
+                let r = match crate::lookup::remembered(&n) {
+                    Some(ips) => Ok(ips),
+                    None => crate::lookup::lookup(&n, std::time::Duration::from_secs(4)).await,
+                };
+                (n, r)
+            })
+        })
+        .collect();
+    let (mut found, mut failed) = (serde_json::Map::new(), serde_json::Map::new());
+    for t in tasks {
+        if let Ok((n, r)) = t.await {
+            match r {
+                Ok(ips) => found.insert(n, json!(ips.iter().map(|ip| ip.to_string()).collect::<Vec<_>>())),
+                Err(e) => failed.insert(n, json!(e)),
+            };
+        }
+    }
+    json!({ "found": found, "failed": failed })
+}
+
 async fn handle(ctrl: Arc<Controller>, req: Request, stops_seen: u64) -> (bool, Value) {
     let r: Result<Value> = async {
         Ok(match req {
@@ -44,10 +70,12 @@ async fn handle(ctrl: Arc<Controller>, req: Request, stops_seen: u64) -> (bool, 
                 tracing::info!("reset {} local connection(s), kept {}, in {} ms", s.reset, s.kept, t.elapsed().as_millis());
                 serde_json::to_value(s)?
             }
-            Request::Start { profile, routing, dns, mtu, probe, interface, quick, check_first } => {
+            Request::Lookup { names } => lookup(vpn_svc::proto::validate_lookup(&names).map_err(anyhow::Error::msg)?).await,
+            Request::Start { profile, routing, dns, mtu, probe, interface, quick, check_first, kill_switch } => {
                 let mut plan = validate_start(&profile, &routing, dns.as_deref(), mtu, probe.as_deref(), interface.as_deref()).map_err(anyhow::Error::msg)?;
                 plan.quick = quick;
                 plan.check_first = check_first;
+                plan.kill_switch = kill_switch;
                 serde_json::to_value(ctrl.start(plan, move || STOPS.load(Ordering::SeqCst) != stops_seen).await?)?
             }
         })
@@ -61,6 +89,7 @@ async fn handle(ctrl: Arc<Controller>, req: Request, stops_seen: u64) -> (bool, 
 
 async fn serve_client(ctrl: Arc<Controller>, pipe: NamedPipeServer, _permit: tokio::sync::OwnedSemaphorePermit) {
     let me = NEXT_CLIENT.fetch_add(1, Ordering::Relaxed);
+    ctrl.client_joined();
     let (read, mut write) = tokio::io::split(pipe);
     let (tx, mut rx) = mpsc::channel::<String>(256);
     let writer = tokio::spawn(async move {
@@ -127,6 +156,7 @@ async fn serve_client(ctrl: Arc<Controller>, pipe: NamedPipeServer, _permit: tok
     forward.abort();
     drop(tx);
     let _ = writer.await;
+    ctrl.client_left();
 }
 
 fn create(attrs: &SecurityAttributes, first: bool) -> std::io::Result<NamedPipeServer> {

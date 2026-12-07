@@ -19,6 +19,8 @@ use vpn_core::xray::core::{CoreStore, PINNED, explain_start_failure, sha256_cach
 use vpn_core::xray::process::{CoreEvent, Supervisor, SupervisorOptions, free_port_except, free_ports};
 use vpn_svc::proto::{Event, Phase, StartPlan, Status};
 
+use crate::killswitch::{Engage, Firewall, KillSwitch, SessionEvent};
+
 const CONFIG_FILE: &str = "xray-config.json";
 const JOURNAL_FILE: &str = "vpn.journal.json";
 const OPENVPN_DIR: &str = "openvpn";
@@ -88,7 +90,25 @@ pub struct Controller {
     killed_at: std::sync::Mutex<Option<std::time::Instant>>,
     /// Set once the running start has launched Xray or OpenVPN, so only a start that made an adapter sets `killed_at`.
     made_adapter: std::sync::atomic::AtomicBool,
+    /// Kept outside the session: the block lasts from a Start that asked for it until Stop, across failures.
+    kill: std::sync::Mutex<KillSwitch>,
     pub events: broadcast::Sender<Event>,
+}
+
+/// The firewall the kill switch writes to. Test builds get one that refuses, and never compile the real one.
+#[cfg(not(test))]
+fn firewall() -> Box<dyn Firewall> {
+    Box::<crate::wfp::Wfp>::default()
+}
+
+#[cfg(test)]
+fn firewall() -> Box<dyn Firewall> {
+    Box::new(crate::killswitch::Refuse)
+}
+
+/// LUIDs of TunRay's adapters, or None when Windows couldn't list adapters.
+fn own_luids() -> Option<Vec<u64>> {
+    netenv::adapters().ok().map(|l| l.into_iter().filter(|a| netenv::is_own(&a.name)).map(|a| a.luid).collect())
 }
 
 /// The pinned cores shipped with the app: `cores` next to the exe, or the repo's `core/cores`
@@ -171,9 +191,15 @@ impl Controller {
             staging: Default::default(),
             killed_at: Default::default(),
             made_adapter: Default::default(),
+            kill: std::sync::Mutex::new(KillSwitch::new(firewall())),
             events,
         });
         c.recover();
+        if c.elevated
+            && let Ok(rt) = tokio::runtime::Handle::try_current()
+        {
+            rt.spawn(c.clone().watch_kill());
+        }
         // Copying and hashing the cores takes about half a second the first time. Doing it now lets the first connect skip it.
         if c.elevated && c.data.is_some() {
             let me = c.clone();
@@ -230,7 +256,8 @@ impl Controller {
         self.status.lock().map(|s| s.clone()).unwrap_or_default()
     }
 
-    fn set_status(&self, s: Status) {
+    fn set_status(&self, mut s: Status) {
+        s.blocking = self.kill().blocking(s.running);
         if let Ok(mut cur) = self.status.lock() {
             if *cur == s {
                 return;
@@ -262,11 +289,13 @@ impl Controller {
             crate::lookup::forget(&names);
             warm = tokio::spawn(crate::lookup::warm(names.clone()));
         }
+        self.kill_for_start(&plan).await?;
         let replacing = slot.is_some();
         if let Some(s) = slot.take() {
             // Xray recreates its own adapter at once, as 0.2.6 did. OpenVPN's adapter can linger after the process exits.
             let had_openvpn = !matches!(s.engine, Engine::Xray(_));
             self.teardown(s, true).await;
+            let _ = self.kill_event(SessionEvent::Replaced);
             if had_openvpn {
                 tokio::select! {
                     () = wait_adapters_gone() => {}
@@ -327,6 +356,8 @@ impl Controller {
         };
         match r {
             Ok((engine, verified_ms, later, base_rules)) => {
+                // The new adapter is let through before VPN mode reports it's on.
+                self.refresh_tunnels();
                 let generation = self.generation.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
                 let monitor = self.monitor(&engine, generation);
                 let check = match later {
@@ -336,7 +367,7 @@ impl Controller {
                 };
                 *slot = Some(Session { generation, engine, monitor, check, base_rules });
                 flush_dns();
-                let s = Status { running: true, phase: Phase::Running, profile: Some(name), verified_ms: Some(verified_ms), adapter: Some(netenv::OWN_ADAPTER.into()), error: None };
+                let s = Status { running: true, phase: Phase::Running, profile: Some(name), verified_ms: Some(verified_ms), adapter: Some(netenv::OWN_ADAPTER.into()), error: None, blocking: false };
                 self.set_status(s.clone());
                 tracing::info!("VPN mode is on");
                 Ok(s)
@@ -357,6 +388,7 @@ impl Controller {
                     *self.killed_at.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
                 }
                 self.restore();
+                let _ = self.kill_event(SessionEvent::StartFailed);
                 if !cancelled {
                     tracing::warn!("VPN mode did not start: {e:#}");
                     // A server that didn't answer may have moved, so the next start looks it up again.
@@ -399,6 +431,8 @@ impl Controller {
             self.teardown(s, false).await;
             self.set_status(Status::default());
         }
+        // After the session's adapter is gone, so its traffic never leaves another way in between.
+        let _ = self.kill_event(SessionEvent::Stop);
         self.status()
     }
 
@@ -429,6 +463,7 @@ impl Controller {
                         // The server may have moved, so the reconnect looks it up again.
                         crate::lookup::forget(&names);
                         me.teardown(s, false).await;
+                        let _ = me.kill_event(SessionEvent::CheckFailed);
                         tracing::warn!("VPN mode failed its check after going live: {e:#}");
                         me.set_status(Status { error: Some(format!("{}: {e:#}", vpn_svc::proto::QUICK_CHECK_FAILED)), ..Default::default() });
                     }
@@ -522,9 +557,128 @@ impl Controller {
             }
             s.engine.stop().await;
             self.settle().await;
+            let _ = self.kill_event(SessionEvent::GaveUp);
             tracing::warn!("Xray kept stopping, so VPN mode is off");
             self.set_status(Status { error: Some(format!("VPN mode turned off: {reason}")), ..Default::default() });
         }
+    }
+
+    fn kill(&self) -> std::sync::MutexGuard<'_, KillSwitch> {
+        self.kill.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Passes a session event to the kill switch, and shows the result in lookups and the status.
+    fn kill_event(&self, ev: SessionEvent) -> Result<()> {
+        let was = self.kill().engaged();
+        let r = self.kill().on(ev, std::time::Instant::now());
+        let now = self.kill().engaged();
+        crate::lookup::set_private(now);
+        if was != now {
+            tracing::info!("the kill switch is {}", if now { "on" } else { "off" });
+            self.set_status(self.status());
+        }
+        r
+    }
+
+    /// The programs the kill switch lets through: this service, and the pinned Xray and OpenVPN, as staged in the data
+    /// folder and as shipped in Program Files, where the engine runs its own tests from. Nothing outside those two
+    /// places gets through, except the running service itself.
+    fn kill_apps(&self) -> Vec<PathBuf> {
+        let mut candidates = Vec::new();
+        for (version, _) in PINNED {
+            candidates.push(self.source_cores.join(version).join("xray.exe"));
+            if let Some(d) = &self.data {
+                candidates.push(d.join("bin").join(version).join("xray.exe"));
+            }
+        }
+        candidates.push(self.source_cores.join(openvpn::dir_name()).join("openvpn.exe"));
+        if let Some(d) = &self.data {
+            candidates.push(d.join("bin").join(openvpn::dir_name()).join("openvpn.exe"));
+        }
+        let mut roots: Vec<PathBuf> = ["ProgramFiles", "ProgramW6432"].iter().filter_map(std::env::var_os).map(PathBuf::from).collect();
+        roots.extend(self.data.clone());
+        let mut apps = crate::killswitch::trusted_apps(&candidates, &roots);
+        if let Ok(me) = std::env::current_exe() {
+            apps.insert(0, me);
+        }
+        apps
+    }
+
+    /// Turns the kill switch on, changes it or turns it off for a Start, before anything else of the start runs. A
+    /// refused or failed switch fails the start, and a running session stays as it is.
+    async fn kill_for_start(&self, plan: &StartPlan) -> Result<()> {
+        let Some(opts) = plan.kill_switch else {
+            return self.kill_event(SessionEvent::Start(None));
+        };
+        let chained = plan.interface.is_some();
+        let (other, luids) = tokio::task::spawn_blocking(|| {
+            let list = netenv::adapters().ok();
+            (list.as_deref().and_then(netenv::other_vpn), own_luids())
+        })
+        .await
+        .unwrap_or_default();
+        if let Some(why) = crate::killswitch::refusal(chained, other.as_deref()) {
+            bail!("{why}");
+        }
+        // A running session's adapter is let through from the first filter on.
+        if let Some(l) = luids {
+            let r = self.kill().set_tunnels(l);
+            if let Err(e) = r {
+                tracing::warn!("the kill switch couldn't update its adapters: {e:#}");
+            }
+        }
+        let apps = self.kill_apps();
+        self.kill_event(SessionEvent::Start(Some(Engage { allow_lan: opts.allow_lan, apps }))).map_err(|e| anyhow::anyhow!("{}: {e:#}", vpn_svc::proto::KILL_SWITCH_FAILED))
+    }
+
+    /// Lets each new TunRay adapter through as Windows lists it. Xray makes a new one on every start and restart.
+    fn refresh_tunnels(&self) {
+        if !self.kill().engaged() {
+            return;
+        }
+        let Some(luids) = own_luids() else { return };
+        // Bound first: the guard must be gone before the arms lock again.
+        let changed = self.kill().set_tunnels(luids);
+        match changed {
+            Ok(true) => tracing::info!("the kill switch lets {} TunRay adapter(s) through", self.kill().tunnels().len()),
+            Ok(false) => {}
+            Err(e) => tracing::warn!("the kill switch couldn't update its adapters: {e:#}"),
+        }
+    }
+
+    /// Keeps the kill switch's adapters current, and ends the block once no client has had the pipe open for
+    /// ENGINE_GRACE.
+    async fn watch_kill(self: Arc<Self>) {
+        loop {
+            if self.kill().engine_gone(std::time::Instant::now()) {
+                tracing::warn!("no TunRay app has had the service pipe open for {} s, so the kill switch is off", crate::killswitch::ENGINE_GRACE.as_secs());
+                self.kill().release();
+                crate::lookup::set_private(false);
+                self.set_status(self.status());
+            }
+            let engaged = self.kill().engaged();
+            if engaged {
+                let me = self.clone();
+                let _ = tokio::task::spawn_blocking(move || me.refresh_tunnels()).await;
+            }
+            // Fast while an adapter may be coming up, so its traffic isn't held back for long.
+            let settled = self.status().running && !self.kill().tunnels().is_empty();
+            let wait = match (engaged, settled) {
+                (false, _) => Duration::from_secs(1),
+                (true, false) => Duration::from_millis(100),
+                (true, true) => Duration::from_millis(500),
+            };
+            tokio::time::sleep(wait).await;
+        }
+    }
+
+    /// A client opened the service pipe. The kill switch ends once none has had it open for a while.
+    pub fn client_joined(&self) {
+        self.kill().client_joined(std::time::Instant::now());
+    }
+
+    pub fn client_left(&self) {
+        self.kill().client_left(std::time::Instant::now());
     }
 
     fn stage_openvpn(&self, data: &Path) -> Result<PathBuf> {

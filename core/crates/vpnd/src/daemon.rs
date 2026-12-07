@@ -2524,6 +2524,7 @@ impl Daemon {
             interface,
             quick: fresh.is_some(),
             check_first,
+            kill_switch: None,
         };
         let blocked = |r: &Result<serde_json::Value>| r.as_ref().is_err_and(|e| format!("{e:#}").contains(vpn_svc::proto::FIREWALL_BLOCKED));
         let mut result = match &wire {

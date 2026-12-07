@@ -2,6 +2,8 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 #[cfg(windows)]
 mod install;
+#[cfg(windows)]
+mod killswitch;
 mod lookup;
 mod netreset;
 mod ovpn;
@@ -12,6 +14,9 @@ mod server;
 mod service;
 #[cfg(windows)]
 mod vpn;
+// The real firewall. Test builds leave it out, so no test can ever block this PC's traffic.
+#[cfg(all(windows, not(test)))]
+mod wfp;
 
 const USAGE: &str = "tunray-svc: the TunRay VPN-mode service
 
