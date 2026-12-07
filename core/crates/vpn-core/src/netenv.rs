@@ -123,15 +123,21 @@ fn ras_vpn_names() -> Vec<String> {
     conns.iter().take(count as usize).filter(|c| text(&c.szDeviceType).eq_ignore_ascii_case("vpn")).map(|c| text(&c.szEntryName)).collect()
 }
 
+/// A VPN adapter that is connected: up, with an address traffic can use. A VPN app whose service runs while it's
+/// disconnected, such as Mullvad's, can leave its adapter up with no address or a link-local one only.
+pub fn vpn_connected(a: &Adapter) -> bool {
+    a.up && is_tunnel(a) && a.ipv4.iter().any(|(ip, _)| !ip.is_link_local() && !ip.is_unspecified())
+}
+
 /// The other VPN's adapter, to chain through when its firewall blocks the physical adapter.
 pub fn other_vpn(adapters: &[Adapter]) -> Option<String> {
-    adapters.iter().find(|a| a.up && is_tunnel(a) && a.ipv4.iter().any(|(ip, _)| !ip.is_link_local())).map(|a| a.name.clone())
+    adapters.iter().find(|a| vpn_connected(a)).map(|a| a.name.clone())
 }
 
 /// An app that is only running, with no active adapter and no Windows proxy, isn't in the way, so it isn't listed.
 pub fn conflicts(adapters: &[Adapter], foreign_proxy: Option<&str>) -> Vec<Conflict> {
     let mut out = Vec::new();
-    for a in adapters.iter().filter(|a| a.up && is_tunnel(a)) {
+    for a in adapters.iter().filter(|a| vpn_connected(a)) {
         let addr = a.ipv4.first().map(|(ip, p)| format!(" at {ip}/{p}")).unwrap_or_default();
         out.push(Conflict {
             kind: ConflictKind::VpnAdapter,
@@ -170,7 +176,7 @@ pub fn physical_adapter(adapters: &[Adapter]) -> Option<String> {
 
 /// Exactly one active tunnel with a real address. With two or more, VPN mode refuses rather than guess.
 pub fn chain_adapter(adapters: &[Adapter]) -> Option<Adapter> {
-    let mut up = adapters.iter().filter(|a| a.up && is_tunnel(a) && a.ipv4.iter().any(|(ip, _)| !ip.is_link_local()));
+    let mut up = adapters.iter().filter(|a| vpn_connected(a));
     match (up.next(), up.next()) {
         (Some(a), None) => Some(a.clone()),
         _ => None,

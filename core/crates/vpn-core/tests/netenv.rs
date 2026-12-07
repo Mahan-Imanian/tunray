@@ -104,6 +104,25 @@ fn a_vpn_that_is_installed_but_disconnected_is_not_a_conflict() {
 }
 
 #[test]
+fn an_idle_vpn_service_is_not_a_conflict_but_a_connected_one_is() {
+    let wifi = adapter("Wi-Fi", "Intel Wireless-AC 9560", 71, [192, 168, 1, 20], 24);
+    // Mullvad's service running while disconnected: its adapter is up with no address, or a link-local one only.
+    let mut bare = adapter("Mullvad", "Mullvad Tunnel", 65, [0, 0, 0, 0], 0);
+    bare.ipv4.clear();
+    let link_local = adapter("Mullvad", "Mullvad Tunnel", 65, [169, 254, 12, 7], 16);
+    for idle in [&bare, &link_local] {
+        let list = [wifi.clone(), idle.clone()];
+        assert!(conflicts(&list, None).is_empty(), "{idle:?}");
+        assert_eq!(vpn_core::netenv::other_vpn(&list), None);
+        assert_eq!(vpn_core::netenv::chain_adapter(&list), None);
+    }
+    let connected = adapter("Mullvad", "Mullvad Tunnel", 65, [10, 64, 12, 7], 32);
+    let list = [wifi, connected];
+    assert_eq!(conflicts(&list, None).iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Mullvad"]);
+    assert_eq!(vpn_core::netenv::other_vpn(&list), Some("Mullvad".into()));
+}
+
+#[test]
 fn a_connected_vpn_is_named_by_product() {
     let found = conflicts(&[adapter("HotspotShield WinTun", "Wintun Tunnel", 53, [100, 127, 255, 253], 30)], None);
     assert_eq!(found.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Hotspot Shield"]);
