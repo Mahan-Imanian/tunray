@@ -317,11 +317,11 @@ export default function VpnApp() {
   }
 
   const importFiles = async (files: Blob[]) => {
-    const { configs, images: named } = importable(files.filter((f): f is File => f instanceof File))
+    const { configs, images: named, siblings } = importable(files.filter((f): f is File => f instanceof File))
     // A pasted screenshot arrives as a plain Blob with no file name.
     const images: Blob[] = [...named, ...files.filter((f) => !(f instanceof File) && f.type.startsWith('image/'))]
     if (!configs.length && !images.length) return false
-    const sources = await Promise.all(configs.map(fileSource))
+    const sources = await Promise.all(configs.map((f) => fileSource(f, siblings)))
     if (images.length) {
       const id = toast.loading(t('Reading the QR code…'))
       try {
@@ -396,10 +396,10 @@ export default function VpnApp() {
     // A drop anywhere counts, also on the dimmed area around Add servers. A drop the panel already took is skipped.
     const drop = (e: DragEvent) => {
       if (e.defaultPrevented) return
-      const { configs, images } = importable(e.dataTransfer?.files)
+      const { configs, images, siblings } = importable(e.dataTransfer?.files)
       if (!configs.length && !images.length) return
       e.preventDefault()
-      void importFiles([...configs, ...images]).then((ok) => ok && setAddOpen(false))
+      void importFiles([...configs, ...images, ...siblings]).then((ok) => ok && setAddOpen(false))
     }
     window.addEventListener('keydown', k)
     window.addEventListener('paste', paste)

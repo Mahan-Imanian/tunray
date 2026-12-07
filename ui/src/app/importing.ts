@@ -15,20 +15,37 @@ export function sourceFor(text: string): ImportSource {
 }
 
 const CONFIG_EXT = /\.(ovpn|conf|txt|json)$/i
+const OVPN_EXT = /\.(ovpn|conf)$/i
+/** What the file picker offers next to configs: certificate and key files an .ovpn file may name. */
+export const CONFIG_ACCEPT = '.ovpn,.conf,.txt,.json,.crt,.cer,.pem,.key,.p12,.pfx'
+/** The engine reads at most 64 KB of each certificate or key file and takes 32 files at most. */
+const SIBLING_MAX = 64 * 1024
+const SIBLINGS_MAX = 32
 
-export function importable(files: FileList | File[] | undefined): { configs: File[]; images: File[] } {
+/** Configs, QR images and the other files, which may be the certificate and key files an .ovpn file names. */
+export function importable(files: FileList | File[] | undefined): { configs: File[]; images: File[]; siblings: File[] } {
   const list = [...(files ?? [])]
   const configs = list.filter((f) => CONFIG_EXT.test(f.name))
   const images = list.filter((f) => !CONFIG_EXT.test(f.name) && f.type.startsWith('image/'))
-  return { configs, images }
+  const siblings = list.filter((f) => !CONFIG_EXT.test(f.name) && !f.type.startsWith('image/'))
+  return { configs, images, siblings }
 }
 
-/** Files go to the engine as base64, so any text encoding arrives intact. */
-export async function fileSource(file: File): Promise<ImportSource> {
-  const bytes = new Uint8Array(await file.arrayBuffer())
+async function base64Of(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer())
   let bin = ''
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-  return { from: 'file', name: file.name, base64: btoa(bin) }
+  return btoa(bin)
+}
+
+/** Files go to the engine as base64, so any text encoding arrives intact. An .ovpn file takes the other picked files
+ * with it, and the engine puts the ones it names inline. */
+export async function fileSource(file: File, siblings: File[] = []): Promise<ImportSource> {
+  const base64 = await base64Of(file)
+  if (!OVPN_EXT.test(file.name) || !siblings.length) return { from: 'file', name: file.name, base64 }
+  // One byte past the limit is enough for the engine to say the file is too large.
+  const picked = await Promise.all(siblings.slice(0, SIBLINGS_MAX).map(async (f) => ({ name: f.name, base64: await base64Of(f.slice(0, SIBLING_MAX + 1)) })))
+  return { from: 'file', name: file.name, base64, siblings: picked }
 }
 
 const PROTOCOL: Record<string, string> = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', ss: 'Shadowsocks', hy2: 'Hysteria2', hysteria2: 'Hysteria2', wireguard: 'WireGuard', wg: 'WireGuard', socks: 'SOCKS', socks5: 'SOCKS' }

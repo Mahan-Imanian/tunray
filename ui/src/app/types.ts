@@ -149,7 +149,7 @@ export type Fragment = { packets: string; length: [number, number]; delay: [numb
 
 export type Conflict = { kind: 'vpn_adapter' | 'system_proxy'; name: string; detail: string; blocks_tun: boolean }
 
-export type ImportSource = { from: 'text'; text: string } | { from: 'file'; name: string; base64: string } | { from: 'url'; url: string } | { from: 'v2rayn'; path: string | null } | { from: 'app'; app: string; path: string | null }
+export type ImportSource = { from: 'text'; text: string } | { from: 'file'; name: string; base64: string; siblings?: { name: string; base64: string }[] } | { from: 'url'; url: string } | { from: 'v2rayn'; path: string | null } | { from: 'app'; app: string; path: string | null }
 export type DetectedApp = { app: string; name: string; path: string; profiles: number; skipped: number; note?: string | null }
 /** Share links in list order, the server name of each, and the names of servers that have no link (OpenVPN). */
 export type ExportedLinks = { links: string[]; names: string[]; skipped: string[] }

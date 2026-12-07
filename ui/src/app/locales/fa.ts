@@ -646,6 +646,7 @@ const dict: Record<string, string> = {
   "Config file": "فایل پیکربندی",
   "Reading the file…": "در حال خواندن فایل…",
   "OpenVPN servers run in VPN mode only. Options that run programs or write files are removed for safety, and TunRay lists them.": "سرورهای OpenVPN فقط در حالت VPN کار می‌کنند. گزینه‌هایی که برنامه اجرا می‌کنند یا فایل می‌نویسند برای امنیت حذف می‌شوند و TunRay فهرستشان را نشان می‌دهد.",
+  "If an .ovpn file names separate certificate or key files, pick or drop them together with it.": "اگر فایل ‎.ovpn به فایل‌های جداگانهٔ گواهی یا کلید اشاره می‌کند، آن‌ها را همراه با خودش انتخاب کنید یا بکشید و رها کنید.",
   "Open file": "باز کردن فایل",
   "Sign in to {name}": "ورود به {name}",
   "This OpenVPN server asks for a username and password. TunRay keeps the password encrypted for your Windows account.": "این سرور OpenVPN نام کاربری و رمز عبور می‌خواهد. TunRay رمز را برای حساب ویندوز شما رمزگذاری‌شده نگه می‌دارد.",

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { CheckCircle2, CircleAlert, ClipboardPaste, Database, FileUp, ImageUp, Loader2, QrCode, Smartphone, X } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { t } from './i18n'
-import { describe, imageOf, importable, sourceFor } from './importing'
+import { CONFIG_ACCEPT, describe, imageOf, importable, sourceFor } from './importing'
 import type { DetectedApp, ImportSource, Request } from './types'
 import { useDark } from './theme'
 
@@ -159,10 +159,10 @@ export function AddDialog({
         }}
         onDrop={(e) => {
           setDragging(false)
-          const { configs, images } = importable(e.dataTransfer.files)
+          const { configs, images, siblings } = importable(e.dataTransfer.files)
           if (!configs.length && !images.length) return
           e.preventDefault()
-          void fromFiles([...configs, ...images])
+          void fromFiles([...configs, ...images, ...siblings])
         }}
         onPaste={(e) => {
           // Ctrl V works on every source. An image is read as a QR code, text lands in the paste box.
@@ -282,6 +282,7 @@ export function AddDialog({
                 <FileUp size={34} aria-hidden />
                 <b>{busy ? t('Reading the file…') : dragging ? (dragMany ? t('Release to add them') : t('Release to add it')) : t('Drop one or more .ovpn or .json files here')}</b>
                 <span className="add-file-note">{t('OpenVPN servers run in VPN mode only. Options that run programs or write files are removed for safety, and TunRay lists them.')}</span>
+                <span className="add-file-note">{t('If an .ovpn file names separate certificate or key files, pick or drop them together with it.')}</span>
                 <button className="btn ghost" disabled={busy} onClick={() => configRef.current?.click()}>
                   <FileUp size={15} aria-hidden />
                   {t('Open files')}
@@ -289,7 +290,7 @@ export function AddDialog({
                 <input
                   ref={configRef}
                   type="file"
-                  accept=".ovpn,.conf,.txt,.json"
+                  accept={CONFIG_ACCEPT}
                   multiple
                   hidden
                   onChange={(e) => {
