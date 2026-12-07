@@ -3,7 +3,7 @@
 
 use vpn_core::model::{Protocol, Transport};
 use vpn_core::parse::import_text;
-use vpn_core::parse::ovpn::{OvpnError, looks_like_ovpn, parse_ovpn, verify_clean};
+use vpn_core::parse::ovpn::{OvpnError, OvpnFile, looks_like_ovpn, parse_ovpn, parse_ovpn_with, verify_clean};
 
 const CLIENT: &str = "client
 dev tun
@@ -308,4 +308,118 @@ fn protocols_other_apps_write_are_spelled_for_openvpn() {
     assert!(!config.contains("-client") && !config.contains("-server"), "{config}");
     verify_clean(config).unwrap();
     assert_eq!(parse_ovpn("client\nremote a.example.net 1194 quic\n", None).unwrap_err(), OvpnError::BadValue("remote".into()));
+}
+
+const CA: &str = "-----BEGIN CERTIFICATE-----\r\nMIIBszCCAVmgAwIBAgIUSyntheticCa\r\n-----END CERTIFICATE-----\r\n";
+const CERT: &str = "-----BEGIN CERTIFICATE-----\nMIIBszCCAVmgAwIBAgIUSyntheticCert\n-----END CERTIFICATE-----\n";
+const KEY: &str = "\u{feff}-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49Synthetic\n-----END PRIVATE KEY-----\n";
+const TA: &str = "#\n# 2048 bit OpenVPN static key\n#\n-----BEGIN OpenVPN Static key V1-----\n0123456789abcdef\n-----END OpenVPN Static key V1-----\n";
+
+fn picked(files: &[(&str, &str)]) -> Vec<OvpnFile> {
+    files.iter().map(|(n, b)| OvpnFile { name: n.to_string(), bytes: b.as_bytes().to_vec() }).collect()
+}
+
+fn ovpn_config(p: &vpn_core::Profile) -> String {
+    match &p.protocol {
+        Protocol::OpenVpn { config, .. } => config.clone(),
+        p => panic!("not OpenVPN: {p:?}"),
+    }
+}
+
+#[test]
+fn separate_files_are_put_inline() {
+    let t = "client\ndev tun\nremote vpn.example.net 1194\nca ca.crt\ncert \"client one.crt\"\nkey client.key\ntls-auth ta.key 1\n";
+    let files = picked(&[("CA.CRT", CA), ("client one.crt", CERT), ("client.key", KEY), ("ta.key", TA), ("unused.txt", "hello")]);
+    let o = parse_ovpn_with(t, Some("Office"), &files).unwrap();
+    let c = ovpn_config(&o.profile);
+    assert!(c.contains("<ca>\n-----BEGIN CERTIFICATE-----\nMIIBszCCAVmgAwIBAgIUSyntheticCa\n-----END CERTIFICATE-----\n</ca>"), "{c}");
+    assert!(c.contains("<cert>\n-----BEGIN CERTIFICATE-----"));
+    assert!(c.contains("<key>\n-----BEGIN PRIVATE KEY-----"), "the BOM is dropped: {c}");
+    assert!(c.contains("<tls-auth>\n#\n# 2048 bit OpenVPN static key\n#\n-----BEGIN OpenVPN Static key V1-----"));
+    assert!(c.contains("</tls-auth>\nkey-direction 1\n"));
+    assert!(!c.contains("ca.crt") && !c.contains("ta.key"), "no file names are left: {c}");
+    assert_eq!(o.dropped, vec!["dev: set by TunRay".to_string()]);
+    // The service gets the same config and must find it clean.
+    verify_clean(&c).unwrap();
+    // And it parses again without the files.
+    assert_eq!(ovpn_config(&parse_ovpn(&c, Some("Office")).unwrap().profile), c);
+}
+
+#[test]
+fn tls_crypt_and_files_inside_connection_blocks_are_put_inline() {
+    let t = "client\n<connection>\nremote a.example 443 tcp\n</connection>\ntls-crypt tc.key\nca ca.pem\n";
+    let files = picked(&[("tc.key", TA), ("ca.pem", CA)]);
+    let c = ovpn_config(&parse_ovpn_with(t, None, &files).unwrap().profile);
+    assert!(c.contains("<tls-crypt>\n#"));
+    assert!(!c.contains("key-direction"));
+    verify_clean(&c).unwrap();
+}
+
+#[test]
+fn pkcs12_bundles_go_inline_as_base64() {
+    let t = "client\nremote a.example 1194\npkcs12 me.p12\n";
+    let raw: Vec<u8> = (0u8..=255).collect();
+    let files = vec![OvpnFile { name: "me.p12".into(), bytes: raw }];
+    let c = ovpn_config(&parse_ovpn_with(t, None, &files).unwrap().profile);
+    let body: String = c.split("<pkcs12>\n").nth(1).unwrap().split("\n</pkcs12>").next().unwrap().replace('\n', "");
+    use base64::Engine;
+    assert_eq!(base64::engine::general_purpose::STANDARD.decode(body).unwrap(), (0u8..=255).collect::<Vec<_>>());
+    verify_clean(&c).unwrap();
+}
+
+#[test]
+fn a_missing_file_asks_to_pick_it_too() {
+    let t = "client\nremote a.example 1194\nca ca.crt\nkey client.key\n";
+    let e = parse_ovpn_with(t, None, &picked(&[("ca.crt", CA)])).unwrap_err();
+    assert_eq!(e, OvpnError::FileReference("key".into()));
+    assert!(e.to_string().contains("Pick that file together with the .ovpn file"));
+}
+
+#[test]
+fn only_bare_file_names_are_read() {
+    let files = picked(&[("ca.crt", CA)]);
+    for path in ["../ca.crt", "keys/ca.crt", "C:\\vpn\\ca.crt", "\\\\host\\share\\ca.crt", "/etc/ca.crt", ".."] {
+        let t = format!("client\nremote a.example 1194\nca \"{path}\"\n");
+        assert_eq!(parse_ovpn_with(&t, None, &files).unwrap_err(), OvpnError::FileOutside("ca".into(), path.into()), "{path}");
+    }
+    // A picked file whose own name has a folder in it never matches.
+    let odd = picked(&[("../ca.crt", CA)]);
+    assert_eq!(parse_ovpn_with("client\nremote a.example 1194\nca ca.crt\n", None, &odd).unwrap_err(), OvpnError::FileReference("ca".into()));
+}
+
+#[test]
+fn oversized_or_wrong_files_are_refused() {
+    let t = "client\nremote a.example 1194\nca ca.crt\n";
+    let big = format!("-----BEGIN CERTIFICATE-----\n{}\n-----END CERTIFICATE-----\n", "A".repeat(70 * 1024));
+    assert_eq!(parse_ovpn_with(t, None, &picked(&[("ca.crt", &big)])).unwrap_err(), OvpnError::FileTooLarge("ca.crt".into()));
+    assert_eq!(parse_ovpn_with(t, None, &picked(&[("ca.crt", "just text")])).unwrap_err(), OvpnError::NotKeyFile("ca.crt".into()));
+    let bin = vec![OvpnFile { name: "ca.crt".into(), bytes: vec![0xff, 0xfe, 0x00, 0x41] }];
+    assert_eq!(parse_ovpn_with(t, None, &bin).unwrap_err(), OvpnError::NotKeyFile("ca.crt".into()));
+    // A file can't close the block and slip options in.
+    let sneaky = format!("{CA}</ca>\nup evil.bat\n<ca>\n");
+    assert_eq!(parse_ovpn_with(t, None, &picked(&[("ca.crt", &sneaky)])).unwrap_err(), OvpnError::NotKeyFile("ca.crt".into()));
+    let ctrl = format!("{CA}\u{7}\n");
+    assert_eq!(parse_ovpn_with(t, None, &picked(&[("ca.crt", &ctrl)])).unwrap_err(), OvpnError::NotKeyFile("ca.crt".into()));
+}
+
+#[test]
+fn file_arguments_that_name_more_files_are_refused() {
+    let files = picked(&[("ta.key", TA), ("crl.pem", CA)]);
+    assert_eq!(parse_ovpn_with("client\nremote a.example 1194\ntls-auth ta.key 2\n", None, &files).unwrap_err(), OvpnError::BadValue("tls-auth".into()));
+    assert_eq!(parse_ovpn_with("client\nremote a.example 1194\ncrl-verify crl.pem dir\n", None, &files).unwrap_err(), OvpnError::BadValue("crl-verify".into()));
+}
+
+#[test]
+fn inlined_files_keep_the_config_under_the_service_limit() {
+    let line = "A".repeat(64);
+    let pem = format!("-----BEGIN CERTIFICATE-----\n{}-----END CERTIFICATE-----\n", format!("{line}\n").repeat(400));
+    let t = "client\nremote a.example 1194\nca ca.crt\ncert c.crt\nkey c.key\n";
+    let files = picked(&[("ca.crt", &pem), ("c.crt", &pem), ("c.key", &pem)]);
+    assert_eq!(parse_ovpn_with(t, None, &files).unwrap_err(), OvpnError::TooLarge);
+}
+
+#[test]
+fn tap_configs_are_still_refused_with_files() {
+    let t = "client\ndev tap\nremote a.example 1194\nca ca.crt\n";
+    assert_eq!(parse_ovpn_with(t, None, &picked(&[("ca.crt", CA)])).unwrap_err(), OvpnError::Tap);
 }

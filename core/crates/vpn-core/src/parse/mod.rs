@@ -65,8 +65,13 @@ pub fn import_text(input: &str) -> ImportReport {
 
 /// One OpenVPN config as an import report, so it goes through the same path as links.
 pub fn import_ovpn(text: &str, name: Option<&str>) -> ImportReport {
+    import_ovpn_with(text, name, &[])
+}
+
+/// One OpenVPN config with the certificate and key files picked together with it.
+pub fn import_ovpn_with(text: &str, name: Option<&str>, files: &[ovpn::OvpnFile]) -> ImportReport {
     let mut report = ImportReport::default();
-    match ovpn::parse_ovpn(text, name) {
+    match ovpn::parse_ovpn_with(text, name, files) {
         Ok(o) => {
             report.notes = o.dropped;
             report.profiles.push(o.profile);

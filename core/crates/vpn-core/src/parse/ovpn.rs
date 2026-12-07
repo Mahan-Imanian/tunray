@@ -2,7 +2,8 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 //! OpenVPN client configs (.ovpn). The service runs OpenVPN as SYSTEM, so a config is reduced to an allow-list of
 //! client directives: anything that runs commands, reads or writes files, or takes control of OpenVPN is dropped and
-//! reported, and file references must be inline. The service sanitises again before every start.
+//! reported, and file references must be inline. Certificate and key files picked together with the .ovpn file are put
+//! inline at import. The service sanitises again before every start.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -11,6 +12,15 @@ use crate::model::{OvpnAuth, Profile, Protocol, Security, Transport};
 
 const MAX_CONFIG: usize = 64 * 1024;
 const MAX_LINE: usize = 4096;
+/// Largest certificate or key file taken from next to a .ovpn file.
+pub const MAX_FILE: usize = 64 * 1024;
+
+/// A file picked together with a .ovpn file. Only files the config names, by bare file name, are read.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OvpnFile {
+    pub name: String,
+    pub bytes: Vec<u8>,
+}
 
 /// Directives kept as they are (their arguments are still checked for control characters).
 const SAFE: &[&str] = &[
@@ -152,6 +162,10 @@ pub enum OvpnError {
     StaticKey,
     Tap,
     FileReference(String),
+    /// A file named with a folder, as (directive, path).
+    FileOutside(String, String),
+    FileTooLarge(String),
+    NotKeyFile(String),
     BadValue(String),
     Unclosed(String),
     NotClean,
@@ -165,7 +179,12 @@ impl fmt::Display for OvpnError {
             OvpnError::ServerConfig => write!(f, "This is an OpenVPN server config, not a client config"),
             OvpnError::StaticKey => write!(f, "OpenVPN static-key configs aren't supported"),
             OvpnError::Tap => write!(f, "This is a TAP (bridged) OpenVPN config, and TunRay only works with `dev tun` ones"),
-            OvpnError::FileReference(d) => write!(f, "`{d}` points to a separate file; put its contents inline in the .ovpn file"),
+            OvpnError::FileReference(d) => write!(f, "`{d}` points to a separate file. Pick that file together with the .ovpn file, or put its contents inline in the .ovpn file"),
+            OvpnError::FileOutside(d, p) => {
+                write!(f, "`{d}` points to {p}, which includes a folder. TunRay only reads files picked together with the .ovpn file, so change the line to the file name alone")
+            }
+            OvpnError::FileTooLarge(p) => write!(f, "{p} is larger than 64 KB, which is too large for a certificate or key"),
+            OvpnError::NotKeyFile(p) => write!(f, "{p} isn't a certificate or key file TunRay can read"),
             OvpnError::BadValue(d) => write!(f, "`{d}` has a value TunRay can't use"),
             OvpnError::Unclosed(t) => write!(f, "The <{t}> block is never closed"),
             OvpnError::NotClean => write!(f, "TunRay hasn't checked this config yet. Import the .ovpn file again"),
@@ -244,7 +263,7 @@ fn split_args(line: &str) -> Vec<String> {
     args
 }
 
-fn directive(out: &mut Out, raw: &str, in_connection: bool) -> Result<(), OvpnError> {
+fn directive(out: &mut Out, raw: &str, in_connection: bool, files: &[OvpnFile]) -> Result<(), OvpnError> {
     let args = split_args(raw);
     let Some(first) = args.first() else { return Ok(()) };
     let name = first.trim_start_matches("--").to_ascii_lowercase();
@@ -283,7 +302,8 @@ fn directive(out: &mut Out, raw: &str, in_connection: bool) -> Result<(), OvpnEr
                 keep(out);
                 Ok(())
             }
-            _ => Err(OvpnError::FileReference(name)),
+            Some(file) => inline_file(out, &name, file, &rest[1..], files),
+            None => Err(OvpnError::FileReference(name)),
         },
         "http-proxy" | "socks-proxy" => {
             // A third argument is a credentials file (or a mode for http-proxy), and files can't work.
@@ -360,6 +380,53 @@ fn directive(out: &mut Out, raw: &str, in_connection: bool) -> Result<(), OvpnEr
     }
 }
 
+/// A file name with no folder in it, so it can only mean a file next to the .ovpn file.
+fn bare_name(f: &str) -> bool {
+    !f.is_empty() && f.len() <= 255 && f != "." && f != ".." && !f.chars().any(|c| matches!(c, '/' | '\\' | ':') || c.is_control())
+}
+
+/// Puts a file the config names (`ca ca.crt`) into the config as a `<ca>` block. The file must have been picked
+/// together with the .ovpn file, and is matched by name without regard to case. Nothing is read from disk here.
+fn inline_file(out: &mut Out, name: &str, file: &str, args: &[String], files: &[OvpnFile]) -> Result<(), OvpnError> {
+    if !bare_name(file) {
+        return Err(OvpnError::FileOutside(name.into(), file.into()));
+    }
+    let picked = files.iter().find(|f| f.name.eq_ignore_ascii_case(file)).ok_or_else(|| OvpnError::FileReference(name.into()))?;
+    if picked.bytes.len() > MAX_FILE {
+        return Err(OvpnError::FileTooLarge(file.into()));
+    }
+    // tls-auth's key direction moves to its own line, as OpenVPN wants for inline keys. Other arguments, such as
+    // crl-verify's "dir", name more files, so they can't be kept.
+    let direction = match (name, args) {
+        (_, []) => None,
+        ("tls-auth", [d]) if d == "0" || d == "1" => Some(d.clone()),
+        _ => return Err(OvpnError::BadValue(name.into())),
+    };
+    let body = if name == "pkcs12" {
+        // OpenVPN reads an inline PKCS#12 bundle as base64.
+        use base64::Engine;
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&picked.bytes);
+        b64.as_bytes().chunks(64).map(|c| String::from_utf8_lossy(c).into_owned()).collect::<Vec<_>>()
+    } else {
+        let text = std::str::from_utf8(&picked.bytes).map_err(|_| OvpnError::NotKeyFile(file.into()))?;
+        let text = text.trim_start_matches('\u{feff}').replace("\r\n", "\n");
+        let lines: Vec<String> = text.trim().lines().map(|l| l.trim_end().to_string()).collect();
+        // A line starting with "<" would close the block early and smuggle options in.
+        let bad = |l: &String| l.len() > MAX_LINE || l.trim_start().starts_with('<') || l.chars().any(|c| c.is_control() && c != '\t');
+        if !text.contains("-----BEGIN ") || lines.iter().any(bad) {
+            return Err(OvpnError::NotKeyFile(file.into()));
+        }
+        lines
+    };
+    out.lines.push(format!("<{name}>"));
+    out.lines.extend(body);
+    out.lines.push(format!("</{name}>"));
+    if let Some(d) = direction {
+        out.lines.push(format!("key-direction {d}"));
+    }
+    Ok(())
+}
+
 /// The protocol as OpenVPN 2.6 spells it for a client. Configs from other apps write `udp-client`, `UDP` or a
 /// server form such as `tcp-server`, which OpenVPN refuses in a client.
 fn client_proto(p: &str) -> Option<String> {
@@ -379,7 +446,7 @@ fn quote(a: &str) -> String {
 
 const BLOCKS: &[&str] = &["ca", "cert", "key", "tls-auth", "tls-crypt", "tls-crypt-v2", "extra-certs", "pkcs12", "peer-fingerprint", "crl-verify"];
 
-fn walk(out: &mut Out, text: &str, in_connection: bool) -> Result<(), OvpnError> {
+fn walk(out: &mut Out, text: &str, in_connection: bool, files: &[OvpnFile]) -> Result<(), OvpnError> {
     let mut lines = text.lines();
     while let Some(line) = lines.next() {
         if line.len() > MAX_LINE {
@@ -410,7 +477,7 @@ fn walk(out: &mut Out, text: &str, in_connection: bool) -> Result<(), OvpnError>
             match tag.as_str() {
                 "connection" if !in_connection => {
                     let mut inner = Out { lines: Vec::new(), dropped: Vec::new(), remotes: Vec::new(), proto: None, port: None, needs_auth: false, auth: None, has_client: false };
-                    walk(&mut inner, &body.join("\n"), true)?;
+                    walk(&mut inner, &body.join("\n"), true, files)?;
                     out.dropped.extend(inner.dropped);
                     out.remotes.extend(inner.remotes);
                     out.lines.push("<connection>".into());
@@ -434,7 +501,7 @@ fn walk(out: &mut Out, text: &str, in_connection: bool) -> Result<(), OvpnError>
             }
             continue;
         }
-        directive(out, t, in_connection)?;
+        directive(out, t, in_connection, files)?;
     }
     Ok(())
 }
@@ -504,13 +571,19 @@ fn strip_block(lines: &mut Vec<String>, tag: &str) {
 
 /// Parses and sanitises a client config. `name` is usually the file name without `.ovpn`.
 pub fn parse_ovpn(text: &str, name: Option<&str>) -> Result<OvpnImport, OvpnError> {
+    parse_ovpn_with(text, name, &[])
+}
+
+/// Like [`parse_ovpn`], with the files picked together with the .ovpn file. Certificate and key files the config
+/// names are put inline from these, so the saved config never points to a file.
+pub fn parse_ovpn_with(text: &str, name: Option<&str>, files: &[OvpnFile]) -> Result<OvpnImport, OvpnError> {
     let text = text.trim_start_matches('\u{feff}');
     if text.len() > MAX_CONFIG {
         return Err(OvpnError::TooLarge);
     }
     let text = text.replace("\r\n", "\n");
     let mut out = Out { lines: Vec::new(), dropped: Vec::new(), remotes: Vec::new(), proto: None, port: None, needs_auth: false, auth: None, has_client: false };
-    walk(&mut out, &text, false)?;
+    walk(&mut out, &text, false, files)?;
     compat(&mut out);
     // OpenVPN refuses a certificate without its key (or a key without its certificate). Other clients ignore the odd
     // one out, and such configs sign in with a username and password, so the lone half is left out.
@@ -530,6 +603,10 @@ pub fn parse_ovpn(text: &str, name: Option<&str>) -> Result<OvpnImport, OvpnErro
     let port = rport.or(out.port).unwrap_or(1194);
     let transport = if proto.starts_with("tcp") { Transport::Tcp { header: None, host: None, path: None } } else { Transport::Udp };
     let config = out.lines.join("\n") + "\n";
+    // Inlined files can push the config past what the service accepts.
+    if config.len() > MAX_CONFIG {
+        return Err(OvpnError::TooLarge);
+    }
     let display = name.map(str::trim).filter(|n| !n.is_empty()).map(String::from).unwrap_or_else(|| format!("OpenVPN {host}"));
     let mut profile = Profile {
         id: String::new(),
