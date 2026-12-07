@@ -284,6 +284,15 @@ working. **Overview** shows the addresses to copy.
 - **Settings › Connection** can start TunRay with Windows (quietly, in the
   tray) and connect when it opens, to the last or the fastest server.
 
+## Language and theme
+
+**Settings › Language** switches between English, فارسی, 中文 and Русский.
+
+**Settings › Appearance** picks the theme. **System**, the default, follows the
+light or dark setting in Windows and changes when Windows does. **Light** and
+**Dark** stay as you set them. <kbd>Ctrl</kbd> <kbd>K</kbd> has the same three
+choices.
+
 ## Keyboard shortcuts
 
 | Keys | Action |

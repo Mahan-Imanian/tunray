@@ -218,6 +218,8 @@ The [user guide](docs/user-guide.md) covers every setting.
 
 **Everyday**
 - English, فارسی, 中文 and Русский, with a right-to-left layout for Persian.
+- Light and dark themes. TunRay follows the Windows setting until you pick
+  one in **Settings › Appearance** or from <kbd>Ctrl</kbd> <kbd>K</kbd>.
 - A command palette (<kbd>Ctrl</kbd> <kbd>K</kbd>) and full keyboard control:
   <kbd>Ctrl</kbd> <kbd>T</kbd> tests, <kbd>Ctrl</kbd> <kbd>A</kbd> selects,
   <kbd>Enter</kbd> connects, <kbd>F2</kbd> renames, <kbd>Del</kbd> removes.

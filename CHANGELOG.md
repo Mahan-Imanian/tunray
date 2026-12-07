@@ -15,6 +15,7 @@ versions may change behaviour and settings.
 - If Windows shuts down while Whole PC is on, the previous proxy setting is put back at your next sign-in to Windows, even if TunRay doesn't start then. It does nothing while TunRay is running.
 - An OpenVPN server running on its own in VPN mode must also get Windows to route traffic into its tunnel before VPN mode goes live. If another VPN's routes win, the start fails with "OpenVPN connected, but Windows doesn't send traffic into its tunnel" instead of showing connected.
 - Troubleshooting covers Store apps and WebRTC in Whole PC mode, and the new messages.
+- A light theme, and a choice of System, Light or Dark in Settings › Appearance and in Ctrl K. System is the default and follows the light or dark setting in Windows, so TunRay opens light after this update if Windows is set to light.
 
 ### Changed
 
