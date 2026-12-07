@@ -410,7 +410,8 @@ fn capture(w: &WebviewWindow) {
     if w.is_minimized().unwrap_or(true) {
         return;
     }
-    let maximized = w.is_maximized().unwrap_or(false);
+    // A maximize still waiting for the first show counts, or a --tray start would forget it.
+    let maximized = w.is_maximized().unwrap_or(false) || MAXIMIZE_ON_SHOW.load(Ordering::Relaxed);
     let (Ok(pos), Ok(size), Ok(scale)) = (w.outer_position(), w.outer_size(), w.scale_factor()) else { return };
     let rect = window_state::Rect { x: pos.x, y: pos.y, width: size.width, height: size.height };
     window_state::update(|s| match (&mut s.window, maximized) {

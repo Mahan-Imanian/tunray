@@ -111,27 +111,32 @@ fn path() -> PathBuf {
     base.join("app.tunray.desktop").join("window.json")
 }
 
-pub fn get() -> Stored {
-    let mut g = STORED.lock().unwrap_or_else(|e| e.into_inner());
-    g.get_or_insert_with(|| std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()).clone()
+fn load(g: &mut Option<Stored>) -> &mut Stored {
+    g.get_or_insert_with(|| std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default())
 }
 
-/// Changes and writes the file, only when something changed.
+pub fn get() -> Stored {
+    load(&mut STORED.lock().unwrap_or_else(|e| e.into_inner())).clone()
+}
+
+/// Changes and writes the file, only when something changed. The lock is held throughout, so two
+/// changes at once (a window move and new tray labels, say) can't undo each other or race on the file.
 pub fn update(f: impl FnOnce(&mut Stored)) {
-    let mut cur = get();
+    let mut g = STORED.lock().unwrap_or_else(|e| e.into_inner());
+    let cur = load(&mut g);
     let before = cur.clone();
-    f(&mut cur);
-    if cur == before {
+    f(cur);
+    if *cur == before {
         return;
     }
-    *STORED.lock().unwrap_or_else(|e| e.into_inner()) = Some(cur.clone());
+    let bytes = serde_json::to_vec_pretty(cur).unwrap_or_default();
     let path = path();
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
     // Written beside it and moved in place, so a crash mid-write can't leave half a file.
     let tmp = path.with_extension("json.tmp");
-    if std::fs::write(&tmp, serde_json::to_vec_pretty(&cur).unwrap_or_default()).is_ok() {
+    if std::fs::write(&tmp, bytes).is_ok() {
         let _ = std::fs::rename(&tmp, &path);
     }
 }
