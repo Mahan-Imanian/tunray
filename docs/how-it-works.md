@@ -225,11 +225,13 @@ over HTTPS from `1.1.1.1` and `8.8.8.8`, and falls back to an address it found
 in the last 24 hours. It refuses the kill switch next to another VPN, since
 the block would cut that VPN's own traffic.
 
-When a running session drops under the block, the engine starts the same
-server again after 3, 10 and 30 seconds and then every minute, and with
-automatic recovery on also the two fastest servers that passed their last
-test. It stops when VPN mode runs, or when Disconnect, Quit, leaving VPN mode
-or turning the kill switch off lifts the block. Tests that fail while the
+When a running session drops under the block, or a switch or recovery fails
+after VPN mode ran under it, the engine starts the last working server again
+after 3, 10 and 30 seconds and then every minute, and with automatic recovery
+on also the two fastest servers that passed their last test. A first connect
+that fails isn't retried this way: the PC stays blocked and the window says
+so. The retries stop when VPN mode runs, or when Disconnect, Quit, leaving VPN
+mode or turning the kill switch off lifts the block. Tests that fail while the
 block is on aren't saved, since the engine's own traffic and Windows lookups
 can't get out, and a saved failure could get a working server removed.
 Automatic subscription updates wait until the block ends.

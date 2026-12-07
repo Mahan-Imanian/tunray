@@ -171,14 +171,16 @@ With it on:
 - Traffic outside TunRay's adapter is blocked from the moment you connect
   until you press **Disconnect**. That covers a connect that's still running,
   a switch to another server, and VPN mode dropping.
-- If VPN mode drops, the sidebar and Overview say **Traffic blocked**, and the
-  tray says "Blocked until VPN mode reconnects". TunRay starts the same server
-  again after 3 seconds, then keeps trying, waiting longer each time, up to a
-  minute. With **Recover on its own** on, each round also tries your fastest
-  working servers.
+- If VPN mode drops, or a switch to another server fails, the sidebar and
+  Overview say **Traffic blocked**, and the tray says "Blocked until VPN mode
+  reconnects". TunRay starts the last working server again after 3 seconds,
+  then keeps trying, waiting longer each time, up to a minute. With **Recover
+  on its own** on, each round also tries your fastest working servers. If the
+  very first connect fails, TunRay doesn't retry on its own: traffic stays
+  blocked until you connect again or disconnect.
 - **Disconnect** ends the block, and traffic goes out directly. Quitting
-  TunRay or leaving VPN mode ends it too, so the mode can't be changed while
-  traffic is blocked until you disconnect. Closing the window keeps TunRay in
+  TunRay or leaving VPN mode ends it too. While traffic is blocked, the mode
+  can't be changed until you disconnect. Closing the window keeps TunRay in
   the tray while it blocks.
 - **Let the local network through** (on by default) keeps printers, shared
   folders and other devices on your network reachable while traffic is
