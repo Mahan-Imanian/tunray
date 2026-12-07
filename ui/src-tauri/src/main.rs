@@ -18,6 +18,7 @@ use tokio::net::windows::named_pipe::ClientOptions;
 use tokio::sync::{Mutex, mpsc, oneshot};
 
 mod update;
+mod window_state;
 
 static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 /// Hidden until the page draws its first real state, so it opens on the right page.
@@ -413,13 +414,67 @@ fn fit_to_screen(w: &WebviewWindow) {
     let _ = w.set_position(PhysicalPosition::new(x, y));
 }
 
+/// Puts the window where it was last time, or fits it to the screen when that place is gone.
+fn place(w: &WebviewWindow) {
+    use tauri::{LogicalSize, PhysicalPosition, PhysicalSize};
+    let Some(saved) = window_state::get().window else { return fit_to_screen(w) };
+    let areas: Vec<window_state::Area> = w
+        .available_monitors()
+        .unwrap_or_default()
+        .iter()
+        .map(|m| {
+            let a = m.work_area();
+            window_state::Area { rect: window_state::Rect { x: a.position.x, y: a.position.y, width: a.size.width, height: a.size.height }, scale: m.scale_factor() }
+        })
+        .collect();
+    let (Some((r, scale)), Ok(inner), Ok(outer)) = (window_state::restore(&saved, &areas, (960.0, 600.0)), w.inner_size(), w.outer_size()) else { return fit_to_screen(w) };
+    let (frame_w, frame_h) = (outer.width.saturating_sub(inner.width), outer.height.saturating_sub(inner.height));
+    let (inner_w, inner_h) = (r.width.saturating_sub(frame_w).max(1), r.height.saturating_sub(frame_h).max(1));
+    let _ = w.set_min_size(Some(LogicalSize::new(960f64.min(inner_w as f64 / scale), 600f64.min(inner_h as f64 / scale))));
+    // Moved first: landing on a monitor with another scale makes Windows resize the window.
+    let _ = w.set_position(PhysicalPosition::new(r.x, r.y));
+    let _ = w.set_size(PhysicalSize::new(inner_w, inner_h));
+    MAXIMIZE_ON_SHOW.store(saved.maximized, Ordering::Relaxed);
+}
+
+/// Maximizing a hidden window would show it, so that waits for the first show.
+static MAXIMIZE_ON_SHOW: AtomicBool = AtomicBool::new(false);
+/// Bumped on every move or resize, so only the last one in a burst is saved.
+static SAVE_GEN: AtomicU64 = AtomicU64::new(0);
+
+/// Remembers the window's place. A minimized window isn't saved, and a maximized one keeps its normal rect.
+fn capture(w: &WebviewWindow) {
+    if w.is_minimized().unwrap_or(true) {
+        return;
+    }
+    let maximized = w.is_maximized().unwrap_or(false);
+    let (Ok(pos), Ok(size), Ok(scale)) = (w.outer_position(), w.outer_size(), w.scale_factor()) else { return };
+    let rect = window_state::Rect { x: pos.x, y: pos.y, width: size.width, height: size.height };
+    window_state::update(|s| match (&mut s.window, maximized) {
+        (Some(saved), true) => saved.maximized = true,
+        _ => s.window = Some(window_state::Saved { rect, maximized, scale }),
+    });
+}
+
+/// Saves half a second after moving or resizing stops, off the event loop.
+fn save_soon(w: &WebviewWindow) {
+    let mine = SAVE_GEN.fetch_add(1, Ordering::Relaxed) + 1;
+    let w = w.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        if SAVE_GEN.load(Ordering::Relaxed) == mine {
+            capture(&w);
+        }
+    });
+}
+
 fn show_main(app: &AppHandle) {
     HIDE_GEN.fetch_add(1, Ordering::Relaxed);
     let w = match app.get_webview_window("main") {
         Some(w) => w,
         None => match app.config().app.windows.first().map(|c| WebviewWindowBuilder::from_config(app, c).and_then(|b| b.build())) {
             Some(Ok(w)) => {
-                fit_to_screen(&w);
+                place(&w);
                 if let Some(paint) = THEME.lock().ok().and_then(|t| *t) {
                     paint_window(&w, paint);
                 }
@@ -430,6 +485,9 @@ fn show_main(app: &AppHandle) {
     };
     set_background(&w, false);
     let _ = w.unminimize();
+    if MAXIMIZE_ON_SHOW.swap(false, Ordering::Relaxed) {
+        let _ = w.maximize();
+    }
     let _ = w.show();
     let _ = w.set_focus();
     update::on_window_shown(app);
@@ -437,6 +495,7 @@ fn show_main(app: &AppHandle) {
 
 fn hide_main(w: &WebviewWindow) {
     let mine = HIDE_GEN.fetch_add(1, Ordering::Relaxed) + 1;
+    capture(w);
     let _ = w.hide();
     set_background(w, true);
     let app = w.app_handle().clone();
@@ -453,6 +512,7 @@ fn hide_main(w: &WebviewWindow) {
 /// Stops the engine too, so nothing keeps running unseen.
 async fn quit(app: AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
+        capture(&w);
         let _ = w.hide();
     }
     let engine = app.state::<Engine>();
@@ -473,10 +533,16 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .on_window_event(|w, e| {
+            if let WindowEvent::Moved(_) | WindowEvent::Resized(_) = e
+                && let Some(wv) = w.app_handle().get_webview_window(w.label())
+            {
+                save_soon(&wv);
+            }
             if let WindowEvent::CloseRequested { api, .. } = e
                 && let Some(wv) = w.app_handle().get_webview_window(w.label())
             {
                 api.prevent_close();
+                capture(&wv);
                 // Hide at once. Staying in the tray or quitting is decided right after.
                 let _ = wv.hide();
                 let app = w.app_handle().clone();
@@ -520,7 +586,7 @@ fn main() {
             update::start(app.handle().clone());
             // Started with Windows: stay in the tray until the user opens the window.
             if let Some(w) = app.get_webview_window("main") {
-                fit_to_screen(&w);
+                place(&w);
                 let updated = app.state::<update::Updates>().just_updated();
                 if updated || !std::env::args().any(|a| a == "--tray") {
                     // Shown once the page draws the engine's first state, so it never opens blank.
