@@ -32,6 +32,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 clap = { version = "4", features = ["derive"] }
 futures = "0.3"
+regex = { version = "1", default-features = false, features = ["std", "perf", "unicode"] }
 rusqlite = { version = "0.43", features = ["bundled"] }
 yaml_serde = "0.10"
 winreg = "0.55"

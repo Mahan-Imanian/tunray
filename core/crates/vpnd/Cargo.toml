@@ -12,6 +12,7 @@ path = "src/main.rs"
 [dependencies]
 futures.workspace = true
 reqwest.workspace = true
+regex.workspace = true
 vpn-svc = { path = "../vpn-svc" }
 vpn-core = { path = "../vpn-core" }
 vpn-ipc = { path = "../vpn-ipc" }

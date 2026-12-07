@@ -82,8 +82,11 @@ pub fn import_ovpn_with(text: &str, name: Option<&str>, files: &[ovpn::OvpnFile]
 }
 
 pub async fn fetch_subscription(url: &str, proxy: Option<&str>) -> anyhow::Result<String> {
-    Ok(fetch_subscription_meta(url, proxy).await?.0)
+    Ok(fetch_subscription_meta(url, proxy, None).await?.0)
 }
+
+/// What subscriptions are downloaded as, unless the user set another User-Agent for one.
+pub const SUB_USER_AGENT: &str = concat!("TunRay/", env!("CARGO_PKG_VERSION"), " (v2rayN-compatible)");
 
 /// Provider headers as 3x-ui, Marzban, Remnawave and most panels send them. Every field is optional.
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -135,8 +138,8 @@ fn decode_title(raw: &str) -> String {
     text.chars().filter(|c| !c.is_control()).collect::<String>().trim().to_string()
 }
 
-pub async fn fetch_subscription_meta(url: &str, proxy: Option<&str>) -> anyhow::Result<(String, SubMeta)> {
-    let mut b = reqwest::Client::builder().timeout(Duration::from_secs(20)).user_agent(concat!("TunRay/", env!("CARGO_PKG_VERSION"), " (v2rayN-compatible)"));
+pub async fn fetch_subscription_meta(url: &str, proxy: Option<&str>, user_agent: Option<&str>) -> anyhow::Result<(String, SubMeta)> {
+    let mut b = reqwest::Client::builder().timeout(Duration::from_secs(20)).user_agent(user_agent.unwrap_or(SUB_USER_AGENT));
     if let Some(p) = proxy {
         b = b.proxy(reqwest::Proxy::all(p)?);
     }

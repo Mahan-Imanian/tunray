@@ -93,8 +93,8 @@ async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Value) 
             Request::GetLogs => serde_json::to_value(daemon.logs())?,
             Request::SaveDiagnostics => serde_json::json!({ "path": daemon.save_diagnostics().await? }),
             Request::UpdateSubs { ids } => serde_json::to_value(daemon.update_subs(ids).await)?,
-            Request::EditSub { id, name, url, auto } => {
-                daemon.edit_sub(id, name, url, auto).await?;
+            Request::EditSub { id, name, url, auto, user_agent, filter } => {
+                daemon.edit_sub(id, name, url, auto, daemon::SubOptions { user_agent, filter }).await?;
                 serde_json::Value::Null
             }
             Request::RemoveSub { id, servers } => {

@@ -19,6 +19,75 @@ pub struct Subscription {
     pub auto: bool,
     #[serde(default)]
     pub meta: SubMeta,
+    /// Sent instead of TunRay's own when downloading. None keeps the default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_agent: Option<String>,
+    /// Which servers of a download to keep, by name. See `NameFilter`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filter: Option<String>,
+}
+
+impl Subscription {
+    pub fn new(id: String, name: String, url: String) -> Self {
+        Self { id, name, url, updated_at: None, error: None, auto: true, meta: SubMeta::default(), user_agent: None, filter: None }
+    }
+}
+
+pub const MAX_USER_AGENT: usize = 200;
+pub const MAX_FILTER: usize = 500;
+
+/// Some providers hand out a different list, or none, depending on the User-Agent. Empty means the default.
+pub fn check_user_agent(raw: &str) -> Result<Option<String>, &'static str> {
+    let ua = raw.trim();
+    if ua.is_empty() {
+        return Ok(None);
+    }
+    if ua.len() > MAX_USER_AGENT || !ua.bytes().all(|b| (0x20..=0x7e).contains(&b)) {
+        return Err("A User-Agent can have up to 200 plain characters: English letters, digits, spaces and punctuation");
+    }
+    Ok(Some(ua.to_string()))
+}
+
+/// A regular expression on server names, case ignored. A leading `!` keeps the servers that don't match instead.
+pub struct NameFilter {
+    re: regex::Regex,
+    exclude: bool,
+}
+
+impl NameFilter {
+    /// Empty means no filter. The size limits keep a pattern from taking much memory, and the regex crate never
+    /// backtracks, so no pattern can make an update hang.
+    pub fn parse(raw: &str) -> Result<Option<Self>, &'static str> {
+        let f = raw.trim();
+        if f.is_empty() {
+            return Ok(None);
+        }
+        if f.chars().count() > MAX_FILTER {
+            return Err("A name filter can be up to 500 characters");
+        }
+        let (exclude, pattern) = match f.strip_prefix('!') {
+            Some(rest) => (true, rest.trim_start()),
+            None => (false, f),
+        };
+        if pattern.is_empty() {
+            return Err("Put a pattern after the !");
+        }
+        let re = regex::RegexBuilder::new(pattern).case_insensitive(true).size_limit(1 << 20).dfa_size_limit(1 << 20).build().map_err(|_| "That name filter isn't a pattern TunRay can read")?;
+        Ok(Some(Self { re, exclude }))
+    }
+
+    pub fn keeps(&self, name: &str) -> bool {
+        self.re.is_match(name) != self.exclude
+    }
+}
+
+/// The servers a filter keeps, and how many it left out.
+pub fn apply_filter(profiles: Vec<Profile>, filter: Option<&NameFilter>) -> (Vec<Profile>, usize) {
+    let Some(f) = filter else { return (profiles, 0) };
+    let before = profiles.len();
+    let kept: Vec<Profile> = profiles.into_iter().filter(|p| f.keeps(&p.name)).collect();
+    let left = before - kept.len();
+    (kept, left)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -170,8 +239,48 @@ mod tests {
 
     #[test]
     fn names_are_unique() {
-        let a = Subscription { id: "1".into(), name: "example.com".into(), url: "https://example.com/a".into(), updated_at: None, error: None, auto: true, meta: SubMeta::default() };
+        let a = Subscription::new("1".into(), "example.com".into(), "https://example.com/a".into());
         assert_eq!(name_for("https://example.com/b", &[a]), "example.com 2");
         assert_eq!(name_for("not a url", &[]), "Subscription");
+    }
+
+    fn kept(filter: &str, names: &[&str]) -> Vec<String> {
+        let f = NameFilter::parse(filter).unwrap();
+        let list = names.iter().enumerate().map(|(i, n)| p(n, 1000 + i as u16, "")).collect();
+        let (kept, left) = apply_filter(list, f.as_ref());
+        assert_eq!(kept.len() + left, names.len());
+        kept.into_iter().map(|p| p.name).collect()
+    }
+
+    #[test]
+    fn the_name_filter_keeps_and_drops_the_right_servers() {
+        let names = ["🇩🇪 Germany 1", "🇺🇸 US fast", "Germany test", "Info: expires soon"];
+        assert_eq!(kept("germany|us", &names), ["🇩🇪 Germany 1", "🇺🇸 US fast", "Germany test"]);
+        assert_eq!(kept("!test|info", &names), ["🇩🇪 Germany 1", "🇺🇸 US fast"]);
+        assert_eq!(kept("! expires", &names), ["🇩🇪 Germany 1", "🇺🇸 US fast", "Germany test"]);
+        assert_eq!(kept("", &names).len(), 4, "no filter keeps everything");
+        assert_eq!(kept("^🇩🇪", &names), ["🇩🇪 Germany 1"]);
+    }
+
+    #[test]
+    fn bad_filters_and_user_agents_are_refused() {
+        assert!(NameFilter::parse("(unclosed").is_err());
+        assert!(NameFilter::parse("!").is_err());
+        assert!(NameFilter::parse(&"a".repeat(501)).is_err());
+        // Compiles past the size limit: refused instead of using lots of memory.
+        assert!(NameFilter::parse(r"\w{1000}\w{1000}").is_err());
+        assert_eq!(check_user_agent("  "), Ok(None));
+        assert_eq!(check_user_agent(" clash.meta/1.18 "), Ok(Some("clash.meta/1.18".into())));
+        assert!(check_user_agent("v2rayN\r\nX-Evil: 1").is_err());
+        assert!(check_user_agent("Ünicode").is_err());
+        assert!(check_user_agent(&"a".repeat(201)).is_err());
+    }
+
+    #[test]
+    fn older_files_load_without_the_new_fields_and_save_without_them() {
+        let s: Subscription = serde_json::from_str(r#"{"id":"a","name":"Home","url":"https://example.com/sub"}"#).unwrap();
+        assert!(s.user_agent.is_none() && s.filter.is_none() && s.auto);
+        let v = serde_json::to_value(&s).unwrap();
+        assert!(v.get("user_agent").is_none() && v.get("filter").is_none());
     }
 }

@@ -110,11 +110,18 @@ pub enum Request {
     UpdateSubs {
         ids: Option<Vec<String>>,
     },
+    /// Fields left out stay as they are. An empty `user_agent` or `filter` goes back to none.
     EditSub {
         id: String,
         name: Option<String>,
         url: Option<String>,
         auto: Option<bool>,
+        /// Sent instead of TunRay's own User-Agent when the subscription is downloaded. Printable ASCII, up to 200.
+        #[serde(default)]
+        user_agent: Option<String>,
+        /// A pattern for server names: only matching servers are kept, or with a leading `!` only the others.
+        #[serde(default)]
+        filter: Option<String>,
     },
     /// Forgets a subscription. With `servers` its servers go too, otherwise they stay as a plain group.
     RemoveSub {
@@ -337,6 +344,10 @@ pub struct SubView {
     pub updating: bool,
     #[serde(default)]
     pub info: Option<SubInfo>,
+    #[serde(default)]
+    pub user_agent: Option<String>,
+    #[serde(default)]
+    pub filter: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -361,6 +372,9 @@ pub struct SubUpdate {
     pub removed: usize,
     pub total: usize,
     pub error: Option<String>,
+    /// Servers in the download that the name filter left out.
+    #[serde(default)]
+    pub filtered: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -500,6 +514,16 @@ mod tests {
         assert!(matches!(export, Request::ExportLinks { ids } if ids.len() == 2));
         let replace: Request = serde_json::from_str(r#"{"type":"replace_server","id":"a","link":"trojan://x@h:1"}"#).unwrap();
         assert!(matches!(replace, Request::ReplaceServer { id, .. } if id == "a"));
+    }
+
+    #[test]
+    fn sub_edits_with_and_without_options() {
+        let old: Request = serde_json::from_str(r#"{"type":"edit_sub","id":"s","auto":false}"#).unwrap();
+        assert!(matches!(old, Request::EditSub { user_agent: None, filter: None, auto: Some(false), .. }));
+        let new: Request = serde_json::from_str(r#"{"type":"edit_sub","id":"s","user_agent":"clash","filter":"!test"}"#).unwrap();
+        assert!(matches!(new, Request::EditSub { user_agent: Some(u), filter: Some(f), .. } if u == "clash" && f == "!test"));
+        let up: SubUpdate = serde_json::from_str(r#"{"id":"s","name":"n","added":0,"removed":0,"total":0,"error":null}"#).unwrap();
+        assert_eq!(up.filtered, 0);
     }
 
     #[test]

@@ -181,6 +181,13 @@ impl Default for Settings {
     }
 }
 
+/// New subscription options from an EditSub. None leaves one as it is, and an empty string clears it.
+#[derive(Debug, Default)]
+pub struct SubOptions {
+    pub user_agent: Option<String>,
+    pub filter: Option<String>,
+}
+
 /// The Windows proxy, with `tunrayd --restore-proxy` set to run at the next sign-in while TunRay holds it.
 pub fn proxy_with_sign_in_restore(proxy: SystemProxy) -> SystemProxy {
     match std::env::current_exe() {
@@ -1039,6 +1046,8 @@ impl Daemon {
                     auto: s.auto,
                     count: inner.profiles.iter().filter(|p| p.group == s.name).count(),
                     updating: inner.updating.contains(&s.id),
+                    user_agent: s.user_agent.clone(),
+                    filter: s.filter.clone(),
                     info: (s.meta != vpn_core::parse::SubMeta::default()).then(|| SubInfo {
                         upload: s.meta.upload,
                         download: s.meta.download,
@@ -1113,7 +1122,7 @@ impl Daemon {
                         None => {
                             let name = subs::name_for(&url, &inner.subs);
                             let id = format!("s{:x}", now_ms());
-                            inner.subs.push(Subscription { id: id.clone(), name, url: url.clone(), updated_at: None, error: None, auto: true, meta: Default::default() });
+                            inner.subs.push(Subscription::new(id.clone(), name, url.clone()));
                             id
                         }
                     }
@@ -1167,7 +1176,7 @@ impl Daemon {
         for (name, url) in &report.subscriptions {
             if !inner.subs.iter().any(|s| s.url == *url) {
                 let id = format!("s{:x}{new_subs}", now_ms());
-                inner.subs.push(Subscription { id, name: name.clone(), url: url.clone(), updated_at: None, error: None, auto: true, meta: Default::default() });
+                inner.subs.push(Subscription::new(id, name.clone(), url.clone()));
                 new_subs += 1;
             }
         }
@@ -3373,10 +3382,10 @@ impl Daemon {
         let (sub, proxy) = {
             let mut inner = self.inner.lock().await;
             let Some(sub) = inner.subs.iter().find(|s| s.id == id).cloned() else {
-                return SubUpdate { id: id.into(), name: String::new(), added: 0, removed: 0, total: 0, error: Some("That subscription no longer exists".into()) };
+                return SubUpdate { id: id.into(), name: String::new(), added: 0, removed: 0, total: 0, error: Some("That subscription no longer exists".into()), filtered: 0 };
             };
             if !inner.updating.insert(id.to_string()) {
-                return SubUpdate { id: id.into(), name: sub.name, added: 0, removed: 0, total: 0, error: Some("Already updating".into()) };
+                return SubUpdate { id: id.into(), name: sub.name, added: 0, removed: 0, total: 0, error: Some("Already updating".into()), filtered: 0 };
             }
             let proxy = if inner.settings.sub_via_proxy && inner.phase == ConnPhase::On { inner.session.as_ref().map(|s| s.http_url()) } else { None };
             (sub, proxy)
@@ -3395,7 +3404,8 @@ impl Daemon {
         let url = sub.url.clone();
         let tries = routes.into_iter().map(|p| {
             let url = url.clone();
-            Box::pin(async move { fetch_subscription_meta(&url, p.as_deref()).await })
+            let ua = sub.user_agent.clone();
+            Box::pin(async move { fetch_subscription_meta(&url, p.as_deref(), ua.as_deref()).await })
         });
         let text = futures::future::select_ok(tries).await.map(|(t, _)| t);
         drop(bound);
@@ -3403,20 +3413,30 @@ impl Daemon {
         let text = text.map(|(t, _)| t);
         let mut inner = self.inner.lock().await;
         inner.updating.remove(id);
-        let result = match text {
-            Ok(t) => {
+        // Checked when it was set, so a pattern that fails here can only come from a hand-edited file.
+        let filter = subs::NameFilter::parse(sub.filter.as_deref().unwrap_or_default());
+        let mut filtered = 0;
+        let result = match (text, filter) {
+            (_, Err(e)) => Err(e.to_string()),
+            (Ok(t), Ok(filter)) => {
                 let report = import_text(&t);
-                if report.profiles.is_empty() {
+                let found = report.profiles.len();
+                let (fresh, left) = subs::apply_filter(report.profiles, filter.as_ref());
+                filtered = left;
+                if found == 0 {
                     Err(if report.skipped.is_empty() { "The subscription is empty".to_string() } else { format!("No usable servers in it ({} lines skipped)", report.skipped.len()) })
+                } else if fresh.is_empty() {
+                    // Kept as they are, so a filter typed wrong doesn't empty the list.
+                    Err("None of its servers match the name filter".to_string())
                 } else {
                     let live = inner.session.as_ref().map(|s| s.profile.id.clone()).or_else(|| inner.vpn.as_ref().map(|(p, _)| p.id.clone()));
-                    let m = subs::merge(&mut inner.profiles, &sub.name, report.profiles, live.as_deref());
+                    let m = subs::merge(&mut inner.profiles, &sub.name, fresh, live.as_deref());
                     let ids: std::collections::HashSet<String> = inner.profiles.iter().map(|p| p.id.clone()).collect();
                     inner.results.retain(|k, _| ids.contains(k));
                     Ok(m)
                 }
             }
-            Err(e) => Err(format!("Couldn't download it: {}", plain_error(&format!("{e:#}")))),
+            (Err(e), _) => Err(format!("Couldn't download it: {}", plain_error(&format!("{e:#}")))),
         };
         let out = match result {
             Ok(m) => {
@@ -3434,13 +3454,13 @@ impl Daemon {
                         s.name = title.clone();
                     }
                 }
-                SubUpdate { id: id.into(), name: rename.unwrap_or_else(|| sub.name.clone()), added: m.added, removed: m.removed, total: m.total, error: None }
+                SubUpdate { id: id.into(), name: rename.unwrap_or_else(|| sub.name.clone()), added: m.added, removed: m.removed, total: m.total, error: None, filtered }
             }
             Err(e) => {
                 if let Some(s) = inner.subs.iter_mut().find(|s| s.id == id) {
                     s.error = Some(e.clone());
                 }
-                SubUpdate { id: id.into(), name: sub.name.clone(), added: 0, removed: 0, total: 0, error: Some(e) }
+                SubUpdate { id: id.into(), name: sub.name.clone(), added: 0, removed: 0, total: 0, error: Some(e), filtered }
             }
         };
         self.persist(&inner);
@@ -3514,7 +3534,12 @@ impl Daemon {
         }
     }
 
-    pub async fn edit_sub(self: &Arc<Self>, id: String, name: Option<String>, url: Option<String>, auto: Option<bool>) -> Result<()> {
+    pub async fn edit_sub(self: &Arc<Self>, id: String, name: Option<String>, url: Option<String>, auto: Option<bool>, options: SubOptions) -> Result<()> {
+        // Checked before anything changes, so a bad pattern leaves the rest of the edit undone too.
+        let user_agent = options.user_agent.as_deref().map(subs::check_user_agent).transpose().map_err(anyhow::Error::msg)?;
+        if let Some(f) = &options.filter {
+            subs::NameFilter::parse(f).map_err(anyhow::Error::msg)?;
+        }
         let mut inner = self.inner.lock().await;
         let taken: Vec<String> = inner.subs.iter().filter(|s| s.id != id).map(|s| s.name.clone()).collect();
         let Some(i) = inner.subs.iter().position(|s| s.id == id) else { bail!("That subscription no longer exists") };
@@ -3536,6 +3561,12 @@ impl Daemon {
         }
         if let Some(auto) = auto {
             inner.subs[i].auto = auto;
+        }
+        if let Some(ua) = user_agent {
+            inner.subs[i].user_agent = ua;
+        }
+        if let Some(f) = options.filter {
+            inner.subs[i].filter = Some(f.trim().to_string()).filter(|f| !f.is_empty());
         }
         self.persist(&inner);
         drop(inner);
@@ -4396,6 +4427,83 @@ mod share_tests {
             inner.target = None;
         }
         assert!(daemon.inner.lock().await.profiles.iter().any(|p| p.id == a.id), "a refused edit left the server alone");
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod sub_option_tests {
+    use super::*;
+
+    fn dir(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("tunray-subopt-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[tokio::test]
+    async fn a_bad_filter_or_user_agent_is_refused_and_changes_nothing() {
+        let d = dir("edit");
+        let daemon = Daemon::new(d.clone(), CoreStore::new(d.join("cores")));
+        daemon.inner.lock().await.subs.push(Subscription::new("s1".into(), "Provider".into(), "https://example.com/sub".into()));
+        let opts = |ua: Option<&str>, f: Option<&str>| SubOptions { user_agent: ua.map(String::from), filter: f.map(String::from) };
+        let e = daemon.edit_sub("s1".into(), Some("Renamed".into()), None, None, opts(None, Some("(open"))).await.unwrap_err();
+        assert_eq!(e.to_string(), "That name filter isn't a pattern TunRay can read");
+        assert!(daemon.edit_sub("s1".into(), None, None, None, opts(Some("bad\nagent"), None)).await.is_err());
+        assert_eq!(daemon.inner.lock().await.subs[0].name, "Provider", "a refused edit changed the name");
+        daemon.edit_sub("s1".into(), None, None, None, opts(Some(" clash.meta "), Some("!info"))).await.unwrap();
+        {
+            let inner = daemon.inner.lock().await;
+            assert_eq!((inner.subs[0].user_agent.as_deref(), inner.subs[0].filter.as_deref()), (Some("clash.meta"), Some("!info")));
+        }
+        let snap = daemon.snapshot().await;
+        assert_eq!(snap.subs[0].filter.as_deref(), Some("!info"));
+        daemon.edit_sub("s1".into(), None, None, None, opts(Some(""), Some(" "))).await.unwrap();
+        let inner = daemon.inner.lock().await;
+        assert!(inner.subs[0].user_agent.is_none() && inner.subs[0].filter.is_none(), "empty values go back to the defaults");
+        drop(inner);
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn an_update_sends_the_user_agent_and_keeps_only_matching_names() {
+        use std::io::{Read, Write};
+        let d = dir("ua");
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = server.local_addr().unwrap().port();
+        let log = seen.clone();
+        std::thread::spawn(move || {
+            for mut c in server.incoming().flatten() {
+                let mut buf = [0u8; 4096];
+                let n = c.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                if let Some(ua) = req.lines().find_map(|l| l.strip_prefix("user-agent: ").or_else(|| l.strip_prefix("User-Agent: "))) {
+                    log.lock().unwrap().push(ua.to_string());
+                }
+                let body = "ss://YWVzLTI1Ni1nY206cGFzcw@192.0.2.1:8388#Keep%201\nss://YWVzLTI1Ni1nY206cGFzcw@192.0.2.1:8389#Drop%20me\nss://YWVzLTI1Ni1nY206cGFzcw@192.0.2.1:8390#Keep%202\n";
+                let _ = write!(c, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            }
+        });
+        let daemon = Daemon::new(d.clone(), CoreStore::new(d.join("cores")));
+        let mut sub = Subscription::new("s1".into(), "Provider".into(), format!("http://127.0.0.1:{port}/sub"));
+        sub.user_agent = Some("clash.meta/1.18".into());
+        sub.filter = Some("!drop".into());
+        daemon.inner.lock().await.subs.push(sub);
+        let up = daemon.update_sub("s1").await;
+        assert_eq!((up.error.as_deref(), up.added, up.filtered, up.total), (None, 2, 1, 2), "{up:?}");
+        assert!(seen.lock().unwrap().iter().all(|ua| ua == "clash.meta/1.18"), "{:?}", seen.lock().unwrap());
+        assert!(!seen.lock().unwrap().is_empty());
+        // A filter that matches nothing is reported and leaves the servers as they were.
+        daemon.edit_sub("s1".into(), None, None, None, SubOptions { user_agent: Some(String::new()), filter: Some("nothing-like-this".into()) }).await.unwrap();
+        let up = daemon.update_sub("s1").await;
+        assert_eq!(up.error.as_deref(), Some("None of its servers match the name filter"));
+        assert_eq!(daemon.inner.lock().await.profiles.iter().filter(|p| p.group == "Provider").count(), 2);
+        assert!(seen.lock().unwrap().last().is_some_and(|ua| ua.starts_with("TunRay/")), "the default comes back");
         drop(daemon);
         let _ = std::fs::remove_dir_all(&d);
     }
