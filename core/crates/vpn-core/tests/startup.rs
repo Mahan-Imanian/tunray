@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use vpn_core::xray::core::CoreStore;
-use vpn_core::xray::process::{Supervisor, SupervisorOptions, free_ports};
+use vpn_core::xray::process::{CoreEvent, Supervisor, SupervisorOptions, free_ports};
 
 fn fake_xray() -> PathBuf {
     // `cargo test` builds the examples into the target folder. A filtered run (`--test startup`) does not, so
@@ -180,4 +180,87 @@ async fn vpn_009_wintun_errors_on_stderr_are_kept() {
     let text = error_text(r);
     assert!(text.contains("did not open port"), "{text}");
     assert!(text.contains("device installation mutex"), "Wintun's error is missing: {text}");
+}
+
+/// A marker file for `once_file`, so the first run and the restarts of a fake core can act differently.
+fn once_marker(name: &str) -> String {
+    let path = std::env::temp_dir().join(format!("tunray-fake-xray-{name}-{}-{}", std::process::id(), free_ports(1).unwrap()[0]));
+    let _ = std::fs::remove_file(&path);
+    path.to_string_lossy().into_owned()
+}
+
+/// Collects the supervisor's events until it gives up or the time runs out.
+async fn events_until_gave_up(rx: &mut tokio::sync::broadcast::Receiver<CoreEvent>, limit: Duration) -> Vec<CoreEvent> {
+    let mut seen = Vec::new();
+    let _ = tokio::time::timeout(limit, async {
+        loop {
+            match rx.recv().await {
+                Ok(CoreEvent::Log(_)) => {}
+                Ok(e) => {
+                    let done = matches!(e, CoreEvent::GaveUp { .. });
+                    seen.push(e);
+                    if done {
+                        return;
+                    }
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                Err(_) => return,
+            }
+        }
+    })
+    .await;
+    seen
+}
+
+/// Audit risk R7: a restart that never gets its port up must not be reported as Started. Each failed restart counts
+/// as another attempt, so the supervisor gives up after max_restarts.
+#[tokio::test]
+async fn vpn_010_a_restart_that_never_opens_its_port_is_not_started() {
+    let port = free_ports(1).unwrap()[0];
+    let marker = once_marker("vpn010");
+    let config = fake_config(port, json!({ "then": "listen", "listen_ms": 300, "once_file": marker, "after": { "then": "exit" } }));
+    let opts = SupervisorOptions { ready_port: Some(port), max_restarts: 2, ..Default::default() };
+    let s = Supervisor::start(fake_xray(), config, opts).await.expect("the first start listens");
+    let mut rx = s.events.subscribe();
+    let seen = events_until_gave_up(&mut rx, Duration::from_secs(30)).await;
+    let _ = std::fs::remove_file(&marker);
+    assert!(!seen.iter().any(|e| matches!(e, CoreEvent::Started { .. })), "a failed restart was reported as started: {seen:?}");
+    let attempts: Vec<(u32, bool)> = seen.iter().filter_map(|e| if let CoreEvent::Exited { attempt, restarting, .. } = e { Some((*attempt, *restarting)) } else { None }).collect();
+    assert_eq!(attempts, vec![(1, true), (2, true), (3, false)], "{seen:?}");
+    match seen.last() {
+        Some(CoreEvent::GaveUp { reason }) => assert!(reason.contains("The last restart failed") && reason.contains("Xray stopped while starting"), "{reason}"),
+        other => panic!("no GaveUp: {other:?}"),
+    }
+    assert!(!*s.running.borrow());
+    s.stop().await;
+}
+
+/// A restart that opens its port late reports Started only once the port is Xray's, and the core counts as running.
+#[tokio::test]
+async fn vpn_011_a_restart_reports_started_only_once_its_port_is_up() {
+    let port = free_ports(1).unwrap()[0];
+    let marker = once_marker("vpn011");
+    // The first core crashes after 300 ms. Its restart waits 1.5 s before it listens, and then stays up.
+    let config = fake_config(port, json!({ "then": "listen", "listen_ms": 300, "once_file": marker, "after": { "delay_ms": 1500, "listen_ms": null } }));
+    let s = Supervisor::start(fake_xray(), config, SupervisorOptions { ready_port: Some(port), ..Default::default() }).await.expect("the first start listens");
+    let first = *s.pid.borrow();
+    let mut rx = s.events.subscribe();
+    let started = tokio::time::timeout(Duration::from_secs(15), async {
+        loop {
+            match rx.recv().await {
+                Ok(CoreEvent::Started { pid }) => return pid,
+                Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                Err(e) => panic!("{e}"),
+            }
+        }
+    })
+    .await
+    .expect("the restart was never reported");
+    let _ = std::fs::remove_file(&marker);
+    assert_ne!(started, first);
+    assert!(*s.running.borrow());
+    // The port must answer at the moment Started arrives, not some time later.
+    let probe = tokio::time::timeout(Duration::from_millis(500), tokio::net::TcpStream::connect(("127.0.0.1", port))).await;
+    assert!(matches!(probe, Ok(Ok(_))), "Started went out before the port was open");
+    s.stop().await;
 }

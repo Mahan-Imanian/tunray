@@ -350,6 +350,26 @@ fn pipe_logs(child: &mut Child, tx: broadcast::Sender<CoreEvent>, start: Option<
     readers
 }
 
+/// Waits until Xray owns `port`, as `port_open` judges it. On failure Xray is killed and the error carries what it
+/// printed while starting.
+async fn ready_or_kill(child: &mut Child, port: u16, log: &SharedStartLog, readers: Vec<tokio::task::JoinHandle<()>>) -> Result<()> {
+    let checked = {
+        let log = log.clone();
+        // A retry can take longer than Xray's 1 s pause when the routes are slow to set, so any retry counts.
+        let setting_up_tun = move || log.lock().unwrap_or_else(|e| e.into_inner()).tun_retry;
+        let pid = child.id();
+        port_open(port, Duration::from_secs(8), pid, || child.try_wait().ok().flatten().map(|s| s.to_string()), setting_up_tun, || listening_pids(port)).await
+    };
+    let Err(e) = checked else { return Ok(()) };
+    let _ = child.kill().await;
+    // Xray's pipes close once it has exited, so the readers end with its last lines read.
+    let _ = tokio::time::timeout(Duration::from_secs(1), futures::future::join_all(readers)).await;
+    Err(match log.lock().unwrap_or_else(|e| e.into_inner()).said() {
+        Some(said) => anyhow::anyhow!("{e:#}. Xray said: {said}"),
+        None => e,
+    })
+}
+
 pub struct Supervisor {
     pub events: broadcast::Sender<CoreEvent>,
     pub running: watch::Receiver<bool>,
@@ -386,22 +406,8 @@ impl Supervisor {
         // Nobody listens on `events` until start returns, so what Xray prints meanwhile is kept here as well.
         let start_log = SharedStartLog::default();
         let readers = pipe_logs(&mut child, events.clone(), Some(start_log.clone()));
-        if let Some(p) = opts.ready_port
-            && let Err(e) = {
-                let log = start_log.clone();
-                // A retry can take longer than Xray's 1 s pause when the routes are slow to set, so any retry counts.
-                let setting_up_tun = move || log.lock().unwrap_or_else(|e| e.into_inner()).tun_retry;
-                let pid = child.id();
-                port_open(p, Duration::from_secs(8), pid, || child.try_wait().ok().flatten().map(|s| s.to_string()), setting_up_tun, || listening_pids(p)).await
-            }
-        {
-            let _ = child.kill().await;
-            // Xray's pipes close once it has exited, so the readers end with its last lines read.
-            let _ = tokio::time::timeout(Duration::from_secs(1), futures::future::join_all(readers)).await;
-            return Err(match start_log.lock().unwrap_or_else(|e| e.into_inner()).said() {
-                Some(said) => anyhow::anyhow!("{e:#}. Xray said: {said}"),
-                None => e,
-            });
+        if let Some(p) = opts.ready_port {
+            ready_or_kill(&mut child, p, &start_log, readers).await?;
         }
         let _ = events.send(CoreEvent::Started { pid: child.id().unwrap_or(0) });
         let _ = pid_tx.send(child.id().unwrap_or(0));
@@ -417,44 +423,65 @@ impl Supervisor {
             let mut child = child;
             let mut recent: Vec<Instant> = Vec::new();
             loop {
-                tokio::select! {
+                let mut code = tokio::select! {
                     _ = c.cancelled() => {
                         let _ = child.kill().await;
                         let _ = run_tx.send(false);
                         return;
                     }
-                    status = child.wait() => {
-                        let _ = run_tx.send(false);
-                        let code = status.ok().and_then(|s| s.code());
-                        recent.retain(|t| t.elapsed() < opts.window);
-                        recent.push(Instant::now());
-                        let attempt = recent.len() as u32;
-                        if attempt > opts.max_restarts {
-                            let _ = ev.send(CoreEvent::Exited { code, restarting: false, attempt });
-                            let _ = ev.send(CoreEvent::GaveUp { reason: format!("Xray stopped {attempt} times in {} s", opts.window.as_secs()) });
+                    status = child.wait() => status.ok().and_then(|s| s.code()),
+                };
+                let _ = run_tx.send(false);
+                // Only a core that ran counts against the window. A run of failed restarts never ages out of it,
+                // so it always ends in GaveUp.
+                recent.retain(|t| t.elapsed() < opts.window);
+                let mut last_error: Option<String> = None;
+                loop {
+                    recent.push(Instant::now());
+                    let attempt = recent.len() as u32;
+                    if attempt > opts.max_restarts {
+                        let _ = ev.send(CoreEvent::Exited { code, restarting: false, attempt });
+                        let mut reason = format!("Xray stopped {attempt} times in {} s", opts.window.as_secs());
+                        if let Some(e) = &last_error {
+                            reason.push_str(&format!(". The last restart failed: {e}"));
+                        }
+                        let _ = ev.send(CoreEvent::GaveUp { reason });
+                        return;
+                    }
+                    let _ = ev.send(CoreEvent::Exited { code, restarting: true, attempt });
+                    let backoff = Duration::from_millis(200 * 2u64.pow(attempt.saturating_sub(1).min(5)));
+                    tokio::select! { _ = c.cancelled() => return, _ = tokio::time::sleep(backoff) => {} }
+                    let config = current.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                    let mut next = match spawn(&bin, &config).await {
+                        Ok(next) => next,
+                        Err(e) => {
+                            let _ = ev.send(CoreEvent::GaveUp { reason: format!("could not restart Xray: {e:#}") });
                             return;
                         }
-                        let _ = ev.send(CoreEvent::Exited { code, restarting: true, attempt });
-                        let backoff = Duration::from_millis(200 * 2u64.pow(attempt.saturating_sub(1).min(5)));
-                        tokio::select! { _ = c.cancelled() => return, _ = tokio::time::sleep(backoff) => {} }
-                        let config = current.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                        match spawn(&bin, &config).await {
-                            Ok(mut next) => {
-                                pipe_logs(&mut next, ev.clone(), None);
-                                if let Some(p) = opts.ready_port {
-                                    let _ = wait_port(p, Duration::from_secs(8)).await;
-                                }
-                                let _ = ev.send(CoreEvent::Started { pid: next.id().unwrap_or(0) });
-                                let _ = pid_tx.send(next.id().unwrap_or(0));
-                                let _ = run_tx.send(true);
-                                child = next;
-                            }
-                            Err(e) => {
-                                let _ = ev.send(CoreEvent::GaveUp { reason: format!("could not restart Xray: {e:#}") });
+                    };
+                    let log = SharedStartLog::default();
+                    let readers = pipe_logs(&mut next, ev.clone(), Some(log.clone()));
+                    // A restart is judged the way the first start was. Started goes out only once Xray owns its port.
+                    if let Some(p) = opts.ready_port {
+                        let checked = tokio::select! {
+                            _ = c.cancelled() => {
+                                let _ = next.kill().await;
                                 return;
                             }
+                            r = ready_or_kill(&mut next, p, &log, readers) => r,
+                        };
+                        if let Err(e) = checked {
+                            tracing::warn!("Xray restart failed its start check: {e:#}");
+                            code = next.try_wait().ok().flatten().and_then(|s| s.code());
+                            last_error = Some(format!("{e:#}"));
+                            continue;
                         }
                     }
+                    let _ = ev.send(CoreEvent::Started { pid: next.id().unwrap_or(0) });
+                    let _ = pid_tx.send(next.id().unwrap_or(0));
+                    let _ = run_tx.send(true);
+                    child = next;
+                    break;
                 }
             }
         });

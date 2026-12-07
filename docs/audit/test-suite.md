@@ -24,6 +24,10 @@ Cases marked "real Xray" use the pinned core from `core/cores/` and skip themsel
 | VPN-007 | Xray prints an access-log line (a visited site) and exits | fake | The error never contains the visited site |
 | VPN-008 | Xray is killed after a good start | real Xray | The supervisor starts a new Xray with a new PID, and the port answers again within 5 s |
 | VPN-009 | Wintun prints a failure on stderr (no Xray log level) and Xray stays up without listening | fake | Start fails, and the error contains Wintun's line |
+| VPN-010 | Xray crashes after a good start, and every restart exits before it listens (max 2 restarts) | fake | No Started event, attempts 1, 2 and 3 are reported, and the supervisor gives up with the restart's error |
+| VPN-011 | Xray crashes after a good start, and the restart waits 1.5 s before it listens | fake | Started arrives only when the port already answers, and the core counts as running |
 
 VPN-009 was added after the baseline report, once the start-order experiment (evidence XR-008) showed that Wintun
 writes to stderr. It was run on the baseline code as well (`baseline/suite-final.txt`).
+
+VPN-010 and VPN-011 cover audit risk R7: a restart used to be reported as Started whether or not its port opened.
