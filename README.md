@@ -402,6 +402,9 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
   whose firewall or kill switch is on (Windscribe's, for one) blocks OpenVPN
   in VPN mode, as it does Xray. If another VPN blocks Xray's adapter, OpenVPN
   runs on its own, without rules.
+- If VPN mode's adapter can't get IPv6 on a PC, VPN mode runs without IPv6
+  until the TunRay service restarts, and IPv6 sites can't be reached then.
+  This fallback hasn't been run live yet.
 - After a rule change, IPv6 and QUIC connections keep their old route until
   they close. Without the installed service (the portable build), open
   connections keep their old route until they reconnect.

@@ -157,6 +157,17 @@ what Xray or Wintun said. If it says another app listens on the port, close
 that app or try again, since TunRay picks new ports each time. Otherwise send a
 diagnostics report with the full message.
 
+**VPN mode won't start: "Xray's VPN adapter did not come up".**
+Windows didn't bring up the TunRay adapter. TunRay has already tried once more
+without IPv6 on the adapter by then, and the message says what it saw last.
+"Windows didn't list it" or "Wintun was still creating it" mean the adapter
+wasn't made in time. Another VPN's firewall or kill switch can cause this,
+so turn it off or disconnect that VPN, or use App ports or Whole PC. "Xray
+stopped while setting it up" ends with what Xray said. Otherwise restart the
+PC and try again, and send a diagnostics report with the full message if it
+keeps happening. If the start worked without IPv6, VPN mode skips IPv6 until
+the TunRay service restarts, and IPv6 outside the tunnel is blocked meanwhile.
+
 **VPN mode won't start: "Windows would send traffic ... past the VPN adapter".**
 Another VPN or app has added routes that win over TunRay's, so traffic would go
 around the tunnel. Disconnect the other VPN, then try again.

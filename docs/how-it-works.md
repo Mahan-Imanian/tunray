@@ -136,9 +136,18 @@ Logs.
   and a unique local IPv6 address (`fd54:756e:5261::1/126`), so IPv6 for the
   internet follows the IPv6 routes into the tunnel instead of leaving through
   Teredo or the real adapter. With only a unique local IPv6 address, Windows
-  still tries IPv4 first for names that have both. The names of two public DoH
-  servers (`dns.google`, `cloudflare-dns.com`) are answered by Xray from fixed
-  IPv4 addresses, so apps that look them up never wait for a lookup. A Hysteria2
+  still tries IPv4 first for names that have both. Xray 26.11.9 stops the whole
+  start when Windows refuses the adapter's IPv6 address or routes, unless the
+  DisabledComponents setting turns IPv6 off. So when the adapter doesn't come
+  up, or Xray reports a failed or retried setup, the service waits for that
+  adapter to go and starts once more without IPv6 on the adapter. If that
+  works, it skips IPv6 until the service restarts. It also skips it from the
+  start when DisabledComponents turns IPv6 off or the PC can't open an IPv6
+  socket. Without IPv6 on the adapter there are no IPv6 routes into it, so
+  Xray's `misconfigtun` filter blocks IPv6 outside it, and lookups answer with
+  IPv4 addresses only. The names of two public DoH servers (`dns.google`,
+  `cloudflare-dns.com`) are answered by Xray from fixed IPv4 addresses, so
+  apps that look them up never wait for a lookup. A Hysteria2
   server gets a host route through the real adapter while VPN mode runs, so
   its UDP packets can't follow the VPN routes back into the tunnel. Without the
   kill switch, everything else sent to that server's address leaves outside
@@ -160,6 +169,16 @@ Logs.
   it goes live. A server given by name is looked up before the adapter comes
   up, and Xray keeps that address. The portable build has no service, so it
   connects with the app ports instead and says so.
+- **The adapter's start.** Xray starts its inbounds in random order. When the
+  TUN goes first, its local ports open only once Wintun has made the adapter,
+  so the service waits up to 24 seconds instead of 8 once Wintun says it's
+  creating the adapter or Xray retries its setup. The adapter counts as up when
+  it's up with this start's IPv4 address and, with IPv6, its IPv6 address too.
+  It gets 15 seconds, and 4 more for the IPv6 address after the IPv4 one. If
+  Xray stops meanwhile, the start fails at once. The message says what was
+  last seen and the last lines Xray printed about the adapter. A start after a
+  failed or cancelled one waits at least a second, and up to 8 seconds, for
+  that start's adapter to go, since Xray would reuse it.
 - **DNS in VPN mode.** Windows sends its lookups to the adapter, and Xray
   answers them itself. For each new name it asks two resolvers through the
   server at once and takes the first answer: DNS over TCP to `8.8.8.8`, with a
