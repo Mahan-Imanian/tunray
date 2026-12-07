@@ -302,6 +302,15 @@ through your live connection when **Download through the connection** is on in
 **Settings › Subscriptions**. If all fail, the provider may be down or the
 address may have changed. Copy the address from your provider again.
 
+**"None of its servers match the name filter".**
+The subscription's name filter leaves out every server in the download, so
+TunRay kept the servers you had. Open **Options…** in the subscription's menu
+and fix or clear the filter. The dialog shows how many servers it keeps.
+
+**A subscription comes back empty or with the wrong servers.**
+Some providers send a list only to certain apps. Set a User-Agent your
+provider supports, such as the one its instructions name, in **Options…**.
+
 **Update says "Nothing to download".**
 Your servers came from links, a QR code or another app, so there's no
 subscription address to download again. TunRay tests them instead.
@@ -330,6 +339,17 @@ remove the file, then restart TunRay.
 **A file you deleted came back.**
 Each data file keeps its previous version as a `.bak` file, and TunRay restores
 a missing file from it. To start over, delete the `.bak` file too.
+
+**"This backup was saved by a newer TunRay".**
+Update TunRay on this PC, then restore the backup again.
+
+**"profiles.json couldn't be read when TunRay started, so a backup now would miss what's in it".**
+A backup now would only hold the defaults TunRay is running on. Fix or remove
+the file named in the message, restart TunRay, then save the backup.
+
+**OpenVPN servers ask for a username and password after a restore.**
+Backups never hold OpenVPN passwords, since Windows protects them for one
+account. Enter them again from the server's menu.
 
 ## Still stuck
 

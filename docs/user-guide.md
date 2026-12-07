@@ -351,6 +351,17 @@ current. Add one by pasting its `https://` address in **Add servers**.
 - When the provider sends them, the subscription shows its title, traffic
   used, expiry date and support links, and warns 3 days before expiry and at
   90% of the traffic.
+- **Options…** in a subscription's menu sets two things for it, and saving
+  updates it once:
+  - **User-Agent**: what TunRay tells the provider it is. Some providers send
+    a different list to each app, for example only to `clash`. Leave it empty
+    to send TunRay's own.
+  - **Only keep servers whose name matches**: a regular expression on server
+    names, case ignored, such as `Germany|NL`. Start it with `!` to drop the
+    servers that match instead, such as `!expire|traffic` for the info lines
+    some providers add. The dialog shows how many of the servers in your list
+    it keeps. Servers it leaves out are removed at each update. If it leaves
+    none, the update fails and your servers stay as they were.
 
 ## Rules
 
@@ -504,6 +515,7 @@ shows the new version and links to the download.
 | Where | What |
 |---|---|
 | `%LOCALAPPDATA%\app.tunray.desktop\` | Servers, subscriptions, settings, test results, the local-port password and a small rotating log. Each data file keeps its previous version next to it as a `.bak` file. `window.json` holds the window's place and size, the tray menu's text, the servers you used lately and the global shortcuts. |
+| `Downloads\tunray-backup-*.json` | Backups, only when you save one. |
 | `%ProgramData%\TunRay\` | The service's copy of Xray and its VPN-mode config. Only SYSTEM and Administrators can write here. |
 
 TunRay has no accounts or telemetry. It connects to your servers, downloads
@@ -518,6 +530,31 @@ outside the tunnel, so those two see the names of the servers you connect to.
 When you run a [speed test](#download-speed), it downloads from Cloudflare's
 speed test (`speed.cloudflare.com`) or the address you set, through the
 servers being tested. It also checks GitHub for new versions, as described in [Updates](#updates).
+
+### Backup and restore
+
+**Settings › Backup** moves your setup to another PC, or brings it back after
+a reset or a reinstall.
+
+- **Save a backup** writes your servers, subscriptions with their options,
+  rules and settings to `tunray-backup-<date>-<time>.json` in your Downloads
+  folder. The time in the name is UTC.
+- The file holds your servers' passwords, UUIDs and keys in plain text, like
+  share links do. Keep it somewhere private and don't attach it to an issue.
+  TunRay only writes it when you ask and never sends it anywhere.
+- It leaves out OpenVPN usernames and passwords, which are protected for your
+  Windows account and can't be read elsewhere. Those servers ask for them
+  again after a restore. It also leaves out the local-port password, test
+  results and the connection mode.
+- **Restore from a file…** reads a backup. Pick **Add** to bring in only the
+  servers, subscriptions and rules you don't have yet, or **Replace** to swap
+  your servers, subscriptions and rules for the file's. Replace asks first and
+  disconnects you. **Also restore settings** takes the file's settings too,
+  such as ports, tests and censorship. The connection mode stays as it is.
+- A backup from a newer TunRay is refused, and so is any file that isn't a
+  TunRay backup. Nothing changes then.
+- After a Replace, the previous files stay in the data folder as `.bak` files
+  until the next change.
 
 ## Uninstall
 

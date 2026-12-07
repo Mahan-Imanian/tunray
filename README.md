@@ -235,7 +235,11 @@ The [user guide](docs/user-guide.md) covers every setting.
 - Subscriptions update on demand (<kbd>Ctrl</kbd> <kbd>U</kbd>) or every few
   hours, trying every route at once so a blocked provider doesn't slow it
   down. When the provider sends them, TunRay shows traffic used, expiry and
-  support links, and warns before either runs out.
+  support links, and warns before either runs out. Each subscription can send
+  its own User-Agent and keep only servers whose names match a pattern.
+- Back up your servers, subscriptions, rules and settings to one file and
+  restore it on another PC, adding to your list or replacing it. The file
+  holds server passwords in plain text. OpenVPN passwords are left out.
 
 **Rules and visibility**
 - Send sites or whole apps direct, through the server, or block them. Pick an
@@ -457,6 +461,8 @@ once there is one.
   Cloudflare's speed test (`speed.cloudflare.com`, or the address you set in
   Settings › Testing) only when you run a speed test, and a check for new versions on
   GitHub when it opens and every 6 hours, which you can turn off. It has no accounts or telemetry.
+  A backup you save holds your servers' passwords in plain text and stays
+  where you save it. TunRay never sends it anywhere.
 
 ## License
 

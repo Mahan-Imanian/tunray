@@ -348,6 +348,49 @@ update interval for that subscription, and a warning appears once per run
 within 3 days of expiry or at 90% of the traffic. Only web and Telegram links
 are opened.
 
+Each subscription can have its own User-Agent, sent instead of
+`TunRay/<version> (v2rayN-compatible)`, since some providers hand out a
+different list to each app. It must be printable ASCII, up to 200 characters.
+A name filter is a regular expression on server names, case ignored, and a
+leading `!` keeps the servers that don't match instead. It runs on every
+update, after the download is read and before the list is merged, so a server
+it leaves out is removed like one the provider dropped. TunRay uses the Rust
+`regex` crate, which never backtracks, with a 1 MB limit on the compiled
+pattern, so no pattern can stall an update. If the filter leaves nothing, the
+update fails with a message and the servers stay as they were.
+
+## Backups
+
+**Settings › Backup › Save a backup** writes `tunray-backup-<date>-<time>.json`
+(UTC) to the Downloads folder. It is JSON with `format: "tunray-backup"`,
+`version: 1`, the servers, the subscriptions with their options, the rules and
+the settings. It leaves out the OpenVPN usernames and passwords, which are
+protected for one Windows account with DPAPI and couldn't be read on another
+PC, the local-port password, test results, and the settings that belong to
+this PC's session (the mode, the Windows proxy switch and the last server).
+Everything else is plain text, including server passwords, UUIDs and keys, as
+in share links. TunRay refuses a backup while one of its data files couldn't
+be read at start-up, since the copy in memory is then the defaults.
+
+Restoring reads the whole file first. A file without the format marker, one
+with a newer version number, or one over 20 MB is refused before anything
+changes. Entries this version can't read are counted and skipped. OpenVPN
+configs are checked again the way an import checks them. Settings from the
+file go through the same checks as a change made in the window.
+
+- **Add** keeps everything you have and brings in servers by id,
+  subscriptions by address and rules by what they match. A subscription whose
+  name is taken gets a number after it, and its servers move with it. Your
+  settings stay unless you turn on **Also restore settings**.
+- **Replace** disconnects first, then swaps the servers, subscriptions and
+  rules for the file's. It waits for a running test or subscription update,
+  and refuses a file in which it could read no server or subscription, so a
+  file from a newer TunRay can't empty your list.
+
+The new state is built in memory, then saved file by file, subscriptions
+first and the server list last. Each save keeps the previous file as `.bak`,
+as every save does. If a file can't be saved, the restore says which one.
+
 ## Share links
 
 A server's id is a hash of its address, port, protocol, transport and
