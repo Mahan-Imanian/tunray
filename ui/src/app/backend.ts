@@ -123,6 +123,15 @@ export type Hotkeys = { toggle: string | null; show: string | null; refused: Hot
 // The browser preview keeps them in memory. Only the shell can register real ones.
 let demoHotkeys: Hotkeys = { toggle: null, show: null, refused: [] }
 
+// The shell runs commands side by side, so pausing and saving go one at a time in the order asked.
+// Otherwise a resume from one field could land after the pause of the next and run a shortcut mid-recording.
+let hotkeyQueue: Promise<unknown> = Promise.resolve()
+function queued<T>(job: () => Promise<T>): Promise<T> {
+  const run = hotkeyQueue.then(job, job)
+  hotkeyQueue = run.catch(() => {})
+  return run
+}
+
 export async function getHotkeys(): Promise<Hotkeys> {
   if (!isTauri) return demoHotkeys
   const { invoke } = await import('@tauri-apps/api/core')
@@ -137,13 +146,17 @@ export async function setHotkey(action: HotkeyAction, keys: string | null): Prom
     demoHotkeys = { ...demoHotkeys, [action]: keys, refused: demoHotkeys.refused.filter((a) => a !== action) }
     return demoHotkeys
   }
-  const { invoke } = await import('@tauri-apps/api/core')
-  return invoke<Hotkeys>('set_hotkey', { action, keys })
+  return queued(async () => {
+    const { invoke } = await import('@tauri-apps/api/core')
+    return invoke<Hotkeys>('set_hotkey', { action, keys })
+  })
 }
 
 /** Lets go of the shortcuts while new keys are recorded, so pressing one records it instead of running it. */
 export async function pauseHotkeys(paused: boolean): Promise<Hotkeys | null> {
   if (!isTauri) return null
-  const { invoke } = await import('@tauri-apps/api/core')
-  return invoke<Hotkeys>('pause_hotkeys', { paused }).catch(() => null)
+  return queued(async () => {
+    const { invoke } = await import('@tauri-apps/api/core')
+    return invoke<Hotkeys>('pause_hotkeys', { paused })
+  }).catch(() => null)
 }
