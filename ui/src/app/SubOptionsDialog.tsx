@@ -19,7 +19,9 @@ function preview(filter: string, names: string[]): { kept: number } | { bad: tru
   const pattern = exclude ? f.slice(1).trim() : f
   if (!pattern) return { bad: true }
   try {
-    const re = new RegExp(pattern, 'iu')
+    // Clash-style filters often start with (?i), which the engine reads but JavaScript doesn't. Names are one line,
+    // so dropping a leading flag group changes nothing here.
+    const re = new RegExp(pattern.replace(/^\(\?[imsuxU]+\)/, ''), 'iu')
     return { kept: names.filter((n) => re.test(n) !== exclude).length }
   } catch {
     return { bad: true }
