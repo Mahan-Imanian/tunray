@@ -2,12 +2,13 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
 import { Command } from 'cmdk'
-import { Activity, ShieldCheck, RefreshCw, Gauge, LayoutDashboard, Monitor, Play, Plug, Plus, Power, Route, ScrollText, Server, Settings2, Trash2, Zap } from 'lucide-react'
+import { Activity, Moon, ShieldCheck, Sun, SunMoon, RefreshCw, Gauge, LayoutDashboard, Monitor, Play, Plug, Plus, Power, Route, ScrollText, Server, Settings2, Trash2, Zap } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import type { Page } from './pages/common'
 import type { Row } from './rows'
 import type { Mode } from './types'
 import { ms, t } from './i18n'
+import { setThemePref, useDark, useThemePref, type ThemePref } from './theme'
 
 type Props = {
   open: boolean
@@ -38,7 +39,15 @@ const pages = (): [Page, string, typeof Server, string][] => [
   ['settings', t('Settings'), Settings2, 'Ctrl 6'],
 ]
 
+const themes = (): [ThemePref, string, typeof Server, string][] => [
+  ['system', t('Use the system theme'), SunMoon, 'system windows follow'],
+  ['light', t('Use the light theme'), Sun, 'light'],
+  ['dark', t('Use the dark theme'), Moon, 'dark'],
+]
+
 export function Palette(p: Props) {
+  const dark = useDark()
+  const themePref = useThemePref()
   const run = (f: () => void) => () => {
     p.onOpenChange(false)
     f()
@@ -46,7 +55,7 @@ export function Palette(p: Props) {
   const working = p.servers.filter((s) => s.result === 'ok' || s.result === 'slow')
   return (
     <Dialog open={p.open} onOpenChange={p.onOpenChange}>
-      <DialogContent className="hy-dlg hy-cmd dark sm:max-w-[560px]" showCloseButton={false}>
+      <DialogContent className={`hy-dlg hy-cmd${dark} sm:max-w-[560px]`} showCloseButton={false}>
         <DialogTitle className="sr-only">{t('Command palette')}</DialogTitle>
         <Command label={t('Command palette')} loop>
           <Command.Input autoFocus placeholder={t('Type a command or a server name')} />
@@ -115,6 +124,15 @@ export function Palette(p: Props) {
                   <span className="cmd-meta">
                     {s.protocol} · {ms(s.delay ?? '–')}
                   </span>
+                </Command.Item>
+              ))}
+            </Command.Group>
+            <Command.Group heading={t('Appearance')}>
+              {themes().map(([id, label, Icon, words]) => (
+                <Command.Item key={id} value={`theme appearance ${words}`} keywords={[label]} onSelect={run(() => setThemePref(id))}>
+                  <Icon size={15} />
+                  {label}
+                  {themePref === id && <span className="cmd-meta">{t('Current')}</span>}
                 </Command.Item>
               ))}
             </Command.Group>

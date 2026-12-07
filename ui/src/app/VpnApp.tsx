@@ -38,6 +38,7 @@ const LogsPage = lazy(() => import('./pages/Logs'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
 const PAGES: Page[] = ['overview', 'servers', 'rules', 'activity', 'logs', 'settings']
 import type { ImportSource, ImportSummary, Mode, ServerView, Settings } from './types'
+import { useTheme } from './theme'
 
 type ServerViewLite = Pick<ServerView, 'id' | 'name' | 'needs_auth' | 'has_auth'>
 
@@ -63,6 +64,8 @@ const ROW_H = 52
 
 export default function VpnApp() {
   useLang()
+  const theme = useTheme()
+  const dark = theme === 'dark' ? ' dark' : ''
   const { snap, link, error, call, onFinishRef, kind, activity, logs, clearActivity, clearLogs } = useEngine()
   const [page, setPage] = useState<Page>('servers')
   useEffect(() => {
@@ -700,7 +703,7 @@ export default function VpnApp() {
   const engineMsg = error ?? (snap && !snap.core.verified ? `${t('The Xray engine failed its integrity check.')} ${snap.core.error ?? ''}` : link.error ?? t('Starting the engine…'))
 
   return (
-    <div className="hy dark">
+    <div className={`hy${dark}`}>
       <button
         className="skip"
         onClick={() => {
@@ -712,7 +715,7 @@ export default function VpnApp() {
       </button>
       <style>{CSS}</style>
       <Toaster
-        theme="dark"
+        theme={theme}
         position="bottom-center"
         dir={getLang() === 'fa' ? 'rtl' : 'ltr'}
         visibleToasts={3}
@@ -958,7 +961,7 @@ export default function VpnApp() {
                       </button>
                     }
                   />
-                  <PopoverContent align="end" sideOffset={8} className="hy-dlg clean-pop dark">
+                  <PopoverContent align="end" sideOffset={8} className={`hy-dlg clean-pop${dark}`}>
                     <b className="clean-pop-t">
                       {failedIds.length === 1 ? t('Remove 1 failed server?') : group ? t('Remove {n} failed servers from every group?', { n: failedIds.length }) : t('Remove {n} failed servers?', { n: failedIds.length })}
                     </b>

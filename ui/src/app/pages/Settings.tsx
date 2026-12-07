@@ -7,7 +7,7 @@ import { ERROR_MS } from '../notify'
 import { getAutostart, openLink, revealReport, setAutostart } from '../backend'
 import { UpdateCard } from '../UpdateUI'
 import { useUpdates } from '../updates'
-import { Cable, Check, Cpu, FileDown, Gauge, Heart, Info, Keyboard, Languages, LifeBuoy, Lock, Monitor, Plug, Rss, ShieldCheck, Waypoints, X } from 'lucide-react'
+import { Cable, Check, Cpu, FileDown, Gauge, Heart, Info, Keyboard, Languages, LifeBuoy, Lock, Monitor, Plug, Rss, ShieldCheck, SunMoon, Waypoints, X } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { Choice, StateGlyph } from '../controls'
 import { MODE_LABEL, modeOf, type PageCtx } from './common'
@@ -17,10 +17,12 @@ import { Subscriptions } from './Subscriptions'
 import logo from '../../assets/tunray.png'
 import type { Settings as SettingsT } from '../types'
 import { LANGS, setLang, t, useLang } from '../i18n'
+import { setThemePref, useThemePref } from '../theme'
 
 // Labels are getters so they follow the language picked after this module loads.
 const SECTIONS = [
   { id: 'language', get label() { return t('Language') }, icon: Languages },
+  { id: 'appearance', get label() { return t('Appearance') }, icon: SunMoon },
   { id: 'connection', get label() { return t('Connection') }, icon: Waypoints },
   { id: 'subscriptions', get label() { return t('Subscriptions') }, icon: Rss },
   { id: 'ports', get label() { return t('Local ports') }, icon: Cable },
@@ -142,6 +144,7 @@ function Slider({ label, value, min, max, display, onCommit, disabled }: { label
 
 export default function Settings({ ctx }: { ctx: PageCtx }) {
   const lang = useLang()
+  const themePref = useThemePref()
   const { settings, save, saving } = useSettings(ctx)
   const [draft, setProbe] = useState<string | null>(null)
   const probe = draft ?? settings?.probe_url ?? ''
@@ -225,6 +228,19 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
           <div className="set-col">
             <Section id="language" title={t('Language')} desc={t('The language of the app. Server names and engine messages stay as they are.')}>
               <Choice label={t('Language')} value={lang} onChange={setLang} items={LANGS.map((l) => ({ value: l.id, label: <span lang={l.id} dir={l.dir}>{l.name}</span> }))} />
+            </Section>
+
+            <Section id="appearance" title={t('Appearance')} desc={t('How the app looks. System follows the light or dark setting in Windows.')}>
+              <Choice
+                label={t('Theme')}
+                value={themePref}
+                onChange={setThemePref}
+                items={[
+                  { value: 'system', label: t('System') },
+                  { value: 'light', label: t('Light') },
+                  { value: 'dark', label: t('Dark') },
+                ]}
+              />
             </Section>
 
             <Section id="connection" title={t('Connection')} desc={t('Who uses the connection once you connect. You can also switch this from Ctrl K.')}>

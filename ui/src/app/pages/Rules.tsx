@@ -11,6 +11,7 @@ import { Choice } from '../controls'
 import { ACTION_LABEL, describeMatcher, matches, type PageCtx } from './common'
 import { PageHead, RoutePill } from './ui'
 import { t } from '../i18n'
+import { useDark } from '../theme'
 
 const ACTIONS: RuleAction[] = ['direct', 'proxy', 'block']
 
@@ -40,6 +41,7 @@ function Highlight({ text, q }: { text: string; q: string }) {
 
 /** Running apps to pick from, or any .exe on disk. Names are kept exactly, since the engine matches them as written. */
 function AppPicker({ ctx, onPick, disabled }: { ctx: PageCtx; onPick: (name: string) => void; disabled: boolean }) {
+  const dark = useDark()
   const [open, setOpen] = useState(false)
   const [apps, setApps] = useState<RunningApp[] | null>(null)
   const [q, setQ] = useState('')
@@ -105,7 +107,7 @@ function AppPicker({ ctx, onPick, disabled }: { ctx: PageCtx; onPick: (name: str
           </button>
         }
       />
-      <PopoverContent align="end" sideOffset={8} initialFocus={input} className="hy-dlg app-pop dark">
+      <PopoverContent align="end" sideOffset={8} initialFocus={input} className={`hy-dlg app-pop${dark}`}>
         <div className="ap-search">
           <Search size={18} aria-hidden />
           <input

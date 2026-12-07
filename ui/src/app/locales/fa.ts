@@ -790,6 +790,15 @@ const dict: Record<string, string> = {
   "Traffic is no longer blocked": "ترافیک دیگر مسدود نیست",
   "VPN mode was turned off, and the kill switch works in VPN mode only": "حالت VPN خاموش شد و کیل‌سوییچ فقط در حالت VPN کار می‌کند",
   "Reconnected": "دوباره وصل شد",
+  "Appearance": "ظاهر",
+  "How the app looks. System follows the light or dark setting in Windows.": "ظاهر برنامه. گزینهٔ سیستم از تنظیم روشن یا تیرهٔ ویندوز پیروی می‌کند.",
+  "Theme": "تم",
+  "System": "سیستم",
+  "Light": "روشن",
+  "Dark": "تیره",
+  "Use the system theme": "استفاده از تم سیستم",
+  "Use the light theme": "استفاده از تم روشن",
+  "Use the dark theme": "استفاده از تم تیره",
 }
 
 export default dict

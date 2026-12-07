@@ -13,11 +13,13 @@ import { ACTION_LABEL, describeMatcher, type PageCtx } from './common'
 import { PageHead, RoutePill } from './ui'
 import { useSettings } from './useSettings'
 import { t } from '../i18n'
+import { useDark } from '../theme'
 
 type RouteFilter = 'all' | 'proxy' | 'direct' | 'block'
 const ROW = 48
 
 export default function Activity({ ctx }: { ctx: PageCtx }) {
+  const dark = useDark()
   const { settings, save, saving } = useSettings(ctx)
   const [q, setQ] = useState('')
   const [route, setRoute] = useState<RouteFilter>('all')
@@ -115,7 +117,7 @@ export default function Activity({ ctx }: { ctx: PageCtx }) {
                         <DropdownMenuTrigger render={<button className="btn ghost small" disabled={!settings || saving} aria-label={t('Make a rule for {host}', { host: a.host })} />}>
                           {t('Rule')} <ChevronDown size={13} aria-hidden />
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent className="hy-menu dark" align="end">
+                        <DropdownMenuContent className={`hy-menu${dark}`} align="end">
                           <DropdownMenuItem onClick={() => void ruleFor(a, 'direct')}>
                             <Globe size={14} /> {t('Always direct')}
                           </DropdownMenuItem>

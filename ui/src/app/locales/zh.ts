@@ -790,6 +790,15 @@ const dict: Record<string, string> = {
   "Traffic is no longer blocked": "流量不再被拦截",
   "VPN mode was turned off, and the kill switch works in VPN mode only": "VPN 模式已关闭，而断网保护只在 VPN 模式下有效",
   "Reconnected": "已重新连接",
+  "Appearance": "外观",
+  "How the app looks. System follows the light or dark setting in Windows.": "应用的外观。“跟随系统”会使用 Windows 的浅色或深色设置。",
+  "Theme": "主题",
+  "System": "跟随系统",
+  "Light": "浅色",
+  "Dark": "深色",
+  "Use the system theme": "使用系统主题",
+  "Use the light theme": "使用浅色主题",
+  "Use the dark theme": "使用深色主题",
 }
 
 export default dict

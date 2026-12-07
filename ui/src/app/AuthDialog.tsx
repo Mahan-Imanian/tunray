@@ -6,6 +6,7 @@ import { KeyRound, Loader2 } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { t } from './i18n'
 import type { Request } from './types'
+import { useDark } from './theme'
 
 /** The engine stores the password protected for this Windows account. */
 export function AuthDialog({
@@ -19,6 +20,7 @@ export function AuthDialog({
   onSaved: (id: string) => void
   call: <T>(req: Request, opts?: { quiet?: boolean }) => Promise<T>
 }) {
+  const dark = useDark()
   const [user, setUser] = useState('')
   const [pass, setPass] = useState('')
   const [busy, setBusy] = useState(false)
@@ -48,7 +50,7 @@ export function AuthDialog({
 
   return (
     <Dialog open={server != null} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="hy-dlg auth-dlg dark">
+      <DialogContent className={`hy-dlg auth-dlg${dark}`}>
         <div className="add-head">
           <DialogTitle>
             <KeyRound size={16} aria-hidden /> {t('Sign in to {name}', { name: server?.name ?? '' })}

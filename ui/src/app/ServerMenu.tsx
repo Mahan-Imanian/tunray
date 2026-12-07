@@ -8,6 +8,7 @@ import { Signal } from './controls'
 import { Fit } from './Fit'
 import { ms, t } from './i18n'
 import type { Row } from './rows'
+import { useDark } from './theme'
 
 type Props = {
   server: Row | undefined
@@ -30,10 +31,11 @@ type Props = {
 const Key = ({ k }: { k: string }) => <span className="mi-key">{k}</span>
 
 export function ServerMenu(p: Props) {
+  const dark = useDark()
   const s = p.server
   if (!s) {
     return (
-      <ContextMenuContent className="hy-menu dark">
+      <ContextMenuContent className={`hy-menu${dark}`}>
         <ContextMenuItem onClick={p.onTestAll}>
           <Play /> {t('Test all servers')}
         </ContextMenuItem>
@@ -51,7 +53,7 @@ export function ServerMenu(p: Props) {
   }
   const status = s.result === 'ok' || s.result === 'slow' || s.result === 'reachable' ? <span className={s.result === 'reachable' ? 'ok' : s.result}>{ms(s.delay ?? '–')}</span> : s.result === 'failed' ? <span className="bad">{t('failed')}</span> : t('not tested')
   return (
-    <ContextMenuContent className="hy-menu dark">
+    <ContextMenuContent className={`hy-menu${dark}`}>
       <div className="mi-head">
         <span className="sigtile" aria-hidden>
           <Signal delay={s.delay} result={p.busy ? 'testing' : s.result} />

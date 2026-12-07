@@ -77,3 +77,9 @@ export function mark(stage: 'paint' | 'servers') {
   void import('@tauri-apps/api/core').then(({ invoke }) => invoke('app_ready', { stage, origin: performance.timeOrigin })).catch(() => {})
 }
 
+
+/** Matches the title bar and the window's first paint to the page's theme, so nothing flashes. */
+export function setWindowTheme(theme: 'light' | 'dark') {
+  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return
+  void import('@tauri-apps/api/core').then(({ invoke }) => invoke('set_window_theme', { theme })).catch(() => {})
+}

@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { t } from './i18n'
 import { imageOf, importable, sourceFor } from './importing'
 import type { DetectedApp, ImportSource, Request } from './types'
+import { useDark } from './theme'
 
 export type Source = 'paste' | 'file' | 'qr' | 'apps' | 'phone'
 
@@ -61,6 +62,7 @@ export function AddDialog({
   /** The tab to open on, when the dialog was opened for one way of adding. */
   initialSource?: Source
 }) {
+  const dark = useDark()
   const [source, setSource] = useState<Source>('paste')
   const [wasOpen, setWasOpen] = useState(open)
   if (open !== wasOpen) {
@@ -162,7 +164,7 @@ export function AddDialog({
       }}
     >
       <DialogContent
-        className={`hy-dlg add-dlg dark${dragging ? ' dropping' : ''}`}
+        className={`hy-dlg add-dlg${dark}${dragging ? ' dropping' : ''}`}
         onDragOver={(e) => {
           const files = [...e.dataTransfer.items].filter((i) => i.kind === 'file')
           if (!files.length) return

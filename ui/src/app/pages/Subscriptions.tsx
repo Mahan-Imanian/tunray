@@ -14,6 +14,7 @@ import { Fit } from '../Fit'
 type Call = <T = unknown>(req: Request, opts?: { quiet?: boolean }) => Promise<T>
 import { t } from '../i18n'
 import { ago } from '../rows'
+import { useDark } from '../theme'
 
 const GB = 1024 ** 3
 function size(bytes: number) {
@@ -57,6 +58,7 @@ function host(url: string) {
 }
 
 export function Subscriptions({ subs, call, disabled, onAdd }: { subs: SubView[]; call: Call; disabled: boolean; onAdd: () => void }) {
+  const dark = useDark()
   const [renaming, setRenaming] = useState<string | null>(null)
   const [name, setName] = useState('')
   const busyAll = subs.some((s) => s.updating)
@@ -139,7 +141,7 @@ export function Subscriptions({ subs, call, disabled, onAdd }: { subs: SubView[]
               <DropdownMenuTrigger render={<button className="icon-btn" disabled={disabled} aria-label={t('More for {name}', { name: s.name })} />}>
                 <MoreHorizontal size={15} />
               </DropdownMenuTrigger>
-              <DropdownMenuContent className="hy-menu dark" align="end">
+              <DropdownMenuContent className={`hy-menu${dark}`} align="end">
                 <DropdownMenuItem
                   onClick={() => {
                     setName(s.name)
