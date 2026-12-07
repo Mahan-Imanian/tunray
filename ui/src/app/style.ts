@@ -579,7 +579,18 @@ export const CSS = `
 .hy .keys div { display:flex; align-items:center; gap:12px; min-height:28px; }
 .hy .keys dt { display:flex; gap:4px; min-width:104px; }
 .hy .keys dd { margin:0; color:var(--t2); }
-.hy .keys kbd { min-width:22px; height:22px; display:inline-grid; place-items:center; padding:0 6px; border-radius:8px; font-size:11px; color:var(--t1); background:var(--fg-05); box-shadow:inset 0 0 0 1px var(--line2), 0 1px 0 var(--fg-04); }
+.hy .keys kbd, .hy .hk-keys kbd { min-width:22px; height:22px; display:inline-grid; place-items:center; padding:0 6px; border-radius:8px; font-size:11px; color:var(--t1); background:var(--fg-05); box-shadow:inset 0 0 0 1px var(--line2), 0 1px 0 var(--fg-04); }
+.hy .hk { margin-bottom:20px; }
+.hy .hk h3, .hy .keys-h { margin:0; font-size:14px; line-height:20px; font-weight:600; }
+.hy .hk > p { margin:2px 0 4px; color:var(--t2); font-size:12px; }
+.hy .keys-h { margin-bottom:10px; }
+.hy .hk-set { display:flex; align-items:center; gap:8px; flex:none; }
+.hy .hk-field { min-width:148px; height:32px; padding:0 10px; border:0; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; font:inherit; color:var(--t1); background:var(--fg-05); box-shadow:inset 0 0 0 1px var(--line2); cursor:pointer; transition:background-color .15s; }
+.hy .hk-field:hover { background:var(--fg-08); }
+.hy .hk-field.rec { box-shadow:inset 0 0 0 2px var(--accent); }
+.hy .hk-hint { color:var(--t2); font-size:12px; }
+.hy .hk-keys { display:inline-flex; gap:4px; direction:ltr; }
+.hy .srow small.hk-err { color:var(--md-error); margin-top:4px; }
 @media (max-width: 1180px) {
   .hy .set-nav { width:168px; }
   .hy .set-col { padding:8px 24px 40px; }

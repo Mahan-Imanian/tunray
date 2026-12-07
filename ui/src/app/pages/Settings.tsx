@@ -14,6 +14,7 @@ import { MODE_LABEL, modeOf, type PageCtx } from './common'
 import { PageHead } from './ui'
 import { useSettings } from './useSettings'
 import { Subscriptions } from './Subscriptions'
+import { GlobalShortcuts } from './Hotkeys'
 import logo from '../../assets/tunray.png'
 import type { Settings as SettingsT } from '../types'
 import { LANGS, setLang, t, useLang } from '../i18n'
@@ -585,6 +586,8 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
             </Section>
 
             <Section id="keyboard" title={t('Keyboard')} desc={t('Everything you can do with the mouse also works from the keyboard.')}>
+              <GlobalShortcuts />
+              <h3 className="keys-h">{t('In the window')}</h3>
               <dl className="keys">
                 {shortcuts().map(([keys, what]) => (
                   <div key={what}>

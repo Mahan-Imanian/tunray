@@ -115,3 +115,35 @@ export function onTrayRequest(cb: () => void): () => void {
     off?.()
   }
 }
+
+export type HotkeyAction = 'toggle' | 'show'
+/** The saved global shortcuts, like "Ctrl+Alt+V", and those Windows refused at start because another app has them. */
+export type Hotkeys = { toggle: string | null; show: string | null; refused: HotkeyAction[] }
+
+// The browser preview keeps them in memory. Only the shell can register real ones.
+let demoHotkeys: Hotkeys = { toggle: null, show: null, refused: [] }
+
+export async function getHotkeys(): Promise<Hotkeys> {
+  if (!isTauri) return demoHotkeys
+  const { invoke } = await import('@tauri-apps/api/core')
+  return invoke<Hotkeys>('get_hotkeys')
+}
+
+/** Rejects with a code: invalid, needs_modifier, same_as_other or in_use. */
+export async function setHotkey(action: HotkeyAction, keys: string | null): Promise<Hotkeys> {
+  if (!isTauri) {
+    const other = action === 'toggle' ? demoHotkeys.show : demoHotkeys.toggle
+    if (keys && keys === other) throw 'same_as_other'
+    demoHotkeys = { ...demoHotkeys, [action]: keys, refused: demoHotkeys.refused.filter((a) => a !== action) }
+    return demoHotkeys
+  }
+  const { invoke } = await import('@tauri-apps/api/core')
+  return invoke<Hotkeys>('set_hotkey', { action, keys })
+}
+
+/** Lets go of the shortcuts while new keys are recorded, so pressing one records it instead of running it. */
+export async function pauseHotkeys(paused: boolean): Promise<Hotkeys | null> {
+  if (!isTauri) return null
+  const { invoke } = await import('@tauri-apps/api/core')
+  return invoke<Hotkeys>('pause_hotkeys', { paused }).catch(() => null)
+}
