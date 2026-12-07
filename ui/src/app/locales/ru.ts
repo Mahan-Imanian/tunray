@@ -762,6 +762,8 @@ const dict: Record<string, string> = {
   "OpenVPN stopped. Its own reason is in the details.": "OpenVPN остановился. Его собственная причина указана в подробностях.",
   "OpenVPN connected, but Windows doesn't send traffic into its tunnel.": "OpenVPN подключился, но Windows не отправляет трафик в его туннель.",
   "Another app's routes may win over OpenVPN's. Turn off other VPNs and try again.": "Маршруты другой программы, возможно, важнее маршрутов OpenVPN. Выключите другие VPN и попробуйте ещё раз.",
+  "OpenVPN signed in, but no traffic passed through its tunnel.": "OpenVPN вошёл, но через его туннель не прошёл никакой трафик.",
+  "The server took the sign-in but doesn't pass this account's traffic. It may be overloaded or limit shared accounts. Try another server.": "Сервер принял вход, но не пропускает трафик этой учётной записи. Возможно, он перегружен или ограничивает общие учётные записи. Попробуйте другой сервер.",
   "The start was cancelled.": "Запуск отменён.",
   "Open Local ports": "Открыть локальные порты",
   "Checking VPN mode…": "Проверка режима VPN…",

@@ -82,6 +82,7 @@ export type FailureCause =
   | 'ovpn_config'
   | 'ovpn_stopped'
   | 'ovpn_routes_missing'
+  | 'ovpn_no_traffic'
   | 'cancelled'
   | 'kill_switch_other_vpn'
   | 'kill_switch_failed'
