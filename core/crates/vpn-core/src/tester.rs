@@ -265,7 +265,11 @@ async fn probe(port: u16, creds: &Credentials, opts: &TestOptions) -> Outcome {
     match measure_delay(&client, &opts.probe_url).await {
         Ok(Ok(ms)) if opts.lookups => match lookups(port, creds, &client, opts).await {
             Ok(()) => Outcome::Ok { ms },
-            Err(e) => Outcome::Failed { reason: format!("{LOOKUPS_FAILED} ({e:#})") },
+            // The app translates the reason only as an exact sentence, so the detail goes to the log.
+            Err(e) => {
+                tracing::info!("a test passed its probe, but its lookups failed: {e:#}");
+                Outcome::Failed { reason: format!("{LOOKUPS_FAILED}.") }
+            }
         },
         Ok(Ok(ms)) => Outcome::Ok { ms },
         Ok(Err(code)) => Outcome::Failed { reason: format!("The probe returned HTTP {code}") },
