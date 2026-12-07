@@ -84,6 +84,12 @@ pub fn merge(profiles: &mut Vec<Profile>, group: &str, fresh: Vec<Profile>, keep
         if profiles.iter().any(|x| x.id == p.id && x.group != group) || !seen.insert(p.id.clone()) {
             continue;
         }
+        // A certificate the user trusted stays while the provider's link still skips the check and pins nothing.
+        if vpn_core::certpin::insecure_unpinned(&p)
+            && let Some(pin) = profiles.iter().find(|x| x.id == p.id && x.group == group).and_then(|x| x.extra.get("pcs")).filter(|v| !v.trim().is_empty())
+        {
+            p.extra.insert("pcs".into(), pin.clone());
+        }
         incoming.push(p);
     }
     let added = incoming.iter().filter(|p| !old.contains(&p.id)).count();
@@ -127,6 +133,26 @@ mod tests {
         let m = merge(&mut list, "sub", vec![p("c", 3, "")], Some(&live));
         assert_eq!((m.added, m.removed, m.total), (0, 0, 2));
         assert!(list.iter().any(|p| p.id == live));
+    }
+
+    #[test]
+    fn merge_keeps_a_trusted_certificate() {
+        let link = |q: &str| {
+            let mut p = vpn_core::parse::import_text(&format!("trojan://pw@example.com:443?sni=a.example{q}#t")).profiles.remove(0);
+            p.group = "sub".into();
+            p
+        };
+        let mut pinned = link("&allowInsecure=1");
+        let id = pinned.id.clone();
+        pinned.extra.insert("pcs".into(), "ab".repeat(32));
+        let mut list = vec![pinned];
+        merge(&mut list, "sub", vec![link("&allowInsecure=1")], None);
+        assert_eq!(list[0].id, id);
+        assert_eq!(list[0].extra.get("pcs"), Some(&"ab".repeat(32)), "a refresh dropped the trusted certificate");
+        // The provider's own pin wins over the one the user trusted.
+        let own = "cd".repeat(32);
+        merge(&mut list, "sub", vec![link(&format!("&allowInsecure=1&pcs={own}"))], None);
+        assert_eq!(list[0].extra.get("pcs"), Some(&own));
     }
 
     #[test]
