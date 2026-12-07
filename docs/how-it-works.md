@@ -269,7 +269,8 @@ an extra `freedom` outbound. The mask works on the outbound itself, so a test
 or connection bound to your real adapter stays bound. In VPN mode the engine
 sends the split to the service with the start request. A service older than
 the app refuses the field, so the engine asks the service's version first and
-says so instead of starting without the split.
+says so instead of starting without the split. Servers the split doesn't
+apply to, such as Hysteria2 or OpenVPN, start without it on any service.
 
 **Default TLS fingerprint** fills `tlsSettings.fingerprint` for TLS servers
 whose link names none, when a config is built. It is never saved to the
@@ -292,7 +293,9 @@ server with the link's SNI and ALPN, accepts whatever certificate it shows,
 and closes once the certificate is in. The window shows its SHA-256 and asks.
 On yes, the engine saves it as the server's `pcs` pin, which Xray checks as
 `pinnedPeerCertSha256`. A pinned certificate is accepted even when it is
-self-signed, and any other is refused. Hysteria2 shows its certificate over
+self-signed, and any other is refused. A subscription update carries the pin
+over to the fresh copy of the server while its link still has `insecure=1`
+and no `pcs` of its own. Hysteria2 shows its certificate over
 QUIC, which this doesn't read, so those servers need a link with `pcs`. While
 the kill switch blocks traffic, the certificate can't be read.
 

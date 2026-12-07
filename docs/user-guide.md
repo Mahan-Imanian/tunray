@@ -263,8 +263,8 @@ filter them. Leave them off unless servers fail only on such a network.
 
 Changing either while connected reconnects once to apply it. In VPN mode the
 split needs the TunRay service from the same version. If the service is
-older, VPN mode doesn't start with the split on, and reinstalling TunRay
-updates the service.
+older, VPN mode doesn't start with the split on for a server it applies to,
+and reinstalling TunRay updates the service.
 
 **Hysteria2 port hopping.** A Hysteria2 link can list several ports, like
 `hysteria2://…@example.com:443,20000-30000` or `mport=20000-30000`. TunRay
@@ -282,7 +282,8 @@ asks before trusting it. Trust it only if you expect this server to use its
 own certificate. If someone on the network was in the way just then, the
 certificate is theirs, so compare it with the fingerprint your provider gives
 if you can. Once trusted, TunRay accepts that certificate and no other, and
-tests the server again. This works for servers over TCP. A Hysteria2 link
+tests the server again. Updating the subscription keeps the trusted
+certificate as long as the provider's link still says `insecure=1`. This works for servers over TCP. A Hysteria2 link
 with `insecure=1` needs a new link with `pcs` from your provider.
 
 ## Subscriptions
