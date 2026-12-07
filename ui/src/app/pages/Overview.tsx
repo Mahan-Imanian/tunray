@@ -3,7 +3,7 @@
 
 import { useMemo } from 'react'
 import { toast } from 'sonner'
-import { ArrowRight, Copy, Play, Power, Zap } from 'lucide-react'
+import { ArrowRight, Copy, Play, Power, ShieldAlert, Zap } from 'lucide-react'
 import { RES, SLOW_MS } from '../rows'
 import { MODE_LABEL, fmtTime, modeOf, type PageCtx } from './common'
 import { PageHead, RoutePill } from './ui'
@@ -17,6 +17,8 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
   const conn = snap?.conn
   const phase = conn?.phase ?? 'off'
   const on = phase === 'on'
+  // The kill switch blocks traffic until VPN mode runs again or the user disconnects.
+  const blocked = phase === 'off' && !!conn?.blocked
   const live = servers.find((s) => s.id === conn?.live_id)
   const target = servers.find((s) => s.id === conn?.target_id)
 
@@ -50,12 +52,18 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
     <div className="pg">
       <PageHead title={t('Overview')} sub={t('Connection, health and what your apps reach')} />
       <div className="ov">
-        <section className={`card hero ${on ? 'on' : ''}`} aria-label={t('Connection')}>
+        <section className={`card hero ${on ? 'on' : blocked ? 'blocked' : ''}`} aria-label={t('Connection')}>
           <div className="hero-top">
-            <StateGlyph state={phase === 'connecting' ? 'connecting' : on ? 'on' : 'off'} size={16} />
-            <div className="hero-title">{on ? t('Protected') : phase === 'connecting' ? t('Connecting…') : t('Not protected')}</div>
+            {blocked ? <ShieldAlert size={18} className="glyph blocked" aria-hidden /> : <StateGlyph state={phase === 'connecting' ? 'connecting' : on ? 'on' : 'off'} size={16} />}
+            <div className="hero-title">{on ? t('Protected') : phase === 'connecting' ? t('Connecting…') : blocked ? t('Traffic blocked') : t('Not protected')}</div>
             {on && conn?.since && <SessionClock className="hero-time" since={conn.since} />}
             <div style={{ flex: 1 }} />
+            {blocked && (
+              <button className="btn ghost" onClick={ctx.disconnect} title={t('Disconnect lifts the block, and traffic goes out directly.')}>
+                <Power size={15} aria-hidden />
+                {t('Disconnect')}
+              </button>
+            )}
             {on ? (
               <button className="btn ghost" onClick={ctx.disconnect}>
                 <Power size={15} aria-hidden />
@@ -68,6 +76,7 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
               </button>
             )}
           </div>
+          {blocked && <p className="hero-block" role="status">{t('VPN mode dropped. The kill switch blocks traffic until it reconnects, and TunRay keeps trying. Disconnect to let traffic out directly.')}</p>}
           <ol className={`hroute ${phase}`} aria-label={t('Traffic path')}>
             <li>
               <b>{t('This PC')}</b>
@@ -78,7 +87,7 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
             </li>
             <li>
               <b>{t('Internet')}</b>
-              <small>{on && live ? t('through {name}', { name: live.name }) : t('directly from this PC')}</small>
+              <small>{on && live ? t('through {name}', { name: live.name }) : blocked ? t('blocked by the kill switch') : t('directly from this PC')}</small>
             </li>
           </ol>
           <dl className="modes" aria-label={t('Effective mode')}>

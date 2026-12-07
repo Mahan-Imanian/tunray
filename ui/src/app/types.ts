@@ -37,6 +37,8 @@ export type ConnView = {
   vpn_mode?: boolean
   /** 'lost': the link to the service dropped while VPN mode was on, and the engine is checking that it still runs. */
   vpn_service?: 'ready' | 'missing' | 'lost' | 'unknown' | ''
+  /** The kill switch blocks traffic outside VPN mode's tunnel, and no session carries it. */
+  blocked?: boolean
 }
 
 export type Mode = 'ports' | 'system' | 'vpn'
@@ -66,6 +68,9 @@ export type FailureCause =
   | 'ovpn_stopped'
   | 'ovpn_routes_missing'
   | 'cancelled'
+  | 'kill_switch_other_vpn'
+  | 'kill_switch_failed'
+  | 'kill_switch_old_service'
 
 export type Snapshot = {
   servers: ServerView[]
@@ -110,6 +115,10 @@ export type Settings = {
   vpn_dns?: string
   remove_failed_after_test?: boolean
   test_after_import?: boolean
+  /** VPN mode blocks traffic outside its tunnel, also while it drops, until you disconnect. */
+  kill_switch?: boolean
+  /** With the kill switch, the local network still works. */
+  kill_switch_lan?: boolean
   last_server?: string | null
   presets?: Preset[]
 }
@@ -124,7 +133,7 @@ export type EngineEvent =
   | { type: 'state'; snapshot: Snapshot }
   | { type: 'test_result'; id: string; kind: TestKind; result: LastResult; done: number; total: number }
   | { type: 'test_finished'; kind: TestKind; ok: number; total: number; cancelled: boolean; removed?: number }
-  | { type: 'notice'; level: string; title: string; detail: string | null; kind?: 'connect_failed' | 'switch_failed' | 'vpn_failed' | 'vpn_blocked' | 'server_down' | 'sub_expiring' | 'sub_quota'; server?: string; kept?: string; diagnosis?: 'offline' | 'filtered' | 'server'; amount?: number; cause?: FailureCause }
+  | { type: 'notice'; level: string; title: string; detail: string | null; kind?: 'connect_failed' | 'switch_failed' | 'vpn_failed' | 'vpn_blocked' | 'server_down' | 'sub_expiring' | 'sub_quota' | 'kill_switch_blocking' | 'tests_blocked'; server?: string; kept?: string; diagnosis?: 'offline' | 'filtered' | 'server'; amount?: number; cause?: FailureCause }
   | { type: 'log'; entry: LogLine }
   | { type: 'activity'; entries: ActivityEntry[] }
   | { type: 'health'; point: HealthPoint }

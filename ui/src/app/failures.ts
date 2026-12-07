@@ -14,6 +14,8 @@ const TITLES = {
   server_down: () => "Your server isn't answering",
   sub_expiring: () => '{name} expires in {n} days',
   sub_quota: () => '{name} has used {n}% of its traffic',
+  kill_switch_blocking: () => 'VPN mode dropped, so traffic is blocked',
+  tests_blocked: () => "Failed tests weren't saved",
 } as const
 
 const WHY = {
@@ -52,6 +54,15 @@ const CAUSES: Record<Cause, { why: () => string; next?: () => string; settings?:
   ovpn_stopped: { why: () => t('OpenVPN stopped. Its own reason is in the details.') },
   ovpn_routes_missing: { why: () => t("OpenVPN connected, but Windows doesn't send traffic into its tunnel."), next: () => t("Another app's routes may win over OpenVPN's. Turn off other VPNs and try again.") },
   cancelled: { why: () => t('The start was cancelled.') },
+  kill_switch_other_vpn: { why: () => t("The kill switch can't be used while another VPN is connected, because it would cut that VPN off."), next: () => t('Disconnect the other VPN, or turn the kill switch off in Settings, under Connection.'), settings: 'connection' },
+  kill_switch_failed: { why: () => t("Windows refused the kill switch's filters, so VPN mode didn't start."), next: () => t('Try again. If it keeps failing, turn the kill switch off and save a diagnostics report in Settings, under Help.'), settings: 'connection' },
+  kill_switch_old_service: { why: () => t('The kill switch needs a newer TunRay service.'), next: () => t('Reinstall TunRay to update it, or turn the kill switch off in Settings, under Connection.'), settings: 'connection' },
+}
+
+/** The button that opens the Settings section a cause points to. */
+const OPEN_SECTION: Record<string, () => string> = {
+  ports: () => t('Open Local ports'),
+  connection: () => t('Open Connection settings'),
 }
 
 /** Opens a section of Settings, set by the app window. */
@@ -69,7 +80,7 @@ function explainCause(cause: Cause | undefined, diagnosed: boolean): Pick<Failur
   // A diagnosis of the network says more about what to do than a generic next step.
   const lines = [c.why(), ...(c.next && !diagnosed ? [c.next()] : [])]
   const section = c.settings
-  const action = section && openSettings ? { label: t('Open Local ports'), run: () => openSettings?.(section) } : undefined
+  const action = section && openSettings ? { label: OPEN_SECTION[section](), run: () => openSettings?.(section) } : undefined
   return { lines, action }
 }
 
@@ -81,6 +92,12 @@ export function explainFailure(e: Notice): Failure {
   }
   const title = e.kind ? t(TITLES[e.kind](), { name: e.server ?? '', n: e.amount ?? 0 }) : known(e.title)
   if (e.kind === 'sub_expiring' || e.kind === 'sub_quota') return { title, lead: t('Renew it with your provider to keep using its servers.') }
+  if (e.kind === 'tests_blocked') return { title, lead: t('The kill switch blocked traffic during the test, so a failed result may not mean the server is down. Results left out: {n}.', { n: e.amount ?? 0 }) }
+  if (e.kind === 'kill_switch_blocking') {
+    // Why VPN mode dropped, then what happens now. The usual next step would be to connect again, which TunRay already does.
+    const why = e.cause && Object.hasOwn(CAUSES, e.cause) ? [CAUSES[e.cause].why()] : []
+    return { title, lead: [...why, t('TunRay keeps trying to reconnect. Disconnect to let traffic out directly.')].join('\n'), detail: e.detail?.trim() || undefined }
+  }
   const lines: string[] = []
   if (e.kept) lines.push(t('Still connected through {name}', { name: e.kept }) + '.')
   // Codes from an older or newer engine that this app doesn't know fall back to the text matching below.

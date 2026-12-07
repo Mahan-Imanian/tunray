@@ -162,8 +162,11 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
   const mode = modeOf(ctx.snap?.conn)
   const otherVpn = ctx.snap?.conflicts?.find((c) => c.kind === 'vpn_adapter')
   const vpnMissing = ctx.snap?.conn.vpn_service === 'missing'
+  // Leaving VPN mode would lift the kill switch's block, so the mode waits for a Disconnect.
+  const blocked = ctx.snap?.conn.phase === 'off' && !!ctx.snap?.conn.blocked
   const core = ctx.snap?.core
   const disabled = !settings || saving || ctx.engineDown
+  const killUsable = mode === 'vpn' && !vpnMissing
 
   useEffect(() => {
     const root = scroller.current
@@ -189,6 +192,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
   }
 
   const setMode = async (m: 'ports' | 'system' | 'vpn') => {
+    if (blocked && m !== 'vpn') return
     try {
       if (m === 'vpn') return void (await ctx.call({ type: 'set_vpn_mode', enabled: true }))
       if ((ctx.snap?.conn.system_proxy ?? false) !== (m === 'system')) await ctx.call({ type: 'set_system_proxy', enabled: m === 'system' })
@@ -225,7 +229,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
 
             <Section id="connection" title={t('Connection')} desc={t('Who uses the connection once you connect. You can also switch this from Ctrl K.')}>
               <div className="tiles" role="radiogroup" aria-label={t('Who uses the connection')}>
-                <button className="tile" role="radio" aria-checked={mode === 'ports'} disabled={ctx.engineDown} onClick={() => mode !== 'ports' && void setMode('ports')}>
+                <button className="tile" role="radio" aria-checked={mode === 'ports'} disabled={ctx.engineDown || (blocked && mode !== 'ports')} onClick={() => mode !== 'ports' && void setMode('ports')}>
                   <span className="tile-ic">
                     <Plug size={18} aria-hidden />
                   </span>
@@ -235,7 +239,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     <Check size={12} />
                   </i>
                 </button>
-                <button className="tile" role="radio" aria-checked={mode === 'system'} disabled={ctx.engineDown} onClick={() => mode !== 'system' && void setMode('system')}>
+                <button className="tile" role="radio" aria-checked={mode === 'system'} disabled={ctx.engineDown || (blocked && mode !== 'system')} onClick={() => mode !== 'system' && void setMode('system')}>
                   <span className="tile-ic">
                     <Monitor size={18} aria-hidden />
                   </span>
@@ -245,7 +249,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     <Check size={12} />
                   </i>
                 </button>
-                <button className="tile" role="radio" aria-checked={mode === 'vpn'} disabled={ctx.engineDown} onClick={() => mode !== 'vpn' && void setMode('vpn')}>
+                <button className="tile" role="radio" aria-checked={mode === 'vpn'} disabled={ctx.engineDown || (blocked && mode !== 'vpn')} onClick={() => mode !== 'vpn' && void setMode('vpn')}>
                   <span className="tile-ic">
                     <ShieldCheck size={18} aria-hidden />
                   </span>
@@ -256,7 +260,22 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                   </i>
                 </button>
               </div>
+              {blocked && <p className="set-note">{t('Disconnect first to change the mode.')}</p>}
               <div className="srows" style={{ marginTop: 12 }}>
+                <label className="srow" id="set-killswitch">
+                  <span>
+                    <b>{t('Block traffic if VPN mode drops')}</b>
+                    <small>{killUsable ? t("Apps can only reach the internet through VPN mode. If it drops, traffic stays blocked until it reconnects or you disconnect. It can't be used while another VPN is connected.") : t('Works in VPN mode only. App ports and Whole PC never block traffic.')}</small>
+                  </span>
+                  <Switch checked={settings?.kill_switch ?? false} disabled={disabled || !killUsable} onCheckedChange={(v) => put({ kill_switch: v }, v ? t('Kill switch is on') : t('Kill switch is off'))} aria-label={t('Block traffic if VPN mode drops')} className={SWITCH_CLS} />
+                </label>
+                <label className="srow nested">
+                  <span>
+                    <b>{t('Let the local network through')}</b>
+                    <small>{t('Printers, shared folders and other devices on your network keep working while traffic is blocked.')}</small>
+                  </span>
+                  <Switch checked={settings?.kill_switch_lan ?? true} disabled={disabled || !killUsable || !settings?.kill_switch} onCheckedChange={(v) => put({ kill_switch_lan: v })} aria-label={t('Let the local network through')} className={SWITCH_CLS} />
+                </label>
                 <label className="srow">
                   <span>
                     <b>{t('Recover on its own')}</b>

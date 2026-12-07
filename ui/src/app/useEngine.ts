@@ -10,7 +10,7 @@ import type { ActivityEntry, EngineEvent, LinkStatus, LogLine, Request, Snapshot
 
 const MAX_LOGS = 2000
 const QUIET = new Set(['Disconnected', 'Settings applied'])
-const SETTLED_BY_CONNECT = ['connect_failed', 'switch_failed', 'vpn_failed', 'vpn_blocked', 'server_down']
+const SETTLED_BY_CONNECT = ['connect_failed', 'switch_failed', 'vpn_failed', 'vpn_blocked', 'server_down', 'kill_switch_blocking']
 
 export const PROTOCOL_VERSION = 1
 
@@ -29,6 +29,8 @@ export function useEngine() {
           setSnap(e.snapshot)
           // A failure toast stays until closed, so it goes once a connection is up again.
           if (e.snapshot.conn?.phase === 'on') for (const kind of SETTLED_BY_CONNECT) dismiss(`notice-${kind}`)
+          // The window shows the block itself, so its toast goes once the block ends.
+          if (!e.snapshot.conn?.blocked) dismiss('notice-kill_switch_blocking')
           break
         case 'test_result':
           setSnap((s) => {

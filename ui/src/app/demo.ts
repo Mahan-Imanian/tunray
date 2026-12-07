@@ -47,6 +47,8 @@ const diagnosis = (r: LastResult) => ('reason' in r && r.reason === LOCAL_FAIL ?
 const CAUSE = new URLSearchParams(location.search).get('cause') as FailureCause | null
 // ?lost=1 shows a VPN-mode connection whose engine is checking a dropped link to the service.
 const LOST = new URLSearchParams(location.search).has('lost')
+// ?blocked=1 starts in VPN mode with the kill switch on, after VPN mode dropped, so traffic is blocked.
+const BLOCKED = new URLSearchParams(location.search).has('blocked')
 
 export function createDemoBackend(): Backend {
   let n = 0
@@ -67,9 +69,9 @@ export function createDemoBackend(): Backend {
     ...(protocol === 'OpenVPN' ? { vpn_only: true, needs_auth: true, has_auth: false } : {}),
   }))
   if (want > seed.length) servers.forEach((s, i) => (s.name = `${s.name} ${i + 1}`))
-  const conn: Snapshot['conn'] = { phase: 'off', live_id: null, target_id: null, verified_ms: null, since: null, socks: null, http: null, system_proxy: false }
+  const conn: Snapshot['conn'] = { phase: 'off', live_id: null, target_id: null, verified_ms: null, since: null, socks: null, http: null, system_proxy: false, ...(BLOCKED ? { vpn_mode: true, vpn_service: 'ready' as const, blocked: true } : {}) }
   let testing: Snapshot['testing'] = null
-  let settings: Settings = { system_proxy: false, routing: { mode: 'rules', rules: [] }, test_concurrency: 16, test_timeout_secs: 6, probe_url: 'https://www.gstatic.com/generate_204', auto_switch: true, socks_port: 10880, http_port: 10881, local_auth: true, allow_lan: false, mux: false, log_level: 'warning', bypass: 'localhost;127.*;10.*;192.168.*;<local>', sub_auto_hours: 12, sub_via_proxy: true, connect_on_launch: 'off' }
+  let settings: Settings = { system_proxy: false, routing: { mode: 'rules', rules: [] }, test_concurrency: 16, test_timeout_secs: 6, probe_url: 'https://www.gstatic.com/generate_204', auto_switch: true, socks_port: 10880, http_port: 10881, local_auth: true, allow_lan: false, mux: false, log_level: 'warning', bypass: 'localhost;127.*;10.*;192.168.*;<local>', sub_auto_hours: 12, sub_via_proxy: true, connect_on_launch: 'off', kill_switch: BLOCKED, kill_switch_lan: true }
   const groups = [...new Set(servers.map((s) => s.group))]
   const subs: SubView[] = groups.slice(0, 2).map((g, i) => ({ id: 'ds' + i, name: g, url: `https://provider${i + 1}.example/sub`, updated_at: Date.now() - (i + 1) * 3_600_000 * 5, error: null, auto: true, count: 0, updating: false }))
   const activity = new Map<string, ActivityEntry>()
@@ -119,6 +121,8 @@ export function createDemoBackend(): Backend {
     subs: subs.map((x) => ({ ...x, count: servers.filter((v) => v.group === x.name).length })),
   })
   const pushState = () => emit({ type: 'state', snapshot: snap() })
+  // The notice the engine sends when VPN mode drops under the kill switch.
+  if (BLOCKED) setTimeout(() => emit({ type: 'notice', level: 'error', title: 'VPN mode dropped, so traffic is blocked', detail: 'VPN mode turned off: Xray stopped 4 times in 60 s', kind: 'kill_switch_blocking', server: servers[0].name, cause: 'core_crashed' }), 1500)
   const outcome = (s: ServerView): LastResult => {
     const h = [...s.id].reduce((a, c) => a + c.charCodeAt(0), 0)
     if (FAIL === 'local') return { result: 'failed', reason: LOCAL_FAIL }
@@ -187,7 +191,7 @@ export function createDemoBackend(): Backend {
       }
     } else {
       s.real = res
-      Object.assign(conn, { phase: 'on', live_id: s.id, since: Date.now(), verified_ms: res.ms, socks: '127.0.0.1:10880', http: '127.0.0.1:10881', auth: 'demo:demo' })
+      Object.assign(conn, { blocked: false, phase: 'on', live_id: s.id, since: Date.now(), verified_ms: res.ms, socks: '127.0.0.1:10880', http: '127.0.0.1:10881', auth: 'demo:demo' })
       if (LOST) Object.assign(conn, { vpn_mode: true, vpn_service: 'lost' })
       log('info', 'app', `Connected to ${s.name}: verified in ${res.ms} ms`)
     }
@@ -238,7 +242,7 @@ export function createDemoBackend(): Backend {
         return connect(req)
       case 'disconnect':
         connGen++
-        Object.assign(conn, { phase: 'off', live_id: null, target_id: null, since: null, verified_ms: null, socks: null, http: null })
+        Object.assign(conn, { phase: 'off', live_id: null, target_id: null, since: null, verified_ms: null, socks: null, http: null, blocked: false })
         pushState()
         return null
       case 'set_vpn_mode':
@@ -254,6 +258,8 @@ export function createDemoBackend(): Backend {
         const rules = req.settings.routing.rules.map((r, i) => ({ ...r, match: normalize(r.match), id: r.id || `d${Date.now()}${i}` }))
         settings = { ...req.settings, system_proxy: conn.system_proxy, routing: { ...req.settings.routing, rules } }
         for (const [h, e] of activity) activity.set(h, { ...e, rule: route(h).rule })
+        // Like the engine: turning the kill switch off lifts its block.
+        if (!settings.kill_switch) conn.blocked = false
         pushState()
         return { ...settings, presets: PRESETS }
       }

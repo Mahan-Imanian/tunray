@@ -671,6 +671,8 @@ export default function VpnApp() {
   const errorCount = useMemo(() => logs.filter((l) => l.level === 'error').length, [logs])
   // Whole PC first, then leaving VPN mode, so the reconnect after it already has the right ports.
   const setMode = async (m: Mode) => {
+    // Leaving VPN mode would lift the kill switch's block, so that takes a Disconnect first.
+    if (conn?.blocked && m !== 'vpn') return void toast.warning(t('Disconnect first to change the mode.'))
     try {
       if (m === 'vpn') return void (await call({ type: 'set_vpn_mode', enabled: true }))
       if ((conn?.system_proxy ?? false) !== (m === 'system')) await call({ type: 'set_system_proxy', enabled: m === 'system' })
@@ -800,6 +802,7 @@ export default function VpnApp() {
           disabled={engineDown}
           linkLost={!link.connected && snap != null}
           serviceLost={conn?.vpn_service === 'lost'}
+          blocked={conn?.blocked}
           compact={page === 'overview'}
           rail={rail}
           onConnect={() => {

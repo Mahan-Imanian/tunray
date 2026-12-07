@@ -417,6 +417,14 @@ export const CSS = `
 .hy .cw-more:hover { text-decoration:underline; }
 .hy .cw-detail { padding:0 8px; font-size:12px; color:var(--t2); }
 .hy .cw-detail p { margin:0 0 4px; }
+.hy .glyph.blocked { color:var(--md-warning); }
+.hy .cm-block, .hy .hero-block { margin:0; padding:8px 10px; border-radius:8px; background:rgba(255,179,64,.08); font-size:12px; line-height:17px; color:var(--t1); }
+.hy .hero-block { margin-top:12px; font-size:13px; line-height:19px; max-width:72ch; }
+.hy .cm-btns { display:flex; gap:8px; }
+.hy .hero.blocked .hero-top { flex-wrap:wrap; row-gap:10px; }
+.hy .cm-btns .cm-btn { flex:1; min-width:0; }
+.hy .set-note { margin:8px 0 0; font-size:12px; color:var(--t2); }
+.hy .srow.nested { padding-inline-start:24px; }
 .hy .ov { align-items:start; }
 .hy .hero-time { font:500 13px/18px "Cascadia Mono",Consolas,monospace; color:var(--t3); font-variant-numeric:tabular-nums; margin-left:4px; }
 .hy .hroute { max-width:720px; }
