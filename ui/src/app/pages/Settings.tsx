@@ -812,7 +812,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                 </li>
                 <li>
                   <Check size={14} aria-hidden />
-                  <span>{t('In VPN mode, website names are looked up through your server: by Google and Cloudflare DNS, or by 1.1.1.1 for OpenVPN.')}</span>
+                  <span>{t('In VPN mode, website names are looked up through your server: by Google DNS, or for OpenVPN by Google and Cloudflare DNS.')}</span>
                 </li>
                 <li className="no">
                   <X size={14} aria-hidden />
