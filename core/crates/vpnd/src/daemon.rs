@@ -223,6 +223,21 @@ fn fragment_for_start(s: &Settings, p: &Profile, service_version: u32) -> Result
     Ok(Some(s.fragment_settings.clone()))
 }
 
+/// Said when a SOCKS or HTTP server is used in VPN mode but the installed service is from before them.
+const PROXY_OLD_SERVICE: &str = "SOCKS and HTTP servers in VPN mode need a newer TunRay service";
+
+fn is_proxy_server(p: &Profile) -> bool {
+    matches!(p.protocol, vpn_core::model::Protocol::Socks { .. } | vpn_core::model::Protocol::Http { .. })
+}
+
+/// An older service can't read a SOCKS or HTTP server at all, so the Start is refused here with the reason.
+fn proxy_server_check(p: &Profile, service_version: u32) -> Result<(), String> {
+    if is_proxy_server(p) && service_version < vpn_svc::proto::PROXY_SERVER_VERSION {
+        return Err(format!("{PROXY_OLD_SERVICE}. Reinstall TunRay to update it, or use App ports or Whole PC with this server."));
+    }
+    Ok(())
+}
+
 /// A failure of a server whose link turns certificate checks off gets that named, since it's the likely cause.
 fn with_insecure_hint(p: &Profile, why: String) -> String {
     match vpn_core::certpin::insecure_reason(p) {
@@ -361,6 +376,7 @@ fn local_failure(detail: &str) -> bool {
         vpn_svc::proto::KILL_SWITCH_FAILED,
         KILL_SWITCH_OLD_SERVICE,
         FRAGMENT_OLD_SERVICE,
+        PROXY_OLD_SERVICE,
     ]
     .iter()
     .any(|m| detail.contains(m))
@@ -450,6 +466,7 @@ const CAUSES: &[(&str, &[&str])] = &[
     ("kill_switch_failed", &[vpn_svc::proto::KILL_SWITCH_FAILED]),
     ("kill_switch_old_service", &[KILL_SWITCH_OLD_SERVICE]),
     ("fragment_old_service", &[FRAGMENT_OLD_SERVICE]),
+    ("proxy_old_service", &[PROXY_OLD_SERVICE]),
     ("insecure_link", &["turns certificate checks off (insecure=1)"]),
     ("ovpn_auth_refused", &[vpn_svc::proto::OVPN_AUTH_REFUSED]),
     ("ovpn_turned_away", &[vpn_svc::proto::OVPN_TURNED_AWAY]),
@@ -3013,13 +3030,13 @@ impl Daemon {
         let settings = self.inner.lock().await.settings.clone();
         let (dns, probe) = (settings.vpn_dns.clone(), settings.probe_url.clone());
         // Asked each time, since the service can be updated while the engine runs.
-        let version = if settings.kill_switch || (settings.fragment && vpn_core::antifilter::fragment_applies(&profile)) {
+        let version = if settings.kill_switch || is_proxy_server(&profile) || (settings.fragment && vpn_core::antifilter::fragment_applies(&profile)) {
             self.svc_call(vpn_svc::proto::Request::Hello).await.and_then(|v| Ok(serde_json::from_value::<vpn_svc::proto::Hello>(v)?.version)).map_err(|e| format!("{e:#}"))
         } else {
             Ok(vpn_svc::proto::PROTOCOL_VERSION)
         };
         let (kill, fragment) = match version {
-            Ok(v) => (kill_options(&settings, v), fragment_for_start(&settings, &profile, v)),
+            Ok(v) => (proxy_server_check(&profile, v).and_then(|_| kill_options(&settings, v)), fragment_for_start(&settings, &profile, v)),
             Err(e) => (Err(e.clone()), Err(e)),
         };
         // A refused split stops the start the same way a refused kill switch does.
@@ -3983,7 +4000,10 @@ mod link_tests {
 
 #[cfg(test)]
 mod kill_switch_tests {
-    use super::{FRAGMENT_OLD_SERVICE, KILL_SWITCH_OLD_SERVICE, Settings, blocked_retry_wait, fragment_for_start, kill_options, local_failure, shaping, with_insecure_hint};
+    use super::{
+        FRAGMENT_OLD_SERVICE, KILL_SWITCH_OLD_SERVICE, PROXY_OLD_SERVICE, Settings, blocked_retry_wait, fragment_for_start, kill_options, local_failure, proxy_server_check, shaping,
+        with_insecure_hint,
+    };
     use vpn_svc::proto::{KILL_SWITCH_VERSION, KillOptions};
 
     #[test]
@@ -4040,6 +4060,17 @@ mod kill_switch_tests {
         assert_eq!(fragment_for_start(&on, &hy, 1), Ok(None));
         let e = fragment_for_start(&on, &tls, vpn_svc::proto::FRAGMENT_VERSION - 1).unwrap_err();
         assert!(e.starts_with(FRAGMENT_OLD_SERVICE) && local_failure(&e), "{e}");
+    }
+
+    #[test]
+    fn an_older_service_is_not_sent_a_socks_or_http_server() {
+        let socks = vpn_core::parse::parse_link("socks://dXNlcjpwYXNz@203.0.113.1:1080#s").unwrap();
+        let vless = vpn_core::parse::parse_link("vless://1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10@203.0.113.1:443?security=tls#v").unwrap();
+        assert_eq!(proxy_server_check(&socks, vpn_svc::proto::PROXY_SERVER_VERSION), Ok(()));
+        assert_eq!(proxy_server_check(&vless, 1), Ok(()));
+        let e = proxy_server_check(&socks, vpn_svc::proto::PROXY_SERVER_VERSION - 1).unwrap_err();
+        assert!(e.starts_with(PROXY_OLD_SERVICE) && local_failure(&e), "{e}");
+        assert_eq!(super::cause_of(&e), Some("proxy_old_service"));
     }
 
     #[test]
