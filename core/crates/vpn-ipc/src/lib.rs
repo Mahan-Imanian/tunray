@@ -168,6 +168,11 @@ pub enum Request {
         #[serde(default)]
         settings: bool,
     },
+    /// Starts or stops `Event::Traffic` for this connection to the engine. It comes once a second while connected
+    /// and any connection watches, and costs nothing while none does.
+    WatchTraffic {
+        on: bool,
+    },
     Shutdown,
 }
 
@@ -297,6 +302,15 @@ pub struct ConnView {
     /// internet until VPN mode runs again or the user disconnects.
     #[serde(default)]
     pub blocked: bool,
+    /// Bytes since connecting, as last counted. Missing until the first count, and after a disconnect.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub traffic: Option<TrafficTotals>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrafficTotals {
+    pub up_total: u64,
+    pub down_total: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -305,6 +319,9 @@ pub struct TestingView {
     pub done: usize,
     pub total: usize,
     pub started_at: u64,
+    /// The engine started this run on its own schedule (Retest in the background), not the user.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub background: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -475,14 +492,18 @@ pub enum Event {
         cancelled: bool,
         #[serde(default)]
         removed: usize,
+        /// A run the engine started on its own schedule.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        background: bool,
     },
     Notice {
         level: String,
         title: String,
         detail: Option<String>,
         /// Codes the app explains in the user's language: "connect_failed", "switch_failed", "vpn_failed", "server_down",
-        /// "kill_switch_blocking" (VPN mode dropped and the kill switch blocks traffic) or "tests_blocked" (failed tests
-        /// weren't saved while the kill switch blocked).
+        /// "kill_switch_blocking" (VPN mode dropped and the kill switch blocks traffic), "tests_blocked" (failed tests
+        /// weren't saved while the kill switch blocked) or "moved_faster" (a background retest moved the connection to
+        /// `server`, which answered in `amount` ms, from `kept`).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         kind: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -508,6 +529,14 @@ pub enum Event {
     },
     Health {
         point: HealthPoint,
+    },
+    /// Live speeds in bytes a second, and the bytes since connecting, counted where apps hand traffic to TunRay.
+    /// Once a second while connected, only while a connection asked for it with `WatchTraffic`.
+    Traffic {
+        up_per_sec: u64,
+        down_per_sec: u64,
+        up_total: u64,
+        down_total: u64,
     },
 }
 
@@ -584,9 +613,25 @@ mod tests {
     }
 
     #[test]
+    fn traffic_events_and_watch_requests_round_trip() {
+        let req: Request = serde_json::from_str(r#"{"type":"watch_traffic","on":true}"#).unwrap();
+        assert!(matches!(req, Request::WatchTraffic { on: true }));
+        let ev = serde_json::to_value(Event::Traffic { up_per_sec: 1_000, down_per_sec: 2_500_000, up_total: 40_000, down_total: 90_000_000 }).unwrap();
+        assert_eq!(ev, serde_json::json!({ "type": "traffic", "up_per_sec": 1_000, "down_per_sec": 2_500_000, "up_total": 40_000, "down_total": 90_000_000 }));
+        let fin = serde_json::to_value(Event::TestFinished { kind: TestKind::Real, ok: 1, total: 2, cancelled: false, removed: 0, background: false }).unwrap();
+        assert!(fin.get("background").is_none(), "a run the user started reads as before");
+        let old: TestingView = serde_json::from_str(r#"{"kind":"real","done":0,"total":3,"started_at":1}"#).unwrap();
+        assert!(!old.background);
+    }
+
+    #[test]
     fn conn_view_from_an_older_engine_is_not_blocked() {
         let v: ConnView = serde_json::from_str(r#"{"phase":"off","live_id":null,"target_id":null,"verified_ms":null,"since":null,"socks":null,"http":null,"system_proxy":false}"#).unwrap();
-        assert!(!v.blocked);
-        assert_eq!(serde_json::to_value(ConnView { blocked: true, ..v }).unwrap()["blocked"], serde_json::json!(true));
+        assert!(!v.blocked && v.traffic.is_none());
+        assert!(serde_json::to_value(&v).unwrap().get("traffic").is_none());
+        let counted = ConnView { blocked: true, traffic: Some(TrafficTotals { up_total: 5, down_total: 9 }), ..v };
+        let j = serde_json::to_value(counted).unwrap();
+        assert_eq!(j["blocked"], serde_json::json!(true));
+        assert_eq!(j["traffic"], serde_json::json!({ "up_total": 5, "down_total": 9 }));
     }
 }
