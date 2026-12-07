@@ -228,7 +228,7 @@ async fn a_server_xray_refuses_does_not_stop_the_rest_of_the_test() {
 async fn configs_that_go_around_another_vpn_are_valid_xray() {
     let Some(bin) = xray() else { return };
     let p = parse_link(&format!("vless://{UUID}@203.0.113.30:443?security=reality&sni=example.com&pbk={PBK}&sid=ab&type=tcp#r")).unwrap();
-    let plan = vpn_core::xray::config::test_config_via(std::slice::from_ref(&p), &[20500], &Credentials::random(), Some("Wi-Fi"));
+    let plan = vpn_core::xray::config::test_config_via(std::slice::from_ref(&p), &[20500], &Credentials::random(), Some("Wi-Fi"), &Default::default());
     assert_eq!(plan.config["outbounds"][0]["streamSettings"]["sockopt"]["interface"], "Wi-Fi");
     config_check(&bin, &plan.config).await.expect("Xray rejected the test config with an interface");
     let local = LocalInbound { socks_port: 20501, http_port: 20502, creds: Credentials::random(), system_port: None, allow_lan: false, auth: true };
@@ -426,4 +426,160 @@ async fn cancel_stops_a_speed_test() {
     let results = tester::speed_all(&bin, &[first, second], &opts, &cancel, |_| {}).await.unwrap();
     assert!(started.elapsed() < Duration::from_secs(8), "{:?}", started.elapsed());
     assert!(results.iter().all(|r| r.outcome == tester::SpeedOutcome::Cancelled), "{results:?}");
+}
+
+/// A self-signed certificate from Xray itself, as the inline lines its config takes, and the certificate's SHA-256.
+fn self_signed(bin: &std::path::Path) -> (serde_json::Value, String) {
+    use base64::Engine;
+    let out = std::process::Command::new(bin).args(["tls", "cert", "--domain=tunray.test", "--expire=48h"]).output().unwrap();
+    let cert: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let body: String = cert["certificate"].as_array().unwrap().iter().filter_map(|l| l.as_str()).filter(|l| !l.starts_with("-----")).collect();
+    let der = base64::engine::general_purpose::STANDARD.decode(body).unwrap();
+    (json!({ "certificate": cert["certificate"], "key": cert["key"] }), hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&der)))
+}
+
+async fn local_tls_server(bin: &std::path::Path, cert: &serde_json::Value) -> (tokio::process::Child, Profile) {
+    let port = free_ports(1).unwrap()[0];
+    let cfg = json!({
+        "log": { "loglevel": "error" },
+        "inbounds": [{ "listen": "127.0.0.1", "port": port, "protocol": "vless", "settings": { "clients": [{ "id": UUID }], "decryption": "none" },
+                       "streamSettings": { "network": "raw", "security": "tls", "tlsSettings": { "certificates": [cert] } } }],
+        "outbounds": [{ "protocol": "freedom", "settings": { "finalRules": [{ "action": "allow", "ip": ["127.0.0.0/8", "::1/128"] }] } }]
+    });
+    let child = spawn(bin, &cfg).await.unwrap();
+    wait_port(port, Duration::from_secs(8)).await.unwrap();
+    let profile = parse_link(&format!("vless://{UUID}@127.0.0.1:{port}?type=tcp&security=tls&sni=tunray.test&allowInsecure=1&encryption=none#self-signed")).unwrap();
+    (child, profile)
+}
+
+#[tokio::test]
+async fn a_self_signed_server_works_once_its_certificate_is_pinned() {
+    let Some(bin) = xray() else { return };
+    let (cert, want) = self_signed(&bin);
+    let (_server, mut p) = local_tls_server(&bin, &cert).await;
+    assert!(vpn_core::certpin::can_pin(&p));
+    let probe = format!("http://localhost:{}/", probe_server().await);
+    let opts = TestOptions { probe_url: probe, timeout: Duration::from_secs(4), ..Default::default() };
+    let r = tester::real_delay_all(&bin, std::slice::from_ref(&p), &opts, &CancellationToken::new(), |_| {}).await.unwrap();
+    assert!(matches!(r[0].outcome, Outcome::Failed { .. }), "an unpinned self-signed server passed: {:?}", r[0].outcome);
+    let got = vpn_core::certpin::fetch_sha256(&p, Duration::from_secs(5)).await.unwrap();
+    assert_eq!(got, want);
+    p.extra.insert("pcs".into(), got);
+    assert!(!vpn_core::certpin::can_pin(&p));
+    let r = tester::real_delay_all(&bin, std::slice::from_ref(&p), &opts, &CancellationToken::new(), |_| {}).await.unwrap();
+    assert!(matches!(r[0].outcome, Outcome::Ok { .. }), "{:?}", r[0].outcome);
+    // The same server with its TLS hello split into small pieces: Xray's fragment mask on the real connection.
+    let split = vpn_core::antifilter::Shaping { fragment: Some(vpn_core::antifilter::Fragment { packets: "tlshello".into(), length: (5, 20), delay: (1, 2) }), fingerprint: "chrome".into() };
+    let opts = TestOptions { shaping: split, ..opts };
+    let r = tester::real_delay_all(&bin, std::slice::from_ref(&p), &opts, &CancellationToken::new(), |_| {}).await.unwrap();
+    assert!(matches!(r[0].outcome, Outcome::Ok { .. }), "the fragmented hello didn't get through: {:?}", r[0].outcome);
+}
+
+#[tokio::test]
+async fn fragment_and_port_hopping_configs_pass_xray_validation() {
+    let Some(bin) = xray() else { return };
+    let tuning = vpn_core::xray::config::Tuning { shaping: vpn_core::antifilter::Shaping { fragment: Some(Default::default()), fingerprint: "chrome".into() }, ..Default::default() };
+    let links = [
+        format!("vless://{UUID}@203.0.113.60:443?type=tcp&security=reality&pbk={PBK}&sid=ab12&sni=www.example.com&flow=xtls-rprx-vision#reality"),
+        format!("vless://{UUID}@203.0.113.61:443?type=ws&path=%2Fw&security=tls&sni=a.example.com#ws"),
+        format!("vless://{UUID}@203.0.113.62:443?type=xhttp&path=%2Fx&security=tls&sni=a.example.com#xhttp"),
+        "hy2://pw@203.0.113.63:443,20000-30000?sni=hy.example.com&hop-interval=10-20#hop".to_string(),
+        "hy2://pw@203.0.113.64:20000-20100?sni=hy.example.com&obfs=salamander&obfs-password=m#hop-obfs".to_string(),
+    ];
+    for l in links {
+        let p = parse_link(&l).unwrap();
+        let local = LocalInbound { socks_port: 20520, http_port: 20521, creds: Credentials::random(), system_port: None, allow_lan: false, auth: true };
+        let cfg = vpn_core::xray::config::connect_config_tuned(&p, &local, &vpn_core::routing::Routing::default(), &tuning).unwrap();
+        config_check(&bin, &cfg).await.unwrap_or_else(|e| panic!("{}: {e:#}", p.name));
+        let tun = vpn_core::xray::config::TunOptions { fragment: Some(Default::default()), ..Default::default() };
+        let cfg = vpn_core::xray::config::tun_config(&p, &local, &tun).unwrap();
+        config_check(&bin, &cfg).await.unwrap_or_else(|e| panic!("VPN mode {}: {e:#}", p.name));
+    }
+}
+
+/// Stands in for the port forwarding a Hysteria2 server uses for port hopping: every port of `ports` leads to the one
+/// server port, as a firewall rule would. Each client socket and port pair gets its own way to the server, so a hop
+/// reaches the server as a new path of the same connection.
+async fn hop_forwarder(ports: &[u16], server: u16, used: std::sync::Arc<std::sync::Mutex<std::collections::HashSet<u16>>>) {
+    use std::sync::Arc;
+    for &port in ports {
+        let front = Arc::new(tokio::net::UdpSocket::bind(("127.0.0.1", port)).await.unwrap());
+        let used = used.clone();
+        tokio::spawn(async move {
+            let mut ways: std::collections::HashMap<std::net::SocketAddr, Arc<tokio::net::UdpSocket>> = Default::default();
+            let mut buf = vec![0u8; 65536];
+            loop {
+                let Ok((n, from)) = front.recv_from(&mut buf).await else { return };
+                used.lock().unwrap().insert(port);
+                let way = match ways.get(&from) {
+                    Some(w) => w.clone(),
+                    None => {
+                        let w = Arc::new(tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap());
+                        w.connect(("127.0.0.1", server)).await.unwrap();
+                        let (back, w2) = (front.clone(), w.clone());
+                        tokio::spawn(async move {
+                            let mut b = vec![0u8; 65536];
+                            while let Ok(n) = w2.recv(&mut b).await {
+                                let _ = back.send_to(&b[..n], from).await;
+                            }
+                        });
+                        ways.insert(from, w.clone());
+                        w
+                    }
+                };
+                let _ = way.send(&buf[..n]).await;
+            }
+        });
+    }
+}
+
+#[tokio::test]
+async fn hysteria2_hops_between_ports_and_keeps_working() {
+    let Some(bin) = xray() else { return };
+    let (cert, sha) = self_signed(&bin);
+    let server_port = free_ports(1).unwrap()[0];
+    let server = json!({
+        "log": { "loglevel": "error" },
+        "inbounds": [{ "listen": "127.0.0.1", "port": server_port, "protocol": "hysteria", "settings": { "version": 2, "clients": [{ "auth": "pw" }] },
+                       "streamSettings": { "network": "hysteria", "hysteriaSettings": { "version": 2 }, "security": "tls", "tlsSettings": { "alpn": ["h3"], "certificates": [cert] } } }],
+        "outbounds": [{ "protocol": "freedom", "settings": { "finalRules": [{ "action": "allow", "ip": ["127.0.0.0/8", "::1/128"] }] } }]
+    });
+    let _server = spawn(&bin, &server).await.unwrap();
+    // Four ports in front of it. Only these are in the link, so every answer went through a hopped port.
+    let fronts: Vec<u16> = (0..4).map(|_| std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()).collect();
+    let used = std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashSet::new()));
+    hop_forwarder(&fronts, server_port, used.clone()).await;
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    let list = fronts.iter().map(u16::to_string).collect::<Vec<_>>().join(",");
+    let p = parse_link(&format!("hy2://pw@127.0.0.1:{list}?sni=tunray.test&pcs={sha}&hop-interval=5#hop")).unwrap();
+    assert_eq!(p.port, fronts[0]);
+    let probe = format!("http://localhost:{}/", probe_server().await);
+    let creds = Credentials::random();
+    let port = free_ports(1).unwrap()[0];
+    let plan = test_config(std::slice::from_ref(&p), &[port], &creds);
+    assert_eq!(plan.config["outbounds"][0]["streamSettings"]["finalmask"]["udp"][0]["type"], "udphop");
+    let mut client = spawn(&bin, &plan.config).await.unwrap();
+    wait_port(port, Duration::from_secs(8)).await.unwrap();
+    let proxy = reqwest::Proxy::all(format!("socks5h://{}:{}@127.0.0.1:{port}", creds.user, creds.pass)).unwrap();
+    let http = reqwest::Client::builder().proxy(proxy).timeout(Duration::from_secs(4)).build().unwrap();
+    // The server may still be starting while the other tests load the PC, so the first answer gets a few tries.
+    let answers = async |tries: u32| {
+        for _ in 0..tries {
+            if matches!(tester::measure_delay(&http, &probe).await, Ok(Ok(_))) {
+                return true;
+            }
+        }
+        false
+    };
+    assert!(answers(4).await, "no answer before the first hop");
+    // Every 5 s the connection moves to a new socket and a random port of the list. Wait until it has used a second
+    // port, which takes one hop three times in four.
+    let deadline = std::time::Instant::now() + Duration::from_secs(40);
+    while used.lock().unwrap().len() < 2 && std::time::Instant::now() < deadline {
+        let _ = tester::measure_delay(&http, &probe).await;
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    assert!(used.lock().unwrap().len() >= 2, "the client never hopped to another port");
+    assert!(answers(2).await, "no answer after a hop");
+    let _ = client.kill().await;
 }

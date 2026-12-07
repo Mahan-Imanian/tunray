@@ -304,19 +304,53 @@ fn parse_ss(s: &str) -> Result<Profile, LinkError> {
     }))
 }
 
+/// Splits a port list like "443,20000-30000" out of a link's authority, which a URL parser refuses, and puts the first
+/// port in its place. Returns the link unchanged when the port is a single number.
+fn split_port_list(s: &str) -> Result<(std::borrow::Cow<'_, str>, Option<String>), LinkError> {
+    let Some(start) = s.find("://").map(|i| i + 3) else { return Ok((s.into(), None)) };
+    let end = s[start..].find(['/', '?', '#']).map_or(s.len(), |i| start + i);
+    let host_start = s[start..end].rfind('@').map_or(start, |i| start + i + 1);
+    // An IPv6 address keeps its colons inside brackets, so the port comes after the closing one.
+    let after = s[host_start..end].rfind(']').map_or(host_start, |i| host_start + i);
+    let Some(colon) = s[after..end].rfind(':').map(|i| after + i) else { return Ok((s.into(), None)) };
+    let spec = &s[colon + 1..end];
+    if !spec.contains([',', '-']) {
+        return Ok((s.into(), None));
+    }
+    let (list, first) = crate::antifilter::parse_ports(spec).map_err(LinkError::Malformed)?;
+    Ok((format!("{}{}{}", &s[..colon + 1], first, &s[end..]).into(), Some(list)))
+}
+
 fn parse_hy2(s: &str) -> Result<Profile, LinkError> {
     let normalized = s.replacen("hy2://", "hysteria2://", 1);
+    let (normalized, ports) = split_port_list(&normalized)?;
     let u = Url::parse(&normalized).map_err(|e| LinkError::Malformed(e.to_string()))?;
     let password = if u.password().is_some() { format!("{}:{}", pct(u.username()), pct(u.password().unwrap_or(""))) } else { pct(u.username()) };
     let (address, port) = host_port(&u)?;
     let q = query_map(&u);
+    let mut extra = extras(&q);
+    // Port hopping: the list from the address wins over an mport= field. Kept tidy, since the id depends on it.
+    for k in ["mport", "hop-interval", "mportHopInt"] {
+        extra.remove(k);
+    }
+    let mport = match (ports, nonempty(q.get("mport"))) {
+        (Some(list), _) => Some(list),
+        (None, Some(m)) => Some(crate::antifilter::parse_ports(&m).map_err(LinkError::Malformed)?.0),
+        (None, None) => None,
+    };
+    if let Some(m) = mport {
+        extra.insert("mport".into(), m);
+        if let Some((a, b)) = nonempty(q.get("hop-interval")).or_else(|| nonempty(q.get("mportHopInt"))).and_then(|v| crate::antifilter::parse_hop_interval(&v)) {
+            extra.insert("hop-interval".into(), if a == b { a.to_string() } else { format!("{a}-{b}") });
+        }
+    }
     Ok(finish(Profile {
         id: String::new(),
         name: name_of(&u, &address),
         transport: Transport::Udp,
         security: Security::Tls { sni: nonempty(q.get("sni")), alpn: vec!["h3".into()], fingerprint: None, allow_insecure: truthy(q.get("insecure")) },
         protocol: Protocol::Hysteria2 { password, obfs: nonempty(q.get("obfs")), obfs_password: nonempty(q.get("obfs-password")) },
-        extra: extras(&q),
+        extra,
         group: String::new(),
         address,
         port,

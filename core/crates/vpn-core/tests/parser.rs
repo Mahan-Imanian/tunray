@@ -69,6 +69,43 @@ fn hysteria2_and_wireguard_parse() {
 }
 
 #[test]
+fn hysteria2_port_lists_become_port_hopping() {
+    let single = parse_link("hy2://pass@203.0.113.16:8443?sni=hy.example.com#one").unwrap();
+    assert_eq!(single.port, 8443);
+    assert!(!single.extra.contains_key("mport"));
+    let list = parse_link("hy2://pass@203.0.113.16:443,20000-30000?sni=hy.example.com&hop-interval=20s#hop").unwrap();
+    assert_eq!(list.port, 443);
+    assert_eq!(list.address, "203.0.113.16");
+    assert_eq!(list.extra.get("mport").map(String::as_str), Some("443,20000-30000"));
+    assert_eq!(list.extra.get("hop-interval").map(String::as_str), Some("20"));
+    let range = parse_link("hysteria2://pass@hy.example.com:20000-30000/?sni=hy.example.com#range").unwrap();
+    assert_eq!((range.port, range.extra.get("mport").map(String::as_str)), (20000, Some("20000-30000")));
+    let v6 = parse_link("hy2://pass@[2001:db8::1]:443,5000-6000?sni=hy.example.com#v6").unwrap();
+    assert_eq!((v6.address.as_str(), v6.port, v6.extra.get("mport").map(String::as_str)), ("2001:db8::1", 443, Some("443,5000-6000")));
+    let field = parse_link("hy2://pass@203.0.113.16:443?sni=hy.example.com&mport=443,20000-30000&mportHopInt=10-40#field").unwrap();
+    assert_eq!(field.extra.get("mport").map(String::as_str), Some("443,20000-30000"));
+    assert_eq!(field.extra.get("hop-interval").map(String::as_str), Some("10-40"));
+    assert!(!field.extra.contains_key("mportHopInt"));
+    // Same server, address and first port, but a different list: not a duplicate.
+    let other = parse_link("hy2://pass@203.0.113.16:443,40000-50000?sni=hy.example.com#hop").unwrap();
+    assert_ne!(list.id, other.id);
+    assert_ne!(list.id, parse_link("hy2://pass@203.0.113.16:443?sni=hy.example.com#hop").unwrap().id);
+    // The form before port lists keeps its id.
+    let mut plain = single.clone();
+    plain.extra.clear();
+    assert_eq!(plain.compute_id(), single.id);
+    for junk in [
+        "hy2://pass@203.0.113.16:443,abc?sni=x#j",
+        "hy2://pass@203.0.113.16:443,?sni=x#j",
+        "hy2://pass@203.0.113.16:0-10?sni=x#j",
+        "hy2://pass@203.0.113.16:443-70000?sni=x#j",
+        "hy2://pass@203.0.113.16:443?mport=1;2#j",
+    ] {
+        assert!(matches!(parse_link(junk), Err(vpn_core::parse::LinkError::Malformed(_))), "{junk}");
+    }
+}
+
+#[test]
 fn register_10_unknown_fields_never_reject_a_link() {
     let link = format!("vless://{UUID}@203.0.113.10:443?security=reality&pbk={PBK}&sni=a.example&brandNewServerField=42&another=yes#x");
     let p = parse_link(&link).unwrap();

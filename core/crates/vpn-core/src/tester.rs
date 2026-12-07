@@ -10,8 +10,9 @@ use serde::Serialize;
 pub use tokio_util::sync::CancellationToken;
 pub type CancelToken = CancellationToken;
 
+use crate::antifilter::Shaping;
 use crate::model::Profile;
-use crate::xray::config::{Credentials, test_config, test_config_via};
+use crate::xray::config::{Credentials, test_config_via};
 use crate::xray::core::config_check;
 use crate::xray::process::{free_ports, spawn, wait_port_or_exit};
 
@@ -59,11 +60,13 @@ pub struct TestOptions {
     pub interface: Option<String>,
     /// While true (a connect is running), no new probe starts, so the connect isn't slowed down.
     pub hold: Option<tokio::sync::watch::Receiver<bool>>,
+    /// TLS hello splitting and the default fingerprint, the same as connects use, so a test predicts a connect.
+    pub shaping: Shaping,
 }
 
 impl Default for TestOptions {
     fn default() -> Self {
-        Self { concurrency: 16, timeout: Duration::from_secs(6), probe_url: DEFAULT_PROBE.to_string(), interface: None, hold: None }
+        Self { concurrency: 16, timeout: Duration::from_secs(6), probe_url: DEFAULT_PROBE.to_string(), interface: None, hold: None, shaping: Shaping::default() }
     }
 }
 
@@ -264,8 +267,8 @@ async fn probe(port: u16, creds: &Credentials, opts: &TestOptions) -> Outcome {
     }
 }
 
-async fn rejected(bin: &std::path::Path, profiles: &[Profile], creds: &Credentials) -> Vec<(String, String)> {
-    let checks: Vec<_> = profiles.iter().map(|p| (p.id.clone(), test_config(std::slice::from_ref(p), &[20000], creds).config)).collect();
+async fn rejected(bin: &std::path::Path, profiles: &[Profile], creds: &Credentials, shaping: &Shaping) -> Vec<(String, String)> {
+    let checks: Vec<_> = profiles.iter().map(|p| (p.id.clone(), test_config_via(std::slice::from_ref(p), &[20000], creds, None, shaping).config)).collect();
     let bin = bin.to_path_buf();
     let found: Vec<Option<(String, String)>> = futures::stream::iter(checks)
         .map(|(id, config)| {
@@ -342,7 +345,7 @@ async fn pass(
         on_result(&r);
         results.push(r);
     };
-    let Some((mut child, runnable)) = launch(bin, profiles, &creds, iface, cancel, &mut early).await? else { return Ok(results) };
+    let Some((mut child, runnable)) = launch(bin, profiles, &creds, iface, &opts.shaping, cancel, &mut early).await? else { return Ok(results) };
     let mut stream = futures::stream::iter(runnable)
         .map(|(id, port)| {
             let creds = creds.clone();
@@ -373,6 +376,7 @@ async fn launch(
     profiles: &[Profile],
     creds: &Credentials,
     iface: Option<&str>,
+    shaping: &Shaping,
     cancel: &CancellationToken,
     early: &mut (dyn FnMut(String, Outcome) + Send),
 ) -> Result<Option<(tokio::process::Child, Vec<(String, u16)>)>> {
@@ -380,7 +384,7 @@ async fn launch(
     let mut checked = false;
     loop {
         let ports = free_ports(profiles.len())?;
-        let plan = test_config_via(&profiles, &ports, creds, iface);
+        let plan = test_config_via(&profiles, &ports, creds, iface, shaping);
         let mut runnable = Vec::new();
         for (id, port) in &plan.ports {
             match port {
@@ -401,7 +405,7 @@ async fn launch(
         // One server Xray refuses stops the whole run, so take those out and test the rest.
         checked = true;
         profiles.retain(|p| runnable.iter().any(|(id, _)| *id == p.id));
-        let bad = rejected(bin, &profiles, creds).await;
+        let bad = rejected(bin, &profiles, creds, shaping).await;
         if bad.is_empty() {
             return Err(e);
         }
@@ -457,11 +461,12 @@ pub struct SpeedOptions {
     pub hold: Option<tokio::sync::watch::Receiver<bool>>,
     /// The adapter Xray reaches the servers through, as with delay tests. None lets Windows route it.
     pub interface: Option<String>,
+    pub shaping: Shaping,
 }
 
 impl Default for SpeedOptions {
     fn default() -> Self {
-        Self { url: DEFAULT_SPEED_URL.into(), max_bytes: 10_000_000, max_time: Duration::from_secs(10), concurrency: 1, hold: None, interface: None }
+        Self { url: DEFAULT_SPEED_URL.into(), max_bytes: 10_000_000, max_time: Duration::from_secs(10), concurrency: 1, hold: None, interface: None, shaping: Shaping::default() }
     }
 }
 
@@ -541,7 +546,7 @@ pub async fn speed_all<F: FnMut(&SpeedResult) + Send>(bin: &std::path::Path, pro
         on_result(&r);
         results.push(r);
     };
-    let Some((mut child, runnable)) = launch(bin, profiles, &creds, opts.interface.as_deref(), cancel, &mut early).await? else { return Ok(results) };
+    let Some((mut child, runnable)) = launch(bin, profiles, &creds, opts.interface.as_deref(), &opts.shaping, cancel, &mut early).await? else { return Ok(results) };
     let url = speed_url(&opts.url, opts.max_bytes);
     let mut stream = futures::stream::iter(runnable)
         .map(|(id, port)| {

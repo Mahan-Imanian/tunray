@@ -3,6 +3,7 @@
 
 use serde_json::{Value, json};
 
+use crate::antifilter::{Fragment, Shaping, shape, udphop_mask};
 use crate::model::{Profile, Protocol, Security, Transport};
 
 #[derive(Debug, thiserror::Error, PartialEq)]
@@ -59,11 +60,13 @@ pub struct Tuning {
     pub interface: Option<String>,
     /// Loopback port for Xray's routing API, so rule changes reach a running core without a restart.
     pub api_port: Option<u16>,
+    /// TLS hello splitting and the default fingerprint, as for tests.
+    pub shaping: Shaping,
 }
 
 impl Default for Tuning {
     fn default() -> Self {
-        Self { mux: false, log_level: "warning".into(), interface: None, api_port: None }
+        Self { mux: false, log_level: "warning".into(), interface: None, api_port: None, shaping: Shaping::default() }
     }
 }
 
@@ -178,10 +181,15 @@ pub fn outbound(p: &Profile, tag: &str) -> Result<Value, ConfigError> {
             let mut st = stream(p);
             st["network"] = json!("hysteria");
             st["hysteriaSettings"] = json!({ "version": 2, "auth": password });
+            // Port hopping opens the sockets itself, so Xray takes it only as the first mask.
+            let mut masks: Vec<Value> = udphop_mask(p).into_iter().collect();
             match (obfs.as_deref(), obfs_password) {
                 (None | Some("") | Some("none"), _) => {}
-                (Some("salamander"), Some(pw)) => st["finalmask"] = json!({ "udp": [{ "type": "salamander", "settings": { "password": pw } }] }),
+                (Some("salamander"), Some(pw)) => masks.push(json!({ "type": "salamander", "settings": { "password": pw } })),
                 _ => return Err(ConfigError::Unsupported("This Hysteria2 obfuscation")),
+            }
+            if !masks.is_empty() {
+                st["finalmask"] = json!({ "udp": masks });
             }
             json!({ "protocol": "hysteria", "settings": { "version": 2, "address": p.address, "port": p.port }, "streamSettings": st })
         }
@@ -232,6 +240,7 @@ pub fn proxy_rules(routing: &crate::routing::Routing) -> Vec<Value> {
 
 pub fn connect_config_tuned(p: &Profile, local: &LocalInbound, routing: &crate::routing::Routing, tuning: &Tuning) -> Result<Value, ConfigError> {
     let mut proxy = outbound(p, "proxy")?;
+    shape(&mut proxy, p, &tuning.shaping);
     if tuning.mux && mux_allowed(p) {
         proxy["mux"] = json!({ "enabled": true, "concurrency": 8 });
     }
@@ -283,6 +292,8 @@ pub struct TunOptions {
     pub proxy_interface: Option<String>,
     /// The server's addresses, looked up before the adapter came up, when the profile names it by domain.
     pub server_ips: Vec<std::net::IpAddr>,
+    /// Split the TLS hello. The default fingerprint is already in the profile the engine sent.
+    pub fragment: Option<Fragment>,
 }
 
 impl Default for TunOptions {
@@ -297,6 +308,7 @@ impl Default for TunOptions {
             api_port: None,
             proxy_interface: None,
             server_ips: Vec::new(),
+            fragment: None,
         }
     }
 }
@@ -337,7 +349,11 @@ pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result
     let proxy = match &tun.proxy_interface {
         // Names are looked up by Xray's own DNS: the system resolver is captured by this TUN, so it would loop back here.
         Some(name) => json!({ "tag": "proxy", "protocol": "freedom", "settings": { "domainStrategy": "UseIPv4" }, "streamSettings": { "sockopt": { "interface": name } } }),
-        None => outbound(p, "proxy")?,
+        None => {
+            let mut o = outbound(p, "proxy")?;
+            shape(&mut o, p, &Shaping { fragment: tun.fragment.clone(), fingerprint: String::new() });
+            o
+        }
     };
     let mut cfg = assemble(proxy, &LocalInbound { system_port: None, ..local.clone() }, &crate::routing::Routing::default(), &Tuning::default());
     let gateway = std::net::Ipv4Addr::from(u32::from(tun.subnet.0) + 1);
@@ -401,7 +417,7 @@ pub struct TestPlan {
 }
 
 pub fn test_config(profiles: &[Profile], free: &[u16], creds: &Credentials) -> TestPlan {
-    test_config_via(profiles, free, creds, None)
+    test_config_via(profiles, free, creds, None, &Shaping::default())
 }
 
 /// A server on this PC or the local network. Binding to the real adapter, as is done around another VPN, buys nothing
@@ -417,7 +433,7 @@ pub fn on_local_network(address: &str) -> bool {
     }
 }
 
-pub fn test_config_via(profiles: &[Profile], free: &[u16], creds: &Credentials, iface: Option<&str>) -> TestPlan {
+pub fn test_config_via(profiles: &[Profile], free: &[u16], creds: &Credentials, iface: Option<&str>, shaping: &Shaping) -> TestPlan {
     let mut inbounds = Vec::new();
     let mut outbounds = Vec::new();
     let mut rules = Vec::new();
@@ -427,6 +443,7 @@ pub fn test_config_via(profiles: &[Profile], free: &[u16], creds: &Credentials, 
         let out_tag = format!("o{i}");
         match outbound(p, &out_tag) {
             Ok(mut o) => {
+                shape(&mut o, p, shaping);
                 if let Some(name) = iface
                     && !on_local_network(&p.address)
                 {
@@ -489,6 +506,120 @@ mod tests {
         let c = tun(NAMED, &["2001:db8::1"]);
         assert_eq!(c["dns"]["hosts"]["srv.example.net"], json!(["2001:db8::1"]));
         assert_eq!(c["outbounds"][0]["streamSettings"]["sockopt"]["domainStrategy"], "UseIPv6");
+    }
+
+    const UUID: &str = "1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10";
+    const PBK: &str = "q3Jt0JcVbH5mSx2b8tQe3n1ZgKp7rLw9yUa6dFh4XcM";
+
+    fn fragmented() -> Shaping {
+        Shaping { fragment: Some(Fragment::default()), fingerprint: String::new() }
+    }
+
+    fn proxy_of(link: &str, tuning: &Tuning) -> Value {
+        let p = crate::parse::parse_link(link).unwrap();
+        let local = LocalInbound::loopback(10880, 10881, Credentials::random());
+        let cfg = connect_config_tuned(&p, &local, &crate::routing::Routing::default(), tuning).unwrap();
+        cfg["outbounds"][0].clone()
+    }
+
+    #[test]
+    fn the_fragment_goes_on_tls_and_reality_over_tcp_only() {
+        let split = [
+            format!("vless://{UUID}@203.0.113.1:443?type=tcp&security=reality&pbk={PBK}&sni=a.example&flow=xtls-rprx-vision#r"),
+            format!("vless://{UUID}@203.0.113.1:443?type=ws&path=%2Fw&security=tls&sni=a.example#ws"),
+            format!("vless://{UUID}@203.0.113.1:443?type=grpc&serviceName=s&security=tls&sni=a.example#g"),
+            format!("vless://{UUID}@203.0.113.1:443?type=httpupgrade&path=%2Fu&security=tls&sni=a.example#hu"),
+            format!("vless://{UUID}@203.0.113.1:443?type=xhttp&path=%2Fx&security=reality&pbk={PBK}&sni=a.example#x"),
+            "trojan://pw@203.0.113.1:443?sni=a.example#t".to_string(),
+        ];
+        let tuning = Tuning { shaping: fragmented(), ..Default::default() };
+        for l in &split {
+            let o = proxy_of(l, &tuning);
+            assert_eq!(o["streamSettings"]["finalmask"]["tcp"], json!([Fragment::default().mask()]), "{l}");
+        }
+        let left = [
+            format!("vless://{UUID}@203.0.113.1:443?type=tcp&security=none#plain"),
+            format!("vless://{UUID}@203.0.113.1:443?type=kcp&security=tls&sni=a.example#kcp"),
+            "hy2://pw@203.0.113.1:443?sni=a.example#hy".to_string(),
+            "ss://YWVzLTI1Ni1nY206cHc@203.0.113.1:8388#ss".to_string(),
+        ];
+        for l in &left {
+            let o = proxy_of(l, &tuning);
+            assert!(o["streamSettings"]["finalmask"].get("tcp").is_none(), "{l}");
+        }
+    }
+
+    #[test]
+    fn no_shaping_builds_the_same_config_as_before() {
+        let links = [
+            format!("vless://{UUID}@203.0.113.1:443?type=ws&path=%2Fw&security=tls&sni=a.example#ws"),
+            format!("vless://{UUID}@203.0.113.1:443?type=tcp&security=reality&pbk={PBK}&sni=a.example#r"),
+            "hy2://pw@203.0.113.1:443?sni=a.example&obfs=salamander&obfs-password=m#hy".to_string(),
+        ];
+        for l in &links {
+            let p = crate::parse::parse_link(l).unwrap();
+            let mut plain = outbound(&p, "proxy").unwrap();
+            shape(&mut plain, &p, &Shaping::default());
+            assert_eq!(plain, outbound(&p, "proxy").unwrap(), "{l}");
+        }
+        let o = proxy_of(&links[0], &Tuning::default());
+        assert!(o["streamSettings"].get("finalmask").is_none());
+        assert!(o["streamSettings"]["tlsSettings"].get("fingerprint").is_none());
+    }
+
+    #[test]
+    fn the_adapter_binding_stays_with_the_fragment() {
+        let tuning = Tuning { shaping: fragmented(), interface: Some("Wi-Fi".into()), ..Default::default() };
+        let o = proxy_of(&format!("vless://{UUID}@203.0.113.1:443?type=tcp&security=reality&pbk={PBK}&sni=a.example#r"), &tuning);
+        assert_eq!(o["streamSettings"]["sockopt"]["interface"], "Wi-Fi");
+        assert!(o["streamSettings"]["finalmask"]["tcp"].is_array());
+        let p = crate::parse::parse_link(&format!("vless://{UUID}@203.0.113.1:443?type=ws&path=%2Fw&security=tls&sni=a.example#ws")).unwrap();
+        let plan = test_config_via(std::slice::from_ref(&p), &[20000], &Credentials::random(), Some("Wi-Fi"), &fragmented());
+        assert_eq!(plan.config["outbounds"][0]["streamSettings"]["sockopt"]["interface"], "Wi-Fi");
+        assert!(plan.config["outbounds"][0]["streamSettings"]["finalmask"]["tcp"].is_array());
+    }
+
+    #[test]
+    fn the_default_fingerprint_fills_only_links_without_one() {
+        let tuning = Tuning { shaping: Shaping { fragment: None, fingerprint: "firefox".into() }, ..Default::default() };
+        let none = proxy_of(&format!("vless://{UUID}@203.0.113.1:443?type=ws&path=%2Fw&security=tls&sni=a.example#ws"), &tuning);
+        assert_eq!(none["streamSettings"]["tlsSettings"]["fingerprint"], "firefox");
+        let own = proxy_of(&format!("vless://{UUID}@203.0.113.1:443?type=ws&path=%2Fw&security=tls&sni=a.example&fp=safari#ws"), &tuning);
+        assert_eq!(own["streamSettings"]["tlsSettings"]["fingerprint"], "safari");
+        let hy = proxy_of("hy2://pw@203.0.113.1:443?sni=a.example#hy", &tuning);
+        assert!(hy["streamSettings"]["tlsSettings"].get("fingerprint").is_none());
+        let p = crate::parse::parse_link(&format!("vless://{UUID}@203.0.113.1:443?type=ws&path=%2Fw&security=tls&sni=a.example#ws")).unwrap();
+        let filled = crate::antifilter::with_fingerprint(&p, "chrome");
+        assert!(matches!(&filled.security, Security::Tls { fingerprint: Some(f), .. } if f == "chrome"));
+        assert_eq!(filled.id, p.id, "the copy keeps the saved server's id");
+    }
+
+    #[test]
+    fn port_hopping_comes_first_among_the_udp_masks() {
+        let hop = proxy_of("hy2://pw@203.0.113.1:443,20000-30000?sni=a.example&obfs=salamander&obfs-password=m&hop-interval=15#hy", &Tuning::default());
+        let udp = &hop["streamSettings"]["finalmask"]["udp"];
+        assert_eq!(udp[0], json!({ "type": "udphop", "settings": { "mode": "intervalLocal,intervalRemote", "interval": "15-15", "remotePorts": "443,20000-30000" } }));
+        assert_eq!(udp[1]["type"], "salamander");
+        assert_eq!(hop["settings"]["port"], 443);
+        let bare = proxy_of("hy2://pw@203.0.113.1:20000-20010?sni=a.example#hy", &Tuning::default());
+        assert_eq!(bare["streamSettings"]["finalmask"]["udp"].as_array().unwrap().len(), 1);
+        assert_eq!(bare["streamSettings"]["finalmask"]["udp"][0]["settings"]["interval"], "30-30");
+        // A list saved before this version that doesn't pass the check is left out.
+        let mut p = crate::parse::parse_link("hy2://pw@203.0.113.1:443?sni=a.example#hy").unwrap();
+        p.extra.insert("mport".into(), "env:X".into());
+        assert!(outbound(&p, "proxy").unwrap()["streamSettings"].get("finalmask").is_none());
+    }
+
+    #[test]
+    fn vpn_mode_keeps_the_server_pin_with_the_fragment() {
+        let p = crate::parse::parse_link(&format!("vless://{UUID}@srv.example.net:443?type=tcp&security=reality&pbk={PBK}&sni=a.example#r")).unwrap();
+        let local = LocalInbound::loopback(10880, 10881, Credentials::random());
+        let opts = TunOptions { server_ips: vec!["198.51.100.7".parse().unwrap()], fragment: Some(Fragment::default()), ..Default::default() };
+        let c = tun_config(&p, &local, &opts).unwrap();
+        assert_eq!(c["outbounds"][0]["streamSettings"]["sockopt"]["domainStrategy"], "UseIPv4");
+        assert_eq!(c["outbounds"][0]["streamSettings"]["finalmask"]["tcp"], json!([Fragment::default().mask()]));
+        let without = tun_config(&p, &local, &TunOptions { server_ips: vec!["198.51.100.7".parse().unwrap()], ..Default::default() }).unwrap();
+        assert!(without["outbounds"][0]["streamSettings"].get("finalmask").is_none());
     }
 
     #[test]

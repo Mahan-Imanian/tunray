@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
+pub mod antifilter;
 pub mod apps;
+pub mod certpin;
 pub mod connect;
 pub mod journal;
 pub mod model;
