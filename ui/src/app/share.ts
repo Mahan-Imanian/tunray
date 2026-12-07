@@ -7,14 +7,14 @@ import type { ExportedLinks, Request } from './types'
 
 type Call = <T>(req: Request, opts?: { quiet?: boolean }) => Promise<T>
 
-/** OpenVPN servers are their config file, so they have no share link. */
-export const canShare = (s: { protocol: string }) => s.protocol !== 'OpenVPN'
+/** OpenVPN servers are their config file, and an http:// address is a subscription, so neither has a share link. */
+export const canShare = (s: { protocol: string }) => s.protocol !== 'OpenVPN' && s.protocol !== 'HTTP'
 
 /** Copies the share links of these servers, one per line, and says what was left out. */
 export async function copyLinks(call: Call, ids: string[]) {
   const out = await call<ExportedLinks>({ type: 'export_links', ids })
   if (!out.links.length) {
-    toast(t('No link to copy'), { description: t("OpenVPN servers can't be shared as a link. Share their .ovpn file instead."), duration: 4000 })
+    toast(t('No link to copy'), { description: t("OpenVPN servers and HTTP proxies can't be shared as a link. Share an OpenVPN server's .ovpn file instead."), duration: 4000 })
     return
   }
   try {
@@ -27,8 +27,8 @@ export async function copyLinks(call: Call, ids: string[]) {
   toast(out.links.length === 1 ? t('Link copied') : t('{n} links copied', { n: out.links.length }), {
     description: left
       ? left === 1
-        ? t("Left out 1 OpenVPN server, which can't be shared as a link.")
-        : t("Left out {n} OpenVPN servers, which can't be shared as a link.", { n: left })
+        ? t("Left out 1 server that can't be shared as a link, such as OpenVPN or an HTTP proxy.")
+        : t("Left out {n} servers that can't be shared as a link, such as OpenVPN or HTTP proxies.", { n: left })
       : t('A link holds the server password. Share it only with people you trust.'),
     duration: 4000,
   })

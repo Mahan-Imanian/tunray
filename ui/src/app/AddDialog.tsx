@@ -11,11 +11,11 @@ import { useDark } from './theme'
 
 export type Source = 'paste' | 'file' | 'qr' | 'apps' | 'phone'
 
-const FORMATS = ['vless://', 'vmess://', 'trojan://', 'ss://', 'hy2://', 'https://', 'base64', 'Clash', 'sing-box', '.ovpn']
+const FORMATS = ['vless://', 'vmess://', 'trojan://', 'ss://', 'hy2://', 'socks://', 'https://', 'base64', 'Clash', 'sing-box', 'Xray JSON', '.ovpn']
 
 const SOURCES = (): [Source, typeof QrCode, string, string][] => [
   ['paste', ClipboardPaste, t('Links or subscription'), t('Share links, a subscription or a config')],
-  ['file', FileUp, t('Config file'), t('An OpenVPN .ovpn file')],
+  ['file', FileUp, t('Config file'), t('An OpenVPN .ovpn or Xray .json file')],
   ['qr', QrCode, t('QR code'), t('A screenshot or a photo')],
   ['apps', Database, t('Another app'), t('v2rayN, NekoRay or Throne')],
   ['phone', Smartphone, t('Your phone'), t('v2rayNG, Hiddify or NekoBox')],
@@ -280,7 +280,7 @@ export function AddDialog({
             {source === 'file' && (
               <div className="add-drop">
                 <FileUp size={34} aria-hidden />
-                <b>{busy ? t('Reading the file…') : dragging ? (dragMany ? t('Release to add them') : t('Release to add it')) : t('Drop one or more .ovpn files here')}</b>
+                <b>{busy ? t('Reading the file…') : dragging ? (dragMany ? t('Release to add them') : t('Release to add it')) : t('Drop one or more .ovpn or .json files here')}</b>
                 <span className="add-file-note">{t('OpenVPN servers run in VPN mode only. Options that run programs or write files are removed for safety, and TunRay lists them.')}</span>
                 <button className="btn ghost" disabled={busy} onClick={() => configRef.current?.click()}>
                   <FileUp size={15} aria-hidden />
@@ -289,7 +289,7 @@ export function AddDialog({
                 <input
                   ref={configRef}
                   type="file"
-                  accept=".ovpn,.conf,.txt"
+                  accept=".ovpn,.conf,.txt,.json"
                   multiple
                   hidden
                   onChange={(e) => {

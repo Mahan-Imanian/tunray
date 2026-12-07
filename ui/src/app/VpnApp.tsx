@@ -1330,6 +1330,7 @@ export default function VpnApp() {
                           )}
                         </div>
                         {cur.vpn_only && <p className="only-note">{t('OpenVPN servers run in VPN mode only.')}</p>}
+                        {cur.protocol === 'HTTP' && <p className="only-note">{t('HTTP proxies carry no UDP. In VPN mode, calls, games and other apps that use UDP may not work through this server.')}</p>}
                         {cur.vpn_only && otherVpn && <p className="only-note warn">{t('{name} is connected. If its firewall or kill switch is on, it blocks VPN mode and this server can\'t connect until you turn that off or disconnect it.', { name: otherVpn })}</p>}
                       </div>
                       {!(liveId === cur.id && protectedNow) && (

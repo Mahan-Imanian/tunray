@@ -14,7 +14,7 @@ export function sourceFor(text: string): ImportSource {
   return /^https?:\/\/\S+$/i.test(s) ? { from: 'url', url: s } : { from: 'text', text: s }
 }
 
-const CONFIG_EXT = /\.(ovpn|conf|txt)$/i
+const CONFIG_EXT = /\.(ovpn|conf|txt|json)$/i
 
 export function importable(files: FileList | File[] | undefined): { configs: File[]; images: File[] } {
   const list = [...(files ?? [])]
@@ -31,7 +31,7 @@ export async function fileSource(file: File): Promise<ImportSource> {
   return { from: 'file', name: file.name, base64: btoa(bin) }
 }
 
-const PROTOCOL: Record<string, string> = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', ss: 'Shadowsocks', hy2: 'Hysteria2', hysteria2: 'Hysteria2', wireguard: 'WireGuard', wg: 'WireGuard' }
+const PROTOCOL: Record<string, string> = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', ss: 'Shadowsocks', hy2: 'Hysteria2', hysteria2: 'Hysteria2', wireguard: 'WireGuard', wg: 'WireGuard', socks: 'SOCKS', socks5: 'SOCKS' }
 
 /** What pasted text looks like, for the line under the box. `links` counts servers when it can tell. */
 export function describe(text: string): { ok: boolean; label: string; links?: number } | null {
@@ -39,6 +39,8 @@ export function describe(text: string): { ok: boolean; label: string; links?: nu
   if (!s) return null
   if (/^https?:\/\/\S+$/i.test(s)) return { ok: true, label: t('A subscription address. It updates by itself from now on.') }
   if (/^\s*proxies\s*:/m.test(s)) return { ok: true, label: t('A Clash config') }
+  // Xray names an outbound's kind in "protocol", sing-box in "type".
+  if (/^[[{]/.test(s) && /"protocol"\s*:/.test(s)) return { ok: true, label: t('An Xray config') }
   if (/"outbounds"\s*:/.test(s)) return { ok: true, label: t('A sing-box config') }
   if (/^\s*remote\s+\S+/m.test(s) && (/^\s*client\s*$/m.test(s) || /<ca>/.test(s)) && !s.includes('://')) return { ok: true, label: t('An OpenVPN config. It runs in VPN mode.'), links: 1 }
   const counts = new Map<string, number>()

@@ -9,7 +9,7 @@ export type Result = 'ok' | 'slow' | 'reachable' | 'failed' | 'untested' | 'unsu
 export type Row = ServerView & { code: string; delay: number | null; pingMs: number | null; reachMs: number | null; result: Result; reason: string | null; bps: number | null; speedReason: string | null }
 
 export const SLOW_MS = 1500
-export const CODE: Record<string, string> = { VLESS: 'VL', VMess: 'VM', Trojan: 'TR', Shadowsocks: 'SS', Hysteria2: 'HY', WireGuard: 'WG', OpenVPN: 'OV' }
+export const CODE: Record<string, string> = { VLESS: 'VL', VMess: 'VM', Trojan: 'TR', Shadowsocks: 'SS', Hysteria2: 'HY', WireGuard: 'WG', OpenVPN: 'OV', SOCKS: 'SK', HTTP: 'HT' }
 
 export const RES: Record<Result | 'testing', { t: string; bg: string; fg: string }> = {
   ok: { get t() { return t('Working@status') }, bg: 'var(--gr-14)', fg: 'var(--go-t)' },

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 // In-browser stand-in for vpnd so the UI can be developed without the desktop shell.
+import { canShare } from './share'
 import type { ActivityEntry, Backend, EngineEvent, ExportedLinks, FailureCause, HealthPoint, ImportSummary, LastResult, LinkStatus, LogLine, Request, RunningApp, ServerView, Settings, Snapshot, SpeedResult, SubUpdate, SubView } from './types'
 
 const seed: [string, string, string, string, string, number][] = [
@@ -17,9 +18,13 @@ const seed: [string, string, string, string, string, number][] = [
   ['Tokyo OpenVPN', 'Added by hand', 'OpenVPN', 'TCP', 'TLS', 443],
   ['Tehran hopping', 'Added by hand', 'Hysteria2', 'UDP', 'TLS', 443],
   ['Home server', 'Added by hand', 'Trojan', 'TCP', 'TLS', 8443],
+  ['Office SOCKS', 'Added by hand', 'SOCKS', 'TCP', 'none', 1080],
+  ['Hotel HTTP proxy', 'From Xray', 'HTTP', 'TCP', 'TLS', 443],
 ]
 
-const PROTO: Record<string, string> = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', ss: 'Shadowsocks', hy2: 'Hysteria2', hysteria2: 'Hysteria2' }
+const PROTO: Record<string, string> = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', ss: 'Shadowsocks', hy2: 'Hysteria2', hysteria2: 'Hysteria2', socks: 'SOCKS', socks5: 'SOCKS' }
+// Xray outbound protocols, as the engine names them.
+const XRAY: Record<string, string> = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', shadowsocks: 'Shadowsocks', hysteria: 'Hysteria2', wireguard: 'WireGuard', socks: 'SOCKS', http: 'HTTP' }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const SITES = ['www.google.com', 'github.com', 'api.github.com', 'www.youtube.com', 'i.ytimg.com', 'www.wikipedia.org', 'web.whatsapp.com', 'www.digikala.com', 'shaparak.ir', 'www.bbc.com', 'doubleclick.net', 'cdn.jsdelivr.net']
 const PRESETS = [
@@ -250,14 +255,43 @@ export function createDemoBackend(): Backend {
     if (r.source.from === 'file') throw new Error('Config files are read by the engine in the desktop app')
     let added = 0
     const skipped: string[] = []
-    for (const l of r.source.text.split(/\s+/).filter(Boolean)) {
-      const m = /^(vless|vmess|trojan|ss|hy2|hysteria2):\/\/[^#]*#?(.*)$/i.exec(l)
+    const text = r.source.text.trim()
+    // Xray JSON: one config, an array of them, or one outbound. Each server outbound becomes a server.
+    if (/^[[{]/.test(text) && /"protocol"\s*:/.test(text)) {
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(text)
+      } catch {
+        return { added: 0, duplicates: 0, skipped: ['Line 1: not valid JSON'] }
+      }
+      type Ob = { protocol?: string; tag?: string; streamSettings?: { security?: string } }
+      type Cfg = { remarks?: string; outbounds?: Ob[] }
+      const configs: Cfg[] = (Array.isArray(parsed) ? parsed : [parsed]).map((c: Cfg & Ob) => (c.outbounds ? c : { outbounds: [c] }))
+      for (const c of configs) {
+        const obs = (c.outbounds ?? []).filter((o) => !['freedom', 'blackhole', 'dns', 'loopback'].includes(o.protocol ?? ''))
+        for (const o of obs) {
+          const proto = XRAY[o.protocol ?? '']
+          if (!proto) {
+            skipped.push(`Line ${added + skipped.length + 1}: ${o.protocol} outbounds are not supported yet`)
+            continue
+          }
+          const name = (obs.length > 1 && c.remarks ? `${c.remarks} ${o.tag ?? ''}` : c.remarks || o.tag || `${proto} server`).trim()
+          const security = o.streamSettings?.security === 'reality' ? 'REALITY' : o.streamSettings?.security === 'tls' ? 'TLS' : 'none'
+          servers.push({ id: nextId(), name, group: 'From Xray', protocol: proto, transport: proto === 'Hysteria2' || proto === 'WireGuard' ? 'UDP' : 'TCP', security, port: 443, ping: null, real: null, tested_at: null })
+          added++
+        }
+      }
+      pushState()
+      return { added, duplicates: 0, skipped }
+    }
+    for (const l of text.split(/\s+/).filter(Boolean)) {
+      const m = /^(vless|vmess|trojan|ss|hy2|hysteria2|socks5?):\/\/[^#]*#?(.*)$/i.exec(l)
       if (!m) {
         skipped.push(`"${l.slice(0, 24)}" isn't a link the app understands`)
         continue
       }
       const proto = PROTO[m[1].toLowerCase()]
-      servers.push({ id: nextId(), name: decodeURIComponent(m[2] || `${proto} server`), group: 'Added by hand', protocol: proto, transport: 'TCP', security: 'TLS', port: 443, ping: null, real: null, tested_at: null })
+      servers.push({ id: nextId(), name: decodeURIComponent(m[2] || `${proto} server`), group: 'Added by hand', protocol: proto, transport: 'TCP', security: proto === 'SOCKS' ? 'none' : 'TLS', port: proto === 'SOCKS' ? 1080 : 443, ping: null, real: null, tested_at: null })
       added++
     }
     pushState()
@@ -276,6 +310,8 @@ export function createDemoBackend(): Backend {
         return `vmess://${btoa(JSON.stringify({ v: '2', ps: s.name, add: host, port: String(s.port), id: 'b831381d-6324-4d53-ad4f-8cda48b30811', aid: '0', scy: 'auto', net: NET[s.transport] ?? 'tcp', tls: s.security === 'TLS' ? 'tls' : '' }))}`
       case 'Shadowsocks':
         return `ss://${btoa('chacha20-ietf-poly1305:demo-password').replace(/=+$/, '')}@${host}:${s.port}#${name}`
+      case 'SOCKS':
+        return `socks://${btoa('demo-user:demo-password').replace(/=+$/, '')}@${host}:${s.port}#${name}`
       case 'Hysteria2':
         return `hysteria2://demo-password@${host}:${s.port}?sni=cdn.example.com${s.hops_ports ? '&mport=20000-30000' : ''}#${name}`
       default:
@@ -414,16 +450,16 @@ export function createDemoBackend(): Backend {
       }
       case 'export_links': {
         const picked = servers.filter((x) => req.ids.includes(x.id))
-        const ok = picked.filter((x) => x.protocol !== 'OpenVPN')
-        return { links: ok.map(linkOf), names: ok.map((x) => x.name), skipped: picked.filter((x) => x.protocol === 'OpenVPN').map((x) => x.name) } satisfies ExportedLinks
+        const ok = picked.filter((x) => canShare(x))
+        return { links: ok.map(linkOf), names: ok.map((x) => x.name), skipped: picked.filter((x) => !canShare(x)).map((x) => x.name) } satisfies ExportedLinks
       }
       case 'replace_server': {
         const v = servers.find((x) => x.id === req.id)
         if (!v) throw new Error('That server no longer exists')
-        if (v.protocol === 'OpenVPN') throw new Error('OpenVPN servers have no link to edit')
+        if (!canShare(v)) throw new Error(`${v.protocol} servers have no link to edit`)
         if (req.link.trim().split(/\n/).filter((l) => l.trim()).length > 1) throw new Error('Paste one link only')
         if (conn.live_id === req.id || conn.target_id === req.id) throw new Error('Disconnect from this server before you change its link')
-        const m = /^(vless|vmess|trojan|ss|hy2|hysteria2):\/\/(?:[^@]*@)?\[?[^\]/?#]*\]?:(\d+)/i.exec(req.link.trim())
+        const m = /^(vless|vmess|trojan|ss|hy2|hysteria2|socks5?):\/\/(?:[^@]*@)?\[?[^\]/?#]*\]?:(\d+)/i.exec(req.link.trim())
         if (!m) throw new Error("That link can't be read. The Logs page says why.")
         if (req.link.trim() === linkOf(v)) return { id: v.id }
         const net = /[?&]type=([^&#]+)/.exec(req.link)?.[1]

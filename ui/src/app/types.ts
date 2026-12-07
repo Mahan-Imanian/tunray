@@ -81,6 +81,7 @@ export type FailureCause =
   | 'kill_switch_failed'
   | 'kill_switch_old_service'
   | 'fragment_old_service'
+  | 'proxy_old_service'
   | 'insecure_link'
 
 export type Snapshot = {
