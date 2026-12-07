@@ -16,6 +16,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::windows::named_pipe::ClientOptions;
 use tokio::sync::{Mutex, mpsc, oneshot};
 
+mod hotkeys;
 mod tray;
 mod update;
 mod window_state;
@@ -496,6 +497,7 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(hotkeys::on_shortcut).build())
         .on_window_event(|w, e| {
             if let WindowEvent::Moved(_) | WindowEvent::Resized(_) = e
                 && let Some(wv) = w.app_handle().get_webview_window(w.label())
@@ -536,6 +538,9 @@ fn main() {
             set_window_theme,
             tray::set_tray_labels,
             tray::take_tray_request,
+            hotkeys::get_hotkeys,
+            hotkeys::set_hotkey,
+            hotkeys::pause_hotkeys,
             update::update_state,
             update::update_set_auto,
             update::update_check,
@@ -550,6 +555,9 @@ fn main() {
             }
             tauri::async_runtime::spawn(run(app.handle().clone()));
             update::start(app.handle().clone());
+            // Off the main thread: registering waits for it.
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn_blocking(move || hotkeys::start(&handle));
             // Started with Windows: stay in the tray until the user opens the window.
             if let Some(w) = app.get_webview_window("main") {
                 place(&w);

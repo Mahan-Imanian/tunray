@@ -102,6 +102,8 @@ pub struct Stored {
     pub tray: Option<Value>,
     /// Servers connected to lately, newest first.
     pub recent: Vec<String>,
+    /// Global shortcuts. They live only here, so they work before the page loads.
+    pub hotkeys: crate::hotkeys::Hotkeys,
 }
 
 static STORED: Mutex<Option<Stored>> = Mutex::new(None);

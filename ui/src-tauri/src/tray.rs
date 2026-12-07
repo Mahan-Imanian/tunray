@@ -489,7 +489,8 @@ fn set_mode(app: &AppHandle, m: Mode) {
     });
 }
 
-fn toggle(app: &AppHandle) {
+/// Connect or Disconnect in the tray, also run by the global shortcut.
+pub fn toggle(app: &AppHandle) {
     let e = conn();
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
