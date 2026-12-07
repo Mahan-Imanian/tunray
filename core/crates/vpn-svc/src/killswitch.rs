@@ -285,6 +285,16 @@ impl KillSwitch {
     pub fn engine_gone(&self, now: Instant) -> bool {
         self.engaged() && self.alone_since.is_some_and(|t| now.saturating_duration_since(t) >= ENGINE_GRACE)
     }
+
+    /// Turns the switch off when `engine_gone`. Checked and done under one lock, so a client that joins and starts
+    /// in between can't have its new block removed. True when it turned off.
+    pub fn release_if_engine_gone(&mut self, now: Instant) -> bool {
+        if !self.engine_gone(now) {
+            return false;
+        }
+        self.release();
+        true
+    }
 }
 
 /// The firewall of test builds, where `wfp.rs` isn't compiled. It never touches Windows.
@@ -551,6 +561,22 @@ mod tests {
         k.client_left(t + ENGINE_GRACE);
         k.client_left(t + ENGINE_GRACE);
         assert!(k.engine_gone(t + ENGINE_GRACE * 2));
+    }
+
+    #[test]
+    fn the_timeout_release_happens_once_and_spares_a_client_that_came_back() {
+        let t = Instant::now();
+        let (mut k, fake) = switch();
+        k.on(engage(false), t).unwrap();
+        assert!(!k.release_if_engine_gone(t + ENGINE_GRACE - Duration::from_secs(1)));
+        k.client_joined(t + Duration::from_secs(1));
+        assert!(!k.release_if_engine_gone(t + ENGINE_GRACE * 2));
+        assert!(k.engaged());
+        k.client_left(t + Duration::from_secs(2));
+        assert!(k.release_if_engine_gone(t + Duration::from_secs(2) + ENGINE_GRACE));
+        assert!(!k.engaged());
+        assert!(!k.release_if_engine_gone(t + ENGINE_GRACE * 4));
+        assert_eq!(fake.0.lock().unwrap().cleared, 1);
     }
 
     #[test]

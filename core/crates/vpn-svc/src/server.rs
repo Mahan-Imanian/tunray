@@ -87,9 +87,26 @@ async fn handle(ctrl: Arc<Controller>, req: Request, stops_seen: u64) -> (bool, 
     }
 }
 
+/// Counts a pipe client for the kill switch from creation to drop, so a client is counted gone however its task
+/// ends, a panic included. A count stuck above zero would keep the block after the engine is gone.
+struct Counted(Arc<Controller>);
+
+impl Counted {
+    fn new(ctrl: Arc<Controller>) -> Self {
+        ctrl.client_joined();
+        Self(ctrl)
+    }
+}
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        self.0.client_left();
+    }
+}
+
 async fn serve_client(ctrl: Arc<Controller>, pipe: NamedPipeServer, _permit: tokio::sync::OwnedSemaphorePermit) {
     let me = NEXT_CLIENT.fetch_add(1, Ordering::Relaxed);
-    ctrl.client_joined();
+    let _counted = Counted::new(ctrl.clone());
     let (read, mut write) = tokio::io::split(pipe);
     let (tx, mut rx) = mpsc::channel::<String>(256);
     let writer = tokio::spawn(async move {
@@ -156,7 +173,6 @@ async fn serve_client(ctrl: Arc<Controller>, pipe: NamedPipeServer, _permit: tok
     forward.abort();
     drop(tx);
     let _ = writer.await;
-    ctrl.client_left();
 }
 
 fn create(attrs: &SecurityAttributes, first: bool) -> std::io::Result<NamedPipeServer> {

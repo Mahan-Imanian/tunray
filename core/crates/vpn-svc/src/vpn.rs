@@ -569,9 +569,12 @@ impl Controller {
 
     /// Passes a session event to the kill switch, and shows the result in lookups and the status.
     fn kill_event(&self, ev: SessionEvent) -> Result<()> {
-        let was = self.kill().engaged();
-        let r = self.kill().on(ev, std::time::Instant::now());
-        let now = self.kill().engaged();
+        let (was, r, now) = {
+            let mut k = self.kill();
+            let was = k.engaged();
+            let r = k.on(ev, std::time::Instant::now());
+            (was, r, k.engaged())
+        };
         crate::lookup::set_private(now);
         if was != now {
             tracing::info!("the kill switch is {}", if now { "on" } else { "off" });
@@ -650,9 +653,9 @@ impl Controller {
     /// ENGINE_GRACE.
     async fn watch_kill(self: Arc<Self>) {
         loop {
-            if self.kill().engine_gone(std::time::Instant::now()) {
+            let released = self.kill().release_if_engine_gone(std::time::Instant::now());
+            if released {
                 tracing::warn!("no TunRay app has had the service pipe open for {} s, so the kill switch is off", crate::killswitch::ENGINE_GRACE.as_secs());
-                self.kill().release();
                 crate::lookup::set_private(false);
                 self.set_status(self.status());
             }
@@ -661,12 +664,14 @@ impl Controller {
                 let me = self.clone();
                 let _ = tokio::task::spawn_blocking(move || me.refresh_tunnels()).await;
             }
-            // Fast while an adapter may be coming up, so its traffic isn't held back for long.
-            let settled = self.status().running && !self.kill().tunnels().is_empty();
-            let wait = match (engaged, settled) {
+            // Fast while an adapter may be coming up, so its traffic isn't held back for long. Slower while blocking
+            // with no start under way, which can last hours.
+            let s = self.status();
+            let coming_up = s.phase == Phase::Starting || (s.running && self.kill().tunnels().is_empty());
+            let wait = match (engaged, coming_up) {
                 (false, _) => Duration::from_secs(1),
-                (true, false) => Duration::from_millis(100),
-                (true, true) => Duration::from_millis(500),
+                (true, true) => Duration::from_millis(100),
+                (true, false) => Duration::from_millis(500),
             };
             tokio::time::sleep(wait).await;
         }
