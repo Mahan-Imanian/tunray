@@ -303,6 +303,11 @@ pub const TUN_ROUTES: &[&str] = &["0.0.0.0/2", "64.0.0.0/2", "128.0.0.0/2", "192
 /// local source also keeps Windows preferring IPv4 for names that have both (RFC 6724), as without the tunnel.
 pub const TUN_IPV6: &str = "fd54:756e:5261::1/126";
 
+/// Names of the DoH servers with their addresses. Xray's own DoH connections pass the name to the server unchanged,
+/// so these entries are for apps on the PC that look the names up (browsers' secure DNS, Windows' own DoH): they're
+/// answered at once, IPv4 only, without a DoH round trip or an IPv6 attempt.
+pub const DOH_HOSTS: &[(&str, &[&str])] = &[("dns.google", &["8.8.8.8", "8.8.4.4"]), ("cloudflare-dns.com", &["1.1.1.1", "1.0.0.1"])];
+
 #[derive(Debug, Clone)]
 pub struct TunOptions {
     pub subnet: (std::net::Ipv4Addr, u8),
@@ -355,7 +360,7 @@ fn pin_server(cfg: &mut Value, p: &Profile, ips: &[std::net::IpAddr]) {
     }
     let v4: Vec<String> = ips.iter().filter(|ip| ip.is_ipv4()).map(|ip| ip.to_string()).collect();
     let (list, v6) = if v4.is_empty() { (ips.iter().map(|ip| ip.to_string()).collect::<Vec<_>>(), true) } else { (v4, false) };
-    cfg["dns"]["hosts"] = json!({ p.address.clone(): list });
+    cfg["dns"]["hosts"][p.address.as_str()] = json!(list);
     let Some(o) = cfg["outbounds"].as_array_mut().expect("outbounds").iter_mut().find(|o| o["tag"] == "proxy") else { return };
     // WireGuard looks its endpoint up with Xray's DNS by itself, so the hosts entry is enough. Its own strategy also
     // decides how sites inside its tunnel are looked up, so it's left as it is.
@@ -414,7 +419,8 @@ pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result
     let servers: Vec<Value> = doh.iter().map(|s| json!({ "address": s, "timeoutMs": 4000 })).collect();
     // Behind OpenVPN there's no IPv6 way out, so lookups answer with IPv4 only and apps don't stall on IPv6.
     let strategy = if tun.proxy_interface.is_some() { "UseIPv4" } else { "UseIP" };
-    cfg["dns"] = json!({ "tag": "dns-internal", "servers": servers, "queryStrategy": strategy, "enableParallelQuery": true, "serveStale": true, "serveExpiredTTL": 3600 });
+    let hosts: serde_json::Map<String, Value> = DOH_HOSTS.iter().map(|(name, ips)| (name.to_string(), json!(ips))).collect();
+    cfg["dns"] = json!({ "tag": "dns-internal", "servers": servers, "hosts": hosts, "queryStrategy": strategy, "enableParallelQuery": true, "serveStale": true, "serveExpiredTTL": 3600 });
     if tun.proxy_interface.is_none() {
         pin_server(&mut cfg, p, &tun.server_ips);
     }
@@ -661,8 +667,23 @@ mod tests {
     #[test]
     fn a_server_given_by_address_is_left_alone() {
         let c = tun("vless://1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10@198.51.100.7:443?type=tcp&security=none&encryption=none#a", &["198.51.100.7"]);
-        assert!(c["dns"].get("hosts").is_none());
+        assert!(c["dns"]["hosts"].get("198.51.100.7").is_none());
+        assert_eq!(c["dns"]["hosts"].as_object().unwrap().len(), DOH_HOSTS.len());
         assert!(c["outbounds"][0]["streamSettings"].get("sockopt").is_none());
+    }
+
+    #[test]
+    fn the_doh_names_are_answered_without_a_lookup() {
+        let c = tun(NAMED, &["198.51.100.7"]);
+        assert_eq!(c["dns"]["hosts"]["dns.google"], json!(["8.8.8.8", "8.8.4.4"]));
+        assert_eq!(c["dns"]["hosts"]["cloudflare-dns.com"], json!(["1.1.1.1", "1.0.0.1"]));
+        // The server's own pin sits beside them.
+        assert_eq!(c["dns"]["hosts"]["srv.example.net"], json!(["198.51.100.7"]));
+        // Every DoH server given by name has an entry.
+        for s in TUN_DOH {
+            let host = s.trim_start_matches("https://").split('/').next().unwrap();
+            assert!(host.parse::<std::net::IpAddr>().is_ok() || c["dns"]["hosts"].get(host).is_some(), "{s}");
+        }
     }
 
     #[test]
@@ -676,6 +697,7 @@ mod tests {
         assert_eq!(prefix, "126");
         assert!(tun["autoSystemRoutingTable"].as_array().unwrap().iter().any(|r| r == "::/2"));
     }
+
 
     #[test]
     fn traffic_counters_go_on_live_configs_only_and_stay_on_loopback() {
