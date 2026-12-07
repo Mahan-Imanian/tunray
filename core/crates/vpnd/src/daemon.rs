@@ -1355,13 +1355,25 @@ impl Daemon {
     }
 
     pub async fn remove_failed(self: &Arc<Self>) -> Result<usize> {
+        self.remove_failed_where(true).await
+    }
+
+    /// `with_lookup_failures` also removes servers that failed only VPN mode's lookups. The removal after a test keeps them,
+    /// since App ports and Whole PC may still work with them.
+    async fn remove_failed_where(self: &Arc<Self>, with_lookup_failures: bool) -> Result<usize> {
         let ids: Vec<String> = {
             let inner = self.inner.lock().await;
             let live = inner.session.as_ref().map(|s| s.profile.id.clone()).or_else(|| inner.vpn.as_ref().map(|(p, _)| p.id.clone()));
             inner
                 .profiles
                 .iter()
-                .filter(|p| Some(&p.id) != live.as_ref() && matches!(inner.results.get(&p.id).and_then(|r| r.real.as_ref()), Some(LastResult::Failed { .. })))
+                .filter(|p| {
+                    Some(&p.id) != live.as_ref()
+                        && match inner.results.get(&p.id).and_then(|r| r.real.as_ref()) {
+                            Some(LastResult::Failed { reason }) => with_lookup_failures || cause_of(reason) != Some("server_dns"),
+                            _ => false,
+                        }
+                })
                 .map(|p| p.id.clone())
                 .collect()
         };
@@ -1504,7 +1516,7 @@ impl Daemon {
             }
             let auto = self.inner.lock().await.settings.remove_failed_after_test;
             // Servers are never removed after a run the user didn't start.
-            let removed = if auto && ran && kind == TestKind::Real && ok > 0 && !cancel.is_cancelled() && background.is_none() { self.remove_failed().await.unwrap_or(0) } else { 0 };
+            let removed = if auto && ran && kind == TestKind::Real && ok > 0 && !cancel.is_cancelled() && background.is_none() { self.remove_failed_where(false).await.unwrap_or(0) } else { 0 };
             let _ = self.events.send(Event::TestFinished { kind: kind.clone(), ok, total, cancelled: cancel.is_cancelled(), removed, background: background.is_some() });
             self.broadcast_state().await;
             if let Some((live, tested)) = background.filter(|_| ran && !cancel.is_cancelled()) {
@@ -4783,6 +4795,27 @@ mod share_tests {
         assert!(out.links[0].ends_with("#A") && out.links[1].ends_with("#B"), "{:?}", out.links);
         assert_eq!(out.names, ["A", "B"]);
         assert_eq!(out.skipped, vec!["Office".to_string()]);
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn removal_after_a_test_keeps_servers_that_failed_only_vpn_lookups() {
+        let (d, daemon) = daemon("remove-failed");
+        let a = server("trojan://pw@203.0.113.1:443?sni=a.example#A", "Provider");
+        let b = server("trojan://pw@203.0.113.2:443?sni=b.example#B", "Provider");
+        {
+            let mut inner = daemon.inner.lock().await;
+            inner.profiles.extend([a.clone(), b.clone()]);
+            let failed = |reason: String| super::Results { real: Some(super::LastResult::Failed { reason }), ..Default::default() };
+            inner.results.insert(a.id.clone(), failed("The server didn't answer in time".into()));
+            inner.results.insert(b.id.clone(), failed(super::server_dns_reason()));
+        }
+        assert_eq!(daemon.remove_failed_where(false).await.unwrap(), 1);
+        assert_eq!(daemon.inner.lock().await.profiles.iter().map(|p| p.id.clone()).collect::<Vec<_>>(), [b.id.clone()]);
+        // Asked for by the user, every failed server goes.
+        assert_eq!(daemon.remove_failed().await.unwrap(), 1);
+        assert!(daemon.inner.lock().await.profiles.is_empty());
         drop(daemon);
         let _ = std::fs::remove_dir_all(&d);
     }
