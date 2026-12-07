@@ -389,7 +389,7 @@ pub fn server_routes(p: &Profile, looked_up: &[std::net::IpAddr]) -> Vec<std::ne
 }
 
 /// VPN mode's resolvers, both asked through the server at once, and the first answer wins. Plain DNS over TCP to
-/// 8.8.8.8 passes through any server that carries TCP, with a new connection per lookup, as the TUN modes of v2rayN
+/// 8.8.8.8 passes through most servers that carry TCP, with a new connection per lookup, as the TUN modes of v2rayN
 /// (sing-box), Hiddify and others do by default. DoH to `dns.google` by name covers servers that refuse connections to
 /// bare IP addresses, and the server resolves that name. Four DoH servers asked at once all timed out together
 /// through servers that worked in App ports and Whole PC.
