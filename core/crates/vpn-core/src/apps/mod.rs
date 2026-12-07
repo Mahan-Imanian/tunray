@@ -8,6 +8,7 @@ pub mod clash;
 pub mod nekoray;
 pub mod singbox;
 mod spec;
+pub mod xray;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -63,11 +64,19 @@ pub fn report_from(entries: Vec<Entry>, source: &str) -> ImportReport {
     report
 }
 
-/// Recognises a pasted whole config (Clash YAML or sing-box JSON). Returns None for link lists.
+/// Recognises a pasted whole config (Clash YAML, Xray JSON or sing-box JSON). Returns None for link lists.
 pub fn detect_text(text: &str) -> Option<ImportReport> {
     let t = text.trim_start_matches('\u{feff}').trim();
+    if t.starts_with('[') {
+        let v: serde_json::Value = serde_json::from_str(t).ok()?;
+        return xray::looks_like(&v).then(|| xray::report(&v, "From Xray"));
+    }
     if t.starts_with('{') {
         let v: serde_json::Value = serde_json::from_str(t).ok()?;
+        // Xray outbounds name their kind in "protocol", sing-box ones in "type".
+        if xray::looks_like(&v) {
+            return Some(xray::report(&v, "From Xray"));
+        }
         if v.get("outbounds").is_some_and(|o| o.is_array()) {
             return Some(report_from(singbox::entries(&v, "From sing-box"), "sing-box"));
         }

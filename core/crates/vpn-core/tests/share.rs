@@ -203,3 +203,26 @@ fn socks_servers_share_as_v2rayn_links() {
     let link = to_link(&p).unwrap();
     assert_eq!(link, format!("socks://{}@proxy.example.com:1081#plain", URL_SAFE_NO_PAD.encode("bob:s:cret")));
 }
+
+#[test]
+fn xray_json_servers_survive_a_round_trip_and_http_proxies_have_no_link() {
+    let text = format!(
+        r#"[
+  {{"remarks":"x-vless","outbounds":[{{"protocol":"vless","tag":"proxy","settings":{{"vnext":[{{"address":"203.0.113.100","port":443,"users":[{{"id":"{UUID}","flow":"xtls-rprx-vision","encryption":"none"}}]}}]}},
+    "streamSettings":{{"network":"raw","security":"reality","realitySettings":{{"serverName":"www.example.com","fingerprint":"chrome","publicKey":"{PBK}","shortId":"ab"}}}}}}]}},
+  {{"remarks":"x-vmess","outbounds":[{{"protocol":"vmess","settings":{{"vnext":[{{"address":"203.0.113.101","port":443,"users":[{{"id":"{UUID}","alterId":0,"security":"auto"}}]}}]}},
+    "streamSettings":{{"network":"grpc","grpcSettings":{{"serviceName":"g","multiMode":true}},"security":"tls","tlsSettings":{{"serverName":"g.example"}}}}}}]}},
+  {{"remarks":"x-socks","outbounds":[{{"protocol":"socks","settings":{{"servers":[{{"address":"203.0.113.102","port":1080,"users":[{{"user":"u","pass":"p"}}]}}]}}}}]}},
+  {{"remarks":"x-http","outbounds":[{{"protocol":"http","settings":{{"servers":[{{"address":"203.0.113.103","port":8080}}]}}}}]}}
+]"#
+    );
+    let r = import_text(&text);
+    assert_eq!(r.profiles.len(), 4, "{:?}", r.skipped);
+    for p in &r.profiles {
+        if matches!(p.protocol, Protocol::Http { .. }) {
+            assert_eq!(to_link(p), Err(ShareError::Unsupported("HTTP proxy")));
+        } else {
+            round_trip(p);
+        }
+    }
+}

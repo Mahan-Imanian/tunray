@@ -231,6 +231,116 @@ fn real_installs_counts() {
     }
 }
 
+fn xray_config() -> String {
+    format!(
+        r#"{{
+  "remarks": "Provider Frankfurt",
+  "log": {{"loglevel": "warning"}},
+  "inbounds": [{{"port": 10808, "protocol": "socks", "settings": {{"udp": true}}}}],
+  "outbounds": [
+    {{"tag": "proxy", "protocol": "vless",
+      "settings": {{"vnext": [{{"address": "203.0.113.80", "port": 443, "users": [{{"id": "{UUID}", "flow": "xtls-rprx-vision", "encryption": "none"}}]}}]}},
+      "streamSettings": {{"network": "tcp", "security": "reality",
+        "realitySettings": {{"serverName": "www.example.com", "fingerprint": "chrome", "publicKey": "{PBK}", "shortId": "6ba85179e30d4fc2", "spiderX": "/"}},
+        "sockopt": {{"dialerProxy": "fragment"}}}}}},
+    {{"tag": "fragment", "protocol": "freedom", "settings": {{"fragment": {{"packets": "tlshello", "length": "100-200", "interval": "10-20"}}}}}},
+    {{"tag": "direct", "protocol": "freedom"}},
+    {{"tag": "block", "protocol": "blackhole"}}
+  ],
+  "routing": {{"rules": []}}
+}}"#
+    )
+}
+
+#[test]
+fn pasted_xray_config_gives_its_server_and_notes_the_fragment() {
+    let r = import_text(&xray_config());
+    assert_eq!(r.profiles.len(), 1, "{:?}", r.skipped);
+    assert!(r.skipped.is_empty(), "freedom and blackhole aren't servers");
+    let p = &r.profiles[0];
+    assert_eq!(p.name, "Provider Frankfurt");
+    assert_eq!(p.group, "From Xray");
+    assert!(matches!(&p.protocol, Protocol::Vless { id, flow, encryption } if id == UUID && flow.as_deref() == Some("xtls-rprx-vision") && encryption == "none"));
+    assert!(
+        matches!(&p.security, Security::Reality { public_key, short_id, sni, spider_x, .. } if public_key == PBK && short_id == "6ba85179e30d4fc2" && sni == "www.example.com" && spider_x.as_deref() == Some("/"))
+    );
+    assert_eq!(r.notes.len(), 1, "{:?}", r.notes);
+    assert!(r.notes[0].contains("TLS fragment") && r.notes[0].contains("Split the TLS hello"), "{}", r.notes[0]);
+}
+
+#[test]
+fn xray_json_subscriptions_are_arrays_of_configs() {
+    let socks = r#"{"remarks":"Socks","outbounds":[{"protocol":"socks","tag":"proxy","settings":{"servers":[{"address":"203.0.113.81","port":1080,"users":[{"user":"u","pass":"p"}]}]}},{"protocol":"freedom","tag":"direct"}]}"#;
+    let http = r#"{"remarks":"Http TLS","outbounds":[{"protocol":"http","tag":"proxy","settings":{"servers":[{"address":"proxy.example.com","port":443,"users":[{"user":"h","pass":"q"}]}]},
+        "streamSettings":{"network":"raw","security":"tls","tlsSettings":{"serverName":"proxy.example.com","allowInsecure":false}}}]}"#;
+    let ws = format!(
+        r#"{{"remarks":"WS","outbounds":[{{"protocol":"vmess","tag":"proxy","settings":{{"vnext":[{{"address":"203.0.113.82","port":443,"users":[{{"id":"{UUID}","alterId":0,"security":"auto"}}]}}]}},
+        "streamSettings":{{"network":"ws","wsSettings":{{"path":"/ray","headers":{{"Host":"cdn.example.com"}}}},"security":"tls","tlsSettings":{{"serverName":"cdn.example.com","alpn":["h2","http/1.1"],"fingerprint":"firefox"}}}}}}]}}"#
+    );
+    // Xray's newer flat form, and a chain through another server.
+    let flat = r#"{"remarks":"Flat","outbounds":[{"protocol":"trojan","tag":"a","settings":{"address":"203.0.113.83","port":443,"password":"pw"},"streamSettings":{"network":"xhttp","xhttpSettings":{"path":"/x","mode":"packet-up","extra":{"xPaddingBytes":"100-1000"}},"security":"tls","sockopt":{"dialerProxy":"b"}}},
+        {"protocol":"shadowsocks","tag":"b","settings":{"servers":[{"address":"203.0.113.84","port":8388,"method":"aes-128-gcm","password":"pw"}]}}]}"#;
+    let text = format!("[{socks},{http},{ws},{flat}]");
+    let r = import_text(&text);
+    assert_eq!(r.profiles.len(), 5, "{:?}", r.skipped);
+    let get = |n: &str| r.profiles.iter().find(|p| p.name == n).unwrap_or_else(|| panic!("{n} missing: {:?}", r.profiles.iter().map(|p| &p.name).collect::<Vec<_>>()));
+    assert_eq!(get("Socks").protocol, Protocol::Socks { user: Some("u".into()), pass: Some("p".into()) });
+    let h = get("Http TLS");
+    assert_eq!(h.protocol, Protocol::Http { user: Some("h".into()), pass: Some("q".into()) });
+    assert!(matches!(&h.security, Security::Tls { sni, .. } if sni.as_deref() == Some("proxy.example.com")));
+    let w = get("WS");
+    assert!(matches!(&w.transport, Transport::Ws { path, host } if path == "/ray" && host.as_deref() == Some("cdn.example.com")));
+    assert!(matches!(&w.security, Security::Tls { alpn, fingerprint, .. } if alpn.len() == 2 && fingerprint.as_deref() == Some("firefox")));
+    let a = get("Flat a");
+    assert!(matches!(&a.protocol, Protocol::Trojan { password } if password == "pw"));
+    assert!(matches!(&a.transport, Transport::Xhttp { path, mode, extra: Some(e), .. } if path == "/x" && mode.as_deref() == Some("packet-up") && e["xPaddingBytes"] == "100-1000"));
+    assert!(matches!(&get("Flat b").protocol, Protocol::Shadowsocks { method, .. } if method == "aes-128-gcm"));
+    assert_eq!(r.notes.len(), 1);
+    assert!(r.notes[0].contains("chain of “Flat a” through “b”"), "{}", r.notes[0]);
+}
+
+#[test]
+fn xray_hysteria_wireguard_and_kcp_outbounds_are_read() {
+    let text = format!(
+        r#"{{"outbounds":[
+  {{"tag":"hy","protocol":"hysteria","settings":{{"version":2,"address":"203.0.113.85","port":443}},
+    "streamSettings":{{"network":"hysteria","hysteriaSettings":{{"version":2,"auth":"secret"}},"security":"tls","tlsSettings":{{"serverName":"hy.example.com"}},
+      "finalmask":{{"udp":[{{"type":"udphop","settings":{{"mode":"intervalLocal,intervalRemote","interval":"20-40","remotePorts":"443,20000-30000"}}}},{{"type":"salamander","settings":{{"password":"ob"}}}}]}}}}}},
+  {{"tag":"wg","protocol":"wireguard","settings":{{"secretKey":"cHJpdmF0ZQ==","address":["10.0.0.2/32"],"peers":[{{"publicKey":"cHVibGlj","endpoint":"[2001:db8::9]:51820"}}],"reserved":[1,2,3],"mtu":1280}}}},
+  {{"tag":"kcp","protocol":"vless","settings":{{"vnext":[{{"address":"203.0.113.86","port":8443,"users":[{{"id":"{UUID}"}}]}}]}},"streamSettings":{{"network":"kcp","kcpSettings":{{"seed":"s33d","header":{{"type":"wechat-video"}}}}}}}},
+  {{"tag":"tor","protocol":"tuic","settings":{{}}}}
+]}}"#
+    );
+    let r = import_text(&text);
+    assert_eq!(r.profiles.len(), 3, "{:?}", r.skipped);
+    assert_eq!(r.skipped.len(), 1);
+    assert!(r.skipped[0].reason.contains("tuic"), "{:?}", r.skipped);
+    let hy = r.profiles.iter().find(|p| p.name == "hy").unwrap();
+    assert!(matches!(&hy.protocol, Protocol::Hysteria2 { password, obfs, obfs_password } if password == "secret" && obfs.as_deref() == Some("salamander") && obfs_password.as_deref() == Some("ob")));
+    assert_eq!(hy.extra.get("mport").map(String::as_str), Some("443,20000-30000"));
+    assert_eq!(hy.extra.get("hop-interval").map(String::as_str), Some("20-40"));
+    let wg = r.profiles.iter().find(|p| p.name == "wg").unwrap();
+    assert_eq!((wg.address.as_str(), wg.port), ("2001:db8::9", 51820));
+    assert!(
+        matches!(&wg.protocol, Protocol::Wireguard { secret_key, peer_public_key, address, reserved, mtu } if secret_key == "cHJpdmF0ZQ==" && peer_public_key == "cHVibGlj" && address == &["10.0.0.2/32"] && reserved.as_deref() == Some(&[1, 2, 3][..]) && *mtu == Some(1280))
+    );
+    let k = r.profiles.iter().find(|p| p.name == "kcp").unwrap();
+    assert!(matches!(&k.transport, Transport::Kcp { seed, header } if seed.as_deref() == Some("s33d") && header.as_deref() == Some("wechat-video")));
+}
+
+#[test]
+fn a_single_xray_outbound_is_one_server_and_junk_json_is_not_a_config() {
+    let one = r#"{"protocol":"trojan","tag":"lone","settings":{"servers":[{"address":"203.0.113.87","port":443,"password":"pw"}]},"streamSettings":{"security":"tls","tlsSettings":{"serverName":"t.example"}}}"#;
+    let r = import_text(one);
+    assert_eq!(r.profiles.len(), 1, "{:?}", r.skipped);
+    assert_eq!(r.profiles[0].name, "lone");
+    for junk in [r#"{"hello": "world"}"#, "[1, 2, 3]", r#"{"outbounds": "nope"}"#, "{not json"] {
+        let r = import_text(junk);
+        assert!(r.profiles.is_empty(), "{junk}");
+        assert!(r.notes.is_empty(), "{junk}");
+    }
+}
+
 #[test]
 fn clash_and_singbox_socks_and_http_proxies() {
     let clash = r#"proxies:
