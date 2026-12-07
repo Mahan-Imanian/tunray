@@ -18,6 +18,7 @@ use crate::killswitch::{Cond, Family, FilterSpec, Firewall, Layer};
 /// TunRay's own sublayer, so its block and permits are judged together.
 const SUBLAYER: GUID = GUID::from_u128(0x5f0c_3b8e_6a41_4d2b_9e7c_2a1d_8b4f_6c13);
 const FWP_E_ALREADY_EXISTS: u32 = 0x8032_0009;
+const FWP_E_FILTER_NOT_FOUND: u32 = 0x8032_0003;
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -201,8 +202,12 @@ impl Firewall for Wfp {
         check(unsafe { FwpmTransactionBegin0(engine, 0) }, "Starting a filter change")?;
         let changed = (|| {
             for &id in &self.ids {
-                // SAFETY: ids this session added.
-                check(unsafe { FwpmFilterDeleteById0(engine, id) }, "Removing an old kill switch filter")?;
+                // SAFETY: ids this session added. One an administrator already removed is gone anyway, and failing on
+                // it would stop every later change, new adapters included.
+                let r = unsafe { FwpmFilterDeleteById0(engine, id) };
+                if r != FWP_E_FILTER_NOT_FOUND {
+                    check(r, "Removing an old kill switch filter")?;
+                }
             }
             let mut ids = Vec::with_capacity(filters.len());
             for f in filters {
