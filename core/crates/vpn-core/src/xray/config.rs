@@ -303,9 +303,9 @@ pub const TUN_ROUTES: &[&str] = &["0.0.0.0/2", "64.0.0.0/2", "128.0.0.0/2", "192
 /// local source also keeps Windows preferring IPv4 for names that have both (RFC 6724), as without the tunnel.
 pub const TUN_IPV6: &str = "fd54:756e:5261::1/126";
 
-/// Names of the DoH servers with their addresses. Xray's own DoH connections pass the name to the server unchanged,
+/// Names of public DoH servers with their addresses. Xray's own DoH connections pass the name to the server unchanged,
 /// so these entries are for apps on the PC that look the names up (browsers' secure DNS, Windows' own DoH): they're
-/// answered at once, IPv4 only, without a DoH round trip or an IPv6 attempt.
+/// answered at once, IPv4 only, without a lookup round trip or an IPv6 attempt.
 pub const DOH_HOSTS: &[(&str, &[&str])] = &[("dns.google", &["8.8.8.8", "8.8.4.4"]), ("cloudflare-dns.com", &["1.1.1.1", "1.0.0.1"])];
 
 #[derive(Debug, Clone)]
@@ -388,16 +388,31 @@ pub fn server_routes(p: &Profile, looked_up: &[std::net::IpAddr]) -> Vec<std::ne
     if v4.is_empty() { looked_up.to_vec() } else { v4 }
 }
 
-pub const TUN_DOH: &[&str] = &["https://dns.google/dns-query", "https://cloudflare-dns.com/dns-query", "https://1.1.1.1/dns-query", "https://8.8.8.8/dns-query"];
+/// VPN mode's resolvers, both asked through the server at once, and the first answer wins. Plain DNS over TCP to
+/// 8.8.8.8 passes through any server that carries TCP, with a new connection per lookup, as the TUN modes of v2rayN
+/// (sing-box), Hiddify and others do by default. DoH to `dns.google` by name covers servers that refuse connections to
+/// bare IP addresses, and the server resolves that name. Four DoH servers asked at once all timed out together
+/// through servers that worked in App ports and Whole PC.
+pub const TUN_DNS: &[&str] = &["tcp://8.8.8.8", "https://dns.google/dns-query"];
 
-/// DoH in front of OpenVPN. A DoH host given by name would need a lookup first, and with a plain `freedom` outbound
-/// that lookup goes to the system resolver, which this TUN answers with the same DoH servers: it never finishes.
-pub const FRONTED_DOH: &[&str] = &["https://1.1.1.1/dns-query", "https://8.8.8.8/dns-query"];
+/// The resolvers in front of OpenVPN, by address only. A DoH host given by name would need a lookup first, and with a
+/// plain `freedom` outbound that lookup goes to the system resolver, which this TUN answers with these same
+/// resolvers: it never finishes.
+pub const FRONTED_DNS: &[&str] = &["tcp://8.8.8.8", "https://1.1.1.1/dns-query"];
+
+/// How long Xray waits for each resolver. A DoH lookup through a slow server took up to about 5 s in testing, and
+/// expired answers are served while they refresh.
+pub const DNS_TIMEOUT_MS: u64 = 4000;
+
+/// A documentation address (RFC 5737) that nothing on the internet uses. A DNS query over TCP to it on port 53,
+/// through the authenticated SOCKS port, goes to Xray's own DNS as the adapter's lookups do. The service asks it before
+/// and after VPN mode goes live, so a server that carries traffic but not VPN mode's lookups isn't reported as working.
+pub const DNS_CHECK_IP: std::net::Ipv4Addr = std::net::Ipv4Addr::new(192, 0, 2, 53);
 
 pub const LAN_RANGES: &[&str] = &["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "224.0.0.0/4", "255.255.255.255/32", "fc00::/7", "fe80::/10", "ff00::/8"];
 
 /// The authenticated local ports stay (the connect probe uses them). Xray binds its sockets to the physical adapter so they never
-/// loop into the tunnel, answers DNS over DoH through the proxy, and blocks outside DNS with WFP filters it removes on exit.
+/// loop into the tunnel, answers DNS through the proxy, and blocks outside DNS with WFP filters it removes on exit.
 pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result<Value, ConfigError> {
     let proxy = match &tun.proxy_interface {
         // Names are looked up by Xray's own DNS: the system resolver is captured by this TUN, so it would loop back here.
@@ -427,12 +442,10 @@ pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result
         "sniffing": { "enabled": true, "destOverride": ["http", "tls", "quic"], "routeOnly": true },
     }));
     cfg["outbounds"].as_array_mut().expect("outbounds").push(json!({ "tag": "dns-out", "protocol": "dns" }));
-    // Through a server, DoH by name first: many servers refuse connections to bare IPs. The server resolves the name.
-    // All DoH servers are asked at once, each with its own timeout (DoH through a slow server took up to about 5 s in
-    // testing), and expired answers are served while they refresh. Asked one by one, a server that reaches the first
-    // DoH host slowly makes every new site wait out that host's timeout.
-    let doh = if tun.proxy_interface.is_some() { FRONTED_DOH } else { TUN_DOH };
-    let servers: Vec<Value> = doh.iter().map(|s| json!({ "address": s, "timeoutMs": 4000 })).collect();
+    // Both resolvers are asked at once: asked one by one, a resolver the server reaches slowly would make every new
+    // site wait out its timeout.
+    let resolvers = if tun.proxy_interface.is_some() { FRONTED_DNS } else { TUN_DNS };
+    let servers: Vec<Value> = resolvers.iter().map(|s| json!({ "address": s, "timeoutMs": DNS_TIMEOUT_MS })).collect();
     // Behind OpenVPN there's no IPv6 way out, so lookups answer with IPv4 only and apps don't stall on IPv6.
     let strategy = if tun.proxy_interface.is_some() { "UseIPv4" } else { "UseIP" };
     let hosts: serde_json::Map<String, Value> = DOH_HOSTS.iter().map(|(name, ips)| (name.to_string(), json!(ips))).collect();
@@ -455,6 +468,7 @@ pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result
         None => "direct",
     };
     cfg["routing"]["rules"] = json!([
+        { "type": "field", "inboundTag": ["in-socks"], "ip": [format!("{DNS_CHECK_IP}/32")], "network": "tcp", "port": "53", "outboundTag": "dns-out" },
         { "type": "field", "inboundTag": ["in-tun"], "network": "udp", "port": "53", "outboundTag": "dns-out" },
         { "type": "field", "inboundTag": ["dns-internal"], "outboundTag": "proxy" },
         { "type": "field", "ip": direct, "outboundTag": lan_tag },
@@ -695,10 +709,74 @@ mod tests {
         assert_eq!(c["dns"]["hosts"]["cloudflare-dns.com"], json!(["1.1.1.1", "1.0.0.1"]));
         // The server's own pin sits beside them.
         assert_eq!(c["dns"]["hosts"]["srv.example.net"], json!(["198.51.100.7"]));
-        // Every DoH server given by name has an entry.
-        for s in TUN_DOH {
-            let host = s.trim_start_matches("https://").split('/').next().unwrap();
+        // Every resolver given by name has an entry.
+        for s in TUN_DNS {
+            let host = s.split("://").nth(1).unwrap().split('/').next().unwrap();
             assert!(host.parse::<std::net::IpAddr>().is_ok() || c["dns"]["hosts"].get(host).is_some(), "{s}");
+        }
+    }
+
+    /// The four kinds of VPN-mode config: alone, without the kill switch, chained through another VPN, and in front of
+    /// OpenVPN.
+    fn every_mode() -> Vec<(&'static str, Value)> {
+        let p = crate::parse::parse_link(NAMED).unwrap();
+        let local = LocalInbound::loopback(10880, 10881, Credentials::random());
+        let ips = vec!["198.51.100.7".parse().unwrap()];
+        let opts = [
+            ("alone", TunOptions { server_ips: ips.clone(), ..Default::default() }),
+            ("no kill switch", TunOptions { server_ips: ips.clone(), block_leaks: false, ..Default::default() }),
+            ("chained", TunOptions { server_ips: ips.clone(), block_leaks: false, outbound_interface: Some("Other VPN".into()), lan_interface: Some("Ethernet".into()), ..Default::default() }),
+            ("fronted", TunOptions { proxy_interface: Some("TunRay OpenVPN".into()), outbound_interface: Some("Ethernet".into()), ..Default::default() }),
+        ];
+        opts.into_iter().map(|(name, o)| (name, tun_config(&p, &local, &o).unwrap())).collect()
+    }
+
+    #[test]
+    fn vpn_mode_races_two_resolvers_through_the_server() {
+        for (mode, c) in every_mode() {
+            let want = if mode == "fronted" { FRONTED_DNS } else { TUN_DNS };
+            let servers = c["dns"]["servers"].as_array().unwrap();
+            let addrs: Vec<&str> = servers.iter().map(|s| s["address"].as_str().unwrap()).collect();
+            assert_eq!(addrs, want, "{mode}");
+            assert!(servers.iter().all(|s| s["timeoutMs"] == DNS_TIMEOUT_MS), "{mode}");
+            assert_eq!(c["dns"]["enableParallelQuery"], true, "{mode}");
+            assert_eq!(c["dns"]["tag"], "dns-internal", "{mode}");
+            // Plain DNS over TCP first, which any server that carries TCP passes on.
+            assert_eq!(addrs[0], "tcp://8.8.8.8", "{mode}");
+            let rules = c["routing"]["rules"].as_array().unwrap();
+            let own = rules.iter().find(|r| r["inboundTag"] == json!(["dns-internal"])).unwrap();
+            assert_eq!(own["outboundTag"], "proxy", "{mode}: Xray's own lookups go through the server");
+        }
+        // In front of OpenVPN a resolver given by name would be looked up through the system resolver, which loops.
+        for s in FRONTED_DNS {
+            let host = s.split("://").nth(1).unwrap().split('/').next().unwrap();
+            assert!(host.parse::<std::net::IpAddr>().is_ok(), "{s}");
+        }
+    }
+
+    #[test]
+    fn the_dns_check_reaches_xrays_own_dns_from_the_socks_port_only() {
+        for (mode, c) in every_mode() {
+            let rules = c["routing"]["rules"].as_array().unwrap();
+            assert_eq!(rules[0], json!({ "type": "field", "inboundTag": ["in-socks"], "ip": ["192.0.2.53/32"], "network": "tcp", "port": "53", "outboundTag": "dns-out" }), "{mode}");
+            let socks = c["inbounds"].as_array().unwrap().iter().find(|i| i["tag"] == "in-socks").unwrap();
+            assert_eq!(socks["listen"], "127.0.0.1", "{mode}");
+            assert_eq!(socks["settings"]["auth"], "password", "{mode}");
+            // The adapter's own lookups still reach the same DNS.
+            assert!(rules.iter().any(|r| r["inboundTag"] == json!(["in-tun"]) && r["port"] == "53" && r["outboundTag"] == "dns-out"), "{mode}");
+            assert_eq!(c["outbounds"].as_array().unwrap().iter().filter(|o| o["tag"] == "dns-out").count(), 1, "{mode}");
+        }
+    }
+
+    #[test]
+    fn sniffing_still_routes_by_name_without_changing_the_address() {
+        // The address an app connects to stays, so IP rules, the local network and the kill switch see it. The name
+        // found by sniffing only picks the rule.
+        for (mode, c) in every_mode() {
+            let tun = c["inbounds"].as_array().unwrap().iter().find(|i| i["tag"] == "in-tun").unwrap();
+            assert_eq!(tun["sniffing"], json!({ "enabled": true, "destOverride": ["http", "tls", "quic"], "routeOnly": true }), "{mode}");
+            let leaks = &tun["settings"]["autoSystemWfpBlockLeak"];
+            assert_eq!(leaks.as_array().unwrap().iter().any(|l| l == "dns"), mode == "alone" || mode == "fronted", "{mode}");
         }
     }
 

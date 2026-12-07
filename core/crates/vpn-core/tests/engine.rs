@@ -286,7 +286,8 @@ async fn the_config_in_front_of_openvpn_passes_xray_validation() {
     assert_eq!(cfg["outbounds"][0]["streamSettings"]["sockopt"]["interface"], "TunRay OpenVPN");
     assert_eq!(cfg["dns"]["queryStrategy"], "UseIPv4");
     assert_eq!(cfg["outbounds"][0]["settings"]["domainStrategy"], "UseIPv4");
-    assert_eq!(cfg["dns"]["servers"][0]["address"], "https://1.1.1.1/dns-query");
+    let addrs: Vec<&str> = cfg["dns"]["servers"].as_array().unwrap().iter().map(|s| s["address"].as_str().unwrap()).collect();
+    assert_eq!(addrs, vpn_core::xray::config::FRONTED_DNS);
     assert_eq!(cfg["api"]["services"], serde_json::json!(["RoutingService"]));
     config_check(&bin, &cfg).await.unwrap();
 }

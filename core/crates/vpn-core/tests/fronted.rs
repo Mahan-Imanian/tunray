@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use serde_json::Value;
-use vpn_core::xray::config::{Credentials, LocalInbound, TUN_DOH, TunOptions, tun_config};
+use vpn_core::xray::config::{Credentials, LocalInbound, TUN_DNS, TunOptions, tun_config};
 use vpn_core::xray::core::{CoreStore, config_check};
 use vpn_core::xray::process::{Supervisor, SupervisorOptions, free_ports};
 
@@ -33,25 +33,25 @@ fn outbound<'a>(cfg: &'a Value, tag: &str) -> &'a Value {
     cfg["outbounds"].as_array().unwrap().iter().find(|o| o["tag"] == tag).unwrap_or_else(|| panic!("no {tag} outbound"))
 }
 
-fn doh_hosts(cfg: &Value) -> Vec<String> {
+fn resolver_hosts(cfg: &Value) -> Vec<String> {
     cfg["dns"]["servers"]
         .as_array()
         .unwrap()
         .iter()
         .map(|s| {
             let a = s["address"].as_str().unwrap();
-            a.strip_prefix("https://").and_then(|r| r.split('/').next()).unwrap_or_else(|| panic!("not DoH: {a}")).to_string()
+            a.split_once("://").and_then(|(_, r)| r.split('/').next()).unwrap_or_else(|| panic!("no scheme: {a}")).to_string()
         })
         .collect()
 }
 
 #[test]
-fn in_front_of_openvpn_doh_needs_no_lookup_and_freedom_uses_xrays_dns() {
+fn in_front_of_openvpn_resolvers_need_no_lookup_and_freedom_uses_xrays_dns() {
     let cfg = fronted("TunRay OpenVPN", &LocalInbound::loopback(10910, 10911, Credentials::random()));
-    let hosts = doh_hosts(&cfg);
+    let hosts = resolver_hosts(&cfg);
     assert!(!hosts.is_empty());
     for h in &hosts {
-        assert!(h.parse::<std::net::IpAddr>().is_ok(), "DoH host {h} needs a lookup through the system resolver, which the TUN captures");
+        assert!(h.parse::<std::net::IpAddr>().is_ok(), "resolver {h} needs a lookup through the system resolver, which the TUN captures");
     }
     assert!(hosts.contains(&"1.1.1.1".to_string()) && hosts.contains(&"8.8.8.8".to_string()));
 
@@ -74,7 +74,7 @@ fn vpn_mode_without_openvpn_keeps_its_dns_and_outbounds() {
     let p = vpn_core::parse::parse_link("vless://1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10@203.0.113.10:443?security=tls&sni=a.example.com#n").unwrap();
     let cfg = tun_config(&p, &LocalInbound::loopback(10920, 10921, Credentials::random()), &TunOptions::default()).unwrap();
     let addrs: Vec<&str> = cfg["dns"]["servers"].as_array().unwrap().iter().map(|s| s["address"].as_str().unwrap()).collect();
-    assert_eq!(addrs, TUN_DOH);
+    assert_eq!(addrs, TUN_DNS);
     assert_eq!(cfg["dns"]["queryStrategy"], "UseIP");
     assert_eq!(outbound(&cfg, "proxy")["protocol"], "vless");
     assert!(outbound(&cfg, "direct").get("settings").is_none());

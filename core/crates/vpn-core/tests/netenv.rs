@@ -67,9 +67,11 @@ async fn registers_1_to_3_vpn_mode_config_is_valid_xray() {
     assert_eq!(tun["autoOutboundsInterface"], "auto", "register 1: Xray's own sockets must bind to the physical adapter");
     assert_eq!(tun["autoSystemRoutingTable"][0], "0.0.0.0/2", "register 5: leave the default route alone, and beat other VPNs' /1 routes");
     assert_eq!(tun["autoSystemWfpBlockLeak"][0], "dns", "register 3: block DNS outside the tunnel");
-    assert_eq!(cfg["routing"]["rules"][0]["outboundTag"], "dns-out", "register 2: DNS is answered by Xray, not the packet path");
-    assert_eq!(cfg["dns"]["servers"][0]["address"], "https://dns.google/dns-query", "DoH by name first, for servers that refuse bare IPs");
-    assert_eq!(cfg["dns"]["enableParallelQuery"], true, "DoH servers are asked at once, so one slow host does not stall lookups");
+    let tun_dns = cfg["routing"]["rules"].as_array().unwrap().iter().find(|r| r["inboundTag"] == serde_json::json!(["in-tun"])).unwrap();
+    assert_eq!(tun_dns["outboundTag"], "dns-out", "register 2: DNS is answered by Xray, not the packet path");
+    assert_eq!(cfg["dns"]["servers"][0]["address"], "tcp://8.8.8.8", "plain DNS over TCP first, which any server that carries TCP passes on");
+    assert_eq!(cfg["dns"]["servers"][1]["address"], "https://dns.google/dns-query", "DoH by name, for servers that refuse bare IPs");
+    assert_eq!(cfg["dns"]["enableParallelQuery"], true, "both resolvers are asked at once, so one slow resolver does not stall lookups");
     config_check_ok(&bin, &cfg).await;
 }
 
