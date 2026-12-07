@@ -115,7 +115,9 @@ The engine lost its link to the TunRay service while VPN mode was on. The
 service keeps VPN mode running on its own, so the engine asks it again every 2
 seconds. VPN mode stays on if the service still runs it. It turns off with a
 message when the service says it stopped, when Windows reports the service as
-stopped, or after 30 seconds without an answer.
+stopped, or after 30 seconds without an answer. If VPN mode stays on, the
+service still sends its site list only to the link that started it, so
+**Activity** and Xray's log lines stay empty until you connect again.
 
 **"Disconnected: the engine kept stopping".**
 Xray, the engine behind the connection, stopped and failed to restart several

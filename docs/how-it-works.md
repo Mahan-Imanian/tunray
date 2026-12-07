@@ -198,7 +198,10 @@ The engine's link to the VPN-mode service can drop while the service keeps
 VPN mode running. The engine then asks the service again every 2 seconds and
 shows "Checking VPN mode…". VPN mode stays on if the service still runs it, and
 turns off with a message once the service says it stopped, Windows reports the
-service as stopped, or 30 seconds pass without an answer.
+service as stopped, or 30 seconds pass without an answer. Each question waits
+at most 5 seconds. The service sends Xray's log lines only to the link that
+started the session, so after a dropped link Activity stays empty until the
+next connect.
 
 While connected, the engine checks the connection every 30 seconds and again
 after 5 seconds on a miss. It also checks within seconds after the PC wakes
