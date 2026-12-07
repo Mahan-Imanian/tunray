@@ -682,6 +682,24 @@ fn parse_access(line: &str) -> Option<(String, String, u16, String, String)> {
     Some((network.into(), host.trim_matches(['[', ']']).to_lowercase(), port.parse().ok()?, inbound.trim().into(), outbound.trim().into()))
 }
 
+/// Xray logs this for every connection an app rule checks when Windows won't say which app opened it, such as one of
+/// a protected system process ("Access is denied"). The reason is in Windows' language, so only the start is matched.
+fn process_unknown(line: &str) -> bool {
+    line.contains("Unables to find local process name")
+}
+
+/// One such line per ten minutes is kept. The rest would bury the log.
+const PROCESS_UNKNOWN_EVERY_MS: u64 = 10 * 60 * 1000;
+
+/// Whether a line that repeats is kept now, given when one was last kept. Records the time when it is.
+fn keep_repeated(last: &mut Option<u64>, now: u64, every: u64) -> bool {
+    if last.is_some_and(|t| now.saturating_sub(t) < every) {
+        return false;
+    }
+    *last = Some(now);
+    true
+}
+
 fn log_level(line: &str) -> &'static str {
     let l = line.to_ascii_lowercase();
     // VPN mode asks several DoH servers at once, so one failing isn't an error. A lookup that fails on all of them
@@ -755,6 +773,8 @@ pub struct Daemon {
     activity: std::sync::Mutex<(HashMap<String, ActivityEntry>, std::collections::HashSet<String>)>,
     /// Proxy-mode connections by the app's local port, so a rule change resets only the ones it moves.
     flows: std::sync::Mutex<HashMap<u16, LocalFlow>>,
+    /// When Xray last logged that it couldn't find the app behind a connection, see `keep_repeated`.
+    process_unknown_at: std::sync::Mutex<Option<u64>>,
     health: std::sync::Mutex<std::collections::VecDeque<HealthPoint>>,
     recovering: std::sync::atomic::AtomicBool,
     bypass_dirty: std::sync::atomic::AtomicBool,
@@ -880,6 +900,7 @@ impl Daemon {
             logs: Default::default(),
             activity: Default::default(),
             flows: Default::default(),
+            process_unknown_at: Default::default(),
             health: Default::default(),
             recovering: Default::default(),
             bypass_dirty: Default::default(),
@@ -2387,6 +2408,12 @@ impl Daemon {
 
     async fn on_core_line(self: &Arc<Self>, line: String) {
         let Some((network, host, port, inbound, outbound)) = parse_access(&line) else {
+            if process_unknown(&line) {
+                let mut last = self.process_unknown_at.lock().unwrap_or_else(|e| e.into_inner());
+                if !keep_repeated(&mut last, now_ms(), PROCESS_UNKNOWN_EVERY_MS) {
+                    return;
+                }
+            }
             self.push_log(log_level(&line), "xray", line);
             return;
         };
@@ -4162,7 +4189,19 @@ mod sibling_tests {
 
 #[cfg(test)]
 mod log_level_tests {
-    use super::log_level;
+    use super::{PROCESS_UNKNOWN_EVERY_MS, keep_repeated, log_level, process_unknown};
+
+    #[test]
+    fn an_unknown_app_is_logged_once_in_a_while() {
+        assert!(process_unknown("2026/12/07 10:00:00.000000 [Error] app/router: Unables to find local process name: Access is denied."));
+        assert!(!process_unknown("[Error] app/dns: failed to retrieve response"));
+        let mut last = None;
+        assert!(keep_repeated(&mut last, 1_000, PROCESS_UNKNOWN_EVERY_MS));
+        assert!(!keep_repeated(&mut last, 2_000, PROCESS_UNKNOWN_EVERY_MS));
+        assert!(!keep_repeated(&mut last, 1_000 + PROCESS_UNKNOWN_EVERY_MS - 1, PROCESS_UNKNOWN_EVERY_MS));
+        assert!(keep_repeated(&mut last, 1_000 + PROCESS_UNKNOWN_EVERY_MS, PROCESS_UNKNOWN_EVERY_MS));
+        assert_eq!(last, Some(1_000 + PROCESS_UNKNOWN_EVERY_MS));
+    }
 
     #[test]
     fn one_doh_server_missing_is_not_an_error() {
