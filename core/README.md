@@ -22,7 +22,7 @@ Status: proxy, Whole PC and VPN modes are wired to the desktop app. VPN mode run
 - `crates/vpn-ipc`: the message types shared by the engine and the app.
 - `crates/vpnd`: the engine process, built as `tunrayd.exe`. It runs once per Windows user, listens on `\\.\pipe\tunray.<user>` (local clients only), keeps the server list, subscriptions and test results, and pushes state, test progress and notices to the app. In VPN mode it drives `tunray-svc` over its pipe.
 - `crates/vpnctl`: a command-line front end for the engine.
-- `crates/vpn-svc`: `tunray-svc.exe`, a LocalSystem Windows service (`TunRaySvc`) that runs VPN mode for the unelevated engine, so VPN mode needs no UAC prompt. It listens on `\\.\pipe\tunray.svc` (SYSTEM, Administrators and interactive users only; remote clients refused) and accepts only `hello`, `status`, `stop` and `start` with a typed server, routing rules, an optional DNS address and MTU. It builds the Xray config itself, refuses while another VPN adapter is active, journals and restores the "weak host send" setting, runs the pinned Xray copied into `%ProgramData%\TunRay` (SYSTEM and Administrators only), and checks a real request through the tunnel before it reports success. `tunray-svc install` and `uninstall` are run by the installer; `tunray-svc run-console` serves the pipe in a window for debugging.
+- `crates/vpn-svc`: `tunray-svc.exe`, a LocalSystem Windows service (`TunRaySvc`) that runs VPN mode for the unelevated engine, so VPN mode needs no UAC prompt. It listens on `\\.\pipe\tunray.svc` (SYSTEM, Administrators and interactive users only; remote clients refused) and accepts only `hello`, `status`, `stop` and `start` with a typed server, routing rules, an optional DNS address and MTU. It builds the Xray config itself, refuses while another VPN adapter is active, journals and restores the "weak host send" setting, runs the pinned Xray copied into `%ProgramData%\TunRay` (SYSTEM and Administrators only), and checks a real request through the tunnel before it reports success. `tunray-svc install` and `uninstall` are run by the installer; `tunray-svc run-console` serves the pipe in a window for debugging. A `start` with `kill_switch` (service protocol 2, reported by `hello`) adds Windows Filtering Platform filters in a dynamic session that block traffic outside TunRay's adapters, cores and the service itself until `stop`, or until no client has had the pipe open for 30 s. Windows removes them when the service process ends. The app doesn't send it yet. `lookup` looks server names up from the service, over HTTPS while the kill switch is on.
 
 ## Setup
 
@@ -53,7 +53,7 @@ vpnctl connect <number | name | fastest> [--port 1080]
 vpnctl config <number> [--out file] [--tun]
 vpnctl core
 vpnctl env
-vpnctl svc <hello | status | start <number> [--dns ip] [--mtu n] | stop> [--any-owner]
+vpnctl svc <hello | status | start <number> [--dns ip] [--mtu n] [--kill-switch [--allow-lan]] [--hold] | lookup <name>... | stop> [--any-owner]
 vpnctl tun-test <number> --dir <folder> [--minutes 15] [--chain]   (run as administrator)
 ```
 
