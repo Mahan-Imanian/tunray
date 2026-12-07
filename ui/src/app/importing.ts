@@ -39,12 +39,16 @@ async function base64Of(blob: Blob): Promise<string> {
 }
 
 /** Files go to the engine as base64, so any text encoding arrives intact. An .ovpn file takes the other picked files
- * with it, and the engine puts the ones it names inline. */
+ * its text mentions with it, and the engine puts the ones it names inline. */
 export async function fileSource(file: File, siblings: File[] = []): Promise<ImportSource> {
   const base64 = await base64Of(file)
   if (!OVPN_EXT.test(file.name) || !siblings.length) return { from: 'file', name: file.name, base64 }
+  // Only files the config mentions go along, so unrelated picks don't use up the engine's 32-file limit.
+  const text = (await file.text()).toLowerCase()
+  const named = siblings.filter((f) => text.includes(f.name.toLowerCase()))
+  if (!named.length) return { from: 'file', name: file.name, base64 }
   // One byte past the limit is enough for the engine to say the file is too large.
-  const picked = await Promise.all(siblings.slice(0, SIBLINGS_MAX).map(async (f) => ({ name: f.name, base64: await base64Of(f.slice(0, SIBLING_MAX + 1)) })))
+  const picked = await Promise.all(named.slice(0, SIBLINGS_MAX).map(async (f) => ({ name: f.name, base64: await base64Of(f.slice(0, SIBLING_MAX + 1)) })))
   return { from: 'file', name: file.name, base64, siblings: picked }
 }
 
