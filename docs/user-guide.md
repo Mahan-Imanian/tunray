@@ -15,6 +15,7 @@ start with [Troubleshooting](troubleshooting.md).
 - [Activity and logs](#activity-and-logs)
 - [Local ports](#local-ports)
 - [Tray and notifications](#tray-and-notifications)
+- [Language and theme](#language-and-theme)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Updates](#updates)
 - [Your data](#your-data)
