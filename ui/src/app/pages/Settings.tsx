@@ -7,7 +7,7 @@ import { ERROR_MS } from '../notify'
 import { getAutostart, openLink, revealReport, setAutostart } from '../backend'
 import { UpdateCard } from '../UpdateUI'
 import { useUpdates } from '../updates'
-import { Cable, Check, Cpu, FileDown, Gauge, Heart, Info, Keyboard, Languages, LifeBuoy, Lock, Monitor, Plug, Rss, ShieldCheck, SunMoon, Waypoints, X } from 'lucide-react'
+import { Cable, Check, Cpu, EyeOff, FileDown, Gauge, Heart, Info, Keyboard, Languages, LifeBuoy, Lock, Monitor, Plug, Rss, ShieldCheck, SunMoon, Waypoints, X } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { Choice, StateGlyph } from '../controls'
 import { MODE_LABEL, modeOf, type PageCtx } from './common'
@@ -16,7 +16,7 @@ import { useSettings } from './useSettings'
 import { Subscriptions } from './Subscriptions'
 import { GlobalShortcuts } from './Hotkeys'
 import logo from '../../assets/tunray.png'
-import type { Settings as SettingsT } from '../types'
+import type { Fragment, Settings as SettingsT } from '../types'
 import { LANGS, setLang, t, useLang } from '../i18n'
 import { setThemePref, useThemePref } from '../theme'
 
@@ -28,6 +28,7 @@ const SECTIONS = [
   { id: 'subscriptions', get label() { return t('Subscriptions') }, icon: Rss },
   { id: 'ports', get label() { return t('Local ports') }, icon: Cable },
   { id: 'testing', get label() { return t('Testing') }, icon: Gauge },
+  { id: 'censorship', get label() { return t('Censorship') }, icon: EyeOff },
   { id: 'engine', get label() { return t('Engine') }, icon: Cpu },
   { id: 'privacy', get label() { return t('Privacy') }, icon: Lock },
   { id: 'keyboard', get label() { return t('Keyboard') }, icon: Keyboard },
@@ -61,6 +62,88 @@ const probeHost = (u: string) => {
 }
 
 const SWITCH_CLS = 'data-checked:bg-[var(--accent)]'
+
+/** v2rayN's values, the ones most often reported working in Iran. */
+const FRAGMENT_PRESET: Fragment = { packets: 'tlshello', length: [100, 200], delay: [10, 20] }
+const FINGERPRINTS = [
+  { value: '', get label() { return t('Xray default') } },
+  { value: 'chrome', label: 'Chrome' },
+  { value: 'firefox', label: 'Firefox' },
+  { value: 'safari', label: 'Safari' },
+  { value: 'edge', label: 'Edge' },
+  { value: 'random', get label() { return t('Random') } },
+]
+const showRange = ([a, b]: [number, number]) => (a === b ? String(a) : `${a}-${b}`)
+/** "a-b" or "a", whole numbers, a no more than b. */
+function readRange(v: string): [number, number] | null {
+  const m = /^\s*(\d{1,5})\s*(?:-\s*(\d{1,5})\s*)?$/.exec(v)
+  if (!m) return null
+  const a = Number(m[1])
+  const b = m[2] == null ? a : Number(m[2])
+  return a <= b ? [a, b] : null
+}
+
+/** The split's three ranges. The engine checks them again and says what's wrong. */
+function FragmentFields({ value, disabled, onSave }: { value: Fragment; disabled: boolean; onSave: (f: Fragment) => void }) {
+  const [packets, setPackets] = useState<string | null>(null)
+  const [length, setLength] = useState<string | null>(null)
+  const [delay, setDelay] = useState<string | null>(null)
+  const p = packets ?? value.packets
+  const l = length ?? showRange(value.length)
+  const d = delay ?? showRange(value.delay)
+  const lr = readRange(l)
+  const dr = readRange(d)
+  const pr = p.trim() === 'tlshello' || readRange(p) != null
+  const ok = pr && lr != null && dr != null
+  const changed = p.trim() !== value.packets || l.trim() !== showRange(value.length) || d.trim() !== showRange(value.delay)
+  const reset = () => {
+    setPackets(null)
+    setLength(null)
+    setDelay(null)
+  }
+  const preset = value.packets === FRAGMENT_PRESET.packets && showRange(value.length) === showRange(FRAGMENT_PRESET.length) && showRange(value.delay) === showRange(FRAGMENT_PRESET.delay)
+  return (
+    <form
+      className="frag-form"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!ok || !lr || !dr) return
+        const r = readRange(p)
+        onSave({ packets: r ? `${r[0]}-${r[1]}` : 'tlshello', length: lr, delay: dr })
+        reset()
+      }}
+    >
+      <label className="field labeled">
+        <span className="fl">{t('Which packets')}</span>
+        <input value={p} onChange={(e) => setPackets(e.target.value)} placeholder="tlshello" disabled={disabled} spellCheck={false} aria-invalid={!pr || undefined} />
+      </label>
+      <label className="field labeled">
+        <span className="fl">{t('Piece size, bytes')}</span>
+        <input value={l} onChange={(e) => setLength(e.target.value)} placeholder="100-200" disabled={disabled} spellCheck={false} inputMode="numeric" aria-invalid={!lr || undefined} />
+      </label>
+      <label className="field labeled">
+        <span className="fl">{t('Pause, ms')}</span>
+        <input value={d} onChange={(e) => setDelay(e.target.value)} placeholder="10-20" disabled={disabled} spellCheck={false} inputMode="numeric" aria-invalid={!dr || undefined} />
+      </label>
+      <button className="btn primary" type="submit" disabled={disabled || !ok || !changed}>
+        {t('Save')}
+      </button>
+      {!preset && (
+        <button
+          className="btn ghost"
+          type="button"
+          disabled={disabled}
+          onClick={() => {
+            reset()
+            onSave(FRAGMENT_PRESET)
+          }}
+        >
+          {t('Use the usual values')}
+        </button>
+      )}
+    </form>
+  )
+}
 
 function PortField({ label, value, disabled, onCommit }: { label: string; value: number; disabled: boolean; onCommit: (v: number) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
@@ -552,6 +635,40 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                       </button>
                     )}
                   </form>
+                </div>
+              </div>
+            </Section>
+
+            <Section id="censorship" title={t('Censorship')} desc={t('Ways to reach your servers on networks that filter them. Leave them off unless servers fail only on such a network.')}>
+              <div className="srows">
+                <label className="srow">
+                  <span>
+                    <b>{t('Split the TLS hello')}</b>
+                    <small>{t('Sends the start of each connection in small pieces, so a filter that reads the server name has a harder time. It helps only where server names are filtered, and it can slow connections down. Used for TLS and REALITY servers over TCP.')}</small>
+                  </span>
+                  <Switch checked={settings?.fragment ?? false} disabled={disabled} onCheckedChange={(v) => put({ fragment: v })} aria-label={t('Split the TLS hello')} className={SWITCH_CLS} />
+                </label>
+                {settings?.fragment && (
+                  <div className="srow col">
+                    <span>
+                      <b>{t('How to split')}</b>
+                      <small>{t('tlshello splits only the TLS hello. A range like 1-3 splits the first packets of any kind. Sizes and pauses are ranges, and each piece picks a value in between.')}</small>
+                    </span>
+                    <FragmentFields value={settings.fragment_settings ?? FRAGMENT_PRESET} disabled={disabled} onSave={(f) => put({ fragment_settings: f }, t('Split saved'))} />
+                  </div>
+                )}
+                <div className="srow col">
+                  <span>
+                    <b>{t('Default TLS fingerprint')}</b>
+                    <small>{t('The browser your TLS servers see TunRay as, for links that name none. Links that name one keep it. Xray default keeps what TunRay did before.')}</small>
+                  </span>
+                  <Choice label={t('Default TLS fingerprint')} full value={settings?.default_fingerprint ?? ''} disabled={disabled} onChange={(v) => put({ default_fingerprint: v })} items={FINGERPRINTS.map((f) => ({ value: f.value, label: f.label }))} />
+                </div>
+                <div className="srow">
+                  <span>
+                    <b>{t('Servers with their own certificate')}</b>
+                    <small>{t("Links with insecure=1 no longer work, because Xray dropped that option. Right-click such a server and pick Trust certificate. TunRay then accepts that certificate and no other.")}</small>
+                  </span>
                 </div>
               </div>
             </Section>

@@ -15,6 +15,8 @@ const seed: [string, string, string, string, string, number][] = [
   ['Istanbul XHTTP', 'Added by hand', 'VLESS', 'XHTTP', 'REALITY', 8443],
   ['Dubai CDN', 'Added by hand', 'VLESS', 'WebSocket', 'TLS', 2083],
   ['Tokyo OpenVPN', 'Added by hand', 'OpenVPN', 'TCP', 'TLS', 443],
+  ['Tehran hopping', 'Added by hand', 'Hysteria2', 'UDP', 'TLS', 443],
+  ['Home server', 'Added by hand', 'Trojan', 'TCP', 'TLS', 8443],
 ]
 
 const PROTO: Record<string, string> = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', ss: 'Shadowsocks', hy2: 'Hysteria2', hysteria2: 'Hysteria2' }
@@ -41,8 +43,10 @@ type Req<K extends Request['type']> = Extract<Request, { type: K }>
 // ?fail=local or ?fail=server makes every connect fail, to check the failure toasts.
 const FAIL = new URLSearchParams(location.search).get('fail')
 const LOCAL_FAIL = "Xray did not open port 7754 within 8000 ms.\nXray's last lines:\nFailed to start: main: failed to load config files\n> infra/conf: failed to listen on 127.0.0.1:10880\n> bind: Only one usage of each socket address is normally permitted."
+const INSECURE = "This link turns certificate checks off (insecure=1), which Xray no longer allows. Trust the server's certificate from its menu, or ask your provider for a link with pcs."
 // Like the engine: a failure on this PC comes with its cause instead of a diagnosis of the network.
-const diagnosis = (r: LastResult) => ('reason' in r && r.reason === LOCAL_FAIL ? { cause: 'port_taken' as const } : { diagnosis: 'server' as const })
+const diagnosis = (r: LastResult) =>
+  'reason' in r && r.reason === LOCAL_FAIL ? { cause: 'port_taken' as const } : 'reason' in r && r.reason === INSECURE ? { cause: 'insecure_link' as const } : { diagnosis: 'server' as const }
 // ?cause=adapter_down (any cause code) makes every connect fail in VPN mode with that cause, to check its toast.
 const CAUSE = new URLSearchParams(location.search).get('cause') as FailureCause | null
 // ?lost=1 shows a VPN-mode connection whose engine is checking a dropped link to the service.
@@ -67,11 +71,13 @@ export function createDemoBackend(): Backend {
     real: null,
     tested_at: null,
     ...(protocol === 'OpenVPN' ? { vpn_only: true, needs_auth: true, has_auth: false } : {}),
+    ...(name === 'Tehran hopping' ? { hops_ports: true } : {}),
+    ...(name === 'Home server' ? { can_pin: true } : {}),
   }))
   if (want > seed.length) servers.forEach((s, i) => (s.name = `${s.name} ${i + 1}`))
   const conn: Snapshot['conn'] = { phase: 'off', live_id: null, target_id: null, verified_ms: null, since: null, socks: null, http: null, system_proxy: false, ...(BLOCKED ? { vpn_mode: true, vpn_service: 'ready' as const, blocked: true } : {}) }
   let testing: Snapshot['testing'] = null
-  let settings: Settings = { system_proxy: false, routing: { mode: 'rules', rules: [] }, test_concurrency: 16, test_timeout_secs: 6, probe_url: 'https://www.gstatic.com/generate_204', auto_switch: true, socks_port: 10880, http_port: 10881, local_auth: true, allow_lan: false, mux: false, log_level: 'warning', bypass: 'localhost;127.*;10.*;192.168.*;<local>', sub_auto_hours: 12, sub_via_proxy: true, connect_on_launch: 'off', kill_switch: BLOCKED, kill_switch_lan: true, speed_url: 'https://speed.cloudflare.com/__down?bytes={bytes}', speed_mb: 10, speed_secs: 10 }
+  let settings: Settings = { system_proxy: false, routing: { mode: 'rules', rules: [] }, test_concurrency: 16, test_timeout_secs: 6, probe_url: 'https://www.gstatic.com/generate_204', auto_switch: true, socks_port: 10880, http_port: 10881, local_auth: true, allow_lan: false, mux: false, log_level: 'warning', bypass: 'localhost;127.*;10.*;192.168.*;<local>', sub_auto_hours: 12, sub_via_proxy: true, connect_on_launch: 'off', kill_switch: BLOCKED, kill_switch_lan: true, speed_url: 'https://speed.cloudflare.com/__down?bytes={bytes}', speed_mb: 10, speed_secs: 10, fragment: false, fragment_settings: { packets: 'tlshello', length: [100, 200], delay: [10, 20] }, default_fingerprint: '' }
   const groups = [...new Set(servers.map((s) => s.group))]
   const subs: SubView[] = groups.slice(0, 2).map((g, i) => ({ id: 'ds' + i, name: g, url: `https://provider${i + 1}.example/sub`, updated_at: Date.now() - (i + 1) * 3_600_000 * 5, error: null, auto: true, count: 0, updating: false }))
   const activity = new Map<string, ActivityEntry>()
@@ -125,6 +131,8 @@ export function createDemoBackend(): Backend {
   if (BLOCKED) setTimeout(() => emit({ type: 'notice', level: 'error', title: 'VPN mode dropped, so traffic is blocked', detail: 'VPN mode turned off: Xray stopped 4 times in 60 s', kind: 'kill_switch_blocking', server: servers[0].name, cause: 'core_crashed' }), 1500)
   const outcome = (s: ServerView): LastResult => {
     const h = [...s.id].reduce((a, c) => a + c.charCodeAt(0), 0)
+    // Like the engine: a link with insecure=1 and no pinned certificate fails, and says why.
+    if (s.can_pin) return { result: 'failed', reason: INSECURE }
     if (FAIL === 'local') return { result: 'failed', reason: LOCAL_FAIL }
     if (FAIL === 'server' || Math.random() < 0.12) return { result: 'failed', reason: 'Timed out after 6 s' }
     return { result: 'ok', ms: 90 + ((h * 37 + Math.floor(Math.random() * 60)) % 400) }
@@ -367,6 +375,21 @@ export function createDemoBackend(): Backend {
         const v = servers.find((x) => x.id === req.id)
         if (!v) throw new Error('That server no longer exists')
         v.has_auth = true
+        pushState()
+        return null
+      }
+      case 'cert_fingerprint': {
+        const v = servers.find((x) => x.id === req.id)
+        if (!v?.can_pin) throw new Error('Only TLS servers whose link turns certificate checks off can be trusted this way')
+        await sleep(600)
+        return { sha256: [...v.id.repeat(8)].map((c) => c.charCodeAt(0).toString(16).slice(-1)).join('').padEnd(64, 'a').slice(0, 64) }
+      }
+      case 'pin_certificate': {
+        const v = servers.find((x) => x.id === req.id)
+        if (!v) throw new Error('That server no longer exists')
+        v.can_pin = false
+        if (v.real?.result === 'failed') v.real = null
+        log('info', 'app', `Trusted the certificate of ${v.name}`)
         pushState()
         return null
       }

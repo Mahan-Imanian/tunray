@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
-import { Copy, Download, Filter, Gauge, KeyRound, Pencil, Play, Plus, Power, Repeat, Trash2 } from 'lucide-react'
+import { Copy, Download, Filter, Gauge, KeyRound, Pencil, Play, Plus, Power, Repeat, ShieldCheck, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
 import { Signal } from './controls'
@@ -25,6 +25,8 @@ type Props = {
   speedCount: number
   onRename: (s: Row) => void
   onSignIn?: (s: Row) => void
+  /** Reads the certificate of a server whose link has insecure=1, for the user to trust. */
+  onTrust?: (s: Row) => void
   onShowGroup: (group: string) => void
   onRemove: (id: string) => void
   onTestAll: () => void
@@ -98,6 +100,11 @@ export function ServerMenu(p: Props) {
       {s.needs_auth && p.onSignIn && (
         <ContextMenuItem onClick={() => p.onSignIn?.(s)}>
           <KeyRound /> {t('Change sign-in')}
+        </ContextMenuItem>
+      )}
+      {s.can_pin && p.onTrust && (
+        <ContextMenuItem onClick={() => p.onTrust?.(s)}>
+          <ShieldCheck /> {t('Trust certificate…')}
         </ContextMenuItem>
       )}
       <ContextMenuItem onClick={() => void navigator.clipboard.writeText(s.name).then(() => toast(t('Copied'), { duration: 1500 }))}>

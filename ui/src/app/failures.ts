@@ -57,12 +57,15 @@ const CAUSES: Record<Cause, { why: () => string; next?: () => string; settings?:
   kill_switch_other_vpn: { why: () => t("The kill switch can't be used while another VPN is connected, because it would cut that VPN off."), next: () => t('Disconnect the other VPN, or turn the kill switch off in Settings, under Connection.'), settings: 'connection' },
   kill_switch_failed: { why: () => t("Windows refused the kill switch's filters, so VPN mode didn't start."), next: () => t('Try again. If it keeps failing, turn the kill switch off and save a diagnostics report in Settings, under Help.'), settings: 'connection' },
   kill_switch_old_service: { why: () => t('The kill switch needs a newer TunRay service.'), next: () => t('Reinstall TunRay to update it, or turn the kill switch off in Settings, under Connection.'), settings: 'connection' },
+  fragment_old_service: { why: () => t('Splitting the TLS hello in VPN mode needs a newer TunRay service.'), next: () => t('Reinstall TunRay to update it, or turn the split off in Settings, under Censorship.'), settings: 'censorship' },
+  insecure_link: { why: () => t('This link turns certificate checks off (insecure=1), which Xray no longer allows.'), next: () => t("If the server uses its own certificate, pick Trust certificate in the server's menu. Otherwise ask your provider for a link with pcs.") },
 }
 
 /** The button that opens the Settings section a cause points to. */
 const OPEN_SECTION: Record<string, () => string> = {
   ports: () => t('Open Local ports'),
   connection: () => t('Open Connection settings'),
+  censorship: () => t('Open Censorship settings'),
 }
 
 /** Opens a section of Settings, set by the app window. */

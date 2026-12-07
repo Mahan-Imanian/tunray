@@ -1226,6 +1226,11 @@ export const CSS = `
 .auth-form input:focus { box-shadow:inset 0 0 0 2px var(--accent-ink); }
 .auth-form .add-foot { justify-content:flex-end; display:flex; gap:10px; }
 .auth-err { color:var(--md-error); font-size:12px; margin:0; }
+.frag-form { display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px; }
+.frag-form .field { width:132px; }
+.trust-label { font-size:12px; color:var(--t2); }
+.trust-sha { display:flex; flex-direction:column; gap:2px; padding:10px 12px; border-radius:8px; background:var(--fg-06); box-shadow:inset 0 0 0 1px var(--line); color:var(--t1); font:12px/1.5 "Cascadia Mono",Consolas,monospace; direction:ltr; text-align:left; overflow-wrap:anywhere; user-select:all; }
+.trust-note { display:flex; align-items:center; gap:8px; font-size:12px; line-height:1.5; color:var(--t2); margin:0; }
 .hy .only-note { margin:6px 0 0; font-size:12px; line-height:17px; color:var(--t2); }
 .add-dlg .add-file-note { font-size:12px; line-height:17px; color:var(--t2); max-width:420px; }
 .hy .only-note.warn { color:var(--md-warning); }

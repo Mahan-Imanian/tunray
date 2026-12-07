@@ -17,7 +17,7 @@ import { mark, onTrayRequest, takeTrayRequest } from './backend'
 import { ConnModule } from './ConnModule'
 import { Palette } from './Palette'
 import { Signal, Tabs } from './controls'
-import { getLang, mbps, ms, speedReason, t, useLang } from './i18n'
+import { getLang, known, mbps, ms, speedReason, t, useLang } from './i18n'
 import { updateSubs } from './subsActions'
 import { Fit } from './Fit'
 import { useRail } from './useNarrow'
@@ -26,6 +26,7 @@ import { AddDialog, type Source } from './AddDialog'
 import { UpdateOutcome, UpdatePill } from './UpdateUI'
 import { fileSource, imageOf, importable, sourceFor } from './importing'
 import { AuthDialog } from './AuthDialog'
+import { TrustDialog } from './TrustDialog'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import logo from '../assets/tunray.png'
@@ -129,6 +130,7 @@ export default function VpnApp() {
   const [addSource, setAddSource] = useState<Source | undefined>()
   const rail = useRail()
   const [authFor, setAuthFor] = useState<{ id: string; name: string; then: boolean } | null>(null)
+  const [trustFor, setTrustFor] = useState<{ id: string; name: string } | null>(null)
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
   const [menuFor, setMenuFor] = useState<string | null>(null)
   const subs = snap?.subs ?? []
@@ -688,6 +690,7 @@ export default function VpnApp() {
           <i>{s.protocol}</i>
           {s.security !== 'none' && <i>{s.security}</i>}
           <i>{s.transport}</i>
+          {s.hops_ports && <i title={t('Changes port every few seconds, which makes it harder to block')}>{t('port hopping')}</i>}
         </span>
         <span className="act">
           {isLive ? (
@@ -1156,6 +1159,7 @@ export default function VpnApp() {
                         setRenaming(s.id)
                       }}
                       onSignIn={(s) => setAuthFor({ id: s.id, name: s.name, then: false })}
+                      onTrust={(s) => setTrustFor({ id: s.id, name: s.name })}
                       onShowGroup={(g) => setGroup(g)}
                       onRemove={removeOne}
                       onTestAll={() => testIds(null)}
@@ -1239,7 +1243,7 @@ export default function VpnApp() {
                       {cur.reason && (
                         <div className="warn" role="note">
                           <AlertTriangle size={16} style={{ flex: 'none', marginTop: 1 }} aria-hidden />
-                          <span>{cur.reason.replace(/\.$/, '')}.{cur.result === 'failed' ? ` ${t('Update the subscription or test again before connecting.')}` : ''}</span>
+                          <span>{known(cur.reason).replace(/\.$/, '')}.{cur.result === 'failed' && !cur.reason.includes('(insecure=1)') ? ` ${t('Update the subscription or test again before connecting.')}` : ''}</span>
                         </div>
                       )}
 
@@ -1362,6 +1366,16 @@ export default function VpnApp() {
           setAuthFor(null)
           toast.success(t('Sign-in details saved'))
           if (then) startConnect(id)
+        }}
+      />
+      <TrustDialog
+        server={trustFor}
+        call={call}
+        onClose={() => setTrustFor(null)}
+        onSaved={(id) => {
+          setTrustFor(null)
+          toast.success(t('Certificate trusted. Testing the server again.'))
+          testIds([id])
         }}
       />
       <AddDialog

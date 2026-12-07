@@ -27,6 +27,10 @@ export type ServerView = {
   /** The last download speed test, and when it ran. */
   speed?: SpeedResult | null
   speed_at?: number | null
+  /** A Hysteria2 server that hops between the ports of a port list. */
+  hops_ports?: boolean
+  /** A TLS server whose link turns certificate checks off (insecure=1), so its certificate can be trusted instead. */
+  can_pin?: boolean
 }
 
 export type ConnView = {
@@ -76,6 +80,8 @@ export type FailureCause =
   | 'kill_switch_other_vpn'
   | 'kill_switch_failed'
   | 'kill_switch_old_service'
+  | 'fragment_old_service'
+  | 'insecure_link'
 
 export type Snapshot = {
   servers: ServerView[]
@@ -128,9 +134,17 @@ export type Settings = {
   speed_url?: string
   speed_mb?: number
   speed_secs?: number
+  /** Split the TLS hello of TLS and REALITY servers. The ranges stay while it's off. */
+  fragment?: boolean
+  fragment_settings?: Fragment
+  /** TLS fingerprint for links that name none. Empty keeps Xray's own. */
+  default_fingerprint?: string
   last_server?: string | null
   presets?: Preset[]
 }
+
+/** `packets` is "tlshello" or a range like "1-3". Ranges are [from, to]: bytes per piece and ms between pieces. */
+export type Fragment = { packets: string; length: [number, number]; delay: [number, number] }
 
 export type Conflict = { kind: 'vpn_adapter' | 'system_proxy'; name: string; detail: string; blocks_tun: boolean }
 
@@ -175,6 +189,8 @@ export type Request =
   | { type: 'remove_sub'; id: string; servers: boolean }
   | { type: 'rename_server'; id: string; name: string }
   | { type: 'set_server_auth'; id: string; username: string; password: string }
+  | { type: 'cert_fingerprint'; id: string }
+  | { type: 'pin_certificate'; id: string; sha256: string }
 
 /** A running app from `list_apps`. `exe` is what an app rule matches on, the rest is for showing it. */
 export type RunningApp = { exe: string; name: string; path: string; icon?: string }
