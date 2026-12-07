@@ -343,10 +343,10 @@ are opened.
 ## Share links
 
 A server's id is a hash of its address, port, protocol, transport and
-security, so two links for the same server are one server whatever their
-names. Copy link and the QR code are written by the engine from the saved
-server, not kept from the import, so a renamed server shares its new name and
-a pinned certificate goes along as `pcs`. Fields TunRay doesn't use itself are
+security, plus the port list for Hysteria2, so two links for the same server
+are one server whatever their names. Copy link and the QR code are written by
+the engine from the saved server, not kept from the import, so a renamed
+server shares its new name and a pinned certificate goes along as `pcs`. Fields TunRay doesn't use itself are
 kept on import and written back. VMess comes out as v2rayN's base64 JSON,
 Shadowsocks as SIP002, and a Hysteria2 port list as `mport`. Every link reads
 back to the same server, which the tests check for each link form TunRay
