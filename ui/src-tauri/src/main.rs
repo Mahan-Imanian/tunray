@@ -264,25 +264,28 @@ fn open_link(url: String) -> Result<(), String> {
 }
 
 /// The page's theme, kept so a window built again after the tray unload opens in it.
-static THEME: std::sync::Mutex<Option<(Theme, Color)>> = std::sync::Mutex::new(None);
+static THEME: std::sync::Mutex<Option<(Option<Theme>, Color)>> = std::sync::Mutex::new(None);
 
 /// The title bar theme and the colour shown before the page paints, matching the page's --bg.
-fn theme_paint(theme: &str) -> Option<(Theme, Color)> {
-    match theme {
-        "light" => Some((Theme::Light, Color(0xf5, 0xf5, 0xf7, 0xff))),
-        "dark" => Some((Theme::Dark, Color(0x14, 0x14, 0x16, 0xff))),
-        _ => None,
-    }
+/// When the page follows Windows the window theme stays unset: a set theme also pins the
+/// webview's prefers-color-scheme, and the page could then never see Windows change.
+fn theme_paint(theme: &str, follow: bool) -> Option<(Option<Theme>, Color)> {
+    let (theme, bg) = match theme {
+        "light" => (Theme::Light, Color(0xf5, 0xf5, 0xf7, 0xff)),
+        "dark" => (Theme::Dark, Color(0x14, 0x14, 0x16, 0xff)),
+        _ => return None,
+    };
+    Some((if follow { None } else { Some(theme) }, bg))
 }
 
-fn paint_window(w: &WebviewWindow, (theme, bg): (Theme, Color)) {
-    let _ = w.set_theme(Some(theme));
+fn paint_window(w: &WebviewWindow, (theme, bg): (Option<Theme>, Color)) {
+    let _ = w.set_theme(theme);
     let _ = w.set_background_color(Some(bg));
 }
 
 #[tauri::command]
-fn set_window_theme(window: WebviewWindow, theme: String) -> Result<(), String> {
-    let paint = theme_paint(&theme).ok_or("Unknown theme")?;
+fn set_window_theme(window: WebviewWindow, theme: String, follow: bool) -> Result<(), String> {
+    let paint = theme_paint(&theme, follow).ok_or("Unknown theme")?;
     if let Ok(mut saved) = THEME.lock() {
         *saved = Some(paint);
     }
@@ -588,9 +591,15 @@ mod tests {
 
     #[test]
     fn theme_paint_matches_the_page_background() {
-        assert_eq!(theme_paint("light"), Some((Theme::Light, Color(0xf5, 0xf5, 0xf7, 0xff))));
-        assert_eq!(theme_paint("dark"), Some((Theme::Dark, Color(0x14, 0x14, 0x16, 0xff))));
-        assert_eq!(theme_paint("system"), None);
-        assert_eq!(theme_paint(""), None);
+        assert_eq!(theme_paint("light", false), Some((Some(Theme::Light), Color(0xf5, 0xf5, 0xf7, 0xff))));
+        assert_eq!(theme_paint("dark", false), Some((Some(Theme::Dark), Color(0x14, 0x14, 0x16, 0xff))));
+        assert_eq!(theme_paint("system", false), None);
+        assert_eq!(theme_paint("", true), None);
+    }
+
+    #[test]
+    fn following_windows_leaves_the_window_theme_unset() {
+        assert_eq!(theme_paint("light", true), Some((None, Color(0xf5, 0xf5, 0xf7, 0xff))));
+        assert_eq!(theme_paint("dark", true), Some((None, Color(0x14, 0x14, 0x16, 0xff))));
     }
 }

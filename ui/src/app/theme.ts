@@ -23,6 +23,7 @@ function initial(): ThemePref {
 
 let pref: ThemePref = initial()
 let resolved: Theme = 'dark'
+let sent = ''
 const listeners = new Set<() => void>()
 
 function resolve(p: ThemePref): Theme {
@@ -32,10 +33,14 @@ function resolve(p: ThemePref): Theme {
 
 function apply() {
   const next = resolve(pref)
-  const changed = next !== resolved || document.documentElement.dataset.theme !== next
   resolved = next
   document.documentElement.dataset.theme = next
-  if (changed) setWindowTheme(next)
+  // Leaving Light or Dark for System must reach the window even when the colour stays the same.
+  const follow = pref === 'system'
+  if (sent !== `${next}:${follow}`) {
+    sent = `${next}:${follow}`
+    setWindowTheme(next, follow)
+  }
 }
 apply()
 
