@@ -68,6 +68,7 @@ const INSECURE = "This link turns certificate checks off (insecure=1), which Xra
 const diagnosis = (r: LastResult) =>
   'reason' in r && r.reason === LOCAL_FAIL ? { cause: 'port_taken' as const } : 'reason' in r && r.reason === INSECURE ? { cause: 'insecure_link' as const } : { diagnosis: 'server' as const }
 // ?cause=adapter_down (any cause code) makes every connect fail in VPN mode with that cause, to check its toast.
+// ?cause=other_vpn names a connected VPN, as the engine does.
 const CAUSE = new URLSearchParams(location.search).get('cause') as FailureCause | null
 // ?lost=1 shows a VPN-mode connection whose engine is checking a dropped link to the service.
 const LOST = new URLSearchParams(location.search).has('lost')
@@ -276,7 +277,8 @@ export function createDemoBackend(): Backend {
     conn.target_id = null
     if (CAUSE) {
       Object.assign(conn, { phase: 'off', live_id: null, since: null, verified_ms: null })
-      emit({ type: 'notice', level: 'error', title: `Couldn't start VPN mode through ${s.name}`, detail: `Demo engine text for ${CAUSE}`, kind: 'vpn_failed', server: s.name, cause: CAUSE })
+      const other = CAUSE === 'other_vpn' ? { other_vpn: 'WireGuard', detail: "Xray's VPN adapter did not come up: Windows didn't list it within 8 s" } : {}
+      emit({ type: 'notice', level: 'error', title: `Couldn't start VPN mode through ${s.name}`, detail: `Demo engine text for ${CAUSE}`, kind: 'vpn_failed', server: s.name, cause: CAUSE, ...other })
       pushState()
       return null
     }

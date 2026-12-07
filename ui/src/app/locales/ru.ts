@@ -722,6 +722,8 @@ const dict: Record<string, string> = {
   "Allow TunRay in that app, or use Whole PC or App ports.": "Разрешите TunRay в этой программе или используйте «Весь ПК» или «Приложения».",
   "Another VPN on this PC may be blocking traffic through TunRay's adapter.": "Другой VPN на этом ПК, возможно, блокирует трафик через адаптер TunRay.",
   "Turn off its firewall or kill switch, or disconnect it, then try again.": "Выключите его файрвол или kill switch либо отключите его и попробуйте ещё раз.",
+  "{vpn} is connected, and its firewall, kill switch or routes may be keeping VPN mode from starting.": "{vpn} подключён, и его брандмауэр, kill switch или маршруты, возможно, не дают включить режим VPN.",
+  "Disconnect {vpn} or turn off its firewall or kill switch, then try again. App ports and Whole PC work alongside it.": "Отключите {vpn} или выключите его брандмауэр или kill switch и попробуйте ещё раз. «Приложения» и «Весь ПК» работают вместе с ним.",
   "Windows didn't bring up TunRay's network adapter.": "Windows не включила сетевой адаптер TunRay.",
   "Try again. If it keeps failing, restart the PC.": "Попробуйте ещё раз. Если не поможет, перезагрузите ПК.",
   "The server answered, but apps' traffic didn't pass through TunRay's adapter.": "Сервер ответил, но трафик приложений не прошёл через адаптер TunRay.",

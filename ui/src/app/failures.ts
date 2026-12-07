@@ -31,10 +31,14 @@ const LOCAL = new Set<Notice['kind']>(['connect_failed', 'switch_failed', 'vpn_f
 export type Cause = NonNullable<Notice['cause']>
 
 /** What happened and what to do next, for each cause code the engine sends. English is the key, as with t(). */
-const CAUSES: Record<Cause, { why: () => string; next?: () => string; settings?: string }> = {
+// `vpn` is the other VPN connected on this PC, when the engine names it.
+const CAUSES: Record<Cause, { why: (vpn?: string) => string; next?: (vpn?: string) => string; settings?: string }> = {
   port_taken: { why: () => t('Another app is using one of the local ports TunRay needs.'), next: () => t('Pick other ports in Settings, under Local ports.'), settings: 'ports' },
   firewall_blocked: { why: () => t("A firewall or security app on this PC refused traffic through TunRay's adapter."), next: () => t('Allow TunRay in that app, or use Whole PC or App ports.') },
-  other_vpn: { why: () => t("Another VPN on this PC may be blocking traffic through TunRay's adapter."), next: () => t('Turn off its firewall or kill switch, or disconnect it, then try again.') },
+  other_vpn: {
+    why: (vpn) => (vpn ? t("{vpn} is connected, and its firewall, kill switch or routes may be keeping VPN mode from starting.", { vpn }) : t("Another VPN on this PC may be blocking traffic through TunRay's adapter.")),
+    next: (vpn) => (vpn ? t('Disconnect {vpn} or turn off its firewall or kill switch, then try again. App ports and Whole PC work alongside it.', { vpn }) : t('Turn off its firewall or kill switch, or disconnect it, then try again.')),
+  },
   adapter_down: { why: () => t("Windows didn't bring up TunRay's network adapter."), next: () => t('Try again. If it keeps failing, restart the PC.') },
   adapter_traffic: { why: () => t("The server answered, but apps' traffic didn't pass through TunRay's adapter."), next: () => t('A firewall, security app or another VPN may be in the way. Turn it off and try again.') },
   routes_elsewhere: { why: () => t("Windows sends traffic past TunRay's adapter, because another app's routes win over TunRay's."), next: () => t('Turn off other VPNs and try again.') },
@@ -80,11 +84,11 @@ export function setSettingsOpener(f: ((section: string) => void) | null) {
 export type Failure = { title: string; lead?: string; detail?: string; action?: { label: string; run: () => void } }
 
 /** A cause's explanation and next step, and a button to the setting that fixes it. */
-function explainCause(cause: Cause | undefined, diagnosed: boolean): Pick<Failure, 'action'> & { lines: string[] } {
+function explainCause(cause: Cause | undefined, diagnosed: boolean, vpn?: string): Pick<Failure, 'action'> & { lines: string[] } {
   const c = cause ? CAUSES[cause] : undefined
   if (!c) return { lines: [] }
   // A diagnosis of the network says more about what to do than a generic next step.
-  const lines = [c.why(), ...(c.next && !diagnosed ? [c.next()] : [])]
+  const lines = [c.why(vpn), ...(c.next && !diagnosed ? [c.next(vpn)] : [])]
   const section = c.settings
   const action = section && openSettings ? { label: OPEN_SECTION[section](), run: () => openSettings?.(section) } : undefined
   return { lines, action }
@@ -102,14 +106,14 @@ export function explainFailure(e: Notice): Failure {
   if (e.kind === 'tests_blocked') return { title, lead: t('The kill switch blocked traffic during the test, so a failed result may not mean the server is down. Results left out: {n}.', { n: e.amount ?? 0 }) }
   if (e.kind === 'kill_switch_blocking') {
     // Why VPN mode dropped, then what happens now. The usual next step would be to connect again, which TunRay already does.
-    const why = e.cause && Object.hasOwn(CAUSES, e.cause) ? [CAUSES[e.cause].why()] : []
+    const why = e.cause && Object.hasOwn(CAUSES, e.cause) ? [CAUSES[e.cause].why(e.other_vpn)] : []
     return { title, lead: [...why, t('TunRay keeps trying to reconnect. Disconnect to let traffic out directly.')].join('\n'), detail: e.detail?.trim() || undefined }
   }
   const lines: string[] = []
   if (e.kept) lines.push(t('Still connected through {name}', { name: e.kept }) + '.')
   // Codes from an older or newer engine that this app doesn't know fall back to the text matching below.
   const cause = e.cause && Object.hasOwn(CAUSES, e.cause) ? e.cause : undefined
-  const { lines: why, action } = explainCause(cause, !!e.diagnosis)
+  const { lines: why, action } = explainCause(cause, !!e.diagnosis, e.other_vpn)
   lines.push(...why)
   if (e.diagnosis) lines.push(WHY[e.diagnosis]())
   else if (!cause && LOCAL.has(e.kind)) lines.push(t('The problem is on this PC, not the server.'), t('Try again, or restart TunRay if it keeps failing.'))

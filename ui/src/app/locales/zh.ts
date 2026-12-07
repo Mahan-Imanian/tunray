@@ -722,6 +722,8 @@ const dict: Record<string, string> = {
   "Allow TunRay in that app, or use Whole PC or App ports.": "请在该软件中允许 TunRay，或改用“整台电脑”或“应用端口”。",
   "Another VPN on this PC may be blocking traffic through TunRay's adapter.": "这台电脑上的另一个 VPN 可能拦截了经过 TunRay 网卡的流量。",
   "Turn off its firewall or kill switch, or disconnect it, then try again.": "请关闭它的防火墙或 kill switch，或断开它，然后重试。",
+  "{vpn} is connected, and its firewall, kill switch or routes may be keeping VPN mode from starting.": "{vpn} 已连接，它的防火墙、kill switch 或路由可能使 VPN 模式无法启动。",
+  "Disconnect {vpn} or turn off its firewall or kill switch, then try again. App ports and Whole PC work alongside it.": "请断开 {vpn}，或关闭它的防火墙或 kill switch，然后重试。“应用端口”和“整台电脑”可以和它同时使用。",
   "Windows didn't bring up TunRay's network adapter.": "Windows 没有启用 TunRay 的网卡。",
   "Try again. If it keeps failing, restart the PC.": "请重试。如果一直失败，请重启电脑。",
   "The server answered, but apps' traffic didn't pass through TunRay's adapter.": "服务器有响应，但应用的流量没有经过 TunRay 的网卡。",
