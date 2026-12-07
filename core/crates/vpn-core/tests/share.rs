@@ -196,12 +196,16 @@ fn socks_servers_share_as_v2rayn_links() {
         "socks5://bob:s%3Acret@proxy.example.com:1081#plain",
         "socks://203.0.113.31:1080#open",
         "socks://u:p@203.0.113.31:443?security=tls&sni=s.example&custom=1#tls",
+        "socks5://a%3Ab:c@203.0.113.32:1080#colon",
+        "socks5://a%3Ab@203.0.113.32:1080#colon-no-pass",
     ] {
         round_trip(&parse_link(l).unwrap());
     }
     let p = parse_link("socks5://bob:s%3Acret@proxy.example.com:1081#plain").unwrap();
     let link = to_link(&p).unwrap();
     assert_eq!(link, format!("socks://{}@proxy.example.com:1081#plain", URL_SAFE_NO_PAD.encode("bob:s:cret")));
+    let colon = to_link(&parse_link("socks5://a%3Ab:c@203.0.113.32:1080#colon").unwrap()).unwrap();
+    assert_eq!(colon, "socks://a%3Ab:c@203.0.113.32:1080#colon");
 }
 
 #[test]

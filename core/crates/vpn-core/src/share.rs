@@ -210,8 +210,11 @@ pub fn to_link(p: &Profile) -> Result<String, ShareError> {
                 security_query(&mut q, &p.security);
             }
             q.extra(&p.extra);
+            let pass = pass.as_deref().unwrap_or_default();
             let auth = match user {
-                Some(u) => format!("{}@", URL_SAFE_NO_PAD.encode(format!("{u}:{}", pass.as_deref().unwrap_or_default()))),
+                // A colon in the user name would split the base64 form in the wrong place, so that one is written plain.
+                Some(u) if u.contains(':') => format!("{}:{}@", enc(u), enc(pass)),
+                Some(u) => format!("{}@", URL_SAFE_NO_PAD.encode(format!("{u}:{pass}"))),
                 None => String::new(),
             };
             Ok(format!("socks://{auth}{}:{}{}#{}", host(&p.address), p.port, q.render(), enc(&p.name)))
