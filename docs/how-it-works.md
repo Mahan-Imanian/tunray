@@ -97,6 +97,16 @@ included.
 - **Whole PC.** The engine also points the Windows proxy at a local port. The
   previous proxy settings are written to a journal before anything changes and
   put back on disconnect, on shutdown, and on the next start after a crash.
+  While the proxy is set, a `RunOnce` value under
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\RunOnce` runs
+  `tunrayd.exe --restore-proxy` at this user's next sign-in, in case Windows
+  shut down before the engine could restore it. Windows runs it once and only
+  for this user, at their next sign-in. It does nothing while an engine is
+  running, since that engine restores the journal itself, and every clean
+  restore removes the value. The engine and `--restore-proxy` take turns on the
+  journal through a named mutex. Whole PC carries TCP only: UDP, such as WebRTC
+  and calls, goes out directly, and Store apps can't reach `127.0.0.1` without
+  a loopback exemption.
 - **VPN mode.** The service runs Xray's TUN inbound. Xray adds the routes,
   binds its own connections to the physical adapter so they can't loop, answers
   DNS over DoH through the proxy, and adds Windows Filtering Platform rules
@@ -145,7 +155,12 @@ build, every file checked against a pinned SHA-256):
    Completed" (with or without "With Errors"), the system resolver answers through the tunnel and a TCP
    connection has gone through the adapter. Xray starts alongside OpenVPN
    instead of after it, and the connection goes live before its last check,
-   so a connect takes about the time of OpenVPN's own handshake. A server
+   so a connect takes about the time of OpenVPN's own handshake. When OpenVPN
+   runs on its own and its config or the server sets `redirect-gateway` (TunRay
+   adds `redirect-gateway def1` when the config has none), Windows must also
+   route 1.1.1.1 or 8.8.8.8 into its adapter before VPN mode goes live, as
+   with Xray's adapter. Otherwise the start fails with "OpenVPN connected, but
+   Windows doesn't send traffic into its tunnel". A server
    that never answers fails after about 16 seconds (8 seconds a try, and
    two tries when it has one address). Options the server pushes that don't apply here
    are skipped, as OpenVPN itself does. On stop or a crash TunRay removes the
@@ -172,6 +187,18 @@ the firewall refuses connections from TunRay's adapter, and the service stops
 at the second refusal and names the VPN instead of blaming the server.
 
 ## Staying connected
+
+If Xray stops, it is started again, up to 3 times a minute in VPN mode and 5 in
+the other modes. A restart counts as running only once Xray itself listens on
+its port, checked the same way as the first start. A restart that fails that
+check counts as another stop, so a core that can't come back ends the
+connection with a message instead of showing as connected.
+
+The engine's link to the VPN-mode service can drop while the service keeps
+VPN mode running. The engine then asks the service again every 2 seconds and
+shows "Checking VPN mode…". VPN mode stays on if the service still runs it, and
+turns off with a message once the service says it stopped, Windows reports the
+service as stopped, or 30 seconds pass without an answer.
 
 While connected, the engine checks the connection every 30 seconds and again
 after 5 seconds on a miss. It also checks within seconds after the PC wakes
@@ -227,3 +254,10 @@ The failure message names the likely cause, in your language:
 | answers | either | Your internet works, so this server is blocked or offline. |
 | no answer | answers | Your network only lets some sites through (whitelisting). |
 | no answer | no answer | Your internet is down. |
+
+When the failure comes from this PC instead, such as a taken local port, a
+firewall rule, another VPN's routes, the VPN-mode service or an OpenVPN sign-in
+problem, the engine tags the message with a short cause code (for example
+`port_taken` or `ovpn_routes_missing`). The app turns that code into a plain
+reason and a next step in your language, with a button to the right setting
+where there is one. Messages without a code still use the checks above.

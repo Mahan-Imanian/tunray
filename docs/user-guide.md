@@ -125,6 +125,10 @@ answer, you stay on the old one and see why.
 While a connect runs, **Connect** turns into **Cancel**. You can cancel at any
 point, and the connection stops at once.
 
+When a connect fails because of something on this PC, such as a taken port, a
+firewall or a stopped service, the message says what happened and what to do
+next. A taken port comes with a button to **Settings › Local ports**.
+
 **OpenVPN servers** connect in VPN mode only; in App ports or Whole PC, TunRay
 says so instead of trying. If the server asks for a username and password,
 TunRay asks once and keeps the password encrypted for your Windows account;
@@ -147,7 +151,7 @@ Pick one in the sidebar:
 | Mode | What goes through the server | Notes |
 |---|---|---|
 | **VPN** | Every app, through a virtual network adapter. | The default for new installs. Needs the installer (it runs through the TunRay service). Next to another VPN it goes through that VPN, unless its firewall blocks other adapters. DNS is answered through the server, and DNS outside the tunnel is blocked. |
-| **Whole PC** | Apps that follow the Windows proxy setting: browsers and most apps. | The previous proxy setting comes back on disconnect, and after a crash on the next start. |
+| **Whole PC** | Apps that follow the Windows proxy setting: browsers and most apps. | The previous proxy setting comes back on disconnect, after a crash on the next start, and after Windows shut down with it on at your next sign-in. It carries TCP only, so WebRTC, calls and most games go out directly, and Store apps need an exemption (see [Troubleshooting](troubleshooting.md)). |
 | **Apps** | Only apps you point at the local SOCKS5 or HTTP port. | See [Local ports](#local-ports). |
 
 If another VPN is connected, TunRay shows its name in the sidebar. App ports

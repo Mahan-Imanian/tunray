@@ -168,13 +168,17 @@ The [user guide](docs/user-guide.md) covers every setting.
 **Connecting**
 - Three modes: **VPN** (every app, through a virtual adapter and a Windows
   service, with DNS answered through the server), **Whole PC** (the Windows
-  proxy, put back on disconnect and after a crash) and **App ports** (local
+  proxy, put back on disconnect, on the next start after a crash, and at your
+  next sign-in if Windows shut down while it was on) and **App ports** (local
   SOCKS5 and HTTP ports, password-protected by default).
 - Switching on the same local ports, so apps pointed at them carry on.
   Servers keep their place in the list when you connect or switch.
 - A connect can be cancelled at any point: **Connect** turns into **Cancel**
   while it runs, and the connection stops at once.
 - Automatic recovery after sleep, network changes and missed checks.
+- When a connect fails because of something on this PC, such as a taken port,
+  a firewall or a stopped service, the message says what happened and what to
+  do next.
 - A Windows notification when it connects, switches or drops while the window
   is out of sight, and a tray icon that's in colour only while you're
   protected.
@@ -323,6 +327,9 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
 - After a rule change, IPv6 and QUIC connections keep their old route until
   they close. Without the installed service (the portable build), open
   connections keep their old route until they reconnect.
+- Whole PC mode only carries TCP from apps that follow the Windows proxy.
+  WebRTC, calls and most games go out directly, and Microsoft Store apps can't
+  use it without a loopback exemption. Use VPN mode for those.
 - Newer NekoBox builds keep their profiles in a database TunRay can't read;
   paste their share links instead.
 - The translations haven't been reviewed by native speakers yet. Server names

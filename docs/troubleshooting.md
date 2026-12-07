@@ -107,13 +107,52 @@ around the tunnel. Disconnect the other VPN, then try again.
 
 **"A local port is already taken by another app".**
 Another program uses port 10880 or 10881. Pick other ports in
-**Settings › Local ports**.
+**Settings › Local ports**. The message has an **Open Local ports** button that
+takes you there.
 
-**Websites don't load after TunRay closed unexpectedly (Whole PC mode).**
+**The sidebar says "Checking VPN mode…".**
+The engine lost its link to the TunRay service while VPN mode was on. The
+service keeps VPN mode running on its own, so the engine asks it again every 2
+seconds. VPN mode stays on if the service still runs it. It turns off with a
+message when the service says it stopped, when Windows reports the service as
+stopped, or after 30 seconds without an answer.
+
+**"Disconnected: the engine kept stopping".**
+Xray, the engine behind the connection, stopped and failed to restart several
+times within a minute. A restart now only counts once Xray really listens on
+its port, so a restart that can't start is no longer shown as connected.
+Connect again. If it keeps happening, save a diagnostics report in
+**Settings › Help** and include it when you report the problem.
+
+**Websites don't load after TunRay closed unexpectedly or Windows shut down (Whole PC mode).**
 TunRay saves the previous Windows proxy setting before changing it and puts it
-back on the next start. Open TunRay once and it restores the setting. You can
-also turn off **Use a proxy server** in Windows Settings › Network & internet ›
-Proxy.
+back on the next start. If Windows shut down while Whole PC was on, TunRay also
+puts it back when you next sign in to Windows, even if TunRay doesn't start
+then. That runs only at the next sign-in of the same Windows user, not at the
+Windows sign-in screen and not for other users. Open TunRay once and it
+restores the setting too. You can also turn off **Use a proxy server** in
+Windows Settings › Network & internet › Proxy.
+
+**Store apps have no internet in Whole PC mode.**
+Apps from the Microsoft Store (Mail, the Store itself, some games) aren't
+allowed to reach `127.0.0.1`, where Whole PC points the Windows proxy, so they
+fail while it's on. Use VPN mode for them, or allow one app from an
+administrator PowerShell. First find its package name:
+
+```powershell
+Get-AppxPackage *mail* | Select-Object Name, PackageFamilyName
+CheckNetIsolation LoopbackExempt -a -n="<PackageFamilyName>"
+```
+
+`CheckNetIsolation LoopbackExempt -d -n="<PackageFamilyName>"` takes the
+exemption back. TunRay doesn't do this for you, since it needs administrator
+rights and changes a Windows setting for that app outside TunRay.
+
+**Whole PC doesn't cover video calls, WebRTC or games.**
+Whole PC sets the Windows proxy, which only carries TCP connections from apps
+that follow it. UDP traffic, such as WebRTC in browsers, voice and video calls
+and most games, goes out directly. Browsers can also reveal your real address
+through WebRTC. Use VPN mode to send that traffic through the server too.
 
 ## OpenVPN
 
@@ -141,6 +180,13 @@ username and password, add them under **Sign-in**.
 Rules reach OpenVPN servers through Xray, which runs in front of OpenVPN in VPN
 mode. If another VPN blocks Xray's adapter, OpenVPN runs on its own, without
 rules. Turn that VPN's firewall off or disconnect it, then connect again.
+
+**"OpenVPN connected, but Windows doesn't send traffic into its tunnel".**
+OpenVPN connected and was set to carry all traffic, but Windows routes the test
+addresses (1.1.1.1 and 8.8.8.8) through another adapter. Another VPN or app
+has added routes that win over OpenVPN's. Disconnect the other VPN, then try
+again. TunRay checks this only when OpenVPN runs on its own. Behind Xray, the
+check of Xray's adapter covers it.
 
 **Some options were left out.**
 TunRay removed options that would run programs or write files, and listed

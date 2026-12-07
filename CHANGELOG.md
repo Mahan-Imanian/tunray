@@ -7,6 +7,13 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+### Added
+
+- Failure messages caused by this PC, such as a taken local port, a firewall, another VPN's routes, the VPN-mode service or an OpenVPN sign-in, now say what happened and what to do next, in all four languages. A taken port comes with a button to Settings › Local ports.
+- If Windows shuts down while Whole PC is on, the previous proxy setting is put back at your next sign-in to Windows, even if TunRay doesn't start then. It does nothing while TunRay is running.
+- An OpenVPN server running on its own in VPN mode must also get Windows to route traffic into its tunnel before VPN mode goes live. If another VPN's routes win, the start fails with "OpenVPN connected, but Windows doesn't send traffic into its tunnel" instead of showing connected.
+- Troubleshooting covers Store apps and WebRTC in Whole PC mode, and the new messages.
+
 ### Changed
 
 - Connecting checks the server with one request instead of two, so a start without a recent test is a little faster. The time shown after connecting now comes from that one request. Server tests still count the faster of two.
@@ -15,6 +22,8 @@ versions may change behaviour and settings.
 
 ### Fixed
 
+- When the engine loses its link to the VPN-mode service, VPN mode no longer shows Off while it is still running. The app shows "Checking VPN mode…" and asks the service again for up to 30 seconds, then shows Off with a message only if VPN mode really stopped.
+- A restarted Xray is now only reported as running once it listens on its port. A restart that couldn't start counts as another stop, so a core that keeps failing ends the connection with a message instead of showing connected without working.
 - Cancelling an OpenVPN connect, or picking another server while it connects, now deletes its sign-in file and removes the route to that server at once. Before, they stayed until another OpenVPN connection ended or the service restarted.
 - A start right after a cancelled OpenVPN connect waits until its lookup rule is gone, so the next server's name isn't looked up through 1.1.1.1 on networks that block it.
 - When Xray's adapter can't come up in front of OpenVPN, OpenVPN starts on its own at once. Before, TunRay finished a first OpenVPN connect, threw it away and connected again.
