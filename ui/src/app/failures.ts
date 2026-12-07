@@ -39,6 +39,7 @@ const CAUSES: Record<Cause, { why: () => string; next?: () => string; settings?:
   adapter_traffic: { why: () => t("The server answered, but apps' traffic didn't pass through TunRay's adapter."), next: () => t('A firewall, security app or another VPN may be in the way. Turn it off and try again.') },
   routes_elsewhere: { why: () => t("Windows sends traffic past TunRay's adapter, because another app's routes win over TunRay's."), next: () => t('Turn off other VPNs and try again.') },
   tunnel_dns: { why: () => t("Website names couldn't be looked up through TunRay's adapter."), next: () => t('Try again, or try another server.') },
+  server_dns: { why: () => t("The server connects, but name lookups through it failed, so apps couldn't find websites in VPN mode."), next: () => t('Use App ports or Whole PC with this server, or try another server in VPN mode.') },
   lookup_failed: { why: () => t("Windows couldn't look up the server's address."), next: () => t('Check that your internet works, then try again.') },
   service_missing: { why: () => t("VPN mode needs the TunRay service, and it isn't installed or running."), next: () => t('Reinstall TunRay, or use Whole PC or App ports.') },
   service_stopped: { why: () => t('The TunRay service stopped, and VPN mode with it.'), next: () => t('Turn VPN mode on again. If it keeps happening, save a diagnostics report in Settings, under Help.') },

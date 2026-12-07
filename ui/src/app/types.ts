@@ -66,6 +66,7 @@ export type FailureCause =
   | 'adapter_traffic'
   | 'routes_elsewhere'
   | 'tunnel_dns'
+  | 'server_dns'
   | 'lookup_failed'
   | 'service_missing'
   | 'service_stopped'
