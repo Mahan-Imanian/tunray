@@ -20,6 +20,9 @@ const FALLBACK_AFTER: Duration = Duration::from_millis(150);
 
 pub const DEFAULT_PROBE: &str = "https://www.gstatic.com/generate_204";
 
+/// Cloudflare's speed test endpoint. `{bytes}` in a download address becomes the size the user picked.
+pub const DEFAULT_SPEED_URL: &str = "https://speed.cloudflare.com/__down?bytes={bytes}";
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "result", rename_all = "lowercase")]
 pub enum Outcome {
@@ -334,47 +337,12 @@ async fn pass(
 ) -> Result<Vec<TestResult>> {
     let creds = Arc::new(Credentials::random());
     let mut results = Vec::with_capacity(profiles.len());
-    let mut profiles = profiles.to_vec();
-    let mut checked = false;
-    let (mut child, runnable) = loop {
-        let ports = free_ports(profiles.len())?;
-        let plan = test_config_via(&profiles, &ports, &creds, iface);
-        let mut runnable = Vec::new();
-        for (id, port) in &plan.ports {
-            match port {
-                Some(p) => runnable.push((id.clone(), *p)),
-                None if !checked => {
-                    let r = TestResult { id: id.clone(), outcome: Outcome::Unsupported { reason: "This protocol is not supported by the engine yet".into() }, via_vpn: false };
-                    on_result(&r);
-                    results.push(r);
-                }
-                None => {}
-            }
-        }
-        if runnable.is_empty() {
-            return Ok(results);
-        }
-        let mut child = spawn(bin, &plan.config).await?;
-        let Err(e) = wait_port_or_exit(&mut child, runnable[0].1, Duration::from_secs(10)).await else { break (child, runnable) };
-        let _ = child.kill().await;
-        if checked || cancel.is_cancelled() {
-            return Err(e);
-        }
-        // One server Xray refuses stops the whole run, so take those out and test the rest.
-        checked = true;
-        profiles.retain(|p| runnable.iter().any(|(id, _)| *id == p.id));
-        let bad = rejected(bin, &profiles, &creds).await;
-        if bad.is_empty() {
-            return Err(e);
-        }
-        for (id, reason) in &bad {
-            let r = TestResult { id: id.clone(), outcome: Outcome::Failed { reason: reason.clone() }, via_vpn: false };
-            on_result(&r);
-            results.push(r);
-        }
-        profiles.retain(|p| !bad.iter().any(|(id, _)| *id == p.id));
+    let mut early = |id: String, outcome: Outcome| {
+        let r = TestResult { id, outcome, via_vpn: false };
+        on_result(&r);
+        results.push(r);
     };
-
+    let Some((mut child, runnable)) = launch(bin, profiles, &creds, iface, cancel, &mut early).await? else { return Ok(results) };
     let mut stream = futures::stream::iter(runnable)
         .map(|(id, port)| {
             let creds = creds.clone();
@@ -394,6 +362,208 @@ async fn pass(
         results.push(r);
     }
     // Not awaited: the results are in, and the process is gone a few ms later.
+    let _ = child.start_kill();
+    Ok(results)
+}
+
+/// Starts one Xray with a local port per server. Servers it can't run are reported through `early` (unsupported
+/// protocols, and servers Xray refuses) and left out. None when no server is left to test.
+async fn launch(
+    bin: &std::path::Path,
+    profiles: &[Profile],
+    creds: &Credentials,
+    iface: Option<&str>,
+    cancel: &CancellationToken,
+    early: &mut (dyn FnMut(String, Outcome) + Send),
+) -> Result<Option<(tokio::process::Child, Vec<(String, u16)>)>> {
+    let mut profiles = profiles.to_vec();
+    let mut checked = false;
+    loop {
+        let ports = free_ports(profiles.len())?;
+        let plan = test_config_via(&profiles, &ports, creds, iface);
+        let mut runnable = Vec::new();
+        for (id, port) in &plan.ports {
+            match port {
+                Some(p) => runnable.push((id.clone(), *p)),
+                None if !checked => early(id.clone(), Outcome::Unsupported { reason: "This protocol is not supported by the engine yet".into() }),
+                None => {}
+            }
+        }
+        if runnable.is_empty() {
+            return Ok(None);
+        }
+        let mut child = spawn(bin, &plan.config).await?;
+        let Err(e) = wait_port_or_exit(&mut child, runnable[0].1, Duration::from_secs(10)).await else { return Ok(Some((child, runnable))) };
+        let _ = child.kill().await;
+        if checked || cancel.is_cancelled() {
+            return Err(e);
+        }
+        // One server Xray refuses stops the whole run, so take those out and test the rest.
+        checked = true;
+        profiles.retain(|p| runnable.iter().any(|(id, _)| *id == p.id));
+        let bad = rejected(bin, &profiles, creds).await;
+        if bad.is_empty() {
+            return Err(e);
+        }
+        for (id, reason) in &bad {
+            early(id.clone(), Outcome::Failed { reason: reason.clone() });
+        }
+        profiles.retain(|p| !bad.iter().any(|(id, _)| *id == p.id));
+    }
+}
+
+/// One download: what arrived and how fast. The clock starts at the first body byte, so the tunnel, TLS and the
+/// server's wait before sending don't count against the speed.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct SpeedSample {
+    pub bytes: u64,
+    pub ms: u32,
+    pub bytes_per_sec: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "result", rename_all = "lowercase")]
+pub enum SpeedOutcome {
+    Ok { bytes_per_sec: u64, bytes: u64, ms: u32 },
+    Failed { reason: String },
+    Unsupported { reason: String },
+    Cancelled,
+}
+
+impl From<Result<SpeedSample, String>> for SpeedOutcome {
+    fn from(r: Result<SpeedSample, String>) -> Self {
+        match r {
+            Ok(s) => SpeedOutcome::Ok { bytes_per_sec: s.bytes_per_sec, bytes: s.bytes, ms: s.ms },
+            Err(reason) => SpeedOutcome::Failed { reason },
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct SpeedResult {
+    pub id: String,
+    pub outcome: SpeedOutcome,
+}
+
+#[derive(Debug, Clone)]
+pub struct SpeedOptions {
+    /// May hold `{bytes}`, which becomes `max_bytes`.
+    pub url: String,
+    pub max_bytes: u64,
+    pub max_time: Duration,
+    /// Servers measured at once. Bandwidth is shared, so more than one skews the results.
+    pub concurrency: usize,
+    /// While true (a connect is running), no new download starts.
+    pub hold: Option<tokio::sync::watch::Receiver<bool>>,
+}
+
+impl Default for SpeedOptions {
+    fn default() -> Self {
+        Self { url: DEFAULT_SPEED_URL.into(), max_bytes: 10_000_000, max_time: Duration::from_secs(10), concurrency: 1, hold: None }
+    }
+}
+
+/// The download address with the size filled in.
+pub fn speed_url(template: &str, bytes: u64) -> String {
+    template.replace("{bytes}", &bytes.to_string())
+}
+
+/// Downloads until `max_bytes` arrived, the body ends or `max_time` (counted from the request) runs out. A download
+/// cut short by the time limit still gives a speed from what arrived. An error status or no data at all is a failure.
+pub async fn download_speed(client: &reqwest::Client, url: &str, max_bytes: u64, max_time: Duration) -> Result<SpeedSample, String> {
+    let sent = Instant::now();
+    let deadline = tokio::time::Instant::now() + max_time;
+    let mut resp = match tokio::time::timeout_at(deadline, client.get(url).send()).await {
+        Err(_) => return Err("No reply in time: blocked, offline or too slow".into()),
+        Ok(Err(e)) => return Err(classify(&e)),
+        Ok(Ok(r)) => r,
+    };
+    if !resp.status().is_success() {
+        return Err(format!("The download address returned HTTP {}", resp.status().as_u16()));
+    }
+    let (mut total, mut timed) = (0u64, 0u64);
+    let mut first: Option<Instant> = None;
+    loop {
+        match tokio::time::timeout_at(deadline, resp.chunk()).await {
+            Ok(Ok(Some(chunk))) => {
+                let n = chunk.len() as u64;
+                total += n;
+                // The first chunk starts the clock, so only what comes after it is timed.
+                if first.is_none() {
+                    first = Some(Instant::now());
+                } else {
+                    timed += n;
+                }
+                if total >= max_bytes {
+                    break;
+                }
+            }
+            Ok(Ok(None)) | Err(_) => break,
+            Ok(Err(e)) if total == 0 => return Err(classify(&e)),
+            // Cut off midway: what arrived still says how fast it came.
+            Ok(Err(_)) => break,
+        }
+    }
+    let Some(first) = first else {
+        return Err(if tokio::time::Instant::now() >= deadline { "No data arrived in time: blocked, offline or too slow".into() } else { "The download address sent no data".into() });
+    };
+    let elapsed = first.elapsed();
+    let ms = elapsed.as_millis().max(1) as u64;
+    // One chunk only: nothing timed after the first byte, so fall back to the whole request.
+    let bytes_per_sec = if timed > 0 { timed * 1000 / ms } else { total * 1000 / (sent.elapsed().as_millis().max(1) as u64) };
+    Ok(SpeedSample { bytes: total, ms: ms.min(u32::MAX as u64) as u32, bytes_per_sec })
+}
+
+/// A client for speed tests: no overall timeout, since `download_speed` keeps its own time limit.
+pub fn speed_client(proxy: Option<&str>) -> Result<reqwest::Client, String> {
+    let b = reqwest::Client::builder().connect_timeout(Duration::from_secs(10));
+    let b = match proxy {
+        Some(p) => b.proxy(reqwest::Proxy::all(p).map_err(|e| e.to_string())?),
+        None => b.no_proxy(),
+    };
+    b.build().map_err(|e| e.to_string())
+}
+
+/// Download speed through each server, one Xray for all of them. One server at a time unless `concurrency` says
+/// otherwise, in the order given.
+pub async fn speed_all<F: FnMut(&SpeedResult) + Send>(bin: &std::path::Path, profiles: &[Profile], opts: &SpeedOptions, cancel: &CancellationToken, mut on_result: F) -> Result<Vec<SpeedResult>> {
+    let creds = Credentials::random();
+    let mut results = Vec::with_capacity(profiles.len());
+    let mut early = |id: String, outcome: Outcome| {
+        let outcome = match outcome {
+            Outcome::Unsupported { reason } => SpeedOutcome::Unsupported { reason },
+            Outcome::Failed { reason } => SpeedOutcome::Failed { reason },
+            _ => return,
+        };
+        let r = SpeedResult { id, outcome };
+        on_result(&r);
+        results.push(r);
+    };
+    let Some((mut child, runnable)) = launch(bin, profiles, &creds, None, cancel, &mut early).await? else { return Ok(results) };
+    let url = speed_url(&opts.url, opts.max_bytes);
+    let mut stream = futures::stream::iter(runnable)
+        .map(|(id, port)| {
+            let proxy = format!("socks5h://{}:{}@127.0.0.1:{port}", creds.user, creds.pass);
+            let (url, opts, cancel) = (url.clone(), opts.clone(), cancel.clone());
+            async move {
+                if let Some(mut hold) = opts.hold.clone() {
+                    let _ = tokio::select! { r = hold.wait_for(|h| !*h) => r.map(|_| ()), _ = cancel.cancelled() => Ok(()) };
+                }
+                if cancel.is_cancelled() {
+                    return SpeedResult { id, outcome: SpeedOutcome::Cancelled };
+                }
+                let outcome = match speed_client(Some(&proxy)) {
+                    Ok(client) => tokio::select! { r = download_speed(&client, &url, opts.max_bytes, opts.max_time) => r.into(), _ = cancel.cancelled() => SpeedOutcome::Cancelled },
+                    Err(reason) => SpeedOutcome::Failed { reason },
+                };
+                SpeedResult { id, outcome }
+            }
+        })
+        .buffered(opts.concurrency.max(1));
+    while let Some(r) = stream.next().await {
+        on_result(&r);
+        results.push(r);
+    }
     let _ = child.start_kill();
     Ok(results)
 }
@@ -444,5 +614,94 @@ mod delay_tests {
         let (url, n) = counting_server().await;
         assert!(matches!(super::measure_delay(&client, &url).await, Ok(Ok(_))));
         assert_eq!(n.load(Ordering::SeqCst), 2);
+    }
+}
+
+#[cfg(test)]
+mod speed_tests {
+    use std::time::Duration;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    /// A local HTTP server that answers every request with `status` and a body of `size` bytes, sent in 64 KB pieces
+    /// with `gap` between them.
+    async fn body_server(status: u16, size: u64, gap: Duration) -> String {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/down", l.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((mut s, _)) = l.accept().await {
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 2048];
+                    let _ = s.read(&mut buf).await;
+                    let head = format!("HTTP/1.1 {status} X\r\nContent-Length: {size}\r\nConnection: close\r\n\r\n");
+                    if s.write_all(head.as_bytes()).await.is_err() {
+                        return;
+                    }
+                    let piece = vec![7u8; 64 * 1024];
+                    let mut left = size;
+                    while left > 0 {
+                        let n = left.min(piece.len() as u64) as usize;
+                        if s.write_all(&piece[..n]).await.is_err() {
+                            return;
+                        }
+                        left -= n as u64;
+                        if !gap.is_zero() {
+                            tokio::time::sleep(gap).await;
+                        }
+                    }
+                });
+            }
+        });
+        url
+    }
+
+    fn client() -> reqwest::Client {
+        super::speed_client(None).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_whole_body_under_the_cap_is_counted() {
+        let url = body_server(200, 1_000_000, Duration::ZERO).await;
+        let s = super::download_speed(&client(), &url, 5_000_000, Duration::from_secs(10)).await.unwrap();
+        assert_eq!(s.bytes, 1_000_000);
+        assert!(s.bytes_per_sec > 0);
+    }
+
+    #[tokio::test]
+    async fn a_big_body_stops_at_the_cap() {
+        let url = body_server(200, 50_000_000, Duration::ZERO).await;
+        let s = super::download_speed(&client(), &url, 2_000_000, Duration::from_secs(10)).await.unwrap();
+        // It stops at the first read past the cap. Reads can join several pieces, so allow up to 1 MB more.
+        assert!(s.bytes >= 2_000_000 && s.bytes < 3_000_000, "{}", s.bytes);
+    }
+
+    #[tokio::test]
+    async fn the_time_limit_ends_a_slow_download_with_what_arrived() {
+        let url = body_server(200, 10_000_000, Duration::from_millis(100)).await;
+        let started = std::time::Instant::now();
+        let s = super::download_speed(&client(), &url, 10_000_000, Duration::from_millis(800)).await.unwrap();
+        assert!(started.elapsed() < Duration::from_secs(3));
+        assert!(s.bytes > 0 && s.bytes < 10_000_000, "{}", s.bytes);
+        // About 640 KB a second; well under a fast local download.
+        assert!(s.bytes_per_sec < 2_000_000, "{}", s.bytes_per_sec);
+    }
+
+    #[tokio::test]
+    async fn an_error_status_fails_with_the_code() {
+        let url = body_server(503, 10, Duration::ZERO).await;
+        let e = super::download_speed(&client(), &url, 1_000_000, Duration::from_secs(5)).await.unwrap_err();
+        assert!(e.contains("503"), "{e}");
+    }
+
+    #[tokio::test]
+    async fn an_empty_body_fails() {
+        let url = body_server(200, 0, Duration::ZERO).await;
+        let e = super::download_speed(&client(), &url, 1_000_000, Duration::from_secs(5)).await.unwrap_err();
+        assert!(e.contains("no data"), "{e}");
+    }
+
+    #[test]
+    fn the_size_goes_into_the_address() {
+        assert_eq!(super::speed_url(super::DEFAULT_SPEED_URL, 10_000_000), "https://speed.cloudflare.com/__down?bytes=10000000");
+        assert_eq!(super::speed_url("https://example.com/10MB.bin", 5), "https://example.com/10MB.bin");
     }
 }

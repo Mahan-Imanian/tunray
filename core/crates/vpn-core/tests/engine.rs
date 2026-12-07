@@ -353,3 +353,77 @@ async fn pinned_wireguard_and_hysteria2_configs_pass_xray_validation() {
         config_check(&bin, &cfg).await.unwrap_or_else(|e| panic!("{link}: {e:#}"));
     }
 }
+
+/// A local download server: every request gets `size` bytes in 64 KB pieces, `gap` apart.
+async fn download_server(size: u64, gap: Duration) -> String {
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://127.0.0.1:{}/down?bytes={{bytes}}", l.local_addr().unwrap().port());
+    tokio::spawn(async move {
+        while let Ok((mut s, _)) = l.accept().await {
+            tokio::spawn(async move {
+                let mut buf = [0u8; 2048];
+                let _ = s.read(&mut buf).await;
+                if s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {size}\r\nConnection: close\r\n\r\n").as_bytes()).await.is_err() {
+                    return;
+                }
+                let piece = vec![1u8; 64 * 1024];
+                let mut left = size;
+                while left > 0 {
+                    let n = left.min(piece.len() as u64) as usize;
+                    if s.write_all(&piece[..n]).await.is_err() {
+                        return;
+                    }
+                    left -= n as u64;
+                    if !gap.is_zero() {
+                        tokio::time::sleep(gap).await;
+                    }
+                }
+            });
+        }
+    });
+    url
+}
+
+#[tokio::test]
+async fn speed_test_measures_each_server_once_in_order() {
+    let Some(bin) = xray() else { return };
+    let (_a, first) = local_vless_server(&bin).await;
+    let (_b, second) = local_vless_server(&bin).await;
+    let dead = dead_profile();
+    let url = download_server(50_000_000, Duration::ZERO).await;
+    let opts = tester::SpeedOptions { url, max_bytes: 2_000_000, max_time: Duration::from_secs(10), ..Default::default() };
+    let mut seen = Vec::new();
+    let results = tester::speed_all(&bin, &[first.clone(), dead.clone(), second.clone()], &opts, &CancellationToken::new(), |r| seen.push(r.id.clone())).await.unwrap();
+    assert_eq!(seen, vec![first.id.clone(), dead.id.clone(), second.id.clone()]);
+    assert_eq!(results.len(), 3);
+    for r in [&results[0], &results[2]] {
+        match r.outcome {
+            tester::SpeedOutcome::Ok { bytes, bytes_per_sec, .. } => {
+                assert!((2_000_000..3_000_000).contains(&bytes), "{bytes}");
+                assert!(bytes_per_sec > 0);
+            }
+            ref o => panic!("{o:?}"),
+        }
+    }
+    assert!(matches!(results[1].outcome, tester::SpeedOutcome::Failed { .. }), "{:?}", results[1].outcome);
+}
+
+#[tokio::test]
+async fn cancel_stops_a_speed_test() {
+    let Some(bin) = xray() else { return };
+    let (_a, first) = local_vless_server(&bin).await;
+    let (_b, second) = local_vless_server(&bin).await;
+    // About 640 KB a second, so 10 MB would take far longer than the test waits.
+    let url = download_server(10_000_000, Duration::from_millis(100)).await;
+    let opts = tester::SpeedOptions { url, max_bytes: 10_000_000, max_time: Duration::from_secs(30), ..Default::default() };
+    let cancel = CancellationToken::new();
+    let stop = cancel.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        stop.cancel();
+    });
+    let started = std::time::Instant::now();
+    let results = tester::speed_all(&bin, &[first, second], &opts, &cancel, |_| {}).await.unwrap();
+    assert!(started.elapsed() < Duration::from_secs(8), "{:?}", started.elapsed());
+    assert!(results.iter().all(|r| r.outcome == tester::SpeedOutcome::Cancelled), "{results:?}");
+}
