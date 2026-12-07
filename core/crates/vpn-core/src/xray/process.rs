@@ -490,6 +490,12 @@ impl Supervisor {
     }
 
     /// A handle that can change the rules without holding on to the supervisor.
+    /// The loopback port of this core's traffic counters, when its config has them.
+    pub fn metrics_port(&self) -> Option<u16> {
+        let cfg = self.config.lock().unwrap_or_else(|e| e.into_inner());
+        cfg["metrics"]["listen"].as_str()?.strip_prefix("127.0.0.1:")?.parse().ok()
+    }
+
     pub fn rules_handle(&self) -> RulesHandle {
         RulesHandle { bin: self.bin.clone(), config: self.config.clone() }
     }

@@ -14,13 +14,15 @@ use vpn_core::model::{Protocol, Security, Transport};
 use vpn_core::routing::Routing;
 
 /// Raised with each change an older service would refuse. The engine reads it from Hello before it sends new fields.
-pub const PROTOCOL_VERSION: u32 = 4;
+pub const PROTOCOL_VERSION: u32 = 5;
 /// The first version that takes `kill_switch` in Start and answers Lookup.
 pub const KILL_SWITCH_VERSION: u32 = 2;
 /// The first version that takes `fragment` in Start.
 pub const FRAGMENT_VERSION: u32 = 3;
 /// The first version that takes SOCKS and HTTP proxy servers. An older one can't read the server and refuses Start.
 pub const PROXY_SERVER_VERSION: u32 = 4;
+/// The first version that answers Traffic.
+pub const TRAFFIC_VERSION: u32 = 5;
 
 /// Longest request line accepted. A profile with every field filled is a few KB.
 pub const MAX_LINE: usize = 256 * 1024;
@@ -118,6 +120,18 @@ pub enum Request {
     Lookup {
         names: Vec<String>,
     },
+    /// Bytes apps sent and received through VPN mode's Xray since it started. Replies with a `Traffic`, or null when
+    /// no Xray runs (OpenVPN on its own). Needs TRAFFIC_VERSION.
+    Traffic,
+}
+
+/// Counters of the running session's Xray. `session` changes with every start, so the engine can tell a new Xray's
+/// counters, which start from zero again, from the old one's.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Traffic {
+    pub session: u64,
+    pub up: u64,
+    pub down: u64,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -446,6 +460,18 @@ mod tests {
         let m: ClientMessage = serde_json::from_str(&line).unwrap();
         let Request::Start { routing, dns, mtu, .. } = m.req else { panic!() };
         assert!(routing.rules.is_empty() && dns.is_none() && mtu.is_none());
+    }
+
+    #[test]
+    fn traffic_round_trips() {
+        let line = serde_json::to_string(&ClientMessage { id: 9, req: Request::Traffic }).unwrap();
+        assert_eq!(line, r#"{"id":9,"req":{"type":"traffic"}}"#);
+        assert!(matches!(serde_json::from_str::<ClientMessage>(&line).unwrap().req, Request::Traffic));
+        let t = Traffic { session: 3, up: 1_200, down: 9_000_000 };
+        let v = serde_json::to_value(t).unwrap();
+        assert_eq!(v, json!({ "session": 3, "up": 1_200, "down": 9_000_000 }));
+        assert_eq!(serde_json::from_value::<Traffic>(v).unwrap(), t);
+        const { assert!(TRAFFIC_VERSION <= PROTOCOL_VERSION) };
     }
 
     #[test]

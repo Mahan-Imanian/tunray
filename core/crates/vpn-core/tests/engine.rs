@@ -643,6 +643,7 @@ async fn live_traffic_counts_a_download_and_its_counters_stay_on_loopback() {
     let probe = format!("http://localhost:{}/", probe_server().await);
     let session = connect::open(&bin, &profile, &probe, None).await.unwrap();
     let port = session.metrics_port.expect("a live connection has traffic counters");
+    assert_eq!(session.supervisor.metrics_port(), Some(port), "the service finds the port the same way");
     let before = session.traffic().await.unwrap();
     // By name, so it goes through the server as a site would. The connection sends loopback addresses straight out.
     let url = download_server(2_000_000, Duration::ZERO).await.replace("{bytes}", "2000000").replace("127.0.0.1", "localhost");

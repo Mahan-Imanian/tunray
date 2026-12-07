@@ -403,6 +403,20 @@ impl Controller {
         }
     }
 
+    /// The running Xray's traffic counters, read from its loopback metrics port. None when no Xray runs.
+    pub async fn traffic(&self) -> Result<Option<vpn_svc::proto::Traffic>> {
+        let (session, port) = {
+            let slot = self.session.lock().await;
+            let Some(s) = slot.as_ref() else { return Ok(None) };
+            match s.engine.xray().and_then(|x| x.metrics_port()) {
+                Some(port) => (s.generation, port),
+                None => return Ok(None),
+            }
+        };
+        let c = vpn_core::xray::stats::read(port).await?;
+        Ok(Some(vpn_svc::proto::Traffic { session, up: c.up, down: c.down }))
+    }
+
     /// Swaps the user's rules in the running core. The adapter, routes and open connections stay as they are.
     pub async fn set_routing(&self, routing: &vpn_core::routing::Routing) -> Result<()> {
         let slot = self.session.lock().await;
@@ -781,12 +795,14 @@ impl Controller {
         // Chaining through another VPN: Xray leaves through its adapter, LAN traffic through the physical one, and the
         // DNS leak block stays off so that VPN's own lookups keep working.
         let chained = plan.interface.is_some();
+        let api_port = free_port_except(&ports);
         let mut opts = TunOptions {
             subnet,
             block_leaks: !chained,
             outbound_interface: plan.interface.clone(),
             lan_interface: if chained { phys.first().map(|a| a.name.clone()) } else { None },
-            api_port: free_port_except(&ports),
+            api_port,
+            metrics_port: api_port.and_then(|a| free_port_except(&[ports[0], ports[1], a])),
             proxy_interface: proxy_interface.map(str::to_string),
             server_ips,
             fragment: plan.fragment.clone(),
