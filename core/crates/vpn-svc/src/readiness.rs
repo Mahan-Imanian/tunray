@@ -155,17 +155,8 @@ pub async fn wait_tunnel(subnet: (Ipv4Addr, u8), skip: &[String]) -> Result<()> 
     };
     let adapter_ms = t0.elapsed().as_millis();
 
-    let targets: Vec<Ipv4Addr> = IPV4_TARGETS.into_iter().filter(|ip| !skip.iter().any(|s| s.trim_end_matches("/32") == ip.to_string())).collect();
     let t1 = Instant::now();
-    let verdicts = loop {
-        let verdicts: Vec<(Ipv4Addr, Route)> = targets.iter().map(|ip| (*ip, route_verdict(best_route(IpAddr::V4(*ip)), luid))).collect();
-        // Xray adds all its routes at once, so one target routed into the adapter means they're in place.
-        if verdicts.iter().any(|(_, r)| *r == Route::Tunnel) || t1.elapsed() >= ROUTE_LIMIT {
-            break verdicts;
-        }
-        tokio::time::sleep(Duration::from_millis(25)).await;
-    };
-    let list = list_adapters().await;
+    let (verdicts, list) = read_routes(luid, skip).await;
     match judge_routes(&verdicts, |luid| adapter_name(&list, luid)) {
         Ok(notes) => notes.iter().for_each(|n| tracing::warn!("{n}")),
         Err(e) => bail!("{e}"),
@@ -179,6 +170,54 @@ pub async fn wait_tunnel(subnet: (Ipv4Addr, u8), skip: &[String]) -> Result<()> 
         Route::Tunnel | Route::Absent => {}
     }
     tracing::info!("the VPN adapter was ready after {adapter_ms} ms and its routes after {} ms more", t1.elapsed().as_millis());
+    Ok(())
+}
+
+/// Waits up to ROUTE_LIMIT for Windows to route the IPv4 targets into the adapter with this LUID. Returns each
+/// target's route and the adapter list, for naming other interfaces.
+async fn read_routes(luid: u64, skip: &[String]) -> (Vec<(Ipv4Addr, Route)>, Vec<Adapter>) {
+    let targets: Vec<Ipv4Addr> = IPV4_TARGETS.into_iter().filter(|ip| !skip.iter().any(|s| s.trim_end_matches("/32") == ip.to_string())).collect();
+    let t1 = Instant::now();
+    let verdicts = loop {
+        let verdicts: Vec<(Ipv4Addr, Route)> = targets.iter().map(|ip| (*ip, route_verdict(best_route(IpAddr::V4(*ip)), luid))).collect();
+        // Routes go in all at once, so one target routed into the adapter means they're in place.
+        if verdicts.iter().any(|(_, r)| *r == Route::Tunnel) || t1.elapsed() >= ROUTE_LIMIT {
+            break verdicts;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    };
+    (verdicts, list_adapters().await)
+}
+
+/// What the route check does for OpenVPN on its own.
+#[derive(Debug, PartialEq)]
+pub enum OvpnRouteCheck {
+    /// OpenVPN wasn't set to carry all traffic, so routes elsewhere are expected.
+    Skip,
+    Check,
+}
+
+pub fn ovpn_route_check(redirects_ipv4: bool) -> OvpnRouteCheck {
+    if redirects_ipv4 { OvpnRouteCheck::Check } else { OvpnRouteCheck::Skip }
+}
+
+/// The verdict of OpenVPN's routes, as an error with `OVPN_ROUTES_MISSING` in front when no target goes in.
+pub fn judge_ovpn_routes(verdicts: &[(Ipv4Addr, Route)], name: impl Fn(u64) -> String) -> Result<Vec<String>> {
+    judge_routes(verdicts, name).map_err(|e| anyhow::anyhow!("{}. {e}", vpn_svc::proto::OVPN_ROUTES_MISSING))
+}
+
+/// After OpenVPN on its own says it's connected: when it was meant to carry all IPv4 traffic, Windows must route the
+/// test addresses into its adapter. `skip` holds the server's own address, which leaves outside the tunnel.
+pub async fn check_ovpn_routes(redirects_ipv4: bool, luid: u64, skip: &[String]) -> Result<()> {
+    if ovpn_route_check(redirects_ipv4) == OvpnRouteCheck::Skip {
+        tracing::info!("OpenVPN isn't set to send all traffic through its tunnel, so its routes aren't checked");
+        return Ok(());
+    }
+    let t0 = Instant::now();
+    let (verdicts, list) = read_routes(luid, skip).await;
+    let notes = judge_ovpn_routes(&verdicts, |luid| adapter_name(&list, luid))?;
+    notes.iter().for_each(|n| tracing::warn!("{n}"));
+    tracing::info!("OpenVPN's routes lead into its adapter (checked in {} ms)", t0.elapsed().as_millis());
     Ok(())
 }
 
@@ -239,6 +278,20 @@ mod tests {
         assert!(judge_routes(&[(a, Route::Absent), (b, Route::Unknown("x".into()))], name).unwrap_err().contains("no route to 1.1.1.1"));
         // Unreadable routes are only noted. The traffic check decides.
         assert_eq!(judge_routes(&[(a, Route::Unknown("x".into())), (b, Route::Unknown("y".into()))], name).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn openvpn_routes_are_checked_only_when_it_carries_all_traffic() {
+        assert_eq!(ovpn_route_check(false), OvpnRouteCheck::Skip);
+        assert_eq!(ovpn_route_check(true), OvpnRouteCheck::Check);
+        let a = Ipv4Addr::new(1, 1, 1, 1);
+        let b = Ipv4Addr::new(8, 8, 8, 8);
+        let name = |l: u64| format!("if{l}");
+        assert!(judge_ovpn_routes(&[(a, Route::Tunnel), (b, Route::Elsewhere(9))], name).is_ok());
+        let e = format!("{:#}", judge_ovpn_routes(&[(a, Route::Elsewhere(9)), (b, Route::Elsewhere(9))], name).unwrap_err());
+        assert!(e.starts_with(vpn_svc::proto::OVPN_ROUTES_MISSING) && e.contains("through if9"), "{e}");
+        let e = format!("{:#}", judge_ovpn_routes(&[(a, Route::Absent), (b, Route::Absent)], name).unwrap_err());
+        assert!(e.starts_with(vpn_svc::proto::OVPN_ROUTES_MISSING) && e.contains("no route to 1.1.1.1"), "{e}");
     }
 
     #[cfg(windows)]

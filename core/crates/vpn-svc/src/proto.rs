@@ -28,14 +28,17 @@ pub const FIREWALL_BLOCKED: &str = "A firewall blocked traffic through the VPN a
 /// OpenVPN refusals, matched by the engine so the notice keeps them instead of a guess about the network.
 pub const OVPN_AUTH_REFUSED: &str = "The OpenVPN server refused the username or password";
 pub const OVPN_TURNED_AWAY: &str = "The OpenVPN server turned the connection down. It may be full, or it may need a username and password";
-/// Starts the error of a quick start whose check failed after it went live.
 /// A start ended by a stop or a newer start. It isn't a failure of the server.
 pub const CANCELLED: &str = "The start was cancelled";
+/// Starts the error of a quick start whose check failed after it went live.
 pub const QUICK_CHECK_FAILED: &str = "The server stopped answering after VPN mode went live";
 /// Starts a Start error when Windows couldn't look up the server's name before VPN mode began.
 pub const SERVER_LOOKUP_FAILED: &str = "Windows couldn't look up the server's address";
 /// Part of a Start error when the server answered through Xray but apps' traffic didn't make it through the adapter.
 pub const ADAPTER_TRAFFIC_FAILED: &str = "Traffic did not pass through the VPN adapter";
+/// Starts a Start error when OpenVPN on its own connected and was meant to carry all traffic, but Windows doesn't route
+/// the test addresses into its adapter.
+pub const OVPN_ROUTES_MISSING: &str = "OpenVPN connected, but Windows doesn't send traffic into its tunnel";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ClientMessage {

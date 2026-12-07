@@ -90,6 +90,9 @@ pub struct OvpnRun {
     /// The lookup rule this session set, removed on stop (or by its guard if the session is dropped).
     dns_rule: Option<DnsRule>,
     host_routes: Option<HostRoutes>,
+    /// The config OpenVPN runs and the options the server pushed, to tell whether it carries all traffic.
+    runtime: String,
+    pushed: Arc<Mutex<Option<String>>>,
 }
 
 fn random_secret() -> String {
@@ -318,7 +321,7 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
     } else {
         openvpn::runtime_config(clean, name, port, MGMT, auth_path.as_ref().map(|_| AUTH), dns, true)
     };
-    std::fs::write(work.join(CONFIG), text)?;
+    std::fs::write(work.join(CONFIG), &text)?;
 
     let mut cmd = tokio::process::Command::new(bin_dir.join("openvpn.exe"));
     // OpenSSL looks for legacy.dll (BF-CBC and other old ciphers) in a fixed build path unless told otherwise.
@@ -332,8 +335,9 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
     let (state_tx, mut state_rx) = tokio::sync::mpsc::unbounded_channel::<LineState>();
     let remote = Arc::new(Mutex::new(None::<String>));
     let tail = Arc::new(Mutex::new(Vec::<String>::new()));
+    let pushed = Arc::new(Mutex::new(None::<String>));
     for reader in [child.stdout.take().map(|r| Box::new(r) as Box<dyn tokio::io::AsyncRead + Unpin + Send>), child.stderr.take().map(|r| Box::new(r) as _)].into_iter().flatten() {
-        let (events, state_tx, remote, tail, work) = (events.clone(), state_tx.clone(), remote.clone(), tail.clone(), work.to_path_buf());
+        let (events, state_tx, remote, tail, work, pushed) = (events.clone(), state_tx.clone(), remote.clone(), tail.clone(), work.to_path_buf(), pushed.clone());
         tokio::spawn(async move {
             let mut lines = BufReader::new(reader).lines();
             while let Ok(Some(l)) = lines.next_line().await {
@@ -355,13 +359,14 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
                     tracing::info!("openvpn: {}", l.split("PUSH_REPLY,").next().unwrap_or(&l).trim());
                 }
                 // What the server pushed for routing, without the rest of the reply (it can carry an auth token).
-                if let Some(reply) = l.split("PUSH_REPLY,").nth(1) {
+                if let Some(reply) = openvpn::push_reply(&l) {
                     let routing: Vec<&str> = reply
-                        .trim_end_matches(['\'', ' '])
                         .split(',')
                         .filter(|o| o.starts_with("route") || o.starts_with("redirect") || o.starts_with("dhcp-option DNS") || o.starts_with("ifconfig") || o.starts_with("block"))
                         .collect();
                     tracing::info!("openvpn pushed: {}", routing.join(", "));
+                    // Kept for the route check. Only these options, never the token.
+                    *pushed.lock().unwrap_or_else(|e| e.into_inner()) = Some(routing.join(","));
                 }
                 let _ = events.send(CoreEvent::Log(format!("[openvpn] {l}")));
             }
@@ -391,7 +396,7 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
     }
 
     let signed_in = auth.is_some();
-    let run = OvpnRun { events, adapter: Some(adapter), kill: Some(kill_tx), exited, mgmt: (port, pass), work: work.to_path_buf(), remote, dns_rule: None, host_routes: None };
+    let run = OvpnRun { events, adapter: Some(adapter), kill: Some(kill_tx), exited, mgmt: (port, pass), work: work.to_path_buf(), remote, dns_rule: None, host_routes: None, runtime: text, pushed };
     let outcome = tokio::time::timeout(READY_TIMEOUT, async {
         let mut exited = run.exited.clone();
         let mut quiet = 0;
@@ -639,6 +644,16 @@ impl OvpnRun {
     /// The server's address as OpenVPN connected to it.
     pub fn remote_ip(&self) -> Option<String> {
         self.remote.lock().ok().and_then(|r| r.clone())
+    }
+
+    /// Whether this session was set to send all IPv4 traffic into its tunnel.
+    pub fn redirects_ipv4(&self) -> bool {
+        openvpn::redirects_ipv4(&self.runtime, self.pushed.lock().unwrap_or_else(|e| e.into_inner()).as_deref())
+    }
+
+    /// The network LUID of the session's adapter.
+    pub fn luid(&self) -> Option<u64> {
+        self.adapter.as_ref().map(|a| a.luid)
     }
 
     /// The session's own host routes, removed once OpenVPN has stopped.

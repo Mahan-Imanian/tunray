@@ -716,6 +716,14 @@ impl Controller {
         let dns = vec![plan.dns.map(|d| d.to_string()).unwrap_or_else(|| "1.1.1.1".into())];
         self.made_adapter.store(true, std::sync::atomic::Ordering::Relaxed);
         let run = crate::ovpn::start(&bin, &wintun, &work, config, creds, crate::ovpn::Role::Alone(&dns), openvpn::attempts(config, &resolved)).await?;
+        // Checked before going live, quick start or not: it takes a few milliseconds once OpenVPN has set its routes.
+        if let Some(luid) = run.luid() {
+            let skip: Vec<String> = run.remote_ip().into_iter().collect();
+            if let Err(e) = crate::readiness::check_ovpn_routes(run.redirects_ipv4(), luid, &skip).await {
+                run.stop().await;
+                return Err(e);
+            }
+        }
         wait_for_lookups(&plan.probe).await;
         let checked = if plan.quick { wait_adapter().await.map(|()| 0) } else { tcp_through_adapter(&dns).await };
         match checked {

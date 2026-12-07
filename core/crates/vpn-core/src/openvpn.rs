@@ -191,6 +191,41 @@ pub fn attempts(clean: &str, resolved: &[(String, Vec<std::net::IpAddr>)]) -> us
     by_address.max(1)
 }
 
+/// Whether OpenVPN sends all IPv4 traffic into its tunnel: a `redirect-gateway` without `!ipv4` in the config it runs,
+/// or one the server pushed (`push_reply`, the options after "PUSH_REPLY,") that the config doesn't filter out. Flags
+/// such as `local`, `block-local` or `bypass-dhcp` still send the rest of the traffic through, so they count.
+pub fn redirects_ipv4(runtime: &str, push_reply: Option<&str>) -> bool {
+    let full = |opt: &str| {
+        let mut w = opt.split_whitespace();
+        w.next() == Some("redirect-gateway") && !w.any(|f| f == "!ipv4")
+    };
+    let lines: Vec<&str> = runtime.lines().map(str::trim).filter(|l| !l.starts_with('#') && !l.starts_with(';')).collect();
+    if lines.iter().any(|l| full(l)) {
+        return true;
+    }
+    let Some(reply) = push_reply else { return false };
+    // route-nopull drops every pushed route option, redirect-gateway among them.
+    if lines.contains(&"route-nopull") {
+        return false;
+    }
+    // The first pull-filter whose text starts the option decides it.
+    let filters: Vec<(&str, &str)> = lines
+        .iter()
+        .filter_map(|l| {
+            let rest = l.strip_prefix("pull-filter ")?.trim();
+            let (action, text) = rest.split_once(char::is_whitespace)?;
+            Some((action, text.trim().trim_matches(['"', '\''])))
+        })
+        .collect();
+    let kept = |opt: &str| filters.iter().find(|(_, text)| opt.starts_with(text)).is_none_or(|(action, _)| *action == "accept");
+    reply.trim_end_matches(['\'', ' ']).split(',').map(str::trim).any(|o| full(o) && kept(o))
+}
+
+/// The options of a pushed reply in one line of OpenVPN's output, if the line has one.
+pub fn push_reply(line: &str) -> Option<&str> {
+    line.split("PUSH_REPLY,").nth(1).map(|r| r.trim_end_matches(['\'', ' ']))
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum LineState {
     Ready,
@@ -240,6 +275,30 @@ pub fn classify(line: &str) -> Option<LineState> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_redirect_is_read_from_the_config_or_the_push() {
+        // TunRay adds `redirect-gateway def1` itself when the config has none.
+        let alone = runtime_config("client\nremote a 1194\n", "TunRay", 1, "m", None, &[], true);
+        assert!(redirects_ipv4(&alone, None));
+        for flags in ["def1", "def1 bypass-dhcp", "local def1", "block-local", "def1 ipv6", ""] {
+            assert!(redirects_ipv4(&format!("client\nredirect-gateway {flags}\n"), None), "{flags}");
+        }
+        assert!(!redirects_ipv4("client\nredirect-gateway ipv6 !ipv4\n", None));
+        assert!(!redirects_ipv4("client\n# redirect-gateway def1\n", None));
+        assert!(!redirects_ipv4("client\n", None));
+        let line = "2026-12-07 10:00:01 PUSH: Received control message: 'PUSH_REPLY,route-gateway 10.8.0.1,redirect-gateway def1 bypass-dhcp,ifconfig 10.8.0.2 255.255.255.0,peer-id 0'";
+        let pushed = push_reply(line);
+        assert_eq!(pushed, Some("route-gateway 10.8.0.1,redirect-gateway def1 bypass-dhcp,ifconfig 10.8.0.2 255.255.255.0,peer-id 0"));
+        assert!(redirects_ipv4("client\n", pushed));
+        assert!(!redirects_ipv4("client\nroute-nopull\n", pushed));
+        assert!(!redirects_ipv4("client\npull-filter ignore \"redirect-gateway\"\n", pushed));
+        assert!(redirects_ipv4("client\npull-filter accept \"redirect-gateway def1\"\npull-filter ignore \"redirect-gateway\"\n", pushed));
+        assert!(!redirects_ipv4("client\n", push_reply("PUSH_REPLY,route 10.0.0.0 255.0.0.0,ifconfig 10.8.0.2 255.255.255.0")));
+        // Behind Xray the config's own redirect is dropped, and TunRay's def1 goes in, for Xray's /2 routes to win over.
+        let fronted = runtime_config_fronted("client\nremote a 1194\nredirect-gateway ipv6 !ipv4\n", "TunRay OpenVPN", 1, "m", None);
+        assert!(redirects_ipv4(&fronted, None));
+    }
 
     #[test]
     fn reads_openvpns_progress() {
