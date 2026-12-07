@@ -2546,7 +2546,7 @@ impl Daemon {
         }
         let (mut report, settings, failed) = {
             let mut inner = self.inner.lock().await;
-            if replace && (inner.phase != ConnPhase::Off || inner.testing.is_some() || !inner.updating.is_empty()) {
+            if replace && (inner.phase != ConnPhase::Off || inner.queued.is_some() || inner.testing.is_some() || !inner.updating.is_empty()) {
                 bail!("Something started while the backup was read. Try the restore again");
             }
             let cur = crate::backup::State { profiles: inner.profiles.clone(), subs: inner.subs.clone(), settings: inner.settings.clone() };

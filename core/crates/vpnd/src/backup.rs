@@ -198,9 +198,12 @@ pub fn restore(cur: &State, b: Parsed, mode: RestoreMode, take_settings: bool, m
         if name.is_empty() || name.chars().count() > 80 {
             name = subs::name_for(&s.url, &subs_out);
         }
+        // A subscription update replaces every server in its group, so it must not share a name with a group of
+        // servers added by hand either.
+        let taken = |n: &str| subs_out.iter().any(|x| x.name == n) || (!replace && cur.profiles.iter().any(|p| p.group == n));
         let base = name.clone();
         let mut n = 2;
-        while subs_out.iter().any(|x| x.name == name) {
+        while taken(&name) {
             name = format!("{base} {n}");
             n += 1;
         }
@@ -224,6 +227,25 @@ pub fn restore(cur: &State, b: Parsed, mode: RestoreMode, take_settings: bool, m
         s.error = None;
         subs_out.push(s);
         report.subs_added += 1;
+    }
+
+    // Servers added by hand in the backup, in a group named like one of this PC's subscriptions, would be dropped at
+    // that subscription's next update. They go to a group of their own.
+    if !replace {
+        let sub_names: Vec<String> = cur.subs.iter().map(|s| s.name.clone()).collect();
+        for p in &b.profiles {
+            if groups.contains_key(&p.group) || !sub_names.contains(&p.group) {
+                continue;
+            }
+            let base = p.group.clone();
+            let mut n = 2;
+            let mut name = format!("{base} {n}");
+            while subs_out.iter().any(|x| x.name == name) || cur.profiles.iter().any(|x| x.group == name) || groups.values().any(|g| *g == name) {
+                n += 1;
+                name = format!("{base} {n}");
+            }
+            groups.insert(base, name);
+        }
     }
 
     let mut profiles: Vec<Profile> = if replace { Vec::new() } else { cur.profiles.clone() };
@@ -262,8 +284,9 @@ pub fn restore(cur: &State, b: Parsed, mode: RestoreMode, take_settings: bool, m
         report.servers_added += 1;
     }
 
-    // A file from a newer version can list servers this one can't read. Replacing with nothing would empty the list.
-    if replace && report.servers_added == 0 && report.subs_added == 0 && report.skipped > 0 {
+    // A file from a newer version can list servers this one can't read, and an empty one has none. Replacing with
+    // nothing would empty the list.
+    if replace && report.servers_added == 0 && report.subs_added == 0 {
         return Err("TunRay couldn't read any servers in this backup, so nothing was replaced".into());
     }
     Ok((State { profiles, subs: subs_out, settings }, report))
@@ -436,6 +459,31 @@ mod tests {
         let (out, report) = restore(&state(), read(&serde_json::to_vec(&v).unwrap()).unwrap(), RestoreMode::Merge, false, ids()).unwrap();
         assert_eq!(report.skipped, 3);
         assert_eq!(out.profiles.len(), 3);
+    }
+
+    #[test]
+    fn an_empty_backup_never_empties_the_list() {
+        let e = restore(&state(), read(&file(&empty())).unwrap(), RestoreMode::Replace, false, ids()).unwrap_err();
+        assert!(e.contains("nothing was replaced"), "{e}");
+        let (out, _) = restore(&state(), read(&file(&empty())).unwrap(), RestoreMode::Merge, false, ids()).unwrap();
+        assert_eq!(out.profiles.len(), 3);
+    }
+
+    #[test]
+    fn a_merge_keeps_hand_added_groups_and_subscriptions_apart() {
+        // Here "Mine" is a group of servers added by hand, and "Provider" a subscription.
+        let cur = state();
+        let mut other = empty();
+        other.subs.push(Subscription::new("s7".into(), "Mine".into(), "https://example.org/mine".into()));
+        other.profiles.push(server("trojan://pw@203.0.113.7:443?sni=g.example#FromSub", "Mine"));
+        other.profiles.push(server("trojan://pw@203.0.113.8:443?sni=h.example#ByHand", "Provider"));
+        let (out, _) = restore(&cur, read(&file(&other)).unwrap(), RestoreMode::Merge, false, ids()).unwrap();
+        let sub = out.subs.iter().find(|s| s.url == "https://example.org/mine").unwrap();
+        assert_eq!(sub.name, "Mine 2", "an update of it would otherwise drop the servers in Mine");
+        assert_eq!(out.profiles.iter().find(|p| p.name == "FromSub").unwrap().group, "Mine 2");
+        assert_eq!(out.profiles.iter().find(|p| p.name == "B").unwrap().group, "Mine");
+        assert_eq!(out.profiles.iter().find(|p| p.name == "ByHand").unwrap().group, "Provider 2", "the Provider update would drop it");
+        assert_eq!(out.profiles.iter().find(|p| p.name == "A").unwrap().group, "Provider");
     }
 
     #[test]
