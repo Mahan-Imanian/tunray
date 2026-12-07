@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { ROUTE } from './common'
 
 export function RoutePill({ route }: { route: string }) {
-  const r = ROUTE[route] ?? { label: route, bg: 'rgba(255,255,255,.08)', fg: '#a1a1a8' }
+  const r = ROUTE[route] ?? { label: route, bg: 'var(--fg-08)', fg: 'var(--t2)' }
   return (
     <span className="pill" style={{ background: r.bg, color: r.fg }}>
       {r.label}

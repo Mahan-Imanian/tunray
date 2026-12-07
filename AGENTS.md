@@ -84,6 +84,7 @@ cargo test --workspace
 cd ui
 npm ci
 npx tsc -b
+node scripts/check-theme.cjs
 npx oxlint src
 npx vite build
 ```

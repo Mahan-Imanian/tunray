@@ -1157,7 +1157,7 @@ export default function VpnApp() {
                       {(cur.result === 'failed' || cur.result === 'untested') && !(on && liveId === cur.id) && (
                         <button
                           className="cta"
-                          style={{ background: cur.result === 'failed' ? 'var(--md-secondary-container)' : 'rgba(255,255,255,.08)', color: cur.result === 'failed' ? 'var(--md-on-secondary-container)' : 'var(--t1)' }}
+                          style={{ background: cur.result === 'failed' ? 'var(--md-secondary-container)' : 'var(--fg-08)', color: cur.result === 'failed' ? 'var(--md-on-secondary-container)' : 'var(--t1)' }}
                           aria-disabled={busy || engineDown}
                           onClick={() => {
                             if (busy || engineDown) return
@@ -1177,9 +1177,9 @@ export default function VpnApp() {
                         aria-disabled={(phase === 'connecting' && target !== cur.id) || engineDown || cur.result === 'unsupported'}
                         style={
                           on && liveId === cur.id
-                            ? { background: 'rgba(255,255,255,.1)', color: 'var(--t1)' }
+                            ? { background: 'var(--fg-10)', color: 'var(--t1)' }
                             : cur.result === 'failed' || cur.result === 'unsupported'
-                              ? { background: 'rgba(255,255,255,.08)', color: 'var(--t1)', boxShadow: 'inset 0 0 0 1px var(--line2)' }
+                              ? { background: 'var(--fg-08)', color: 'var(--t1)', boxShadow: 'inset 0 0 0 1px var(--line2)' }
                               : { background: 'var(--md-secondary-container)', color: 'var(--md-on-secondary-container)' }
                         }
                       >

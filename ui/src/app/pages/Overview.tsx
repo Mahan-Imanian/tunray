@@ -117,7 +117,7 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
                   <span>{t('Average')}</span>
                 </div>
                 <div>
-                  <b style={{ color: misses ? '#ffc266' : undefined }}>{misses}</b>
+                  <b style={{ color: misses ? 'var(--md-warning)' : undefined }}>{misses}</b>
                   <span>{t('Missed checks')}</span>
                 </div>
               </div>
@@ -144,7 +144,7 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
             ))}
           </div>
           <div className="meter" role="img" aria-label={t('{ok} work, {slow} slow, {failed} failed, {untested} not tested', counts)}>
-            {(['ok', 'slow', 'failed', 'untested'] as const).map((k) => (counts[k] ? <i key={k} style={{ flex: counts[k], background: k === 'untested' ? 'rgba(255,255,255,.18)' : RES[k].fg }} /> : null))}
+            {(['ok', 'slow', 'failed', 'untested'] as const).map((k) => (counts[k] ? <i key={k} style={{ flex: counts[k], background: k === 'untested' ? 'var(--fg-18)' : RES[k].fg }} /> : null))}
           </div>
           <div className="card-actions">
             <button className="btn ghost" onClick={ctx.testAll} disabled={busy || ctx.engineDown || servers.length === 0}>

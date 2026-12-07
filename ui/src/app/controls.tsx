@@ -73,7 +73,7 @@ export function StateGlyph({ state, size = 12 }: { state: 'off' | 'connecting' |
     return (
       <svg className="glyph on" width={s} height={s} viewBox="0 0 12 12" aria-hidden>
         <circle cx="6" cy="6" r="6" fill="currentColor" />
-        <path d="M3.4 6.2 5.2 8l3.4-3.8" fill="none" stroke="#08240f" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M3.4 6.2 5.2 8l3.4-3.8" fill="none" style={{ stroke: 'var(--glyph-on-cut)' }} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     )
   if (state === 'connecting')
@@ -86,8 +86,8 @@ export function StateGlyph({ state, size = 12 }: { state: 'off' | 'connecting' |
   return (
     <svg className="glyph off" width={s} height={s} viewBox="0 0 12 12" aria-hidden>
       <circle cx="6" cy="6" r="6" fill="currentColor" />
-      <path d="M4.1 4.3a2.7 2.7 0 1 0 3.8 0" fill="none" stroke="#141416" strokeWidth="1.4" strokeLinecap="round" />
-      <path d="M6 2.9v2.6" fill="none" stroke="#141416" strokeWidth="1.4" strokeLinecap="round" />
+      <path d="M4.1 4.3a2.7 2.7 0 1 0 3.8 0" fill="none" style={{ stroke: 'var(--glyph-cut)' }} strokeWidth="1.4" strokeLinecap="round" />
+      <path d="M6 2.9v2.6" fill="none" style={{ stroke: 'var(--glyph-cut)' }} strokeWidth="1.4" strokeLinecap="round" />
     </svg>
   )
 }

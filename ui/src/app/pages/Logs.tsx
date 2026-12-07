@@ -15,10 +15,10 @@ import { t } from '../i18n'
 type Level = 'all' | 'error' | 'warning' | 'info'
 const ROW = 26
 const LEVEL: Record<LogLine['level'], { label: string; fg: string }> = {
-  error: { get label() { return t('Error') }, fg: '#ff8a84' },
-  warning: { get label() { return t('Warning') }, fg: '#ffc266' },
-  info: { get label() { return t('Info') }, fg: '#a1a1a8' },
-  debug: { get label() { return t('Debug') }, fg: '#8e8e95' },
+  error: { get label() { return t('Error') }, fg: 'var(--md-error)' },
+  warning: { get label() { return t('Warning') }, fg: 'var(--md-warning)' },
+  info: { get label() { return t('Info') }, fg: 'var(--t2)' },
+  debug: { get label() { return t('Debug') }, fg: 'var(--t3b)' },
 }
 
 /** Hides IP addresses and long tokens so a copied log can be shared without exposing a server. */

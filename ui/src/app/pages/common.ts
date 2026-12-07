@@ -37,10 +37,10 @@ export const ACTION_LABEL: Record<RuleAction, string> = {
 }
 
 export const ROUTE: Record<string, { label: string; bg: string; fg: string }> = {
-  proxy: { get label() { return t('Proxy') }, bg: 'rgba(79,216,204,.14)', fg: '#8fe3da' },
-  direct: { get label() { return t('Direct') }, bg: 'rgba(50,215,75,.14)', fg: '#5fe07a' },
-  block: { get label() { return t('Blocked') }, bg: 'rgba(255,105,97,.14)', fg: '#ff8a84' },
-  'dns-out': { label: 'DNS', bg: 'rgba(255,255,255,.08)', fg: '#a1a1a8' },
+  proxy: { get label() { return t('Proxy') }, bg: 'var(--ink-14)', fg: 'var(--ink-t)' },
+  direct: { get label() { return t('Direct') }, bg: 'var(--gr-14)', fg: 'var(--go-t)' },
+  block: { get label() { return t('Blocked') }, bg: 'var(--err-14)', fg: 'var(--md-error)' },
+  'dns-out': { label: 'DNS', bg: 'var(--fg-08)', fg: 'var(--t2)' },
 }
 
 /** Mirrors the engine's matcher (vpn-core routing.rs) so the Rules page can answer "which rule handles this site?". */

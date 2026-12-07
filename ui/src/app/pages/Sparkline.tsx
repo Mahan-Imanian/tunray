@@ -48,13 +48,13 @@ export function Sparkline({ points, height = 84 }: { points: HealthPoint[]; heig
       >
         <defs>
           <linearGradient id={`g${id}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#4fd8cc" stopOpacity=".32" />
-            <stop offset="100%" stopColor="#4fd8cc" stopOpacity="0" />
+            <stop offset="0%" style={{ stopColor: 'var(--accent-ink)', stopOpacity: 0.32 }} />
+            <stop offset="100%" style={{ stopColor: 'var(--accent-ink)', stopOpacity: 0 }} />
           </linearGradient>
         </defs>
         <path d={area} fill={`url(#g${id})`} />
-        <path d={line} fill="none" stroke="#4fd8cc" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
-        {hover != null && <line x1={x(hover)} x2={x(hover)} y1="0" y2={H} stroke="rgba(255,255,255,.2)" vectorEffect="non-scaling-stroke" />}
+        <path d={line} fill="none" style={{ stroke: 'var(--accent-ink)' }} strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
+        {hover != null && <line x1={x(hover)} x2={x(hover)} y1="0" y2={H} style={{ stroke: 'var(--fg-20)' }} vectorEffect="non-scaling-stroke" />}
       </svg>
       {h && (
         <div className="spark-tip" style={{ left: `${(x(hover!) / W) * 100}%` }}>

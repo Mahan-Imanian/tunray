@@ -10,14 +10,14 @@ export type Row = ServerView & { code: string; delay: number | null; pingMs: num
 export const SLOW_MS = 1500
 export const CODE: Record<string, string> = { VLESS: 'VL', VMess: 'VM', Trojan: 'TR', Shadowsocks: 'SS', Hysteria2: 'HY', WireGuard: 'WG', OpenVPN: 'OV' }
 
-export const RES: Record<Result | 'testing', { t: string; bg: string; fg: string; selFg: string }> = {
-  ok: { get t() { return t('Working@status') }, bg: 'rgba(50,215,75,.14)', fg: '#5fe07a', selFg: '#1e7a3c' },
-  slow: { get t() { return t('Slow') }, bg: 'rgba(255,179,64,.14)', fg: '#ffc266', selFg: '#a35c00' },
-  failed: { get t() { return t('Failed') }, bg: 'rgba(255,105,97,.14)', fg: '#ff8a84', selFg: '#c0392b' },
-  reachable: { get t() { return t('Online') }, bg: 'rgba(79,216,204,.12)', fg: '#8fe3da', selFg: '#0a7b77' },
-  untested: { get t() { return t('Not tested') }, bg: 'rgba(255,255,255,.08)', fg: '#a1a1a8', selFg: '#3a3a3e' },
-  unsupported: { get t() { return t('Not supported') }, bg: 'rgba(255,255,255,.08)', fg: '#a1a1a8', selFg: '#3a3a3e' },
-  testing: { get t() { return t('Testing…') }, bg: 'rgba(79,216,204,.14)', fg: '#8fe3da', selFg: '#0a7b77' },
+export const RES: Record<Result | 'testing', { t: string; bg: string; fg: string }> = {
+  ok: { get t() { return t('Working@status') }, bg: 'var(--gr-14)', fg: 'var(--go-t)' },
+  slow: { get t() { return t('Slow') }, bg: 'var(--amb-14)', fg: 'var(--md-warning)' },
+  failed: { get t() { return t('Failed') }, bg: 'var(--err-14)', fg: 'var(--md-error)' },
+  reachable: { get t() { return t('Online') }, bg: 'var(--ink-12)', fg: 'var(--ink-t)' },
+  untested: { get t() { return t('Not tested') }, bg: 'var(--fg-08)', fg: 'var(--t2)' },
+  unsupported: { get t() { return t('Not supported') }, bg: 'var(--fg-08)', fg: 'var(--t2)' },
+  testing: { get t() { return t('Testing…') }, bg: 'var(--ink-14)', fg: 'var(--ink-t)' },
 }
 
 export function toRow(s: ServerView): Row {
