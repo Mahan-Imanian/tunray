@@ -194,3 +194,19 @@ fn non_ascii_hosts_become_punycode() {
     let v6 = parse_link(&format!("vless://{UUID}@[2001:db8::1]:443?security=tls&sni=example.com&type=tcp#v6")).unwrap();
     assert_eq!(v6.address, "2001:db8::1");
 }
+
+#[test]
+fn vmess_reads_v2rayn_modes_seeds_and_text_fields() {
+    let link = |json: String| format!("vmess://{}", base64::engine::general_purpose::STANDARD.encode(json));
+    let g = parse_link(&link(format!(r#"{{"v":"2","ps":"g","add":"203.0.113.12","port":"443","id":"{UUID}","net":"grpc","type":"multi","path":"svc","authority":"a.example","tls":"tls"}}"#))).unwrap();
+    assert!(matches!(g.transport, Transport::Grpc { ref service_name, multi: true, ref authority } if service_name == "svc" && authority.as_deref() == Some("a.example")));
+    let k = parse_link(&link(format!(r#"{{"v":"2","ps":"k","add":"203.0.113.12","port":"443","id":"{UUID}","net":"kcp","type":"srtp","path":"s33d"}}"#))).unwrap();
+    assert!(matches!(k.transport, Transport::Kcp { ref seed, ref header } if seed.as_deref() == Some("s33d") && header.as_deref() == Some("srtp")));
+    let x = parse_link(&link(format!(r#"{{"v":"2","ps":"x","add":"203.0.113.12","port":"443","id":"{UUID}","net":"xhttp","type":"packet-up","path":"/x","extra":{{"a":1}}}}"#))).unwrap();
+    assert!(matches!(x.transport, Transport::Xhttp { ref mode, ref extra, .. } if mode.as_deref() == Some("packet-up") && extra.as_ref().is_some_and(|e| e["a"] == 1)));
+    assert!(!x.extra.contains_key("extra"));
+    let t = parse_link(&link(format!(r#"{{"v":"2","ps":"t","add":"203.0.113.12","port":"443","id":"{UUID}","net":"tcp","tls":"tls","allowInsecure":true,"pcs":"cd","n":7}}"#))).unwrap();
+    assert!(matches!(t.security, Security::Tls { allow_insecure: true, .. }));
+    assert_eq!(t.extra.get("pcs").map(String::as_str), Some("cd"), "a text field keeps no JSON quotes");
+    assert_eq!(t.extra.get("n").map(String::as_str), Some("7"));
+}

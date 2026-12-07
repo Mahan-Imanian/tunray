@@ -233,6 +233,7 @@ fn parse_vmess(s: &str) -> Result<Profile, LinkError> {
         match v.get(k) {
             Some(serde_json::Value::String(s)) if !s.is_empty() => Some(s.clone()),
             Some(serde_json::Value::Number(n)) => Some(n.to_string()),
+            Some(serde_json::Value::Bool(b)) => Some(b.to_string()),
             _ => None,
         }
     };
@@ -240,18 +241,64 @@ fn parse_vmess(s: &str) -> Result<Profile, LinkError> {
     let port: u16 = get("port").and_then(|p| p.parse().ok()).ok_or(LinkError::Missing("port"))?;
     let id = get("id").ok_or(LinkError::Missing("user ID"))?;
     let mut q = BTreeMap::new();
-    for (from, to) in [("net", "type"), ("type", "headerType"), ("host", "host"), ("path", "path"), ("tls", "security"), ("sni", "sni"), ("alpn", "alpn"), ("fp", "fp")] {
+    for (from, to) in [
+        ("net", "type"),
+        ("type", "headerType"),
+        ("host", "host"),
+        ("path", "path"),
+        ("tls", "security"),
+        ("sni", "sni"),
+        ("alpn", "alpn"),
+        ("fp", "fp"),
+        ("authority", "authority"),
+        ("allowInsecure", "allowInsecure"),
+    ] {
         if let Some(val) = get(from) {
             q.insert(to.to_string(), val);
         }
     }
-    if q.get("type").map(|t| t == "grpc").unwrap_or(false)
-        && let Some(p) = q.get("path").cloned()
-    {
-        q.insert("serviceName".into(), p);
+    // v2rayN keeps the gRPC and XHTTP mode in "type" and the mKCP seed in "path".
+    match q.get("type").map(String::as_str) {
+        Some("grpc") => {
+            if let Some(p) = q.get("path").cloned() {
+                q.insert("serviceName".into(), p);
+            }
+            if let Some(m) = q.remove("headerType") {
+                q.insert("mode".into(), m);
+            }
+        }
+        Some("xhttp" | "splithttp") => {
+            if let Some(m) = q.remove("headerType").filter(|m| m != "none") {
+                q.insert("mode".into(), m);
+            }
+            if let Some(e) = v.get("extra") {
+                q.insert("extra".into(), if let serde_json::Value::String(s) = e { s.clone() } else { e.to_string() });
+            }
+        }
+        Some("kcp" | "mkcp") if get("seed").is_none() => {
+            if let Some(p) = q.remove("path") {
+                q.insert("seed".into(), p);
+            }
+        }
+        Some("kcp" | "mkcp") => {
+            if let Some(s) = get("seed") {
+                q.insert("seed".into(), s);
+            }
+        }
+        _ => {}
     }
-    let known = ["v", "ps", "add", "port", "id", "aid", "scy", "net", "type", "host", "path", "tls", "sni", "alpn", "fp"];
-    let extra = v.as_object().map(|o| o.iter().filter(|(k, _)| !known.contains(&k.as_str())).map(|(k, val)| (k.clone(), val.to_string())).collect()).unwrap_or_default();
+    let known = ["v", "ps", "add", "port", "id", "aid", "scy", "net", "type", "host", "path", "tls", "sni", "alpn", "fp", "authority", "allowInsecure"];
+    // Text fields are kept as they are, so pcs and the like work. Other values keep their JSON form.
+    let mut extra: BTreeMap<String, String> = v
+        .as_object()
+        .map(|o| o.iter().filter(|(k, _)| !known.contains(&k.as_str())).map(|(k, val)| (k.clone(), if let serde_json::Value::String(s) = val { s.clone() } else { val.to_string() })).collect())
+        .unwrap_or_default();
+    if q.contains_key("extra") {
+        extra.remove("extra");
+    }
+    if q.contains_key("seed") {
+        extra.remove("seed");
+    }
     Ok(finish(Profile {
         id: String::new(),
         name: get("ps").map(|n| clean_name(&n)).filter(|n| !n.is_empty()).unwrap_or_else(|| address.clone()),
