@@ -584,6 +584,20 @@ const CAUSES: &[(&str, &[&str])] = &[
     ("quick_check_failed", &[vpn_svc::proto::QUICK_CHECK_FAILED]),
 ];
 
+/// Whether a VPN-mode start failed in a way another connected VPN's firewall, kill switch or routes can cause: the
+/// adapter didn't come up or carry traffic, Windows sent traffic past it, or Xray stopped while setting it up. A server
+/// that didn't answer, or a refusal from it, isn't blamed on the other VPN.
+fn other_vpn_may_block(error: &str) -> bool {
+    match cause_of(error) {
+        Some("adapter_down" | "adapter_traffic" | "routes_elsewhere" | "tunnel_dns" | "ovpn_routes_missing") => true,
+        Some("core_failed") => {
+            let l = error.to_ascii_lowercase();
+            l.contains("adapter") || l.contains("wintun")
+        }
+        _ => false,
+    }
+}
+
 /// A failure's cause as a code for the app, from the engine's or the service's error text. None when the text says
 /// nothing the app can explain better than the text itself.
 fn cause_of(error: &str) -> Option<&'static str> {
@@ -989,7 +1003,18 @@ impl Daemon {
         // has already answered.
         if local_failure(&detail) || matches!(cause.as_deref(), Some("insecure_link" | "server_dns")) || self.blocked.load(std::sync::atomic::Ordering::SeqCst) {
             self.push_log("error", "app", format!("{title}: {detail}"));
-            let _ = self.events.send(Event::Notice { level: "error".into(), title, detail: Some(detail), kind: Some(kind.into()), server: Some(server), kept, diagnosis: None, amount: None, cause });
+            let _ = self.events.send(Event::Notice {
+                level: "error".into(),
+                title,
+                detail: Some(detail),
+                kind: Some(kind.into()),
+                server: Some(server),
+                kept,
+                diagnosis: None,
+                amount: None,
+                cause,
+                other_vpn: None,
+            });
             return None;
         }
         let me = self.clone();
@@ -1007,6 +1032,7 @@ impl Daemon {
                 diagnosis: Some(d.code().into()),
                 amount: None,
                 cause,
+                other_vpn: None,
             });
         }))
     }
@@ -1031,8 +1057,18 @@ impl Daemon {
                 None => title.clone(),
             },
         );
-        let _ =
-            self.events.send(Event::Notice { level: level.into(), title, detail, kind: kind.map(str::to_string), server, kept: None, diagnosis: None, amount: None, cause: cause.map(str::to_string) });
+        let _ = self.events.send(Event::Notice {
+            level: level.into(),
+            title,
+            detail,
+            kind: kind.map(str::to_string),
+            server,
+            kept: None,
+            diagnosis: None,
+            amount: None,
+            cause: cause.map(str::to_string),
+            other_vpn: None,
+        });
     }
 
     fn persist(&self, inner: &Inner) {
@@ -1520,6 +1556,7 @@ impl Daemon {
                     diagnosis: None,
                     amount: Some(unsaved as _),
                     cause: None,
+                    other_vpn: None,
                 });
             }
             let auto = self.inner.lock().await.settings.remove_failed_after_test;
@@ -2018,6 +2055,7 @@ impl Daemon {
             diagnosis: None,
             amount: Some(u64::from(to_ms)),
             cause: None,
+            other_vpn: None,
         });
     }
 
@@ -3409,6 +3447,7 @@ impl Daemon {
                                 diagnosis: None,
                                 amount: None,
                                 cause: cause_of(&error).map(str::to_string),
+                                other_vpn: None,
                             });
                             self.retry_blocked(true, p.id.clone());
                         } else {
@@ -3494,7 +3533,17 @@ impl Daemon {
             (Ok(k), Ok(f)) => (Ok(k), f),
             (Err(e), _) | (_, Err(e)) => (Err(e), None),
         };
-        let other = tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().ok().and_then(|a| vpn_core::netenv::other_vpn(&a))).await.ok().flatten();
+        // The other VPN's adapter name, which a start binds to, and the name the user knows it by.
+        let (other, other_label) = tokio::task::spawn_blocking(|| {
+            let adapters = vpn_core::netenv::adapters().ok()?;
+            let name = vpn_core::netenv::other_vpn(&adapters)?;
+            let label = adapters.iter().find(|a| a.name == name).map(vpn_core::netenv::vpn_label).unwrap_or_else(|| name.clone());
+            Some((name, label))
+        })
+        .await
+        .ok()
+        .flatten()
+        .unzip();
         // With another VPN on, go the way the last test proved: the real adapter only if the server answered there
         // while that VPN was up, otherwise through the VPN, whose kill switch may block the real adapter. The other
         // way is the fallback.
@@ -3645,18 +3694,30 @@ impl Daemon {
                 }
                 self.push_log("error", "app", format!("VPN mode couldn't start through {}: {e:#}", profile.name));
                 let text = format!("{e:#}");
-                // Only a refusal Windows reported as a firewall (WSAEACCES) is called one. Other adapter failures next to
+                // Only a refusal Windows reported as a firewall (WSAEACCES) is called one. Other failures on this PC next to
                 // another VPN only say that VPN may be the reason, since a slow or failing resolver looks the same.
                 let check = if !text.contains(vpn_svc::proto::FIREWALL_BLOCKED)
-                    && let Some(name) = other.as_ref().filter(|_| text.contains(vpn_svc::proto::ADAPTER_TRAFFIC_FAILED))
+                    && let Some(vpn) = other_label.as_ref().filter(|_| other_vpn_may_block(&text))
                 {
-                    let detail =
-                        format!("The server answered, but traffic didn't pass through TunRay's adapter. If {name} has a firewall or kill switch on, turn it off or disconnect {name}, then try again.");
-                    self.notice_full("error", format!("Couldn't start VPN mode through {}", profile.name), Some(detail), Some("vpn_failed"), Some(profile.name.clone()), Some("other_vpn"));
+                    let detail = plain_error(&text);
+                    self.push_log("error", "app", format!("{vpn} is connected and may be what stopped VPN mode. Disconnect it or turn off its firewall or kill switch, or use App ports or Whole PC."));
+                    let title = format!("Couldn't start VPN mode through {}", profile.name);
+                    let _ = self.events.send(Event::Notice {
+                        level: "error".into(),
+                        title,
+                        detail: Some(detail),
+                        kind: Some("vpn_failed".into()),
+                        server: Some(profile.name.clone()),
+                        kept: None,
+                        diagnosis: None,
+                        amount: None,
+                        cause: Some("other_vpn".into()),
+                        other_vpn: Some(vpn.clone()),
+                    });
                     None
                 } else if text.contains(vpn_svc::proto::FIREWALL_BLOCKED) {
                     // Not the server's fault, so no server diagnosis: the way out is on this PC.
-                    let (title, detail) = match &other {
+                    let (title, detail) = match &other_label {
                         Some(name) => (
                             format!("{name} blocks VPN mode"),
                             format!(
@@ -3673,11 +3734,12 @@ impl Daemon {
                         title,
                         detail: Some(detail),
                         kind: Some("vpn_blocked".into()),
-                        server: other.clone(),
+                        server: other_label.clone(),
                         kept: None,
                         diagnosis: None,
                         amount: None,
                         cause: Some("firewall_blocked".into()),
+                        other_vpn: None,
                     });
                     None
                 } else {
@@ -3924,6 +3986,7 @@ impl Daemon {
                     diagnosis: None,
                     amount: Some(amount),
                     cause: None,
+                    other_vpn: None,
                 });
             }
         }
@@ -4457,6 +4520,33 @@ mod cause_tests {
         // Server-side reasons are left to the network check.
         for raw in ["read: connection reset by peer", "i/o timeout", "connection refused", "no such host", "HTTP 503"] {
             assert_eq!(cause_of(&plain_error(raw)), None, "{raw}");
+        }
+    }
+
+    #[test]
+    fn only_failures_on_this_pc_name_the_other_vpn() {
+        let blamed = [
+            "Xray's VPN adapter did not come up: Windows didn't list it within 8 s",
+            "Xray did not open port 54041 within 8000 ms. Xray said: Failed to find matching adapter name: Element not found. (Code 0x00000490) | Using existing driver 0.14 | Creating adapter",
+            "Traffic did not pass through the VPN adapter: no answer through the tunnel",
+            "DNS lookups through the VPN adapter failed for www.gstatic.com: timed out",
+            "Windows would send traffic for 1.1.1.1 past the VPN adapter, through Ethernet. Another app's routes are more specific than TunRay's, so VPN mode would not carry that traffic",
+            "OpenVPN connected, but Windows doesn't send traffic into its tunnel. Windows has no route to 1.1.1.1 through the VPN adapter, so VPN mode would not carry traffic",
+        ];
+        for e in blamed {
+            assert!(super::other_vpn_may_block(e), "{e}");
+        }
+        let not_blamed = [
+            "Xray did not open port 10808 within 8000 ms, because another app (process 77) listens on it",
+            "Xray rejected the config: unknown field",
+            p::OVPN_AUTH_REFUSED,
+            p::OVPN_NO_ANSWER,
+            p::FIREWALL_BLOCKED,
+            "Name lookups through the server failed for www.gstatic.com: no answer within 6000 ms",
+            "read: connection reset by peer",
+        ];
+        for e in not_blamed {
+            assert!(!super::other_vpn_may_block(e), "{e}");
         }
     }
 

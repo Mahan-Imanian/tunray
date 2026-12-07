@@ -520,6 +520,9 @@ pub enum Event {
         /// (see `cause_of` in vpnd). None when the engine can't tell, and the app falls back to the detail text.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cause: Option<String>,
+        /// The other VPN connected on this PC, named with cause "other_vpn" when it is the likely reason.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        other_vpn: Option<String>,
     },
     Log {
         entry: LogLine,
