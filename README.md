@@ -190,6 +190,8 @@ The [user guide](docs/user-guide.md) covers every setting.
   recent or fast server, and switches the mode.
 - The window opens where you left it and at the same size. If that place is
   gone, for example after unplugging a monitor, it opens centred.
+- Optional global shortcuts that connect or disconnect and show the window,
+  even while TunRay is in the tray.
 
 **Servers and subscriptions**
 - Share links, base64 lists, whole Clash (Mihomo) or sing-box configs,

@@ -314,6 +314,29 @@ choices.
 
 ## Keyboard shortcuts
 
+### Global shortcuts
+
+**Settings › Keyboard › Global shortcuts** sets keys that work anywhere in
+Windows, while another app is in front or TunRay is in the tray. Both are off
+until you set them.
+
+- **Connect or disconnect** does the same as **Connect** in the tray menu. It
+  connects to the server you used last, or the fastest one from the last test,
+  and disconnects while you're connected or the kill switch blocks traffic.
+  It doesn't change the mode. If no server can be picked, the window opens.
+- **Show TunRay** brings the window to the front.
+
+Click the field, then press the keys. A shortcut needs <kbd>Ctrl</kbd>,
+<kbd>Alt</kbd> or <kbd>Win</kbd> together with another key, for example
+<kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>V</kbd>. <kbd>Esc</kbd> cancels and
+**Clear** turns a shortcut off. If another app already uses those keys,
+TunRay says so and keeps the old ones. If another app takes them before
+TunRay starts, the shortcut stays off and Settings says why, until you pick
+other keys. Some keys that Windows keeps for itself, such as
+<kbd>Win</kbd> <kbd>L</kbd>, never reach TunRay.
+
+### In the window
+
 | Keys | Action |
 |---|---|
 | <kbd>Ctrl</kbd> <kbd>K</kbd> | Search or run any command |
@@ -354,7 +377,7 @@ shows the new version and links to the download.
 
 | Where | What |
 |---|---|
-| `%LOCALAPPDATA%\app.tunray.desktop\` | Servers, subscriptions, settings, test results, the local-port password and a small rotating log. Each data file keeps its previous version next to it as a `.bak` file. `window.json` holds the window's place and size, the tray menu's text and the servers you used lately. |
+| `%LOCALAPPDATA%\app.tunray.desktop\` | Servers, subscriptions, settings, test results, the local-port password and a small rotating log. Each data file keeps its previous version next to it as a `.bak` file. `window.json` holds the window's place and size, the tray menu's text, the servers you used lately and the global shortcuts. |
 | `%ProgramData%\TunRay\` | The service's copy of Xray and its VPN-mode config. Only SYSTEM and Administrators can write here. |
 
 TunRay has no accounts or telemetry. It connects to your servers, downloads

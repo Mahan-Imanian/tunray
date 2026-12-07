@@ -285,7 +285,7 @@ are opened.
 
 | Where | What |
 |---|---|
-| `%LOCALAPPDATA%\app.tunray.desktop\` | Servers, subscriptions, settings, test results, the local-port password and a small rotating log. `window.json` holds the window's place and size, the tray menu's text in your language and the ids of the servers you used lately. |
+| `%LOCALAPPDATA%\app.tunray.desktop\` | Servers, subscriptions, settings, test results, the local-port password and a small rotating log. `window.json` holds the window's place and size, the tray menu's text in your language, the ids of the servers you used lately and the global shortcuts. The app registers those shortcuts with Windows itself, so they work while the window is unloaded in the tray. |
 | `%ProgramData%\TunRay\` | The service's copy of Xray and its VPN-mode config, writable only by SYSTEM and Administrators. |
 
 ## Network requests

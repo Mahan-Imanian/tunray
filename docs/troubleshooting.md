@@ -233,6 +233,18 @@ address may have changed. Copy the address from your provider again.
 Your servers came from links, a QR code or another app, so there's no
 subscription address to download again. TunRay tests them instead.
 
+## Window and tray
+
+**"Another app already uses these keys" when setting a global shortcut.**
+Windows lets only one app hold a key combination. Pick other keys, or close the
+app that holds them and try again. If the message says another app took the
+keys when TunRay started, the shortcut stays off until you set it again.
+
+**A global shortcut does nothing.**
+Open **Settings › Keyboard** and check that the shortcut is still set and has
+no message under it. While you're recording new keys there, the shortcuts are
+paused so pressing one records it.
+
 ## Saved data
 
 **"Your server list wasn't saved" (or settings, subscriptions, test results).**

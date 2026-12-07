@@ -16,6 +16,7 @@ versions may change behaviour and settings.
 - An OpenVPN server running on its own in VPN mode must also get Windows to route traffic into its tunnel before VPN mode goes live. If another VPN's routes win, the start fails with "OpenVPN connected, but Windows doesn't send traffic into its tunnel" instead of showing connected.
 - Troubleshooting covers Store apps and WebRTC in Whole PC mode, and the new messages.
 - The window opens where you left it and at the same size, also after it was closed to the tray, and opens maximized if you left it maximized. If that place is gone, for example after unplugging a monitor, it opens centred, and a change in the monitor's scale resizes it to match (#18).
+- Global shortcuts in Settings › Keyboard, off until you set them: one connects or disconnects and one shows the window. They work while another app is in front or TunRay is in the tray. Keys another app already holds are refused with a message.
 - The tray menu has Connect or Disconnect, a Connect to list with up to 5 recent and the 3 fastest servers, and a Mode list. Picking VPN mode there opens the window and turns it on in the window, so Windows prompts and messages show. If a connect started from the tray fails while the window is out of sight, a notification says so.
 - A light theme, and a choice of System, Light or Dark in Settings › Appearance and in Ctrl K. System is the default and follows the light or dark setting in Windows, so TunRay opens light after this update if Windows is set to light.
 
