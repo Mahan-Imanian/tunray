@@ -258,13 +258,14 @@ fn set_window_theme(window: WebviewWindow, theme: String, follow: bool) -> Resul
     Ok(())
 }
 
-/// Only report files are accepted.
+/// Only diagnostics reports and backups are accepted.
 #[tauri::command]
 fn reveal_report(path: String) -> Result<(), String> {
     let p = std::path::Path::new(&path);
     let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-    if !(name.starts_with("tunray-diagnostics-") && name.ends_with(".txt") && p.is_file()) {
-        return Err("Not a diagnostics report".into());
+    let ours = (name.starts_with("tunray-diagnostics-") && name.ends_with(".txt")) || (name.starts_with("tunray-backup-") && name.ends_with(".json"));
+    if !(ours && p.is_file()) {
+        return Err("Not a diagnostics report or backup".into());
     }
     // Explorer wants /select,"path" as one raw argument. Normal quoting breaks paths with spaces.
     #[cfg(windows)]

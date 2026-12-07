@@ -2,7 +2,7 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 // In-browser stand-in for vpnd so the UI can be developed without the desktop shell.
 import { canShare } from './share'
-import type { ActivityEntry, Backend, EngineEvent, ExportedLinks, FailureCause, HealthPoint, ImportSummary, LastResult, LinkStatus, LogLine, Request, RunningApp, ServerView, Settings, Snapshot, SpeedResult, SubUpdate, SubView } from './types'
+import type { ActivityEntry, Backend, EngineEvent, ExportedLinks, FailureCause, HealthPoint, ImportSummary, LastResult, LinkStatus, LogLine, Request, RestoreReport, RunningApp, Rule, ServerView, Settings, Snapshot, SpeedResult, SubUpdate, SubView } from './types'
 
 const seed: [string, string, string, string, string, number][] = [
   ['Frankfurt REALITY', 'Main subscription', 'VLESS', 'TCP', 'REALITY', 443],
@@ -44,6 +44,21 @@ const normalize = (m: string) => {
 }
 const hit = (m: string, h: string) => (m.startsWith('domain:') ? h === m.slice(7) || h.endsWith('.' + m.slice(7)) : m.startsWith('full:') ? h === m.slice(5) : m.startsWith('keyword:') ? h.includes(m.slice(8)) : false)
 type Req<K extends Request['type']> = Extract<Request, { type: K }>
+
+/** Like the engine's name filter: a pattern, case ignored, and a leading ! keeps the servers that don't match. */
+const nameFilter = (f: string) => {
+  const exclude = f.startsWith('!')
+  const pattern = exclude ? f.slice(1).trim() : f
+  if (!pattern) throw new Error('Put a pattern after the !')
+  try {
+    const re = new RegExp(pattern, 'iu')
+    return (name: string) => re.test(name) !== exclude
+  } catch {
+    throw new Error("That name filter isn't a pattern TunRay can read")
+  }
+}
+// The engine's protocol names by the kind a backup stores.
+const KIND: Record<string, string> = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', shadowsocks: 'Shadowsocks', hysteria2: 'Hysteria2', wireguard: 'WireGuard', socks: 'SOCKS', http: 'HTTP', openvpn: 'OpenVPN' }
 
 // ?fail=local or ?fail=server makes every connect fail, to check the failure toasts.
 const FAIL = new URLSearchParams(location.search).get('fail')
@@ -319,6 +334,62 @@ export function createDemoBackend(): Backend {
     }
   }
 
+  /** The engine's restore, roughly: the file is checked, then Merge adds what's missing and Replace swaps the lists. */
+  async function restoreBackup(req: Req<'restore_backup'>): Promise<RestoreReport> {
+    type Profile = { name?: string; group?: string; port?: number; protocol?: { kind?: string; needs_auth?: boolean } }
+    let b: { format?: string; version?: number; profiles?: Profile[]; subs?: { id?: string; name?: string; url?: string; user_agent?: string; filter?: string }[]; rules?: { mode?: 'rules' | 'global'; rules?: Rule[] }; settings?: Partial<Settings> }
+    try {
+      b = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(req.base64), (c) => c.charCodeAt(0))))
+    } catch {
+      throw new Error("This file isn't a TunRay backup")
+    }
+    if (b?.format !== 'tunray-backup' || !b.version) throw new Error("This file isn't a TunRay backup")
+    if (b.version > 1) throw new Error('This backup was saved by a newer TunRay. Update TunRay, then restore it')
+    if (req.mode === 'replace' && conn.phase !== 'off') await handle({ type: 'disconnect' })
+    await sleep(400)
+    const r: RestoreReport = { servers_added: 0, subs_added: 0, rules_added: 0, duplicates: 0, skipped: 0, need_sign_in: 0, settings: false, notes: [] }
+    if (req.mode === 'replace') {
+      servers.splice(0)
+      subs.splice(0)
+      settings.routing.rules = []
+      if (b.rules?.mode) settings.routing.mode = b.rules.mode
+    }
+    for (const x of b.subs ?? []) {
+      if (!x.url || !/^https?:\/\//.test(x.url)) r.skipped++
+      else if (subs.some((v) => v.url === x.url)) r.duplicates++
+      else {
+        subs.push({ id: nextId(), name: x.name || new URL(x.url).host, url: x.url, updated_at: null, error: null, auto: true, count: 0, updating: false, user_agent: x.user_agent ?? null, filter: x.filter ?? null })
+        r.subs_added++
+      }
+    }
+    for (const p of b.profiles ?? []) {
+      const protocol = KIND[p.protocol?.kind ?? '']
+      if (!protocol || !p.name) r.skipped++
+      else if (servers.some((v) => v.name === p.name && v.port === p.port && v.protocol === protocol)) r.duplicates++
+      else {
+        const ovpn = protocol === 'OpenVPN'
+        servers.push({ id: nextId(), name: p.name, group: p.group ?? '', protocol, transport: ovpn ? 'UDP' : 'TCP', security: 'TLS', port: p.port ?? 443, ping: null, real: null, tested_at: null, ...(ovpn ? { vpn_only: true, needs_auth: !!p.protocol?.needs_auth, has_auth: false } : {}) })
+        r.servers_added++
+        if (ovpn && p.protocol?.needs_auth) r.need_sign_in++
+      }
+    }
+    for (const rule of b.rules?.rules ?? []) {
+      if (settings.routing.rules.some((x) => x.match === rule.match)) r.duplicates++
+      else {
+        settings.routing.rules.push({ ...rule, id: rule.id || `d${Date.now()}` })
+        r.rules_added++
+      }
+    }
+    if (req.settings && b.settings) {
+      const keep = { system_proxy: settings.system_proxy, vpn_mode: settings.vpn_mode, last_server: settings.last_server, routing: settings.routing }
+      settings = { ...settings, ...b.settings, ...keep }
+      r.settings = true
+    }
+    log('info', 'app', `Restored a backup: ${r.servers_added} servers, ${r.subs_added} subscriptions and ${r.rules_added} rules added`)
+    pushState()
+    return r
+  }
+
   async function handle(req: Request): Promise<unknown> {
     switch (req.type) {
       case 'hello':
@@ -404,7 +475,18 @@ export function createDemoBackend(): Backend {
           if (!x) continue
           x.updating = false
           x.updated_at = Date.now()
-          out.push({ id, name: x.name, added: 0, removed: 0, total: servers.filter((v) => v.group === x.name).length, error: null })
+          // A filter drops the servers it doesn't keep, except the one in use.
+          let removed = 0
+          if (x.filter) {
+            const keeps = nameFilter(x.filter)
+            for (let k = servers.length - 1; k >= 0; k--) {
+              if (servers[k].group === x.name && !keeps(servers[k].name) && servers[k].id !== conn.live_id) {
+                servers.splice(k, 1)
+                removed++
+              }
+            }
+          }
+          out.push({ id, name: x.name, added: 0, removed, total: servers.filter((v) => v.group === x.name).length, error: null, filtered: removed })
         }
         pushState()
         return out
@@ -415,6 +497,16 @@ export function createDemoBackend(): Backend {
         if (req.name) { servers.forEach((v) => v.group === x.name && (v.group = req.name!)); x.name = req.name }
         if (req.url) x.url = req.url
         if (req.auto != null) x.auto = req.auto
+        if (req.user_agent != null) {
+          const ua = req.user_agent.trim()
+          if (ua.length > 200 || !/^[\x20-\x7e]*$/.test(ua)) throw new Error('A User-Agent can have up to 200 plain characters: English letters, digits, spaces and punctuation')
+          x.user_agent = ua || null
+        }
+        if (req.filter != null) {
+          const f = req.filter.trim()
+          if (f) nameFilter(f)
+          x.filter = f || null
+        }
         pushState()
         return null
       }
@@ -489,6 +581,15 @@ export function createDemoBackend(): Backend {
       }
       case 'save_diagnostics':
         throw new Error('Diagnostics are saved by the desktop app')
+      case 'save_backup': {
+        await sleep(300)
+        const d = new Date()
+        const p = (n: number) => String(n).padStart(2, '0')
+        log('info', 'app', 'Saved a backup to the Downloads folder')
+        return { path: `C:\\Users\\demo\\Downloads\\tunray-backup-${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}-${p(d.getUTCHours())}${p(d.getUTCMinutes())}.json` }
+      }
+      case 'restore_backup':
+        return restoreBackup(req)
       case 'clear_logs':
         logs.length = 0
         return null

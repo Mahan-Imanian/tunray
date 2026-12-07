@@ -3,13 +3,14 @@
 
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { Copy, MoreHorizontal, Pencil, Plus, RefreshCw, Rss, Trash2, ExternalLink, LifeBuoy } from 'lucide-react'
+import { Copy, MoreHorizontal, Pencil, Plus, RefreshCw, Rss, SlidersHorizontal, Trash2, ExternalLink, LifeBuoy } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Switch } from '@/components/ui/switch'
-import type { Request, SubInfo, SubView } from '../types'
+import type { Request, ServerView, SubInfo, SubView } from '../types'
 import { openLink } from '../backend'
 import { updateSubs } from '../subsActions'
 import { Fit } from '../Fit'
+import { SubOptionsDialog } from '../SubOptionsDialog'
 
 type Call = <T = unknown>(req: Request, opts?: { quiet?: boolean }) => Promise<T>
 import { t } from '../i18n'
@@ -57,10 +58,11 @@ function host(url: string) {
   }
 }
 
-export function Subscriptions({ subs, call, disabled, onAdd }: { subs: SubView[]; call: Call; disabled: boolean; onAdd: () => void }) {
+export function Subscriptions({ subs, servers, call, disabled, onAdd }: { subs: SubView[]; servers: ServerView[]; call: Call; disabled: boolean; onAdd: () => void }) {
   const dark = useDark()
   const [renaming, setRenaming] = useState<string | null>(null)
   const [name, setName] = useState('')
+  const [options, setOptions] = useState<string | null>(null)
   const busyAll = subs.some((s) => s.updating)
 
   const rename = async (s: SubView) => {
@@ -116,7 +118,7 @@ export function Subscriptions({ subs, call, disabled, onAdd }: { subs: SubView[]
                 <b><Fit text={s.name} /></b>
               )}
               <small className={s.error ? 'warn' : undefined} title={s.error ?? s.url}>
-                {s.error ? s.error : `${host(s.url)} · ${t('{n} servers', { n: s.count })} · ${s.updated_at ? t('updated {when}', { when: ago(s.updated_at) }) : t('never updated')}`}
+                {s.error ? s.error : `${host(s.url)} · ${t('{n} servers', { n: s.count })}${s.filter ? ` · ${t('filtered')}` : ''} · ${s.updated_at ? t('updated {when}', { when: ago(s.updated_at) }) : t('never updated')}`}
               </small>
               {s.info && <Usage info={s.info} />}
             </span>
@@ -150,6 +152,9 @@ export function Subscriptions({ subs, call, disabled, onAdd }: { subs: SubView[]
                 >
                   <Pencil size={14} /> {t('Rename')}
                 </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setOptions(s.id)}>
+                  <SlidersHorizontal size={14} /> {t('Options…')}
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => void navigator.clipboard.writeText(s.url).then(() => toast(t('Address copied'), { duration: 1500 }))}>
                   <Copy size={14} /> {t('Copy address')}
                 </DropdownMenuItem>
@@ -165,6 +170,7 @@ export function Subscriptions({ subs, call, disabled, onAdd }: { subs: SubView[]
           </li>
         ))}
       </ul>
+      <SubOptionsDialog sub={subs.find((s) => s.id === options) ?? null} servers={servers} call={call} onClose={() => setOptions(null)} />
     </div>
   )
 }

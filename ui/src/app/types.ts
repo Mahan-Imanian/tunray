@@ -97,8 +97,13 @@ export type Snapshot = {
 }
 
 export type SubInfo = { upload: number | null; download: number | null; total: number | null; expire: number | null; title: string | null; update_hours: number | null; support_url: string | null; web_page_url: string | null }
-export type SubView = { id: string; name: string; url: string; updated_at: number | null; error: string | null; auto: boolean; count: number; updating: boolean; info?: SubInfo | null }
-export type SubUpdate = { id: string; name: string; added: number; removed: number; total: number; error: string | null }
+/** `user_agent` replaces TunRay's own when downloading. `filter` keeps only servers whose name matches, or with a leading ! only the others. */
+export type SubView = { id: string; name: string; url: string; updated_at: number | null; error: string | null; auto: boolean; count: number; updating: boolean; info?: SubInfo | null; user_agent?: string | null; filter?: string | null }
+/** `filtered`: servers in the download that the name filter left out. */
+export type SubUpdate = { id: string; name: string; added: number; removed: number; total: number; error: string | null; filtered?: number }
+export type RestoreMode = 'merge' | 'replace'
+/** What a restore did. `notes` are plain engine sentences, such as a file that couldn't be saved. */
+export type RestoreReport = { servers_added: number; subs_added: number; rules_added: number; duplicates: number; skipped: number; need_sign_in: number; settings: boolean; notes: string[] }
 
 export type HealthPoint = { at: number; ms: number | null }
 export type ActivityEntry = { host: string; port: number; network: string; inbound: string; outbound: string; count: number; first: number; last: number; rule: string | null }
@@ -186,9 +191,11 @@ export type Request =
   | { type: 'get_logs' }
   | { type: 'clear_logs' }
   | { type: 'save_diagnostics' }
+  | { type: 'save_backup' }
+  | { type: 'restore_backup'; base64: string; mode: RestoreMode; settings: boolean }
   | { type: 'detect_apps' }
   | { type: 'update_subs'; ids: string[] | null }
-  | { type: 'edit_sub'; id: string; name?: string | null; url?: string | null; auto?: boolean | null }
+  | { type: 'edit_sub'; id: string; name?: string | null; url?: string | null; auto?: boolean | null; user_agent?: string | null; filter?: string | null }
   | { type: 'remove_sub'; id: string; servers: boolean }
   | { type: 'rename_server'; id: string; name: string }
   | { type: 'export_links'; ids: string[] }

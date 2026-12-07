@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
+import { useState } from 'react'
+import { Loader2, SlidersHorizontal } from 'lucide-react'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { known, t } from './i18n'
+import { updateSubs } from './subsActions'
+import type { Request, ServerView, SubView } from './types'
+import { useDark } from './theme'
+
+type Call = <T = unknown>(req: Request, opts?: { quiet?: boolean }) => Promise<T>
+
+/** A guess at what the engine's filter keeps. JavaScript patterns are close to the engine's, and the engine checks again. */
+function preview(filter: string, names: string[]): { kept: number } | { bad: true } | null {
+  const f = filter.trim()
+  if (!f) return null
+  const exclude = f.startsWith('!')
+  const pattern = exclude ? f.slice(1).trim() : f
+  if (!pattern) return { bad: true }
+  try {
+    const re = new RegExp(pattern, 'iu')
+    return { kept: names.filter((n) => re.test(n) !== exclude).length }
+  } catch {
+    return { bad: true }
+  }
+}
+
+/** Per-subscription download options: the User-Agent sent to the provider and a filter on server names. */
+export function SubOptionsDialog({ sub, servers, call, onClose }: { sub: SubView | null; servers: ServerView[]; call: Call; onClose: () => void }) {
+  const dark = useDark()
+  // Drafts tagged with the subscription they belong to, so each opening starts from its saved values.
+  const [draft, setDraft] = useState<{ for: string; ua: string; filter: string; error?: string } | null>(null)
+  const [saving, setSaving] = useState(false)
+  const cur = sub && draft?.for === sub.id ? draft : sub ? { for: sub.id, ua: sub.user_agent ?? '', filter: sub.filter ?? '' } : null
+  const names = sub ? servers.filter((s) => s.group === sub.name).map((s) => s.name) : []
+  const seen = cur ? preview(cur.filter, names) : null
+  const uaOk = !cur || (cur.ua.trim().length <= 200 && /^[\x20-\x7e]*$/.test(cur.ua.trim()))
+  const changed = !!sub && !!cur && (cur.ua.trim() !== (sub.user_agent ?? '') || cur.filter.trim() !== (sub.filter ?? ''))
+
+  const save = async () => {
+    if (!sub || !cur || !changed || !uaOk || saving) return
+    setSaving(true)
+    try {
+      await call({ type: 'edit_sub', id: sub.id, user_agent: cur.ua.trim(), filter: cur.filter.trim() }, { quiet: true })
+      onClose()
+      // The new options apply to a fresh download.
+      void updateSubs(call, [sub.id])
+    } catch (e) {
+      setDraft({ ...cur, error: known(String(e)) })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog open={sub != null} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className={`hy-dlg auth-dlg${dark}`}>
+        <div className="add-head">
+          <DialogTitle>
+            <SlidersHorizontal size={16} aria-hidden /> {t('Options for {name}', { name: sub?.name ?? '' })}
+          </DialogTitle>
+          <DialogDescription>{t('How TunRay downloads this subscription and which of its servers it keeps. Saving updates it once.')}</DialogDescription>
+        </div>
+        {cur && (
+          <form
+            className="auth-form"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void save()
+            }}
+          >
+            <label>
+              {t('User-Agent')}
+              <input value={cur.ua} onChange={(e) => setDraft({ ...cur, ua: e.target.value, error: undefined })} placeholder={t('Default')} spellCheck={false} dir="ltr" aria-invalid={!uaOk || undefined} aria-describedby="sub-ua-note" />
+            </label>
+            <p id="sub-ua-note" className={`link-seen${uaOk ? '' : ' no'}`}>
+              {uaOk ? t("Some providers send a different list to each app. Leave it empty to send TunRay's own.") : t('A User-Agent can have up to 200 plain characters: English letters, digits, spaces and punctuation')}
+            </p>
+            <label>
+              {t('Only keep servers whose name matches')}
+              <input value={cur.filter} onChange={(e) => setDraft({ ...cur, filter: e.target.value, error: undefined })} placeholder="Germany|NL" spellCheck={false} dir="ltr" aria-invalid={(seen && 'bad' in seen) || undefined} aria-describedby="sub-filter-note" />
+            </label>
+            <p id="sub-filter-note" className={`link-seen${seen && 'bad' in seen ? ' no' : ''}`} aria-live="polite">
+              {seen && 'bad' in seen
+                ? t("That name filter isn't a pattern TunRay can read")
+                : !seen || !names.length
+                  ? t('A regular expression, case ignored. Start it with ! to drop the servers that match instead. Leave it empty to keep them all.')
+                  : t('Keeps {kept} of the {total} servers in your list now.', { kept: seen.kept, total: names.length })}
+            </p>
+            {cur.error && (
+              <p className="auth-err" role="alert">
+                {cur.error}
+              </p>
+            )}
+            <div className="add-foot">
+              <button type="button" className="btn ghost" onClick={onClose}>
+                {t('Cancel')}
+              </button>
+              <button type="submit" className="btn primary" disabled={!changed || !uaOk || saving}>
+                {saving && <Loader2 size={14} className="animate-spin" aria-hidden />}
+                {t('Save and update')}
+              </button>
+            </div>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}

@@ -14,10 +14,12 @@ export async function updateSubs(call: Call, ids: string[] | null) {
     const failed = out.filter((u) => u.error)
     const added = out.reduce((n, u) => n + u.added, 0)
     const removed = out.reduce((n, u) => n + u.removed, 0)
+    const filtered = out.reduce((n, u) => n + (u.filtered ?? 0), 0)
     if (out.length === 0) toast.info(t('No subscriptions yet'), { description: t('Paste a subscription address in Add servers.') })
     else if (failed.length === out.length) notify('error', out.length === 1 ? t("Couldn't update {name}", { name: out[0].name }) : t("Couldn't update your subscriptions"), engineText(failed[0].error))
     else {
-      const what = added || removed ? t('{added} new, {removed} gone', { added, removed }) : t('No changes')
+      const changes = added || removed ? t('{added} new, {removed} gone', { added, removed }) : t('No changes')
+      const what = filtered ? `${changes} · ${t('{n} left out by the name filter', { n: filtered })}` : changes
       const title = out.length === 1 ? t('{name} updated', { name: out[0].name }) : t('Subscriptions updated')
       // Nothing changed and nothing failed: the spinner stopping says enough.
       if (failed.length) toast.warning(title, { id: 'subs', description: `${what} · ${t("{n} couldn't be reached", { n: failed.length })}` })

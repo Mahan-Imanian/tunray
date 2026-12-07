@@ -743,6 +743,8 @@ export const CSS = `
 .hy-dlg textarea:focus { box-shadow:inset 0 0 0 1px var(--accent-ink), 0 0 0 3px var(--ink-22) !important; }
 
 .hy .srow.col { flex-direction:column; align-items:stretch; gap:12px; }
+.hy .backup-confirm-btns { display:flex; justify-content:flex-end; gap:8px; }
+.hy .btn.wrap { height:auto; min-height:32px; padding-block:6px; white-space:normal; text-align:start; max-width:100%; }
 .hy .probes { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; }
 .hy .probe-opt { display:flex; flex-direction:column; align-items:flex-start; gap:2px; padding:10px 12px; border:0; border-radius:10px; background:var(--fg-035); box-shadow:inset 0 0 0 1px var(--hair); color:var(--t1); text-align:left; cursor:pointer; transition:background-color .16s, box-shadow .16s; min-width:0; }
 .hy .probe-opt:hover:not(:disabled) { background:var(--fg-06); }

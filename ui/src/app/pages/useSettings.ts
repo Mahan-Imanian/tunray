@@ -28,5 +28,7 @@ export function useSettings(ctx: PageCtx) {
       setSaving(false)
     }
   }
-  return { settings, save, saving }
+  /** Fetches the settings again, after something other than this page changed them (a restored backup). */
+  const reload = () => call<Settings>({ type: 'get_settings' }, { quiet: true }).then(setSettings).catch(() => {})
+  return { settings, save, saving, reload }
 }

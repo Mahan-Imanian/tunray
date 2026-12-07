@@ -7,7 +7,7 @@ import { ERROR_MS } from '../notify'
 import { getAutostart, openLink, revealReport, setAutostart } from '../backend'
 import { UpdateCard } from '../UpdateUI'
 import { useUpdates } from '../updates'
-import { Cable, Check, Cpu, EyeOff, FileDown, Gauge, Heart, Info, Keyboard, Languages, LifeBuoy, Lock, Monitor, Plug, Rss, ShieldCheck, SunMoon, Waypoints, X } from 'lucide-react'
+import { Archive, Cable, Check, Cpu, EyeOff, FileDown, Gauge, Heart, Info, Keyboard, Languages, LifeBuoy, Lock, Monitor, Plug, Rss, ShieldCheck, SunMoon, Waypoints, X } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { Choice, StateGlyph } from '../controls'
 import { MODE_LABEL, modeOf, type PageCtx } from './common'
@@ -15,6 +15,7 @@ import { PageHead } from './ui'
 import { useSettings } from './useSettings'
 import { Subscriptions } from './Subscriptions'
 import { GlobalShortcuts } from './Hotkeys'
+import { BackupRows } from './Backup'
 import logo from '../../assets/tunray.png'
 import type { Fragment, Settings as SettingsT } from '../types'
 import { LANGS, setLang, t, useLang } from '../i18n'
@@ -30,6 +31,7 @@ const SECTIONS = [
   { id: 'testing', get label() { return t('Testing') }, icon: Gauge },
   { id: 'censorship', get label() { return t('Censorship') }, icon: EyeOff },
   { id: 'engine', get label() { return t('Engine') }, icon: Cpu },
+  { id: 'backup', get label() { return t('Backup') }, icon: Archive },
   { id: 'privacy', get label() { return t('Privacy') }, icon: Lock },
   { id: 'keyboard', get label() { return t('Keyboard') }, icon: Keyboard },
   { id: 'help', get label() { return t('Help') }, icon: LifeBuoy },
@@ -231,7 +233,7 @@ function Slider({ label, value, min, max, display, onCommit, disabled }: { label
 export default function Settings({ ctx }: { ctx: PageCtx }) {
   const lang = useLang()
   const themePref = useThemePref()
-  const { settings, save, saving } = useSettings(ctx)
+  const { settings, save, saving, reload } = useSettings(ctx)
   const [draft, setProbe] = useState<string | null>(null)
   const probe = draft ?? settings?.probe_url ?? ''
   const [speedDraft, setSpeedDraft] = useState<string | null>(null)
@@ -432,7 +434,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
             </Section>
 
             <Section id="subscriptions" title={t('Subscriptions')} desc={t('Provider links the app downloads again to keep your server list current.')}>
-              <Subscriptions subs={subs} call={ctx.call} disabled={ctx.engineDown} onAdd={ctx.addServers} />
+              <Subscriptions subs={subs} servers={ctx.snap?.servers ?? []} call={ctx.call} disabled={ctx.engineDown} onAdd={ctx.addServers} />
               <div className="srows" style={{ marginTop: 8 }}>
                 <div className="srow">
                   <span>
@@ -715,6 +717,10 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
               </div>
             </Section>
 
+            <Section id="backup" title={t('Backup')} desc={t('Move your setup to another PC, or bring it back after a reset.')}>
+              <BackupRows ctx={ctx} onRestored={() => void reload()} />
+            </Section>
+
             <Section id="privacy" title={t('Privacy')} desc={t('What the app does on its own, in plain words.')}>
               <ul className="checks">
                 <li>
@@ -736,6 +742,10 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                 <li>
                   <Check size={14} aria-hidden />
                   <span>{t('Copied logs hide IP addresses unless you turn that off.')}</span>
+                </li>
+                <li>
+                  <Check size={14} aria-hidden />
+                  <span>{t("A backup file holds your servers' passwords in plain text. TunRay only writes it when you ask, and never sends it anywhere.")}</span>
                 </li>
                 <li>
                   <Check size={14} aria-hidden />
