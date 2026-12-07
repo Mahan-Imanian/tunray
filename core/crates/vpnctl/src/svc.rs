@@ -48,7 +48,7 @@ pub async fn run(cmd: SvcCmd, any_owner: bool, pick: impl FnOnce(&str) -> Result
         SvcCmd::Start { target, dns, mtu, interface, quick, kill_switch, allow_lan, hold: h } => {
             hold = h;
             let kill_switch = kill_switch.then_some(KillOptions { allow_lan });
-            Request::Start { profile: Box::new(pick(&target)?), routing: Default::default(), dns, mtu, probe: None, interface, quick, check_first: !quick, kill_switch }
+            Request::Start { profile: Box::new(pick(&target)?), routing: Default::default(), dns, mtu, probe: None, interface, quick, check_first: !quick, kill_switch, fragment: None }
         }
     };
     let mut client = Client::connect(!any_owner).await?;

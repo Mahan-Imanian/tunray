@@ -71,8 +71,9 @@ async fn handle(ctrl: Arc<Controller>, req: Request, stops_seen: u64) -> (bool, 
                 serde_json::to_value(s)?
             }
             Request::Lookup { names } => lookup(vpn_svc::proto::validate_lookup(&names).map_err(anyhow::Error::msg)?).await,
-            Request::Start { profile, routing, dns, mtu, probe, interface, quick, check_first, kill_switch } => {
+            Request::Start { profile, routing, dns, mtu, probe, interface, quick, check_first, kill_switch, fragment } => {
                 let mut plan = validate_start(&profile, &routing, dns.as_deref(), mtu, probe.as_deref(), interface.as_deref()).map_err(anyhow::Error::msg)?;
+                plan.fragment = vpn_svc::proto::validate_fragment(fragment).map_err(anyhow::Error::msg)?;
                 plan.quick = quick;
                 plan.check_first = check_first;
                 plan.kill_switch = kill_switch;

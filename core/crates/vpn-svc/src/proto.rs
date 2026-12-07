@@ -14,9 +14,11 @@ use vpn_core::model::{Protocol, Security, Transport};
 use vpn_core::routing::Routing;
 
 /// Raised with each change an older service would refuse. The engine reads it from Hello before it sends new fields.
-pub const PROTOCOL_VERSION: u32 = 2;
+pub const PROTOCOL_VERSION: u32 = 3;
 /// The first version that takes `kill_switch` in Start and answers Lookup.
 pub const KILL_SWITCH_VERSION: u32 = 2;
+/// The first version that takes `fragment` in Start.
+pub const FRAGMENT_VERSION: u32 = 3;
 
 /// Longest request line accepted. A profile with every field filled is a few KB.
 pub const MAX_LINE: usize = 256 * 1024;
@@ -89,6 +91,10 @@ pub enum Request {
         /// Block traffic outside TunRay's tunnel until Stop, or a Start without this. Needs KILL_SWITCH_VERSION.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         kill_switch: Option<KillOptions>,
+        /// Split the TLS hello of the connection to the server. Typed numbers only, checked by `validate_fragment`.
+        /// Needs FRAGMENT_VERSION.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fragment: Option<vpn_core::antifilter::Fragment>,
     },
     Stop,
     Status,
@@ -178,6 +184,7 @@ pub struct StartPlan {
     pub quick: bool,
     pub check_first: bool,
     pub kill_switch: Option<KillOptions>,
+    pub fragment: Option<vpn_core::antifilter::Fragment>,
 }
 
 fn check_strings(v: &Value, path: &str) -> Result<(), String> {
@@ -326,7 +333,15 @@ pub fn validate_start(profile: &Profile, routing: &Routing, dns: Option<&str>, m
         Some(s) if s.len() <= 256 && !s.chars().any(char::is_control) => Some(s.to_string()),
         Some(_) => return Err("The adapter name isn't valid".into()),
     };
-    Ok(StartPlan { profile: profile.clone(), routing, dns, mtu, probe, interface, quick: false, check_first: false, kill_switch: None })
+    Ok(StartPlan { profile: profile.clone(), routing, dns, mtu, probe, interface, quick: false, check_first: false, kill_switch: None, fragment: None })
+}
+
+/// The TLS hello split for a Start: its ranges inside Xray's limits, and the packets either "tlshello" or a range.
+pub fn validate_fragment(f: Option<vpn_core::antifilter::Fragment>) -> Result<Option<vpn_core::antifilter::Fragment>, String> {
+    if let Some(f) = &f {
+        f.validate()?;
+    }
+    Ok(f)
 }
 
 /// Names for Lookup: host names only, each once, a few dozen at most.
@@ -462,6 +477,7 @@ mod tests {
             quick: false,
             check_first: false,
             kill_switch: kill,
+            fragment: None,
         };
         let v = serde_json::to_value(start(None)).unwrap();
         assert!(v.get("kill_switch").is_none(), "an older service would refuse the field");
@@ -478,6 +494,48 @@ mod tests {
         assert!(serde_json::from_value::<Request>(junk).is_err());
         let junk = json!({ "type": "start", "profile": profile(), "kill_switch": { "allow_lan": true }, "permit": "all" });
         assert!(serde_json::from_value::<Request>(junk).is_err());
+    }
+
+    #[test]
+    fn fragment_round_trips_and_bad_ranges_are_refused() {
+        let line = json!({ "type": "start", "profile": profile(), "fragment": { "packets": "tlshello", "length": [100, 200], "delay": [10, 20] } });
+        let Request::Start { fragment, .. } = serde_json::from_value::<Request>(line).unwrap() else { panic!() };
+        assert_eq!(validate_fragment(fragment).unwrap(), Some(vpn_core::antifilter::Fragment::default()));
+        let old = json!({ "type": "start", "profile": profile() });
+        let Request::Start { fragment, .. } = serde_json::from_value::<Request>(old).unwrap() else { panic!() };
+        assert_eq!(validate_fragment(fragment).unwrap(), None);
+        for bad in [
+            json!({ "packets": "0-3", "length": [1, 3], "delay": [0, 0] }),
+            json!({ "packets": "tlshello", "length": [0, 3], "delay": [0, 0] }),
+            json!({ "packets": "tlshello", "length": [1, 3], "delay": [5, 2000] }),
+        ] {
+            let line = json!({ "type": "start", "profile": profile(), "fragment": bad });
+            let Request::Start { fragment, .. } = serde_json::from_value::<Request>(line).unwrap() else { panic!() };
+            assert!(validate_fragment(fragment).is_err());
+        }
+        // Raw Xray settings can't ride along: only the three typed fields exist.
+        for junk in [
+            json!({ "packets": "tlshello", "length": [1, 3], "delay": [0, 0], "noises": [{ "type": "str", "packet": "x" }] }),
+            json!({ "packets": "tlshello", "length": "1-3", "delay": [0, 0] }),
+            json!({ "packets": "tlshello", "length": [1, 70000], "delay": [0, 0] }),
+        ] {
+            let line = json!({ "type": "start", "profile": profile(), "fragment": junk });
+            assert!(serde_json::from_value::<Request>(line).is_err());
+        }
+        let wire = serde_json::to_value(Request::Start {
+            profile: Box::new(profile()),
+            routing: Routing::default(),
+            dns: None,
+            mtu: None,
+            probe: None,
+            interface: None,
+            quick: false,
+            check_first: false,
+            kill_switch: None,
+            fragment: None,
+        })
+        .unwrap();
+        assert!(wire.get("fragment").is_none(), "an older service would refuse the field");
     }
 
     #[test]

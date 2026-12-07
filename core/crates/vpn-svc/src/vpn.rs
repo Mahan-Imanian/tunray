@@ -789,6 +789,7 @@ impl Controller {
             api_port: free_port_except(&ports),
             proxy_interface: proxy_interface.map(str::to_string),
             server_ips,
+            fragment: plan.fragment.clone(),
             ..Default::default()
         };
         // Behind OpenVPN, Xray's own sockets are pinned to the real adapter by name: OpenVPN's /1 routes would
