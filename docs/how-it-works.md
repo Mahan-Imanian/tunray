@@ -130,7 +130,9 @@ Logs.
   and calls, goes out directly, and Store apps can't reach `127.0.0.1` without
   a loopback exemption.
 - **VPN mode.** The service runs Xray's TUN inbound. Xray adds the routes,
-  binds its own connections to the physical adapter so they can't loop, answers
+  binds its own connections to the physical adapter so they can't loop (when
+  Wi-Fi is connected, Xray 26.11.9 picks Wi-Fi over a cable whatever Windows'
+  route metrics say), answers
   DNS through the proxy (see below), and adds Windows Filtering Platform rules
   that stop DNS leaking outside the tunnel. The adapter gets an IPv4 address
   and a unique local IPv6 address (`fd54:756e:5261::1/126`), so IPv6 for the
@@ -257,7 +259,13 @@ build, every file checked against a pinned SHA-256):
    adds `redirect-gateway def1` when the config has none), Windows must also
    route 1.1.1.1 or 8.8.8.8 into its adapter before VPN mode goes live, as
    with Xray's adapter. Otherwise the start fails with "OpenVPN connected, but
-   Windows doesn't send traffic into its tunnel". A server
+   Windows doesn't send traffic into its tunnel". When a check through
+   OpenVPN fails, before or after going live, and a TCP handshake from the
+   tunnel's own address to 1.1.1.1 or 8.8.8.8 gets no answer either, the
+   error says "OpenVPN signed in, but no traffic passed through its tunnel":
+   the server took the sign-in and passes nothing. A firewall's refusal
+   (WSAEACCES) is still reported as a firewall, and when the handshake works,
+   the check's own error stays. A server
    that never answers fails after about 16 seconds (8 seconds a try, and
    two tries when it has one address). Options the server pushes that don't apply here
    are skipped, as OpenVPN itself does. On stop or a crash TunRay removes the

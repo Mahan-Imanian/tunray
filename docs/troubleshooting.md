@@ -201,6 +201,13 @@ stopped answering or something on this PC blocks the adapter. The message
 after the colon says which. Test the server, or try App ports or Whole PC with
 it.
 
+**VPN mode fails or is slow while App ports works, on a PC with a cable and Wi-Fi.**
+In VPN mode Xray sends its connections to the server out through Wi-Fi whenever
+Wi-Fi is connected, even when Windows uses the cable for everything else. App
+ports and Whole PC follow Windows' routes, usually the cable. If the Wi-Fi
+network can't reach the server, disconnect Wi-Fi or unplug the cable so both
+modes use the same network, then connect again.
+
 **"A local port is already taken by another app".**
 Another program uses port 10880 or 10881. Pick other ports in
 **Settings › Local ports**. The message has an **Open Local ports** button that
@@ -328,6 +335,14 @@ addresses (1.1.1.1 and 8.8.8.8) through another adapter. Another VPN or app
 has added routes that win over OpenVPN's. Disconnect the other VPN, then try
 again. TunRay checks this only when OpenVPN runs on its own. Behind Xray, the
 check of Xray's adapter covers it.
+
+**"OpenVPN signed in, but no traffic passed through its tunnel".**
+The server accepted the sign-in, but nothing came back through the tunnel, not
+even a TCP handshake to 1.1.1.1 or 8.8.8.8 sent from the tunnel's own address.
+The server may be overloaded or may not pass traffic for this account. Try
+another server. If
+another VPN is connected, the message names it, since its routes or firewall
+can cause this too.
 
 **Some options were left out.**
 TunRay removed options that would run programs or write files, and listed
