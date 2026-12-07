@@ -56,7 +56,10 @@ or in a fork used to improve TunRay.
 - TunRay sends nothing about its users anywhere except their own servers,
   subscriptions and the test address. While VPN mode's kill switch is on, the
   service also looks server names up over HTTPS from Cloudflare (1.1.1.1) and
-  Google (8.8.8.8), because Windows lookups are blocked then. Don't add
+  Google (8.8.8.8), because Windows lookups are blocked then. When the user
+  runs a speed test, it downloads from the speed test address
+  (`speed.cloudflare.com` unless the user changed it in Settings › Testing).
+  Nothing contacts that address unless a speed test runs. Don't add
   telemetry, accounts, remote config or other third-party lookups.
 
 ## Layout
