@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
@@ -813,9 +814,9 @@ impl Controller {
         };
         if let Some(why) = &skip {
             tracing::info!("the VPN adapter gets no IPv6, because {why}. IPv6 outside it is blocked");
-            return self.start_tun_once(plan, data, proxy_interface, direct_ips, check, false).await;
+            return self.start_tun_once(plan, data, proxy_interface, direct_ips, check, false, &AtomicBool::default()).await;
         }
-        let e = match self.start_tun_once(plan, data, proxy_interface, direct_ips, check, true).await {
+        let e = match self.start_tun_once(plan, data, proxy_interface, direct_ips, check, true, &AtomicBool::default()).await {
             Ok(started) => return Ok(started),
             Err(e) => e,
         };
@@ -825,7 +826,8 @@ impl Controller {
         }
         tracing::warn!("VPN mode starts once more without IPv6 on its adapter, because with IPv6: {first}");
         wait_failed_adapter_gone().await;
-        match self.start_tun_once(plan, data, proxy_interface, direct_ips, check, false).await {
+        let came_up = AtomicBool::default();
+        match self.start_tun_once(plan, data, proxy_interface, direct_ips, check, false, &came_up).await {
             Ok(started) => {
                 self.remember_no_ipv6(&first);
                 Ok(started)
@@ -836,8 +838,11 @@ impl Controller {
                     // Without IPv6 it failed the same way, so IPv6 wasn't the reason and stays on for the next start.
                     bail!("{first}. Without IPv6 on the adapter it failed too: {second}");
                 }
-                // The adapter came up without IPv6, and this start failed later, on the server or its checks.
-                self.remember_no_ipv6(&first);
+                // The adapter came up without IPv6, and this start failed later, on the server or its checks. A
+                // server that failed before the adapter was up says nothing about IPv6.
+                if came_up.load(Ordering::Relaxed) {
+                    self.remember_no_ipv6(&first);
+                }
                 Err(e)
             }
         }
@@ -848,8 +853,10 @@ impl Controller {
         *self.no_ipv6.lock().unwrap_or_else(|e| e.into_inner()) = Some(format!("a start with IPv6 failed earlier in this service run ({first})"));
     }
 
-    /// One try of `start_tun`. `ipv6` gives the adapter its IPv6 address and routes.
-    async fn start_tun_once(&self, plan: &StartPlan, data: &Path, proxy_interface: Option<&str>, direct_ips: &[String], check: Check, ipv6: bool) -> Result<TunStart> {
+    /// One try of `start_tun`. `ipv6` gives the adapter its IPv6 address and routes. `came_up` is set once the adapter
+    /// and its routes are ready.
+    #[allow(clippy::too_many_arguments)]
+    async fn start_tun_once(&self, plan: &StartPlan, data: &Path, proxy_interface: Option<&str>, direct_ips: &[String], check: Check, ipv6: bool, came_up: &AtomicBool) -> Result<TunStart> {
         if proxy_interface.is_none()
             && let Some(why) = tun_conflict(plan)
         {
@@ -958,7 +965,11 @@ impl Controller {
         log_tun_lines(&supervisor);
         let watch = crate::readiness::XrayWatch::new(&supervisor);
         let skip: Vec<String> = direct_ips.iter().cloned().chain(route_ips.iter().map(|ip| ip.to_string())).collect();
-        let tunnel = crate::readiness::wait_tunnel(subnet, &skip, ipv6, &watch);
+        let tunnel = async {
+            crate::readiness::wait_tunnel(subnet, &skip, ipv6, &watch).await?;
+            came_up.store(true, Ordering::Relaxed);
+            Ok(())
+        };
         let checked = match check {
             Check::Tunnel => tunnel.await.map(|()| 0),
             Check::Server => server_and_tunnel(&local, &plan.probe, tunnel).await,
