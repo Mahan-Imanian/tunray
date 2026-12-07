@@ -80,6 +80,33 @@ they are:
 After an import, TunRay shows the new servers and tests them. You can turn
 the automatic test off in **Settings › Testing**.
 
+## Share and edit servers
+
+Right-click a server to share it:
+
+- **Copy link** puts its share link on the clipboard, in the same form other
+  apps read (`vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria2://` or
+  `wireguard://`). The link carries the server's name as it is in TunRay.
+- **Show QR code** shows the link as a QR code for a phone to scan, with
+  **Copy image** and **Copy link**. A link too long for a QR code says so.
+
+With several servers selected, the same menu items cover the whole selection,
+and the selection bar has a button that copies all their links, one per line.
+The QR code window then shows one server at a time, with arrows to move
+between them. OpenVPN servers have no share link, so they're left out, and
+TunRay says how many. Share their `.ovpn` file instead.
+
+Anyone with a link or a QR code can use the server, because it holds the
+server's password or user ID. Share them only with people you trust.
+
+**Edit link…** opens the server's link so you can change any part of it, for
+example a new address, port or SNI from your provider, then **Save link**. The
+server keeps its name, group and place in the list. Its old test results are
+cleared, since they were measured with the old details, and TunRay tests it
+again. A link that matches another server in your list is refused. Disconnect
+from a server before you edit it. A server from a subscription goes back to
+the provider's version at the subscription's next update.
+
 ## Test servers
 
 **Test all** (or **Test group** when a group is selected) checks every server

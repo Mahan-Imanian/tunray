@@ -340,6 +340,25 @@ update interval for that subscription, and a warning appears once per run
 within 3 days of expiry or at 90% of the traffic. Only web and Telegram links
 are opened.
 
+## Share links
+
+A server's id is a hash of its address, port, protocol, transport and
+security, so two links for the same server are one server whatever their
+names. Copy link and the QR code are written by the engine from the saved
+server, not kept from the import, so a renamed server shares its new name and
+a pinned certificate goes along as `pcs`. Fields TunRay doesn't use itself are
+kept on import and written back. VMess comes out as v2rayN's base64 JSON,
+Shadowsocks as SIP002, and a Hysteria2 port list as `mport`. Every link reads
+back to the same server, which the tests check for each link form TunRay
+imports. Nothing is sent anywhere: the link is made on this PC and the QR code
+is drawn in the window.
+
+Edit link reads the new link the same way an import does, keeps the server's
+name and group, and works out the id again. Test results go with the old
+details, and the last-used server moves to the new id. The engine refuses an
+edit while that server is connected, connecting or being tested, and when the
+new link is a server already in the list.
+
 ## What it stores
 
 | Where | What |

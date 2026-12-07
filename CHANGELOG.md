@@ -24,8 +24,13 @@ versions may change behaviour and settings.
 - Hysteria2 port hopping. Links with a port list in the address (`:443,20000-30000`) or in `mport` import instead of being skipped, change port every 30 seconds or as `hop-interval` says, and are tagged **port hopping** in the list. The port list is part of the server's id, so a Hysteria2 link imported before with `mport=` comes in as a new server.
 - Trust certificate, for servers with their own certificate whose links say `insecure=1`. Right-click one and pick **Trust certificate…** to see the SHA-256 of the certificate it shows. On yes, TunRay pins it as the server's `pcs`, so Xray accepts that certificate and no other, and tests the server again. A subscription update keeps the pin while the provider's link still says `insecure=1`. It reads the certificate with one direct connection to that server. Servers over TCP only, so Hysteria2 links still need `pcs`.
 
+- Share a server as a link or a QR code. Right-click it and pick **Copy link** or **Show QR code**, or select several and use the same items or the selection bar's copy button. The QR code window shows one server at a time and can copy the image. OpenVPN servers have no link and are left out with a note. Links and codes hold the server's password, and the window says so.
+- **Edit link…** in a server's right-click menu changes the server through its link. It keeps the server's name, group and place in the list, clears its old test results and tests it again. A link that matches another server is refused, and the server in use has to be disconnected first.
+
 ### Changed
 
+- VMess links read the gRPC and XHTTP mode, the mKCP seed, `authority` and `allowInsecure` the way v2rayN writes them. Text fields such as `pcs` are now kept without JSON quotes, so a pinned certificate in a VMess link works.
+- With a narrow server list, the selection bar shows its buttons as icons without labels, so it stays inside the list.
 - Servers whose links say `insecure=1` now fail their test or connect with a reason saying Xray no longer allows that and what to do, instead of a plain certificate error.
 - The tray menu, its tooltip and TunRay's Windows notifications are in the language picked in the app. Before, they were always in English.
 - Connecting checks the server with one request instead of two, so a start without a recent test is a little faster. The time shown after connecting now comes from that one request. Server tests still count the faster of two.

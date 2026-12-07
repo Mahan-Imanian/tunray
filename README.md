@@ -225,6 +225,10 @@ The [user guide](docs/user-guide.md) covers every setting.
   are kept encrypted for your Windows account.
 - Imports from v2rayN, NekoRay and Throne on the same PC, subscriptions
   included, without changing them.
+- Share a server as a link or a QR code, one or many at once, from its
+  right-click menu or the selection bar. Links and codes hold the server's
+  password. **Edit link…** changes a server through its link, for example a
+  new address or SNI, and keeps its name and group.
 - Subscriptions update on demand (<kbd>Ctrl</kbd> <kbd>U</kbd>) or every few
   hours, trying every route at once so a blocked provider doesn't slow it
   down. When the provider sends them, TunRay shows traffic used, expiry and
@@ -375,6 +379,9 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
   use it without a loopback exemption. Use VPN mode for those.
 - Newer NekoBox builds keep their profiles in a database TunRay can't read;
   paste their share links instead.
+- OpenVPN servers can't be shared as a link or edited through one. A server
+  from a subscription that you edit goes back to the provider's version at
+  the next update.
 - The translations haven't been reviewed by native speakers yet. Server names
   and engine messages stay in English.
 
