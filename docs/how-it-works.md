@@ -186,6 +186,58 @@ reach TunRay over loopback and Xray leaves through that VPN. VPN mode can't:
 the firewall refuses connections from TunRay's adapter, and the service stops
 at the second refusal and names the VPN instead of blaming the server.
 
+## Kill switch
+
+The kill switch is a setting for VPN mode. The engine sends it with every
+VPN-mode start, and only to a service that reports protocol version 2 or later
+in its hello. An older service would refuse the whole start, so the engine
+says the service needs updating instead of starting without the block.
+
+The service writes the block with the Windows Filtering Platform, in a
+dynamic session with its own sublayer. Windows deletes every filter of a
+dynamic session when the session's process ends, however it ends, so the block
+can't outlive `tunray-svc.exe`. The filters sit on the connect and
+accept layers for IPv4 and IPv6. A block at the lowest weight catches
+everything, and permits above it let through:
+
+- loopback,
+- TunRay's adapters (Xray's TUN and OpenVPN's), by interface, updated as each
+  new adapter appears and before VPN mode reports it's on,
+- the service itself and the pinned `xray.exe` and `openvpn.exe`, both the
+  copies the service runs from `%ProgramData%\TunRay` and the ones the engine
+  tests with under Program Files. Only programs inside those two
+  administrator-only folders are let through,
+- DHCP, DHCPv6 and IPv6 neighbour discovery,
+- the local network (private, link-local and multicast ranges), when **Let the
+  local network through** is on.
+
+The block starts with the first start that asks for it and stays through a
+replaced session, a failed start, a failed check after going live and Xray
+being stopped for good. Only Stop, or a start without the kill switch, ends
+it. The service also ends it once no client has had its pipe open for 30
+seconds, so a crashed engine or a signed-out user can't leave the PC offline
+until the service restarts. While the block is on and no session runs, the
+service's status says `blocking`, and the app shows **Traffic blocked**.
+
+Windows looks names up in its DNS Client service, which the block cuts off.
+So while the kill switch is on, the service looks server names up itself,
+over HTTPS from `1.1.1.1` and `8.8.8.8`, and falls back to an address it found
+in the last 24 hours. It refuses the kill switch next to another VPN, since
+the block would cut that VPN's own traffic.
+
+When a running session drops under the block, the engine starts the same
+server again after 3, 10 and 30 seconds and then every minute, and with
+automatic recovery on also the two fastest servers that passed their last
+test. It stops when VPN mode runs, or when Disconnect, Quit, leaving VPN mode
+or turning the kill switch off lifts the block. Tests that fail while the
+block is on aren't saved, since the engine's own traffic and Windows lookups
+can't get out, and a saved failure could get a working server removed.
+Automatic subscription updates wait until the block ends.
+
+The permits for TunRay's own cores mean a UDP flow Xray keeps for a direct
+route can still leave outside the tunnel while connected, as described in
+Xray issue #7533. The kill switch doesn't change that.
+
 ## Staying connected
 
 If Xray stops, it is started again, up to 3 times a minute in VPN mode and 5 in
@@ -245,7 +297,9 @@ opened after more than an hour, and every 6 hours, it asks GitHub for
 `releases/latest/download/latest.json` to see whether a newer version is out
 (off with Settings › About › Update automatically). A new version is downloaded
 in the background and installed only if its signature matches the key built
-into the app, when you choose Restart to update. It makes no other
+into the app, when you choose Restart to update. While the kill switch is on,
+the service looks up server names over HTTPS from Cloudflare (`1.1.1.1`) and
+Google (`8.8.8.8`), outside the tunnel. It makes no other
 requests: no telemetry, accounts or IP lookups.
 
 ## When a connection fails

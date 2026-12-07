@@ -9,6 +9,7 @@ start with [Troubleshooting](troubleshooting.md).
 - [Test servers](#test-servers)
 - [Connect](#connect)
 - [Choose who uses the connection](#choose-who-uses-the-connection)
+- [Kill switch](#kill-switch)
 - [Subscriptions](#subscriptions)
 - [Rules](#rules)
 - [Activity and logs](#activity-and-logs)
@@ -150,7 +151,7 @@ Pick one in the sidebar:
 
 | Mode | What goes through the server | Notes |
 |---|---|---|
-| **VPN** | Every app, through a virtual network adapter. | The default for new installs. Needs the installer (it runs through the TunRay service). Next to another VPN it goes through that VPN, unless its firewall blocks other adapters. DNS is answered through the server, and DNS outside the tunnel is blocked. |
+| **VPN** | Every app, through a virtual network adapter. | The default for new installs. Needs the installer (it runs through the TunRay service). Next to another VPN it goes through that VPN, unless its firewall blocks other adapters. DNS is answered through the server, and DNS outside the tunnel is blocked. The optional [kill switch](#kill-switch) also blocks other traffic while VPN mode is down. |
 | **Whole PC** | Apps that follow the Windows proxy setting: browsers and most apps. | The previous proxy setting comes back on disconnect, after a crash on the next start, and after Windows shut down with it on at your next sign-in. It carries TCP only, so WebRTC, calls and most games go out directly, and Store apps need an exemption (see [Troubleshooting](troubleshooting.md)). |
 | **Apps** | Only apps you point at the local SOCKS5 or HTTP port. | See [Local ports](#local-ports). |
 
@@ -158,6 +159,50 @@ If another VPN is connected, TunRay shows its name in the sidebar. App ports
 and Whole PC still work. VPN mode works too unless that VPN's firewall or kill
 switch only lets traffic out through its own adapter, as Windscribe's does;
 TunRay then names it, and you can turn that firewall off or disconnect it.
+
+## Kill switch
+
+**Settings › Connection › Block traffic if VPN mode drops** keeps your apps
+off the internet whenever VPN mode isn't carrying their traffic. It's off by
+default and works in VPN mode only.
+
+With it on:
+
+- Traffic outside TunRay's adapter is blocked from the moment you connect
+  until you press **Disconnect**. That covers a connect that's still running,
+  a switch to another server, and VPN mode dropping.
+- If VPN mode drops, the sidebar and Overview say **Traffic blocked**, and the
+  tray says "Blocked until VPN mode reconnects". TunRay starts the same server
+  again after 3 seconds, then keeps trying, waiting longer each time, up to a
+  minute. With **Recover on its own** on, each round also tries your fastest
+  working servers.
+- **Disconnect** ends the block, and traffic goes out directly. Quitting
+  TunRay or leaving VPN mode ends it too, so the mode can't be changed while
+  traffic is blocked until you disconnect. Closing the window keeps TunRay in
+  the tray while it blocks.
+- **Let the local network through** (on by default) keeps printers, shared
+  folders and other devices on your network reachable while traffic is
+  blocked.
+- Tests that fail while traffic is blocked aren't saved, since the test's own
+  traffic couldn't get out. TunRay says how many results it left out.
+- Turning the kill switch on or off while VPN mode is connected reconnects
+  once to apply it.
+
+TunRay's own Xray and OpenVPN, the TunRay service, DHCP and IPv6 neighbour
+discovery still get through, so the PC keeps its network address and VPN mode
+can reconnect. Windows can't look names up while traffic is blocked, so the
+service looks up your server's name itself, over HTTPS from Cloudflare
+(1.1.1.1) or Google (8.8.8.8). When neither answers, it uses an address it
+found in the last day.
+
+The block can't outlive TunRay. Windows removes it as soon as the TunRay
+service stops, and the service ends it 30 seconds after no TunRay app is
+connected to it, for example after a crash or when you sign out of Windows.
+
+The kill switch can't be used while another VPN is connected, because it
+would cut that VPN off. TunRay says so when you connect. If the TunRay service
+is older than the app, VPN mode doesn't start with the kill switch on, and
+reinstalling TunRay updates the service.
 
 ## Subscriptions
 
@@ -226,12 +271,14 @@ working. **Overview** shows the addresses to copy.
 ## Tray and notifications
 
 - The tray icon is in colour while you're protected and grey when you aren't.
-  Hover it to see the server; right-click for **Open TunRay**, **Disconnect**
-  and **Quit**.
+  Hover it to see the server, or "Blocked" while the kill switch blocks
+  traffic. Right-click for **Open TunRay**, **Disconnect** and **Quit**.
+- If VPN mode drops while the kill switch is on and the window is out of
+  sight, a notification says traffic is blocked.
 - When TunRay connects, switches or disconnects while its window is out of
   sight, a Windows notification tells you.
-- Closing the window quits TunRay when you're not connected. While connected
-  it stays in the tray so the connection stays up.
+- Closing the window quits TunRay when you're not connected. While connected,
+  or while the kill switch blocks traffic, it stays in the tray.
 - **Settings › Connection** can start TunRay with Windows (quietly, in the
   tray) and connect when it opens, to the last or the fastest server.
 
@@ -286,8 +333,10 @@ also makes one direct request to the test address and one TCP connection to
 `1.1.1.1:443`, to tell whether your internet, your network or the server is
 the problem. In VPN mode, name lookups go through your server: over HTTPS to
 Google and Cloudflare for Xray servers, and to the VPN DNS setting (1.1.1.1
-unless changed) for OpenVPN. It also checks GitHub for new versions, as
-described in [Updates](#updates).
+unless changed) for OpenVPN. While the [kill switch](#kill-switch) is on, the
+TunRay service looks up server names over HTTPS from Cloudflare and Google
+outside the tunnel, so those two see the names of the servers you connect to.
+It also checks GitHub for new versions, as described in [Updates](#updates).
 
 ## Uninstall
 

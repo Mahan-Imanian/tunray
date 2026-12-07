@@ -176,6 +176,10 @@ The [user guide](docs/user-guide.md) covers every setting.
 - A connect can be cancelled at any point: **Connect** turns into **Cancel**
   while it runs, and the connection stops at once.
 - Automatic recovery after sleep, network changes and missed checks.
+- An optional kill switch for VPN mode. If VPN mode drops, apps stay offline
+  until it reconnects or you disconnect, and TunRay keeps trying to reconnect.
+  Your local network can stay reachable, and the block ends if the TunRay
+  service stops.
 - When a connect fails because of something on this PC, such as a taken port,
   a firewall or a stopped service, the message says what happened and what to
   do next.
@@ -317,6 +321,11 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
 
 - VPN mode has been run live on one Windows 10 PC and one Windows 11 PC so
   far. It's unavailable if TunRay is installed outside Program Files.
+- The kill switch hasn't been run live on a PC yet. It works in VPN mode only,
+  and not while another VPN is connected. It lets TunRay's own Xray and
+  OpenVPN through, so tests and reconnects work while it blocks. That also
+  means some UDP that Xray sends direct while connected can still leave
+  outside the tunnel (Xray issue #7533).
 - Hysteria2 links with port hopping (a port range) aren't supported yet and
   are skipped on import.
 - OpenVPN servers work in VPN mode only, and only client configs with
@@ -390,7 +399,8 @@ once there is one.
   else are reviewed before they merge, and every release is approved by hand.
 - Privacy: TunRay doesn't send information to any system you didn't add,
   apart from the connection checks and VPN-mode DNS described in
-  [Your data](docs/user-guide.md#your-data), and a check for new versions on
+  [Your data](docs/user-guide.md#your-data), server name lookups over HTTPS
+  from Cloudflare or Google while the kill switch is on, and a check for new versions on
   GitHub when it opens and every 6 hours, which you can turn off. It has no accounts or telemetry.
 
 ## License

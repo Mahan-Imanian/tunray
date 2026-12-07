@@ -119,6 +119,32 @@ stopped, or after 30 seconds without an answer. If VPN mode stays on, the
 service still sends its site list only to the link that started it, so
 **Activity** and Xray's log lines stay empty until you connect again.
 
+**No internet after VPN mode dropped: "Traffic blocked".**
+The kill switch is on (**Settings › Connection › Block traffic if VPN mode
+drops**), so nothing leaves the PC outside the tunnel until VPN mode runs
+again. TunRay keeps trying to reconnect on its own. To get online straight
+away without the tunnel, press **Disconnect**. If TunRay itself doesn't
+respond, quit it from the tray, or restart the TunRay service in Windows
+Services. The block always ends when that service stops, and 30 seconds after
+no TunRay app is connected to it.
+
+**"The kill switch can't be used while another VPN is connected".**
+The kill switch blocks every adapter but TunRay's, which would cut off the
+other VPN. Disconnect the other VPN, or turn the kill switch off in
+**Settings › Connection**. The message has a button that takes you there.
+
+**"The kill switch couldn't be turned on" or "needs a newer TunRay service".**
+Windows refused the kill switch's filters, or the installed service is older
+than the app. VPN mode doesn't start without the block you asked for. Run the
+installer again to update the service. If Windows keeps refusing, turn the
+kill switch off and send a diagnostics report.
+
+**"Failed tests weren't saved".**
+A test ran while the kill switch blocked traffic. TunRay's own Xray can still
+reach servers given by address, but name lookups and some checks can't get
+out, so failures from that test say nothing about the servers. Test again
+once VPN mode is connected, or after you disconnect.
+
 **"Disconnected: the engine kept stopping".**
 Xray, the engine behind the connection, stopped and failed to restart several
 times within a minute. A restart now only counts once Xray really listens on

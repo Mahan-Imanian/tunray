@@ -9,6 +9,8 @@ versions may change behaviour and settings.
 
 ### Added
 
+- A kill switch for VPN mode, off by default, in Settings › Connection. While it's on, apps can only reach the internet through VPN mode, from the moment you connect until you disconnect. If VPN mode drops, the window and tray say "Traffic blocked" and TunRay keeps reconnecting. Disconnect, leaving VPN mode or Quit lifts the block, and so does the TunRay service stopping. The local network stays reachable unless you turn that off. It can't be used while another VPN is connected, and it hasn't been run live on a PC yet.
+- While the kill switch is on, the TunRay service looks up server names over HTTPS from Cloudflare and Google, since Windows lookups are blocked. Tests that fail while traffic is blocked aren't saved, so a working server can't be removed as failed.
 - Failure messages caused by this PC, such as a taken local port, a firewall, another VPN's routes, the VPN-mode service or an OpenVPN sign-in, now say what happened and what to do next, in all four languages. A taken port comes with a button to Settings › Local ports.
 - If Windows shuts down while Whole PC is on, the previous proxy setting is put back at your next sign-in to Windows, even if TunRay doesn't start then. It does nothing while TunRay is running.
 - An OpenVPN server running on its own in VPN mode must also get Windows to route traffic into its tunnel before VPN mode goes live. If another VPN's routes win, the start fails with "OpenVPN connected, but Windows doesn't send traffic into its tunnel" instead of showing connected.
