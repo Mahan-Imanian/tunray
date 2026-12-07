@@ -254,7 +254,8 @@ fn vmess(p: &Profile, id: &str, alter_id: u32, cipher: &str) -> Result<String, S
         }
         Transport::Kcp { seed, header } => {
             put(&mut o, "path", seed);
-            ("kcp", header.clone().unwrap_or_else(|| "none".into()))
+            // An mKCP "none" header reads back as one, so a server without a header leaves the field empty.
+            ("kcp", header.clone().unwrap_or_default())
         }
         Transport::Udp => return Err(ShareError::Unsupported("UDP-transport VMess")),
     };

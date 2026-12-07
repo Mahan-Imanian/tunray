@@ -82,6 +82,7 @@ fn corpus() -> Vec<String> {
             r#"{{"v":"2","ps":"vm grpc","add":"203.0.113.90","port":443,"id":"{UUID}","aid":0,"scy":"aes-128-gcm","net":"grpc","type":"multi","path":"gsvc","tls":"tls","sni":"g.example","alpn":"h2","fp":"chrome"}}"#
         )),
         vmess(&format!(r#"{{"v":"2","ps":"vm kcp","add":"203.0.113.91","port":"8443","id":"{UUID}","aid":"4","scy":"auto","net":"kcp","type":"srtp","path":"seed1","tls":""}}"#)),
+        vmess(&format!(r#"{{"v":"2","ps":"vm kcp bare","add":"203.0.113.95","port":"8443","id":"{UUID}","aid":"0","net":"kcp","tls":""}}"#)),
         vmess(&format!(
             r#"{{"v":"2","ps":"vm xhttp","add":"203.0.113.92","port":"443","id":"{UUID}","aid":"0","net":"xhttp","type":"stream-up","host":"x.example","path":"/x","tls":"tls","extra":{{"xmux":{{"maxConcurrency":"16-32"}}}}}}"#
         )),
