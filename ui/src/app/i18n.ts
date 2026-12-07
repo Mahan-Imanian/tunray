@@ -57,6 +57,14 @@ export function getLang() {
   return lang
 }
 
+/** Runs after every language change. Returns a function that stops it. */
+export function onLangChange(f: () => void) {
+  listeners.add(f)
+  return () => {
+    listeners.delete(f)
+  }
+}
+
 /** A key may end in @context (like "Working@status") when one English word needs two translations. */
 export function t(text: string, vars?: Record<string, string | number>) {
   const out = (lang === 'en' ? text : (DICTS[lang][text] ?? text)).replace(/@\w+$/, '')

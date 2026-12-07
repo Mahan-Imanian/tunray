@@ -85,3 +85,33 @@ export function setWindowTheme(theme: 'light' | 'dark', follow: boolean) {
   if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return
   void import('@tauri-apps/api/core').then(({ invoke }) => invoke('set_window_theme', { theme, follow })).catch(() => {})
 }
+
+/** The tray menu, tooltip and notifications in the app's language. The shell keeps them for later starts. */
+export function setTrayLabels(labels: Record<string, string>) {
+  if (!isTauri) return
+  void import('@tauri-apps/api/core').then(({ invoke }) => invoke('set_tray_labels', { labels })).catch(() => {})
+}
+
+/** Asks the shell for what the tray left for the window: 'vpn' when VPN mode was picked there. */
+export async function takeTrayRequest(): Promise<string | null> {
+  if (!isTauri) return null
+  const { invoke } = await import('@tauri-apps/api/core')
+  return invoke<string | null>('take_tray_request').catch(() => null)
+}
+
+/** Calls back when the tray leaves something for the window. */
+export function onTrayRequest(cb: () => void): () => void {
+  if (!isTauri) return () => {}
+  let off: (() => void) | null = null
+  let dead = false
+  void import('@tauri-apps/api/event').then(({ listen }) =>
+    listen('tray-request', () => cb()).then((u) => {
+      if (dead) u()
+      else off = u
+    }),
+  )
+  return () => {
+    dead = true
+    off?.()
+  }
+}

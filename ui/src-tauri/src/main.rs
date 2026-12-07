@@ -9,7 +9,6 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::window::Color;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, Theme, WebviewWindow, WebviewWindowBuilder, WindowEvent};
@@ -17,6 +16,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::windows::named_pipe::ClientOptions;
 use tokio::sync::{Mutex, mpsc, oneshot};
 
+mod tray;
 mod update;
 mod window_state;
 
@@ -48,12 +48,11 @@ fn notify(app: &AppHandle, title: &str, body: &str) {
 
 /// Notifies only when the state changes while the window is out of sight.
 fn on_state(app: &AppHandle, snap: &Value) {
-    let conn = &snap["conn"];
-    let on = conn["phase"].as_str() == Some("on");
-    let live = conn["live_id"].as_str();
-    let server = live.and_then(|id| snap["servers"].as_array()?.iter().find(|s| s["id"].as_str() == Some(id))?["name"].as_str().map(String::from));
-    let blocked = !on && conn["blocked"].as_bool() == Some(true);
-    let now = Shown { on, server: if on { server.clone() } else { None }, blocked };
+    tray::on_snapshot(app, snap);
+    let c = tray::Conn::from_snapshot(snap);
+    let (on, blocked) = (c.on, c.blocked);
+    let server = c.live_name().map(String::from);
+    let now = Shown { on, server: server.clone(), blocked };
     let before = {
         let mut g = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
         if g.as_ref() == Some(&now) {
@@ -61,74 +60,36 @@ fn on_state(app: &AppHandle, snap: &Value) {
         }
         g.replace(now.clone())
     };
-    let name = server.unwrap_or_else(|| "the server".into());
-    if let Some(tray) = app.tray_by_id("main") {
-        let tip = if on {
-            format!("TunRay · Protected through {name}")
-        } else if blocked {
-            "TunRay · Blocked until VPN mode reconnects".into()
-        } else {
-            "TunRay · Not protected".into()
-        };
-        let _ = tray.set_tooltip(Some(&tip));
-        let icon = if on { app.default_window_icon().cloned() } else { tauri::image::Image::from_bytes(include_bytes!("../icons/tray-off.png")).ok() };
-        if let Some(icon) = icon {
-            let _ = tray.set_icon(Some(icon));
-        }
-    }
-    if let Some(item) = app.try_state::<TrayItems>() {
-        // Disconnect also lifts the kill switch's block.
-        let _ = item.disconnect.set_enabled(on || blocked);
-    }
     // The first state after start isn't news, and a window in front already shows it.
     let Some(before) = before else { return };
     if !in_background(app) {
         return;
     }
-    let mode = if conn["vpn_mode"].as_bool() == Some(true) {
-        "VPN mode"
-    } else if conn["system_proxy"].as_bool() == Some(true) {
-        "Whole PC"
-    } else {
-        "App ports"
-    };
-    let ms = conn["verified_ms"].as_u64().map(|m| format!(" · {m} ms")).unwrap_or_default();
+    let l = tray::labels();
+    let name = server.unwrap_or_else(|| l.get("the_server").to_string());
+    let mode = l.get(match c.mode {
+        tray::Mode::Vpn => "vpn_mode",
+        tray::Mode::System => "whole_pc",
+        tray::Mode::Ports => "app_ports",
+    });
+    let ms = l.ms(c.verified_ms);
     if blocked {
         if !before.blocked {
-            notify(app, "TunRay is blocking traffic", "The kill switch blocks traffic until VPN mode runs again or you disconnect.");
+            notify(app, l.get("blocking"), l.get("blocking_body"));
         }
         return;
     }
+    let body = |key: &str| l.fill(key, &[("mode", mode), ("ms", &ms)]);
     match (before.on, on) {
-        (false, true) => notify(app, &format!("Connected to {name}"), &format!("Protected · {mode}{ms}")),
-        (true, true) => notify(app, &format!("Switched to {name}"), &format!("Still protected · {mode}{ms}")),
-        (true, false) => notify(app, "TunRay disconnected", "Traffic now goes out directly, without the VPN."),
+        (false, true) => notify(app, &l.fill("connected", &[("name", &name)]), &body("connected_body")),
+        (true, true) => notify(app, &l.fill("switched", &[("name", &name)]), &body("switched_body")),
+        (true, false) => notify(app, l.get("disconnected"), l.get("disconnected_body")),
         (false, false) => {}
     }
 }
 
-struct TrayItems {
-    disconnect: MenuItem<tauri::Wry>,
-    menu: Menu<tauri::Wry>,
-    update: MenuItem<tauri::Wry>,
-    update_shown: AtomicBool,
-}
-
 fn refresh_tray_update(app: &AppHandle) {
-    let (Some(items), Some(ups)) = (app.try_state::<TrayItems>(), app.try_state::<update::Updates>()) else { return };
-    match ups.ready_version() {
-        Some(v) => {
-            let _ = items.update.set_text(format!("Restart to update to {v}"));
-            if !items.update_shown.swap(true, Ordering::Relaxed) {
-                let _ = items.menu.insert(&items.update, 0);
-            }
-        }
-        None => {
-            if items.update_shown.swap(false, Ordering::Relaxed) {
-                let _ = items.menu.remove(&items.update);
-            }
-        }
-    }
+    tray::refresh(app, false);
 }
 
 type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Value>>>>;
@@ -217,8 +178,10 @@ async fn run(app: AppHandle) {
                     let _ = w.send(msg);
                 }
             } else if let Some(ev) = msg.get("event") {
-                if ev["type"].as_str() == Some("state") {
-                    on_state(&app, &ev["snapshot"]);
+                match ev["type"].as_str() {
+                    Some("state") => on_state(&app, &ev["snapshot"]),
+                    Some("notice") => tray::on_notice(&app, ev),
+                    _ => {}
                 }
                 let _ = app.emit("vpnd-event", ev);
             }
@@ -570,6 +533,8 @@ fn main() {
             get_autostart,
             set_autostart,
             set_window_theme,
+            tray::set_tray_labels,
+            tray::take_tray_request,
             update::update_state,
             update::update_set_auto,
             update::update_check,
@@ -602,43 +567,18 @@ fn main() {
                     });
                 }
             }
-            let open = MenuItem::with_id(app, "open", "Open TunRay", true, None::<&str>)?;
-            let disconnect = MenuItem::with_id(app, "disconnect", "Disconnect", false, None::<&str>)?;
-            let quit_item = MenuItem::with_id(app, "quit", "Quit (disconnects)", true, None::<&str>)?;
-            let update_item = MenuItem::with_id(app, "update", "Restart to update", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &disconnect, &quit_item])?;
-            app.manage(TrayItems { disconnect, menu: menu.clone(), update: update_item, update_shown: AtomicBool::new(false) });
-            let mut tray = TrayIconBuilder::with_id("main").tooltip("TunRay · Not protected").menu(&menu).show_menu_on_left_click(false);
+            let mut tray = TrayIconBuilder::with_id("main").tooltip(tray::labels().get("tip_off")).show_menu_on_left_click(false);
             if let Ok(icon) = tauri::image::Image::from_bytes(include_bytes!("../icons/tray-off.png")) {
                 tray = tray.icon(icon);
             }
-            tray.on_menu_event(|app, e| match e.id.as_ref() {
-                "open" => show_main(app),
-                "disconnect" => {
-                    let app = app.clone();
-                    tauri::async_runtime::spawn(async move {
-                        let _ = call(&app.state::<Engine>(), json!({ "type": "disconnect" }), Duration::from_secs(5)).await;
-                    });
-                }
-                "quit" => {
-                    tauri::async_runtime::spawn(quit(app.clone()));
-                }
-                "update" => {
-                    let app = app.clone();
-                    tauri::async_runtime::spawn(async move {
-                        if let Err(e) = update::restart(&app).await {
-                            notify(&app, "TunRay didn't update", &e);
-                        }
-                    });
-                }
-                _ => {}
-            })
-            .on_tray_icon_event(|tray, e| {
-                if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
-                    show_main(tray.app_handle());
-                }
-            })
-            .build(app)?;
+            tray.on_menu_event(|app, e| tray::on_menu(app, e.id.as_ref()))
+                .on_tray_icon_event(|tray, e| {
+                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
+                        show_main(tray.app_handle());
+                    }
+                })
+                .build(app)?;
+            tray::refresh(app.handle(), true);
             Ok(())
         })
         .build(tauri::generate_context!())

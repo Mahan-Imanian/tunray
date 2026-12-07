@@ -341,7 +341,8 @@ async fn refresh(app: &AppHandle, quiet: bool) {
         let mut seen = ups.notified.lock().unwrap_or_else(|e| e.into_inner());
         if seen.as_deref() != Some(&info.version) {
             *seen = Some(info.version.clone());
-            notify(app, &format!("TunRay {} is ready", info.version), "Restart TunRay from the tray menu to update.");
+            let l = crate::tray::labels();
+            notify(app, &l.fill("update_ready", &[("version", &info.version)]), l.get("update_ready_body"));
         }
     }
 }

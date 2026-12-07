@@ -13,7 +13,7 @@ import { useEngine } from './useEngine'
 import { ERROR_MS, engineText, notify, setLogsOpener } from './notify'
 import { setSettingsOpener } from './failures'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { mark } from './backend'
+import { mark, onTrayRequest, takeTrayRequest } from './backend'
 import { ConnModule } from './ConnModule'
 import { Palette } from './Palette'
 import { Signal, Tabs } from './controls'
@@ -684,6 +684,16 @@ export default function VpnApp() {
       // the call already explained it
     }
   }
+  // VPN mode picked in the tray opens the window and turns it on here, so its prompts and messages show.
+  const setModeRef = useRef(setMode)
+  setModeRef.current = setMode
+  const engineReady = link.connected && snap != null
+  useEffect(() => {
+    if (!engineReady) return
+    const take = () => void takeTrayRequest().then((r) => r === 'vpn' && setModeRef.current('vpn'))
+    take()
+    return onTrayRequest(take)
+  }, [engineReady])
   const engineDown = !link.connected || error != null || (snap != null && !snap.core.verified)
   const ctx: PageCtx = {
     snap,
