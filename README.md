@@ -164,6 +164,11 @@ The [user guide](docs/user-guide.md) covers every setting.
 - OpenVPN servers are tested with a ping: the time the server takes to answer
   an OpenVPN hello, shown as **Online** with that ping. The ping stays after
   you connect.
+- A download speed test for the servers you pick, or for the connection in
+  use, so a server that answers but is throttled stands out (#16). It
+  downloads up to 5, 10 or 25 MB from Cloudflare's speed test, or an address
+  you set, one server at a time, and only when you run it. Results show in a
+  **Speed** column you can sort.
 
 **Connecting**
 - Three modes: **VPN** (every app, through a virtual adapter and a Windows
@@ -336,6 +341,8 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
   outside the tunnel (Xray issue #7533).
 - Hysteria2 links with port hopping (a port range) aren't supported yet and
   are skipped on import.
+- OpenVPN servers can only have their download speed tested while you're
+  connected to them, since they run in VPN mode only.
 - OpenVPN servers work in VPN mode only, and only client configs with
   `dev tun` and inline certificates and keys. Another VPN whose firewall or
   kill switch is on (Windscribe's, for one) blocks OpenVPN in VPN mode, as it
@@ -408,7 +415,9 @@ once there is one.
 - Privacy: TunRay doesn't send information to any system you didn't add,
   apart from the connection checks and VPN-mode DNS described in
   [Your data](docs/user-guide.md#your-data), server name lookups over HTTPS
-  from Cloudflare or Google while the kill switch is on, and a check for new versions on
+  from Cloudflare or Google while the kill switch is on, a download from
+  Cloudflare's speed test (`speed.cloudflare.com`, or the address you set in
+  Settings › Testing) only when you run a speed test, and a check for new versions on
   GitHub when it opens and every 6 hours, which you can turn off. It has no accounts or telemetry.
 
 ## License

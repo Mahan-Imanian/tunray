@@ -53,6 +53,20 @@ TunRay counts the faster of two requests over the same connection, as v2rayN
 does. Apps that count only the first request also include the time to open the
 tunnel, which shows roughly three to four times more for the same server.
 
+**A speed test fails, or every server shows a low speed.**
+- If every server fails, the speed test address may be blocked where you are,
+  or it may not serve a file. Try another address in **Settings › Testing**,
+  or **Use Cloudflare** to go back to the default.
+- *"The download address returned HTTP 403"* or a similar code: the address
+  refused the download. Some hosts refuse large files or many requests in a
+  row.
+- Speeds are capped by your own line. Check your connection's speed without
+  TunRay first.
+- A server that hits the time limit gets a speed from what arrived, so a short
+  limit on a slow line reads low. Raise **Speed test time limit**.
+- OpenVPN servers show *not supported* unless you're connected to them in VPN
+  mode.
+
 **A server is tagged "via VPN".**
 It failed through your real network adapter and only answered through another
 VPN that's connected. It may stop working once that VPN is off.

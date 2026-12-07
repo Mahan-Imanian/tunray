@@ -48,6 +48,21 @@ ones that only work through it are tagged "via VPN". Connecting takes the same
 path the test proved. While a connect or switch runs, a test in progress starts
 no new probes, so the switch isn't slowed down.
 
+A speed test reuses the same setup: one Xray process with a SOCKS inbound per
+server. It then downloads from the speed test address through each server in
+turn, not in parallel, since parallel downloads would share the line and skew
+each other. The clock starts when the first chunk of the body arrives, so
+opening the tunnel, TLS and the server's wait before sending don't count, and
+the speed is the bytes after that first chunk divided by the time since. A
+download ends at the chosen size, at the end of the body or at the time limit,
+whichever comes first. One cut short by the time limit still gives a speed
+from what arrived. An error status or a body with no data counts as failed.
+Failures aren't retried, since each try costs traffic. Testing the live
+connection downloads through its local SOCKS port in App ports and Whole PC,
+and in VPN mode goes wherever Windows routes it, which is the tunnel, the same
+way the health check does. Downloads made through the SOCKS port for these
+tests are left out of Activity.
+
 Importing from v2rayN, NekoRay or Throne also brings over their subscription
 addresses, so Update keeps those servers current. Servers added from links or
 a QR code have nothing to download; Update tests them instead.
@@ -301,7 +316,9 @@ opened after more than an hour, and every 6 hours, it asks GitHub for
 in the background and installed only if its signature matches the key built
 into the app, when you choose Restart to update. While the kill switch is on,
 the service looks up server names over HTTPS from Cloudflare (`1.1.1.1`) and
-Google (`8.8.8.8`), outside the tunnel. It makes no other
+Google (`8.8.8.8`), outside the tunnel. When you run a speed test, it
+downloads from Cloudflare's speed test (`speed.cloudflare.com`) or the address
+set in Settings › Testing, through the servers being tested. It makes no other
 requests: no telemetry, accounts or IP lookups.
 
 ## When a connection fails

@@ -111,6 +111,40 @@ is blocked shows as failed, not as working.
 The test address, how many servers run at once and how long to wait are in
 **Settings › Testing**.
 
+### Download speed
+
+A delay test shows that a server answers, not how fast it is. A server can
+answer in 200 ms and still be throttled to a crawl. The speed test downloads a
+file through each server and shows the result in MB/s.
+
+- Select servers (Ctrl-click, Shift-click or <kbd>Ctrl</kbd> <kbd>A</kbd>) and
+  click **Speed** in the bar at the bottom, or right-click a server and pick
+  **Test download speed**. The details panel has the same button. Speed tests
+  never run on their own, since they use your data.
+- Servers are measured one at a time, because they share your line. The
+  progress shows on the test button, which stops the run if you click it.
+- Results go into a **Speed** column, which appears once a server has been
+  measured. Click its header to sort fastest first or slowest first. The
+  details panel shows the speed and when it was measured.
+- To measure the connection you're using, click **Test speed** on the
+  Overview's connection card, or pick **Test this connection's speed** in
+  <kbd>Ctrl</kbd> <kbd>K</kbd>. It goes through the live connection in every
+  mode and follows your rules, and the result is saved as that server's speed.
+- OpenVPN servers run in VPN mode only, so they can be measured only while
+  you're connected to one.
+- The clock starts at the first byte that arrives, so setting up the tunnel
+  doesn't count. A test stops once it has downloaded the size you picked or
+  the time limit runs out. A slow server that hits the time limit gets a speed
+  from what arrived.
+
+**Settings › Testing** sets the size (5, 10 or 25 MB, 10 by default), the
+time limit (10 seconds by default) and the address. The default address is
+Cloudflare's speed test, `https://speed.cloudflare.com/__down?bytes={bytes}`.
+TunRay contacts it only when you run a speed test. You can use any address
+that serves a file. `{bytes}` in the address is replaced with the size, and
+an address without it is downloaded until the size or the time limit is
+reached. **Use Cloudflare** puts the default back.
+
 ## Connect
 
 Double-click a server, press <kbd>Enter</kbd>, or press **Connect** in the
@@ -389,7 +423,9 @@ Google and Cloudflare for Xray servers, and to the VPN DNS setting (1.1.1.1
 unless changed) for OpenVPN. While the [kill switch](#kill-switch) is on, the
 TunRay service looks up server names over HTTPS from Cloudflare and Google
 outside the tunnel, so those two see the names of the servers you connect to.
-It also checks GitHub for new versions, as described in [Updates](#updates).
+When you run a [speed test](#download-speed), it downloads from Cloudflare's
+speed test (`speed.cloudflare.com`) or the address you set, through the
+servers being tested. It also checks GitHub for new versions, as described in [Updates](#updates).
 
 ## Uninstall
 
