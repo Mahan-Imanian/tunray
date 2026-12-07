@@ -76,7 +76,7 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
               </button>
             )}
           </div>
-          {blocked && <p className="hero-block" role="status">{t('VPN mode dropped. The kill switch blocks traffic until it reconnects, and TunRay keeps trying. Disconnect to let traffic out directly.')}</p>}
+          {blocked && <p className="hero-block" role="status">{t('The kill switch blocks traffic until VPN mode runs again. Connect to try now, or disconnect to let traffic out directly.')}</p>}
           <ol className={`hroute ${phase}`} aria-label={t('Traffic path')}>
             <li>
               <b>{t('This PC')}</b>

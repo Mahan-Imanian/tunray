@@ -125,7 +125,7 @@ export function ConnModule(p: {
     <section className={`cm ${shown}${blocked ? ' blocked' : ''}`} aria-label={t('Connection')}>
       <ConflictRow conflicts={p.conflicts} />
       {head}
-      {blocked && <p className="cm-block">{t('VPN mode dropped. The kill switch blocks traffic until it reconnects, and TunRay keeps trying.')}</p>}
+      {blocked && <p className="cm-block">{t('The kill switch blocks traffic until VPN mode runs again.')}</p>}
       <ol className={`route ${phase}`} aria-label={t('Traffic path')}>
         <li>
           <b>{t('This PC')}</b>

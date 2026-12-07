@@ -93,7 +93,7 @@ fn on_state(app: &AppHandle, snap: &Value) {
     let ms = conn["verified_ms"].as_u64().map(|m| format!(" · {m} ms")).unwrap_or_default();
     if blocked {
         if !before.blocked {
-            notify(app, "TunRay is blocking traffic", "VPN mode dropped. The kill switch blocks traffic until it reconnects or you disconnect.");
+            notify(app, "TunRay is blocking traffic", "The kill switch blocks traffic until VPN mode runs again or you disconnect.");
         }
         return;
     }
