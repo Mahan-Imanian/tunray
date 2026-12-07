@@ -280,6 +280,36 @@ pub fn scan(_our_proxy: bool) -> Vec<Conflict> {
     Vec::new()
 }
 
+/// Why a new adapter can't get IPv6 on this PC, when that can be told before making one. Bit 0x10 of
+/// DisabledComponents turns IPv6 off on every interface but tunnels (0xFF includes it), and Windows applies it at boot.
+pub fn ipv6_unusable() -> Option<String> {
+    if let Some(v) = ipv6_disabled_components()
+        && ipv6_off_by(v)
+    {
+        return Some(format!("the DisabledComponents setting ({v:#x}) turns IPv6 off on network adapters"));
+    }
+    if std::net::UdpSocket::bind((Ipv6Addr::LOCALHOST, 0)).is_err() {
+        return Some("Windows can't open an IPv6 socket on this PC".into());
+    }
+    None
+}
+
+pub fn ipv6_off_by(disabled_components: u32) -> bool {
+    disabled_components & 0x10 != 0
+}
+
+#[cfg(windows)]
+fn ipv6_disabled_components() -> Option<u32> {
+    use winreg::RegKey;
+    use winreg::enums::HKEY_LOCAL_MACHINE;
+    RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(r"SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters").ok()?.get_value("DisabledComponents").ok()
+}
+
+#[cfg(not(windows))]
+fn ipv6_disabled_components() -> Option<u32> {
+    None
+}
+
 /// Windows' own background processes, which nobody makes a rule for.
 const SYSTEM_PROCESSES: &[&str] = &[
     "[system process]",
@@ -794,6 +824,13 @@ mod app_tests {
         assert!(worth_listing("Explorer.EXE", r"C:\Windows\explorer.exe", r"C:\Windows\"));
         assert!(worth_listing("app.exe", r"C:\WindowsApps\app.exe", r"C:\Windows"));
         assert_eq!(exe_stem("Telegram.exe"), "Telegram");
+    }
+
+    #[test]
+    fn disabled_components_turn_adapter_ipv6_off_only_with_bit_0x10() {
+        for (v, off) in [(0x00, false), (0x01, false), (0x20, false), (0x10, true), (0x11, true), (0xFF, true)] {
+            assert_eq!(ipv6_off_by(v), off, "{v:#x}");
+        }
     }
 
     #[cfg(windows)]
