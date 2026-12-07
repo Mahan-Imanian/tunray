@@ -162,6 +162,7 @@ async fn run(app: AppHandle) {
         engine.connected.store(true, Ordering::Relaxed);
         let _ = app.emit("vpnd-status", json!({ "connected": true, "reconnected": !first }));
         first = false;
+        tray::on_engine_link(&app);
         let writer = tokio::spawn(async move {
             while let Some(mut line) = rx.recv().await {
                 line.push('\n');
@@ -182,6 +183,7 @@ async fn run(app: AppHandle) {
                 match ev["type"].as_str() {
                     Some("state") => on_state(&app, &ev["snapshot"]),
                     Some("notice") => tray::on_notice(&app, ev),
+                    Some("traffic") => tray::on_traffic(&app, ev),
                     _ => {}
                 }
                 let _ = app.emit("vpnd-event", ev);
@@ -512,6 +514,7 @@ fn main() {
                 && w.label() == "main"
             {
                 let app = w.app_handle().clone();
+                tray::on_window_gone(&app);
                 tauri::async_runtime::spawn_blocking(move || hotkeys::resume(&app));
             }
             if let WindowEvent::CloseRequested { api, .. } = e
@@ -548,6 +551,9 @@ fn main() {
             set_window_theme,
             tray::set_tray_labels,
             tray::take_tray_request,
+            tray::watch_traffic,
+            tray::get_tray_speed,
+            tray::set_tray_speed,
             hotkeys::get_hotkeys,
             hotkeys::set_hotkey,
             hotkeys::pause_hotkeys,

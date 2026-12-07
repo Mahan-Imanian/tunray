@@ -30,6 +30,7 @@ const TEXT: &[(&str, &str)] = &[
     ("tip_on", "TunRay · Protected through {name}"),
     ("tip_blocked", "TunRay · Blocked until VPN mode reconnects"),
     ("tip_off", "TunRay · Not protected"),
+    ("tip_speed", "Down {down} · Up {up}"),
     ("the_server", "the server"),
     ("connected", "Connected to {name}"),
     ("connected_body", "Protected · {mode}{ms}"),
@@ -82,6 +83,21 @@ impl Labels {
             Some(m) => format!(" · {m} ms"),
             None => String::new(),
         }
+    }
+
+    /// The live speed for the tooltip, each rate kept left to right inside right-to-left text.
+    pub fn speed(&self, up: u64, down: u64) -> String {
+        let wrap = |b: u64| if self.rtl { format!("\u{2066}{}\u{2069}", rate(b)) } else { rate(b) };
+        self.fill("tip_speed", &[("down", &wrap(down)), ("up", &wrap(up))])
+    }
+}
+
+/// Bytes a second as the window shows them: B/s, KB/s or MB/s, in steps of 1000.
+pub fn rate(bytes_per_sec: u64) -> String {
+    match bytes_per_sec {
+        b if b < 1_000 => format!("{b} B/s"),
+        b if b < 1_000_000 => format!("{} KB/s", (b as f64 / 1e3).round()),
+        b => format!("{:.1} MB/s", b as f64 / 1e6),
     }
 }
 
@@ -261,7 +277,8 @@ fn menu_text(s: &str) -> String {
     short.replace('&', "&&")
 }
 
-pub fn view(l: &Labels, e: &Conn, recent: &[String], update: Option<&str>) -> View {
+/// `rates` is the live (up, down) speed, shown in the tooltip while connected.
+pub fn view(l: &Labels, e: &Conn, recent: &[String], update: Option<&str>, rates: Option<(u64, u64)>) -> View {
     let (list, split) = choices(e, recent);
     let servers = list
         .iter()
@@ -274,7 +291,11 @@ pub fn view(l: &Labels, e: &Conn, recent: &[String], update: Option<&str>) -> Vi
     let active = e.on || e.connecting || e.blocked;
     let name = e.live_name().map(String::from).unwrap_or_else(|| l.get("the_server").to_string());
     let tip = if e.on {
-        l.fill("tip_on", &[("name", &name)])
+        let tip = l.fill("tip_on", &[("name", &name)]);
+        match rates {
+            Some((up, down)) => format!("{tip}\n{}", l.speed(up, down)),
+            None => tip,
+        }
     } else if e.blocked {
         l.get("tip_blocked").to_string()
     } else {
@@ -307,12 +328,15 @@ struct Live {
     conn: Conn,
     shown: Option<View>,
     menus: Vec<Menu<Wry>>,
+    /// The latest (up, down) speed, kept only while the tooltip shows it.
+    rates: Option<(u64, u64)>,
 }
 
 static LIVE: Mutex<Live> = Mutex::new(Live {
     conn: Conn { servers: Vec::new(), on: false, connecting: false, blocked: false, live: None, mode: Mode::Ports, system_proxy: false, verified_ms: None },
     shown: None,
     menus: Vec::new(),
+    rates: None,
 });
 
 fn live() -> std::sync::MutexGuard<'static, Live> {
@@ -333,6 +357,7 @@ pub fn on_snapshot(app: &AppHandle, snap: &Value) {
         window_state::update(|s| remember(&mut s.recent, &id));
     }
     live().conn = e;
+    sync_traffic(app);
     refresh(app, false);
 }
 
@@ -342,15 +367,23 @@ pub fn refresh(app: &AppHandle, force: bool) {
     let update = app.try_state::<crate::update::Updates>().and_then(|u| u.ready_version());
     let recent = window_state::get().recent;
     let l = labels();
-    let v = {
+    let (v, tip_only) = {
         let mut g = live();
-        let v = view(&l, &g.conn, &recent, update.as_deref());
+        let v = view(&l, &g.conn, &recent, update.as_deref(), g.rates);
         if !force && g.shown.as_ref() == Some(&v) {
             return;
         }
+        // The speed changes every second. The menu, which may be open, is built again only when it changed.
+        let tip_only = !force && g.shown.as_ref().is_some_and(|s| View { tip: v.tip.clone(), ..s.clone() } == v);
         g.shown = Some(v.clone());
-        v
+        (v, tip_only)
     };
+    if tip_only {
+        if let Some(tray) = app.tray_by_id("main") {
+            let _ = tray.set_tooltip(Some(&v.tip));
+        }
+        return;
+    }
     // Not shown after all, so the next refresh tries again instead of thinking it's on screen.
     let forget = |v: &View| {
         let mut g = live();
@@ -406,6 +439,77 @@ fn build(app: &AppHandle, v: &View) -> tauri::Result<Menu<Wry>> {
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&MenuItem::with_id(app, "quit", &v.quit, true, None::<&str>)?)?;
     Ok(menu)
+}
+
+/// The window's Overview is in sight and shows the live traffic.
+static PAGE_TRAFFIC: AtomicBool = AtomicBool::new(false);
+/// What the engine was last told about watching traffic. None after the link to it opened again.
+static SENT_TRAFFIC: Mutex<Option<bool>> = Mutex::new(None);
+/// One change at a time, so an older answer can't land after a newer one.
+static TRAFFIC_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// The engine reads its traffic counters only while this is true: the window shows them, or the tooltip does.
+pub fn wants_traffic(page: bool, tray_speed: bool, on: bool) -> bool {
+    page || (tray_speed && on)
+}
+
+/// Tells the engine to start or stop sending traffic when what's wanted changed.
+pub fn sync_traffic(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let _one = TRAFFIC_LOCK.lock().await;
+        let tray_speed = window_state::get().tray_speed;
+        let on = conn().on;
+        if !(tray_speed && on) && live().rates.take().is_some() {
+            refresh(&app, false);
+        }
+        let want = wants_traffic(PAGE_TRAFFIC.load(Ordering::SeqCst), tray_speed, on);
+        if *SENT_TRAFFIC.lock().unwrap_or_else(|e| e.into_inner()) == Some(want) {
+            return;
+        }
+        let sent = crate::call(&app.state::<crate::Engine>(), json!({ "type": "watch_traffic", "on": want }), Duration::from_secs(5)).await.is_ok();
+        *SENT_TRAFFIC.lock().unwrap_or_else(|e| e.into_inner()) = sent.then_some(want);
+    });
+}
+
+/// The link to the engine opened again, and the new connection watches nothing yet.
+pub fn on_engine_link(app: &AppHandle) {
+    *SENT_TRAFFIC.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    sync_traffic(app);
+}
+
+/// The window went away, so its page can't watch anymore.
+pub fn on_window_gone(app: &AppHandle) {
+    PAGE_TRAFFIC.store(false, Ordering::SeqCst);
+    sync_traffic(app);
+}
+
+/// A traffic event from the engine: the tooltip shows the speed when that setting is on.
+pub fn on_traffic(app: &AppHandle, ev: &Value) {
+    if !window_state::get().tray_speed || !conn().on {
+        return;
+    }
+    let (up, down) = (ev["up_per_sec"].as_u64().unwrap_or(0), ev["down_per_sec"].as_u64().unwrap_or(0));
+    live().rates = Some((up, down));
+    refresh(app, false);
+}
+
+/// The page shows the live traffic, or stopped showing it.
+#[tauri::command]
+pub fn watch_traffic(app: AppHandle, on: bool) {
+    PAGE_TRAFFIC.store(on, Ordering::SeqCst);
+    sync_traffic(&app);
+}
+
+#[tauri::command]
+pub fn get_tray_speed() -> bool {
+    window_state::get().tray_speed
+}
+
+#[tauri::command]
+pub fn set_tray_speed(app: AppHandle, enabled: bool) {
+    window_state::update(|s| s.tray_speed = enabled);
+    sync_traffic(&app);
 }
 
 /// A connect started from the tray, so a failure can be told while the window is out of sight.
@@ -647,35 +751,64 @@ mod tests {
     fn the_view_is_the_same_when_nothing_changed() {
         let l = Labels::default();
         let e = engine_with(vec![srv("a", Some(300), true)]);
-        let one = view(&l, &e, &[], None);
-        assert_eq!(one, view(&l, &e, &[], None));
+        let one = view(&l, &e, &[], None, None);
+        assert_eq!(one, view(&l, &e, &[], None, None));
         // A new language, a new test result or a ready update each change it.
         let fa = Labels::from_value(&json!({ "connect": "اتصال", "dir": "rtl" }));
-        assert_ne!(one, view(&fa, &e, &[], None));
-        assert_ne!(one, view(&l, &engine_with(vec![srv("a", Some(250), true)]), &[], None));
-        assert_ne!(one, view(&l, &e, &[], Some("0.3.0")));
+        assert_ne!(one, view(&fa, &e, &[], None, None));
+        assert_ne!(one, view(&l, &engine_with(vec![srv("a", Some(250), true)]), &[], None, None));
+        assert_ne!(one, view(&l, &e, &[], Some("0.3.0"), None));
     }
 
     #[test]
     fn the_view_follows_the_connection() {
         let l = Labels::default();
         let mut e = engine_with(vec![srv("a", Some(300), true)]);
-        let off = view(&l, &e, &[], None);
+        let off = view(&l, &e, &[], None, None);
         assert_eq!((off.toggle.as_str(), off.can_connect, off.tip.as_str()), ("Connect", true, "TunRay · Not protected"));
         e.on = true;
         e.live = Some("a".into());
-        let on = view(&l, &e, &[], None);
+        let on = view(&l, &e, &[], None, None);
         assert_eq!((on.toggle.as_str(), on.tip.as_str()), ("Disconnect", "TunRay · Protected through Server a"));
         assert!(on.servers[0].2, "the live server is checked");
         // Blocked: only VPN mode can be picked, and Disconnect lifts the block.
-        let blocked = view(&l, &Conn { blocked: true, mode: Mode::Vpn, ..engine_with(vec![]) }, &[], None);
+        let blocked = view(&l, &Conn { blocked: true, mode: Mode::Vpn, ..engine_with(vec![]) }, &[], None, None);
         assert_eq!(blocked.toggle, "Disconnect");
         assert!(blocked.can_connect);
         assert_eq!(blocked.modes.iter().map(|m| m.2).collect::<Vec<_>>(), [false, false, true]);
         // No server to pick: Connect is greyed out.
-        assert!(!view(&l, &engine_with(vec![srv("x", None, false)]), &[], None).can_connect);
+        assert!(!view(&l, &engine_with(vec![srv("x", None, false)]), &[], None, None).can_connect);
         // An untested server can still be the one used last, which Connect asks the engine for.
-        assert!(view(&l, &engine_with(vec![srv("u", None, true)]), &[], None).can_connect);
+        assert!(view(&l, &engine_with(vec![srv("u", None, true)]), &[], None, None).can_connect);
+    }
+
+    #[test]
+    fn the_tooltip_shows_the_speed_while_connected_only() {
+        let l = Labels::default();
+        let mut e = engine_with(vec![srv("a", Some(300), true)]);
+        e.on = true;
+        e.live = Some("a".into());
+        let on = view(&l, &e, &[], None, Some((2_400, 3_450_000)));
+        assert_eq!(on.tip, "TunRay · Protected through Server a\nDown 3.5 MB/s · Up 2 KB/s");
+        // Only the tooltip changed, so the menu stays as it is.
+        let still = view(&l, &e, &[], None, Some((10, 20)));
+        assert_eq!(View { tip: on.tip.clone(), ..still }, on);
+        assert_eq!(view(&l, &Conn { on: false, ..e }, &[], None, Some((1, 1))).tip, "TunRay · Not protected");
+        let fa = Labels::from_value(&json!({ "tip_speed": "دانلود {down} · آپلود {up}", "dir": "rtl" }));
+        assert_eq!(fa.speed(999, 1_000), "دانلود \u{2066}1 KB/s\u{2069} · آپلود \u{2066}999 B/s\u{2069}");
+    }
+
+    #[test]
+    fn traffic_is_read_only_while_something_shows_it() {
+        assert!(wants_traffic(true, false, false), "the window shows it");
+        assert!(wants_traffic(false, true, true), "the tooltip shows it while connected");
+        assert!(!wants_traffic(false, true, false));
+        assert!(!wants_traffic(false, false, true));
+    }
+
+    #[test]
+    fn rates_read_like_the_window() {
+        assert_eq!([rate(0), rate(999), rate(1_499), rate(999_499), rate(12_340_000)], ["0 B/s", "999 B/s", "1 KB/s", "999 KB/s", "12.3 MB/s"]);
     }
 
     #[test]

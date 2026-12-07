@@ -21,6 +21,7 @@ const TEXT = {
   tip_on: 'TunRay · Protected through {name}',
   tip_blocked: 'TunRay · Blocked until VPN mode reconnects',
   tip_off: 'TunRay · Not protected',
+  tip_speed: 'Down {down} · Up {up}',
   the_server: 'the server',
   connected: 'Connected to {name}',
   connected_body: 'Protected · {mode}{ms}',
