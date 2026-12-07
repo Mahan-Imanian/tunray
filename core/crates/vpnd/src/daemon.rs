@@ -350,6 +350,10 @@ pub fn plain_error(e: &str) -> String {
     if l.contains(&vpn_svc::proto::SERVER_DNS_FAILED.to_ascii_lowercase()) {
         return server_dns_reason();
     }
+    // The handshake that failed went to a test address through the tunnel, not to the server.
+    if e.contains(vpn_svc::proto::OVPN_NO_TRAFFIC) {
+        return format!("{}.", vpn_svc::proto::OVPN_NO_TRAFFIC);
+    }
     let why = if l.contains("handshake") || l.contains("eof") || l.contains("reset") {
         "The server closed the connection during the handshake. It may be blocked on this network or busy right now."
     } else if l.contains("timed out") || l.contains("timeout") || l.contains("deadline") {
@@ -562,6 +566,7 @@ const CAUSES: &[(&str, &[&str])] = &[
     ("ovpn_turned_away", &[vpn_svc::proto::OVPN_TURNED_AWAY]),
     ("server_silent", &[vpn_svc::proto::OVPN_NO_ANSWER]),
     ("ovpn_routes_missing", &[vpn_svc::proto::OVPN_ROUTES_MISSING]),
+    ("ovpn_no_traffic", &[vpn_svc::proto::OVPN_NO_TRAFFIC]),
     ("ovpn_needs_auth", &["needs a username and password"]),
     ("ovpn_password", &["saved password can't be read"]),
     ("ovpn_config", &["OpenVPN config isn't allowed", "This OpenVPN config can't be used"]),
@@ -589,7 +594,8 @@ const CAUSES: &[(&str, &[&str])] = &[
 /// that didn't answer, or a refusal from it, isn't blamed on the other VPN.
 fn other_vpn_may_block(error: &str) -> bool {
     match cause_of(error) {
-        Some("adapter_down" | "adapter_traffic" | "routes_elsewhere" | "tunnel_dns" | "ovpn_routes_missing") => true,
+        // A tunnel that passes nothing is the server's fault on its own, but another VPN's routes or filters can do it too.
+        Some("adapter_down" | "adapter_traffic" | "routes_elsewhere" | "tunnel_dns" | "ovpn_routes_missing" | "ovpn_no_traffic") => true,
         Some("core_failed") => {
             let l = error.to_ascii_lowercase();
             l.contains("adapter") || l.contains("wintun")
@@ -4511,6 +4517,9 @@ mod cause_tests {
             (&format!("{}: {} for www.gstatic.com: no answer within 6000 ms", p::QUICK_CHECK_FAILED, p::SERVER_DNS_FAILED), "server_dns"),
             (&super::plain_error(&format!("{} for x: the local SOCKS port refused the connection", p::SERVER_DNS_FAILED)), "server_dns"),
             (&format!("{} (no answer within 6000 ms)", vpn_core::tester::LOOKUPS_FAILED), "server_dns"),
+            (&format!("{}: no answer from 1.1.1.1:53 through the tunnel", p::OVPN_NO_TRAFFIC), "ovpn_no_traffic"),
+            // After going live, the quick check's marker comes first, and the tunnel that passed nothing still wins.
+            (&format!("{}: {}: no answer on port 443 through the tunnel within 3 s", p::QUICK_CHECK_FAILED, p::OVPN_NO_TRAFFIC), "ovpn_no_traffic"),
         ];
         for (error, want) in table {
             assert_eq!(cause_of(error), Some(*want), "{error}");
@@ -4527,6 +4536,17 @@ mod cause_tests {
     }
 
     #[test]
+    fn an_openvpn_tunnel_that_passes_nothing_is_said_plainly() {
+        let raw = format!("{}: {}: tls handshake eof", p::QUICK_CHECK_FAILED, p::OVPN_NO_TRAFFIC);
+        let shown = plain_error(&raw);
+        // Not "the server closed the connection during the handshake": that handshake went to a test address.
+        assert_eq!(shown, format!("{}.", p::OVPN_NO_TRAFFIC));
+        assert_eq!(cause_of(&shown), Some("ovpn_no_traffic"));
+        // The server is to blame, so the network check runs and the result is kept.
+        assert!(!super::local_failure(&raw));
+    }
+
+    #[test]
     fn only_failures_on_this_pc_name_the_other_vpn() {
         let blamed = [
             "Xray's VPN adapter did not come up: Windows didn't list it within 8 s",
@@ -4535,6 +4555,7 @@ mod cause_tests {
             "DNS lookups through the VPN adapter failed for www.gstatic.com: timed out",
             "Windows would send traffic for 1.1.1.1 past the VPN adapter, through Ethernet. Another app's routes are more specific than TunRay's, so VPN mode would not carry that traffic",
             "OpenVPN connected, but Windows doesn't send traffic into its tunnel. Windows has no route to 1.1.1.1 through the VPN adapter, so VPN mode would not carry traffic",
+            "OpenVPN signed in, but no traffic passed through its tunnel: no answer from 1.1.1.1:53 through the tunnel",
         ];
         for e in blamed {
             assert!(super::other_vpn_may_block(e), "{e}");
