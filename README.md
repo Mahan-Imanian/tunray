@@ -410,7 +410,9 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
   provider's version at the next update.
 - HTTP proxies carry TCP only, so calls, games and other UDP apps don't work
   through them. From an Xray config, a chain through another server
-  (`dialerProxy`) isn't kept, and the server is dialled directly.
+  (`dialerProxy`) isn't kept, and the server is dialled directly. A TLS
+  fragment in it isn't kept either. Turn on **Split the TLS hello** instead.
+  SOCKS and HTTP proxies over WebSocket or another transport are skipped.
 - The translations haven't been reviewed by native speakers yet. Server names
   and engine messages stay in English.
 
