@@ -174,8 +174,8 @@ Logs.
   so the service waits up to 24 seconds instead of 8 once Wintun says it's
   creating the adapter or Xray retries its setup. The adapter counts as up when
   it's up with this start's IPv4 address and, with IPv6, its IPv6 address too.
-  It gets 15 seconds, and 4 more for the IPv6 address after the IPv4 one. If
-  Xray stops meanwhile, the start fails at once. The message says what was
+  It gets 15 seconds in all, and at most 4 of them between its IPv4 address
+  and its IPv6 one. If Xray stops meanwhile, the start fails at once. The message says what was
   last seen and the last lines Xray printed about the adapter. A start after a
   failed or cancelled one waits at least a second, and up to 8 seconds, for
   that start's adapter to go, since Xray would reuse it.
