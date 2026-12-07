@@ -7,6 +7,12 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+### Fixed
+
+- VPN mode gave no working connection through some servers that test fine and work in App ports, Whole PC and other apps: every name lookup through the server timed out. VPN mode now asks two resolvers through the server at once, DNS over TCP to `8.8.8.8` and DNS over HTTPS from `dns.google`, instead of four DoH servers, and takes the first answer. Behind OpenVPN it asks `8.8.8.8` over TCP and `1.1.1.1` over HTTPS. Cloudflare is no longer asked for Xray servers, and lookups to `8.8.8.8` are plain DNS after the server, which it and the networks after it can read. Not run live yet.
+- Before VPN mode goes live, the service now looks a name up through the server the way apps' lookups go. A server that answers but can't carry lookups stops the start with "Name lookups through the server failed" and a next step in all four languages, instead of going live with no sites loading.
+- While VPN mode is on, server tests also look the test address's name up through each server, so a server VPN mode can't use no longer shows as working. Its reason says App ports and Whole PC may still work.
+
 ## [0.2.9] - 2026-12-07
 
 ### Added

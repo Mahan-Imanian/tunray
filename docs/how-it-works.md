@@ -131,14 +131,43 @@ Logs.
   a loopback exemption.
 - **VPN mode.** The service runs Xray's TUN inbound. Xray adds the routes,
   binds its own connections to the physical adapter so they can't loop, answers
-  DNS over DoH through the proxy, and adds Windows Filtering Platform rules
+  DNS through the proxy (see below), and adds Windows Filtering Platform rules
   that stop DNS leaking outside the tunnel. The adapter gets an IPv4 address
   and a unique local IPv6 address (`fd54:756e:5261::1/126`), so IPv6 for the
   internet follows the IPv6 routes into the tunnel instead of leaving through
   Teredo or the real adapter. With only a unique local IPv6 address, Windows
-  still tries IPv4 first for names that have both. The DoH servers' own names
-  (`dns.google`, `cloudflare-dns.com`) are answered by Xray from fixed IPv4
-  addresses, so apps that look them up never wait for a lookup. A Hysteria2
+  still tries IPv4 first for names that have both. The names of two public DoH
+  servers (`dns.google`, `cloudflare-dns.com`) are answered by Xray from fixed
+  IPv4 addresses, so apps that look them up never wait for a lookup.
+- **DNS in VPN mode.** Windows sends its lookups to the adapter, and Xray
+  answers them itself. For each new name it asks two resolvers through the
+  server at once and takes the first answer: DNS over TCP to `8.8.8.8`, with a
+  new connection per lookup, and DNS over HTTPS from `dns.google`, which the
+  server looks up by name. Each gets 4 seconds, and expired answers are served
+  while they refresh. TCP to `8.8.8.8` passes through any server that carries
+  TCP, as in the TUN modes of v2rayN (sing-box) and Hiddify. The HTTPS one
+  covers servers that refuse connections to bare IP addresses. Up to 0.2.9 VPN
+  mode asked four DoH servers at once, and through some free servers all four
+  timed out while App ports and Whole PC worked. Sniffing reads the site's name
+  from TLS, HTTP and QUIC for the rules, but the app's address is kept, so IP
+  rules, the local network and the kill switch see the address the app asked
+  for. Before VPN mode goes live, the service looks the test address's name up
+  through Xray's own DNS, with a DNS query over TCP from Xray's password-protected
+  SOCKS port to `192.0.2.53:53`, a documentation address that a routing rule
+  hands to Xray's DNS. A server that answers but can't carry these lookups
+  stops the start with "Name lookups through the server failed". While VPN mode
+  is on, server tests also look the test address's name up through each server,
+  over TCP to `8.8.8.8` and over HTTPS from `dns.google`, and fail a server
+  where neither answers. Behind OpenVPN, Xray asks `8.8.8.8` over TCP and
+  `1.1.1.1` over HTTPS through the OpenVPN tunnel, by address only, since a
+  name would need a lookup that loops back into the adapter.
+- **Privacy of lookups in VPN mode.** The lookups travel inside the server's
+  encrypted connection up to the server. From there, a lookup over TCP to
+  `8.8.8.8` is plain DNS, so the server and the networks between it and Google
+  can read the names. A lookup over HTTPS to `dns.google` is encrypted up to
+  Google. Google sees the names either way, and sees them coming from the
+  server, not from this PC. The names of sites also reach the server in TLS and
+  QUIC handshakes, as in every mode. A Hysteria2
   server gets a host route through the real adapter while VPN mode runs, so
   its UDP packets can't follow the VPN routes back into the tunnel. Without the
   kill switch, everything else sent to that server's address leaves outside

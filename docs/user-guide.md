@@ -568,9 +568,12 @@ TunRay has no accounts or telemetry. It connects to your servers, downloads
 your subscriptions, and fetches the test address. When a connection fails it
 also makes one direct request to the test address and one TCP connection to
 `1.1.1.1:443`, to tell whether your internet, your network or the server is
-the problem. In VPN mode, name lookups go through your server: over HTTPS to
-Google and Cloudflare for Xray servers, and to the VPN DNS setting (1.1.1.1
-unless changed) for OpenVPN. While the [kill switch](#kill-switch) is on, the
+the problem. In VPN mode, name lookups go through your server to Google: as
+plain DNS over TCP to `8.8.8.8` and over HTTPS to `dns.google`, both at once.
+With an OpenVPN server they go through its tunnel to `8.8.8.8` over TCP and to
+`1.1.1.1` (Cloudflare) over HTTPS, or to the VPN DNS setting (1.1.1.1 unless
+changed) when OpenVPN runs on its own. The plain lookups can be read by the
+server and the networks after it. While the [kill switch](#kill-switch) is on, the
 TunRay service looks up server names over HTTPS from Cloudflare and Google
 outside the tunnel, so those two see the names of the servers you connect to.
 When you run a [speed test](#download-speed), it downloads from Cloudflare's

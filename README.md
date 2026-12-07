@@ -373,6 +373,11 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
 
 - VPN mode has been run live on one Windows 10 PC and one Windows 11 PC so
   far. It's unavailable if TunRay is installed outside Program Files.
+- VPN mode looks names up through the server, over TCP to `8.8.8.8` and over
+  HTTPS from `dns.google` at once. This setup hasn't been run live yet. A
+  server that carries web traffic but not these lookups fails in VPN mode, and
+  while VPN mode is on its test fails too, though it may still work in App
+  ports and Whole PC. The lookups to `8.8.8.8` are plain DNS after the server.
 - The kill switch hasn't been run live on a PC yet. It works in VPN mode only,
   and not while another VPN is connected. It lets TunRay's own Xray and
   OpenVPN through, so tests and reconnects work while it blocks. That also
