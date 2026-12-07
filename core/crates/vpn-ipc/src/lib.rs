@@ -18,6 +18,8 @@ pub fn pipe_name() -> String {
 pub enum TestKind {
     Ping,
     Real,
+    /// Download speed. Results come as `Event::SpeedResult`, and the run ends with `TestFinished`.
+    Speed,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -66,6 +68,8 @@ pub enum Request {
         concurrency: Option<usize>,
     },
     CancelTest,
+    /// Download speed through the live connection. Replies with a SpeedResult.
+    SpeedTestCurrent,
     /// Removes every server whose last real test failed, except the one in use. Replies with the count.
     RemoveFailed,
     Connect {
@@ -138,6 +142,23 @@ pub enum LastResult {
     },
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "result", rename_all = "lowercase")]
+pub enum SpeedResult {
+    /// `bytes` arrived, timed over `ms` from the first byte.
+    Ok {
+        bytes_per_sec: u64,
+        bytes: u64,
+        ms: u32,
+    },
+    Failed {
+        reason: String,
+    },
+    Unsupported {
+        reason: String,
+    },
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ServerView {
     pub id: String,
@@ -160,6 +181,11 @@ pub struct ServerView {
     pub needs_auth: bool,
     #[serde(default)]
     pub has_auth: bool,
+    /// The last download speed test, and when it ran.
+    #[serde(default)]
+    pub speed: Option<SpeedResult>,
+    #[serde(default)]
+    pub speed_at: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -342,6 +368,12 @@ pub enum Event {
         done: usize,
         total: usize,
     },
+    SpeedResult {
+        id: String,
+        result: SpeedResult,
+        done: usize,
+        total: usize,
+    },
     TestFinished {
         kind: TestKind,
         ok: usize,
@@ -416,6 +448,24 @@ mod tests {
         assert!(matches!(bare, Request::Import { source: ImportSource::App { path: None, .. } }));
         let detect: Request = serde_json::from_str(r#"{"type":"detect_apps"}"#).unwrap();
         assert!(matches!(detect, Request::DetectApps));
+    }
+
+    #[test]
+    fn speed_types_round_trip_and_old_snapshots_have_no_speed() {
+        let r = SpeedResult::Ok { bytes_per_sec: 1_250_000, bytes: 10_000_000, ms: 8000 };
+        let v = serde_json::to_value(&r).unwrap();
+        assert_eq!(v, serde_json::json!({ "result": "ok", "bytes_per_sec": 1_250_000, "bytes": 10_000_000, "ms": 8000 }));
+        assert_eq!(serde_json::from_value::<SpeedResult>(v).unwrap(), r);
+        let ev = serde_json::to_value(Event::SpeedResult { id: "a".into(), result: SpeedResult::Failed { reason: "x".into() }, done: 1, total: 2 }).unwrap();
+        assert_eq!(ev["type"], "speed_result");
+        assert_eq!(ev["result"]["result"], "failed");
+        let req: Request = serde_json::from_str(r#"{"type":"speed_test_current"}"#).unwrap();
+        assert!(matches!(req, Request::SpeedTestCurrent));
+        let test: Request = serde_json::from_str(r#"{"type":"test","ids":null,"kind":"speed","concurrency":null}"#).unwrap();
+        assert!(matches!(test, Request::Test { kind: TestKind::Speed, .. }));
+        let old: ServerView =
+            serde_json::from_str(r#"{"id":"a","name":"n","group":"g","protocol":"VLESS","transport":"TCP","security":"none","port":443,"ping":null,"real":null,"tested_at":null}"#).unwrap();
+        assert!(old.speed.is_none() && old.speed_at.is_none());
     }
 
     #[test]

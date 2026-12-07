@@ -32,6 +32,10 @@ struct Results {
     /// Answered from the real adapter while another VPN was on, so that VPN's kill switch doesn't block it.
     #[serde(default)]
     direct_around_vpn: bool,
+    #[serde(default)]
+    speed: Option<SpeedResult>,
+    #[serde(default)]
+    speed_at: Option<u64>,
 }
 
 struct Testing {
@@ -127,6 +131,11 @@ pub struct Settings {
     pub kill_switch: bool,
     /// With the kill switch, traffic to the local network still goes through.
     pub kill_switch_lan: bool,
+    /// Where speed tests download from. `{bytes}` becomes the size. Contacted only when the user runs a speed test.
+    pub speed_url: String,
+    /// Megabytes a speed test downloads at most, and the seconds it may take.
+    pub speed_mb: u32,
+    pub speed_secs: u64,
 }
 
 impl Default for Settings {
@@ -157,6 +166,9 @@ impl Default for Settings {
             test_after_import: true,
             kill_switch: false,
             kill_switch_lan: true,
+            speed_url: tester::DEFAULT_SPEED_URL.into(),
+            speed_mb: 10,
+            speed_secs: 10,
         }
     }
 }
@@ -176,6 +188,33 @@ async fn direct_probe(url: &str) -> Option<u32> {
     let r = client.get(url).send().await.ok()?;
     r.status().is_success().then(|| start.elapsed().as_millis() as u32)
 }
+
+/// The test's download address is checked with the size filled in, so `{bytes}` doesn't make it invalid.
+fn speed_url_ok(template: &str) -> bool {
+    url::Url::parse(&tester::speed_url(template, 1)).is_ok_and(|u| matches!(u.scheme(), "https" | "http") && u.host_str().is_some_and(|h| !h.is_empty()))
+}
+
+/// Settings for one speed test.
+fn speed_options(s: &Settings, concurrency: Option<usize>, hold: Option<tokio::sync::watch::Receiver<bool>>) -> tester::SpeedOptions {
+    tester::SpeedOptions {
+        url: s.speed_url.clone(),
+        max_bytes: s.speed_mb as u64 * 1_000_000,
+        max_time: std::time::Duration::from_secs(s.speed_secs),
+        concurrency: concurrency.unwrap_or(1).clamp(1, 4),
+        hold,
+    }
+}
+
+fn to_speed(o: tester::SpeedOutcome) -> Option<SpeedResult> {
+    match o {
+        tester::SpeedOutcome::Ok { bytes_per_sec, bytes, ms } => Some(SpeedResult::Ok { bytes_per_sec, bytes, ms }),
+        tester::SpeedOutcome::Failed { reason } => Some(SpeedResult::Failed { reason }),
+        tester::SpeedOutcome::Unsupported { reason } => Some(SpeedResult::Unsupported { reason }),
+        tester::SpeedOutcome::Cancelled => None,
+    }
+}
+
+const OPENVPN_SPEED: &str = "OpenVPN servers run in VPN mode only, so their speed can be tested only while connected";
 
 /// The full error text still goes to the log. A start that failed on this PC is kept as it is: the words Xray adds
 /// to it ("unable to set DNS", "unexpected EOF") would otherwise read as a fault of the server.
@@ -594,6 +633,8 @@ pub struct Daemon {
     live_under_block: std::sync::atomic::AtomicBool,
     /// Failed test results not saved during this test run, because the kill switch blocked the test's traffic.
     unsaved_failures: std::sync::atomic::AtomicUsize,
+    /// A speed test of the live connection is running.
+    speed_current: std::sync::atomic::AtomicBool,
     logfile: crate::diagnostics::LogFile,
 }
 
@@ -698,6 +739,7 @@ impl Daemon {
             block_retry: Default::default(),
             live_under_block: Default::default(),
             unsaved_failures: Default::default(),
+            speed_current: Default::default(),
             logfile,
         });
         for note in unreadable {
@@ -872,6 +914,8 @@ impl Daemon {
                     vpn_only: matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }),
                     needs_auth: matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { needs_auth: true, .. }),
                     has_auth: matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { auth: Some(_), .. }),
+                    speed: r.speed,
+                    speed_at: r.speed_at,
                 }
             })
             .collect();
@@ -944,7 +988,7 @@ impl Daemon {
 
     pub async fn is_idle(&self) -> bool {
         let inner = self.inner.lock().await;
-        inner.phase == ConnPhase::Off && inner.vpn.is_none() && inner.testing.is_none() && inner.updating.is_empty()
+        inner.phase == ConnPhase::Off && inner.vpn.is_none() && inner.testing.is_none() && inner.updating.is_empty() && !self.speed_current.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     pub async fn snapshot(&self) -> Snapshot {
@@ -1247,6 +1291,9 @@ impl Daemon {
     }
 
     async fn test_batch(self: &Arc<Self>, profiles: &[Profile], kind: &TestKind, concurrency: Option<usize>, cancel: &CancellationToken) -> (usize, Option<anyhow::Error>) {
+        if *kind == TestKind::Speed {
+            return self.speed_batch(profiles, concurrency, cancel).await;
+        }
         let test_cfg = {
             let inner = self.inner.lock().await;
             (inner.settings.test_concurrency, inner.settings.test_timeout_secs, inner.settings.probe_url.clone())
@@ -1340,6 +1387,8 @@ impl Daemon {
                 Ok(bin) => tester::real_delay_all(bin, &xray, opts, cancel, send).await.err(),
                 Err(e) => Some(anyhow::anyhow!("{e:#}")),
             },
+            // speed_batch runs these.
+            TestKind::Speed => None,
         };
         let _ = ovpn_task.await;
         drop(tx);
@@ -1368,6 +1417,7 @@ impl Daemon {
                     e.via_vpn = r.via_vpn;
                     e.direct_around_vpn = around && !r.via_vpn && matches!(last, LastResult::Ok { .. });
                 }
+                TestKind::Speed => {}
             }
             e.tested_at = Some(now_ms());
             let t = inner.testing.as_mut().map(|t| {
@@ -1377,6 +1427,124 @@ impl Daemon {
             t.unwrap_or((0, 0))
         };
         let _ = self.events.send(Event::TestResult { id: r.id, kind: kind.clone(), result: last, done, total });
+    }
+
+    /// Download speed, one server at a time by default since they share the line. OpenVPN servers run in VPN mode
+    /// only, so only the live one is measured, through the live connection. Failures aren't retried: a speed test
+    /// costs traffic, and a server that answered the delay test but fails here is the slow kind this test is for.
+    async fn speed_batch(self: &Arc<Self>, profiles: &[Profile], concurrency: Option<usize>, cancel: &CancellationToken) -> (usize, Option<anyhow::Error>) {
+        let (opts, live_ovpn) = {
+            let inner = self.inner.lock().await;
+            let live_ovpn = inner.vpn.as_ref().filter(|_| inner.phase == ConnPhase::On).map(|v| v.0.id.clone());
+            (speed_options(&inner.settings, concurrency, Some(self.hold_tests.subscribe())), live_ovpn)
+        };
+        let (ovpn, xray): (Vec<Profile>, Vec<Profile>) = profiles.iter().cloned().partition(|p| matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }));
+        let mut ok = 0usize;
+        for p in &ovpn {
+            let outcome = if live_ovpn.as_deref() == Some(p.id.as_str()) && !cancel.is_cancelled() {
+                tokio::select! { r = Self::measure_current(None, &opts) => r.into(), _ = cancel.cancelled() => tester::SpeedOutcome::Cancelled }
+            } else if cancel.is_cancelled() {
+                tester::SpeedOutcome::Cancelled
+            } else {
+                tester::SpeedOutcome::Unsupported { reason: OPENVPN_SPEED.into() }
+            };
+            ok += usize::from(matches!(outcome, tester::SpeedOutcome::Ok { .. }));
+            self.record_speed(&p.id, outcome, true).await;
+        }
+        if xray.is_empty() {
+            return (ok, None);
+        }
+        let bin = match self.cores.active_binary() {
+            Ok((_, b)) => b,
+            Err(e) => return (ok, Some(anyhow::anyhow!("{e:#}"))),
+        };
+        let (tx, mut rx) = mpsc::unbounded_channel::<tester::SpeedResult>();
+        let updater = {
+            let me = self.clone();
+            tokio::spawn(async move {
+                let mut ok = 0usize;
+                while let Some(r) = rx.recv().await {
+                    ok += usize::from(matches!(r.outcome, tester::SpeedOutcome::Ok { .. }));
+                    me.record_speed(&r.id, r.outcome, true).await;
+                }
+                ok
+            })
+        };
+        let failed = tester::speed_all(&bin, &xray, &opts, cancel, |r| drop(tx.send(r.clone()))).await.err();
+        drop(tx);
+        (ok + updater.await.unwrap_or(0), failed)
+    }
+
+    /// One download through the live connection: its SOCKS port, or wherever Windows routes it (the tunnel) in VPN mode.
+    async fn measure_current(proxy: Option<String>, opts: &tester::SpeedOptions) -> Result<tester::SpeedSample, String> {
+        let client = tester::speed_client(proxy.as_deref())?;
+        tester::download_speed(&client, &tester::speed_url(&opts.url, opts.max_bytes), opts.max_bytes, opts.max_time).await
+    }
+
+    /// Saves a speed result. `counted` moves the running test's progress along.
+    async fn record_speed(&self, id: &str, outcome: tester::SpeedOutcome, counted: bool) -> Option<SpeedResult> {
+        let result = to_speed(outcome)?;
+        let (done, total) = {
+            let mut inner = self.inner.lock().await;
+            let progress = if counted {
+                inner.testing.as_mut().map(|t| {
+                    t.done += 1;
+                    (t.done, t.total)
+                })
+            } else {
+                None
+            };
+            // Under the kill switch's block a failure says nothing about the server, as with delay tests.
+            if matches!(result, SpeedResult::Failed { .. }) && self.blocked.load(std::sync::atomic::Ordering::SeqCst) {
+                if counted {
+                    self.unsaved_failures.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                }
+                return Some(result);
+            }
+            if inner.profiles.iter().any(|p| p.id == id) {
+                let e = inner.results.entry(id.to_string()).or_default();
+                e.speed = Some(result.clone());
+                e.speed_at = Some(now_ms());
+                if !counted {
+                    self.persist(&inner);
+                }
+            }
+            progress.unwrap_or((0, 0))
+        };
+        let _ = self.events.send(Event::SpeedResult { id: id.to_string(), result: result.clone(), done, total });
+        Some(result)
+    }
+
+    /// Download speed through the connection in use, saved as the live server's speed.
+    pub async fn speed_test_current(self: &Arc<Self>) -> Result<SpeedResult> {
+        let (live, proxy, opts) = {
+            let inner = self.inner.lock().await;
+            if inner.phase != ConnPhase::On {
+                bail!("Connect first to test this connection's speed");
+            }
+            if inner.testing.as_ref().is_some_and(|t| t.kind == TestKind::Speed && !t.cancel.is_cancelled()) {
+                bail!("A speed test is already running");
+            }
+            let vpn = inner.vpn.as_ref().map(|v| v.0.id.clone());
+            let live = inner.session.as_ref().map(|s| s.profile.id.clone()).or_else(|| vpn.clone());
+            // As with the health checks: VPN mode goes through the tunnel, the other modes through the SOCKS port.
+            let proxy = if vpn.is_some() { None } else { inner.session.as_ref().map(|s| s.socks_url()) };
+            if vpn.is_none() && proxy.is_none() {
+                bail!("Connect first to test this connection's speed");
+            }
+            (live, proxy, speed_options(&inner.settings, None, None))
+        };
+        if self.speed_current.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            bail!("A speed test is already running");
+        }
+        let r = Self::measure_current(proxy, &opts).await;
+        self.speed_current.store(false, std::sync::atomic::Ordering::SeqCst);
+        let outcome: tester::SpeedOutcome = r.into();
+        let saved = match &live {
+            Some(id) => self.record_speed(id, outcome.clone(), false).await,
+            None => None,
+        };
+        Ok(saved.or_else(|| to_speed(outcome)).unwrap_or(SpeedResult::Failed { reason: "The test did not finish".into() }))
     }
 
     pub async fn cancel_test(&self) {
@@ -1812,13 +1980,14 @@ impl Daemon {
             }
             flows.insert(src.port(), LocalFlow { host: host.clone(), port, inbound: inbound.clone(), at: now });
         }
-        let (rule, probe_host) = {
+        let (rule, own_hosts) = {
             let inner = self.inner.lock().await;
-            let probe_host = url::Url::parse(&inner.settings.probe_url).ok().and_then(|u| u.host_str().map(str::to_lowercase));
-            (inner.settings.routing.matching(&host).map(|r| r.matcher.clone()), probe_host)
+            let host_of = |u: &str| url::Url::parse(u).ok().and_then(|u| u.host_str().map(str::to_lowercase));
+            let own = [host_of(&inner.settings.probe_url), host_of(&tester::speed_url(&inner.settings.speed_url, 1))];
+            (inner.settings.routing.matching(&host).map(|r| r.matcher.clone()), own)
         };
-        // The engine's own reachability checks go through the SOCKS port. They aren't the user's traffic.
-        if inbound == "in-socks" && probe_host.as_deref() == Some(host.as_str()) {
+        // The engine's own reachability checks and speed tests go through the SOCKS port. They aren't the user's traffic.
+        if inbound == "in-socks" && own_hosts.iter().any(|h| h.as_deref() == Some(host.as_str())) {
             return;
         }
         let now = now_ms();
@@ -2094,6 +2263,8 @@ impl Daemon {
         let _ = writeln!(r, "Auto recovery: {}", if settings.auto_switch { "on" } else { "off" });
         let probe_host = url::Url::parse(&settings.probe_url).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
         let _ = writeln!(r, "Tests:         {} at once, {} s timeout, probe host {probe_host}", settings.test_concurrency, settings.test_timeout_secs);
+        let speed_host = url::Url::parse(&tester::speed_url(&settings.speed_url, 1)).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
+        let _ = writeln!(r, "Speed tests:   up to {} MB in {} s, from {speed_host}", settings.speed_mb, settings.speed_secs);
         let _ = writeln!(r, "\n[Servers] {}", snap.servers.len());
         for (i, s) in snap.servers.iter().enumerate() {
             let last = match &s.real {
@@ -2191,6 +2362,12 @@ impl Daemon {
         if !probe_ok {
             bail!("The test address has to be a full web address, such as https://www.gstatic.com/generate_204");
         }
+        next.speed_url = next.speed_url.trim().to_string();
+        if !speed_url_ok(&next.speed_url) {
+            bail!("The speed test address has to be a full web address, such as https://speed.cloudflare.com/__down?bytes={{bytes}}");
+        }
+        next.speed_mb = next.speed_mb.clamp(1, 100);
+        next.speed_secs = next.speed_secs.clamp(3, 60);
         let (routing_changed, conn_changed, live, kill_changed, vpn_live) = {
             let mut inner = self.inner.lock().await;
             let routing_changed = inner.settings.routing != next.routing;
@@ -3692,5 +3869,61 @@ mod kill_switch_tests {
         assert_eq!(waits[0], 3);
         assert_eq!(*waits.last().unwrap(), 60);
         assert_eq!(blocked_retry_wait(u32::MAX).as_secs(), 60);
+    }
+}
+
+#[cfg(test)]
+mod speed_tests {
+    fn daemon(tag: &str) -> (std::path::PathBuf, std::sync::Arc<super::Daemon>) {
+        let d = std::env::temp_dir().join(format!("tunray-speed-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let daemon = super::Daemon::new(d.clone(), vpn_core::xray::core::CoreStore::new(d.join("cores")));
+        (d, daemon)
+    }
+
+    #[tokio::test]
+    async fn an_openvpn_server_that_is_not_live_is_reported_unsupported() {
+        let (d, daemon) = daemon("ovpn");
+        let p = vpn_core::parse::ovpn::parse_ovpn("client\nremote vpn.example.net 1194\n", None).unwrap().profile;
+        daemon.inner.lock().await.profiles.push(p.clone());
+        let mut events = daemon.events.subscribe();
+        let (ok, err) = daemon.speed_batch(std::slice::from_ref(&p), None, &tokio_util::sync::CancellationToken::new()).await;
+        assert_eq!(ok, 0);
+        assert!(err.is_none());
+        match daemon.inner.lock().await.results.get(&p.id).and_then(|r| r.speed.clone()) {
+            Some(super::SpeedResult::Unsupported { reason }) => assert_eq!(reason, super::OPENVPN_SPEED),
+            r => panic!("{r:?}"),
+        }
+        assert!(matches!(events.try_recv(), Ok(super::Event::SpeedResult { result: super::SpeedResult::Unsupported { .. }, .. })));
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn speed_settings_are_checked_and_kept_in_range() {
+        let (d, daemon) = daemon("settings");
+        let mut v = daemon.settings().await;
+        assert_eq!(v["speed_url"], vpn_core::tester::DEFAULT_SPEED_URL);
+        assert_eq!((v["speed_mb"].as_u64(), v["speed_secs"].as_u64()), (Some(10), Some(10)));
+        v["speed_url"] = "not an address".into();
+        assert!(daemon.set_settings(v.clone()).await.is_err());
+        v["speed_url"] = " https://example.com/file.bin ".into();
+        v["speed_mb"] = 500.into();
+        v["speed_secs"] = 1.into();
+        let saved = daemon.set_settings(v).await.unwrap();
+        assert_eq!(saved["speed_url"], "https://example.com/file.bin");
+        assert_eq!((saved["speed_mb"].as_u64(), saved["speed_secs"].as_u64()), (Some(100), Some(3)));
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn the_connection_speed_needs_a_connection() {
+        let (d, daemon) = daemon("current");
+        let e = daemon.speed_test_current().await.unwrap_err();
+        assert!(format!("{e}").contains("Connect first"), "{e}");
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
     }
 }
