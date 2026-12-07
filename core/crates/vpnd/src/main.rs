@@ -105,6 +105,8 @@ async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Value) 
                 daemon.rename_server(id, name).await?;
                 serde_json::Value::Null
             }
+            Request::ExportLinks { ids } => serde_json::to_value(daemon.export_links(ids).await)?,
+            Request::ReplaceServer { id, link } => serde_json::json!({ "id": daemon.replace_server(id, link).await? }),
             Request::SetServerAuth { id, username, password } => {
                 daemon.set_server_auth(id, username, password).await?;
                 serde_json::Value::Null

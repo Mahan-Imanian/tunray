@@ -115,6 +115,15 @@ pub enum Request {
         id: String,
         name: String,
     },
+    /// Share links for these servers, in list order. Replies with an `ExportedLinks`. OpenVPN servers have no link.
+    ExportLinks {
+        ids: Vec<String>,
+    },
+    /// Replaces a server's details with those of a share link. Its name and group stay. Replies with `{ "id": new id }`.
+    ReplaceServer {
+        id: String,
+        link: String,
+    },
     /// OpenVPN sign-in details. The password is stored protected for this Windows account.
     SetServerAuth {
         id: String,
@@ -360,6 +369,15 @@ pub struct ImportSummary {
     pub notes: Vec<String>,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ExportedLinks {
+    pub links: Vec<String>,
+    /// The server name of each link, in the same order.
+    pub names: Vec<String>,
+    /// Names of the servers left out because they have no share link.
+    pub skipped: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DetectedApp {
     /// The key to send back as `App { app }`.
@@ -464,6 +482,10 @@ mod tests {
         assert!(matches!(bare, Request::Import { source: ImportSource::App { path: None, .. } }));
         let detect: Request = serde_json::from_str(r#"{"type":"detect_apps"}"#).unwrap();
         assert!(matches!(detect, Request::DetectApps));
+        let export: Request = serde_json::from_str(r#"{"type":"export_links","ids":["a","b"]}"#).unwrap();
+        assert!(matches!(export, Request::ExportLinks { ids } if ids.len() == 2));
+        let replace: Request = serde_json::from_str(r#"{"type":"replace_server","id":"a","link":"trojan://x@h:1"}"#).unwrap();
+        assert!(matches!(replace, Request::ReplaceServer { id, .. } if id == "a"));
     }
 
     #[test]

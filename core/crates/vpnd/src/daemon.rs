@@ -3577,6 +3577,72 @@ impl Daemon {
         Ok(())
     }
 
+    /// Share links for these servers, in the order of the list.
+    pub async fn export_links(&self, ids: Vec<String>) -> ExportedLinks {
+        let want: std::collections::HashSet<String> = ids.into_iter().collect();
+        let inner = self.inner.lock().await;
+        let (pairs, skipped) = vpn_core::share::to_links(inner.profiles.iter().filter(|p| want.contains(&p.id)));
+        let (names, links) = pairs.into_iter().unzip();
+        ExportedLinks { links, names, skipped }
+    }
+
+    /// Gives a server the details of a share link, keeping its name, group and place in the list. Old test results go,
+    /// since they were measured with the old details. Returns the server's id, which changes with its details.
+    pub async fn replace_server(self: &Arc<Self>, id: String, link: String) -> Result<String> {
+        let link = link.trim();
+        if link.lines().filter(|l| !l.trim().is_empty()).count() > 1 {
+            bail!("Paste one link only");
+        }
+        let fresh = match vpn_core::parse::parse_link(link) {
+            Ok(p) => p,
+            Err(e) => {
+                self.push_log("warn", "app", format!("Couldn't read the edited link: {e}"));
+                bail!("That link can't be read. The Logs page says why.");
+            }
+        };
+        let mut inner = self.inner.lock().await;
+        let i = inner.profiles.iter().position(|p| p.id == id).context("That server no longer exists")?;
+        if matches!(inner.profiles[i].protocol, vpn_core::model::Protocol::OpenVpn { .. }) {
+            bail!("OpenVPN servers have no link to edit");
+        }
+        let live = inner.session.as_ref().is_some_and(|s| s.profile.id == id) || inner.vpn.as_ref().is_some_and(|(p, _)| p.id == id);
+        let pending = (inner.phase == ConnPhase::Connecting && inner.target.as_deref() == Some(id.as_str())) || inner.queued.as_deref() == Some(id.as_str());
+        if live || pending {
+            bail!("Disconnect from this server before you change its link");
+        }
+        if inner.testing.as_ref().is_some_and(|t| t.planned.contains(&id)) {
+            bail!("Wait for the test to finish before you change this server");
+        }
+        let old = inner.profiles[i].clone();
+        let mut next = fresh;
+        next.name = old.name.clone();
+        next.group = old.group.clone();
+        next.id = next.compute_id();
+        if next.id != id && inner.profiles.iter().any(|p| p.id == next.id) {
+            bail!("That link is already in your list as another server");
+        }
+        let same = (&next.address, next.port, &next.protocol, &next.transport, &next.security, &next.extra) == (&old.address, old.port, &old.protocol, &old.transport, &old.security, &old.extra);
+        if same {
+            return Ok(id);
+        }
+        let new_id = next.id.clone();
+        inner.profiles[i] = next;
+        inner.results.remove(&id);
+        if new_id != id {
+            if inner.settings.last_server.as_deref() == Some(id.as_str()) {
+                inner.settings.last_server = Some(new_id.clone());
+            }
+            if inner.vpn_prev.as_deref() == Some(id.as_str()) {
+                inner.vpn_prev = Some(new_id.clone());
+            }
+        }
+        self.persist(&inner);
+        drop(inner);
+        self.push_log("info", "app", format!("Changed the link of {}", old.name));
+        self.broadcast_state().await;
+        Ok(new_id)
+    }
+
     pub async fn cleanup(&self) {
         let _ = self.sysproxy.restore();
         let blocked = self.blocked.load(std::sync::atomic::Ordering::SeqCst);
@@ -4164,6 +4230,100 @@ mod speed_tests {
         let (d, daemon) = daemon("current");
         let e = daemon.speed_test_current().await.unwrap_err();
         assert!(format!("{e}").contains("Connect first"), "{e}");
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod share_tests {
+    fn daemon(tag: &str) -> (std::path::PathBuf, std::sync::Arc<super::Daemon>) {
+        let d = std::env::temp_dir().join(format!("tunray-share-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let daemon = super::Daemon::new(d.clone(), vpn_core::xray::core::CoreStore::new(d.join("cores")));
+        (d, daemon)
+    }
+
+    fn server(link: &str, group: &str) -> super::Profile {
+        let mut p = vpn_core::parse::parse_link(link).unwrap();
+        p.group = group.into();
+        p
+    }
+
+    #[tokio::test]
+    async fn links_come_in_list_order_and_openvpn_is_skipped() {
+        let (d, daemon) = daemon("export");
+        let a = server("trojan://pw@203.0.113.1:443?sni=a.example#A", "g");
+        let b = server("trojan://pw@203.0.113.2:443?sni=b.example#B", "g");
+        let o = vpn_core::parse::ovpn::parse_ovpn("client\nremote vpn.example.net 1194\n", Some("Office")).unwrap().profile;
+        daemon.inner.lock().await.profiles.extend([a.clone(), o.clone(), b.clone()]);
+        let out = daemon.export_links(vec![b.id.clone(), o.id.clone(), a.id.clone(), "gone".into()]).await;
+        assert_eq!(out.links.len(), 2);
+        assert!(out.links[0].ends_with("#A") && out.links[1].ends_with("#B"), "{:?}", out.links);
+        assert_eq!(out.names, ["A", "B"]);
+        assert_eq!(out.skipped, vec!["Office".to_string()]);
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn an_edited_link_keeps_name_group_and_place_and_moves_references() {
+        let (d, daemon) = daemon("replace");
+        let a = server("trojan://pw@203.0.113.1:443?sni=a.example#A", "Provider");
+        let b = server("trojan://pw@203.0.113.2:443?sni=b.example#B", "Provider");
+        {
+            let mut inner = daemon.inner.lock().await;
+            inner.profiles.extend([a.clone(), b.clone()]);
+            inner.results.insert(a.id.clone(), super::Results { real: Some(super::LastResult::Ok { ms: 90 }), ..Default::default() });
+            inner.settings.last_server = Some(a.id.clone());
+        }
+        let new_id = daemon.replace_server(a.id.clone(), "trojan://pw@203.0.113.9:8443?sni=a.example#Name in link".into()).await.unwrap();
+        assert_ne!(new_id, a.id);
+        {
+            let inner = daemon.inner.lock().await;
+            let p = &inner.profiles[0];
+            assert_eq!((p.id.as_str(), p.name.as_str(), p.group.as_str(), p.address.as_str(), p.port), (new_id.as_str(), "A", "Provider", "203.0.113.9", 8443));
+            assert!(!inner.results.contains_key(&a.id) && !inner.results.contains_key(&new_id), "results from the old details stay behind");
+            assert_eq!(inner.settings.last_server.as_deref(), Some(new_id.as_str()));
+        }
+        // Saved to disk too.
+        let saved: Vec<super::Profile> = serde_json::from_slice(&std::fs::read(d.join(super::PROFILES)).unwrap()).unwrap();
+        assert!(saved.iter().any(|p| p.id == new_id));
+        // The same details again change nothing.
+        assert_eq!(daemon.replace_server(new_id.clone(), "trojan://pw@203.0.113.9:8443?sni=a.example#x".into()).await.unwrap(), new_id);
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn edits_that_collide_or_cannot_apply_are_refused() {
+        let (d, daemon) = daemon("refuse");
+        let a = server("trojan://pw@203.0.113.1:443?sni=a.example#A", "g");
+        let b = server("trojan://pw@203.0.113.2:443?sni=b.example#B", "g");
+        let o = vpn_core::parse::ovpn::parse_ovpn("client\nremote vpn.example.net 1194\n", Some("Office")).unwrap().profile;
+        daemon.inner.lock().await.profiles.extend([a.clone(), b.clone(), o.clone()]);
+        let err = |r: anyhow::Result<String>| r.unwrap_err().to_string();
+        assert_eq!(err(daemon.replace_server(a.id.clone(), "trojan://pw@203.0.113.2:443?sni=b.example#B".into()).await), "That link is already in your list as another server");
+        assert_eq!(err(daemon.replace_server(a.id.clone(), "not a link".into()).await), "That link can't be read. The Logs page says why.");
+        assert_eq!(err(daemon.replace_server(a.id.clone(), "trojan://pw@203.0.113.3:443\ntrojan://pw@203.0.113.4:443".into()).await), "Paste one link only");
+        assert_eq!(err(daemon.replace_server(o.id.clone(), "trojan://pw@203.0.113.3:443".into()).await), "OpenVPN servers have no link to edit");
+        assert_eq!(err(daemon.replace_server("gone".into(), "trojan://pw@203.0.113.3:443".into()).await), "That server no longer exists");
+        daemon.inner.lock().await.queued = Some(a.id.clone());
+        assert_eq!(err(daemon.replace_server(a.id.clone(), "trojan://pw@203.0.113.3:443".into()).await), "Disconnect from this server before you change its link");
+        daemon.inner.lock().await.queued = None;
+        {
+            let mut inner = daemon.inner.lock().await;
+            inner.phase = super::ConnPhase::Connecting;
+            inner.target = Some(a.id.clone());
+        }
+        assert_eq!(err(daemon.replace_server(a.id.clone(), "trojan://pw@203.0.113.3:443".into()).await), "Disconnect from this server before you change its link");
+        {
+            let mut inner = daemon.inner.lock().await;
+            inner.phase = super::ConnPhase::Off;
+            inner.target = None;
+        }
+        assert!(daemon.inner.lock().await.profiles.iter().any(|p| p.id == a.id), "a refused edit left the server alone");
         drop(daemon);
         let _ = std::fs::remove_dir_all(&d);
     }
