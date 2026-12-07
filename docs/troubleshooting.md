@@ -96,6 +96,23 @@ tunnel, which shows roughly three to four times more for the same server.
 It failed through your real network adapter and only answered through another
 VPN that's connected. It may stop working once that VPN is off.
 
+**An HTTP proxy server works for websites but not for calls or games.**
+HTTP proxies carry TCP only. Apps that use UDP, such as calls, games and some
+streaming apps, can't get through one, in VPN mode or through the local SOCKS
+port. Use another server for those apps, or send them direct with a rule.
+
+**"SOCKS and HTTP servers in VPN mode need a newer TunRay service".**
+The installed VPN-mode service is from an older version and can't read these
+servers. Reinstall TunRay to update it, or use App ports or Whole PC with that
+server.
+
+**An Xray config came in, but something from it is missing.**
+TunRay writes what it left out to **Logs**. A TLS fragment isn't kept with
+the server: turn on **Split the TLS hello** in **Settings › Censorship**. A
+chain through another server (`dialerProxy`) isn't supported, so TunRay
+connects to the server directly. Outbounds that aren't servers, such as
+`freedom` and `blackhole`, are left out on purpose.
+
 **A link was skipped on import.**
 The import message gives the reason for each skipped line, for example a
 missing port or password, or a Hysteria2 port list that isn't made of ports

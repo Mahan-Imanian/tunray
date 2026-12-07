@@ -59,11 +59,12 @@ Press **Add servers** (or <kbd>Ctrl</kbd> <kbd>V</kbd> anywhere) and pick where
 they are:
 
 - **Links or subscription.** Paste share links (`vless://`, `vmess://`,
-  `trojan://`, `ss://`, `hysteria2://` or `hy2://`, `wireguard://`), a base64
-  list, a whole Clash (Mihomo) YAML or sing-box JSON config, or an `https://`
-  subscription address. The box tells you what it recognised before you add it.
-- **Config file.** Drop or open one or more OpenVPN `.ovpn` files at once
-  (pasting a config's text in the box above works too). Dropping them anywhere
+  `trojan://`, `ss://`, `hysteria2://` or `hy2://`, `wireguard://`,
+  `socks://` or `socks5://`), a base64 list, a whole Clash (Mihomo) YAML,
+  sing-box JSON or Xray JSON config, or an `https://` subscription address.
+  The box tells you what it recognised before you add it.
+- **Config file.** Drop or open one or more OpenVPN `.ovpn` or Xray `.json`
+  files at once (pasting a config's text in the box above works too). Dropping them anywhere
   on the main window also works, and several screenshots of QR codes can come
   in the same way. OpenVPN options that run programs,
   read or write files or take control of OpenVPN are removed, and TunRay lists
@@ -77,6 +78,19 @@ they are:
 - **Your phone.** In v2rayNG, Hiddify or NekoBox, share a server as a QR code
   (or export links to the clipboard), send it to the PC, and paste it here.
 
+An Xray JSON config can be one config, a list of configs as some providers
+serve them, or a single outbound. A subscription address that serves such a
+list works too. Each server in it becomes a server, named after the config's
+`remarks`. Parts a server can't keep are listed in **Logs**: a TLS fragment
+(turn on **Split the TLS hello** in **Settings › Censorship** instead) and a
+chain through another server, which TunRay connects to directly.
+
+SOCKS5 proxies come as `socks://` or `socks5://` links, or from Clash,
+sing-box and Xray configs. HTTP proxies come only from those configs, because
+a pasted `http://` address is taken as a subscription. An HTTP proxy carries
+TCP only, so in VPN mode, calls, games and other apps that use UDP may not
+work through it. The server's details say so.
+
 After an import, TunRay shows the new servers and tests them. You can turn
 the automatic test off in **Settings › Testing**.
 
@@ -85,16 +99,18 @@ the automatic test off in **Settings › Testing**.
 Right-click a server to share it:
 
 - **Copy link** puts its share link on the clipboard, in the same form other
-  apps read (`vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria2://` or
-  `wireguard://`). The link carries the server's name as it is in TunRay.
+  apps read (`vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria2://`,
+  `wireguard://` or `socks://`). The link carries the server's name as it is in TunRay.
 - **Show QR code** shows the link as a QR code for a phone to scan, with
   **Copy image** and **Copy link**. A link too long for a QR code says so.
 
 With several servers selected, the same menu items cover the whole selection,
 and the selection bar has a button that copies all their links, one per line.
 The QR code window then shows one server at a time, with arrows to move
-between them. OpenVPN servers have no share link, so they're left out, and
-TunRay says how many. Share their `.ovpn` file instead.
+between them. OpenVPN servers and HTTP proxies have no share link, so they're
+left out, and TunRay says how many. Share an OpenVPN server's `.ovpn` file
+instead. An HTTP proxy has no link because an `http://` address means a
+subscription to every app.
 
 Anyone with a link or a QR code can use the server, because it holds the
 server's password or user ID. Share them only with people you trust.

@@ -359,6 +359,35 @@ details, and the last-used server moves to the new id. The engine refuses an
 edit while that server is connected, connecting or being tested, and when the
 new link is a server already in the list.
 
+## Xray JSON, SOCKS and HTTP
+
+Pasted text, a `.json` file and a subscription's body go through the same
+check. JSON whose outbounds name their kind in `protocol` is an Xray config,
+and JSON that uses `type` is a sing-box config. An array counts when it holds
+at least one Xray config, which is how JSON subscriptions arrive. Each server
+outbound (VLESS, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, SOCKS,
+HTTP) is turned into a share link with its `streamSettings` and read by the
+same link parser as everything else, so a server from Xray JSON is the same
+server as from its link. `freedom`, `blackhole`, `dns` and `loopback`
+outbounds aren't servers and are left out without a note. A `dialerProxy`
+that points to a `freedom` outbound with a fragment, or a `fragment` mask on
+the outbound, is noted in Logs with a pointer to **Split the TLS hello**. Any
+other `dialerProxy` is noted too, and the server is dialled directly.
+
+SOCKS and HTTP servers become Xray `socks` and `http` outbounds, with a user
+and password when they have one, and TLS when the config asks for it. They
+never get multiplexing. An HTTP proxy has no share link, because an `http://`
+address is a subscription. Importers build an internal `http://` form that
+only they can read, so a pasted `http://` address never becomes a server.
+Xray's HTTP outbound carries TCP only. In VPN mode, UDP to such a server
+fails, so calls and games may not work. A SOCKS server carries UDP if the
+proxy allows it.
+
+The VPN-mode service reads SOCKS and HTTP servers from version 4 of its pipe
+protocol on. The engine asks the service for its version before it sends one,
+and an older service gets no Start: the connect stops with a message to
+reinstall TunRay or use App ports or Whole PC.
+
 ## What it stores
 
 | Where | What |

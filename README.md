@@ -9,7 +9,7 @@
 
 <h1>TunRay: an extremely fast Xray and OpenVPN client</h1>
 
-<p>Popular clients like v2rayN take over a second to test your servers and cut your connection when you switch. TunRay is a lightweight Windows client written in Rust. It tests 20 servers in about a tenth of a second, switches in around 15&nbsp;ms, even mid-test, and works with VLESS, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard and OpenVPN.</p>
+<p>Popular clients like v2rayN take over a second to test your servers and cut your connection when you switch. TunRay is a lightweight Windows client written in Rust. It tests 20 servers in about a tenth of a second, switches in around 15&nbsp;ms, even mid-test, and works with VLESS, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, OpenVPN, SOCKS5 and HTTP proxies.</p>
 
 [![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)
@@ -215,8 +215,9 @@ The [user guide](docs/user-guide.md) covers every setting.
   connects only to that server.
 
 **Servers and subscriptions**
-- Share links, base64 lists, whole Clash (Mihomo) or sing-box configs,
-  subscription addresses, and QR codes in a screenshot or photo.
+- Share links, base64 lists, whole Clash (Mihomo), sing-box or Xray JSON
+  configs, JSON subscriptions, subscription addresses, and QR codes in a
+  screenshot or photo.
 - OpenVPN `.ovpn` files, dropped on the window or opened (several at once),
   or pasted. They run in VPN mode through a bundled OpenVPN 2.6.23 and connect
   in about the time of OpenVPN's own handshake. A server that never answers
@@ -271,10 +272,14 @@ The [user guide](docs/user-guide.md) covers every setting.
 | Hysteria2 | QUIC, with salamander obfuscation and port hopping | TLS |
 | WireGuard | UDP | built in |
 | OpenVPN (VPN mode only) | UDP, TCP | TLS |
+| SOCKS5 | TCP | none, TLS |
+| HTTP proxy (no UDP) | TCP | none, TLS |
 
 Links: `vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria2://` (and
-`hy2://`), `wireguard://`. Subscriptions: plain or base64 link lists, as
-served by most providers and panels such as 3x-ui and Marzban. Links that pin
+`hy2://`), `wireguard://`, `socks://` (and `socks5://`). HTTP proxies come
+from Clash, sing-box and Xray configs only, since an `http://` address is a
+subscription. Subscriptions: plain or base64 link lists, as served by most
+providers and panels such as 3x-ui and Marzban, and Xray JSON lists. Links that pin
 the server certificate (`pcs`, `vcn`) or use Encrypted Client Hello (`ech`)
 pass those settings to Xray. OpenVPN: client `.ovpn` configs with `dev tun`
 and their certificates and keys inline.
@@ -379,9 +384,12 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
   use it without a loopback exemption. Use VPN mode for those.
 - Newer NekoBox builds keep their profiles in a database TunRay can't read;
   paste their share links instead.
-- OpenVPN servers can't be shared as a link or edited through one. A server
-  from a subscription that you edit goes back to the provider's version at
-  the next update.
+- OpenVPN servers and HTTP proxies can't be shared as a link or edited
+  through one. A server from a subscription that you edit goes back to the
+  provider's version at the next update.
+- HTTP proxies carry TCP only, so calls, games and other UDP apps don't work
+  through them. From an Xray config, a chain through another server
+  (`dialerProxy`) isn't kept, and the server is dialled directly.
 - The translations haven't been reviewed by native speakers yet. Server names
   and engine messages stay in English.
 
