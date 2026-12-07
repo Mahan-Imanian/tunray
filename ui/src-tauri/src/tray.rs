@@ -138,6 +138,8 @@ pub struct Conn {
     pub blocked: bool,
     pub live: Option<String>,
     pub mode: Mode,
+    /// Whole PC is wanted. It stays set under VPN mode, so leaving VPN mode for App ports has to clear it.
+    pub system_proxy: bool,
     pub verified_ms: Option<u64>,
 }
 
@@ -180,6 +182,7 @@ impl Conn {
             blocked: !on && conn["blocked"].as_bool() == Some(true),
             live: if on { conn["live_id"].as_str().map(String::from) } else { None },
             mode,
+            system_proxy: conn["system_proxy"].as_bool() == Some(true),
             verified_ms: conn["verified_ms"].as_u64(),
         }
     }
@@ -258,7 +261,7 @@ fn menu_text(s: &str) -> String {
     short.replace('&', "&&")
 }
 
-pub fn view(l: &Labels, e: &Conn, recent: &[String], last: Option<&str>, update: Option<&str>) -> View {
+pub fn view(l: &Labels, e: &Conn, recent: &[String], update: Option<&str>) -> View {
     let (list, split) = choices(e, recent);
     let servers = list
         .iter()
@@ -284,7 +287,8 @@ pub fn view(l: &Labels, e: &Conn, recent: &[String], last: Option<&str>, update:
         open: menu_text(l.get("open")),
         toggle: menu_text(l.get(if active { "disconnect" } else { "connect" })),
         active,
-        can_connect: active || connect_target(e, last, recent).is_some(),
+        // Connect asks the engine for the server used last, so any usable server is enough here.
+        can_connect: active || e.servers.iter().any(|s| s.usable),
         connect_to: menu_text(l.get("connect_to")),
         empty: menu_text(l.get("no_servers")),
         servers,
@@ -301,13 +305,15 @@ pub fn view(l: &Labels, e: &Conn, recent: &[String], last: Option<&str>, update:
 /// The engine's latest state, the view on screen, and the menus kept alive while one may be open.
 struct Live {
     conn: Conn,
-    last: Option<String>,
     shown: Option<View>,
     menus: Vec<Menu<Wry>>,
 }
 
-static LIVE: Mutex<Live> =
-    Mutex::new(Live { conn: Conn { servers: Vec::new(), on: false, connecting: false, blocked: false, live: None, mode: Mode::Ports, verified_ms: None }, last: None, shown: None, menus: Vec::new() });
+static LIVE: Mutex<Live> = Mutex::new(Live {
+    conn: Conn { servers: Vec::new(), on: false, connecting: false, blocked: false, live: None, mode: Mode::Ports, system_proxy: false, verified_ms: None },
+    shown: None,
+    menus: Vec::new(),
+});
 
 fn live() -> std::sync::MutexGuard<'static, Live> {
     LIVE.lock().unwrap_or_else(|e| e.into_inner())
@@ -322,6 +328,8 @@ pub fn on_snapshot(app: &AppHandle, snap: &Value) {
     let e = Conn::from_snapshot(snap);
     if let Some(id) = &e.live {
         let id = id.clone();
+        // The tray's connect went through, so a later failure isn't one to report as the tray's.
+        TRAY_CONNECT.lock().unwrap_or_else(|e| e.into_inner()).take_if(|(_, want)| *want == id);
         window_state::update(|s| remember(&mut s.recent, &id));
     }
     live().conn = e;
@@ -336,20 +344,27 @@ pub fn refresh(app: &AppHandle, force: bool) {
     let l = labels();
     let v = {
         let mut g = live();
-        let v = view(&l, &g.conn, &recent, g.last.as_deref(), update.as_deref());
+        let v = view(&l, &g.conn, &recent, update.as_deref());
         if !force && g.shown.as_ref() == Some(&v) {
             return;
         }
         g.shown = Some(v.clone());
         v
     };
+    // Not shown after all, so the next refresh tries again instead of thinking it's on screen.
+    let forget = |v: &View| {
+        let mut g = live();
+        if g.shown.as_ref() == Some(v) {
+            g.shown = None;
+        }
+    };
     // Built without the lock held: building waits for the main thread, which may be handling a click.
-    let Ok(menu) = build(app, &v) else { return };
+    let Ok(menu) = build(app, &v) else { return forget(&v) };
     if live().shown.as_ref() != Some(&v) {
         // A newer state came in while this one was built, and its own refresh shows it.
         return;
     }
-    let Some(tray) = app.tray_by_id("main") else { return };
+    let Some(tray) = app.tray_by_id("main") else { return forget(&v) };
     let _ = tray.set_menu(Some(menu.clone()));
     let _ = tray.set_tooltip(Some(&v.tip));
     let icon = if v.on { app.default_window_icon().cloned() } else { tauri::image::Image::from_bytes(include_bytes!("../icons/tray-off.png")).ok() };
@@ -394,7 +409,7 @@ fn build(app: &AppHandle, v: &View) -> tauri::Result<Menu<Wry>> {
 }
 
 /// A connect started from the tray, so a failure can be told while the window is out of sight.
-static TRAY_CONNECT: Mutex<Option<Instant>> = Mutex::new(None);
+static TRAY_CONNECT: Mutex<Option<(Instant, String)>> = Mutex::new(None);
 /// VPN mode was picked in the tray. The window opens and turns it on, so its prompts and messages show.
 static WANT_VPN: AtomicBool = AtomicBool::new(false);
 
@@ -409,7 +424,7 @@ pub fn on_notice(app: &AppHandle, ev: &Value) {
     if !matches!(ev["kind"].as_str(), Some("connect_failed" | "switch_failed" | "vpn_failed")) {
         return;
     }
-    let recent = TRAY_CONNECT.lock().unwrap_or_else(|e| e.into_inner()).take_if(|at| at.elapsed() < Duration::from_secs(60)).is_some();
+    let recent = TRAY_CONNECT.lock().unwrap_or_else(|e| e.into_inner()).take_if(|(at, _)| at.elapsed() < Duration::from_secs(60)).is_some();
     if !recent || !crate::in_background(app) {
         return;
     }
@@ -419,7 +434,7 @@ pub fn on_notice(app: &AppHandle, ev: &Value) {
 }
 
 fn connect(app: &AppHandle, id: String) {
-    *TRAY_CONNECT.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+    *TRAY_CONNECT.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), id.clone()));
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         if crate::call(&app.state::<crate::Engine>(), json!({ "type": "connect", "id": id }), Duration::from_secs(10)).await.is_err() {
@@ -428,6 +443,18 @@ fn connect(app: &AppHandle, id: String) {
             crate::notify(&app, &l.fill("failed", &[("name", &name)]), l.get("failed_body"));
         }
     });
+}
+
+/// The calls that leave for App ports or Whole PC, in the window's order: Whole PC first, then out of VPN mode.
+fn mode_steps(e: &Conn, m: Mode) -> Vec<Value> {
+    let mut steps = Vec::new();
+    if e.system_proxy != (m == Mode::System) {
+        steps.push(json!({ "type": "set_system_proxy", "enabled": m == Mode::System }));
+    }
+    if e.mode == Mode::Vpn {
+        steps.push(json!({ "type": "set_vpn_mode", "enabled": false }));
+    }
+    steps
 }
 
 fn set_mode(app: &AppHandle, m: Mode) {
@@ -448,14 +475,12 @@ fn set_mode(app: &AppHandle, m: Mode) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let engine = app.state::<crate::Engine>();
-        let wait = Duration::from_secs(30);
-        // Whole PC first, then leaving VPN mode, like the window does.
         let mut res = Ok(Value::Null);
-        if (e.mode == Mode::System) != (m == Mode::System) {
-            res = crate::call(&engine, json!({ "type": "set_system_proxy", "enabled": m == Mode::System }), wait).await;
-        }
-        if res.is_ok() && e.mode == Mode::Vpn {
-            res = crate::call(&engine, json!({ "type": "set_vpn_mode", "enabled": false }), wait).await;
+        for step in mode_steps(&e, m) {
+            res = crate::call(&engine, step, Duration::from_secs(30)).await;
+            if res.is_err() {
+                break;
+            }
         }
         if res.is_err() {
             let l = labels();
@@ -475,7 +500,6 @@ fn toggle(app: &AppHandle) {
             return;
         }
         let last = crate::call(&engine, json!({ "type": "get_settings" }), Duration::from_secs(2)).await.ok().and_then(|s| s["last_server"].as_str().map(String::from));
-        live().last = last.clone();
         match connect_target(&conn(), last.as_deref(), &window_state::get().recent) {
             Some(id) => connect(&app, id),
             // Nothing to pick from the tray: the window shows the servers and why.
@@ -593,6 +617,20 @@ mod tests {
     }
 
     #[test]
+    fn leaving_vpn_mode_follows_the_window() {
+        let kinds = |e: &Conn, m: Mode| mode_steps(e, m).iter().map(|s| format!("{}={}", s["type"].as_str().unwrap(), s["enabled"])).collect::<Vec<_>>();
+        // Whole PC stays wanted under VPN mode, so App ports has to turn it off as well.
+        let vpn_over_pc = Conn { mode: Mode::Vpn, system_proxy: true, ..Default::default() };
+        assert_eq!(kinds(&vpn_over_pc, Mode::Ports), ["set_system_proxy=false", "set_vpn_mode=false"]);
+        assert_eq!(kinds(&vpn_over_pc, Mode::System), ["set_vpn_mode=false"]);
+        let vpn = Conn { mode: Mode::Vpn, ..Default::default() };
+        assert_eq!(kinds(&vpn, Mode::System), ["set_system_proxy=true", "set_vpn_mode=false"]);
+        assert_eq!(kinds(&Conn::default(), Mode::System), ["set_system_proxy=true"]);
+        let snap = json!({ "conn": { "phase": "off", "vpn_mode": true, "system_proxy": true }, "servers": [] });
+        assert!(Conn::from_snapshot(&snap).system_proxy);
+    }
+
+    #[test]
     fn remember_keeps_the_newest_first_and_once() {
         let mut r = vec!["a".to_string(), "b".to_string()];
         remember(&mut r, "b");
@@ -608,33 +646,35 @@ mod tests {
     fn the_view_is_the_same_when_nothing_changed() {
         let l = Labels::default();
         let e = engine_with(vec![srv("a", Some(300), true)]);
-        let one = view(&l, &e, &[], None, None);
-        assert_eq!(one, view(&l, &e, &[], None, None));
+        let one = view(&l, &e, &[], None);
+        assert_eq!(one, view(&l, &e, &[], None));
         // A new language, a new test result or a ready update each change it.
         let fa = Labels::from_value(&json!({ "connect": "اتصال", "dir": "rtl" }));
-        assert_ne!(one, view(&fa, &e, &[], None, None));
-        assert_ne!(one, view(&l, &engine_with(vec![srv("a", Some(250), true)]), &[], None, None));
-        assert_ne!(one, view(&l, &e, &[], None, Some("0.3.0")));
+        assert_ne!(one, view(&fa, &e, &[], None));
+        assert_ne!(one, view(&l, &engine_with(vec![srv("a", Some(250), true)]), &[], None));
+        assert_ne!(one, view(&l, &e, &[], Some("0.3.0")));
     }
 
     #[test]
     fn the_view_follows_the_connection() {
         let l = Labels::default();
         let mut e = engine_with(vec![srv("a", Some(300), true)]);
-        let off = view(&l, &e, &[], None, None);
+        let off = view(&l, &e, &[], None);
         assert_eq!((off.toggle.as_str(), off.can_connect, off.tip.as_str()), ("Connect", true, "TunRay · Not protected"));
         e.on = true;
         e.live = Some("a".into());
-        let on = view(&l, &e, &[], None, None);
+        let on = view(&l, &e, &[], None);
         assert_eq!((on.toggle.as_str(), on.tip.as_str()), ("Disconnect", "TunRay · Protected through Server a"));
         assert!(on.servers[0].2, "the live server is checked");
         // Blocked: only VPN mode can be picked, and Disconnect lifts the block.
-        let blocked = view(&l, &Conn { blocked: true, mode: Mode::Vpn, ..engine_with(vec![]) }, &[], None, None);
+        let blocked = view(&l, &Conn { blocked: true, mode: Mode::Vpn, ..engine_with(vec![]) }, &[], None);
         assert_eq!(blocked.toggle, "Disconnect");
         assert!(blocked.can_connect);
         assert_eq!(blocked.modes.iter().map(|m| m.2).collect::<Vec<_>>(), [false, false, true]);
         // No server to pick: Connect is greyed out.
-        assert!(!view(&l, &engine_with(vec![srv("x", None, false)]), &[], None, None).can_connect);
+        assert!(!view(&l, &engine_with(vec![srv("x", None, false)]), &[], None).can_connect);
+        // An untested server can still be the one used last, which Connect asks the engine for.
+        assert!(view(&l, &engine_with(vec![srv("u", None, true)]), &[], None).can_connect);
     }
 
     #[test]
