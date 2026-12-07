@@ -27,7 +27,7 @@ const REMOTE: &str = "remote.txt";
 const ROUTES: &str = "routes.txt";
 const FILES: [&str; 5] = [CONFIG, MGMT, AUTH, REMOTE, ROUTES];
 /// Said when every server address went quiet or refused, so the start ends long before READY_TIMEOUT.
-pub const NO_ANSWER: &str = "The OpenVPN server didn't answer";
+const NO_ANSWER: &str = vpn_svc::proto::OVPN_NO_ANSWER;
 
 /// TunRay's adapter, held open for the whole session; closing it removes the adapter.
 struct Adapter {

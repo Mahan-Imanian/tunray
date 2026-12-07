@@ -250,6 +250,7 @@ fn local_failure(detail: &str) -> bool {
         "local port is already taken",
         vpn_svc::proto::ADAPTER_TRAFFIC_FAILED,
         vpn_svc::proto::FIREWALL_BLOCKED,
+        vpn_svc::proto::OVPN_ROUTES_MISSING,
         "VPN adapter couldn't be created",
         "VPN adapter did not come up",
         "adapter is already up in another process",
@@ -265,6 +266,46 @@ fn local_failure(detail: &str) -> bool {
     ]
     .iter()
     .any(|m| detail.contains(m))
+}
+
+/// Said when the service can't be reached again after the link dropped while VPN mode was on.
+const SERVICE_GONE: &str = "The VPN-mode service stopped";
+
+/// Failure causes the app explains in the user's language with a next step, each with the markers that show it. The
+/// first match wins, so the more specific markers come first. A quick check's error wraps the reason it failed, so its
+/// own marker comes last.
+const CAUSES: &[(&str, &[&str])] = &[
+    ("cancelled", &[vpn_svc::proto::CANCELLED]),
+    ("ovpn_auth_refused", &[vpn_svc::proto::OVPN_AUTH_REFUSED]),
+    ("ovpn_turned_away", &[vpn_svc::proto::OVPN_TURNED_AWAY]),
+    ("server_silent", &[vpn_svc::proto::OVPN_NO_ANSWER]),
+    ("ovpn_routes_missing", &[vpn_svc::proto::OVPN_ROUTES_MISSING]),
+    ("ovpn_needs_auth", &["needs a username and password"]),
+    ("ovpn_password", &["saved password can't be read"]),
+    ("ovpn_config", &["OpenVPN config isn't allowed", "This OpenVPN config can't be used"]),
+    ("firewall_blocked", &[vpn_svc::proto::FIREWALL_BLOCKED]),
+    ("port_taken", &["address already in use", "only one usage", "local port is already taken", "because another app (process"]),
+    ("other_vpn", &["Another VPN ("]),
+    ("service_stopped", &[SERVICE_GONE, "VPN-mode service closed the connection"]),
+    ("service_missing", &["TunRay service", "needs TunRay installed"]),
+    ("core_missing", &["No pinned Xray core", "doesn't match the pinned", "failed its integrity check", "OpenVPN isn't installed", "wintun.dll", "Xray core folder is missing"]),
+    ("adapter_traffic", &[vpn_svc::proto::ADAPTER_TRAFFIC_FAILED]),
+    ("tunnel_dns", &["DNS lookups through the VPN adapter failed"]),
+    ("lookup_failed", &[vpn_svc::proto::SERVER_LOOKUP_FAILED]),
+    ("routes_elsewhere", &["so VPN mode would not carry", "Windows couldn't look up the route"]),
+    ("adapter_down", &["VPN adapter did not come up", "VPN adapter couldn't be created", "adapter is already up in another process", "No free private subnet"]),
+    // The supervisor's "Xray stopped 4 times in 60 s", and the engine's own notice for it.
+    ("core_crashed", &[" times in ", "the engine kept stopping"]),
+    ("core_failed", &["did not open port", "Xray stopped while starting", "Xray rejected the config", "OpenVPN couldn't be started"]),
+    ("ovpn_stopped", &["OpenVPN stopped", "OpenVPN exited before connecting", "OpenVPN didn't finish connecting"]),
+    ("quick_check_failed", &[vpn_svc::proto::QUICK_CHECK_FAILED]),
+];
+
+/// A failure's cause as a code for the app, from the engine's or the service's error text. None when the text says
+/// nothing the app can explain better than the text itself.
+fn cause_of(error: &str) -> Option<&'static str> {
+    let l = error.to_ascii_lowercase();
+    CAUSES.iter().find(|(_, markers)| markers.iter().any(|m| l.contains(&m.to_ascii_lowercase()))).map(|(code, _)| *code)
 }
 
 /// A connect's check pays for the tunnel and TLS handshakes, so it reads several times slower than the test's delay.
@@ -592,9 +633,10 @@ impl Daemon {
             self.push_log("warning", "app", format!("{title}: {detail}"));
             return None;
         }
+        let cause = cause_of(&detail).map(str::to_string);
         if local_failure(&detail) {
             self.push_log("error", "app", format!("{title}: {detail}"));
-            let _ = self.events.send(Event::Notice { level: "error".into(), title, detail: Some(detail), kind: Some(kind.into()), server: Some(server), kept, diagnosis: None, amount: None });
+            let _ = self.events.send(Event::Notice { level: "error".into(), title, detail: Some(detail), kind: Some(kind.into()), server: Some(server), kept, diagnosis: None, amount: None, cause });
             return None;
         }
         let me = self.clone();
@@ -611,11 +653,17 @@ impl Daemon {
                 kept,
                 diagnosis: Some(d.code().into()),
                 amount: None,
+                cause,
             });
         }))
     }
 
     fn notice(&self, level: &str, title: impl Into<String>, detail: Option<String>) {
+        self.notice_full(level, title, detail, None, None, None);
+    }
+
+    /// A notice with a failure kind, the server it names and a cause code, for the app to explain.
+    fn notice_full(&self, level: &str, title: impl Into<String>, detail: Option<String>, kind: Option<&str>, server: Option<String>, cause: Option<&str>) {
         let title = title.into();
         let lvl = match level {
             "error" => "error",
@@ -630,7 +678,8 @@ impl Daemon {
                 None => title.clone(),
             },
         );
-        let _ = self.events.send(Event::Notice { level: level.into(), title, detail, kind: None, server: None, kept: None, diagnosis: None, amount: None });
+        let _ =
+            self.events.send(Event::Notice { level: level.into(), title, detail, kind: kind.map(str::to_string), server, kept: None, diagnosis: None, amount: None, cause: cause.map(str::to_string) });
     }
 
     fn persist(&self, inner: &Inner) {
@@ -1218,7 +1267,7 @@ impl Daemon {
                             inner.phase = ConnPhase::Off;
                             inner.since = None;
                             drop(inner);
-                            me.notice("error", "Disconnected: the engine kept stopping", Some(reason));
+                            me.notice_full("error", "Disconnected: the engine kept stopping", Some(reason), None, None, Some("core_crashed"));
                             me.broadcast_state().await;
                         }
                         return;
@@ -2255,7 +2304,8 @@ impl Daemon {
                         }
                         self.broadcast_state().await;
                     } else if dropped.is_some() {
-                        self.notice("error", "VPN mode stopped", status.error.or(Some("The engine behind it stopped".into())));
+                        let error = status.error.unwrap_or_else(|| "The engine behind it stopped".into());
+                        self.notice_full("error", "VPN mode stopped", Some(error.clone()), None, None, cause_of(&error));
                         self.broadcast_state().await;
                     }
                 }
@@ -2453,7 +2503,7 @@ impl Daemon {
                 {
                     let detail =
                         format!("The server answered, but traffic didn't pass through TunRay's adapter. If {name} has a firewall or kill switch on, turn it off or disconnect {name}, then try again.");
-                    self.notice("error", format!("Couldn't start VPN mode through {}", profile.name), Some(detail));
+                    self.notice_full("error", format!("Couldn't start VPN mode through {}", profile.name), Some(detail), Some("vpn_failed"), Some(profile.name.clone()), Some("other_vpn"));
                     None
                 } else if text.contains(vpn_svc::proto::FIREWALL_BLOCKED) {
                     // Not the server's fault, so no server diagnosis: the way out is on this PC.
@@ -2478,6 +2528,7 @@ impl Daemon {
                         kept: None,
                         diagnosis: None,
                         amount: None,
+                        cause: Some("firewall_blocked".into()),
                     });
                     None
                 } else {
@@ -2494,7 +2545,8 @@ impl Daemon {
                     .find(|m| text.contains(*m));
                     match own {
                         Some(_) if is_ovpn => {
-                            self.notice("error", format!("Couldn't start VPN mode through {}", profile.name), Some(text.split(" (OpenVPN's last line").next().unwrap_or(&text).to_string()));
+                            let detail = text.split(" (OpenVPN's last line").next().unwrap_or(&text).to_string();
+                            self.notice_full("error", format!("Couldn't start VPN mode through {}", profile.name), Some(detail), Some("vpn_failed"), Some(profile.name.clone()), cause_of(&text));
                             None
                         }
                         _ => self.failure("vpn_failed", profile.name.clone(), None, format!("Couldn't start VPN mode through {}", profile.name), plain_error(&format!("{e:#}")), false),
@@ -2690,6 +2742,7 @@ impl Daemon {
                     kept: None,
                     diagnosis: None,
                     amount: Some(amount),
+                    cause: None,
                 });
             }
         }
@@ -2987,5 +3040,81 @@ mod switch_and_reset_tests {
         assert_eq!(back_to(Some(&a), &b), Some((a.id.clone(), a.name.clone())));
         assert_eq!(back_to(Some(&b), &b), None);
         assert_eq!(back_to(None, &b), None);
+    }
+}
+
+#[cfg(test)]
+mod cause_tests {
+    use super::{CAUSES, SERVICE_GONE, cause_of, plain_error};
+    use vpn_svc::proto as p;
+
+    #[test]
+    fn every_service_error_gets_its_cause() {
+        let table: &[(&str, &str)] = &[
+            (p::CANCELLED, "cancelled"),
+            (p::OVPN_AUTH_REFUSED, "ovpn_auth_refused"),
+            (p::OVPN_TURNED_AWAY, "ovpn_turned_away"),
+            (p::OVPN_NO_ANSWER, "server_silent"),
+            (
+                "OpenVPN connected, but Windows doesn't send traffic into its tunnel. Windows has no route to 1.1.1.1 through the VPN adapter, so VPN mode would not carry traffic",
+                "ovpn_routes_missing",
+            ),
+            ("This OpenVPN server needs a username and password", "ovpn_needs_auth"),
+            ("The saved password can't be read on this PC", "ovpn_password"),
+            ("This OpenVPN config can't be used: script-security isn't allowed", "ovpn_config"),
+            (p::FIREWALL_BLOCKED, "firewall_blocked"),
+            ("Failed to start: main: failed to start server > bind: Only one usage of each socket address is normally permitted.", "port_taken"),
+            ("Xray did not open port 10808 within 8000 ms, because another app (process 77) listens on it", "port_taken"),
+            ("Another VPN (WireGuard) is active. Turn it off to use VPN mode, or use App ports / Whole PC.", "other_vpn"),
+            (SERVICE_GONE, "service_stopped"),
+            ("The VPN-mode service closed the connection", "service_stopped"),
+            ("VPN mode needs the TunRay service, which runs with administrator rights, and this copy of TunRay doesn't have it", "service_missing"),
+            ("No pinned Xray core was found next to the service", "core_missing"),
+            ("wintun.dll couldn't be loaded: The specified module could not be found.", "core_missing"),
+            ("openvpn.exe doesn't match the pinned OpenVPN 2.6.14 build", "core_missing"),
+            ("OpenVPN isn't installed with this copy of TunRay", "core_missing"),
+            (&format!("{}: no answer through the tunnel", p::ADAPTER_TRAFFIC_FAILED), "adapter_traffic"),
+            ("DNS lookups through the VPN adapter failed for www.gstatic.com: timed out", "tunnel_dns"),
+            (&format!("{}: example.com (timed out)", p::SERVER_LOOKUP_FAILED), "lookup_failed"),
+            (
+                "Windows would send traffic for 1.1.1.1 past the VPN adapter, through Ethernet. Another app's routes are more specific than TunRay's, so VPN mode would not carry that traffic",
+                "routes_elsewhere",
+            ),
+            ("Xray's VPN adapter did not come up (it was listed after 900 ms)", "adapter_down"),
+            ("The TunRay adapter is already up in another process, so VPN mode can't start twice", "adapter_down"),
+            ("No free private subnet was found for the VPN adapter", "adapter_down"),
+            ("VPN mode turned off: Xray stopped 4 times in 60 s", "core_crashed"),
+            ("Xray did not open port 10808 within 8000 ms", "core_failed"),
+            ("Xray stopped while starting (exit code: 23)", "core_failed"),
+            ("VPN mode turned off: Xray stopped 4 times in 60 s. The last restart failed: Xray stopped while starting (exit code: 23)", "core_crashed"),
+            ("VPN mode turned off: OpenVPN stopped (exit code 1)", "ovpn_stopped"),
+            ("Xray rejected the config: unknown field", "core_failed"),
+            ("OpenVPN stopped: Options error: Unrecognized option", "ovpn_stopped"),
+            ("OpenVPN didn't finish connecting to the server within 30 seconds", "ovpn_stopped"),
+            (&format!("{}: no answer on port 443 through the tunnel within 5 s", p::QUICK_CHECK_FAILED), "quick_check_failed"),
+            // A quick check that failed on this PC names what failed, not only that it failed.
+            (&format!("{}: {}: x", p::QUICK_CHECK_FAILED, p::ADAPTER_TRAFFIC_FAILED), "adapter_traffic"),
+        ];
+        for (error, want) in table {
+            assert_eq!(cause_of(error), Some(*want), "{error}");
+        }
+    }
+
+    #[test]
+    fn plain_errors_keep_their_cause() {
+        assert_eq!(cause_of(&plain_error("listen tcp 127.0.0.1:10808: bind: address already in use")), Some("port_taken"));
+        // Server-side reasons are left to the network check.
+        for raw in ["read: connection reset by peer", "i/o timeout", "connection refused", "no such host", "HTTP 503"] {
+            assert_eq!(cause_of(&plain_error(raw)), None, "{raw}");
+        }
+    }
+
+    #[test]
+    fn codes_are_unique() {
+        let mut codes: Vec<&str> = CAUSES.iter().map(|(c, _)| *c).collect();
+        codes.sort_unstable();
+        let n = codes.len();
+        codes.dedup();
+        assert_eq!(codes.len(), n);
     }
 }

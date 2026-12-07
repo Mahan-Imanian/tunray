@@ -362,6 +362,10 @@ pub enum Event {
         /// Days left for "sub_expiring", percent used for "sub_quota".
         #[serde(default, skip_serializing_if = "Option::is_none")]
         amount: Option<u64>,
+        /// Why a failure happened, as a code the app explains with a next step: "port_taken", "adapter_down" and so on
+        /// (see `cause_of` in vpnd). None when the engine can't tell, and the app falls back to the detail text.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cause: Option<String>,
     },
     Log {
         entry: LogLine,

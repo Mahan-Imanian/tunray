@@ -28,6 +28,8 @@ pub const FIREWALL_BLOCKED: &str = "A firewall blocked traffic through the VPN a
 /// OpenVPN refusals, matched by the engine so the notice keeps them instead of a guess about the network.
 pub const OVPN_AUTH_REFUSED: &str = "The OpenVPN server refused the username or password";
 pub const OVPN_TURNED_AWAY: &str = "The OpenVPN server turned the connection down. It may be full, or it may need a username and password";
+/// Every server address of an OpenVPN config went quiet or refused.
+pub const OVPN_NO_ANSWER: &str = "The OpenVPN server didn't answer";
 /// A start ended by a stop or a newer start. It isn't a failure of the server.
 pub const CANCELLED: &str = "The start was cancelled";
 /// Starts the error of a quick start whose check failed after it went live.
