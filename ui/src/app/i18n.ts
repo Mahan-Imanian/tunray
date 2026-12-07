@@ -82,6 +82,12 @@ export function known(text: string) {
   return lang === 'en' ? text : (DICTS[lang][text] ?? text)
 }
 
+/** A speed test's failure reason in the current language. The HTTP code varies, so that one is matched by shape. */
+export function speedReason(text: string) {
+  const http = /^The download address returned HTTP (\d+)$/.exec(text)
+  return http ? t('The download address returned HTTP {code}', { code: http[1] }) : known(text)
+}
+
 /** A delay like 752 ms, kept left-to-right inside Persian text. */
 export function ms(n: string | number) {
   return lang === 'fa' ? `⁦${n} ms⁩` : `${n} ms`

@@ -17,7 +17,7 @@ import { mark, onTrayRequest, takeTrayRequest } from './backend'
 import { ConnModule } from './ConnModule'
 import { Palette } from './Palette'
 import { Signal, Tabs } from './controls'
-import { getLang, known, mbps, ms, t, useLang } from './i18n'
+import { getLang, mbps, ms, speedReason, t, useLang } from './i18n'
 import { updateSubs } from './subsActions'
 import { Fit } from './Fit'
 import { useRail } from './useNarrow'
@@ -447,7 +447,7 @@ export default function VpnApp() {
         toast.success(t('This connection downloads at {speed}', { speed: mbps(r.bytes_per_sec) }))
         setAnnounce(t('This connection downloads at {speed}', { speed: mbps(r.bytes_per_sec) }))
       } else {
-        notify('warning', t("The speed test didn't finish"), { id: 'speed-current', lead: known(r.reason) })
+        notify('warning', t("The speed test didn't finish"), { id: 'speed-current', lead: speedReason(r.reason) })
       }
     } catch {
       // the call already explained it
@@ -627,7 +627,7 @@ export default function VpnApp() {
   const isSpeedTesting = (id: string) => busy && speedRun && pending.has(id) && !snap?.servers.find((s) => s.id === id && s.speed_at && s.speed_at > (testingNow?.started_at ?? 0))
   // The speed column shows once any server has been measured, or while a speed test runs.
   const showSpeed = speedRun || servers.some((s) => s.speed)
-  const speedCell = (s: Row) => (isSpeedTesting(s.id) ? <span className="spd busy">{t('measuring')}</span> : s.bps != null ? <span className="spd">{mbps(s.bps)}</span> : s.speed ? <span className="spd none" title={s.speedReason ?? undefined}>{s.speed.result === 'unsupported' ? t('n/a') : t('failed')}</span> : <span className="spd none">—</span>)
+  const speedCell = (s: Row) => (isSpeedTesting(s.id) ? <span className="spd busy">{t('measuring')}</span> : s.bps != null ? <span className="spd">{mbps(s.bps)}</span> : s.speed ? <span className="spd none" title={s.speedReason ? speedReason(s.speedReason) : undefined}>{s.speed.result === 'unsupported' ? t('n/a') : t('failed')}</span> : <span className="spd none">—</span>)
 
 
   // Small lists animate reordering; large ones are virtualized so 10,000 servers stay smooth.
@@ -1284,7 +1284,7 @@ export default function VpnApp() {
                           <div className="kv"><span>{t('TCP ping')}</span><span>{cur.pingMs != null ? ms(cur.pingMs) : '—'}</span></div>
                           <div className="kv"><span>{t('Last tested')}</span><span>{ago(cur.tested_at)}</span></div>
                           <div className="kv"><span>{t('Download speed')}</span><span>{isSpeedTesting(cur.id) ? t('measuring') : cur.bps != null ? mbps(cur.bps) : cur.speed ? t('failed') : '—'}</span></div>
-                          {cur.speedReason && <p className="via-note">{known(cur.speedReason)}</p>}
+                          {cur.speedReason && <p className="via-note">{speedReason(cur.speedReason)}</p>}
                           {cur.speed_at != null && <div className="kv"><span>{t('Speed tested')}</span><span>{ago(cur.speed_at)}</span></div>}
                         </div>
                         <button className="btn ghost small speed-btn" disabled={busy || engineDown || (cur.vpn_only && !(protectedNow && liveId === cur.id))} onClick={() => testSpeed([cur.id])}>
