@@ -91,7 +91,9 @@ pub struct Shaping {
 pub fn fragment_applies(p: &Profile) -> bool {
     let tcp = matches!(p.transport, Transport::Tcp { .. } | Transport::Ws { .. } | Transport::Grpc { .. } | Transport::HttpUpgrade { .. } | Transport::Xhttp { .. });
     let udp_protocol = matches!(p.protocol, Protocol::Hysteria2 { .. } | Protocol::Wireguard { .. } | Protocol::OpenVpn { .. });
-    tcp && !udp_protocol && matches!(p.security, Security::Tls { .. } | Security::Reality { .. })
+    // XHTTP with only h3 runs over QUIC, where there's no TCP hello to split.
+    let quic = matches!((&p.transport, &p.security), (Transport::Xhttp { .. }, Security::Tls { alpn, .. }) if alpn.len() == 1 && alpn[0] == "h3");
+    tcp && !udp_protocol && !quic && matches!(p.security, Security::Tls { .. } | Security::Reality { .. })
 }
 
 /// The server with the default fingerprint filled in, when its link has none. The copy goes to Xray or the service,

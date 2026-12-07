@@ -540,6 +540,7 @@ mod tests {
         let left = [
             format!("vless://{UUID}@203.0.113.1:443?type=tcp&security=none#plain"),
             format!("vless://{UUID}@203.0.113.1:443?type=kcp&security=tls&sni=a.example#kcp"),
+            format!("vless://{UUID}@203.0.113.1:443?type=xhttp&path=%2Fx&security=tls&sni=a.example&alpn=h3#x3"),
             "hy2://pw@203.0.113.1:443?sni=a.example#hy".to_string(),
             "ss://YWVzLTI1Ni1nY206cHc@203.0.113.1:8388#ss".to_string(),
         ];

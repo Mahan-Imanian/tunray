@@ -146,7 +146,9 @@ impl Profile {
         h.update(serde_json::to_vec(&(&self.address, self.port, &self.protocol, &self.transport, &self.security)).unwrap_or_default());
         // Two Hysteria2 links that differ only in their port list are different servers. Without one, ids stay as
         // they were before port lists existed.
-        if let Some(m) = self.extra.get("mport").filter(|m| !m.is_empty()) {
+        if let Protocol::Hysteria2 { .. } = &self.protocol
+            && let Some(m) = self.extra.get("mport").filter(|m| !m.is_empty())
+        {
             h.update(b"mport:");
             h.update(m.as_bytes());
         }

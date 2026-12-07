@@ -94,6 +94,11 @@ fn hysteria2_port_lists_become_port_hopping() {
     let mut plain = single.clone();
     plain.extra.clear();
     assert_eq!(plain.compute_id(), single.id);
+    // Only Hysteria2 hops, so an mport field on another protocol leaves its id alone.
+    let t = parse_link("trojan://pw@203.0.113.16:443?sni=hy.example.com&mport=20000-30000#t").unwrap();
+    let mut bare = t.clone();
+    bare.extra.clear();
+    assert_eq!(bare.compute_id(), t.id);
     for junk in [
         "hy2://pass@203.0.113.16:443,abc?sni=x#j",
         "hy2://pass@203.0.113.16:443,?sni=x#j",
