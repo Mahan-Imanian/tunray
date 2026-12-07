@@ -155,11 +155,12 @@ build, every file checked against a pinned SHA-256):
    config names (`ca`, `cert`, `key`, `tls-auth`, `tls-crypt`, `tls-crypt-v2`,
    `extra-certs`, `pkcs12`, `crl-verify`) are taken from the files picked
    together with it, matched by a name with no folder, and put inline. The
-   engine never opens a path from the config. The window sends the picked
-   files, at most 32 of them, and a file over 64 KB is refused. Text files must be PEM with no line
-   starting with `<`, so a file can't add options, and a PKCS#12 bundle goes in
-   as base64. The saved config holds no file names. Options that run programs, read
-   or write files, or control OpenVPN (`up`, `script-security`, `plugin`,
+   engine never opens a path from the config. The window sends only the
+   picked files whose names appear in the config, at most 32 of them, and a
+   file over 64 KB is refused. Text files must be PEM with no line starting
+   with `<`, so a file can't add options, and a PKCS#12 bundle goes in as
+   base64. The saved config holds no file names. Options that run programs,
+   read or write files, or control OpenVPN (`up`, `script-security`, `plugin`,
    `management`, `log` and the like) are dropped. The service checks the
    config again before every start, since it runs OpenVPN as SYSTEM.
 2. The service makes TunRay's Wintun adapter with the same pinned
