@@ -330,6 +330,42 @@ and after a network change. After two misses it reconnects the same server,
 then tries the fastest working ones, keeping the current connection until a
 replacement answers. You can turn the switching off in Settings.
 
+The background retest, when it's on, is checked every 30 seconds. Once a full
+interval has passed since connecting or since the last run, and no test,
+speed test, recovery or kill-switch block is going on, it starts a real test
+of the live server's group: the live server first, at most 200 servers, 4 at a
+time, through the same tester as a test you start. If the user starts a test
+of the same kind, it joins the run and the run becomes theirs. Another kind
+cancels it and starts after it. After a background run, with Move to a much
+faster server on, the engine compares the run's real-delay results. It moves
+to the fastest server that passed when the live server also passed and took
+at least twice as long and at least 150 ms longer, and no connect or switch
+happened in the last 10 minutes. The move goes through the same connect path
+as a recovery, so the old connection stays if the new one fails its check.
+Windows' metered-network setting isn't read.
+
+## Live traffic
+
+Every core started for a live connection, in every mode, gets Xray's `stats`
+and inbound byte counters, and a `metrics` listener on a free port at
+`127.0.0.1`. Test cores never get them. The counters are the inbound side,
+everything apps hand to TunRay's ports or adapter, because Xray 26.11.9 leaves
+the uplink of VLESS and Shadowsocks outbounds at zero. The engine reads
+`/debug/vars` once a second, only while a window or the tray tooltip asked for
+traffic, and turns two readings into speeds. A reading from a new core, or one
+lower than the last after Xray restarted, counts from zero instead of going
+negative, so totals carry on across switches and restarts. A gap of more than
+5 seconds gives no speed for that second. Totals reset when the connection
+turns off.
+
+In VPN mode the service runs Xray, so the engine asks the service with a
+`Traffic` request, which the service answers from its own Xray's counters.
+Services older than this version don't know the request, and the engine
+doesn't ask them. OpenVPN on its own has no Xray, so it isn't counted. The
+counters never leave the PC, but `127.0.0.1` is open to every process on it.
+In VPN mode that Xray runs as SYSTEM, the service's account, and any user
+signed in to this PC could read its traffic counters.
+
 ## Subscriptions
 
 A subscription is saved with its address. Updating downloads it over every

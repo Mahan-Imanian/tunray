@@ -159,6 +159,35 @@ is blocked shows as failed, not as working.
 The test address, how many servers run at once and how long to wait are in
 **Settings › Testing**.
 
+### Retest in the background
+
+**Settings › Testing › Retest in the background** tests your servers again on
+its own while you're connected, every 15, 30 or 60 minutes. It's off by
+default.
+
+- It tests the group of the server you're using, at most 200 servers with
+  the live one first, 4 at a time, so it stays light next to your connection.
+  The first run comes one interval after you connect.
+- The progress shows on the test button and on the Overview as "Retesting in
+  the background". Clicking the button stops it. A test you start yourself
+  takes over: a real test joins the run, and any other test stops it and
+  starts right after.
+- It never runs while another test, a speed test or a recovery is running,
+  or while the kill switch blocks traffic. Servers are never removed after a
+  background run, even with **Remove failed servers after a test** on.
+- It doesn't check whether your network is metered, such as a mobile
+  hotspot. Each run uses a little data.
+
+**Move to a much faster server** goes with it, and is off by default. After a
+background run, TunRay switches when another server in the group answered at
+least twice as fast as the live one and at least 150 ms sooner. It doesn't
+switch within 10 minutes of connecting or of the last switch, or while a speed
+test runs or the kill switch blocks traffic. It switches the same way
+recovery does: the current connection stays until the new server answers, and
+a notice says where it moved. Open connections, such as a download or a call,
+may drop when it switches. If the live server failed the test, normal
+recovery handles it instead.
+
 ### Download speed
 
 A delay test shows that a server answers, not how fast it is. A server can
@@ -227,6 +256,21 @@ When the connection stops answering (after sleep, a network change or two
 missed checks), TunRay reconnects, then moves to the fastest working server,
 keeping the current connection until a replacement answers. Turn the moving
 off with **Settings › Connection › Recover on its own**.
+
+### Live traffic
+
+While you're connected, the Overview's Health card shows a **Traffic** part:
+the download and upload speed right now, the data downloaded and uploaded
+since you connected, and a chart of the last minute's speeds (download in the
+accent colour, upload in orange). The numbers count everything your apps send
+through TunRay, including sites your rules send directly. They count from
+zero again after you disconnect, and carry on across a switch to another
+server.
+
+The speeds are read only while the Overview is on screen, or while the tray
+tooltip shows them, so they cost nothing otherwise. They aren't counted for
+OpenVPN servers, and in VPN mode they need the TunRay service from this
+version.
 
 ## Choose who uses the connection
 
@@ -412,7 +456,9 @@ working. **Overview** shows the addresses to copy.
 
 - The tray icon is in colour while you're protected and grey when you aren't.
   Hover it to see the server, or "Blocked" while the kill switch blocks
-  traffic.
+  traffic. Turn on **Settings › Connection › Show speed in the tray tooltip**
+  to also see the download and upload speed while you're connected. It's off
+  by default.
 - Right-click it for the menu. It's in the language you picked in TunRay.
   - **Connect** connects to the server you used last, or the fastest one from
     the last test. While you're connected it says **Disconnect**.
@@ -530,6 +576,11 @@ outside the tunnel, so those two see the names of the servers you connect to.
 When you run a [speed test](#download-speed), it downloads from Cloudflare's
 speed test (`speed.cloudflare.com`) or the address you set, through the
 servers being tested. It also checks GitHub for new versions, as described in [Updates](#updates).
+
+[Live traffic](#live-traffic) is counted on this PC. Xray serves its byte
+counters on a port at 127.0.0.1, which only this computer can reach, and
+TunRay reads them from there. In VPN mode that Xray runs as the TunRay
+service, so any account on this PC could read those counters too.
 
 ### Backup and restore
 

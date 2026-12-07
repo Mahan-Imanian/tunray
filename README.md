@@ -169,6 +169,11 @@ The [user guide](docs/user-guide.md) covers every setting.
   downloads up to 5, 10 or 25 MB from Cloudflare's speed test, or an address
   you set, one server at a time, and only when you run it. Results show in a
   **Speed** column you can sort.
+- An optional retest in the background every 15, 30 or 60 minutes while
+  you're connected. It tests the live server's group, at most 200 servers and
+  4 at a time. If you also turn on **Move to a much faster server**, TunRay
+  switches when another server answered at least twice as fast and 150 ms
+  sooner, at most once every 10 minutes.
 
 **Connecting**
 - Three modes: **VPN** (every app, through a virtual adapter and a Windows
@@ -181,6 +186,9 @@ The [user guide](docs/user-guide.md) covers every setting.
 - A connect can be cancelled at any point: **Connect** turns into **Cancel**
   while it runs, and the connection stops at once.
 - Automatic recovery after sleep, network changes and missed checks.
+- Live download and upload speed and the data used since you connected, on
+  the Overview, and optionally in the tray tooltip. TunRay counts it on this
+  PC from Xray, so nothing extra leaves your computer.
 - An optional kill switch for VPN mode. If VPN mode drops, apps stay offline
   until it reconnects or you disconnect, and TunRay keeps trying to reconnect.
   Your local network can stay reachable, and the block ends if the TunRay
@@ -377,6 +385,11 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
   `insecure=1` need a new link with `pcs` from your provider.
 - OpenVPN servers can only have their download speed tested while you're
   connected to them, since they run in VPN mode only.
+- Live speed isn't counted for OpenVPN servers, and in VPN mode it needs the
+  TunRay service from this version. It hasn't been checked live in VPN mode
+  yet.
+- The background retest doesn't check whether your network is metered, so it
+  also runs on a mobile hotspot. Each run uses a little data.
 - OpenVPN servers work in VPN mode only, and only client configs with
   `dev tun`. Separate certificate and key files must be picked together with
   the `.ovpn` file and named in it without a folder, up to 64 KB each.
@@ -461,6 +474,9 @@ once there is one.
   Cloudflare's speed test (`speed.cloudflare.com`, or the address you set in
   Settings › Testing) only when you run a speed test, and a check for new versions on
   GitHub when it opens and every 6 hours, which you can turn off. It has no accounts or telemetry.
+  Live speeds come from a counter Xray serves on 127.0.0.1 only. In VPN mode
+  that Xray runs as the TunRay service, and any account on this PC could read
+  those counters.
   A backup you save holds your servers' passwords in plain text and stays
   where you save it. TunRay never sends it anywhere.
 

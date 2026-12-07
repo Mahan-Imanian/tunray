@@ -317,6 +317,22 @@ subscription address to download again. TunRay tests them instead.
 
 ## Window and tray
 
+**The Overview shows no live speed.**
+Speeds show a moment after connecting, while the Overview is on screen. They
+aren't counted for OpenVPN servers. In VPN mode they need the TunRay service
+from this version, so update the app if it was installed by an older
+version.
+
+**The connection moved to another server on its own.**
+**Move to a much faster server** in **Settings › Testing** is on, and a
+background retest found a server that answered much faster. A notice says
+which one. Turn the setting off to stay on the server you pick. Recovery
+after a dropped connection is a separate setting, **Recover on its own**.
+
+**Tests start by themselves while I'm connected.**
+That's **Retest in the background** in **Settings › Testing**. Set it to
+**Off** to stop it, or click the test button to stop one run.
+
 **"Another app already uses these keys" when setting a global shortcut.**
 Windows lets only one app hold a key combination. Pick other keys, or close the
 app that holds them and try again. If the message says another app took the
