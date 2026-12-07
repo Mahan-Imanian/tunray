@@ -165,11 +165,11 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
                   <div className="stats four" aria-live="off">
                     <div>
                       <b>{tr.now ? rate(counted.down_per_sec) : '–'}</b>
-                      <span>{t('Download')}</span>
+                      <span>{t('Download speed')}</span>
                     </div>
                     <div>
                       <b>{tr.now ? rate(counted.up_per_sec) : '–'}</b>
-                      <span>{t('Upload')}</span>
+                      <span>{t('Upload speed')}</span>
                     </div>
                     <div>
                       <b>{size(counted.down_total)}</b>

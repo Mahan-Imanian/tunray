@@ -11,6 +11,8 @@ import type { ActivityEntry, EngineEvent, LinkStatus, LogLine, Request, Snapshot
 const MAX_LOGS = 2000
 /** Seconds of live speed kept for the Overview's chart. */
 const MAX_RATES = 60
+/** A longer pause between readings starts the chart again. */
+const GAP_MS = 5000
 
 /** The latest live traffic and the speeds of the last minute. Empty while disconnected. */
 export type TrafficState = { now: Traffic | null; history: { at: number; down: number; up: number }[] }
@@ -91,7 +93,13 @@ export function useEngine() {
           break
         case 'traffic': {
           const now: Traffic = { up_per_sec: e.up_per_sec, down_per_sec: e.down_per_sec, up_total: e.up_total, down_total: e.down_total }
-          setTraffic((tr) => ({ now, history: [...tr.history.slice(-(MAX_RATES - 1)), { at: Date.now(), down: now.down_per_sec, up: now.up_per_sec }] }))
+          const at = Date.now()
+          // After a pause in watching, the old points would join the new ones as if no time had passed.
+          setTraffic((tr) => {
+            const last = tr.history[tr.history.length - 1]
+            const kept = last && at - last.at <= GAP_MS ? tr.history.slice(-(MAX_RATES - 1)) : []
+            return { now, history: [...kept, { at, down: now.down_per_sec, up: now.up_per_sec }] }
+          })
           break
         }
       }

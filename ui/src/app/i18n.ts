@@ -102,14 +102,15 @@ export function mbps(bytesPerSec: number) {
 /** A live speed like 830 KB/s or 2.4 MB/s, from bytes a second, in steps of 1000 as the tray shows it. */
 export function rate(bytesPerSec: number) {
   const b = Math.max(0, bytesPerSec)
-  const text = b < 1e3 ? `${Math.round(b)} B/s` : b < 1e6 ? `${Math.round(b / 1e3)} KB/s` : `${(b / 1e6).toFixed(1)} MB/s`
+  // Each step ends where rounding would show 1000 of it.
+  const text = b < 999.5 ? `${Math.round(b)} B/s` : b < 999.5e3 ? `${Math.round(b / 1e3)} KB/s` : `${(b / 1e6).toFixed(1)} MB/s`
   return lang === 'fa' ? `⁦${text}⁩` : text
 }
 
 /** An amount of data like 512 KB, 3.4 MB or 1.25 GB, in steps of 1000. */
 export function size(bytes: number) {
   const b = Math.max(0, bytes)
-  const text = b < 1e3 ? `${Math.round(b)} B` : b < 1e6 ? `${Math.round(b / 1e3)} KB` : b < 1e9 ? `${(b / 1e6).toFixed(1)} MB` : `${(b / 1e9).toFixed(2)} GB`
+  const text = b < 999.5 ? `${Math.round(b)} B` : b < 999.5e3 ? `${Math.round(b / 1e3)} KB` : b < 999.95e6 ? `${(b / 1e6).toFixed(1)} MB` : `${(b / 1e9).toFixed(2)} GB`
   return lang === 'fa' ? `⁦${text}⁩` : text
 }
 

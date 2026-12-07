@@ -1037,7 +1037,7 @@ const dict: Record<string, string> = {
   "Stop the background retest": "Остановить фоновую перепроверку",
   "Traffic": "Трафик",
   "Counted on this PC since you connected": "Считается на этом ПК с момента подключения",
-  "Upload": "Отдача",
+  "Upload speed": "Скорость отдачи",
   "Downloaded": "Скачано",
   "Uploaded": "Отправлено",
   "Down": "Загрузка",
@@ -1055,7 +1055,7 @@ const dict: Record<string, string> = {
   "Move to a much faster server": "Переходить на гораздо более быстрый сервер",
   "After a background retest, switch when another server answered at least twice as fast and 150 ms sooner. Never within 10 minutes of the last connect or switch. Open connections may drop when it switches.": "После фоновой перепроверки переключаться, если другой сервер ответил хотя бы вдвое быстрее и на 150 ms раньше. Никогда в течение 10 минут после последнего подключения или переключения. Открытые соединения при переключении могут оборваться.",
   "Live speeds are counted on this PC from Xray, which serves them only to this computer.": "Скорость считается на этом ПК по данным Xray, который отдаёт их только этому компьютеру.",
-  "Moved to {name}": "Переход на {name}",
+  "Moved to {name}": "Переключено на {name}",
   "A background retest found it answers in {ms} ms, much faster than {name}.": "Фоновая перепроверка показала, что он отвечает за {ms} ms, гораздо быстрее, чем {name}.",
   "Down {down} · Up {up}": "Загрузка {down} · Отдача {up}",
 }

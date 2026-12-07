@@ -1037,7 +1037,7 @@ const dict: Record<string, string> = {
   "Stop the background retest": "停止后台重新测试",
   "Traffic": "流量",
   "Counted on this PC since you connected": "自连接起在本机统计",
-  "Upload": "上传",
+  "Upload speed": "上传速度",
   "Downloaded": "已下载",
   "Uploaded": "已上传",
   "Down": "下载",

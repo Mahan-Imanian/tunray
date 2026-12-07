@@ -1037,7 +1037,7 @@ const dict: Record<string, string> = {
   "Stop the background retest": "توقف تست دوباره در پس‌زمینه",
   "Traffic": "ترافیک",
   "Counted on this PC since you connected": "شمارش روی همین رایانه، از زمان اتصال",
-  "Upload": "آپلود",
+  "Upload speed": "سرعت آپلود",
   "Downloaded": "دانلودشده",
   "Uploaded": "آپلودشده",
   "Down": "دانلود",
@@ -1055,7 +1055,7 @@ const dict: Record<string, string> = {
   "Move to a much faster server": "رفتن به سروری بسیار سریع‌تر",
   "After a background retest, switch when another server answered at least twice as fast and 150 ms sooner. Never within 10 minutes of the last connect or switch. Open connections may drop when it switches.": "پس از تست دوباره در پس‌زمینه، اگر سرور دیگری دست‌کم دو برابر سریع‌تر و ۱۵۰ میلی‌ثانیه زودتر پاسخ داده باشد، به آن می‌رود. هرگز در ۱۰ دقیقهٔ پس از آخرین اتصال یا جابه‌جایی این کار را نمی‌کند. ممکن است اتصال‌های باز هنگام جابه‌جایی قطع شوند.",
   "Live speeds are counted on this PC from Xray, which serves them only to this computer.": "سرعت‌های زنده روی همین رایانه از Xray شمرده می‌شوند و Xray آن‌ها را فقط به همین رایانه می‌دهد.",
-  "Moved to {name}": "رفتن به {name}",
+  "Moved to {name}": "به {name} منتقل شد",
   "A background retest found it answers in {ms} ms, much faster than {name}.": "تست دوباره در پس‌زمینه نشان داد این سرور در {ms} ms پاسخ می‌دهد، بسیار سریع‌تر از {name}.",
   "Down {down} · Up {up}": "دانلود {down} · آپلود {up}",
 }
