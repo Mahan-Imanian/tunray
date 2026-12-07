@@ -365,8 +365,13 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
                         .filter(|o| o.starts_with("route") || o.starts_with("redirect") || o.starts_with("dhcp-option DNS") || o.starts_with("ifconfig") || o.starts_with("block"))
                         .collect();
                     tracing::info!("openvpn pushed: {}", routing.join(", "));
-                    // Kept for the route check. Only these options, never the token.
-                    *pushed.lock().unwrap_or_else(|e| e.into_inner()) = Some(routing.join(","));
+                    // Kept for the route check. Only these options, never the token. A long reply comes in parts
+                    // (push-continuation), so each part adds to the last.
+                    let mut kept = pushed.lock().unwrap_or_else(|e| e.into_inner());
+                    *kept = Some(match kept.take() {
+                        Some(before) if !before.is_empty() => format!("{before},{}", routing.join(",")),
+                        _ => routing.join(","),
+                    });
                 }
                 let _ = events.send(CoreEvent::Log(format!("[openvpn] {l}")));
             }
