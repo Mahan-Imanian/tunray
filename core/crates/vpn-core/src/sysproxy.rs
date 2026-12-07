@@ -67,6 +67,51 @@ mod reg {
 }
 
 pub const SYSTEM_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
+/// Windows runs each value here once, at this user's next sign-in, and deletes it first.
+pub const RUN_ONCE_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\RunOnce";
+pub const RUN_ONCE_NAME: &str = "TunRayRestoreProxy";
+
+/// One change to the proxy journal at a time, across processes: the engine and `tunrayd --restore-proxy`. A wait
+/// that times out goes ahead anyway, so a stuck process can't hold the proxy setting hostage.
+#[cfg(windows)]
+struct JournalLock(windows_sys::Win32::Foundation::HANDLE);
+
+#[cfg(windows)]
+impl JournalLock {
+    fn take() -> Self {
+        use windows_sys::Win32::System::Threading::{CreateMutexW, WaitForSingleObject};
+        let name: Vec<u16> = "Local\\TunRay.SystemProxyJournal\0".encode_utf16().collect();
+        // SAFETY: a named mutex with default security, waited on once. The handle is closed in Drop.
+        unsafe {
+            let h = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
+            if !h.is_null() {
+                WaitForSingleObject(h, 5000);
+            }
+            Self(h)
+        }
+    }
+}
+
+#[cfg(windows)]
+impl Drop for JournalLock {
+    fn drop(&mut self) {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::System::Threading::ReleaseMutex;
+        if !self.0.is_null() {
+            // SAFETY: the handle came from CreateMutexW above. ReleaseMutex fails harmlessly when the wait timed out.
+            unsafe {
+                ReleaseMutex(self.0);
+                CloseHandle(self.0);
+            }
+        }
+    }
+}
+
+/// A RunOnce value that puts the proxy back at the next sign-in, in case Windows shuts down while TunRay holds it.
+struct RunOnce {
+    key: String,
+    command: String,
+}
 
 #[cfg(windows)]
 pub fn read_system() -> Result<ProxySettings> {
@@ -77,15 +122,30 @@ pub struct SystemProxy {
     key: String,
     journal: PathBuf,
     notify: bool,
+    run_once: Option<RunOnce>,
 }
 
 impl SystemProxy {
     pub fn new(journal: impl Into<PathBuf>) -> Self {
-        Self { key: SYSTEM_KEY.into(), journal: journal.into(), notify: true }
+        Self { key: SYSTEM_KEY.into(), journal: journal.into(), notify: true, run_once: None }
     }
 
     pub fn with_key(journal: impl Into<PathBuf>, key: &str) -> Self {
-        Self { key: key.into(), journal: journal.into(), notify: false }
+        Self { key: key.into(), journal: journal.into(), notify: false, run_once: None }
+    }
+
+    /// While the proxy is set, `command` sits under `key` (RUN_ONCE_KEY outside tests) as RUN_ONCE_NAME, so a shutdown
+    /// that ends TunRay before it can restore the proxy is undone at the next sign-in. Every restore removes it.
+    pub fn restore_at_sign_in(mut self, key: &str, command: String) -> Self {
+        self.run_once = Some(RunOnce { key: key.into(), command });
+        self
+    }
+
+    /// The RunOnce command, if it is set.
+    #[cfg(windows)]
+    pub fn sign_in_command(&self) -> Option<String> {
+        let r = self.run_once.as_ref()?;
+        reg::open(&r.key).ok()?.get_value(RUN_ONCE_NAME).ok()
     }
 
     pub fn journal_path(&self) -> &Path {
@@ -108,6 +168,7 @@ impl SystemProxy {
 
     #[cfg(windows)]
     pub fn enable_with(&self, http_port: u16, bypass: &str) -> Result<()> {
+        let _lock = JournalLock::take();
         if !self.journal.exists() {
             let before = reg::read(&self.key)?;
             if let Some(dir) = self.journal.parent() {
@@ -118,6 +179,11 @@ impl SystemProxy {
             std::fs::OpenOptions::new().write(true).open(&tmp)?.sync_all()?;
             std::fs::rename(&tmp, &self.journal)?;
         }
+        if let Some(r) = &self.run_once
+            && let Err(e) = reg::open(&r.key).and_then(|k| Ok(k.set_value(RUN_ONCE_NAME, &r.command)?))
+        {
+            tracing::warn!("couldn't set the proxy to be restored at the next sign-in: {e:#}");
+        }
         reg::write(&self.key, &ProxySettings { enable: 1, server: Some(format!("127.0.0.1:{http_port}")), bypass: Some(bypass.into()), auto_config_url: None })?;
         if self.notify {
             reg::notify();
@@ -127,14 +193,26 @@ impl SystemProxy {
 
     #[cfg(windows)]
     pub fn restore(&self) -> Result<bool> {
-        let Ok(bytes) = std::fs::read(&self.journal) else { return Ok(false) };
-        let before: ProxySettings = serde_json::from_slice(&bytes)?;
-        reg::write(&self.key, &before)?;
-        if self.notify {
-            reg::notify();
+        let _lock = JournalLock::take();
+        let restored = match std::fs::read(&self.journal) {
+            Ok(bytes) => {
+                let before: ProxySettings = serde_json::from_slice(&bytes)?;
+                reg::write(&self.key, &before)?;
+                if self.notify {
+                    reg::notify();
+                }
+                std::fs::remove_file(&self.journal)?;
+                true
+            }
+            Err(_) => false,
+        };
+        // Also when there was no journal, so a value left by a crash doesn't run at the next sign-in for nothing.
+        if let Some(r) = &self.run_once
+            && let Ok(k) = reg::open(&r.key)
+        {
+            let _ = k.delete_value(RUN_ONCE_NAME);
         }
-        std::fs::remove_file(&self.journal)?;
-        Ok(true)
+        Ok(restored)
     }
 
     #[cfg(not(windows))]
@@ -151,4 +229,13 @@ impl SystemProxy {
     pub fn restore(&self) -> Result<bool> {
         Ok(false)
     }
+}
+
+/// What `tunrayd --restore-proxy` does at sign-in: puts the proxy back from the journal and removes the RunOnce value,
+/// unless an engine is running. A live engine owns the journal and restores it itself when it starts.
+pub fn restore_at_sign_in(proxy: &SystemProxy, engine_running: bool) -> Result<bool> {
+    if engine_running {
+        return Ok(false);
+    }
+    proxy.restore()
 }

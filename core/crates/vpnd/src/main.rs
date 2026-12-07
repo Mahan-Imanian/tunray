@@ -188,12 +188,31 @@ fn create_pipe(name: &str, first: bool, attrs: Option<&vpn_svc::secure::Security
     }
 }
 
+/// Whether an engine for this user already listens on the pipe.
+fn engine_running(name: &str) -> bool {
+    match tokio::net::windows::named_pipe::ClientOptions::new().open(name) {
+        Ok(_) => true,
+        // ERROR_PIPE_BUSY: it's there, with every instance taken.
+        Err(e) => e.raw_os_error() == Some(231),
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let data = data_dir();
     std::fs::create_dir_all(&data)?;
     tracing_subscriber::fmt().with_env_filter(std::env::var("VPN_LOG").unwrap_or_else(|_| "info".into())).with_ansi(false).with_writer(std::io::stderr).init();
     let name = pipe_name();
+    // Run by Windows at sign-in after a shutdown that left the Windows proxy pointing at TunRay.
+    if std::env::args().any(|a| a == "--restore-proxy") {
+        let proxy = daemon::proxy_with_sign_in_restore(vpn_core::sysproxy::SystemProxy::new(data.join("sysproxy.journal.json")));
+        match vpn_core::sysproxy::restore_at_sign_in(&proxy, engine_running(&name)) {
+            Ok(true) => tracing::info!("restored the Windows proxy settings TunRay had changed before the PC shut down"),
+            Ok(false) => tracing::info!("nothing to restore, or the engine is running and restores it itself"),
+            Err(e) => tracing::warn!("could not restore the Windows proxy settings: {e:#}"),
+        }
+        return Ok(());
+    }
     let attrs = pipe_attrs();
     let first = match create_pipe(&name, true, attrs.as_ref()) {
         Ok(p) => p,

@@ -154,6 +154,14 @@ impl Default for Settings {
     }
 }
 
+/// The Windows proxy, with `tunrayd --restore-proxy` set to run at the next sign-in while TunRay holds it.
+pub fn proxy_with_sign_in_restore(proxy: SystemProxy) -> SystemProxy {
+    match std::env::current_exe() {
+        Ok(exe) => proxy.restore_at_sign_in(vpn_core::sysproxy::RUN_ONCE_KEY, format!("\"{}\" --restore-proxy", exe.display())),
+        Err(_) => proxy,
+    }
+}
+
 /// Goes wherever Windows routes it, which in VPN mode is the tunnel.
 async fn direct_probe(url: &str) -> Option<u32> {
     let client = reqwest::Client::builder().no_proxy().timeout(std::time::Duration::from_secs(6)).build().ok()?;
@@ -621,7 +629,7 @@ impl Daemon {
                 port_fallback: None,
             }),
             events,
-            sysproxy: SystemProxy::new(data.join("sysproxy.journal.json")),
+            sysproxy: proxy_with_sign_in_restore(SystemProxy::new(data.join("sysproxy.journal.json"))),
             data,
             cores,
             shutdown: CancellationToken::new(),

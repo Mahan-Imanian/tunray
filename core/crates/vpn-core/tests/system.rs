@@ -2,7 +2,7 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 #![cfg(windows)]
 
-use vpn_core::sysproxy::{BYPASS, ProxySettings, SystemProxy};
+use vpn_core::sysproxy::{BYPASS, ProxySettings, RUN_ONCE_NAME, SystemProxy, restore_at_sign_in};
 
 #[test]
 fn register_14_system_proxy_is_journaled_and_restored() {
@@ -34,6 +34,47 @@ fn register_14_system_proxy_is_journaled_and_restored() {
     assert!(!simulated_crash_then_restart.restore().unwrap(), "restore without a journal must be a no-op");
 
     let _ = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).delete_subkey_all(format!(r"Software\tunray-test\{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A shutdown can end TunRay while Whole PC holds the Windows proxy. A RunOnce value then restores it at the next sign-in.
+#[test]
+fn whole_pc_proxy_is_restored_at_the_next_sign_in() {
+    let root = format!(r"Software\tunray-test\runonce-{}", std::process::id());
+    let key = format!(r"{root}\proxy");
+    let run_once = format!(r"{root}\RunOnce");
+    let dir = std::env::temp_dir().join(format!("vpn-runonce-{}", std::process::id()));
+    let journal = dir.join("journal.json");
+    let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+    hkcu.create_subkey(&key).unwrap().0.set_value("ProxyEnable", &0u32).unwrap();
+    let engine = SystemProxy::with_key(&journal, &key).restore_at_sign_in(&run_once, r#""C:\TunRay\tunrayd.exe" --restore-proxy"#.into());
+
+    engine.enable(24557).unwrap();
+    assert_eq!(engine.sign_in_command().as_deref(), Some(r#""C:\TunRay\tunrayd.exe" --restore-proxy"#), "enabling the proxy must leave a RunOnce value");
+
+    // A clean restore removes it.
+    assert!(engine.restore().unwrap());
+    assert_eq!(engine.sign_in_command(), None);
+
+    // The PC shuts down with the proxy on. At sign-in a live engine is left to restore it itself.
+    engine.enable(24558).unwrap();
+    let at_sign_in = SystemProxy::with_key(&journal, &key).restore_at_sign_in(&run_once, "unused".into());
+    assert!(!restore_at_sign_in(&at_sign_in, true).unwrap());
+    assert!(journal.exists(), "a live engine's journal must be left alone");
+    assert_eq!(at_sign_in.read().unwrap().enable, 1);
+
+    // Without an engine, the proxy goes back and the value goes.
+    assert!(restore_at_sign_in(&at_sign_in, false).unwrap());
+    assert_eq!(at_sign_in.read().unwrap().enable, 0);
+    assert!(!journal.exists());
+    assert_eq!(at_sign_in.sign_in_command(), None);
+    let k = hkcu.open_subkey(&run_once).unwrap();
+    assert!(k.get_value::<String, _>(RUN_ONCE_NAME).is_err());
+
+    // A second run finds nothing to do.
+    assert!(!restore_at_sign_in(&at_sign_in, false).unwrap());
+
+    let _ = hkcu.delete_subkey_all(&root);
     let _ = std::fs::remove_dir_all(dir);
 }
 
