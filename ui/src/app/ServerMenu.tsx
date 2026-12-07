@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
-import { Copy, Download, Filter, Gauge, KeyRound, Pencil, Play, Plus, Power, Repeat, ShieldCheck, Trash2 } from 'lucide-react'
+import { Copy, Download, Filter, Gauge, KeyRound, Link2, Pencil, Play, Plus, Power, QrCode, Repeat, ShieldCheck, SquarePen, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
 import { Signal } from './controls'
 import { Fit } from './Fit'
 import { ms, t } from './i18n'
 import type { Row } from './rows'
+import { canShare } from './share'
 import { useDark } from './theme'
 
 type Props = {
@@ -27,6 +28,11 @@ type Props = {
   onSignIn?: (s: Row) => void
   /** Reads the certificate of a server whose link has insecure=1, for the user to trust. */
   onTrust?: (s: Row) => void
+  /** Share links and QR codes, for this server or for the whole selection when it's part of one. */
+  onCopyLink: (id: string) => void
+  onShowQr: (id: string) => void
+  shareCount: number
+  onEditLink: (s: Row) => void
   onShowGroup: (group: string) => void
   onRemove: (id: string) => void
   onTestAll: () => void
@@ -106,6 +112,19 @@ export function ServerMenu(p: Props) {
         <ContextMenuItem onClick={() => p.onTrust?.(s)}>
           <ShieldCheck /> {t('Trust certificate…')}
         </ContextMenuItem>
+      )}
+      {canShare(s) && (
+        <>
+          <ContextMenuItem onClick={() => p.onCopyLink(s.id)}>
+            <Link2 /> {p.shareCount > 1 ? t('Copy {n} links', { n: p.shareCount }) : t('Copy link')}
+          </ContextMenuItem>
+          <ContextMenuItem onClick={() => p.onShowQr(s.id)}>
+            <QrCode /> {p.shareCount > 1 ? t('Show {n} QR codes', { n: p.shareCount }) : t('Show QR code')}
+          </ContextMenuItem>
+          <ContextMenuItem onClick={() => p.onEditLink(s)}>
+            <SquarePen /> {t('Edit link…')}
+          </ContextMenuItem>
+        </>
       )}
       <ContextMenuItem onClick={() => void navigator.clipboard.writeText(s.name).then(() => toast(t('Copied'), { duration: 1500 }))}>
         <Copy /> {t('Copy name')}

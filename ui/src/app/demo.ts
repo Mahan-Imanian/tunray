@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 // In-browser stand-in for vpnd so the UI can be developed without the desktop shell.
-import type { ActivityEntry, Backend, EngineEvent, FailureCause, HealthPoint, ImportSummary, LastResult, LinkStatus, LogLine, Request, RunningApp, ServerView, Settings, Snapshot, SpeedResult, SubUpdate, SubView } from './types'
+import type { ActivityEntry, Backend, EngineEvent, ExportedLinks, FailureCause, HealthPoint, ImportSummary, LastResult, LinkStatus, LogLine, Request, RunningApp, ServerView, Settings, Snapshot, SpeedResult, SubUpdate, SubView } from './types'
 
 const seed: [string, string, string, string, string, number][] = [
   ['Frankfurt REALITY', 'Main subscription', 'VLESS', 'TCP', 'REALITY', 443],
@@ -264,6 +264,25 @@ export function createDemoBackend(): Backend {
     return { added, duplicates: 0, skipped }
   }
 
+  // Share links the way the engine writes them, made up from what the list shows. Only for the preview.
+  const SCHEME: Record<string, string> = { VLESS: 'vless', VMess: 'vmess', Trojan: 'trojan', Shadowsocks: 'ss', Hysteria2: 'hysteria2' }
+  const NET: Record<string, string> = { TCP: 'tcp', WebSocket: 'ws', gRPC: 'grpc', XHTTP: 'xhttp', UDP: 'udp' }
+  const linkOf = (s: ServerView) => {
+    const host = `203.0.113.${(parseInt(s.id.slice(-4), 16) % 200) + 10}`
+    const name = encodeURIComponent(s.name)
+    const sec = s.security === 'REALITY' ? 'reality&sni=www.example.com&fp=chrome&pbk=demo-public-key' : s.security === 'TLS' ? 'tls&sni=cdn.example.com' : 'none'
+    switch (s.protocol) {
+      case 'VMess':
+        return `vmess://${btoa(JSON.stringify({ v: '2', ps: s.name, add: host, port: String(s.port), id: 'b831381d-6324-4d53-ad4f-8cda48b30811', aid: '0', scy: 'auto', net: NET[s.transport] ?? 'tcp', tls: s.security === 'TLS' ? 'tls' : '' }))}`
+      case 'Shadowsocks':
+        return `ss://${btoa('chacha20-ietf-poly1305:demo-password').replace(/=+$/, '')}@${host}:${s.port}#${name}`
+      case 'Hysteria2':
+        return `hysteria2://demo-password@${host}:${s.port}?sni=cdn.example.com${s.hops_ports ? '&mport=20000-30000' : ''}#${name}`
+      default:
+        return `${SCHEME[s.protocol] ?? 'vless'}://${s.protocol === 'Trojan' ? 'demo-password' : 'b831381d-6324-4d53-ad4f-8cda48b30811'}@${host}:${s.port}?type=${NET[s.transport] ?? 'tcp'}&security=${sec}#${name}`
+    }
+  }
+
   async function handle(req: Request): Promise<unknown> {
     switch (req.type) {
       case 'hello':
@@ -392,6 +411,38 @@ export function createDemoBackend(): Backend {
         log('info', 'app', `Trusted the certificate of ${v.name}`)
         pushState()
         return null
+      }
+      case 'export_links': {
+        const picked = servers.filter((x) => req.ids.includes(x.id))
+        const ok = picked.filter((x) => x.protocol !== 'OpenVPN')
+        return { links: ok.map(linkOf), names: ok.map((x) => x.name), skipped: picked.filter((x) => x.protocol === 'OpenVPN').map((x) => x.name) } satisfies ExportedLinks
+      }
+      case 'replace_server': {
+        const v = servers.find((x) => x.id === req.id)
+        if (!v) throw new Error('That server no longer exists')
+        if (v.protocol === 'OpenVPN') throw new Error('OpenVPN servers have no link to edit')
+        if (req.link.trim().split(/\n/).filter((l) => l.trim()).length > 1) throw new Error('Paste one link only')
+        if (conn.live_id === req.id || conn.target_id === req.id) throw new Error('Disconnect from this server before you change its link')
+        const m = /^(vless|vmess|trojan|ss|hy2|hysteria2):\/\/(?:[^@]*@)?\[?[^\]/?#]*\]?:(\d+)/i.exec(req.link.trim())
+        if (!m) throw new Error("That link can't be read. The Logs page says why.")
+        if (req.link.trim() === linkOf(v)) return { id: v.id }
+        const net = /[?&]type=([^&#]+)/.exec(req.link)?.[1]
+        const security = /[?&]security=([^&#]+)/.exec(req.link)?.[1]
+        Object.assign(v, {
+          id: nextId(),
+          protocol: PROTO[m[1].toLowerCase()],
+          port: Number(m[2]),
+          transport: Object.entries(NET).find(([, k]) => k === net)?.[0] ?? v.transport,
+          security: security === 'reality' ? 'REALITY' : security === 'tls' ? 'TLS' : security === 'none' ? 'none' : v.security,
+          ping: null,
+          real: null,
+          tested_at: null,
+          speed: null,
+          speed_at: null,
+        })
+        log('info', 'app', `Changed the link of ${v.name}`)
+        pushState()
+        return { id: v.id }
       }
       case 'rename_server': {
         const v = servers.find((x) => x.id === req.id)

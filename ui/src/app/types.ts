@@ -150,6 +150,8 @@ export type Conflict = { kind: 'vpn_adapter' | 'system_proxy'; name: string; det
 
 export type ImportSource = { from: 'text'; text: string } | { from: 'file'; name: string; base64: string } | { from: 'url'; url: string } | { from: 'v2rayn'; path: string | null } | { from: 'app'; app: string; path: string | null }
 export type DetectedApp = { app: string; name: string; path: string; profiles: number; skipped: number; note?: string | null }
+/** Share links in list order, the server name of each, and the names of servers that have no link (OpenVPN). */
+export type ExportedLinks = { links: string[]; names: string[]; skipped: string[] }
 export type ImportSummary = { added: number; duplicates: number; skipped: string[]; ids?: string[]; group?: string | null; subscriptions?: number; notes?: string[] }
 
 export type EngineEvent =
@@ -188,6 +190,8 @@ export type Request =
   | { type: 'edit_sub'; id: string; name?: string | null; url?: string | null; auto?: boolean | null }
   | { type: 'remove_sub'; id: string; servers: boolean }
   | { type: 'rename_server'; id: string; name: string }
+  | { type: 'export_links'; ids: string[] }
+  | { type: 'replace_server'; id: string; link: string }
   | { type: 'set_server_auth'; id: string; username: string; password: string }
   | { type: 'cert_fingerprint'; id: string }
   | { type: 'pin_certificate'; id: string; sha256: string }

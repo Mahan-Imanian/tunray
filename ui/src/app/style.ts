@@ -1208,7 +1208,13 @@ export const CSS = `
 .hy .via-note { margin:2px 0 0; font-size:12px; line-height:17px; color:var(--md-warning); }
 
 .hy .row.picked .bgh { background:var(--ink-10) !important; opacity:1 !important; box-shadow:inset 3px 0 0 var(--md-primary); }
-.hy .listwrap { position:relative; }
+.hy .listwrap { position:relative; container-type:inline-size; }
+/* In a narrow list the selection bar keeps its icons and drops the labels, so it never spills over the sides. */
+@container (max-width: 600px) {
+  .hy .bulk .bl { display:none; }
+  .hy .bulk .btn:not(.armed) { padding:0 9px; }
+}
+.hy .bulk .btn.icon { padding:0 9px; }
 .hy .bulk { position:absolute; left:50%; bottom:14px; transform:translateX(-50%); display:flex; align-items:center; gap:6px; padding:6px 6px 6px 14px; border-radius:16px; background:var(--md-surface-high); box-shadow:0 4px 12px var(--sh-35), inset 0 0 0 1px var(--fg-08); z-index:5; white-space:nowrap; animation:hy-rise .2s ease-out; }
 .hy .list.has-bulk { padding-bottom:72px; }
 .hy .bulk b { white-space:nowrap; font-size:12.5px; margin-inline-end:6px; font-variant-numeric:tabular-nums; }
@@ -1231,6 +1237,18 @@ export const CSS = `
 .trust-label { font-size:12px; color:var(--t2); }
 .trust-sha { display:flex; flex-direction:column; gap:2px; padding:10px 12px; border-radius:8px; background:var(--fg-06); box-shadow:inset 0 0 0 1px var(--line); color:var(--t1); font:12px/1.5 "Cascadia Mono",Consolas,monospace; direction:ltr; text-align:left; overflow-wrap:anywhere; user-select:all; }
 .trust-note { display:flex; align-items:center; gap:8px; font-size:12px; line-height:1.5; color:var(--t2); margin:0; }
+.qr-box { display:flex; flex-direction:column; align-items:center; gap:10px; }
+.qr-name { max-width:100%; font-size:13px; font-weight:600; color:var(--t1); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; unicode-bidi:isolate; }
+.qr-img { width:min(260px, 100%); height:auto; aspect-ratio:1; image-rendering:pixelated; border-radius:8px; }
+.qr-pager { display:flex; align-items:center; gap:12px; font-size:12px; color:var(--t2); font-variant-numeric:tabular-nums; }
+.hy-dlg .qr-pager .btn { width:32px; padding:0; justify-content:center; }
+.hy-dlg .qr-pager .btn:disabled { opacity:.38; cursor:default; }
+:root[dir=rtl] .qr-pager svg { transform:scaleX(-1); }
+.qr-dlg .add-foot { flex-wrap:wrap; }
+.link-edit { width:100%; min-height:96px; resize:vertical; border-radius:8px; border:0; padding:8px 10px; background:var(--fg-06); box-shadow:inset 0 0 0 1px var(--line); color:var(--t1); font:12px/1.5 "Cascadia Mono",Consolas,monospace; direction:ltr; text-align:left; overflow-wrap:anywhere; outline:none; }
+.link-edit:focus { box-shadow:inset 0 0 0 2px var(--accent-ink); }
+.link-seen { font-size:12px; line-height:16px; color:var(--t3); margin:0; }
+.link-seen.no { color:var(--md-warning); }
 .hy .only-note { margin:6px 0 0; font-size:12px; line-height:17px; color:var(--t2); }
 .add-dlg .add-file-note { font-size:12px; line-height:17px; color:var(--t2); max-width:420px; }
 .hy .only-note.warn { color:var(--md-warning); }

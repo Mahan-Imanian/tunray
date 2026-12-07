@@ -27,6 +27,8 @@ import { UpdateOutcome, UpdatePill } from './UpdateUI'
 import { fileSource, imageOf, importable, sourceFor } from './importing'
 import { AuthDialog } from './AuthDialog'
 import { TrustDialog } from './TrustDialog'
+import { EditLinkDialog } from './EditLinkDialog'
+import { canShare, copyLinks } from './share'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import logo from '../assets/tunray.png'
@@ -37,6 +39,8 @@ const RulesPage = lazy(() => import('./pages/Rules'))
 const ActivityPage = lazy(() => import('./pages/Activity'))
 const LogsPage = lazy(() => import('./pages/Logs'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
+// The QR encoder loads only when a QR code is first shown.
+const ShareDialog = lazy(() => import('./ShareDialog').then((m) => ({ default: m.ShareDialog })))
 const PAGES: Page[] = ['overview', 'servers', 'rules', 'activity', 'logs', 'settings']
 import type { ImportSource, ImportSummary, Mode, ServerView, Settings, SpeedResult, TestKind } from './types'
 import { useTheme } from './theme'
@@ -131,6 +135,8 @@ export default function VpnApp() {
   const rail = useRail()
   const [authFor, setAuthFor] = useState<{ id: string; name: string; then: boolean } | null>(null)
   const [trustFor, setTrustFor] = useState<{ id: string; name: string } | null>(null)
+  const [qrFor, setQrFor] = useState<string[] | null>(null)
+  const [editFor, setEditFor] = useState<{ id: string; name: string; group: string } | null>(null)
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
   const [menuFor, setMenuFor] = useState<string | null>(null)
   const subs = snap?.subs ?? []
@@ -539,6 +545,9 @@ export default function VpnApp() {
     const t = setTimeout(() => setOptimistic(null), 30000)
     return () => clearTimeout(t)
   }, [optimistic, enginePhase, engineTarget, liveId])
+
+  // A share action on a server that's part of a selection covers the whole selection, like the speed test does.
+  const sharePicks = (id: string) => (picks.length > 1 && picks.includes(id) ? picks : [id])
 
   const removePicked = () => {
     if (!bulkConfirm) {
@@ -1160,6 +1169,10 @@ export default function VpnApp() {
                       }}
                       onSignIn={(s) => setAuthFor({ id: s.id, name: s.name, then: false })}
                       onTrust={(s) => setTrustFor({ id: s.id, name: s.name })}
+                      onCopyLink={(id) => void copyLinks(call, sharePicks(id)).catch(() => {})}
+                      onShowQr={(id) => setQrFor(sharePicks(id))}
+                      shareCount={picks.length > 1 && picks.includes(menuFor ?? '') ? picks.filter((id) => servers.some((x) => x.id === id && canShare(x))).length : 1}
+                      onEditLink={(s) => setEditFor({ id: s.id, name: s.name, group: s.group })}
                       onShowGroup={(g) => setGroup(g)}
                       onRemove={removeOne}
                       onTestAll={() => testIds(null)}
@@ -1172,17 +1185,20 @@ export default function VpnApp() {
                 {picks.length > 1 && (
                   <div className="bulk" role="toolbar" aria-label={t('{n} servers selected', { n: picks.length })}>
                     <b>{t('{n} selected', { n: picks.length })}</b>
-                    <button className="btn ghost" disabled={busy} onClick={() => testIds(picks)}>
+                    <button className="btn ghost" disabled={busy} onClick={() => testIds(picks)} aria-label={t('Test')}>
                       <Play size={14} aria-hidden />
-                      {t('Test')}
+                      <span className="bl">{t('Test')}</span>
                     </button>
-                    <button className="btn ghost" disabled={busy} onClick={() => testSpeed(picks)} title={t('Downloads up to {mb} MB through each server, one at a time.', { mb: speedMb })}>
+                    <button className="btn ghost" disabled={busy} onClick={() => testSpeed(picks)} aria-label={t('Speed')} title={t('Downloads up to {mb} MB through each server, one at a time.', { mb: speedMb })}>
                       <Download size={14} aria-hidden />
-                      {t('Speed')}
+                      <span className="bl">{t('Speed')}</span>
                     </button>
-                    <button className={`btn ghost danger${bulkConfirm ? ' armed' : ''}`} onClick={removePicked}>
+                    <button className="btn ghost icon" onClick={() => void copyLinks(call, picks).catch(() => {})} aria-label={t('Copy links')} title={t('Copies their share links, one per line.')}>
+                      <Link2 size={14} aria-hidden />
+                    </button>
+                    <button className={`btn ghost danger${bulkConfirm ? ' armed' : ''}`} onClick={removePicked} aria-label={bulkConfirm ? undefined : t('Remove')}>
                       <Trash2 size={14} aria-hidden />
-                      {bulkConfirm ? t('Click again to remove {n}', { n: picks.length }) : t('Remove')}
+                      {bulkConfirm ? t('Click again to remove {n}', { n: picks.length }) : <span className="bl">{t('Remove')}</span>}
                     </button>
                     <button className="btn ghost" onClick={() => setMulti(new Set())} aria-label={t('Clear selection')}>
                       <X size={14} aria-hidden />
@@ -1376,6 +1392,24 @@ export default function VpnApp() {
           setTrustFor(null)
           toast.success(t('Certificate trusted. Testing the server again.'))
           testIds([id])
+        }}
+      />
+      {qrFor && (
+        <Suspense fallback={null}>
+          <ShareDialog ids={qrFor} call={call} onClose={() => setQrFor(null)} />
+        </Suspense>
+      )}
+      <EditLinkDialog
+        server={editFor}
+        fromSub={!!editFor && subs.some((x) => x.name === editFor.group)}
+        call={call}
+        onClose={() => setEditFor(null)}
+        onSaved={(oldId, newId) => {
+          setEditFor(null)
+          if (selPick === oldId) setSel(newId)
+          setMulti((m) => (m.has(oldId) ? new Set([...m].map((x) => (x === oldId ? newId : x))) : m))
+          toast.success(t('Link saved. Testing the server again.'))
+          testIds([newId])
         }}
       />
       <AddDialog

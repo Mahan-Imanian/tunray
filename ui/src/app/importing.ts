@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
+import { t } from './i18n'
 import type { ImportSource } from './types'
 
 export function imageOf(items: DataTransferItemList | undefined): Blob | null {
@@ -28,4 +29,28 @@ export async function fileSource(file: File): Promise<ImportSource> {
   let bin = ''
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
   return { from: 'file', name: file.name, base64: btoa(bin) }
+}
+
+const PROTOCOL: Record<string, string> = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', ss: 'Shadowsocks', hy2: 'Hysteria2', hysteria2: 'Hysteria2', wireguard: 'WireGuard', wg: 'WireGuard' }
+
+/** What pasted text looks like, for the line under the box. `links` counts servers when it can tell. */
+export function describe(text: string): { ok: boolean; label: string; links?: number } | null {
+  const s = text.trim()
+  if (!s) return null
+  if (/^https?:\/\/\S+$/i.test(s)) return { ok: true, label: t('A subscription address. It updates by itself from now on.') }
+  if (/^\s*proxies\s*:/m.test(s)) return { ok: true, label: t('A Clash config') }
+  if (/"outbounds"\s*:/.test(s)) return { ok: true, label: t('A sing-box config') }
+  if (/^\s*remote\s+\S+/m.test(s) && (/^\s*client\s*$/m.test(s) || /<ca>/.test(s)) && !s.includes('://')) return { ok: true, label: t('An OpenVPN config. It runs in VPN mode.'), links: 1 }
+  const counts = new Map<string, number>()
+  for (const m of s.matchAll(/(^|\s)([a-z][a-z0-9+]{1,15}):\/\//gim)) {
+    const k = m[2].toLowerCase()
+    counts.set(k, (counts.get(k) ?? 0) + 1)
+  }
+  const total = [...counts.values()].reduce((a, b) => a + b, 0)
+  if (total) {
+    const kinds = [...counts.entries()].map(([k, n]) => `${PROTOCOL[k] ?? k} ${n}`).join(' · ')
+    return { ok: true, label: `${total === 1 ? t('1 link') : t('{n} links', { n: total })} · ${kinds}`, links: total }
+  }
+  if (/^[A-Za-z0-9+/=_\-\s]{40,}$/.test(s)) return { ok: true, label: t('A base64 server list') }
+  return { ok: false, label: t("This doesn't look like server links yet.") }
 }
