@@ -459,18 +459,18 @@ impl Controller {
     }
 
     /// The check a quick start skipped. A miss is tried again with the same Xray while the server still answers through
-    /// Xray's own port, for up to AFTER_LIVE_GRACE: the first handshakes through a server after a cold start can take
-    /// seconds, and a restart would make them slow again. A miss after that stops this session, unless another has
-    /// replaced it meanwhile.
+    /// Xray's own port, until AFTER_LIVE_GRACE after the check began: the first handshakes through a server after a cold
+    /// start can take seconds, and a restart would make them slow again. The first check runs in full as before, and
+    /// everything after it ends with the grace. A miss after that stops this session, unless another has replaced it
+    /// meanwhile.
     fn check_after_start(self: &Arc<Self>, generation: u64, later: Later, probe: String, names: Vec<String>) -> tokio::task::JoinHandle<()> {
         let me = self.clone();
         tokio::spawn(async move {
             let t0 = std::time::Instant::now();
+            let left = || AFTER_LIVE_GRACE.saturating_sub(t0.elapsed());
+            let mut r = check_live(&later, &probe).await;
+            let mut tries = 0u64;
             let checked = loop {
-                let r = match &later {
-                    Later::Full(l) => verify(l, &probe, async { Ok(()) }).await,
-                    _ => through_adapter(&probe).await,
-                };
                 let e = match r {
                     Ok(ms) => break Ok(ms),
                     Err(e) => e,
@@ -483,18 +483,23 @@ impl Controller {
                 };
                 // verify() has just asked the server when it says it didn't answer.
                 let server = match local {
-                    Some(l) if !firewall && t0.elapsed() < AFTER_LIVE_GRACE && !text.contains(SERVER_SILENT) => server_answers(l, &probe).await,
+                    Some(l) if !firewall && !left().is_zero() && !text.contains(SERVER_SILENT) => tokio::time::timeout(left(), server_answers(l, &probe)).await.unwrap_or(false),
                     _ => false,
                 };
-                match after_live_next(server, firewall, t0.elapsed()) {
-                    AfterLive::Fail => break Err(e),
-                    AfterLive::Retry => {
-                        tracing::info!("VPN mode missed its check after going live, but the server answers through Xray, so it's checked again: {text}");
-                        // Windows keeps a failed lookup for a while, and would answer the next one from it.
-                        flush_dns();
-                        tokio::time::sleep(Duration::from_secs(1)).await;
-                    }
+                if after_live_next(server, firewall, t0.elapsed()) == AfterLive::Fail {
+                    break Err(e);
                 }
+                tracing::info!("VPN mode missed its check after going live, but the server answers through Xray, so it's checked again: {text}");
+                // Windows keeps a failed lookup for a while, and would answer the next one from it.
+                if text.contains(LOOKUPS_FAILED) {
+                    flush_dns();
+                }
+                tries += 1;
+                tokio::time::sleep(Duration::from_secs(tries.min(3)).min(left())).await;
+                r = match tokio::time::timeout(left(), check_live(&later, &probe)).await {
+                    Ok(r) => r,
+                    Err(_) => break Err(e),
+                };
             };
             match checked {
                 Ok(ms) => {
@@ -1134,6 +1139,17 @@ const AFTER_LIVE_GRACE: Duration = Duration::from_secs(30);
 /// What `verify` says when the server itself didn't answer through Xray's own port.
 const SERVER_SILENT: &str = "The server did not answer through Xray";
 
+/// What `lookups_through_adapter` says when the system resolver found nothing through the adapter.
+const LOOKUPS_FAILED: &str = "DNS lookups through the VPN adapter failed";
+
+/// One run of the check after going live.
+async fn check_live(later: &Later, probe: &str) -> Result<u32> {
+    match later {
+        Later::Full(l) => verify(l, probe, async { Ok(()) }).await,
+        _ => through_adapter(probe).await,
+    }
+}
+
 #[derive(Debug, PartialEq)]
 enum AfterLive {
     Retry,
@@ -1517,7 +1533,7 @@ async fn lookups_through_adapter(probe: &str) -> Result<()> {
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    bail!("DNS lookups through the VPN adapter failed for {host}: {last}")
+    bail!("{LOOKUPS_FAILED} for {host}: {last}")
 }
 
 /// Removes TunRay's adapter device left from an earlier session. Windows keeps it, disconnected, after Xray closes the
