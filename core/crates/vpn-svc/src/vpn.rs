@@ -46,6 +46,15 @@ impl Engine {
         }
     }
 
+    /// The adapter OpenVPN's tunnel is on, when OpenVPN carries the session.
+    fn openvpn_adapter(&self) -> Option<&'static str> {
+        match self {
+            Engine::Xray(..) => None,
+            Engine::OpenVpn(_) => Some(netenv::OWN_ADAPTER),
+            Engine::Fronted(..) => Some(netenv::OVPN_ADAPTER),
+        }
+    }
+
     fn xray(&self) -> Option<&Supervisor> {
         match self {
             Engine::Xray(s, _) | Engine::Fronted(s, _) => Some(s),
@@ -375,9 +384,10 @@ impl Controller {
                 self.refresh_tunnels();
                 let generation = self.generation.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
                 let monitor = self.monitor(&engine, generation);
+                let ovpn = engine.openvpn_adapter();
                 let check = match later {
                     Later::Nothing => None,
-                    later => Some(self.check_after_start(generation, later, plan.probe.clone(), names)),
+                    later => Some(self.check_after_start(generation, later, plan.probe.clone(), names, ovpn)),
                 };
                 *slot = Some(Session { generation, engine, monitor, check, base_rules });
                 flush_dns();
@@ -468,8 +478,9 @@ impl Controller {
     /// Xray's own port, until AFTER_LIVE_GRACE after the check began: the first handshakes through a server after a cold
     /// start can take seconds, and a restart would make them slow again. The first check runs in full as before, and
     /// everything after it ends with the grace. A miss after that stops this session, unless another has replaced it
-    /// meanwhile.
-    fn check_after_start(self: &Arc<Self>, generation: u64, later: Later, probe: String, names: Vec<String>) -> tokio::task::JoinHandle<()> {
+    /// meanwhile. `ovpn` is OpenVPN's adapter when OpenVPN carries the session, so a tunnel that passes nothing is told
+    /// apart from a fault on this PC.
+    fn check_after_start(self: &Arc<Self>, generation: u64, later: Later, probe: String, names: Vec<String>, ovpn: Option<&'static str>) -> tokio::task::JoinHandle<()> {
         let me = self.clone();
         tokio::spawn(async move {
             let t0 = std::time::Instant::now();
@@ -506,6 +517,10 @@ impl Controller {
                     Ok(r) => r,
                     Err(_) => break Err(e),
                 };
+            };
+            let checked = match (checked, ovpn) {
+                (Err(e), Some(adapter)) => Err(blame_openvpn(adapter, e).await),
+                (c, _) => c,
             };
             match checked {
                 Ok(ms) => {
@@ -1029,7 +1044,7 @@ impl Controller {
             }
         }
         wait_for_lookups(&plan.probe).await;
-        let checked = if plan.quick { wait_adapter().await.map(|()| 0) } else { tcp_through_adapter(&dns).await };
+        let checked = if plan.quick { wait_adapter().await.map(|()| 0) } else { tcp_through_adapter(&dns).await.map_err(no_traffic) };
         match checked {
             Ok(ms) => Ok((Engine::OpenVpn(run), ms, if plan.quick { Later::Adapter(None) } else { Later::Nothing }, Vec::new())),
             Err(e) => {
@@ -1147,7 +1162,7 @@ impl Controller {
         let ms = if plan.quick {
             0
         } else {
-            match tcp_through_openvpn().await {
+            match tcp_from_adapter(netenv::OVPN_ADAPTER).await {
                 Ok(ms) => ms,
                 Err(e) => {
                     tracing::warn!("no quick round trip through OpenVPN ({e:#}), so the full check runs now");
@@ -1565,16 +1580,52 @@ fn log_tun_lines(supervisor: &Supervisor) {
     });
 }
 
-/// One TCP handshake to a DoH resolver Xray uses, sent from OpenVPN's adapter address so it can only leave through
-/// OpenVPN's tunnel. A real round trip, shown as the connect time while the full check runs after going live. Port 443
-/// only: Xray blocks port 53 outside its own adapter.
-async fn tcp_through_openvpn() -> Result<u32> {
-    let ip = netenv::adapters()?.into_iter().find(|a| a.name == netenv::OVPN_ADAPTER).and_then(|a| a.ipv4.first().map(|(ip, _)| *ip)).context("OpenVPN's adapter has no address")?;
+/// One TCP handshake to a DoH resolver, sent from the address of OpenVPN's adapter (`OVPN_ADAPTER` behind Xray,
+/// `OWN_ADAPTER` alone) so it can only leave through OpenVPN's tunnel. A real round trip, shown as the connect time
+/// while the full check runs after going live. Port 443 only: Xray blocks port 53 outside its own adapter.
+async fn tcp_from_adapter(adapter: &str) -> Result<u32> {
+    let ip = netenv::adapters()?.into_iter().find(|a| a.name == adapter).and_then(|a| a.ipv4.first().map(|(ip, _)| *ip)).context(OVPN_NO_ADDRESS)?;
     let r = first_handshake(ip, &[std::net::Ipv4Addr::new(1, 1, 1, 1), std::net::Ipv4Addr::new(8, 8, 8, 8)], 443, Duration::from_secs(3)).await;
     if r.is_ok() {
         tracing::info!("traffic passed through OpenVPN's tunnel");
     }
     r
+}
+
+const OVPN_NO_ADDRESS: &str = "OpenVPN's adapter has no address";
+
+/// Whether Windows reported a firewall (WSAEACCES) in an error. Then this PC is in the way, not the server.
+fn refused_here(e: &anyhow::Error) -> bool {
+    let text = format!("{e:#}");
+    text.contains(vpn_svc::proto::FIREWALL_BLOCKED) || text.contains("os error 10013")
+}
+
+/// A TCP handshake through OpenVPN's tunnel that failed after Windows' routes were found to lead into it: the server
+/// took the sign-in and passes nothing. Other failures, a firewall's refusal or an adapter that isn't up, stay as they
+/// are, and they keep the markers that say the fault is on this PC.
+fn no_traffic(e: anyhow::Error) -> anyhow::Error {
+    if refused_here(&e) || !format!("{e:#}").contains(vpn_svc::proto::ADAPTER_TRAFFIC_FAILED) {
+        return e;
+    }
+    anyhow::anyhow!("{}: {}", vpn_svc::proto::OVPN_NO_TRAFFIC, e.root_cause())
+}
+
+/// A check through an OpenVPN session that failed after going live, told apart with one handshake from the tunnel's own
+/// address. Without an answer there either, the server passes nothing. With one, the tunnel works and the check's own
+/// error stays, so a fault on this PC isn't blamed on the server.
+async fn blame_openvpn(adapter: &str, e: anyhow::Error) -> anyhow::Error {
+    if refused_here(&e) {
+        return e;
+    }
+    match tcp_from_adapter(adapter).await {
+        Ok(_) => e,
+        // Gone or unaddressed, the adapter says nothing about the server.
+        Err(raw) if refused_here(&raw) || format!("{raw:#}").contains(OVPN_NO_ADDRESS) => e,
+        Err(raw) => {
+            tracing::warn!("the check through OpenVPN failed ({e:#}), and a handshake from its tunnel's address got no answer either ({raw:#})");
+            anyhow::anyhow!("{}: {}", vpn_svc::proto::OVPN_NO_TRAFFIC, raw.root_cause())
+        }
+    }
 }
 
 /// TCP handshakes from `from` to every host at once. The first to finish wins, with its time. All share one timeout.
@@ -1754,6 +1805,37 @@ mod tests {
         ] {
             assert!(!adapter_failed(text), "{text}");
         }
+    }
+
+    #[test]
+    fn a_tunnel_that_passes_nothing_is_the_servers_fault() {
+        use vpn_svc::proto::{ADAPTER_TRAFFIC_FAILED, FIREWALL_BLOCKED, OVPN_NO_TRAFFIC};
+        // tcp_through_adapter's errors, as it builds them.
+        let silent = anyhow::anyhow!("no answer from 1.1.1.1:53 through the tunnel").context(ADAPTER_TRAFFIC_FAILED);
+        let e = format!("{:#}", super::no_traffic(silent));
+        assert_eq!(e, format!("{OVPN_NO_TRAFFIC}: no answer from 1.1.1.1:53 through the tunnel"));
+        // No marker of a fault on this PC is left in it.
+        assert!(!e.contains(ADAPTER_TRAFFIC_FAILED), "{e}");
+        let refused = anyhow::Error::from(std::io::Error::from_raw_os_error(10013)).context(FIREWALL_BLOCKED).context(ADAPTER_TRAFFIC_FAILED);
+        let e = format!("{:#}", super::no_traffic(refused));
+        assert!(e.contains(FIREWALL_BLOCKED) && !e.contains(OVPN_NO_TRAFFIC), "{e}");
+        // An adapter that never came up isn't the tunnel passing nothing.
+        let down = anyhow::anyhow!("Xray's VPN adapter did not come up");
+        assert_eq!(format!("{:#}", super::no_traffic(down)), "Xray's VPN adapter did not come up");
+    }
+
+    #[tokio::test]
+    async fn a_check_through_openvpn_keeps_its_error_unless_the_tunnel_is_silent() {
+        use vpn_svc::proto::{FIREWALL_BLOCKED, OVPN_NO_TRAFFIC};
+        // A firewall's refusal is kept without another handshake.
+        let e = anyhow::anyhow!("os error 10013").context(FIREWALL_BLOCKED);
+        let kept = format!("{:#}", super::blame_openvpn(vpn_core::netenv::OVPN_ADAPTER, e).await);
+        assert!(kept.starts_with(FIREWALL_BLOCKED), "{kept}");
+        // An adapter that isn't there says nothing about the server. Only reads the adapter list.
+        let e = anyhow::anyhow!("The server did not answer through Xray");
+        let kept = format!("{:#}", super::blame_openvpn("TunRay test adapter that doesn't exist", e).await);
+        assert_eq!(kept, "The server did not answer through Xray");
+        assert!(!kept.contains(OVPN_NO_TRAFFIC));
     }
 
     #[test]

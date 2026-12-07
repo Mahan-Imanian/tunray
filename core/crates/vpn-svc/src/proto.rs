@@ -52,6 +52,9 @@ pub const ADAPTER_TRAFFIC_FAILED: &str = "Traffic did not pass through the VPN a
 /// Starts a Start error when OpenVPN on its own connected and was meant to carry all traffic, but Windows doesn't route
 /// the test addresses into its adapter.
 pub const OVPN_ROUTES_MISSING: &str = "OpenVPN connected, but Windows doesn't send traffic into its tunnel";
+/// Starts an error when OpenVPN signed in and Windows routes into its tunnel, but a TCP handshake from the tunnel's
+/// own address got no answer. The server took the sign-in and passes nothing, which nothing on this PC can fix.
+pub const OVPN_NO_TRAFFIC: &str = "OpenVPN signed in, but no traffic passed through its tunnel";
 /// Starts a Start error when the kill switch was asked for while VPN mode goes through another VPN's adapter.
 pub const KILL_SWITCH_CHAINED: &str = "The kill switch can't be used while VPN mode goes through another VPN";
 /// Starts a Start error when the kill switch was asked for while another VPN is connected. It would cut that VPN off.
