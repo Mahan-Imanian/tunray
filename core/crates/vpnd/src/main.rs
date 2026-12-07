@@ -12,7 +12,7 @@ mod vpnsvc;
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 /// Open connections from the app. With none, and no connection to keep up, the engine exits.
 static CLIENTS: AtomicUsize = AtomicUsize::new(0);
@@ -127,6 +127,8 @@ async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Value) 
                 daemon.shutdown.cancel();
                 serde_json::Value::Null
             }
+            // Answered in serve_client, which knows the connection.
+            Request::WatchTraffic { .. } => serde_json::Value::Null,
         })
     }
     .await;
@@ -149,9 +151,13 @@ async fn serve_client(daemon: Arc<Daemon>, pipe: NamedPipeServer) {
     });
     let mut events = daemon.events.subscribe();
     let ev_tx = tx.clone();
+    // Traffic goes only to connections that asked for it.
+    let watching = Arc::new(AtomicBool::new(false));
+    let wants_traffic = watching.clone();
     let forward = tokio::spawn(async move {
         loop {
             match events.recv().await {
+                Ok(Event::Traffic { .. }) if !wants_traffic.load(Ordering::SeqCst) => {}
                 Ok(event) => {
                     if let Ok(s) = serde_json::to_string(&ServerMessage::Push { event: Box::new(event) })
                         && ev_tx.send(s).is_err()
@@ -167,6 +173,11 @@ async fn serve_client(daemon: Arc<Daemon>, pipe: NamedPipeServer) {
     let mut lines = BufReader::new(read).lines();
     while let Ok(Some(line)) = lines.next_line().await {
         let Ok(msg) = serde_json::from_str::<ClientMessage>(&line) else { continue };
+        if let Request::WatchTraffic { on } = msg.req
+            && watching.swap(on, Ordering::SeqCst) != on
+        {
+            daemon.watch_traffic(on);
+        }
         let d = daemon.clone();
         let tx = tx.clone();
         tokio::spawn(async move {
@@ -177,6 +188,9 @@ async fn serve_client(daemon: Arc<Daemon>, pipe: NamedPipeServer) {
         });
     }
     forward.abort();
+    if watching.swap(false, Ordering::SeqCst) {
+        daemon.watch_traffic(false);
+    }
     drop(tx);
     let _ = writer.await;
     CLIENTS.fetch_sub(1, Ordering::SeqCst);

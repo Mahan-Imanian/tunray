@@ -51,6 +51,9 @@ struct Testing {
     queue: Vec<Profile>,
     /// A request that couldn't join (this run was cancelled): it starts as a fresh run when this one ends.
     next: Option<NextTest>,
+    /// Set for a run the engine started on its own schedule: the server that was live then. A request from the user
+    /// that joins the run clears it, so the run is the user's from then on.
+    background: Option<String>,
 }
 
 struct NextTest {
@@ -141,6 +144,10 @@ pub struct Settings {
     pub fragment_settings: vpn_core::antifilter::Fragment,
     /// TLS fingerprint for links that name none. Empty keeps Xray's own, as before this setting existed.
     pub default_fingerprint: String,
+    /// Minutes between real tests of the live server's group while connected: 0 (off), 15, 30 or 60.
+    pub retest_minutes: u32,
+    /// After a background retest, move to a server that answered much faster than the live one.
+    pub switch_to_faster: bool,
 }
 
 impl Default for Settings {
@@ -177,9 +184,16 @@ impl Default for Settings {
             fragment: false,
             fragment_settings: vpn_core::antifilter::Fragment::default(),
             default_fingerprint: String::new(),
+            retest_minutes: 0,
+            switch_to_faster: false,
         }
     }
 }
+
+/// The intervals the background retest offers, in minutes. 0 is off.
+const RETEST_CHOICES: [u32; 4] = [0, 15, 30, 60];
+/// A background run tests this many servers at once, so it stays light next to the live connection.
+const RETEST_CONCURRENCY: usize = 4;
 
 /// New subscription options from an EditSub. None leaves one as it is, and an empty string clears it.
 #[derive(Debug, Default)]
@@ -224,6 +238,7 @@ pub(crate) fn check_settings(next: &mut Settings) -> Result<()> {
     if !vpn_core::antifilter::valid_fingerprint(&next.default_fingerprint) {
         bail!("That TLS fingerprint isn't one Xray knows");
     }
+    next.retest_minutes = RETEST_CHOICES.into_iter().find(|&m| m >= next.retest_minutes).unwrap_or(60);
     Ok(())
 }
 
@@ -760,6 +775,18 @@ pub struct Daemon {
     unsaved_failures: std::sync::atomic::AtomicUsize,
     /// A speed test of the live connection is running.
     speed_current: std::sync::atomic::AtomicBool,
+    /// App connections that asked for `Event::Traffic`. The counters are read only while this is above zero.
+    traffic_watchers: std::sync::atomic::AtomicUsize,
+    /// A read of the traffic counters is running, so a slow one doesn't pile up.
+    traffic_busy: std::sync::atomic::AtomicBool,
+    /// Speeds and totals since connecting, and the last totals for the snapshot.
+    traffic: std::sync::Mutex<(vpn_core::xray::stats::Meter, Option<TrafficTotals>)>,
+    /// The service version the current service link answered Hello with, so traffic isn't asked of an older one.
+    svc_version: std::sync::Mutex<Option<(std::sync::Weak<crate::vpnsvc::SvcLink>, u32)>>,
+    /// When a connection last went live on a server, in Unix ms. A background move waits 10 minutes after it.
+    last_switch: std::sync::atomic::AtomicU64,
+    /// When the last background retest started, in Unix ms.
+    retest_last: std::sync::atomic::AtomicU64,
     logfile: crate::diagnostics::LogFile,
 }
 
@@ -865,6 +892,12 @@ impl Daemon {
             live_under_block: Default::default(),
             unsaved_failures: Default::default(),
             speed_current: Default::default(),
+            traffic_watchers: Default::default(),
+            traffic_busy: Default::default(),
+            traffic: Default::default(),
+            svc_version: Default::default(),
+            last_switch: Default::default(),
+            retest_last: Default::default(),
             logfile,
         });
         for note in unreadable {
@@ -1072,8 +1105,9 @@ impl Daemon {
                 vpn_mode: inner.settings.vpn_mode,
                 vpn_service: inner.vpn_service.into(),
                 blocked: self.blocked.load(std::sync::atomic::Ordering::SeqCst),
+                traffic: self.traffic.lock().ok().and_then(|t| t.1),
             },
-            testing: inner.testing.as_ref().map(|t| TestingView { kind: t.kind.clone(), done: t.done, total: t.total, started_at: t.started_at }),
+            testing: inner.testing.as_ref().map(|t| TestingView { kind: t.kind.clone(), done: t.done, total: t.total, started_at: t.started_at, background: t.background.is_some() }),
             core: self.core_view(),
             conflicts: inner.conflicts.clone(),
             health: self.health.lock().map(|h| h.iter().cloned().collect()).unwrap_or_default(),
@@ -1313,6 +1347,10 @@ impl Daemon {
             if profiles.is_empty() {
                 bail!("There are no servers to test");
             }
+            // The user's own test goes first: a background run of another kind is cancelled, and this one starts after it.
+            if let Some(t) = inner.testing.as_mut().filter(|t| t.background.is_some() && t.kind != kind) {
+                t.cancel.cancel();
+            }
             let running = inner.testing.as_ref().map(|t| (&t.kind, t.cancel.is_cancelled()));
             // A speed test of the live connection shares the line, so a run of them waits for it.
             if kind == TestKind::Speed && self.speed_current.load(std::sync::atomic::Ordering::SeqCst) {
@@ -1328,6 +1366,7 @@ impl Daemon {
                 }
                 TestJoin::Join => {
                     if let Some(t) = inner.testing.as_mut() {
+                        t.background = None;
                         let fresh: Vec<Profile> = profiles.into_iter().filter(|p| t.planned.insert(p.id.clone())).collect();
                         t.total += fresh.len();
                         t.queue.extend(fresh);
@@ -1347,6 +1386,7 @@ impl Daemon {
                         planned: profiles.iter().map(|p| p.id.clone()).collect(),
                         queue: Vec::new(),
                         next: None,
+                        background: None,
                     });
                     (profiles, cancel)
                 }
@@ -1381,10 +1421,11 @@ impl Daemon {
                 }
                 profiles = more;
             }
-            let (total, next) = {
+            let (total, next, background) = {
                 let mut inner = self.inner.lock().await;
                 let t = inner.testing.take();
                 let total = t.as_ref().map_or(profiles.len(), |t| t.total);
+                let background = t.as_ref().and_then(|t| Some((t.background.clone()?, t.planned.iter().cloned().collect::<Vec<_>>())));
                 let next = t.and_then(|t| t.next).and_then(|n| {
                     let ps: Vec<Profile> = inner.profiles.iter().filter(|p| n.ids.as_ref().is_none_or(|ids| ids.contains(&p.id))).cloned().collect();
                     (!ps.is_empty()).then_some((ps, n.kind, n.concurrency))
@@ -1399,14 +1440,18 @@ impl Daemon {
                         planned: ps.iter().map(|p| p.id.clone()).collect(),
                         queue: Vec::new(),
                         next: None,
+                        background: None,
                     });
                 }
                 self.persist(&inner);
-                (total, next.map(|n| (n, inner.testing.as_ref().map(|t| t.cancel.clone()).unwrap_or_default())))
+                (total, next.map(|n| (n, inner.testing.as_ref().map(|t| t.cancel.clone()).unwrap_or_default())), background)
             };
             let ran = failed.is_none();
-            if let Some(e) = failed {
-                self.notice("error", "The test could not run", Some(format!("{e:#}")));
+            match failed {
+                // Nobody asked for a background run, so its trouble goes to the log only.
+                Some(e) if background.is_some() => self.push_log("warning", "app", format!("The background retest could not run: {e:#}")),
+                Some(e) => self.notice("error", "The test could not run", Some(format!("{e:#}"))),
+                None => {}
             }
             let unsaved = self.unsaved_failures.swap(0, std::sync::atomic::Ordering::SeqCst);
             if unsaved > 0 {
@@ -1426,9 +1471,14 @@ impl Daemon {
                 });
             }
             let auto = self.inner.lock().await.settings.remove_failed_after_test;
-            let removed = if auto && ran && kind == TestKind::Real && ok > 0 && !cancel.is_cancelled() { self.remove_failed().await.unwrap_or(0) } else { 0 };
-            let _ = self.events.send(Event::TestFinished { kind: kind.clone(), ok, total, cancelled: cancel.is_cancelled(), removed });
+            // Servers are never removed after a run the user didn't start.
+            let removed = if auto && ran && kind == TestKind::Real && ok > 0 && !cancel.is_cancelled() && background.is_none() { self.remove_failed().await.unwrap_or(0) } else { 0 };
+            let _ = self.events.send(Event::TestFinished { kind: kind.clone(), ok, total, cancelled: cancel.is_cancelled(), removed, background: background.is_some() });
             self.broadcast_state().await;
+            if let Some((live, tested)) = background.filter(|_| ran && !cancel.is_cancelled()) {
+                let me = self.clone();
+                tokio::spawn(async move { me.move_if_faster(live, tested).await });
+            }
             let Some(((ps, k, c), token)) = next else { break };
             (profiles, kind, concurrency, cancel) = (ps, k, c, token);
         }
@@ -1732,6 +1782,179 @@ impl Daemon {
         }
     }
 
+    /// One app connection starts or stops watching the live traffic.
+    pub fn watch_traffic(&self, on: bool) {
+        use std::sync::atomic::Ordering::SeqCst;
+        if on {
+            self.traffic_watchers.fetch_add(1, SeqCst);
+        } else {
+            let _ = self.traffic_watchers.try_update(SeqCst, SeqCst, |n| n.checked_sub(1));
+        }
+    }
+
+    /// Run once a second. Reads the live core's counters while someone watches, and forgets the totals once the
+    /// connection is off, so the next one counts from zero.
+    async fn tick_traffic(self: &Arc<Self>) {
+        use std::sync::atomic::Ordering::SeqCst;
+        let watched = self.traffic_watchers.load(SeqCst) > 0;
+        let counted = self.traffic.lock().is_ok_and(|t| t.1.is_some());
+        if !watched && !counted {
+            return;
+        }
+        let (phase, vpn, port, generation) = {
+            let inner = self.inner.lock().await;
+            (inner.phase.clone(), inner.vpn.is_some(), inner.session.as_ref().and_then(|s| s.metrics_port), self.conn_gen.load(SeqCst))
+        };
+        if phase == ConnPhase::Off {
+            if counted && let Ok(mut t) = self.traffic.lock() {
+                *t = Default::default();
+            }
+            return;
+        }
+        if !watched || phase != ConnPhase::On || self.traffic_busy.swap(true, SeqCst) {
+            return;
+        }
+        let reading = if vpn {
+            self.svc_traffic().await
+        } else if let Some(port) = port {
+            // Another connect picks new ports, so the generation and port together name this core.
+            vpn_core::xray::stats::read(port).await.ok().map(|c| ((generation << 16) | u64::from(port), c))
+        } else {
+            None
+        };
+        self.traffic_busy.store(false, SeqCst);
+        let Some((source, counters)) = reading else { return };
+        let t = match self.traffic.lock() {
+            Ok(mut g) => {
+                let t = g.0.sample(source, counters, std::time::Instant::now());
+                g.1 = Some(TrafficTotals { up_total: t.up_total, down_total: t.down_total });
+                t
+            }
+            Err(_) => return,
+        };
+        let _ = self.events.send(Event::Traffic { up_per_sec: t.up_per_sec, down_per_sec: t.down_per_sec, up_total: t.up_total, down_total: t.down_total });
+    }
+
+    /// VPN mode's counters from the service, when the link is up and the service is new enough to give them. Never
+    /// starts the service or a link to it.
+    async fn svc_traffic(self: &Arc<Self>) -> Option<(u64, vpn_core::xray::stats::Counters)> {
+        let link = self.svc.lock().await.clone().filter(|l| l.alive())?;
+        let ask = std::time::Duration::from_secs(3);
+        let known = self.svc_version.lock().ok().and_then(|g| g.as_ref().filter(|(w, _)| w.upgrade().is_some_and(|l| Arc::ptr_eq(&l, &link))).map(|(_, v)| *v));
+        let version = match known {
+            Some(v) => v,
+            None => {
+                let hello = tokio::time::timeout(ask, link.call(vpn_svc::proto::Request::Hello)).await.ok()?.ok()?;
+                let v = serde_json::from_value::<vpn_svc::proto::Hello>(hello).ok()?.version;
+                if let Ok(mut g) = self.svc_version.lock() {
+                    *g = Some((Arc::downgrade(&link), v));
+                }
+                v
+            }
+        };
+        if version < vpn_svc::proto::TRAFFIC_VERSION {
+            return None;
+        }
+        let reply = tokio::time::timeout(ask, link.call(vpn_svc::proto::Request::Traffic)).await.ok()?.ok()?;
+        let t: vpn_svc::proto::Traffic = serde_json::from_value::<Option<_>>(reply).ok()??;
+        // The top bit keeps the service's session numbers apart from App ports cores.
+        Some(((1 << 63) | t.session, vpn_core::xray::stats::Counters { up: t.up, down: t.down }))
+    }
+
+    /// Run every 30 seconds. Starts the background retest when it's on and due.
+    async fn maybe_retest(self: &Arc<Self>) {
+        use std::sync::atomic::Ordering::SeqCst;
+        let (every, since, busy) = {
+            let inner = self.inner.lock().await;
+            let busy = inner.testing.is_some() || self.speed_current.load(SeqCst) || self.recovering.load(SeqCst) || self.blocked.load(SeqCst);
+            (inner.settings.retest_minutes, inner.since.filter(|_| inner.phase == ConnPhase::On), busy)
+        };
+        if crate::resilience::retest_due(every, since, self.retest_last.load(SeqCst), now_ms(), busy) {
+            self.background_retest().await;
+        }
+    }
+
+    /// Starts a real test of the live server's group, at most 200 servers with the live one first, 4 at a time.
+    async fn background_retest(self: &Arc<Self>) {
+        let (profiles, cancel) = {
+            let mut inner = self.inner.lock().await;
+            let live = inner.session.as_ref().map(|s| s.profile.id.clone()).or_else(|| inner.vpn.as_ref().map(|v| v.0.id.clone()));
+            let Some(live) = live.filter(|_| inner.phase == ConnPhase::On && inner.testing.is_none()) else { return };
+            let Some(group) = inner.profiles.iter().find(|p| p.id == live).map(|p| p.group.clone()) else { return };
+            let vpn_mode = inner.settings.vpn_mode;
+            let mut profiles: Vec<Profile> = inner.profiles.iter().filter(|p| p.group == group && (vpn_mode || !matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }))).cloned().collect();
+            profiles.sort_by_key(|p| p.id != live);
+            profiles.truncate(crate::resilience::RETEST_MAX);
+            let cancel = CancellationToken::new();
+            inner.testing = Some(Testing {
+                kind: TestKind::Real,
+                done: 0,
+                total: profiles.len(),
+                started_at: now_ms(),
+                cancel: cancel.clone(),
+                planned: profiles.iter().map(|p| p.id.clone()).collect(),
+                queue: Vec::new(),
+                next: None,
+                background: Some(live),
+            });
+            self.retest_last.store(now_ms(), std::sync::atomic::Ordering::SeqCst);
+            (profiles, cancel)
+        };
+        self.push_log("info", "app", format!("Retesting {} server(s) in the background", profiles.len()));
+        self.broadcast_state().await;
+        let me = self.clone();
+        tokio::spawn(async move { me.run_tests(profiles, TestKind::Real, Some(RETEST_CONCURRENCY), cancel).await });
+    }
+
+    /// After a background retest: moves to a much faster server when the user turned that on, through the same
+    /// switch a recovery uses. The old connection stays if the new one doesn't pass its check.
+    async fn move_if_faster(self: &Arc<Self>, live: String, tested: Vec<String>) {
+        use std::sync::atomic::Ordering::SeqCst;
+        let (results, names, last_change, holds) = {
+            let inner = self.inner.lock().await;
+            let now_live = inner.session.as_ref().map(|s| s.profile.id.clone()).or_else(|| inner.vpn.as_ref().map(|v| v.0.id.clone()));
+            if !inner.settings.switch_to_faster || inner.phase != ConnPhase::On || now_live.as_deref() != Some(live.as_str()) {
+                return;
+            }
+            let results: Vec<(String, Option<u32>)> = tested
+                .iter()
+                .map(|id| {
+                    let ms = match inner.results.get(id).and_then(|r| r.real.clone()) {
+                        Some(LastResult::Ok { ms }) => Some(ms),
+                        _ => None,
+                    };
+                    (id.clone(), ms)
+                })
+                .collect();
+            let names: HashMap<String, String> = inner.profiles.iter().map(|p| (p.id.clone(), p.name.clone())).collect();
+            let holds = crate::resilience::Holds { blocked: self.blocked.load(SeqCst), busy: inner.testing.is_some() || self.speed_current.load(SeqCst) || self.recovering.load(SeqCst) };
+            (results, names, inner.since.unwrap_or(0).max(self.last_switch.load(SeqCst)), holds)
+        };
+        let Some(best) = crate::resilience::faster_server(&live, &results, last_change, now_ms(), holds) else { return };
+        let ms_of = |id: &str| results.iter().find(|(i, _)| i == id).and_then(|(_, ms)| *ms).unwrap_or(0);
+        let name = |id: &str| names.get(id).cloned().unwrap_or_else(|| "the server".into());
+        let (from, to, from_ms, to_ms) = (name(&live), name(&best), ms_of(&live), ms_of(&best));
+        self.push_log("info", "app", format!("{to} answered in {to_ms} ms and {from} in {from_ms} ms, so TunRay is moving to {to}"));
+        if !self.connect_wait(best.clone(), false).await {
+            self.push_log("warning", "app", format!("Moving to {to} didn't work, so the connection stays on {from}"));
+            return;
+        }
+        let title = format!("Moved to {to}");
+        let detail = format!("It answered in {to_ms} ms, and {from} in {from_ms} ms.");
+        self.push_log("info", "app", format!("{title}: {detail}"));
+        let _ = self.events.send(Event::Notice {
+            level: "info".into(),
+            title,
+            detail: Some(detail),
+            kind: Some("moved_faster".into()),
+            server: Some(to),
+            kept: Some(from),
+            diagnosis: None,
+            amount: Some(u64::from(to_ms)),
+            cause: None,
+        });
+    }
+
     fn watch_session(self: &Arc<Self>, mut events: broadcast::Receiver<CoreEvent>, id: String) {
         let me = self.clone();
         tokio::spawn(async move {
@@ -1964,6 +2187,7 @@ impl Daemon {
                         if inner.since.is_none() || !had_session {
                             inner.since = Some(now_ms());
                         }
+                        me.last_switch.store(now_ms(), std::sync::atomic::Ordering::SeqCst);
                         if inner.settings.last_server.as_deref() != Some(profile.id.as_str()) {
                             inner.settings.last_server = Some(profile.id.clone());
                             me.persist(&inner);
@@ -2336,6 +2560,7 @@ impl Daemon {
             let mut misses = 0u32;
             let mut trigger: Option<&'static str> = None;
             let mut next_subs = Instant::now() + Duration::from_secs(20);
+            let mut next_retest = Instant::now() + Duration::from_secs(30);
             let launch = me.clone();
             tokio::spawn(async move {
                 launch.check_service().await;
@@ -2353,6 +2578,8 @@ impl Daemon {
                 if !changed.is_empty() {
                     let _ = me.events.send(Event::Activity { entries: changed });
                 }
+                let t = me.clone();
+                tokio::spawn(async move { t.tick_traffic().await });
 
                 let now = Instant::now();
                 if crate::resilience::slept(now - last_tick) {
@@ -2384,6 +2611,12 @@ impl Daemon {
                     next_subs = now + Duration::from_secs(300);
                     let d = me.clone();
                     tokio::spawn(async move { d.auto_update_subs().await });
+                }
+
+                if now >= next_retest {
+                    next_retest = now + Duration::from_secs(30);
+                    let d = me.clone();
+                    tokio::spawn(async move { d.maybe_retest().await });
                 }
 
                 if now >= next_health && !me.recovering.load(std::sync::atomic::Ordering::SeqCst) {
@@ -3272,6 +3505,7 @@ impl Daemon {
                     inner.target = None;
                     inner.switching_from = None;
                     inner.since = Some(now_ms());
+                    self.last_switch.store(now_ms(), std::sync::atomic::Ordering::SeqCst);
                     inner.vpn_service = "ready";
                     inner.settings.last_server = Some(profile.id.clone());
                     self.live_under_block.store(kill.is_some(), std::sync::atomic::Ordering::SeqCst);
@@ -4707,6 +4941,122 @@ mod sub_option_tests {
         assert_eq!(up.error.as_deref(), Some("None of its servers match the name filter"));
         assert_eq!(daemon.inner.lock().await.profiles.iter().filter(|p| p.group == "Provider").count(), 2);
         assert!(seen.lock().unwrap().last().is_some_and(|ua| ua.starts_with("TunRay/")), "the default comes back");
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod retest_tests {
+    use super::*;
+
+    fn daemon(tag: &str) -> (PathBuf, Arc<Daemon>) {
+        let d = std::env::temp_dir().join(format!("tunray-retest-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let daemon = Daemon::new(d.clone(), vpn_core::xray::core::CoreStore::new(d.join("cores")));
+        (d, daemon)
+    }
+
+    fn server(n: u8) -> Profile {
+        let mut p = vpn_core::parse::parse_link(&format!("vless://11111111-2222-3333-4444-555555555555@198.51.100.{n}:443?type=tcp&security=none#s{n}")).unwrap();
+        p.group = "G".into();
+        p
+    }
+
+    fn background_run(live: &str, ids: &[&str]) -> Testing {
+        Testing {
+            kind: TestKind::Real,
+            done: 0,
+            total: ids.len(),
+            started_at: now_ms(),
+            cancel: CancellationToken::new(),
+            planned: ids.iter().map(|s| s.to_string()).collect(),
+            queue: Vec::new(),
+            next: None,
+            background: Some(live.into()),
+        }
+    }
+
+    #[tokio::test]
+    async fn retest_settings_start_off_and_snap_to_an_offered_interval() {
+        let (d, daemon) = daemon("settings");
+        let mut v = daemon.settings().await;
+        assert_eq!((v["retest_minutes"].as_u64(), v["switch_to_faster"].as_bool()), (Some(0), Some(false)));
+        for (asked, kept) in [(15, 15), (20, 30), (31, 60), (600, 60), (0, 0)] {
+            v["retest_minutes"] = asked.into();
+            assert_eq!(daemon.set_settings(v.clone()).await.unwrap()["retest_minutes"].as_u64(), Some(kept), "{asked}");
+        }
+        let old: Settings = serde_json::from_str(r#"{"auto_switch":true}"#).unwrap();
+        assert_eq!((old.retest_minutes, old.switch_to_faster), (0, false), "older files keep today's behaviour");
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn the_users_test_takes_over_a_background_run() {
+        let (d, daemon) = daemon("join");
+        let (a, b) = (server(1), server(2));
+        daemon.inner.lock().await.profiles.extend([a.clone(), b.clone()]);
+        // The same kind joins it, and the run is the user's from then on, so it never moves the connection.
+        daemon.inner.lock().await.testing = Some(background_run(&a.id, &[&a.id]));
+        daemon.test(Some(vec![b.id.clone()]), TestKind::Real, None).await.unwrap();
+        {
+            let inner = daemon.inner.lock().await;
+            let t = inner.testing.as_ref().unwrap();
+            assert!(t.background.is_none() && t.total == 2 && !t.cancel.is_cancelled());
+            assert!(!daemon.snapshot_of(&inner).testing.unwrap().background);
+        }
+        // Another kind cancels it and starts right after it.
+        daemon.inner.lock().await.testing = Some(background_run(&a.id, &[&a.id]));
+        assert!(daemon.snapshot().await.testing.unwrap().background);
+        daemon.test(None, TestKind::Ping, None).await.unwrap();
+        let inner = daemon.inner.lock().await;
+        let t = inner.testing.as_ref().unwrap();
+        assert!(t.cancel.is_cancelled());
+        assert_eq!(t.next.as_ref().map(|n| n.kind.clone()), Some(TestKind::Ping));
+        drop(inner);
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn nothing_runs_or_moves_while_disconnected() {
+        let (d, daemon) = daemon("off");
+        let (a, b) = (server(1), server(2));
+        {
+            let mut inner = daemon.inner.lock().await;
+            inner.profiles.extend([a.clone(), b.clone()]);
+            inner.settings.retest_minutes = 15;
+            inner.settings.switch_to_faster = true;
+            inner.since = Some(1);
+            inner.results.entry(a.id.clone()).or_default().real = Some(LastResult::Ok { ms: 2000 });
+            inner.results.entry(b.id.clone()).or_default().real = Some(LastResult::Ok { ms: 100 });
+        }
+        daemon.maybe_retest().await;
+        assert!(daemon.inner.lock().await.testing.is_none(), "off: no background run");
+        daemon.move_if_faster(a.id.clone(), vec![a.id.clone(), b.id.clone()]).await;
+        assert_eq!(daemon.inner.lock().await.phase, ConnPhase::Off, "off: no move");
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn traffic_is_watched_per_connection_and_forgotten_after_a_disconnect() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let (d, daemon) = daemon("traffic");
+        daemon.watch_traffic(false);
+        assert_eq!(daemon.traffic_watchers.load(SeqCst), 0, "never below zero");
+        daemon.watch_traffic(true);
+        daemon.watch_traffic(true);
+        daemon.watch_traffic(false);
+        assert_eq!(daemon.traffic_watchers.load(SeqCst), 1);
+        daemon.traffic.lock().unwrap().1 = Some(TrafficTotals { up_total: 10, down_total: 20 });
+        assert_eq!(daemon.snapshot().await.conn.traffic, Some(TrafficTotals { up_total: 10, down_total: 20 }));
+        let mut events = daemon.events.subscribe();
+        daemon.tick_traffic().await;
+        assert!(daemon.snapshot().await.conn.traffic.is_none(), "off: the next connection counts from zero");
+        assert!(events.try_recv().is_err(), "nothing to read while off");
         drop(daemon);
         let _ = std::fs::remove_dir_all(&d);
     }
