@@ -189,6 +189,10 @@ pub struct ConnView {
     /// mode was on, and the engine is checking whether it still runs) or "unknown" (not checked yet).
     #[serde(default)]
     pub vpn_service: String,
+    /// The kill switch blocks traffic outside VPN mode's tunnel and no session carries it, so apps can't reach the
+    /// internet until VPN mode runs again or the user disconnects.
+    #[serde(default)]
+    pub blocked: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -350,7 +354,9 @@ pub enum Event {
         level: String,
         title: String,
         detail: Option<String>,
-        /// Codes the app explains in the user's language: "connect_failed", "switch_failed", "vpn_failed" or "server_down".
+        /// Codes the app explains in the user's language: "connect_failed", "switch_failed", "vpn_failed", "server_down",
+        /// "kill_switch_blocking" (VPN mode dropped and the kill switch blocks traffic) or "tests_blocked" (failed tests
+        /// weren't saved while the kill switch blocked).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         kind: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -360,7 +366,7 @@ pub enum Event {
         /// "offline", "filtered" or "server".
         #[serde(default, skip_serializing_if = "Option::is_none")]
         diagnosis: Option<String>,
-        /// Days left for "sub_expiring", percent used for "sub_quota".
+        /// Days left for "sub_expiring", percent used for "sub_quota", unsaved results for "tests_blocked".
         #[serde(default, skip_serializing_if = "Option::is_none")]
         amount: Option<u64>,
         /// Why a failure happened, as a code the app explains with a next step: "port_taken", "adapter_down" and so on
@@ -410,5 +416,12 @@ mod tests {
         assert!(matches!(bare, Request::Import { source: ImportSource::App { path: None, .. } }));
         let detect: Request = serde_json::from_str(r#"{"type":"detect_apps"}"#).unwrap();
         assert!(matches!(detect, Request::DetectApps));
+    }
+
+    #[test]
+    fn conn_view_from_an_older_engine_is_not_blocked() {
+        let v: ConnView = serde_json::from_str(r#"{"phase":"off","live_id":null,"target_id":null,"verified_ms":null,"since":null,"socks":null,"http":null,"system_proxy":false}"#).unwrap();
+        assert!(!v.blocked);
+        assert_eq!(serde_json::to_value(ConnView { blocked: true, ..v }).unwrap()["blocked"], serde_json::json!(true));
     }
 }
