@@ -275,7 +275,25 @@ working. **Overview** shows the addresses to copy.
 
 - The tray icon is in colour while you're protected and grey when you aren't.
   Hover it to see the server, or "Blocked" while the kill switch blocks
-  traffic. Right-click for **Open TunRay**, **Disconnect** and **Quit**.
+  traffic.
+- Right-click it for the menu. It's in the language you picked in TunRay.
+  - **Connect** connects to the server you used last, or the fastest one from
+    the last test. While you're connected it says **Disconnect**.
+  - **Connect to** lists up to 5 servers you used lately, then the 3 fastest
+    from the last test. Servers that failed their test, need a username and
+    password, or are OpenVPN servers outside VPN mode aren't listed.
+  - **Mode** switches between **App ports**, **Whole PC** and **VPN mode**.
+    **VPN mode** opens the window and turns it on there, so you see any
+    question from Windows and the result. While the kill switch blocks traffic
+    only **VPN mode** can be picked.
+  - **Open TunRay** and **Quit**.
+- If a connect started from the tray fails while the window is out of sight, a
+  notification says so. Open TunRay to see why.
+- The window opens where you left it and at the same size, also after it was
+  closed to the tray for a while. A maximized window opens maximized. If that
+  place is gone, for example because a monitor was unplugged, the window opens
+  centred on the screen instead. When the monitor's scale changed, the size
+  follows it.
 - If VPN mode drops while the kill switch is on and the window is out of
   sight, a notification says traffic is blocked.
 - When TunRay connects, switches or disconnects while its window is out of
@@ -336,7 +354,7 @@ shows the new version and links to the download.
 
 | Where | What |
 |---|---|
-| `%LOCALAPPDATA%\app.tunray.desktop\` | Servers, subscriptions, settings, test results, the local-port password and a small rotating log. Each data file keeps its previous version next to it as a `.bak` file. |
+| `%LOCALAPPDATA%\app.tunray.desktop\` | Servers, subscriptions, settings, test results, the local-port password and a small rotating log. Each data file keeps its previous version next to it as a `.bak` file. `window.json` holds the window's place and size, the tray menu's text and the servers you used lately. |
 | `%ProgramData%\TunRay\` | The service's copy of Xray and its VPN-mode config. Only SYSTEM and Administrators can write here. |
 
 TunRay has no accounts or telemetry. It connects to your servers, downloads

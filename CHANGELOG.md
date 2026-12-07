@@ -15,10 +15,13 @@ versions may change behaviour and settings.
 - If Windows shuts down while Whole PC is on, the previous proxy setting is put back at your next sign-in to Windows, even if TunRay doesn't start then. It does nothing while TunRay is running.
 - An OpenVPN server running on its own in VPN mode must also get Windows to route traffic into its tunnel before VPN mode goes live. If another VPN's routes win, the start fails with "OpenVPN connected, but Windows doesn't send traffic into its tunnel" instead of showing connected.
 - Troubleshooting covers Store apps and WebRTC in Whole PC mode, and the new messages.
+- The window opens where you left it and at the same size, also after it was closed to the tray, and opens maximized if you left it maximized. If that place is gone, for example after unplugging a monitor, it opens centred, and a change in the monitor's scale resizes it to match (#18).
+- The tray menu has Connect or Disconnect, a Connect to list with up to 5 recent and the 3 fastest servers, and a Mode list. Picking VPN mode there opens the window and turns it on in the window, so Windows prompts and messages show. If a connect started from the tray fails while the window is out of sight, a notification says so.
 - A light theme, and a choice of System, Light or Dark in Settings › Appearance and in Ctrl K. System is the default and follows the light or dark setting in Windows, so TunRay opens light after this update if Windows is set to light.
 
 ### Changed
 
+- The tray menu, its tooltip and TunRay's Windows notifications are in the language picked in the app. Before, they were always in English.
 - Connecting checks the server with one request instead of two, so a start without a recent test is a little faster. The time shown after connecting now comes from that one request. Server tests still count the faster of two.
 - Switching away from or turning off an OpenVPN server waits at most 1.5 seconds for OpenVPN to tell the server it's leaving. Configs with `explicit-exit-notify` made it wait up to 4 seconds.
 - VPN mode connects faster. It goes live as soon as the adapter is up and the server answers, then checks lookups and traffic through the adapter while you're already connected. If it then fails, TunRay goes back to the server you were on. Next to another VPN, or when switching from App ports, TunRay still checks everything first so the running connection can stay.

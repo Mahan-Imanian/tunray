@@ -186,6 +186,10 @@ The [user guide](docs/user-guide.md) covers every setting.
 - A Windows notification when it connects, switches or drops while the window
   is out of sight, and a tray icon that's in colour only while you're
   protected.
+- A tray menu in your language that connects or disconnects, connects to a
+  recent or fast server, and switches the mode.
+- The window opens where you left it and at the same size. If that place is
+  gone, for example after unplugging a monitor, it opens centred.
 
 **Servers and subscriptions**
 - Share links, base64 lists, whole Clash (Mihomo) or sing-box configs,
