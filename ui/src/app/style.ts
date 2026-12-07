@@ -464,6 +464,13 @@ export const CSS = `
 .hy .glyph.blocked { color:var(--md-warning); }
 .hy .cm-block, .hy .hero-block { margin:0; padding:8px 10px; border-radius:8px; background:var(--amb-08); font-size:12px; line-height:17px; color:var(--t1); }
 .hy .hero-block { margin-top:12px; font-size:13px; line-height:19px; max-width:72ch; }
+.hy .hero-speed { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; margin-top:14px; padding-top:12px; border-top:1px solid var(--hair-row); }
+.hy .hero-speed .hs-k { font-size:12px; color:var(--t2); }
+.hy .hero-speed .hs-v { font-weight:500; font-variant-numeric:tabular-nums; }
+.hy .hero-speed small { font-size:12px; color:var(--t3); }
+.hy .hero-speed .btn { margin-inline-start:auto; }
+.hy .speed-btn { margin-top:8px; }
+:root[dir=rtl] .hy .spd, :root[dir=rtl] .hy .hero-speed .hs-v { direction:ltr; unicode-bidi:isolate; }
 .hy .cm-btns { display:flex; gap:8px; }
 .hy .hero.blocked .hero-top { flex-wrap:wrap; row-gap:10px; }
 .hy .cm-btns .cm-btn { flex:1; min-width:0; }
@@ -700,12 +707,21 @@ export const CSS = `
 .hy .row-btn.live .off-text { display:none; }
 .hy .row-btn.live:hover { background:var(--md-surface-container); color:var(--t1); }
 .hy .row-btn.live:hover .on-text { display:none; } .hy .row-btn.live:hover .off-text { display:inline; }
-@media (min-width: 1600px) { .hy .cols { grid-template-columns:112px minmax(0,1.4fr) minmax(260px,1fr) 124px; } }
-@media (max-width: 1180px) { .hy .cols { grid-template-columns:104px minmax(0,1fr) 168px 104px; } }
+/* With the speed column, it sits second, after the delay. */
+.hy .cols.with-speed { grid-template-columns:104px 84px minmax(0,1fr) 236px 116px; }
+.hy .spdc { min-width:0; }
+.hy .spd { font-variant-numeric:tabular-nums; font-weight:500; white-space:nowrap; }
+.hy .spd.none { color:var(--t3); font-weight:400; font-size:12px; }
+.hy .spd.busy { color:var(--ink-t); font-weight:400; font-size:12px; }
+@media (min-width: 1600px) { .hy .cols { grid-template-columns:112px minmax(0,1.4fr) minmax(260px,1fr) 124px; } .hy .cols.with-speed { grid-template-columns:112px 92px minmax(0,1.4fr) minmax(260px,1fr) 124px; } }
+@media (max-width: 1180px) { .hy .cols { grid-template-columns:104px minmax(0,1fr) 168px 104px; } .hy .cols.with-speed { grid-template-columns:104px 80px minmax(0,1fr) 140px 104px; } }
 /* The narrowest layout. It holds down to the 960px window minimum in tauri.conf.json, so keep the two in step. */
 @media (max-width: 1060px) {
   .hy .cols { grid-template-columns:104px minmax(0,1fr) 100px; }
   .hy .thead.cols > :nth-child(3), .hy .row .tags { display:none; }
+  .hy .cols.with-speed { grid-template-columns:104px 80px minmax(0,1fr) 100px; }
+  .hy .thead.cols.with-speed > :nth-child(3) { display:revert; }
+  .hy .thead.cols.with-speed > :nth-child(4) { display:none; }
   .hy .row-btn { min-width:80px; }
 }
 

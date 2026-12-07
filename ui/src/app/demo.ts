@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 // In-browser stand-in for vpnd so the UI can be developed without the desktop shell.
-import type { ActivityEntry, Backend, EngineEvent, FailureCause, HealthPoint, ImportSummary, LastResult, LinkStatus, LogLine, Request, RunningApp, ServerView, Settings, Snapshot, SubUpdate, SubView } from './types'
+import type { ActivityEntry, Backend, EngineEvent, FailureCause, HealthPoint, ImportSummary, LastResult, LinkStatus, LogLine, Request, RunningApp, ServerView, Settings, Snapshot, SpeedResult, SubUpdate, SubView } from './types'
 
 const seed: [string, string, string, string, string, number][] = [
   ['Frankfurt REALITY', 'Main subscription', 'VLESS', 'TCP', 'REALITY', 443],
@@ -71,7 +71,7 @@ export function createDemoBackend(): Backend {
   if (want > seed.length) servers.forEach((s, i) => (s.name = `${s.name} ${i + 1}`))
   const conn: Snapshot['conn'] = { phase: 'off', live_id: null, target_id: null, verified_ms: null, since: null, socks: null, http: null, system_proxy: false, ...(BLOCKED ? { vpn_mode: true, vpn_service: 'ready' as const, blocked: true } : {}) }
   let testing: Snapshot['testing'] = null
-  let settings: Settings = { system_proxy: false, routing: { mode: 'rules', rules: [] }, test_concurrency: 16, test_timeout_secs: 6, probe_url: 'https://www.gstatic.com/generate_204', auto_switch: true, socks_port: 10880, http_port: 10881, local_auth: true, allow_lan: false, mux: false, log_level: 'warning', bypass: 'localhost;127.*;10.*;192.168.*;<local>', sub_auto_hours: 12, sub_via_proxy: true, connect_on_launch: 'off', kill_switch: BLOCKED, kill_switch_lan: true }
+  let settings: Settings = { system_proxy: false, routing: { mode: 'rules', rules: [] }, test_concurrency: 16, test_timeout_secs: 6, probe_url: 'https://www.gstatic.com/generate_204', auto_switch: true, socks_port: 10880, http_port: 10881, local_auth: true, allow_lan: false, mux: false, log_level: 'warning', bypass: 'localhost;127.*;10.*;192.168.*;<local>', sub_auto_hours: 12, sub_via_proxy: true, connect_on_launch: 'off', kill_switch: BLOCKED, kill_switch_lan: true, speed_url: 'https://speed.cloudflare.com/__down?bytes={bytes}', speed_mb: 10, speed_secs: 10 }
   const groups = [...new Set(servers.map((s) => s.group))]
   const subs: SubView[] = groups.slice(0, 2).map((g, i) => ({ id: 'ds' + i, name: g, url: `https://provider${i + 1}.example/sub`, updated_at: Date.now() - (i + 1) * 3_600_000 * 5, error: null, auto: true, count: 0, updating: false }))
   const activity = new Map<string, ActivityEntry>()
@@ -130,8 +130,45 @@ export function createDemoBackend(): Backend {
     return { result: 'ok', ms: 90 + ((h * 37 + Math.floor(Math.random() * 60)) % 400) }
   }
 
+  // Believable speeds: most servers between 1 and 12 MB/s, some throttled below 0.5 MB/s, a few failing.
+  const speedOf = (s: ServerView): SpeedResult => {
+    if (s.vpn_only && conn.live_id !== s.id) return { result: 'unsupported', reason: 'OpenVPN servers run in VPN mode only, so their speed can be tested only while connected' }
+    if (s.real?.result === 'failed' || Math.random() < 0.08) return { result: 'failed', reason: 'No reply in time: blocked, offline or too slow' }
+    const throttled = Math.random() < 0.2
+    const bytes_per_sec = Math.round((throttled ? 0.1 + Math.random() * 0.4 : 1 + Math.random() * 11) * 1e6)
+    const limit = (settings.speed_mb ?? 10) * 1e6
+    const secs = Math.min(settings.speed_secs ?? 10, limit / bytes_per_sec)
+    return { result: 'ok', bytes_per_sec, bytes: Math.round(bytes_per_sec * secs), ms: Math.round(secs * 1000) }
+  }
+
+  async function speedTest(list: ServerView[]) {
+    const t = { kind: 'speed' as const, done: 0, total: list.length, started_at: Date.now() }
+    testing = t
+    cancel = false
+    pushState()
+    void (async () => {
+      let ok = 0
+      // One at a time, like the engine, since servers share the line.
+      for (const s of list) {
+        await sleep(700 + Math.random() * 900)
+        if (cancel) break
+        const result = speedOf(s)
+        s.speed = result
+        s.speed_at = Date.now()
+        if (result.result === 'ok') ok++
+        t.done++
+        emit({ type: 'speed_result', id: s.id, result, done: t.done, total: t.total })
+      }
+      testing = null
+      emit({ type: 'test_finished', kind: 'speed', ok, total: t.total, cancelled: cancel })
+      pushState()
+    })()
+    return null
+  }
+
   async function test(r: Req<'test'>) {
     if (testing) throw new Error('A test is already running')
+    if (r.kind === 'speed') return speedTest(servers.filter((s) => !r.ids || r.ids.includes(s.id)))
     const list = servers.filter((s) => !r.ids || r.ids.includes(s.id))
     const t = { kind: r.kind, done: 0, total: list.length, started_at: Date.now() }
     testing = t
@@ -238,6 +275,16 @@ export function createDemoBackend(): Backend {
       case 'cancel_test':
         cancel = true
         return null
+      case 'speed_test_current': {
+        const s = servers.find((x) => x.id === conn.live_id)
+        if (conn.phase !== 'on' || !s) throw new Error("Connect first to test this connection's speed")
+        await sleep(1800)
+        const result = speedOf(s)
+        s.speed = result
+        s.speed_at = Date.now()
+        emit({ type: 'speed_result', id: s.id, result, done: 0, total: 0 })
+        return result
+      }
       case 'connect':
         return connect(req)
       case 'disconnect':

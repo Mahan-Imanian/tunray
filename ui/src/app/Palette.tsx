@@ -2,7 +2,7 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
 import { Command } from 'cmdk'
-import { Activity, Moon, ShieldCheck, Sun, SunMoon, RefreshCw, Gauge, LayoutDashboard, Monitor, Play, Plug, Plus, Power, Route, ScrollText, Server, Settings2, Trash2, Zap } from 'lucide-react'
+import { Activity, Download, Moon, ShieldCheck, Sun, SunMoon, RefreshCw, Gauge, LayoutDashboard, Monitor, Play, Plug, Plus, Power, Route, ScrollText, Server, Settings2, Trash2, Zap } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import type { Page } from './pages/common'
 import type { Row } from './rows'
@@ -22,6 +22,12 @@ type Props = {
   connect: (id: string) => void
   disconnect: () => void
   testAll: () => void
+  /** Download speed of the selected servers, how many that is, and of the live connection when there is one. */
+  speedSelected: () => void
+  speedCount: number
+  speedCurrent?: () => void
+  speedMb: number
+  busy: boolean
   failedCount: number
   removeFailed: () => void
   addServers: () => void
@@ -78,6 +84,13 @@ export function Palette(p: Props) {
                   </Command.Item>
                 )
               )}
+              {p.speedCurrent && (
+                <Command.Item value="test this connection speed download bandwidth" keywords={[t("Test this connection's speed")]} onSelect={run(p.speedCurrent)}>
+                  <Download size={15} />
+                  {t("Test this connection's speed")}
+                  <span className="cmd-meta">{t('{mb} MB', { mb: p.speedMb })}</span>
+                </Command.Item>
+              )}
               <Command.Item value="mode app ports" keywords={[t('Use App ports')]} onSelect={run(() => p.setMode('ports'))}>
                 <Plug size={15} />
                 {t('Use App ports')}
@@ -99,6 +112,13 @@ export function Palette(p: Props) {
                 <Play size={15} />
                 {t('Test all servers')}
               </Command.Item>
+              {p.speedCount > 0 && !p.busy && (
+                <Command.Item value="test download speed of selected servers bandwidth" keywords={[t('Test download speed of selected servers')]} onSelect={run(p.speedSelected)}>
+                  <Download size={15} />
+                  {t('Test download speed of selected servers')}
+                  <span className="cmd-meta">{p.speedCount === 1 ? t('1 server, {mb} MB', { mb: p.speedMb }) : t('{n} servers, {mb} MB each', { n: p.speedCount, mb: p.speedMb })}</span>
+                </Command.Item>
+              )}
               {p.failedCount > 0 && (
                 <Command.Item value="remove failed servers delete clean" keywords={[t('Remove {n} failed', { n: p.failedCount })]} onSelect={run(p.removeFailed)}>
                   <Trash2 size={15} />

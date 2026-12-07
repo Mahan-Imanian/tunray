@@ -17,6 +17,8 @@ export type PageCtx = {
   connect: (id: string) => void
   disconnect: () => void
   testAll: () => void
+  /** Download speed through the live connection: the size it downloads, whether it runs now, and a way to start it. */
+  speed: { mb: number; running: boolean; run: () => void }
   clearActivity: () => void
   clearLogs: () => void
   addServers: () => void

@@ -2,7 +2,9 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 /** `reachable`: the server answered at its address (OpenVPN servers); nothing went through a tunnel. */
 export type LastResult = { result: 'ok'; ms: number } | { result: 'reachable'; ms: number } | { result: 'failed'; reason: string } | { result: 'unsupported'; reason: string }
-export type TestKind = 'ping' | 'real'
+export type TestKind = 'ping' | 'real' | 'speed'
+/** A download speed test. `ms` is timed from the first byte. */
+export type SpeedResult = { result: 'ok'; bytes_per_sec: number; bytes: number; ms: number } | { result: 'failed'; reason: string } | { result: 'unsupported'; reason: string }
 
 export type ServerView = {
   id: string
@@ -22,6 +24,9 @@ export type ServerView = {
   /** An OpenVPN server that asks for a username and password, and whether they are saved. */
   needs_auth?: boolean
   has_auth?: boolean
+  /** The last download speed test, and when it ran. */
+  speed?: SpeedResult | null
+  speed_at?: number | null
 }
 
 export type ConnView = {
@@ -119,6 +124,10 @@ export type Settings = {
   kill_switch?: boolean
   /** With the kill switch, the local network still works. */
   kill_switch_lan?: boolean
+  /** Where speed tests download from. {bytes} becomes the size. */
+  speed_url?: string
+  speed_mb?: number
+  speed_secs?: number
   last_server?: string | null
   presets?: Preset[]
 }
@@ -132,6 +141,7 @@ export type ImportSummary = { added: number; duplicates: number; skipped: string
 export type EngineEvent =
   | { type: 'state'; snapshot: Snapshot }
   | { type: 'test_result'; id: string; kind: TestKind; result: LastResult; done: number; total: number }
+  | { type: 'speed_result'; id: string; result: SpeedResult; done: number; total: number }
   | { type: 'test_finished'; kind: TestKind; ok: number; total: number; cancelled: boolean; removed?: number }
   | { type: 'notice'; level: string; title: string; detail: string | null; kind?: 'connect_failed' | 'switch_failed' | 'vpn_failed' | 'vpn_blocked' | 'server_down' | 'sub_expiring' | 'sub_quota' | 'kill_switch_blocking' | 'tests_blocked'; server?: string; kept?: string; diagnosis?: 'offline' | 'filtered' | 'server'; amount?: number; cause?: FailureCause }
   | { type: 'log'; entry: LogLine }
@@ -145,6 +155,7 @@ export type Request =
   | { type: 'remove'; ids: string[] }
   | { type: 'test'; ids: string[] | null; kind: TestKind; concurrency: number | null }
   | { type: 'cancel_test' }
+  | { type: 'speed_test_current' }
   | { type: 'remove_failed' }
   | { type: 'connect'; id: string }
   | { type: 'disconnect' }

@@ -87,6 +87,12 @@ export function ms(n: string | number) {
   return lang === 'fa' ? `⁦${n} ms⁩` : `${n} ms`
 }
 
+/** A download speed like 12.3 MB/s, from bytes a second, kept left-to-right inside Persian text. */
+export function mbps(bytesPerSec: number) {
+  const text = `${(bytesPerSec / 1e6).toFixed(1)} MB/s`
+  return lang === 'fa' ? `⁦${text}⁩` : text
+}
+
 export function useLang() {
   return useSyncExternalStore(
     (f) => {

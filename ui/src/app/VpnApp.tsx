@@ -4,7 +4,7 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { Toaster, toast } from 'sonner'
-import { AlertTriangle, CheckCircle2, Info, XCircle, ArrowDown, ArrowUp, ChevronsUpDown, ClipboardPaste, Database, Globe, LayoutDashboard, Link2, Loader2, Play, Plus, Power, ScrollText, Search, SearchX, Square, Trash2, X, Pencil, RefreshCw, Rss } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Info, XCircle, ArrowDown, ArrowUp, ChevronsUpDown, ClipboardPaste, Download, Database, Globe, LayoutDashboard, Link2, Loader2, Play, Plus, Power, ScrollText, Search, SearchX, Square, Trash2, X, Pencil, RefreshCw, Rss } from 'lucide-react'
 import { ArrowsRightLeftIcon, Cog6ToothIcon, ServerStackIcon, SignalIcon } from '@heroicons/react/24/outline'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { CSS } from './style'
@@ -17,7 +17,7 @@ import { mark, onTrayRequest, takeTrayRequest } from './backend'
 import { ConnModule } from './ConnModule'
 import { Palette } from './Palette'
 import { Signal, Tabs } from './controls'
-import { getLang, ms, t, useLang } from './i18n'
+import { getLang, known, mbps, ms, t, useLang } from './i18n'
 import { updateSubs } from './subsActions'
 import { Fit } from './Fit'
 import { useRail } from './useNarrow'
@@ -37,7 +37,7 @@ const ActivityPage = lazy(() => import('./pages/Activity'))
 const LogsPage = lazy(() => import('./pages/Logs'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
 const PAGES: Page[] = ['overview', 'servers', 'rules', 'activity', 'logs', 'settings']
-import type { ImportSource, ImportSummary, Mode, ServerView, Settings } from './types'
+import type { ImportSource, ImportSummary, Mode, ServerView, Settings, SpeedResult, TestKind } from './types'
 import { useTheme } from './theme'
 
 type ServerViewLite = Pick<ServerView, 'id' | 'name' | 'needs_auth' | 'has_auth'>
@@ -115,6 +115,8 @@ export default function VpnApp() {
   const [groupPick, setGroup] = useState<string | null>(null)
   const [q, setQ] = useState('')
   const [sortDelay, setSortDelay] = useState<0 | 1 | -1>(0)
+  // Which column the sort above applies to. Fastest first means the lowest delay, or the highest download speed.
+  const [sortBy, setSortBy] = useState<'delay' | 'speed'>('delay')
   const [selPick, setSel] = useState<string | null>(null)
   const [multi, setMulti] = useState<Set<string>>(new Set())
   const [bulkConfirm, setBulkConfirm] = useState(false)
@@ -159,7 +161,13 @@ export default function VpnApp() {
       if (!needle) return true
       return `${s.name} ${s.group} ${s.protocol} ${s.transport} ${s.security}`.toLowerCase().includes(needle)
     })
-    if (sortDelay === 1) {
+    if (sortBy === 'speed' && sortDelay !== 0) {
+      // Measured servers by speed, then servers still being measured, then the rest. The order stays fastest first
+      // or slowest first, as picked, with unmeasured servers last either way.
+      const since = testingNow?.started_at ?? 0
+      const tier = (s: Row) => (busy && testingNow?.kind === 'speed' && pending.has(s.id) && !(s.speed_at && s.speed_at > since) ? 1 : s.bps != null ? 0 : 2)
+      r = [...r].sort((a, b) => tier(a) - tier(b) || ((b.bps ?? 0) - (a.bps ?? 0)) * sortDelay)
+    } else if (sortDelay === 1) {
       // Fastest first, re-ranked as results arrive: working by delay, then servers still being tested, then the rest.
       const since = testingNow?.started_at ?? 0
       const tier = (s: Row) => {
@@ -178,14 +186,14 @@ export default function VpnApp() {
       })
     }
     return r
-  }, [inGroup, filter, q, sortDelay, busy, pending, testingNow?.started_at])
+  }, [inGroup, filter, q, sortDelay, sortBy, busy, pending, testingNow?.started_at, testingNow?.kind])
 
   // Rows keep their place across connects, switches and state pushes, which change delays and results. The order is
   // worked out again only while a test runs, when it ends, or when the view itself changes.
   const [testsDone, setTestsDone] = useState(0)
   const order = useRef<{ key: string; ids: string[] } | null>(null)
   const rows = useMemo(() => {
-    const key = `${group}|${filter}|${q}|${sortDelay}|${testsDone}`
+    const key = `${group}|${filter}|${q}|${sortBy}|${sortDelay}|${testsDone}`
     const prev = order.current
     if (!prev || prev.key !== key || busy) {
       order.current = { key, ids: sorted.map((r) => r.id) }
@@ -209,7 +217,7 @@ export default function VpnApp() {
     }
     order.current = { key, ids: out.map((r) => r.id) }
     return out
-  }, [sorted, inGroup, group, filter, q, sortDelay, testsDone, busy])
+  }, [sorted, inGroup, group, filter, q, sortBy, sortDelay, testsDone, busy])
 
   // Until you pick a server, the list highlights the fastest working one, the same server the sidebar would connect to.
   const bestRow = rows.filter((r) => r.result === 'ok' || r.result === 'slow').sort((x, y) => (x.delay ?? 1e9) - (y.delay ?? 1e9))[0]
@@ -224,6 +232,10 @@ export default function VpnApp() {
       const one = single
       setSingle(null)
       // The list already shows the outcome, so only screen readers hear it; a toast would cover the results.
+      if (e.kind === 'speed') {
+        setAnnounce(e.cancelled ? t('Speed test stopped, {ok} of {total} measured', { ok: e.ok, total: e.total }) : t('Speed test finished, {ok} of {total} measured', { ok: e.ok, total: e.total }))
+        return
+      }
       if (e.cancelled) {
         setAnnounce(t('{ok} of {total} answered before you stopped it.', { ok: e.ok, total: e.total }))
         return
@@ -393,17 +405,19 @@ export default function VpnApp() {
     }
   })
 
-  const testIds = (ids: string[] | null) => {
+  const testIds = (ids: string[] | null, kind: TestKind = 'real') => {
     // busy turns true only when the engine reports the test, so a quick second click is held here. Picked servers
-    // (just added, say) join a test that's already running.
-    if (testRequested.current || (busy && !ids)) return
+    // (just added, say) join a test of the same kind that's already running.
+    if (testRequested.current || (busy && !ids) || (busy && testingNow?.kind !== kind)) return
     const list = ids ?? inGroup.map((s) => s.id)
     if (!list.length) return
     setPending((p) => (busy ? new Set([...p, ...list]) : new Set(list)))
+    setSortBy(kind === 'speed' ? 'speed' : 'delay')
     setSortDelay(1)
-    setAnnounce(list.length === 1 ? t('Testing 1 server') : t('Testing {n} servers', { n: list.length }))
+    if (kind === 'speed') setAnnounce(list.length === 1 ? t('Testing the download speed of 1 server') : t('Testing the download speed of {n} servers', { n: list.length }))
+    else setAnnounce(list.length === 1 ? t('Testing 1 server') : t('Testing {n} servers', { n: list.length }))
     testRequested.current = true
-    call({ type: 'test', ids: group || ids ? list : null, kind: 'real', concurrency: null })
+    call({ type: 'test', ids: group || ids ? list : null, kind, concurrency: null })
       .catch(() => setPending(new Set()))
       .finally(() => {
         testRequested.current = false
@@ -411,6 +425,36 @@ export default function VpnApp() {
   }
 
   const stopTest = () => void call({ type: 'cancel_test' }).catch(() => {})
+  // Download speed costs traffic, so it only ever runs on servers the user picked.
+  const testSpeed = (ids: string[]) => testIds(ids, 'speed')
+
+  // The size is shown before a speed test runs, so it's read again whenever the page changes (Settings may change it).
+  const [speedMb, setSpeedMb] = useState(10)
+  const [speedCurrent, setSpeedCurrent] = useState(false)
+  useEffect(() => {
+    if (!link.connected) return
+    void call<Settings>({ type: 'get_settings' }, { quiet: true })
+      .then((s) => setSpeedMb(s.speed_mb ?? 10))
+      .catch(() => {})
+  }, [link.connected, page, call])
+  const testConnectionSpeed = async () => {
+    if (speedCurrent) return
+    setSpeedCurrent(true)
+    setAnnounce(t("Testing this connection's speed"))
+    try {
+      const r = await call<SpeedResult>({ type: 'speed_test_current' })
+      if (r.result === 'ok') {
+        toast.success(t('This connection downloads at {speed}', { speed: mbps(r.bytes_per_sec) }))
+        setAnnounce(t('This connection downloads at {speed}', { speed: mbps(r.bytes_per_sec) }))
+      } else {
+        notify('warning', t("The speed test didn't finish"), { id: 'speed-current', lead: known(r.reason) })
+      }
+    } catch {
+      // the call already explained it
+    } finally {
+      setSpeedCurrent(false)
+    }
+  }
 
   // Servers whose last real test failed; the engine keeps the one you're connected to.
   const failedIds = servers.filter((s) => s.result === 'failed' && s.id !== snap?.conn.live_id).map((s) => s.id)
@@ -578,7 +622,12 @@ export default function VpnApp() {
   const tgt = servers.find((s) => s.id === target)
   const switching = phase === 'connecting' && live != null
   const protectedNow = on || switching
-  const isTesting = (id: string) => single === id || (busy && pending.has(id) && !snap?.servers.find((s) => s.id === id && s.tested_at && s.tested_at > (testingNow?.started_at ?? 0)))
+  const speedRun = testingNow?.kind === 'speed'
+  const isTesting = (id: string) => single === id || (busy && !speedRun && pending.has(id) && !snap?.servers.find((s) => s.id === id && s.tested_at && s.tested_at > (testingNow?.started_at ?? 0)))
+  const isSpeedTesting = (id: string) => busy && speedRun && pending.has(id) && !snap?.servers.find((s) => s.id === id && s.speed_at && s.speed_at > (testingNow?.started_at ?? 0))
+  // The speed column shows once any server has been measured, or while a speed test runs.
+  const showSpeed = speedRun || servers.some((s) => s.speed)
+  const speedCell = (s: Row) => (isSpeedTesting(s.id) ? <span className="spd busy">{t('measuring')}</span> : s.bps != null ? <span className="spd">{mbps(s.bps)}</span> : s.speed ? <span className="spd none" title={s.speedReason ?? undefined}>{s.speed.result === 'unsupported' ? t('n/a') : t('failed')}</span> : <span className="spd none">—</span>)
 
 
   // Small lists animate reordering; large ones are virtualized so 10,000 servers stay smooth.
@@ -599,8 +648,8 @@ export default function VpnApp() {
         data-id={s.id}
         role="option"
         aria-selected={isSel}
-        aria-label={[s.name, `${s.protocol} ${s.transport}`, s.delay != null ? t('{n} milliseconds', { n: s.delay }) : t('no delay measured'), r.t, s.via_vpn ? t('only through another VPN') : '', isLive ? t('connected') : ''].filter(Boolean).join(t(', '))}
-        className={`row cols ${isSel ? 'active' : ''} ${isLive ? 'is-live' : ''} ${multi.has(s.id) ? 'picked' : ''} ${isTarget ? 'is-target' : ''}`}
+        aria-label={[s.name, `${s.protocol} ${s.transport}`, s.delay != null ? t('{n} milliseconds', { n: s.delay }) : t('no delay measured'), r.t, s.bps != null ? t('downloads at {speed}', { speed: mbps(s.bps) }) : '', s.via_vpn ? t('only through another VPN') : '', isLive ? t('connected') : ''].filter(Boolean).join(t(', '))}
+        className={`row cols${showSpeed ? ' with-speed' : ''} ${isSel ? 'active' : ''} ${isLive ? 'is-live' : ''} ${multi.has(s.id) ? 'picked' : ''} ${isTarget ? 'is-target' : ''}`}
         style={style}
         onClick={(e) => {
           if (e.ctrlKey || e.metaKey) {
@@ -623,6 +672,11 @@ export default function VpnApp() {
           <Signal delay={s.delay} result={tst ? 'testing' : s.result} />
           <span className={`ms ${s.result}`}>{tst ? t('testing') : s.delay != null ? ms(s.delay) : s.result === 'reachable' ? t('reachable') : s.result === 'failed' ? t('failed') : s.result === 'unsupported' ? t('n/a') : t('not tested')}</span>
         </span>
+        {showSpeed && (
+          <span className="spdc" aria-hidden>
+            {speedCell(s)}
+          </span>
+        )}
         <span className="who" aria-hidden>
           <b>
             <Fit className="nm-t" text={s.name} />
@@ -705,6 +759,7 @@ export default function VpnApp() {
     connect: (id) => connect(id),
     disconnect: stop,
     testAll: () => testIds(null),
+    speed: { mb: speedMb, running: speedCurrent, run: () => void testConnectionSpeed() },
     clearActivity,
     clearLogs,
     addServers: () => setAddOpen(true),
@@ -1013,12 +1068,25 @@ export default function VpnApp() {
 
             <div className="body">
               <div className="listwrap">
-                <div className="thead cols">
+                <div className={`thead cols${showSpeed ? ' with-speed' : ''}`}>
                   <span>
-                    <button onClick={() => setSortDelay((v) => (v === 0 ? 1 : v === 1 ? -1 : 0))} aria-label={sortDelay === 1 ? t('Sort by delay: fastest first') : sortDelay === -1 ? t('Sort by delay: slowest first') : t('Sort by delay: off')}>
-                      {t('Delay')} {sortDelay === 1 ? <ArrowUp size={12} /> : sortDelay === -1 ? <ArrowDown size={12} /> : <ChevronsUpDown size={12} />}
+                    <button
+                      onClick={() => (sortBy !== 'delay' ? (setSortBy('delay'), setSortDelay(1)) : setSortDelay((v) => (v === 0 ? 1 : v === 1 ? -1 : 0)))}
+                      aria-label={sortBy === 'delay' && sortDelay === 1 ? t('Sort by delay: fastest first') : sortBy === 'delay' && sortDelay === -1 ? t('Sort by delay: slowest first') : t('Sort by delay: off')}
+                    >
+                      {t('Delay')} {sortBy !== 'delay' || sortDelay === 0 ? <ChevronsUpDown size={12} /> : sortDelay === 1 ? <ArrowUp size={12} /> : <ArrowDown size={12} />}
                     </button>
                   </span>
+                  {showSpeed && (
+                    <span>
+                      <button
+                        onClick={() => (sortBy !== 'speed' ? (setSortBy('speed'), setSortDelay(1)) : setSortDelay((v) => (v === 0 ? 1 : v === 1 ? -1 : 0)))}
+                        aria-label={sortBy === 'speed' && sortDelay === 1 ? t('Sort by speed: fastest first') : sortBy === 'speed' && sortDelay === -1 ? t('Sort by speed: slowest first') : t('Sort by speed: off')}
+                      >
+                        {t('Speed')} {sortBy !== 'speed' || sortDelay === 0 ? <ChevronsUpDown size={12} /> : sortDelay === 1 ? <ArrowUp size={12} /> : <ArrowDown size={12} />}
+                      </button>
+                    </span>
+                  )}
                   <span>{t('Server')}</span>
                   <span>{t('Protocol')}</span>
                   <span />
@@ -1079,6 +1147,10 @@ export default function VpnApp() {
                       onConnect={(id) => connect(id)}
                       onDisconnect={stop}
                       onTest={(id) => testIds([id])}
+                      onSpeed={(id) => testSpeed(picks.length > 1 && picks.includes(id) ? picks : [id])}
+                      speedBusy={busy}
+                      speedMb={speedMb}
+                      speedCount={picks.length > 1 && picks.includes(menuFor ?? '') ? picks.length : 1}
                       onRename={(s) => {
                         setNameDraft(s.name)
                         setRenaming(s.id)
@@ -1099,6 +1171,10 @@ export default function VpnApp() {
                     <button className="btn ghost" disabled={busy} onClick={() => testIds(picks)}>
                       <Play size={14} aria-hidden />
                       {t('Test')}
+                    </button>
+                    <button className="btn ghost" disabled={busy} onClick={() => testSpeed(picks)} title={t('Downloads up to {mb} MB through each server, one at a time.', { mb: speedMb })}>
+                      <Download size={14} aria-hidden />
+                      {t('Speed')}
                     </button>
                     <button className={`btn ghost danger${bulkConfirm ? ' armed' : ''}`} onClick={removePicked}>
                       <Trash2 size={14} aria-hidden />
@@ -1207,7 +1283,14 @@ export default function VpnApp() {
                           {cur.via_vpn && (cur.result === 'ok' || cur.result === 'slow') && <p className="via-note">{t('It only answered through the other VPN that is on, so it may not work once that VPN is off.')}</p>}
                           <div className="kv"><span>{t('TCP ping')}</span><span>{cur.pingMs != null ? ms(cur.pingMs) : '—'}</span></div>
                           <div className="kv"><span>{t('Last tested')}</span><span>{ago(cur.tested_at)}</span></div>
+                          <div className="kv"><span>{t('Download speed')}</span><span>{isSpeedTesting(cur.id) ? t('measuring') : cur.bps != null ? mbps(cur.bps) : cur.speed ? t('failed') : '—'}</span></div>
+                          {cur.speedReason && <p className="via-note">{known(cur.speedReason)}</p>}
+                          {cur.speed_at != null && <div className="kv"><span>{t('Speed tested')}</span><span>{ago(cur.speed_at)}</span></div>}
                         </div>
+                        <button className="btn ghost small speed-btn" disabled={busy || engineDown || (cur.vpn_only && !(protectedNow && liveId === cur.id))} onClick={() => testSpeed([cur.id])}>
+                          {isSpeedTesting(cur.id) ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <Download size={13} aria-hidden />}
+                          {isSpeedTesting(cur.id) ? t('Measuring…') : t('Test download speed, {mb} MB', { mb: speedMb })}
+                        </button>
                       </div>
                       <div>
                         <div className="gh">{t('Configuration')}</div>
@@ -1258,6 +1341,11 @@ export default function VpnApp() {
         connect={(id) => connect(id)}
         disconnect={stop}
         testAll={() => testIds(null)}
+        speedSelected={() => testSpeed(picks.length > 1 ? picks : sel ? [sel] : [])}
+        speedCount={picks.length > 1 ? picks.length : sel ? 1 : 0}
+        speedCurrent={on ? () => void testConnectionSpeed() : undefined}
+        speedMb={speedMb}
+        busy={busy}
         failedCount={busy ? 0 : failedIds.length}
         removeFailed={askRemoveFailed}
         addServers={() => setAddOpen(true)}

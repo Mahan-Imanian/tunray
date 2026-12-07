@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
-import { Copy, Filter, Gauge, KeyRound, Pencil, Play, Plus, Power, Repeat, Trash2 } from 'lucide-react'
+import { Copy, Download, Filter, Gauge, KeyRound, Pencil, Play, Plus, Power, Repeat, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
 import { Signal } from './controls'
@@ -18,6 +18,11 @@ type Props = {
   onConnect: (id: string) => void
   onDisconnect: () => void
   onTest: (id: string) => void
+  /** Download speed for this server, or for the whole selection when it's part of one. */
+  onSpeed: (id: string) => void
+  speedBusy: boolean
+  speedMb: number
+  speedCount: number
   onRename: (s: Row) => void
   onSignIn?: (s: Row) => void
   onShowGroup: (group: string) => void
@@ -81,6 +86,9 @@ export function ServerMenu(p: Props) {
       <ContextMenuItem disabled={p.busy || s.result === 'unsupported'} onClick={() => p.onTest(s.id)}>
         <Gauge /> {p.busy ? t('Testing…') : t('Test delay')}
         {!p.busy && <Key k="Ctrl T" />}
+      </ContextMenuItem>
+      <ContextMenuItem disabled={p.speedBusy || s.result === 'unsupported' || (!!s.vpn_only && !p.live)} onClick={() => p.onSpeed(s.id)}>
+        <Download /> {p.speedCount > 1 ? t('Test download speed of {n} servers, {mb} MB each', { n: p.speedCount, mb: p.speedMb }) : t('Test download speed, {mb} MB', { mb: p.speedMb })}
       </ContextMenuItem>
       <ContextMenuSeparator />
       <ContextMenuItem onClick={() => p.onRename(s)}>

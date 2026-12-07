@@ -5,7 +5,8 @@ import { getLang, t } from './i18n'
 import type { ServerView } from './types'
 
 export type Result = 'ok' | 'slow' | 'reachable' | 'failed' | 'untested' | 'unsupported'
-export type Row = ServerView & { code: string; delay: number | null; pingMs: number | null; reachMs: number | null; result: Result; reason: string | null }
+/** `bps`: the last download speed in bytes a second, null when it wasn't measured or failed. */
+export type Row = ServerView & { code: string; delay: number | null; pingMs: number | null; reachMs: number | null; result: Result; reason: string | null; bps: number | null; speedReason: string | null }
 
 export const SLOW_MS = 1500
 export const CODE: Record<string, string> = { VLESS: 'VL', VMess: 'VM', Trojan: 'TR', Shadowsocks: 'SS', Hysteria2: 'HY', WireGuard: 'WG', OpenVPN: 'OV' }
@@ -33,6 +34,8 @@ export function toRow(s: ServerView): Row {
     reachMs: r?.result === 'reachable' ? r.ms : null,
     result,
     reason: r && (r.result === 'failed' || r.result === 'unsupported') ? r.reason : null,
+    bps: s.speed?.result === 'ok' ? s.speed.bytes_per_sec : null,
+    speedReason: s.speed && s.speed.result !== 'ok' ? s.speed.reason : null,
   }
 }
 

@@ -50,6 +50,8 @@ const shortcuts = (): [string[], string][] => [
 ]
 
 const CONCURRENCY = [1, 2, 4, 8, 12, 16, 24, 32, 48, 64]
+const SPEED_URL = 'https://speed.cloudflare.com/__down?bytes={bytes}'
+const SPEED_MB = ['5', '10', '25'] as const
 const probeHost = (u: string) => {
   try {
     return new URL(u).host || u
@@ -149,6 +151,8 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
   const { settings, save, saving } = useSettings(ctx)
   const [draft, setProbe] = useState<string | null>(null)
   const probe = draft ?? settings?.probe_url ?? ''
+  const [speedDraft, setSpeedDraft] = useState<string | null>(null)
+  const speedUrl = speedDraft ?? settings?.speed_url ?? SPEED_URL
   const [active, setActive] = useState<string>('language')
   const [savingReport, setSavingReport] = useState(false)
   const autoHours = settings?.sub_auto_hours ?? 12
@@ -435,7 +439,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
               </div>
             </Section>
 
-            <Section id="testing" title={t('Testing')} desc={t('How real-delay tests run through each server.')}>
+            <Section id="testing" title={t('Testing')} desc={t('How delay and speed tests run through each server.')}>
               <div className="srows">
                 <div className="srow">
                   <span>
@@ -503,6 +507,52 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     </form>
                   )}
                 </div>
+                <div className="srow">
+                  <span>
+                    <b>{t('Speed test size')}</b>
+                    <small>{t('The most a speed test downloads through each server. It counts against your data plan.')}</small>
+                  </span>
+                  <Choice
+                    label={t('Speed test size')}
+                    value={String(settings?.speed_mb ?? 10)}
+                    disabled={disabled}
+                    onChange={(v) => put({ speed_mb: Number(v) })}
+                    items={[...(SPEED_MB.includes(String(settings?.speed_mb ?? 10) as (typeof SPEED_MB)[number]) ? [] : [String(settings?.speed_mb)]), ...SPEED_MB].map((v) => ({ value: v, label: t('{mb} MB', { mb: v }) }))}
+                  />
+                </div>
+                <div className="srow">
+                  <span>
+                    <b>{t('Speed test time limit')}</b>
+                    <small>{t('A slow server stops here, and its speed comes from what arrived.')}</small>
+                  </span>
+                  <Slider label={t('Speed test time limit')} min={5} max={30} value={settings?.speed_secs ?? 10} display={(v) => `${v} s`} disabled={disabled} onCommit={(v) => settings && save({ ...settings, speed_secs: v })} />
+                </div>
+                <div className="srow col">
+                  <span>
+                    <b>{t('Speed test address')}</b>
+                    <small>{t('Speed tests download from here, only when you run one. {bytes} in the address becomes the size. The default is Cloudflare.', { bytes: '{bytes}' })}</small>
+                  </span>
+                  <form
+                    className="probe-custom"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      if (settings && speedUrl.trim() !== settings.speed_url) void save({ ...settings, speed_url: speedUrl.trim() }).then((ok) => ok && setSpeedDraft(null))
+                    }}
+                  >
+                    <label className="field grow labeled">
+                      <span className="fl">{t('Speed test address')}</span>
+                      <input value={speedUrl} onChange={(e) => setSpeedDraft(e.target.value)} placeholder={SPEED_URL} disabled={disabled} spellCheck={false} />
+                    </label>
+                    <button className="btn primary" type="submit" disabled={disabled || !speedUrl.trim() || speedUrl.trim() === settings?.speed_url}>
+                      {t('Save')}
+                    </button>
+                    {settings && settings.speed_url !== SPEED_URL && (
+                      <button className="btn ghost" type="button" disabled={disabled} onClick={() => void save({ ...settings, speed_url: SPEED_URL }).then((ok) => ok && setSpeedDraft(null))}>
+                        {t('Use Cloudflare')}
+                      </button>
+                    )}
+                  </form>
+                </div>
               </div>
             </Section>
 
@@ -561,6 +611,10 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                 <li>
                   <Check size={14} aria-hidden />
                   <span>{t("When a connection fails, one direct check to the test address and to 1.1.1.1, to tell whether your internet, your network or the server is the problem.")}</span>
+                </li>
+                <li>
+                  <Check size={14} aria-hidden />
+                  <span>{t('Speed tests download from Cloudflare, or the address you set under Testing, only when you run one.')}</span>
                 </li>
                 <li>
                   <Check size={14} aria-hidden />

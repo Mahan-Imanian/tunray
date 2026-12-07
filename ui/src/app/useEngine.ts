@@ -39,6 +39,15 @@ export function useEngine() {
             return { ...s, servers, testing: s.testing && { ...s.testing, done: e.done, total: e.total } }
           })
           break
+        case 'speed_result':
+          setSnap((s) => {
+            if (!s) return s
+            const servers = s.servers.map((x) => (x.id === e.id ? { ...x, speed: e.result, speed_at: Date.now() } : x))
+            // A connection's own test isn't part of a run, and comes with no progress.
+            const testing = s.testing && e.total ? { ...s.testing, done: e.done, total: e.total } : s.testing
+            return { ...s, servers, testing }
+          })
+          break
         case 'test_finished':
           onFinishRef.current?.(e)
           break
