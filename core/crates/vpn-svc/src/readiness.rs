@@ -161,9 +161,9 @@ pub async fn wait_tunnel(subnet: (Ipv4Addr, u8), skip: &[String]) -> Result<()> 
         Ok(notes) => notes.iter().for_each(|n| tracing::warn!("{n}")),
         Err(e) => bail!("{e}"),
     }
-    // Xray gives the adapter only a link-local IPv6 address, so Windows may have no usable IPv6 route through it.
-    // That's fine: misconfigtun blocks IPv6 outside the adapter. A route through another interface is only logged,
-    // because it hasn't been checked on a live PC whether Windows then really sends IPv6 that way.
+    // The adapter has its own IPv6 address (TUN_IPV6), so the ::/2 routes carry IPv6 for the internet into it ahead
+    // of Teredo's ::/0. misconfigtun doesn't cover IPv6 then, since routes lead into the adapter. A route through
+    // another interface means a more specific IPv6 route elsewhere. It's logged, not failed, as it was before.
     match route_verdict(best_route(IpAddr::V6(IPV6_TARGET)), luid) {
         Route::Elsewhere(other) => tracing::warn!("IPv6 traffic for {IPV6_TARGET} would leave through {}, not the VPN adapter", adapter_name(&list, other)),
         Route::Unknown(e) => tracing::info!("the IPv6 route couldn't be read: {e}"),

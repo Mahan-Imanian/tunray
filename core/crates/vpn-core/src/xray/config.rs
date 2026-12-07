@@ -298,6 +298,11 @@ fn assemble(proxy: Value, local: &LocalInbound, routing: &crate::routing::Routin
 /// Four /2 blocks per family: the default route stays alone, and they beat the /1 pairs other VPNs install without metric games.
 pub const TUN_ROUTES: &[&str] = &["0.0.0.0/2", "64.0.0.0/2", "128.0.0.0/2", "192.0.0.0/2", "::/2", "4000::/2", "8000::/2", "c000::/2"];
 
+/// The adapter's own IPv6 address, a unique local one. Without it Windows gives the adapter only a link-local address,
+/// IPv6 for the internet can't leave through it, and stays on Teredo or the real adapter outside the tunnel. A unique
+/// local source also keeps Windows preferring IPv4 for names that have both (RFC 6724), as without the tunnel.
+pub const TUN_IPV6: &str = "fd54:756e:5261::1/126";
+
 #[derive(Debug, Clone)]
 pub struct TunOptions {
     pub subnet: (std::net::Ipv4Addr, u8),
@@ -392,7 +397,7 @@ pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result
             "name": crate::netenv::OWN_ADAPTER,
             "desc": "TunRay",
             "mtu": tun.mtu,
-            "gateway": [format!("{gateway}/{}", tun.subnet.1)],
+            "gateway": [format!("{gateway}/{}", tun.subnet.1), TUN_IPV6],
             "dns": tun.dns,
             "autoSystemRoutingTable": TUN_ROUTES,
             "autoOutboundsInterface": tun.outbound_interface.as_deref().unwrap_or("auto"),
@@ -658,6 +663,18 @@ mod tests {
         let c = tun("vless://1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10@198.51.100.7:443?type=tcp&security=none&encryption=none#a", &["198.51.100.7"]);
         assert!(c["dns"].get("hosts").is_none());
         assert!(c["outbounds"][0]["streamSettings"].get("sockopt").is_none());
+    }
+
+    #[test]
+    fn the_adapter_gets_an_ipv6_address_for_its_ipv6_routes() {
+        let c = tun(NAMED, &[]);
+        let tun = &c["inbounds"].as_array().unwrap().iter().find(|i| i["tag"] == "in-tun").unwrap()["settings"];
+        assert_eq!(tun["gateway"], json!(["172.19.0.1/30", TUN_IPV6]));
+        let (ip, prefix) = TUN_IPV6.split_once('/').unwrap();
+        let ip: std::net::Ipv6Addr = ip.parse().unwrap();
+        assert!(ip.is_unique_local(), "a unique local source keeps IPv4 preferred");
+        assert_eq!(prefix, "126");
+        assert!(tun["autoSystemRoutingTable"].as_array().unwrap().iter().any(|r| r == "::/2"));
     }
 
     #[test]
