@@ -33,14 +33,30 @@ export async function fileSource(file: File): Promise<ImportSource> {
 
 const PROTOCOL: Record<string, string> = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', ss: 'Shadowsocks', hy2: 'Hysteria2', hysteria2: 'Hysteria2', wireguard: 'WireGuard', wg: 'WireGuard', socks: 'SOCKS', socks5: 'SOCKS' }
 
+type Json = Record<string, unknown>
+const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
+const isXrayConfig = (v: unknown) => isObj(v) && Array.isArray(v.outbounds) && v.outbounds.some((o) => isObj(o) && typeof o.protocol === 'string')
+
+/** The engine's own test: Xray outbounds name their kind in "protocol", sing-box ones in "type". A sing-box route
+ * rule can also say "protocol", so the text alone isn't enough. */
+function looksLikeXray(s: string): boolean {
+  let v: unknown
+  try {
+    v = JSON.parse(s)
+  } catch {
+    return false
+  }
+  if (Array.isArray(v)) return v.some(isXrayConfig)
+  return isXrayConfig(v) || (isObj(v) && typeof v.protocol === 'string' && isObj(v.settings))
+}
+
 /** What pasted text looks like, for the line under the box. `links` counts servers when it can tell. */
 export function describe(text: string): { ok: boolean; label: string; links?: number } | null {
   const s = text.trim()
   if (!s) return null
   if (/^https?:\/\/\S+$/i.test(s)) return { ok: true, label: t('A subscription address. It updates by itself from now on.') }
   if (/^\s*proxies\s*:/m.test(s)) return { ok: true, label: t('A Clash config') }
-  // Xray names an outbound's kind in "protocol", sing-box in "type".
-  if (/^[[{]/.test(s) && /"protocol"\s*:/.test(s)) return { ok: true, label: t('An Xray config') }
+  if (/^[[{]/.test(s) && looksLikeXray(s)) return { ok: true, label: t('An Xray config') }
   if (/"outbounds"\s*:/.test(s)) return { ok: true, label: t('A sing-box config') }
   if (/^\s*remote\s+\S+/m.test(s) && (/^\s*client\s*$/m.test(s) || /<ca>/.test(s)) && !s.includes('://')) return { ok: true, label: t('An OpenVPN config. It runs in VPN mode.'), links: 1 }
   const counts = new Map<string, number>()
