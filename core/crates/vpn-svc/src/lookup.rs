@@ -6,7 +6,8 @@
 //!
 //! While the kill switch is on, Windows' resolver can't reach the network outside the tunnel: it runs in another
 //! process, and only TunRay's own programs are let through. Lookups then go over HTTPS from this service to the same
-//! public resolvers Xray uses in VPN mode, and an answer up to a day old is used when those can't be reached.
+//! public resolvers Xray uses in VPN mode, and an answer up to a day old is used when those can't be reached. That
+//! answer stays after a forget(), which only makes the next start ask again.
 
 use std::collections::HashMap;
 use std::net::IpAddr;
@@ -50,12 +51,19 @@ fn remember(host: &str, ips: &[IpAddr]) {
     map.insert(host.to_string(), (Instant::now(), ips.to_vec()));
 }
 
-/// Drops what was found for these names, so the next start looks them up again.
+/// Makes the next start look these names up again. What was found stays only as the kill switch's last resort, so a
+/// server that didn't answer once while blocked can still be reached by its last known address.
 pub fn forget(hosts: &[String]) {
     FORGETS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let expired = Instant::now().checked_sub(KEEP);
     if let Some(map) = FOUND.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
         for h in hosts {
-            map.remove(h);
+            match (expired, map.get_mut(h)) {
+                (Some(old), Some((at, _))) => *at = (*at).min(old),
+                _ => {
+                    map.remove(h);
+                }
+            }
         }
     }
 }
@@ -82,36 +90,61 @@ fn parse_doh(body: &[u8]) -> Vec<IpAddr> {
     v["Answer"].as_array().into_iter().flatten().filter(|a| matches!(a["type"].as_u64(), Some(1 | 28))).filter_map(|a| a["data"].as_str()?.parse().ok()).collect()
 }
 
-/// A and AAAA over HTTPS, from each resolver in turn until one answers with addresses.
-async fn doh(host: &str) -> Result<Vec<IpAddr>, String> {
-    let client = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(4)).build().map_err(|e| e.to_string())?;
-    let mut last = String::from("no addresses");
-    for base in DOH {
-        let ask = |kind: &'static str| {
-            let client = client.clone();
-            let url = reqwest::Url::parse_with_params(base, &[("name", host), ("type", kind)]);
-            async move {
-                let r = client.get(url.map_err(|e| e.to_string())?).header("accept", "application/dns-json").send().await.map_err(|e| e.to_string())?;
-                if !r.status().is_success() {
-                    return Err(format!("HTTP {}", r.status().as_u16()));
-                }
-                Ok(parse_doh(&r.bytes().await.map_err(|e| e.to_string())?))
+/// How long the first resolver has before the next is asked too. Callers allow 3 to 5 s in all, and a resolver
+/// that is silently blocked would otherwise use all of it.
+const DOH_STAGGER: Duration = Duration::from_secs(1);
+
+/// A and AAAA over HTTPS from one resolver.
+async fn doh_one(client: reqwest::Client, base: &'static str, host: String) -> Result<Vec<IpAddr>, String> {
+    let ask = |kind: &'static str| {
+        let client = client.clone();
+        let url = reqwest::Url::parse_with_params(base, &[("name", host.as_str()), ("type", kind)]);
+        async move {
+            let r = client.get(url.map_err(|e| e.to_string())?).header("accept", "application/dns-json").send().await.map_err(|e| e.to_string())?;
+            if !r.status().is_success() {
+                return Err(format!("HTTP {}", r.status().as_u16()));
             }
-        };
-        let (a, aaaa) = tokio::join!(ask("A"), ask("AAAA"));
-        let mut found = Vec::new();
-        for r in [a, aaaa] {
-            match r {
-                Ok(ips) => found.extend(ips),
-                Err(e) => last = e,
-            }
+            Ok(parse_doh(&r.bytes().await.map_err(|e| e.to_string())?))
         }
-        let found = unique(found);
-        if !found.is_empty() {
-            return Ok(found);
+    };
+    let (a, aaaa) = tokio::join!(ask("A"), ask("AAAA"));
+    let mut found = Vec::new();
+    let mut last = String::from("no addresses");
+    for r in [a, aaaa] {
+        match r {
+            Ok(ips) => found.extend(ips),
+            Err(e) => last = e,
         }
     }
-    Err(last)
+    let found = unique(found);
+    if found.is_empty() { Err(last) } else { Ok(found) }
+}
+
+/// A and AAAA over HTTPS. The next resolver is asked when the one before fails, or hasn't answered within
+/// DOH_STAGGER. The first with addresses wins.
+async fn doh(host: &str) -> Result<Vec<IpAddr>, String> {
+    let client = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(4)).build().map_err(|e| e.to_string())?;
+    let mut asking = tokio::task::JoinSet::new();
+    let mut next = DOH.iter();
+    let mut last = String::from("no addresses");
+    loop {
+        if let Some(&base) = next.next() {
+            asking.spawn(doh_one(client.clone(), base, host.to_string()));
+        }
+        if asking.is_empty() {
+            return Err(last);
+        }
+        let more = next.len() > 0;
+        tokio::select! {
+            r = asking.join_next() => match r {
+                Some(Ok(Ok(ips))) => return Ok(ips),
+                Some(Ok(Err(e))) => last = e,
+                Some(Err(e)) => last = e.to_string(),
+                None => return Err(last),
+            },
+            () = tokio::time::sleep(DOH_STAGGER), if more => {}
+        }
+    }
 }
 
 /// One lookup, each address once. Remembered when it finds any. With Windows, or over HTTPS while the kill switch
@@ -201,7 +234,12 @@ mod tests {
         assert_eq!(remembered("srv.example.invalid"), Some(vec![ip]));
         forget(&["srv.example.invalid".to_string()]);
         assert_eq!(remembered("srv.example.invalid"), None);
-        assert_eq!(stale("srv.example.invalid"), None);
+        // Kept as the last resort, unless Windows started less than half an hour ago.
+        if Instant::now().checked_sub(KEEP).is_some() {
+            assert_eq!(stale("srv.example.invalid"), Some(vec![ip]));
+        }
+        forget(&["never.example.invalid".to_string()]);
+        assert_eq!(stale("never.example.invalid"), None);
     }
 
     #[test]
