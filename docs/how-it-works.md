@@ -342,7 +342,8 @@ to the fastest server that passed when the live server also passed and took
 at least twice as long and at least 150 ms longer, and no connect or switch
 happened in the last 10 minutes. The move goes through the same connect path
 as a recovery, so the old connection stays if the new one fails its check.
-Windows' metered-network setting isn't read.
+A disconnect stops a background run that is still going. Windows'
+metered-network setting isn't read.
 
 ## Live traffic
 
@@ -362,9 +363,12 @@ In VPN mode the service runs Xray, so the engine asks the service with a
 `Traffic` request, which the service answers from its own Xray's counters.
 Services older than this version don't know the request, and the engine
 doesn't ask them. OpenVPN on its own has no Xray, so it isn't counted. The
-counters never leave the PC, but `127.0.0.1` is open to every process on it.
-In VPN mode that Xray runs as SYSTEM, the service's account, and any user
-signed in to this PC could read its traffic counters.
+counters never leave the PC, but `127.0.0.1` is open to every process on it,
+under any account, in every mode. In VPN mode that Xray runs as SYSTEM, the
+service's account, and any user signed in to this PC could read its traffic
+counters. The same listener also serves Go's `/debug/pprof` pages, as Xray
+builds it, so a program on this PC could also read Xray's memory and CPU
+profiles there.
 
 ## Subscriptions
 

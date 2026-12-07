@@ -171,7 +171,7 @@ default.
 - The progress shows on the test button and on the Overview as "Retesting in
   the background". Clicking the button stops it. A test you start yourself
   takes over: a real test joins the run, and any other test stops it and
-  starts right after.
+  starts right after. Disconnecting stops it too.
 - It never runs while another test, a speed test or a recovery is running,
   or while the kill switch blocks traffic. Servers are never removed after a
   background run, even with **Remove failed servers after a test** on.
@@ -579,8 +579,9 @@ servers being tested. It also checks GitHub for new versions, as described in [U
 
 [Live traffic](#live-traffic) is counted on this PC. Xray serves its byte
 counters on a port at 127.0.0.1, which only this computer can reach, and
-TunRay reads them from there. In VPN mode that Xray runs as the TunRay
-service, so any account on this PC could read those counters too.
+TunRay reads them from there. Any program on this PC, under any account, could
+read those counters too, also in VPN mode, where that Xray runs as the TunRay
+service.
 
 ### Backup and restore
 

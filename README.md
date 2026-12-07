@@ -474,9 +474,9 @@ once there is one.
   Cloudflare's speed test (`speed.cloudflare.com`, or the address you set in
   Settings › Testing) only when you run a speed test, and a check for new versions on
   GitHub when it opens and every 6 hours, which you can turn off. It has no accounts or telemetry.
-  Live speeds come from a counter Xray serves on 127.0.0.1 only. In VPN mode
-  that Xray runs as the TunRay service, and any account on this PC could read
-  those counters.
+  Live speeds come from counters Xray serves on 127.0.0.1 only. Any program on
+  this PC, under any account, could read those counters, also in VPN mode,
+  where that Xray runs as the TunRay service.
   A backup you save holds your servers' passwords in plain text and stays
   where you save it. TunRay never sends it anywhere.
 
