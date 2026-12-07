@@ -185,7 +185,8 @@ pub struct ConnView {
     pub auth: Option<String>,
     #[serde(default)]
     pub vpn_mode: bool,
-    /// "ready", "missing" (the service isn't installed or running) or "unknown" (not checked yet).
+    /// "ready", "missing" (the service isn't installed or running), "lost" (the link to the service dropped while VPN
+    /// mode was on, and the engine is checking whether it still runs) or "unknown" (not checked yet).
     #[serde(default)]
     pub vpn_service: String,
 }

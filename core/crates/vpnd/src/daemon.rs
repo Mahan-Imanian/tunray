@@ -271,6 +271,51 @@ fn local_failure(detail: &str) -> bool {
 /// Said when the service can't be reached again after the link dropped while VPN mode was on.
 const SERVICE_GONE: &str = "The VPN-mode service stopped";
 
+/// How often a dropped service link is tried again, and how long VPN mode stays on without an answer.
+const LINK_RETRY: std::time::Duration = std::time::Duration::from_secs(2);
+const LINK_GRACE: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// What the engine learned while its link to the service was down.
+#[derive(Debug, Clone, PartialEq)]
+enum LinkCheck {
+    /// The pipe can't be opened. `stopped`: Windows reports the service as stopped or not installed.
+    NoService { stopped: bool },
+    /// The service answered with its status.
+    Status(vpn_svc::proto::Status),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum LinkLost {
+    /// Ask again in a moment.
+    Waiting,
+    /// The service still runs the session, so VPN mode stays on.
+    Kept,
+    /// VPN mode is over. The status goes through the same path as one the service pushed.
+    Gone(vpn_svc::proto::Status),
+}
+
+/// The next step after a dropped link. VPN mode never shows as on for longer than LINK_GRACE without the service
+/// confirming it.
+fn link_lost_transition(waited: std::time::Duration, check: &LinkCheck) -> LinkLost {
+    let gone = |error: Option<&String>| LinkLost::Gone(vpn_svc::proto::Status { error: Some(error.cloned().unwrap_or_else(|| SERVICE_GONE.into())), ..Default::default() });
+    match check {
+        LinkCheck::Status(s) if s.running => LinkLost::Kept,
+        // A service that restarted has no session.
+        LinkCheck::Status(s) if s.phase == vpn_svc::proto::Phase::Idle => gone(s.error.as_ref()),
+        LinkCheck::NoService { stopped: true } => gone(None),
+        _ if waited < LINK_GRACE => LinkLost::Waiting,
+        _ => gone(None),
+    }
+}
+
+/// Whether Windows reports the service as stopped or not installed.
+async fn service_stopped() -> bool {
+    #[cfg(windows)]
+    return tokio::task::spawn_blocking(vpn_svc::scm::query).await.is_ok_and(|s| matches!(s, vpn_svc::scm::SvcState::Stopped { .. } | vpn_svc::scm::SvcState::NotInstalled));
+    #[cfg(not(windows))]
+    false
+}
+
 /// Failure causes the app explains in the user's language with a next step, each with the markers that show it. The
 /// first match wins, so the more specific markers come first. A quick check's error wraps the reason it failed, so its
 /// own marker comes last.
@@ -488,6 +533,8 @@ pub struct Daemon {
     warned: std::sync::Mutex<std::collections::HashSet<String>>,
     store: crate::store::Store,
     svc: Mutex<Option<Arc<crate::vpnsvc::SvcLink>>>,
+    /// Set while a dropped service link is being checked, so a second drop doesn't start another check.
+    link_watch: std::sync::atomic::AtomicBool,
     logfile: crate::diagnostics::LogFile,
 }
 
@@ -587,6 +634,7 @@ impl Daemon {
             warned: Default::default(),
             store,
             svc: Mutex::new(None),
+            link_watch: Default::default(),
             logfile,
         });
         for note in unreadable {
@@ -2213,7 +2261,10 @@ impl Daemon {
         Ok(Arc::new(
             crate::vpnsvc::SvcLink::connect(move |ev| {
                 let Some(d) = weak.upgrade() else { return };
-                tokio::spawn(async move { d.on_svc_event(ev).await });
+                match ev {
+                    crate::vpnsvc::LinkEvent::Svc(ev) => tokio::spawn(async move { d.on_svc_event(ev).await }),
+                    crate::vpnsvc::LinkEvent::Dropped => tokio::spawn(d.on_link_dropped()),
+                };
             })
             .await?,
         ))
@@ -2253,6 +2304,74 @@ impl Daemon {
         let ok = self.svc_call(vpn_svc::proto::Request::Hello).await.is_ok();
         self.inner.lock().await.vpn_service = if ok { "ready" } else { "missing" };
         self.broadcast_state().await;
+    }
+
+    /// The pipe to the service closed. The service keeps a session it was asked to start, so a VPN-mode session that's
+    /// on stays on while the engine asks the service again every 2 s. It goes off once the service says it has no
+    /// session, or Windows says the service stopped, or after LINK_GRACE without an answer.
+    /// Boxed, since it reconnects through `svc_connect`, which spawns it.
+    fn on_link_dropped(self: Arc<Self>) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
+        Box::pin(async move { self.watch_dropped_link().await })
+    }
+
+    async fn watch_dropped_link(self: &Arc<Self>) {
+        let watched = {
+            let mut inner = self.inner.lock().await;
+            match (&inner.phase, inner.vpn.as_ref().map(|(p, _)| p.id.clone())) {
+                (ConnPhase::On, Some(id)) => {
+                    inner.vpn_service = "lost";
+                    Some((id, self.conn_gen.load(std::sync::atomic::Ordering::SeqCst)))
+                }
+                _ => None,
+            }
+        };
+        let Some((id, generation)) = watched else { return };
+        if self.link_watch.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
+        self.push_log("warning", "app", "The link to the VPN-mode service dropped. Checking whether VPN mode still runs".into());
+        self.broadcast_state().await;
+        let t0 = std::time::Instant::now();
+        let outcome = loop {
+            tokio::time::sleep(LINK_RETRY).await;
+            let unchanged = {
+                let inner = self.inner.lock().await;
+                inner.phase == ConnPhase::On && inner.vpn.as_ref().is_some_and(|(p, _)| p.id == id) && self.conn_gen.load(std::sync::atomic::Ordering::SeqCst) == generation
+            };
+            // A disconnect or a new connect took over, and talks to the service itself.
+            if !unchanged {
+                break None;
+            }
+            let check = match self.svc_link_running().await {
+                Ok(link) => match link.call(vpn_svc::proto::Request::Status).await.and_then(|v| Ok(serde_json::from_value::<vpn_svc::proto::Status>(v)?)) {
+                    Ok(status) => LinkCheck::Status(status),
+                    Err(_) => LinkCheck::NoService { stopped: false },
+                },
+                Err(_) => LinkCheck::NoService { stopped: service_stopped().await },
+            };
+            match link_lost_transition(t0.elapsed(), &check) {
+                LinkLost::Waiting => {}
+                done => break Some(done),
+            }
+        };
+        self.link_watch.store(false, std::sync::atomic::Ordering::SeqCst);
+        {
+            let mut inner = self.inner.lock().await;
+            if inner.vpn_service == "lost" {
+                inner.vpn_service = "ready";
+            }
+        }
+        match outcome {
+            Some(LinkLost::Gone(status)) => {
+                self.push_log("warning", "app", format!("VPN mode is no longer running in the service ({})", status.error.as_deref().unwrap_or_default()));
+                self.on_svc_event(vpn_svc::proto::Event::Status { status }).await;
+            }
+            Some(_) => {
+                self.push_log("info", "app", "The VPN-mode service link is back, and VPN mode is still on".into());
+                self.broadcast_state().await;
+            }
+            None => self.broadcast_state().await,
+        }
     }
 
     async fn on_svc_event(self: &Arc<Self>, ev: vpn_svc::proto::Event) {
@@ -3116,5 +3235,45 @@ mod cause_tests {
         let n = codes.len();
         codes.dedup();
         assert_eq!(codes.len(), n);
+    }
+}
+
+#[cfg(test)]
+mod link_tests {
+    use super::{LINK_GRACE, LinkCheck, LinkLost, SERVICE_GONE, link_lost_transition};
+    use std::time::Duration;
+    use vpn_svc::proto::{Phase, Status};
+
+    #[test]
+    fn a_service_that_still_runs_keeps_vpn_mode_on() {
+        let running = Status { running: true, phase: Phase::Running, ..Default::default() };
+        assert_eq!(link_lost_transition(Duration::from_secs(2), &LinkCheck::Status(running.clone())), LinkLost::Kept);
+        assert_eq!(link_lost_transition(Duration::from_secs(28), &LinkCheck::Status(running)), LinkLost::Kept);
+    }
+
+    #[test]
+    fn an_idle_service_turns_vpn_mode_off_with_its_reason() {
+        let idle = Status { error: Some("VPN mode turned off: Xray stopped 4 times in 60 s".into()), ..Default::default() };
+        match link_lost_transition(Duration::from_secs(2), &LinkCheck::Status(idle)) {
+            LinkLost::Gone(s) => assert_eq!(s.error.as_deref(), Some("VPN mode turned off: Xray stopped 4 times in 60 s")),
+            other => panic!("{other:?}"),
+        }
+        // A service that restarted answers idle without an error. Its session is gone all the same.
+        match link_lost_transition(Duration::from_secs(2), &LinkCheck::Status(Status::default())) {
+            LinkLost::Gone(s) => assert_eq!(s.error.as_deref(), Some(SERVICE_GONE)),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn no_service_waits_out_the_grace_period_unless_it_stopped() {
+        assert_eq!(link_lost_transition(Duration::from_secs(2), &LinkCheck::NoService { stopped: false }), LinkLost::Waiting);
+        assert_eq!(link_lost_transition(LINK_GRACE - Duration::from_millis(1), &LinkCheck::NoService { stopped: false }), LinkLost::Waiting);
+        assert!(matches!(link_lost_transition(LINK_GRACE, &LinkCheck::NoService { stopped: false }), LinkLost::Gone(_)));
+        assert!(matches!(link_lost_transition(Duration::from_secs(2), &LinkCheck::NoService { stopped: true }), LinkLost::Gone(_)));
+        // A service busy starting or stopping gets the same limit.
+        let busy = LinkCheck::Status(Status { phase: Phase::Stopping, ..Default::default() });
+        assert_eq!(link_lost_transition(Duration::from_secs(10), &busy), LinkLost::Waiting);
+        assert!(matches!(link_lost_transition(Duration::from_secs(31), &busy), LinkLost::Gone(_)));
     }
 }

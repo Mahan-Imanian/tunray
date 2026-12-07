@@ -10,12 +10,19 @@ use vpn_svc::proto::{Event, Request, ServerMessage};
 
 type Ask = (Request, oneshot::Sender<Result<Value>>);
 
+/// What the link reports: a push from the service, or that the pipe closed. A closed pipe doesn't mean VPN mode is
+/// off, since the service keeps a session it was asked to start, so the engine asks again before it says so.
+pub enum LinkEvent {
+    Svc(Event),
+    Dropped,
+}
+
 pub struct SvcLink {
     tx: mpsc::UnboundedSender<Ask>,
 }
 
 impl SvcLink {
-    pub async fn connect(on_event: impl Fn(Event) + Send + 'static) -> Result<Self> {
+    pub async fn connect(on_event: impl Fn(LinkEvent) + Send + 'static) -> Result<Self> {
         let mut client = vpn_svc::client::Client::connect(true).await?;
         let (tx, mut rx) = mpsc::unbounded_channel::<Ask>();
         tokio::spawn(async move {
@@ -40,7 +47,7 @@ impl SvcLink {
                                 let _ = reply.send(r);
                             }
                         }
-                        Ok(ServerMessage::Push { event }) => on_event(event),
+                        Ok(ServerMessage::Push { event }) => on_event(LinkEvent::Svc(event)),
                         Err(_) => break,
                     },
                 }
@@ -48,8 +55,7 @@ impl SvcLink {
             for (_, reply) in waiting {
                 let _ = reply.send(Err(anyhow!("The VPN-mode service closed the connection")));
             }
-            // The service is gone, and Xray and the adapter with it: report VPN mode as stopped.
-            on_event(Event::Status { status: vpn_svc::proto::Status { error: Some("The VPN-mode service stopped".into()), ..Default::default() } });
+            on_event(LinkEvent::Dropped);
         });
         Ok(Self { tx })
     }
