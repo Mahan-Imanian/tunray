@@ -588,6 +588,10 @@ pub struct Daemon {
     blocked: std::sync::atomic::AtomicBool,
     /// Set while VPN mode is being started again under the kill switch's block, so only one loop does it.
     block_retry: std::sync::atomic::AtomicBool,
+    /// VPN mode ran with the kill switch since the user last connected from off. Only then does a failed start under
+    /// the block get retried in the background. A Disconnect clears it, under the state lock, so a retry that checks
+    /// it can't start VPN mode again after the user disconnected.
+    live_under_block: std::sync::atomic::AtomicBool,
     /// Failed test results not saved during this test run, because the kill switch blocked the test's traffic.
     unsaved_failures: std::sync::atomic::AtomicUsize,
     logfile: crate::diagnostics::LogFile,
@@ -692,6 +696,7 @@ impl Daemon {
             link_watch: Default::default(),
             blocked: Default::default(),
             block_retry: Default::default(),
+            live_under_block: Default::default(),
             unsaved_failures: Default::default(),
             logfile,
         });
@@ -1744,6 +1749,7 @@ impl Daemon {
             // half-started cores are dropped, which stops them.
             self.conn_gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             self.connecting.lock().unwrap_or_else(|e| e.into_inner()).cancel();
+            self.live_under_block.store(false, std::sync::atomic::Ordering::SeqCst);
             let _ = self.hold_tests.send(false);
             inner.phase = ConnPhase::Off;
             inner.target = None;
@@ -2214,7 +2220,8 @@ impl Daemon {
         if kill_changed && let Some(id) = vpn_live {
             self.connect(id, true).await?;
             self.notice("info", "Settings applied", Some("The connection was refreshed so the change takes effect".into()));
-        } else if kill_changed && !next.kill_switch && self.blocked.load(std::sync::atomic::Ordering::SeqCst) {
+        } else if kill_changed && !next.kill_switch && self.blocked.load(std::sync::atomic::Ordering::SeqCst) && self.inner.lock().await.phase == ConnPhase::Off {
+            // A connect still running sent the old setting. It applies the new one when it finishes.
             self.svc_stop().await?;
         }
         if conn_changed && let Some(id) = live {
@@ -2387,7 +2394,7 @@ impl Daemon {
         let mut link = self.svc.lock().await.clone().filter(|l| l.alive());
         // A dropped link doesn't mean VPN mode is off: the service keeps a session it was asked to start. A service
         // that isn't running has none, so it isn't started just to be stopped.
-        if link.is_none() && self.inner.lock().await.settings.vpn_mode {
+        if link.is_none() && (self.inner.lock().await.settings.vpn_mode || self.blocked.load(std::sync::atomic::Ordering::SeqCst)) {
             link = Some(self.svc_link_running().await?);
         }
         if let Some(link) = link {
@@ -2531,7 +2538,11 @@ impl Daemon {
     /// still on. A Disconnect, Quit or turning either off lifts the block, which ends it.
     async fn may_retry_blocked(&self) -> bool {
         let inner = self.inner.lock().await;
-        self.blocked.load(std::sync::atomic::Ordering::SeqCst) && inner.phase == ConnPhase::Off && inner.settings.vpn_mode && inner.settings.kill_switch
+        self.blocked.load(std::sync::atomic::Ordering::SeqCst)
+            && self.live_under_block.load(std::sync::atomic::Ordering::SeqCst)
+            && inner.phase == ConnPhase::Off
+            && inner.settings.vpn_mode
+            && inner.settings.kill_switch
     }
 
     /// Tries the server that dropped, then with automatic recovery on the fastest servers that passed their last test,
@@ -2820,6 +2831,14 @@ impl Daemon {
                     inner.since = Some(now_ms());
                     inner.vpn_service = "ready";
                     inner.settings.last_server = Some(profile.id.clone());
+                    self.live_under_block.store(kill.is_some(), std::sync::atomic::Ordering::SeqCst);
+                    // The kill switch changed while this start ran, so it starts again with the setting as it is now.
+                    let s = &inner.settings;
+                    if s.kill_switch.then_some(vpn_svc::proto::KillOptions { allow_lan: s.kill_switch_lan }) != kill {
+                        inner.queued = Some(profile.id.clone());
+                        inner.queued_reopen = true;
+                        self.queue_kick.notify_one();
+                    }
                     // A quick start keeps the test's time, so it can't keep itself fresh.
                     if fresh.is_none() {
                         let openvpn = matches!(profile.protocol, vpn_core::model::Protocol::OpenVpn { .. });
@@ -2840,16 +2859,17 @@ impl Daemon {
                 let still_on = wire.is_err()
                     && current.is_none()
                     && self.svc_call(vpn_svc::proto::Request::Status).await.ok().and_then(|v| v.get("running").and_then(serde_json::Value::as_bool)).unwrap_or(false);
-                let (kept, back) = {
+                let (kept, back, was_live) = {
                     let mut inner = self.inner.lock().await;
                     // The service ended the previous VPN-mode server before starting this one, so that one is started
                     // again. A proxy session never stopped and simply carries on. When the sign-in couldn't even be
                     // prepared, no Start went out and the previous VPN-mode server is still running as it was.
                     let untouched = still_on && inner.vpn.is_some();
                     let before = if untouched { None } else { inner.vpn.take() };
+                    let was_live = before.as_ref().map(|(p, _)| p.id.clone());
                     inner.target = None;
                     inner.switching_from = None;
-                    match current.take() {
+                    let (kept, back) = match current.take() {
                         None if untouched => {
                             inner.phase = ConnPhase::On;
                             (None, None)
@@ -2866,7 +2886,8 @@ impl Daemon {
                             inner.since = None;
                             (None, back_to(before.as_ref().map(|(p, _)| p), &profile))
                         }
-                    }
+                    };
+                    (kept, back, was_live)
                 };
                 if let Some(name) = &kept {
                     self.notice("info", format!("Still connected through {name}"), Some("VPN mode didn't start, so the App ports connection stays on".into()));
@@ -2934,6 +2955,20 @@ impl Daemon {
                 if let Some((id, name)) = back {
                     self.notice("info", format!("Going back to {name}"), Some(format!("{} didn't start in VPN mode", profile.name)));
                     self.queue_after(check, id).await;
+                }
+                // The service keeps the kill switch's block after a failed start. A switch or recovery that failed
+                // after VPN mode ran under it is retried in the background, like a drop. A first connect isn't.
+                if kill.is_some() {
+                    let (kill_now, idle) = {
+                        let inner = self.inner.lock().await;
+                        (inner.settings.kill_switch, inner.phase == ConnPhase::Off)
+                    };
+                    if !kill_now && idle && self.blocked.load(std::sync::atomic::Ordering::SeqCst) {
+                        // Turned off while this start ran.
+                        let _ = self.svc_stop().await;
+                    } else if self.live_under_block.load(std::sync::atomic::Ordering::SeqCst) {
+                        self.retry_blocked(true, was_live.unwrap_or_else(|| profile.id.clone()));
+                    }
                 }
             }
         }
@@ -3586,6 +3621,68 @@ mod kill_switch_tests {
         for e in [p::KILL_SWITCH_CHAINED, p::KILL_SWITCH_OTHER_VPN, p::KILL_SWITCH_FAILED] {
             assert!(local_failure(&format!("{e}. More text")), "{e}");
         }
+    }
+
+    fn daemon(tag: &str) -> (std::path::PathBuf, std::sync::Arc<super::Daemon>) {
+        let d = std::env::temp_dir().join(format!("tunray-kill-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let daemon = super::Daemon::new(d.clone(), vpn_core::xray::core::CoreStore::new(d.join("cores")));
+        (d, daemon)
+    }
+
+    // Nothing here reaches the service: these only set the engine's own flags.
+    #[tokio::test]
+    async fn failed_tests_are_not_saved_while_blocked() {
+        use std::sync::atomic::Ordering::SeqCst;
+        use vpn_core::tester::{Outcome, TestResult};
+        let (d, daemon) = daemon("tests");
+        let result = |id: &str, outcome| TestResult { id: id.into(), outcome, via_vpn: false };
+        daemon.blocked.store(true, SeqCst);
+        daemon.record_test(result("a", Outcome::Failed { reason: "timed out".into() }), &super::TestKind::Real, false).await;
+        daemon.record_test(result("b", Outcome::Ok { ms: 120 }), &super::TestKind::Real, false).await;
+        assert_eq!(daemon.unsaved_failures.load(SeqCst), 1);
+        {
+            let inner = daemon.inner.lock().await;
+            assert!(!inner.results.contains_key("a"), "a failure under the block was saved");
+            assert!(matches!(inner.results.get("b").and_then(|r| r.real.clone()), Some(super::LastResult::Ok { ms: 120 })));
+        }
+        // Once the block is gone, failures count again.
+        daemon.blocked.store(false, SeqCst);
+        daemon.record_test(result("a", Outcome::Failed { reason: "timed out".into() }), &super::TestKind::Real, false).await;
+        assert!(matches!(daemon.inner.lock().await.results.get("a").and_then(|r| r.real.clone()), Some(super::LastResult::Failed { .. })));
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn the_background_retry_needs_a_session_that_ran_under_the_block() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let (d, daemon) = daemon("retry");
+        {
+            let mut inner = daemon.inner.lock().await;
+            inner.settings.vpn_mode = true;
+            inner.settings.kill_switch = true;
+        }
+        daemon.blocked.store(true, SeqCst);
+        // A first connect that failed under the block isn't retried.
+        assert!(!daemon.may_retry_blocked().await);
+        daemon.live_under_block.store(true, SeqCst);
+        assert!(daemon.may_retry_blocked().await);
+        // Not while another connect runs, and not once the kill switch or VPN mode is off.
+        daemon.inner.lock().await.phase = super::ConnPhase::Connecting;
+        assert!(!daemon.may_retry_blocked().await);
+        daemon.inner.lock().await.phase = super::ConnPhase::Off;
+        daemon.inner.lock().await.settings.kill_switch = false;
+        assert!(!daemon.may_retry_blocked().await);
+        daemon.inner.lock().await.settings.kill_switch = true;
+        daemon.inner.lock().await.settings.vpn_mode = false;
+        assert!(!daemon.may_retry_blocked().await);
+        daemon.inner.lock().await.settings.vpn_mode = true;
+        daemon.blocked.store(false, SeqCst);
+        assert!(!daemon.may_retry_blocked().await);
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
