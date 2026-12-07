@@ -3702,18 +3702,21 @@ impl Daemon {
                     let detail = plain_error(&text);
                     self.push_log("error", "app", format!("{vpn} is connected and may be what stopped VPN mode. Disconnect it or turn off its firewall or kill switch, or use App ports or Whole PC."));
                     let title = format!("Couldn't start VPN mode through {}", profile.name);
-                    let _ = self.events.send(Event::Notice {
-                        level: "error".into(),
-                        title,
-                        detail: Some(detail),
-                        kind: Some("vpn_failed".into()),
-                        server: Some(profile.name.clone()),
-                        kept: None,
-                        diagnosis: None,
-                        amount: None,
-                        cause: Some("other_vpn".into()),
-                        other_vpn: Some(vpn.clone()),
-                    });
+                    // A recovery's tries only go to the log, as in failure(), or a retry loop would repeat this notice.
+                    if !self.recovering.load(std::sync::atomic::Ordering::SeqCst) {
+                        let _ = self.events.send(Event::Notice {
+                            level: "error".into(),
+                            title,
+                            detail: Some(detail),
+                            kind: Some("vpn_failed".into()),
+                            server: Some(profile.name.clone()),
+                            kept: None,
+                            diagnosis: None,
+                            amount: None,
+                            cause: Some("other_vpn".into()),
+                            other_vpn: Some(vpn.clone()),
+                        });
+                    }
                     None
                 } else if text.contains(vpn_svc::proto::FIREWALL_BLOCKED) {
                     // Not the server's fault, so no server diagnosis: the way out is on this PC.
