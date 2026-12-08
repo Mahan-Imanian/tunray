@@ -724,9 +724,9 @@ export const CSS = `
 @media (max-width: 1180px) { .hy .cols { grid-template-columns:104px minmax(150px,1fr) minmax(0,168px) 104px; } .hy .cols.with-speed { grid-template-columns:104px 72px minmax(150px,1fr) minmax(0,140px) 104px; } }
 /* The narrowest layout. It holds down to the 960px window minimum in tauri.conf.json, so keep the two in step. */
 @media (max-width: 1060px) {
-  .hy .cols { grid-template-columns:104px minmax(0,1fr) 100px; }
+  .hy .cols { grid-template-columns:104px minmax(150px,1fr) 100px; }
   .hy .thead.cols > :nth-child(3), .hy .row .tags { display:none; }
-  .hy .cols.with-speed { grid-template-columns:104px 80px minmax(0,1fr) 100px; }
+  .hy .cols.with-speed { grid-template-columns:104px 72px minmax(150px,1fr) 100px; }
   .hy .thead.cols.with-speed > :nth-child(3) { display:revert; }
   .hy .thead.cols.with-speed > :nth-child(4) { display:none; }
   .hy .row-btn { min-width:80px; }
