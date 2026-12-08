@@ -169,7 +169,10 @@ diagnostics report with the full message.
 
 **VPN mode won't start: "Xray's VPN adapter did not come up".**
 Windows didn't bring up the TunRay adapter. TunRay has already tried once more
-without IPv6 on the adapter by then, and the message says what it saw last.
+by then, after removing leftover and broken TunRay adapter devices, or without
+IPv6 on the adapter if it had IPv6, and the message says what it saw last.
+"Windows holds a broken TunRay adapter device" means such a device came back
+or couldn't be removed: restart the PC.
 "Windows didn't list it" or "Wintun was still creating it" mean the adapter
 wasn't made in time. Another VPN's firewall or kill switch can cause this,
 so turn it off or disconnect that VPN, or use App ports or Whole PC. "Xray
