@@ -373,6 +373,26 @@ the app refuses the field, so the engine asks the service's version first and
 says so instead of starting without the split. Servers the split doesn't
 apply to, such as Hysteria2 or OpenVPN, start without it on any service.
 
+**F&F for Cloudflare servers** puts two fragment masks in
+`streamSettings.finalmask.tcp`: `tlshello` with `lengths` 0, 104, 1 and no
+delay, then `1-1` with `lengths` 114, 1, a 1 ms delay and `maxSplit` 11. It
+sets `tlsSettings.fingerprint` to `unsafe`, which makes Xray build the hello
+with Go's own `crypto/tls`, and `cipherSuites` to 13 TLS 1.3 and ECDHE suites.
+It applies to TLS servers over TCP-based transports only, because Xray refuses
+`unsafe` for REALITY. All of it runs on upstream Xray 26.11.9. In VPN mode the
+engine writes F&F into the copy of the server it sends to the service, as the
+`fm` and `cs` fields a PattN link carries, so the service needs no setting for
+it. A service older than protocol version 6 would drop those fields, so the
+engine asks its version first and refuses the start with a reason.
+
+A server's own `fm` field (from PattN, PattNG or Free-Configs links, or an
+Xray config's `finalmask.tcp`) becomes its `finalmask.tcp`. Only `fragment`
+masks with known settings (`packets`, `length`, `delay`, `lengths`, `delays`,
+`maxSplit`) are kept, since the field is free JSON and other mask types need
+other cores. `cs` becomes `cipherSuites` and `cp` becomes `curvePreferences`.
+One set of splits goes on a connection: the link's own, then F&F, then
+**Split the TLS hello**.
+
 **Default TLS fingerprint** fills `tlsSettings.fingerprint` for TLS servers
 whose link names none, when a config is built. It is never saved to the
 server, so it doesn't change server ids or what the link says. In VPN mode
@@ -557,8 +577,10 @@ HTTP) is turned into a share link with its `streamSettings` and read by the
 same link parser as everything else, so a server from Xray JSON is the same
 server as from its link. `freedom`, `blackhole`, `dns` and `loopback`
 outbounds aren't servers and are left out without a note. A `dialerProxy`
-that points to a `freedom` outbound with a fragment, or a `fragment` mask on
-the outbound, is noted in Logs with a pointer to **Split the TLS hello**. Any
+that points to a `freedom` outbound with a fragment is noted in Logs with a
+pointer to **Split the TLS hello**. A `fragment` mask on the outbound itself is
+kept as the server's `fm` field, and `cipherSuites` and `curvePreferences` as
+`cs` and `cp`. Any
 other `dialerProxy` is noted too, and the server is dialled directly.
 
 SOCKS and HTTP servers become Xray `socks` and `http` outbounds, with a user

@@ -107,8 +107,10 @@ servers. Reinstall TunRay to update it, or use App ports or Whole PC with that
 server.
 
 **An Xray config came in, but something from it is missing.**
-TunRay writes what it left out to **Logs**. A TLS fragment isn't kept with
-the server: turn on **Split the TLS hello** in **Settings › Censorship**. A
+TunRay writes what it left out to **Logs**. A TLS fragment done by a chained
+`freedom` outbound isn't kept with the server: turn on **Split the TLS hello**
+in **Settings › Censorship**. A fragment mask on the server's own outbound is
+kept. A
 chain through another server (`dialerProxy`) isn't supported, so TunRay
 connects to the server directly. Outbounds that aren't servers, such as
 `freedom` and `blackhole`, are left out on purpose.
@@ -241,6 +243,12 @@ The installed service is older than the app and doesn't know the split. VPN
 mode doesn't start rather than connect without it. Run the installer again to
 update the service, or turn **Split the TLS hello** off in **Settings ›
 Censorship**.
+
+**"F&F and the splits or cipher suites a link carries need a newer TunRay service in VPN mode".**
+The installed service is older than the app and would drop them. Run the
+installer again to update the service, or turn **F&F for Cloudflare servers**
+off in **Settings › Censorship**. A link that carries its own splits needs the
+newer service either way.
 
 **"The kill switch couldn't be turned on" or "needs a newer TunRay service".**
 Windows refused the kill switch's filters, or the installed service is older

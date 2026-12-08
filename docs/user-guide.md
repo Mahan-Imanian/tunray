@@ -86,8 +86,10 @@ An Xray JSON config can be one config, a list of configs as some providers
 serve them, or a single outbound. A subscription address that serves such a
 list works too. Each server in it becomes a server, named after the config's
 `remarks`. Parts a server can't keep are listed in **Logs**: a TLS fragment
-(turn on **Split the TLS hello** in **Settings › Censorship** instead) and a
-chain through another server, which TunRay connects to directly.
+done by a chained `freedom` outbound (turn on **Split the TLS hello** in
+**Settings › Censorship** instead) and a chain through another server, which
+TunRay connects to directly. A fragment mask on the server's own outbound is
+kept.
 
 SOCKS5 proxies come as `socks://` or `socks5://` links, or from Clash,
 sing-box and Xray configs. HTTP proxies come only from those configs, because
@@ -347,12 +349,29 @@ filter them. Leave them off unless servers fail only on such a network.
   piece size in bytes and the pause between pieces in milliseconds. Sizes and
   pauses are ranges, and each piece picks a value in between. **Use the usual
   values** puts back `tlshello`, `100-200` and `10-20`.
+- **F&F for Cloudflare servers** (off by default) splits the TLS hello twice
+  in a row, the first time into pieces of 0, 104 and 1 bytes and then the
+  next write into 114 and 1 byte pieces 1 ms apart, and builds the hello with
+  Go's own TLS (`unsafe`) and a fixed list of 13 cipher suites. These are the
+  values PattN and Free-Configs publish for Cloudflare-fronted servers on
+  Irancell-type networks. It's used for TLS servers over TCP whose link brings
+  no splits of its own, in place of **Split the TLS hello**. REALITY servers
+  don't use it. Its first piece is an empty TLS record, which Cloudflare
+  accepts but a server running Xray's TLS itself may refuse, so leave it off
+  for such servers.
 - **Default TLS fingerprint** is the browser your TLS servers see TunRay as,
   for links that don't name one. Links that name one keep it. **Xray
-  default**, the default, keeps what TunRay did before. Hysteria2 servers
-  don't use it.
+  default**, the default, keeps what TunRay did before. **Go's own TLS
+  (unsafe)** lets a link's cipher suites apply. Hysteria2 servers don't use
+  it.
 
-Changing either while connected reconnects once to apply it. In VPN mode the
+Links from PattN, PattNG and Free-Configs keep the splits (`fm`), cipher
+suites (`cs`), curves (`cp`) and `unsafe` fingerprint they carry, and so do
+Xray configs with a `finalmask` fragment or `cipherSuites`. A link's own
+splits win over F&F and over **Split the TLS hello**. A REALITY link that asks
+for `unsafe` gets Chrome, since Xray refuses Go's own TLS for REALITY.
+
+Changing any of these while connected reconnects once to apply it. In VPN mode the
 split needs the TunRay service from the same version. If the service is
 older, VPN mode doesn't start with the split on for a server it applies to,
 and reinstalling TunRay updates the service.

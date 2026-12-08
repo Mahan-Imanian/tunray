@@ -7,6 +7,13 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+### Added
+
+- **F&F for Cloudflare servers** in Settings › Censorship, off by default: two chained splits of the TLS hello, Go's own TLS (`unsafe`) and a fixed list of 13 cipher suites, with the values PattN and Free-Configs publish for Cloudflare-fronted servers on Irancell-type networks. It applies to TLS servers over TCP whose link brings no splits of its own, in tests, App ports, Whole PC and VPN mode, on the bundled upstream Xray. Xray's config check accepts it, and its second split, Go's own TLS and the cipher list passed a live connection to a local Xray TLS server. The first split starts with an empty TLS record, which that Go TLS server refused, so it hasn't been run live end to end, and a server running Xray's TLS itself may refuse it. Not run on a filtered network.
+- Links and Xray configs keep their own splits (`fm`), cipher suites (`cs`) and curves (`cp`), as PattN, PattNG and Free-Configs write them, and pass them to Xray. Only fragment masks with known settings are used. A link's own splits win over F&F and over Split the TLS hello. A fragment mask on an Xray config's own outbound is no longer noted as dropped.
+- Go's own TLS (`unsafe`) as a default TLS fingerprint. A REALITY link that asks for `unsafe` gets Chrome, since Xray refuses it for REALITY.
+- VPN mode refuses to start with F&F or a link's own splits or cipher suites on a service older than this version, with a reason and a next step in all four languages, instead of starting without them.
+
 ### Fixed
 
 - VPN mode gave no working connection through some servers that test fine and work in App ports, Whole PC and other apps: every name lookup through the server timed out. VPN mode now asks two resolvers through the server at once, DNS over TCP to `8.8.8.8` and DNS over HTTPS from `dns.google`, instead of four DoH servers, and takes the first answer. Behind OpenVPN it asks `8.8.8.8` over TCP and `1.1.1.1` over HTTPS. Cloudflare is no longer asked for Xray servers, and lookups to `8.8.8.8` are plain DNS after the server, which it and the networks after it can read. Settings › Privacy now names only Google DNS for Xray servers. Run live on a clean Windows 11 PC through one Xray server, where names resolved through the server and sites loaded.

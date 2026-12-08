@@ -211,8 +211,16 @@ The [user guide](docs/user-guide.md) covers every setting.
   start of each TLS or REALITY connection over TCP goes out in small pieces,
   which helps where a filter reads the server name. Which packets, the piece
   size and the pause between pieces can be changed.
-- A default TLS fingerprint (Chrome, Firefox, Safari, Edge or random) for
-  links that don't name one. Links that name one keep it.
+- **F&F for Cloudflare servers**, off by default, in the same section: two
+  chained splits of the TLS hello, Go's own TLS (`unsafe`) and a fixed cipher
+  list, the method reported working for Cloudflare-fronted servers on
+  Irancell-type networks in Iran. Used for TLS servers over TCP whose link
+  brings no splits of its own. A server that runs Xray's TLS itself may refuse
+  it.
+- Links and Xray configs from PattN and Free-Configs keep their own splits
+  (`fm`), cipher suites (`cs`), curves (`cp`) and the `unsafe` fingerprint.
+- A default TLS fingerprint (Chrome, Firefox, Safari, Edge, random or Go's own
+  TLS) for links that don't name one. Links that name one keep it.
 - Hysteria2 port hopping. Links with a port list or range, like
   `:443,20000-30000` or `mport=`, change port every 30 seconds unless the link
   sets `hop-interval`.
@@ -421,7 +429,9 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
 - HTTP proxies carry TCP only, so calls, games and other UDP apps don't work
   through them. From an Xray config, a chain through another server
   (`dialerProxy`) isn't kept, and the server is dialled directly. A TLS
-  fragment in it isn't kept either. Turn on **Split the TLS hello** instead.
+  fragment done by a chained `freedom` outbound isn't kept either. Turn on
+  **Split the TLS hello** instead. A fragment mask on the server's own
+  outbound is kept.
   SOCKS and HTTP proxies over WebSocket or another transport are skipped.
 - The translations haven't been reviewed by native speakers yet. Server names
   and engine messages stay in English.
