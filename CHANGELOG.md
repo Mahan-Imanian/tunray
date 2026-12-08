@@ -7,6 +7,8 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+## [0.2.10] - 2026-12-09
+
 ### Added
 
 - **F&F for Cloudflare servers** in Settings › Censorship, off by default: two chained splits of the TLS hello, Go's own TLS (`unsafe`) and a fixed list of 13 cipher suites, with the values PattN and Free-Configs publish for Cloudflare-fronted servers on Irancell-type networks. It applies to TLS servers over TCP whose link brings no splits of its own, in tests, App ports, Whole PC and VPN mode, on the bundled upstream Xray. Xray's config check accepts it, and its second split, Go's own TLS and the cipher list passed a live connection to a local Xray TLS server. The first split starts with an empty TLS record, which that Go TLS server refused, so it hasn't been run live end to end, and a server running Xray's TLS itself may refuse it. Not run on a filtered network.
@@ -24,7 +26,6 @@ versions may change behaviour and settings.
 - When another VPN is connected and VPN mode fails on this PC, because the adapter didn't come up or carry traffic, Windows sent traffic past it or Xray stopped while setting it up, the message now names that VPN. It says to disconnect it or turn off its firewall or kill switch, or to use App ports or Whole PC, in all four languages. Before, only a failure where traffic didn't pass through the adapter named it. Not run live yet.
 - "Xray's VPN adapter did not come up" now says what was seen: Windows never listed the adapter, it stayed down, it got no IPv6 address, or Xray stopped while setting it up, with what Xray said. Wintun's normal "Failed to find matching adapter name" line no longer shows up as the reason.
 - An OpenVPN server that takes the sign-in but passes no traffic now fails with "OpenVPN signed in, but no traffic passed through its tunnel" and a next step in all four languages. Before, it read as a fault on this PC, or behind Xray as "The server closed the connection during the handshake". When a check through OpenVPN fails, a TCP handshake from the tunnel's own address tells the two apart. A firewall's refusal is still reported as one, and when another VPN is connected the message names that VPN instead. Not run live yet.
-
 - TunRay installed on a Windows without the Visual C++ Redistributable couldn't start its VPN-mode service, engine or window, since they needed `vcruntime140.dll`. They now carry the C runtime themselves.
 - If the engine stopped and restarted while VPN mode was on, the window showed Not protected with no Disconnect button, while the tunnel and any kill-switch block kept running in the service. The new engine now takes the session over by connecting to the same server again, with any block kept in place meanwhile, or turns VPN mode off when that server or VPN mode is gone.
 - After Disconnect with the kill switch on, the window could keep saying Traffic blocked while nothing was blocked. The service sent a last status that the app read after the reply to Disconnect, and could drop status updates when the app was slow to read. It now never drops them, and the app asks the service again a moment after any block.
@@ -351,7 +352,8 @@ versions may change behaviour and settings.
   multiplexing and log detail.
 - A diagnostics report with addresses, names and IDs removed.
 
-[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.9...HEAD
+[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.10...HEAD
+[0.2.10]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.9...v0.2.10
 [0.2.9]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.8...v0.2.9
 [0.2.8]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.7...v0.2.8
 [0.2.7]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.6...v0.2.7
