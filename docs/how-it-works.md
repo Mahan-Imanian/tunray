@@ -264,8 +264,10 @@ build, every file checked against a pinned SHA-256):
    tunnel's own address to 1.1.1.1 or 8.8.8.8 gets no answer either, the
    error says "OpenVPN signed in, but no traffic passed through its tunnel":
    the server took the sign-in and passes nothing. A firewall's refusal
-   (WSAEACCES) is still reported as a firewall, and when the handshake works,
-   the check's own error stays. A server
+   (WSAEACCES) is still reported as a firewall. When the handshake works, is
+   refused or finds no route, the check's own error stays. When another VPN
+   is connected, the message names it instead, since its routes or firewall
+   can cause this too, and the server's last result is kept. A server
    that never answers fails after about 16 seconds (8 seconds a try, and
    two tries when it has one address). Options the server pushes that don't apply here
    are skipped, as OpenVPN itself does. On stop or a crash TunRay removes the

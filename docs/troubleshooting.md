@@ -340,9 +340,9 @@ check of Xray's adapter covers it.
 The server accepted the sign-in, but nothing came back through the tunnel, not
 even a TCP handshake to 1.1.1.1 or 8.8.8.8 sent from the tunnel's own address.
 The server may be overloaded or may not pass traffic for this account. Try
-another server. If
-another VPN is connected, the message names it, since its routes or firewall
-can cause this too.
+another server. If another VPN is connected, the message names that VPN
+instead, since its routes or firewall can cause this too. Disconnect it or turn
+off its firewall or kill switch, then try again.
 
 **Some options were left out.**
 TunRay removed options that would run programs or write files, and listed
