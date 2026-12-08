@@ -59,7 +59,7 @@ const CAUSES: Record<Cause, { why: (vpn?: string) => string; next?: (vpn?: strin
   ovpn_config: { why: () => t("This OpenVPN config uses an option TunRay doesn't allow."), next: () => t('Ask your provider for a standard config.') },
   ovpn_stopped: { why: () => t('OpenVPN stopped. Its own reason is in the details.') },
   ovpn_routes_missing: { why: () => t("OpenVPN connected, but Windows doesn't send traffic into its tunnel."), next: () => t("Another app's routes may win over OpenVPN's. Turn off other VPNs and try again.") },
-  ovpn_no_traffic: { why: () => t('OpenVPN signed in, but no traffic passed through its tunnel.'), next: () => t("The server took the sign-in but doesn't pass this account's traffic. It may be overloaded or limit shared accounts. Try another server.") },
+  ovpn_no_traffic: { why: () => t('OpenVPN signed in, but no traffic passed through its tunnel.'), next: () => t('The server may be overloaded or limit shared accounts. Try another server.') },
   cancelled: { why: () => t('The start was cancelled.') },
   kill_switch_other_vpn: { why: () => t("The kill switch can't be used while another VPN is connected, because it would cut that VPN off."), next: () => t('Disconnect the other VPN, or turn the kill switch off in Settings, under Connection.'), settings: 'connection' },
   kill_switch_failed: { why: () => t("Windows refused the kill switch's filters, so VPN mode didn't start."), next: () => t('Try again. If it keeps failing, turn the kill switch off and save a diagnostics report in Settings, under Help.'), settings: 'connection' },

@@ -763,7 +763,7 @@ const dict: Record<string, string> = {
   "OpenVPN connected, but Windows doesn't send traffic into its tunnel.": "OpenVPN 已连接，但 Windows 没有把流量送进它的隧道。",
   "Another app's routes may win over OpenVPN's. Turn off other VPNs and try again.": "另一个应用的路由可能优先于 OpenVPN 的路由。请关闭其他 VPN 后重试。",
   "OpenVPN signed in, but no traffic passed through its tunnel.": "OpenVPN 已登录，但没有流量通过它的隧道。",
-  "The server took the sign-in but doesn't pass this account's traffic. It may be overloaded or limit shared accounts. Try another server.": "服务器接受了登录，但不转发这个账户的流量。它可能过载，或限制共享账户。请换一个服务器。",
+  "The server may be overloaded or limit shared accounts. Try another server.": "服务器可能过载，或限制共享账户。请换一个服务器。",
   "The start was cancelled.": "启动已取消。",
   "Open Local ports": "打开本地端口",
   "Checking VPN mode…": "正在检查 VPN 模式…",
