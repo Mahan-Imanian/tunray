@@ -21,6 +21,7 @@ versions may change behaviour and settings.
 - TunRay installed on a Windows without the Visual C++ Redistributable couldn't start its VPN-mode service, engine or window, since they needed `vcruntime140.dll`. They now carry the C runtime themselves.
 - If the engine stopped and restarted while VPN mode was on, the window showed Not protected with no Disconnect button, while the tunnel and any kill-switch block kept running in the service. The new engine now takes the session over by connecting to the same server again, with any block kept in place meanwhile, or turns VPN mode off when that server or VPN mode is gone.
 - After Disconnect with the kill switch on, the window could keep saying Traffic blocked while nothing was blocked. The service sent a last status that the app read after the reply to Disconnect, and could drop status updates when the app was slow to read. It now never drops them, and the app asks the service again a moment after any block.
+- In a window under 1180 px wide, server names were cut short to make room for the tags, worst with the Speed column showing. Names now keep at least 150 px, and the tags give way first.
 
 ## [0.2.9] - 2026-12-07
 

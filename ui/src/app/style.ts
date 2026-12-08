@@ -675,7 +675,8 @@ export const CSS = `
 .hy-cmd .cmd-key { margin-left:auto; font-size:11px; color:var(--t2); padding:1px 6px; border-radius:4px; box-shadow:inset 0 0 0 1px var(--fg-18); white-space:nowrap; }
 .hy-cmd ::-webkit-scrollbar { width:12px; } .hy-cmd ::-webkit-scrollbar-thumb { border-radius:8px; border:3px solid transparent; background-clip:padding-box; background-color:var(--fg-14); }
 
-.hy .cols { grid-template-columns:104px minmax(0,1fr) 236px 116px; column-gap:12px; }
+/* The tags give way first, so a name keeps at least 150px. */
+.hy .cols { grid-template-columns:104px minmax(150px,1fr) minmax(0,236px) 116px; column-gap:12px; }
 .hy .thead.cols { padding:0 18px; }
 .hy .thead.cols > span:first-child { justify-self:start; }
 .hy .thead button { justify-self:start; }
@@ -714,13 +715,13 @@ export const CSS = `
 .hy .row-btn.live:hover { background:var(--md-surface-container); color:var(--t1); }
 .hy .row-btn.live:hover .on-text { display:none; } .hy .row-btn.live:hover .off-text { display:inline; }
 /* With the speed column, it sits second, after the delay. */
-.hy .cols.with-speed { grid-template-columns:104px 84px minmax(0,1fr) 236px 116px; }
+.hy .cols.with-speed { grid-template-columns:104px 72px minmax(150px,1fr) minmax(0,236px) 116px; }
 .hy .spdc { min-width:0; }
 .hy .spd { font-variant-numeric:tabular-nums; font-weight:500; white-space:nowrap; }
 .hy .spd.none { color:var(--t3); font-weight:400; font-size:12px; }
 .hy .spd.busy { color:var(--ink-t); font-weight:400; font-size:12px; }
 @media (min-width: 1600px) { .hy .cols { grid-template-columns:112px minmax(0,1.4fr) minmax(260px,1fr) 124px; } .hy .cols.with-speed { grid-template-columns:112px 92px minmax(0,1.4fr) minmax(260px,1fr) 124px; } }
-@media (max-width: 1180px) { .hy .cols { grid-template-columns:104px minmax(0,1fr) 168px 104px; } .hy .cols.with-speed { grid-template-columns:104px 80px minmax(0,1fr) 140px 104px; } }
+@media (max-width: 1180px) { .hy .cols { grid-template-columns:104px minmax(150px,1fr) minmax(0,168px) 104px; } .hy .cols.with-speed { grid-template-columns:104px 72px minmax(150px,1fr) minmax(0,140px) 104px; } }
 /* The narrowest layout. It holds down to the 960px window minimum in tauri.conf.json, so keep the two in step. */
 @media (max-width: 1060px) {
   .hy .cols { grid-template-columns:104px minmax(0,1fr) 100px; }
