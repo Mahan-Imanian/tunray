@@ -1600,11 +1600,18 @@ fn refused_here(e: &anyhow::Error) -> bool {
     text.contains(vpn_svc::proto::FIREWALL_BLOCKED) || text.contains("os error 10013")
 }
 
+/// Whether a handshake got a refusal back (WSAECONNREFUSED) or Windows had no route for it (WSAENETUNREACH). Something
+/// answered in the first case and nothing left in the second, so neither shows a tunnel that passes nothing.
+fn not_silent(e: &anyhow::Error) -> bool {
+    let text = format!("{e:#}");
+    text.contains("os error 10061") || text.contains("os error 10051")
+}
+
 /// A TCP handshake through OpenVPN's tunnel that failed after Windows' routes were found to lead into it: the server
-/// took the sign-in and passes nothing. Other failures, a firewall's refusal or an adapter that isn't up, stay as they
-/// are, and they keep the markers that say the fault is on this PC.
+/// took the sign-in and passes nothing. Other failures, a firewall's refusal, a refusal or missing route from
+/// `not_silent` or an adapter that isn't up, stay as they are, and they keep the markers that say the fault is on this PC.
 fn no_traffic(e: anyhow::Error) -> anyhow::Error {
-    if refused_here(&e) || !format!("{e:#}").contains(vpn_svc::proto::ADAPTER_TRAFFIC_FAILED) {
+    if refused_here(&e) || not_silent(&e) || !format!("{e:#}").contains(vpn_svc::proto::ADAPTER_TRAFFIC_FAILED) {
         return e;
     }
     anyhow::anyhow!("{}: {}", vpn_svc::proto::OVPN_NO_TRAFFIC, e.root_cause())
@@ -1620,7 +1627,7 @@ async fn blame_openvpn(adapter: &str, e: anyhow::Error) -> anyhow::Error {
     match tcp_from_adapter(adapter).await {
         Ok(_) => e,
         // Gone or unaddressed, the adapter says nothing about the server.
-        Err(raw) if refused_here(&raw) || format!("{raw:#}").contains(OVPN_NO_ADDRESS) => e,
+        Err(raw) if refused_here(&raw) || not_silent(&raw) || format!("{raw:#}").contains(OVPN_NO_ADDRESS) => e,
         Err(raw) => {
             tracing::warn!("the check through OpenVPN failed ({e:#}), and a handshake from its tunnel's address got no answer either ({raw:#})");
             anyhow::anyhow!("{}: {}", vpn_svc::proto::OVPN_NO_TRAFFIC, raw.root_cause())
@@ -1819,6 +1826,12 @@ mod tests {
         let refused = anyhow::Error::from(std::io::Error::from_raw_os_error(10013)).context(FIREWALL_BLOCKED).context(ADAPTER_TRAFFIC_FAILED);
         let e = format!("{:#}", super::no_traffic(refused));
         assert!(e.contains(FIREWALL_BLOCKED) && !e.contains(OVPN_NO_TRAFFIC), "{e}");
+        // A refusal came back through the tunnel, and a missing route never reached it.
+        for code in [10061, 10051] {
+            let answered = anyhow::Error::from(std::io::Error::from_raw_os_error(code)).context("1.1.1.1:53").context(ADAPTER_TRAFFIC_FAILED);
+            let e = format!("{:#}", super::no_traffic(answered));
+            assert!(e.starts_with(ADAPTER_TRAFFIC_FAILED) && !e.contains(OVPN_NO_TRAFFIC), "{e}");
+        }
         // An adapter that never came up isn't the tunnel passing nothing.
         let down = anyhow::anyhow!("Xray's VPN adapter did not come up");
         assert_eq!(format!("{:#}", super::no_traffic(down)), "Xray's VPN adapter did not come up");
