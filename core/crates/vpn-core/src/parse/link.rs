@@ -104,7 +104,8 @@ fn security_from(q: &BTreeMap<String, String>, default_sni: &str) -> Result<Secu
     Ok(match q.get("security").map(|s| s.as_str()).unwrap_or("none") {
         "reality" => Security::Reality {
             sni: sni.unwrap_or_else(|| default_sni.to_string()),
-            fingerprint: nonempty(q.get("fp")).unwrap_or_else(|| "chrome".into()),
+            // Xray refuses Go's own TLS ("unsafe") for REALITY, so a link that asks for it gets the usual Chrome.
+            fingerprint: nonempty(q.get("fp")).filter(|f| f != "unsafe").unwrap_or_else(|| "chrome".into()),
             public_key: nonempty(q.get("pbk")).ok_or(LinkError::Missing("REALITY public key (pbk)"))?,
             short_id: q.get("sid").cloned().unwrap_or_default(),
             spider_x: nonempty(q.get("spx")),

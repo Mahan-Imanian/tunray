@@ -118,9 +118,15 @@ fn stream(p: &Profile) -> Value {
             s.insert("security".into(), json!("tls"));
             // Xray 26 refuses "allowInsecure" outright, so it's dropped. Links can pin the certificate instead (pcs, vcn).
             let mut t = json!({ "serverName": sni.clone().unwrap_or_else(|| p.address.clone()) });
-            for (key, field) in [("pcs", "pinnedPeerCertSha256"), ("vcn", "verifyPeerCertByName"), ("ech", "echConfigList")] {
+            for (key, field) in [("pcs", "pinnedPeerCertSha256"), ("vcn", "verifyPeerCertByName"), ("ech", "echConfigList"), ("cs", "cipherSuites")] {
                 if let Some(v) = p.extra.get(key).filter(|v| !v.is_empty()) {
                     t[field] = json!(v);
+                }
+            }
+            if let Some(cp) = p.extra.get("cp") {
+                let curves: Vec<&str> = cp.split(',').map(str::trim).filter(|c| !c.is_empty()).collect();
+                if !curves.is_empty() {
+                    t["curvePreferences"] = json!(curves);
                 }
             }
             if !alpn.is_empty() {
@@ -139,6 +145,9 @@ fn stream(p: &Profile) -> Value {
             }
             s.insert("realitySettings".into(), r);
         }
+    }
+    if let Some(masks) = crate::antifilter::link_masks(p) {
+        s.insert("finalmask".into(), json!({ "tcp": masks }));
     }
     Value::Object(s)
 }
@@ -423,7 +432,7 @@ pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result
         Some(name) => json!({ "tag": "proxy", "protocol": "freedom", "settings": { "domainStrategy": "UseIPv4" }, "streamSettings": { "sockopt": { "interface": name } } }),
         None => {
             let mut o = outbound(p, "proxy")?;
-            shape(&mut o, p, &Shaping { fragment: tun.fragment.clone(), fingerprint: String::new() });
+            shape(&mut o, p, &Shaping { fragment: tun.fragment.clone(), ..Default::default() });
             o
         }
     };
@@ -590,7 +599,7 @@ mod tests {
     const PBK: &str = "q3Jt0JcVbH5mSx2b8tQe3n1ZgKp7rLw9yUa6dFh4XcM";
 
     fn fragmented() -> Shaping {
-        Shaping { fragment: Some(Fragment::default()), fingerprint: String::new() }
+        Shaping { fragment: Some(Fragment::default()), ..Default::default() }
     }
 
     fn proxy_of(link: &str, tuning: &Tuning) -> Value {
@@ -660,7 +669,7 @@ mod tests {
 
     #[test]
     fn the_default_fingerprint_fills_only_links_without_one() {
-        let tuning = Tuning { shaping: Shaping { fragment: None, fingerprint: "firefox".into() }, ..Default::default() };
+        let tuning = Tuning { shaping: Shaping { fingerprint: "firefox".into(), ..Default::default() }, ..Default::default() };
         let none = proxy_of(&format!("vless://{UUID}@203.0.113.1:443?type=ws&path=%2Fw&security=tls&sni=a.example#ws"), &tuning);
         assert_eq!(none["streamSettings"]["tlsSettings"]["fingerprint"], "firefox");
         let own = proxy_of(&format!("vless://{UUID}@203.0.113.1:443?type=ws&path=%2Fw&security=tls&sni=a.example&fp=safari#ws"), &tuning);

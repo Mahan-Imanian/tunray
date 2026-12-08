@@ -14,7 +14,7 @@ use vpn_core::model::{Protocol, Security, Transport};
 use vpn_core::routing::Routing;
 
 /// Raised with each change an older service would refuse. The engine reads it from Hello before it sends new fields.
-pub const PROTOCOL_VERSION: u32 = 5;
+pub const PROTOCOL_VERSION: u32 = 6;
 /// The first version that takes `kill_switch` in Start and answers Lookup.
 pub const KILL_SWITCH_VERSION: u32 = 2;
 /// The first version that takes `fragment` in Start.
@@ -23,6 +23,8 @@ pub const FRAGMENT_VERSION: u32 = 3;
 pub const PROXY_SERVER_VERSION: u32 = 4;
 /// The first version that answers Traffic.
 pub const TRAFFIC_VERSION: u32 = 5;
+/// The first version that passes a server's splits ("fm"), cipher suites ("cs") and curves ("cp") to Xray.
+pub const FINALMASK_VERSION: u32 = 6;
 
 /// Longest request line accepted. A profile with every field filled is a few KB.
 pub const MAX_LINE: usize = 256 * 1024;

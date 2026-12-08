@@ -470,16 +470,26 @@ async fn a_self_signed_server_works_once_its_certificate_is_pinned() {
     let r = tester::real_delay_all(&bin, std::slice::from_ref(&p), &opts, &CancellationToken::new(), |_| {}).await.unwrap();
     assert!(matches!(r[0].outcome, Outcome::Ok { .. }), "{:?}", r[0].outcome);
     // The same server with its TLS hello split into small pieces: Xray's fragment mask on the real connection.
-    let split = vpn_core::antifilter::Shaping { fragment: Some(vpn_core::antifilter::Fragment { packets: "tlshello".into(), length: (5, 20), delay: (1, 2) }), fingerprint: "chrome".into() };
+    let split =
+        vpn_core::antifilter::Shaping { fragment: Some(vpn_core::antifilter::Fragment { packets: "tlshello".into(), length: (5, 20), delay: (1, 2) }), fingerprint: "chrome".into(), ff: false };
     let opts = TestOptions { shaping: split, ..opts };
     let r = tester::real_delay_all(&bin, std::slice::from_ref(&p), &opts, &CancellationToken::new(), |_| {}).await.unwrap();
     assert!(matches!(r[0].outcome, Outcome::Ok { .. }), "the fragmented hello didn't get through: {:?}", r[0].outcome);
+    // F&F on the same real connection: Go's own TLS with its cipher list, and its second split. Its first split opens
+    // with an empty TLS record, which Cloudflare takes but a Go TLS server like this one refuses, so that one is
+    // checked by Xray's config test below instead.
+    let mut ff = vpn_core::antifilter::with_shaping(&p, &vpn_core::antifilter::Shaping { ff: true, ..Default::default() });
+    let second = serde_json::json!({ "tcp": [vpn_core::antifilter::ff_masks()[1].clone()] }).to_string();
+    ff.extra.insert("fm".into(), second);
+    let opts = TestOptions { shaping: Default::default(), ..opts };
+    let r = tester::real_delay_all(&bin, std::slice::from_ref(&ff), &opts, &CancellationToken::new(), |_| {}).await.unwrap();
+    assert!(matches!(r[0].outcome, Outcome::Ok { .. }), "F&F didn't get through: {:?}", r[0].outcome);
 }
 
 #[tokio::test]
 async fn fragment_and_port_hopping_configs_pass_xray_validation() {
     let Some(bin) = xray() else { return };
-    let tuning = vpn_core::xray::config::Tuning { shaping: vpn_core::antifilter::Shaping { fragment: Some(Default::default()), fingerprint: "chrome".into() }, ..Default::default() };
+    let tuning = vpn_core::xray::config::Tuning { shaping: vpn_core::antifilter::Shaping { fragment: Some(Default::default()), fingerprint: "chrome".into(), ff: false }, ..Default::default() };
     let links = [
         format!("vless://{UUID}@203.0.113.60:443?type=tcp&security=reality&pbk={PBK}&sid=ab12&sni=www.example.com&flow=xtls-rprx-vision#reality"),
         format!("vless://{UUID}@203.0.113.61:443?type=ws&path=%2Fw&security=tls&sni=a.example.com#ws"),
@@ -494,6 +504,31 @@ async fn fragment_and_port_hopping_configs_pass_xray_validation() {
         config_check(&bin, &cfg).await.unwrap_or_else(|e| panic!("{}: {e:#}", p.name));
         let tun = vpn_core::xray::config::TunOptions { fragment: Some(Default::default()), ..Default::default() };
         let cfg = vpn_core::xray::config::tun_config(&p, &local, &tun).unwrap();
+        config_check(&bin, &cfg).await.unwrap_or_else(|e| panic!("VPN mode {}: {e:#}", p.name));
+    }
+}
+
+#[tokio::test]
+async fn ff_and_pattn_link_fields_pass_xray_validation() {
+    let Some(bin) = xray() else { return };
+    let ff = vpn_core::antifilter::Shaping { ff: true, fragment: Some(Default::default()), fingerprint: "chrome".into() };
+    let tuning = vpn_core::xray::config::Tuning { shaping: ff.clone(), ..Default::default() };
+    let fm = "%7B%22tcp%22%3A%5B%7B%22type%22%3A%22fragment%22%2C%22settings%22%3A%7B%22packets%22%3A%22tlshello%22%2C%22lengths%22%3A%5B%226%22%2C%2232%22%2C%221%22%5D%2C%22delays%22%3A%5B%220%22%5D%7D%7D%5D%7D";
+    let cs = "TLS_AES_128_GCM_SHA256%3ATLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256";
+    let links = [
+        format!("vless://{UUID}@203.0.113.70:443?type=ws&path=%2Fw&security=tls&sni=a.example.com&alpn=http%2F1.1#ws"),
+        format!("vless://{UUID}@203.0.113.71:443?type=xhttp&path=%2Fx&security=tls&sni=a.example.com&alpn=h2%2Chttp%2F1.1#xhttp"),
+        format!("trojan://pw@203.0.113.72:443?type=ws&path=%2F&security=tls&sni=a.example.com&fp=unsafe&cs={cs}&fm={fm}&cp=X25519#pattn"),
+        format!("vless://{UUID}@203.0.113.73:443?type=tcp&security=reality&pbk={PBK}&sid=ab12&sni=www.example.com&fp=unsafe#reality"),
+    ];
+    for l in links {
+        let p = parse_link(&l).unwrap();
+        let local = LocalInbound { socks_port: 20530, http_port: 20531, creds: Credentials::random(), system_port: None, allow_lan: false, auth: true };
+        let cfg = vpn_core::xray::config::connect_config_tuned(&p, &local, &vpn_core::routing::Routing::default(), &tuning).unwrap();
+        config_check(&bin, &cfg).await.unwrap_or_else(|e| panic!("{}: {e:#}", p.name));
+        let wire = vpn_core::antifilter::with_shaping(&p, &ff);
+        let tun = vpn_core::xray::config::TunOptions { fragment: Some(Default::default()), ..Default::default() };
+        let cfg = vpn_core::xray::config::tun_config(&wire, &local, &tun).unwrap();
         config_check(&bin, &cfg).await.unwrap_or_else(|e| panic!("VPN mode {}: {e:#}", p.name));
     }
 }

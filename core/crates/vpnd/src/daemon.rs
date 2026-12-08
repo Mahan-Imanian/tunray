@@ -144,6 +144,8 @@ pub struct Settings {
     pub fragment_settings: vpn_core::antifilter::Fragment,
     /// TLS fingerprint for links that name none. Empty keeps Xray's own, as before this setting existed.
     pub default_fingerprint: String,
+    /// The F&F preset for TLS servers: two chained splits, Go's own TLS and a fixed cipher list.
+    pub ff: bool,
     /// Minutes between real tests of the live server's group while connected: 0 (off), 15, 30 or 60.
     pub retest_minutes: u32,
     /// After a background retest, move to a server that answered much faster than the live one.
@@ -184,6 +186,7 @@ impl Default for Settings {
             fragment: false,
             fragment_settings: vpn_core::antifilter::Fragment::default(),
             default_fingerprint: String::new(),
+            ff: false,
             retest_minutes: 0,
             switch_to_faster: false,
         }
@@ -265,7 +268,15 @@ fn speed_url_ok(template: &str) -> bool {
 
 /// How every connection is shaped, for tests and connects alike.
 fn shaping(s: &Settings) -> vpn_core::antifilter::Shaping {
-    vpn_core::antifilter::Shaping { fragment: s.fragment.then(|| s.fragment_settings.clone()), fingerprint: s.default_fingerprint.clone() }
+    vpn_core::antifilter::Shaping { fragment: s.fragment.then(|| s.fragment_settings.clone()), fingerprint: s.default_fingerprint.clone(), ff: s.ff }
+}
+
+/// Said when a server's splits or cipher suites would go to a service from before them, which would drop them.
+const FINALMASK_OLD_SERVICE: &str = "F&F and the splits or cipher suites a link carries need a newer TunRay service in VPN mode";
+
+/// Whether the copy sent to the service carries fields only a newer service passes to Xray.
+fn needs_finalmask(wire: &Profile) -> bool {
+    ["fm", "cs", "cp"].iter().any(|k| wire.extra.get(*k).is_some_and(|v| !v.is_empty()))
 }
 
 /// Said when the TLS hello split is on but the installed service is from before it.
@@ -470,6 +481,7 @@ fn local_failure(detail: &str) -> bool {
         vpn_svc::proto::KILL_SWITCH_FAILED,
         KILL_SWITCH_OLD_SERVICE,
         FRAGMENT_OLD_SERVICE,
+        FINALMASK_OLD_SERVICE,
         PROXY_OLD_SERVICE,
     ]
     .iter()
@@ -560,6 +572,7 @@ const CAUSES: &[(&str, &[&str])] = &[
     ("kill_switch_failed", &[vpn_svc::proto::KILL_SWITCH_FAILED]),
     ("kill_switch_old_service", &[KILL_SWITCH_OLD_SERVICE]),
     ("fragment_old_service", &[FRAGMENT_OLD_SERVICE]),
+    ("finalmask_old_service", &[FINALMASK_OLD_SERVICE]),
     ("proxy_old_service", &[PROXY_OLD_SERVICE]),
     ("insecure_link", &["turns certificate checks off (insecure=1)"]),
     ("ovpn_auth_refused", &[vpn_svc::proto::OVPN_AUTH_REFUSED]),
@@ -3604,12 +3617,17 @@ impl Daemon {
         let settings = self.inner.lock().await.settings.clone();
         let (dns, probe) = (settings.vpn_dns.clone(), settings.probe_url.clone());
         // Asked each time, since the service can be updated while the engine runs.
-        let version = if settings.kill_switch || is_proxy_server(&profile) || (settings.fragment && vpn_core::antifilter::fragment_applies(&profile)) {
+        let shaped = needs_finalmask(&vpn_core::antifilter::with_shaping(&profile, &shaping(&settings)));
+        let version = if settings.kill_switch || shaped || is_proxy_server(&profile) || (settings.fragment && vpn_core::antifilter::fragment_applies(&profile)) {
             self.svc_call(vpn_svc::proto::Request::Hello).await.and_then(|v| Ok(serde_json::from_value::<vpn_svc::proto::Hello>(v)?.version)).map_err(|e| format!("{e:#}"))
         } else {
             Ok(vpn_svc::proto::PROTOCOL_VERSION)
         };
         let (kill, fragment) = match version {
+            Ok(v) if shaped && v < vpn_svc::proto::FINALMASK_VERSION => {
+                let e = format!("{FINALMASK_OLD_SERVICE}. Reinstall TunRay to update it, or turn F&F off in Settings, under Censorship.");
+                (Err(e.clone()), Err(e))
+            }
             Ok(v) => (proxy_server_check(&profile, v).and_then(|_| kill_options(&settings, v)), fragment_for_start(&settings, &profile, v)),
             Err(e) => (Err(e.clone()), Err(e)),
         };
@@ -3637,9 +3655,9 @@ impl Daemon {
         let is_ovpn = matches!(profile.protocol, vpn_core::model::Protocol::OpenVpn { .. });
         // The kill switch can't chain through another VPN: the service refuses it, and says so.
         let first = if direct || is_ovpn || matches!(kill, Ok(Some(_))) { None } else { other.clone() };
-        // The default fingerprint goes into the copy sent to the service, so the service needs no setting for it.
+        // The default fingerprint and F&F go into the copy sent to the service, so the service needs no setting for them.
         let wire = match &kill {
-            Ok(_) => plain_sign_in(&profile).map(|p| vpn_core::antifilter::with_fingerprint(&p, &settings.default_fingerprint)),
+            Ok(_) => plain_sign_in(&profile).map(|p| vpn_core::antifilter::with_shaping(&p, &shaping(&settings))),
             Err(e) => Err(anyhow::anyhow!("{e}")),
         };
         let kill = kill.ok().flatten();
@@ -4602,6 +4620,7 @@ mod cause_tests {
                     .unwrap_err(),
                 "fragment_old_service",
             ),
+            (&format!("{}. Reinstall TunRay to update it.", super::FINALMASK_OLD_SERVICE), "finalmask_old_service"),
             (vpn_core::certpin::INSECURE_REASON, "insecure_link"),
             (vpn_core::certpin::INSECURE_REASON_NO_PIN, "insecure_link"),
             (&format!("{} for www.gstatic.com: no answer within 6000 ms", p::SERVER_DNS_FAILED), "server_dns"),

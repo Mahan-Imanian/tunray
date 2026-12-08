@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
-//! Settings for getting past filtering: splitting the TLS hello, a default TLS fingerprint, and Hysteria2 port
-//! ranges. They change how Xray dials a server, never which server it dials.
+//! Settings for getting past filtering: splitting the TLS hello, the F&F preset, a default TLS fingerprint, and
+//! Hysteria2 port ranges. They change how Xray dials a server, never which server it dials.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -72,7 +72,8 @@ fn range(s: &str) -> Option<(u32, u32)> {
 }
 
 /// TLS fingerprints Xray knows, as the settings store them. Empty leaves Xray's own choice.
-pub const FINGERPRINTS: &[&str] = &["", "chrome", "firefox", "safari", "edge", "ios", "android", "random", "randomized"];
+/// "unsafe" builds the hello with Go's own TLS, so the cipher suites can be chosen. Xray takes it for TLS only.
+pub const FINGERPRINTS: &[&str] = &["", "chrome", "firefox", "safari", "edge", "ios", "android", "random", "randomized", "unsafe"];
 
 pub fn valid_fingerprint(fp: &str) -> bool {
     FINGERPRINTS.contains(&fp)
@@ -84,6 +85,66 @@ pub struct Shaping {
     pub fragment: Option<Fragment>,
     /// Used for TLS servers whose link names no fingerprint. Empty keeps Xray's own.
     pub fingerprint: String,
+    /// The F&F preset for TLS servers whose link brings no fragment rules of its own.
+    pub ff: bool,
+}
+
+/// The cipher suites of the F&F preset, in Go's names: the TLS 1.3 three, then ECDHE with GCM, ChaCha20 and CBC.
+pub const FF_CIPHERS: &str = "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256:\
+TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384:TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384:\
+TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256:TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256:\
+TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256:TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256:\
+TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA:TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA:\
+TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256:TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256";
+
+/// F&F's two chained splits: the TLS hello into pieces of 0, 104 and 1 bytes with no pause, then the next write into
+/// 114 and 1 byte pieces 1 ms apart, at most 11 times. The values Free-Configs and PattN publish.
+pub fn ff_masks() -> Vec<Value> {
+    vec![
+        json!({ "type": "fragment", "settings": { "packets": "tlshello", "lengths": ["0", "104", "1"], "delays": ["0"], "maxSplit": "0" } }),
+        json!({ "type": "fragment", "settings": { "packets": "1-1", "lengths": ["114", "1"], "delays": ["1"], "maxSplit": "11" } }),
+    ]
+}
+
+/// A TLS server over TCP. F&F's fingerprint is Go's own TLS, which Xray refuses for REALITY.
+pub fn ff_applies(p: &Profile) -> bool {
+    fragment_applies(p) && matches!(p.security, Security::Tls { .. })
+}
+
+const MASK_KEYS: &[&str] = &["packets", "length", "delay", "lengths", "delays", "maxSplit"];
+const MAX_LINK_MASKS: usize = 8;
+
+/// A range as a link may write it: "5", "5-10" or a number.
+fn range_value(v: &Value) -> bool {
+    match v {
+        Value::String(s) => s.len() <= 16 && range(s).is_some(),
+        Value::Number(n) => n.as_u64().is_some_and(|n| n <= u32::MAX as u64),
+        _ => false,
+    }
+}
+
+fn clean_mask(m: &Value) -> Option<Value> {
+    let settings = m.get("settings")?.as_object()?;
+    if m.get("type")?.as_str()? != "fragment" || settings.is_empty() {
+        return None;
+    }
+    let ok = settings.iter().all(|(k, v)| match k.as_str() {
+        "packets" => v.as_str().is_some_and(|s| s == "tlshello" || (s.len() <= 16 && range(s).is_some())),
+        "lengths" | "delays" => v.as_array().is_some_and(|a| !a.is_empty() && a.len() <= 16 && a.iter().all(range_value)),
+        _ => MASK_KEYS.contains(&k.as_str()) && range_value(v),
+    });
+    ok.then(|| json!({ "type": "fragment", "settings": settings }))
+}
+
+/// The fragment rules a server's own link brings in its `fm` field (PattN and Free-Configs write it), or None. Only
+/// fragment masks with known settings are kept, since the field is free JSON and other masks need other cores.
+pub fn link_masks(p: &Profile) -> Option<Vec<Value>> {
+    if !fragment_applies(p) {
+        return None;
+    }
+    let fm: Value = serde_json::from_str(p.extra.get("fm")?).ok()?;
+    let masks: Vec<Value> = fm.get("tcp")?.as_array()?.iter().take(MAX_LINK_MASKS).filter_map(clean_mask).collect();
+    (!masks.is_empty()).then_some(masks)
 }
 
 /// A TCP connection carrying TLS or REALITY, where the hello can be split. Hysteria2 and WireGuard run over UDP, mKCP
@@ -109,24 +170,44 @@ pub fn with_fingerprint(p: &Profile, fp: &str) -> Profile {
     p
 }
 
-/// Adds the shaping to an outbound built for `p`. Outbounds of other kinds are left alone.
+/// The copy sent to the service: the default fingerprint, and with F&F on, its splits, fingerprint and cipher suites
+/// written into the server the way a PattN link carries them. A link with its own splits keeps all of its own.
+pub fn with_shaping(p: &Profile, s: &Shaping) -> Profile {
+    let mut p = with_fingerprint(p, &s.fingerprint);
+    if s.ff && ff_applies(&p) && link_masks(&p).is_none() {
+        p.extra.insert("fm".into(), json!({ "tcp": ff_masks() }).to_string());
+        p.extra.entry("cs".into()).or_insert_with(|| FF_CIPHERS.into());
+        if let Security::Tls { fingerprint, .. } = &mut p.security {
+            *fingerprint = Some("unsafe".into());
+        }
+    }
+    p
+}
+
+/// Adds the shaping to an outbound built for `p`. Outbounds of other kinds are left alone. Splits the server's own
+/// link brings win over F&F, and either wins over the plain split, since two sets of splits would undo each other.
 pub fn shape(o: &mut Value, p: &Profile, s: &Shaping) {
+    let has_split = |o: &Value| o["streamSettings"]["finalmask"]["tcp"].as_array().is_some_and(|a| !a.is_empty());
+    if s.ff && ff_applies(p) && !has_split(o) {
+        o["streamSettings"]["finalmask"]["tcp"] = json!(ff_masks());
+        if let Some(t) = o["streamSettings"]["tlsSettings"].as_object_mut() {
+            t.insert("fingerprint".into(), json!("unsafe"));
+            t.entry("cipherSuites").or_insert_with(|| json!(FF_CIPHERS));
+        }
+    }
     if let Some(f) = &s.fragment
         && fragment_applies(p)
+        && !has_split(o)
     {
         if !o["streamSettings"].is_object() {
             o["streamSettings"] = json!({});
         }
-        let tcp = &mut o["streamSettings"]["finalmask"]["tcp"];
-        match tcp.as_array_mut() {
-            Some(list) => list.push(f.mask()),
-            None => *tcp = json!([f.mask()]),
-        }
+        o["streamSettings"]["finalmask"]["tcp"] = json!([f.mask()]);
     }
     if !s.fingerprint.is_empty()
         && !matches!(p.protocol, Protocol::Hysteria2 { .. })
-        && matches!(p.security, Security::Tls { fingerprint: None, .. })
         && let Some(t) = o["streamSettings"]["tlsSettings"].as_object_mut()
+        && !t.contains_key("fingerprint")
     {
         t.insert("fingerprint".into(), json!(s.fingerprint));
     }
@@ -230,9 +311,72 @@ mod tests {
         assert_eq!(parse_hop_interval("soon"), None);
     }
 
+    fn tls_ws(extra: &[(&str, &str)]) -> Profile {
+        let mut p = crate::parse::parse_link("trojan://pw@cdn.example.com:443?security=tls&type=ws&sni=cdn.example.com&path=%2F#ws").unwrap();
+        for (k, v) in extra {
+            p.extra.insert((*k).into(), (*v).into());
+        }
+        p
+    }
+
+    #[test]
+    fn link_splits_keep_fragment_masks_only() {
+        let fm = json!({ "tcp": [
+            { "type": "fragment", "settings": { "packets": "tlshello", "lengths": ["0", "104", "1"], "delays": ["0"], "maxSplit": "0" } },
+            { "type": "merge", "settings": {} },
+            { "type": "fragment", "settings": { "packets": "1-1", "lengths": [114, 1], "delays": ["1"], "maxSplit": 11 } },
+            { "type": "fragment", "settings": { "packets": "tlshello", "script": "x" } },
+            { "type": "fragment", "settings": { "packets": "env:X" } },
+        ] });
+        let masks = link_masks(&tls_ws(&[("fm", &fm.to_string())])).unwrap();
+        assert_eq!(masks.len(), 2);
+        assert_eq!(masks[1]["settings"]["maxSplit"], 11);
+        assert!(link_masks(&tls_ws(&[("fm", "not json")])).is_none());
+        assert!(link_masks(&tls_ws(&[("fm", r#"{"udp":[]}"#)])).is_none());
+        assert!(link_masks(&tls_ws(&[])).is_none());
+    }
+
+    #[test]
+    fn ff_fills_a_tls_server_but_not_reality() {
+        let s = Shaping { ff: true, ..Default::default() };
+        let p = with_shaping(&tls_ws(&[]), &s);
+        assert!(matches!(&p.security, Security::Tls { fingerprint: Some(f), .. } if f == "unsafe"));
+        assert_eq!(p.extra.get("cs").map(String::as_str), Some(FF_CIPHERS));
+        assert_eq!(link_masks(&p).unwrap(), ff_masks());
+        // A link with its own splits keeps everything of its own.
+        let own = json!({ "tcp": [{ "type": "fragment", "settings": { "packets": "tlshello", "length": "10-20", "delay": "1-2" } }] }).to_string();
+        let kept = with_shaping(&tls_ws(&[("fm", &own)]), &s);
+        assert_eq!(kept.extra.get("fm"), Some(&own));
+        assert!(!kept.extra.contains_key("cs"));
+        let reality = crate::parse::parse_link("vless://11111111-1111-1111-1111-111111111111@r.example.com:443?security=reality&pbk=k&sni=a.example.com&fp=unsafe#r").unwrap();
+        assert!(matches!(&reality.security, Security::Reality { fingerprint, .. } if fingerprint == "chrome"));
+        assert_eq!(with_shaping(&reality, &s), reality);
+    }
+
+    #[test]
+    fn shape_lets_one_set_of_splits_win() {
+        let p = tls_ws(&[]);
+        let built = || crate::xray::config::outbound(&p, "proxy").unwrap();
+        let both = Shaping { ff: true, fragment: Some(Fragment::default()), fingerprint: "chrome".into() };
+        let mut o = built();
+        shape(&mut o, &p, &both);
+        assert_eq!(o["streamSettings"]["finalmask"]["tcp"], json!(ff_masks()));
+        assert_eq!(o["streamSettings"]["tlsSettings"]["fingerprint"], "unsafe");
+        assert_eq!(o["streamSettings"]["tlsSettings"]["cipherSuites"], FF_CIPHERS);
+        let mut plain = built();
+        shape(&mut plain, &p, &Shaping { fragment: Some(Fragment::default()), ..Default::default() });
+        assert_eq!(plain["streamSettings"]["finalmask"]["tcp"], json!([Fragment::default().mask()]));
+        // The same result whether F&F was applied to the config or to the copy sent to the service.
+        let wire = with_shaping(&p, &both);
+        let mut svc = crate::xray::config::outbound(&wire, "proxy").unwrap();
+        shape(&mut svc, &wire, &Shaping { fragment: Some(Fragment::default()), ..Default::default() });
+        assert_eq!(svc["streamSettings"], o["streamSettings"]);
+    }
+
     #[test]
     fn known_fingerprints_only() {
         assert!(valid_fingerprint("") && valid_fingerprint("chrome") && valid_fingerprint("random"));
+        assert!(valid_fingerprint("unsafe"));
         assert!(!valid_fingerprint("Chrome") && !valid_fingerprint("curl"));
     }
 }

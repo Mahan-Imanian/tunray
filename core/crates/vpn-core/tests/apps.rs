@@ -269,6 +269,21 @@ fn pasted_xray_config_gives_its_server_and_notes_the_fragment() {
 }
 
 #[test]
+fn an_xray_config_keeps_its_own_splits_and_cipher_suites() {
+    let cfg = r#"{"remarks":"FF","outbounds":[{"protocol":"trojan","tag":"proxy","settings":{"servers":[{"address":"203.0.113.90","port":443,"password":"pw"}]},
+        "streamSettings":{"network":"ws","wsSettings":{"path":"/"},"security":"tls","tlsSettings":{"serverName":"cdn.example.com","fingerprint":"unsafe","cipherSuites":"TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384"},
+        "finalmask":{"tcp":[{"type":"fragment","settings":{"packets":"tlshello","lengths":["0","104","1"],"delays":["0"]}}]}}}]}"#;
+    let r = import_text(cfg);
+    assert_eq!(r.profiles.len(), 1, "{:?}", r.skipped);
+    assert!(r.notes.is_empty(), "{:?}", r.notes);
+    let p = &r.profiles[0];
+    assert!(matches!(&p.security, Security::Tls { fingerprint: Some(f), .. } if f == "unsafe"));
+    assert_eq!(p.extra.get("cs").map(String::as_str), Some("TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384"));
+    let masks = vpn_core::antifilter::link_masks(p).unwrap();
+    assert_eq!(masks[0]["settings"]["lengths"], serde_json::json!(["0", "104", "1"]));
+}
+
+#[test]
 fn xray_json_subscriptions_are_arrays_of_configs() {
     let socks = r#"{"remarks":"Socks","outbounds":[{"protocol":"socks","tag":"proxy","settings":{"servers":[{"address":"203.0.113.81","port":1080,"users":[{"user":"u","pass":"p"}]}]}},{"protocol":"freedom","tag":"direct"}]}"#;
     let http = r#"{"remarks":"Http TLS","outbounds":[{"protocol":"http","tag":"proxy","settings":{"servers":[{"address":"proxy.example.com","port":443,"users":[{"user":"h","pass":"q"}]}]},

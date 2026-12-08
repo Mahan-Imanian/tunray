@@ -70,16 +70,14 @@ pub fn entries(v: &Value, group: &str, notes: &mut Vec<String>) -> Vec<Entry> {
     out
 }
 
-/// Parts of an outbound a server can't keep: a TLS fragment, which the engine adds by itself when the split is on,
-/// and a chain through another outbound.
+/// Parts of an outbound a server can't keep: a TLS fragment done by a chained `freedom` outbound, which the engine
+/// adds by itself when the split is on, and a chain through another outbound. A fragment mask on the outbound itself
+/// is kept with the server.
 fn note_dropped(o: &Value, obs: &[Value], name: &str, notes: &mut Vec<String>) {
     let label = if name.is_empty() { s(o, "protocol") } else { name.to_string() };
     let fragment_note = format!("the TLS fragment of “{label}”. Turn on Split the TLS hello in Settings, under Censorship, to split its hello");
     let st = o.get("streamSettings");
     let own_fragment = st.and_then(|st| st.pointer("/finalmask/tcp")).and_then(Value::as_array).is_some_and(|m| m.iter().any(|x| s(x, "type") == "fragment"));
-    if own_fragment {
-        notes.push(fragment_note.clone());
-    }
     let dialer = st.and_then(|st| st.get("sockopt")).map(|so| s(so, "dialerProxy")).unwrap_or_default();
     if dialer.is_empty() {
         return;
@@ -269,12 +267,16 @@ fn stream(sp: &mut Spec, st: &Value) {
         sp.alpn = list(t, "alpn");
         sp.fp = s(t, "fingerprint");
         sp.insecure = b(t, "allowInsecure");
-        for (field, key) in [("pinnedPeerCertSha256", "pcs"), ("verifyPeerCertByName", "vcn"), ("echConfigList", "ech")] {
+        for (field, key) in [("pinnedPeerCertSha256", "pcs"), ("verifyPeerCertByName", "vcn"), ("echConfigList", "ech"), ("cipherSuites", "cs"), ("curvePreferences", "cp")] {
             let v = list(t, field).join(",");
             if !v.is_empty() {
                 sp.extra.push((key.into(), v));
             }
         }
+    }
+    // TCP splits travel as PattN's "fm" field. Which of them Xray may get is decided when the config is built.
+    if let Some(tcp) = st.pointer("/finalmask/tcp").filter(|t| t.as_array().is_some_and(|a| !a.is_empty())) {
+        sp.extra.push(("fm".into(), serde_json::json!({ "tcp": tcp }).to_string()));
     }
     if let Some(r) = st.get("realitySettings").filter(|_| sp.security == "reality") {
         sp.sni = s(r, "serverName");
