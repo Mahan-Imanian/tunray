@@ -604,6 +604,18 @@ fn other_vpn_may_block(error: &str) -> bool {
     }
 }
 
+/// The name the user knows a connected VPN by, when one other than TunRay's is connected.
+async fn other_vpn_label() -> Option<String> {
+    tokio::task::spawn_blocking(|| {
+        let adapters = vpn_core::netenv::adapters().ok()?;
+        let name = vpn_core::netenv::other_vpn(&adapters)?;
+        Some(adapters.iter().find(|a| a.name == name).map(vpn_core::netenv::vpn_label).unwrap_or(name))
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
 /// A failure's cause as a code for the app, from the engine's or the service's error text. None when the text says
 /// nothing the app can explain better than the text itself.
 fn cause_of(error: &str) -> Option<&'static str> {
@@ -1041,6 +1053,28 @@ impl Daemon {
                 other_vpn: None,
             });
         }))
+    }
+
+    /// A failure that another connected VPN may have caused. It names that VPN, and no check of the network runs, since
+    /// it would go through that VPN and say nothing about the server.
+    fn other_vpn_failure(&self, kind: &str, server: String, kept: Option<String>, title: String, detail: String, vpn: &str) {
+        self.push_log("error", "app", format!("{vpn} is connected and may be what stopped VPN mode. Disconnect it or turn off its firewall or kill switch, or use App ports or Whole PC."));
+        // A recovery's tries only go to the log, as in failure(), or a retry loop would repeat this notice.
+        if self.recovering.load(std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
+        let _ = self.events.send(Event::Notice {
+            level: "error".into(),
+            title,
+            detail: Some(detail),
+            kind: Some(kind.into()),
+            server: Some(server),
+            kept,
+            diagnosis: None,
+            amount: None,
+            cause: Some("other_vpn".into()),
+            other_vpn: Some(vpn.to_string()),
+        });
     }
 
     fn notice(&self, level: &str, title: impl Into<String>, detail: Option<String>) {
@@ -3393,6 +3427,9 @@ impl Daemon {
                 }
                 if !status.running && status.phase == vpn_svc::proto::Phase::Idle {
                     let quick_failed = status.error.as_deref().is_some_and(|e| e.starts_with(vpn_svc::proto::QUICK_CHECK_FAILED));
+                    // An OpenVPN tunnel that passed nothing next to another VPN may be that VPN's filters, so the
+                    // notice names it and the server's result is kept.
+                    let other_vpn = if quick_failed && status.error.as_deref().and_then(cause_of) == Some("ovpn_no_traffic") { other_vpn_label().await } else { None };
                     let (dropped, back) = {
                         let mut inner = self.inner.lock().await;
                         let was = (inner.phase == ConnPhase::On).then(|| inner.vpn.take()).flatten();
@@ -3404,7 +3441,7 @@ impl Daemon {
                         let back = match (&was, quick_failed) {
                             (Some((p, _)), true) => {
                                 // A fault on this PC (adapter, firewall, lookups) says nothing about the server.
-                                if !status.error.as_deref().is_some_and(local_failure) {
+                                if !status.error.as_deref().is_some_and(local_failure) && other_vpn.is_none() {
                                     let e = inner.results.entry(p.id.clone()).or_default();
                                     let dns = status.error.as_deref().is_some_and(|e| cause_of(e) == Some("server_dns"));
                                     e.real = Some(LastResult::Failed { reason: if dns { server_dns_reason() } else { "It stopped answering".into() } });
@@ -3423,6 +3460,14 @@ impl Daemon {
                         let firewall = status.error.as_deref().is_some_and(|e| e.contains(vpn_svc::proto::FIREWALL_BLOCKED));
                         let stopped = if firewall { "A firewall blocks VPN mode" } else { "VPN mode stopped" };
                         match back {
+                            Some((id, name)) if let Some(vpn) = &other_vpn => {
+                                self.other_vpn_failure("switch_failed", p.name.clone(), Some(name.clone()), format!("{} didn't answer", p.name), format!("Back on {name}. {why}"), vpn);
+                                self.queue(id).await;
+                            }
+                            None if let Some(vpn) = &other_vpn => {
+                                self.other_vpn_failure("connect_failed", p.name.clone(), None, format!("Couldn't connect to {}", p.name), why, vpn);
+                                self.retry_blocked(blocked, p.id.clone());
+                            }
                             Some((id, name)) => {
                                 let title = if here { stopped.to_string() } else { format!("{} didn't answer", p.name) };
                                 let check = self.failure(if here { "vpn_failed" } else { "switch_failed" }, p.name.clone(), Some(name.clone()), title, format!("Back on {name}. {why}"), false);
@@ -3705,24 +3750,7 @@ impl Daemon {
                 let check = if !text.contains(vpn_svc::proto::FIREWALL_BLOCKED)
                     && let Some(vpn) = other_label.as_ref().filter(|_| other_vpn_may_block(&text))
                 {
-                    let detail = plain_error(&text);
-                    self.push_log("error", "app", format!("{vpn} is connected and may be what stopped VPN mode. Disconnect it or turn off its firewall or kill switch, or use App ports or Whole PC."));
-                    let title = format!("Couldn't start VPN mode through {}", profile.name);
-                    // A recovery's tries only go to the log, as in failure(), or a retry loop would repeat this notice.
-                    if !self.recovering.load(std::sync::atomic::Ordering::SeqCst) {
-                        let _ = self.events.send(Event::Notice {
-                            level: "error".into(),
-                            title,
-                            detail: Some(detail),
-                            kind: Some("vpn_failed".into()),
-                            server: Some(profile.name.clone()),
-                            kept: None,
-                            diagnosis: None,
-                            amount: None,
-                            cause: Some("other_vpn".into()),
-                            other_vpn: Some(vpn.clone()),
-                        });
-                    }
+                    self.other_vpn_failure("vpn_failed", profile.name.clone(), None, format!("Couldn't start VPN mode through {}", profile.name), plain_error(&text), vpn);
                     None
                 } else if text.contains(vpn_svc::proto::FIREWALL_BLOCKED) {
                     // Not the server's fault, so no server diagnosis: the way out is on this PC.
