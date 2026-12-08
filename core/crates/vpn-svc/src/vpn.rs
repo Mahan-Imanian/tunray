@@ -877,7 +877,8 @@ impl Controller {
         if known.lock().unwrap_or_else(|e| e.into_inner()).contains(id) {
             return;
         }
-        let (id, socks) = (id.to_string(), format!("socks5h://{}:{}@127.0.0.1:{}", local.creds.user, local.creds.pass, local.socks_port));
+        // socks5, not socks5h: the probes are addresses, and sent as names the server would try to look them up.
+        let (id, socks) = (id.to_string(), format!("socks5://{}:{}@127.0.0.1:{}", local.creds.user, local.creds.pass, local.socks_port));
         tokio::spawn(async move {
             if reaches_ipv6(&socks).await {
                 tracing::info!("this server reaches IPv6 sites, so its next start gets IPv6 on the adapter");
@@ -1372,7 +1373,8 @@ async fn server_check(local: &LocalInbound, probe: &str) -> Result<u32> {
 /// handshake through the server can fail.
 async fn reaches_ipv6(socks: &str) -> bool {
     let Ok(proxy) = reqwest::Proxy::all(socks) else { return false };
-    let Ok(client) = reqwest::Client::builder().proxy(proxy).timeout(Duration::from_secs(6)).build() else { return false };
+    // Cloudflare answers with a redirect to a name, and the answer itself is the proof.
+    let Ok(client) = reqwest::Client::builder().proxy(proxy).redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(6)).build() else { return false };
     for _ in 0..2 {
         for url in IPV6_PROBES {
             if client.get(*url).send().await.is_ok() {
