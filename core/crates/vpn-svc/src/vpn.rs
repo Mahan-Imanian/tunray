@@ -108,6 +108,9 @@ pub struct Controller {
     made_adapter: std::sync::atomic::AtomicBool,
     /// Why Xray's adapter gets no IPv6 for the rest of this service run: a start failed with it and came up without.
     no_ipv6: std::sync::Mutex<Option<String>>,
+    /// Servers that reached an IPv6 site in this service run. Only they get IPv6 on the adapter: through a server that
+    /// can't, apps that prefer IPv6, such as Chrome, connect and are dropped at once instead of falling back to IPv4.
+    ipv6_servers: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
     /// Kept outside the session: the block lasts from a Start that asked for it until Stop, across failures.
     kill: std::sync::Mutex<KillSwitch>,
     pub events: broadcast::Sender<Event>,
@@ -210,6 +213,7 @@ impl Controller {
             killed_at: Default::default(),
             made_adapter: Default::default(),
             no_ipv6: Default::default(),
+            ipv6_servers: Default::default(),
             kill: std::sync::Mutex::new(KillSwitch::new(firewall())),
             events,
         });
@@ -808,6 +812,7 @@ impl Controller {
             (false, false) => Check::Server,
         };
         let (supervisor, local, base_rules, ms, routes) = self.start_tun(plan, &data, None, &[], check).await?;
+        self.learn_ipv6(&plan.profile.id, &local);
         let later = match check {
             Check::Tunnel => Later::Full(local),
             Check::Server => Later::Adapter(Some(local)),
@@ -823,8 +828,10 @@ impl Controller {
     /// back with Xray, and must outlive it.
     async fn start_tun(&self, plan: &StartPlan, data: &Path, proxy_interface: Option<&str>, direct_ips: &[String], check: Check) -> Result<TunStart> {
         let known = self.no_ipv6.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let proven = self.ipv6_servers.lock().unwrap_or_else(|e| e.into_inner()).contains(&plan.profile.id);
         let skip = match known {
             Some(why) => Some(why),
+            None if !proven => Some("this server hasn't reached an IPv6 site yet in this service run".to_string()),
             None => tokio::task::spawn_blocking(netenv::ipv6_unusable).await.unwrap_or(None),
         };
         if let Some(why) = &skip {
@@ -861,6 +868,24 @@ impl Controller {
                 Err(e)
             }
         }
+    }
+
+    /// Asks an IPv6 address through the server in the background, and remembers a server that reaches it, so its next
+    /// start gets IPv6 on the adapter. Any HTTP answer counts.
+    fn learn_ipv6(&self, id: &str, local: &LocalInbound) {
+        let known = self.ipv6_servers.clone();
+        if known.lock().unwrap_or_else(|e| e.into_inner()).contains(id) {
+            return;
+        }
+        let (id, socks) = (id.to_string(), format!("socks5h://{}:{}@127.0.0.1:{}", local.creds.user, local.creds.pass, local.socks_port));
+        tokio::spawn(async move {
+            if reaches_ipv6(&socks).await {
+                tracing::info!("this server reaches IPv6 sites, so its next start gets IPv6 on the adapter");
+                known.lock().unwrap_or_else(|e| e.into_inner()).insert(id);
+            } else {
+                tracing::info!("this server didn't reach an IPv6 site, so the adapter stays without IPv6 for it");
+            }
+        });
     }
 
     fn remember_no_ipv6(&self, first: &str) {
@@ -1342,6 +1367,23 @@ async fn server_check(local: &LocalInbound, probe: &str) -> Result<u32> {
     lookups?;
     Ok(ms)
 }
+
+/// IPv6 sites through the server, by address, so no lookup is involved. Two tries each, since a fresh Xray's first
+/// handshake through the server can fail.
+async fn reaches_ipv6(socks: &str) -> bool {
+    let Ok(proxy) = reqwest::Proxy::all(socks) else { return false };
+    let Ok(client) = reqwest::Client::builder().proxy(proxy).timeout(Duration::from_secs(6)).build() else { return false };
+    for _ in 0..2 {
+        for url in IPV6_PROBES {
+            if client.get(*url).send().await.is_ok() {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+const IPV6_PROBES: &[&str] = &["http://[2606:4700:4700::1111]/", "http://[2001:4860:4860::8888]/"];
 
 fn silent(e: &anyhow::Error) -> bool {
     format!("{e:#}").contains(SERVER_SILENT)
