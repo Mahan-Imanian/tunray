@@ -691,6 +691,12 @@ fn flow_of<'a>(host: &'a str, port: u16, inbound: &'a str) -> vpn_core::xray::re
     }
 }
 
+/// The server a session left in the service runs on, by its name. Names can repeat, so the last server used wins.
+fn left_server(profiles: &[Profile], last: Option<&str>, name: &str) -> Option<String> {
+    let same: Vec<&Profile> = profiles.iter().filter(|p| p.name == name).collect();
+    same.iter().find(|p| Some(p.id.as_str()) == last).or(same.first()).map(|p| p.id.clone())
+}
+
 /// The app's address in Xray's access log: "... from 127.0.0.1:50001 accepted tcp:example.com:443 [...]".
 fn access_source(line: &str) -> Option<std::net::SocketAddr> {
     let before = line.split(" accepted ").next()?;
@@ -707,6 +713,7 @@ const SUBSCRIPTIONS: &str = "subscriptions.json";
 const LOCAL_AUTH: &str = "local-auth.json";
 const MAX_HOSTS: usize = 1000;
 const MAX_HEALTH: usize = 60;
+const BLOCK_CONFIRM: std::time::Duration = std::time::Duration::from_millis(1500);
 const HEALTH_EVERY: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// Reads Xray's access log line: "... from 127.0.0.1:5000 accepted tcp:example.com:443 [in-system >> proxy]".
@@ -2714,8 +2721,8 @@ impl Daemon {
             let mut next_retest = Instant::now() + Duration::from_secs(30);
             let launch = me.clone();
             tokio::spawn(async move {
-                launch.check_service().await;
-                launch.connect_on_launch().await
+                let left = launch.check_service().await;
+                launch.connect_on_launch(left).await
             });
             loop {
                 tick.tick().await;
@@ -3226,14 +3233,22 @@ impl Daemon {
         Ok(())
     }
 
-    async fn check_service(self: &Arc<Self>) {
+    /// Returns the server of a VPN-mode session the service still runs from before this engine started.
+    async fn check_service(self: &Arc<Self>) -> Option<String> {
         let ok = self.svc_call(vpn_svc::proto::Request::Hello).await.is_ok();
         self.inner.lock().await.vpn_service = if ok { "ready" } else { "missing" };
+        let mut left = None;
         // The kill switch can still block from before this engine started, say after a crash.
         if ok && let Ok(v) = self.svc_call(vpn_svc::proto::Request::Status).await {
             self.set_blocked(v.get("blocking").and_then(serde_json::Value::as_bool).unwrap_or(false));
+            if let Ok(status) = serde_json::from_value::<vpn_svc::proto::Status>(v)
+                && matches!(status.phase, vpn_svc::proto::Phase::Starting | vpn_svc::proto::Phase::Running)
+            {
+                left = Some(status.profile.unwrap_or_default());
+            }
         }
         self.broadcast_state().await;
+        left
     }
 
     /// The pipe to the service closed. The service keeps a session it was asked to start, so a VPN-mode session that's
@@ -3330,6 +3345,22 @@ impl Daemon {
         }
     }
 
+    /// Events can arrive after the reply to the Stop that ended the block, and a lagging link can lose one, so a
+    /// block is asked about again a moment later. Otherwise the window could say traffic is blocked while it isn't.
+    fn confirm_block(self: &Arc<Self>) {
+        let me = self.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(BLOCK_CONFIRM).await;
+            if !me.blocked.load(std::sync::atomic::Ordering::SeqCst) {
+                return;
+            }
+            let Ok(Ok(v)) = tokio::time::timeout(LINK_ASK, me.svc_call(vpn_svc::proto::Request::Status)).await else { return };
+            if me.set_blocked(v.get("blocking").and_then(serde_json::Value::as_bool).unwrap_or(false)) {
+                me.broadcast_state().await;
+            }
+        });
+    }
+
     /// Takes the kill switch's state from the service. True when it changed.
     fn set_blocked(&self, blocked: bool) -> bool {
         let was = self.blocked.swap(blocked, std::sync::atomic::Ordering::SeqCst);
@@ -3424,6 +3455,9 @@ impl Daemon {
                 let blocked = status.blocking;
                 if self.set_blocked(blocked) {
                     self.broadcast_state().await;
+                }
+                if blocked {
+                    self.confirm_block();
                 }
                 if !status.running && status.phase == vpn_svc::proto::Phase::Idle {
                     let quick_failed = status.error.as_deref().is_some_and(|e| e.starts_with(vpn_svc::proto::QUICK_CHECK_FAILED));
@@ -3871,7 +3905,10 @@ impl Daemon {
         (local, Tuning { mux: s.mux, log_level: s.log_level.clone(), shaping: shaping(&s), ..Default::default() })
     }
 
-    async fn connect_on_launch(self: &Arc<Self>) {
+    async fn connect_on_launch(self: &Arc<Self>, left: Option<String>) {
+        if let Some(name) = left {
+            return self.take_over_session(&name).await;
+        }
         tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
         let target = {
             let inner = self.inner.lock().await;
@@ -3894,6 +3931,32 @@ impl Daemon {
         };
         if let Some(id) = target {
             let _ = self.connect(id, false).await;
+        }
+    }
+
+    /// An engine that crashed leaves its VPN-mode session running in the service, with the tunnel and any block it
+    /// holds, while this engine starts as off. Connecting to the same server again takes the session over, and the
+    /// service keeps any block while it switches. When that can't be done, the session is ended, so the app never shows off while it runs.
+    async fn take_over_session(self: &Arc<Self>, name: &str) {
+        let id = {
+            let inner = self.inner.lock().await;
+            if inner.phase != ConnPhase::Off {
+                return;
+            }
+            inner.settings.vpn_mode.then(|| left_server(&inner.profiles, inner.settings.last_server.as_deref(), name)).flatten()
+        };
+        match id {
+            Some(id) => {
+                self.push_log("info", "app", format!("VPN mode was still on with {name} from before the engine restarted. Taking it over"));
+                let _ = self.connect(id, false).await;
+            }
+            None => {
+                self.push_log("warning", "app", format!("VPN mode was still on with {name} from before the engine restarted. Turning it off"));
+                if let Err(e) = self.svc_stop().await {
+                    self.push_log("error", "app", format!("Couldn't turn off VPN mode in the service: {e:#}"));
+                }
+                self.broadcast_state().await;
+            }
         }
     }
 
@@ -5336,5 +5399,31 @@ mod retest_tests {
         assert!(!daemon.inner.lock().await.testing.as_ref().unwrap().cancel.is_cancelled());
         drop(daemon);
         let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod left_session {
+    use super::*;
+
+    fn server(n: u8, name: &str) -> Profile {
+        let mut p = vpn_core::parse::parse_link(&format!("vless://11111111-2222-3333-4444-555555555555@198.51.100.{n}:443?type=tcp&security=none#{name}")).unwrap();
+        p.id = format!("id{n}");
+        p
+    }
+
+    #[test]
+    fn finds_the_server_by_name() {
+        let list = [server(1, "Kansas"), server(2, "Tokyo")];
+        assert_eq!(left_server(&list, None, "Tokyo").as_deref(), Some("id2"));
+        assert_eq!(left_server(&list, None, "Paris"), None);
+        assert_eq!(left_server(&list, None, ""), None);
+    }
+
+    #[test]
+    fn prefers_the_last_server_among_equal_names() {
+        let list = [server(1, "Same"), server(2, "Same"), server(3, "Other")];
+        assert_eq!(left_server(&list, Some("id2"), "Same").as_deref(), Some("id2"));
+        assert_eq!(left_server(&list, Some("id3"), "Same").as_deref(), Some("id1"));
     }
 }
