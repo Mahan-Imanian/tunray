@@ -836,7 +836,22 @@ impl Controller {
         };
         if let Some(why) = &skip {
             tracing::info!("the VPN adapter gets no IPv6, because {why}. IPv6 outside it is blocked");
-            return self.start_tun_once(plan, data, proxy_interface, direct_ips, check, false, &AtomicBool::default()).await;
+            let e = match self.start_tun_once(plan, data, proxy_interface, direct_ips, check, false, &AtomicBool::default()).await {
+                Ok(started) => return Ok(started),
+                Err(e) => e,
+            };
+            let first = format!("{e:#}");
+            if !adapter_failed(&first) {
+                return Err(e);
+            }
+            // Most often a broken adapter device left by an Xray stopped while Wintun was creating its adapter. The
+            // next attempt removes it before Xray starts.
+            tracing::warn!("VPN mode starts once more after its adapter failed: {first}");
+            wait_failed_adapter_gone().await;
+            return self.start_tun_once(plan, data, proxy_interface, direct_ips, check, false, &AtomicBool::default()).await.map_err(|e| {
+                let second = format!("{e:#}");
+                if adapter_failed(&second) { anyhow::anyhow!("{first}. A second try failed too: {second}") } else { e }
+            });
         }
         let e = match self.start_tun_once(plan, data, proxy_interface, direct_ips, check, true, &AtomicBool::default()).await {
             Ok(started) => return Ok(started),
@@ -935,9 +950,7 @@ impl Controller {
                 }
             }
         };
-        if proxy_interface.is_none() {
-            remove_stale_adapters();
-        }
+        xray_device_clear().await;
         let phys = physical(&adapters);
         let used: Vec<_> = adapters.iter().flat_map(|a| a.ipv4.clone()).collect();
         let subnet = netenv::pick_tun_subnet(&used).context("No free private subnet was found for the VPN adapter")?;
@@ -1566,10 +1579,45 @@ async fn wait_failed_adapter_gone() {
     tracing::info!("waited {} ms for the failed attempt's adapter to go", t0.elapsed().as_millis());
 }
 
+/// Waits until Xray's adapter device from an earlier start is gone, then removes leftover and broken TunRay devices and
+/// waits for that too. Xray makes the same device each time, so a new adapter made while the last one is still going
+/// away, or just as it's removed, hung for 15 s or failed with problem code 0x1F. The device outlives the adapter
+/// Windows lists by a few hundred milliseconds. OpenVPN's adapter is another device and isn't waited for.
+async fn xray_device_clear() {
+    use crate::devnode::{DevState, XRAY_DEVICE, state};
+    let t0 = std::time::Instant::now();
+    let now = || async { tokio::task::spawn_blocking(|| state(XRAY_DEVICE)).await.unwrap_or(DevState::Absent) };
+    let mut s = now().await;
+    while matches!(s, DevState::Present(None)) && t0.elapsed() < XRAY_DEVICE_LIMIT {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        s = now().await;
+    }
+    let was = s;
+    let gone_at = t0.elapsed();
+    let _ = tokio::task::spawn_blocking(remove_stale_adapters).await;
+    if was != DevState::Absent {
+        // Removal finishes a moment after the call returns.
+        let t1 = std::time::Instant::now();
+        while now().await != DevState::Absent && t1.elapsed() < Duration::from_secs(2) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        tokio::time::sleep(XRAY_DEVICE_SETTLE).await;
+    }
+    if t0.elapsed() > Duration::from_millis(100) {
+        tracing::info!("Xray's adapter device was {was:?} after {} ms, ready for a new adapter after {} ms", gone_at.as_millis(), t0.elapsed().as_millis());
+    }
+}
+
+/// How long a start waits for the last Xray's adapter device to go, and the pause after it's removed.
+const XRAY_DEVICE_LIMIT: Duration = Duration::from_secs(5);
+const XRAY_DEVICE_SETTLE: Duration = Duration::from_millis(200);
+
 /// A failure of the adapter itself, which a start without IPv6 on the adapter may get past: it didn't come up, or
 /// Xray's TUN setup failed or kept retrying. A server that doesn't answer is not one.
 fn adapter_failed(text: &str) -> bool {
-    ["VPN adapter did not come up", "Interface configuration failed", "proxy/tun: unable to", "failed to start proxy"].iter().any(|m| text.contains(m))
+    ["VPN adapter did not come up", "Interface configuration failed", "proxy/tun: unable to", "failed to start proxy", "Failed to setup adapter", "waiting for device query"]
+        .iter()
+        .any(|m| text.contains(m))
 }
 
 async fn wait_adapter() -> Result<()> {
@@ -1760,53 +1808,20 @@ async fn lookups_through_adapter(probe: &str) -> Result<()> {
     bail!("{LOOKUPS_FAILED} for {host}: {last}")
 }
 
-/// Removes TunRay's adapter device left from an earlier session. Windows keeps it, disconnected, after Xray closes the
-/// adapter. Reviving it on Windows 10 can sit in an error state for about 15 s before Wintun gives up and creates a new
-/// one. A fresh device comes up at once. Only devices that aren't present are touched, so a live adapter is safe.
-#[cfg(windows)]
+/// Removes TunRay's adapter devices left from an earlier session: ones Windows keeps, disconnected, after Xray closes
+/// the adapter, and broken ones an Xray stopped while Wintun was still creating its adapter leaves. Reviving the first
+/// kind on Windows 10 can sit in an error state for about 15 s before Wintun gives up and creates a new one. With the
+/// second kind still there, a new adapter of the same name hangs for 15 s and then fails. A healthy device is left.
 fn remove_stale_adapters() {
-    use windows_sys::Win32::Devices::DeviceAndDriverInstallation::*;
     let t0 = std::time::Instant::now();
-    // SAFETY: plain SetupAPI calls on a device list this function owns and destroys before returning. Buffers are sized
-    // and passed with their lengths.
-    unsafe {
-        let devs = SetupDiGetClassDevsW(&GUID_DEVCLASS_NET, std::ptr::null(), std::ptr::null_mut(), 0);
-        if devs == 0 || devs == -1 {
-            return;
-        }
-        let mut removed = 0;
-        let mut i = 0;
-        loop {
-            let mut info: SP_DEVINFO_DATA = std::mem::zeroed();
-            info.cbSize = std::mem::size_of::<SP_DEVINFO_DATA>() as u32;
-            if SetupDiEnumDeviceInfo(devs, i, &mut info) == 0 {
-                break;
-            }
-            i += 1;
-            let mut buf = [0u16; 256];
-            let ok = SetupDiGetDeviceRegistryPropertyW(devs, &info, SPDRP_FRIENDLYNAME, std::ptr::null_mut(), buf.as_mut_ptr().cast(), (buf.len() * 2) as u32, std::ptr::null_mut());
-            if ok == 0 {
-                continue;
-            }
-            let name = String::from_utf16_lossy(&buf[..buf.iter().position(|&c| c == 0).unwrap_or(buf.len())]);
-            if !name.starts_with(netenv::OWN_ADAPTER) {
-                continue;
-            }
-            let (mut status, mut problem) = (0u32, 0u32);
-            let present = CM_Get_DevNode_Status(&mut status, &mut problem, info.DevInst, 0) == CR_SUCCESS;
-            if !present && SetupDiRemoveDevice(devs, &mut info) != 0 {
-                removed += 1;
-            }
-        }
-        SetupDiDestroyDeviceInfoList(devs);
-        if removed > 0 {
-            tracing::info!("removed {removed} leftover adapter device(s) in {} ms", t0.elapsed().as_millis());
-        }
+    let found = crate::devnode::sweep(true);
+    if found.removed > 0 {
+        let broken = found.broken.map(|p| format!(", one of them broken (problem code {p:#x})")).unwrap_or_default();
+        tracing::info!("removed {} leftover adapter device(s){broken} in {} ms", found.removed, t0.elapsed().as_millis());
+    } else if let Some(p) = found.broken {
+        tracing::warn!("a broken TunRay adapter device (problem code {p:#x}) couldn't be removed");
     }
 }
-
-#[cfg(not(windows))]
-fn remove_stale_adapters() {}
 
 #[cfg(test)]
 mod tests {
@@ -1839,13 +1854,15 @@ mod tests {
     }
 
     #[test]
-    fn only_adapter_failures_start_again_without_ipv6() {
+    fn only_adapter_failures_start_again() {
         for text in [
             "Xray's VPN adapter did not come up: it got its IPv4 address but not its IPv6 address within 4000 ms",
             "Xray's VPN adapter did not come up: Xray stopped while setting it up",
             "Xray did not open port 54041 within 24000 ms, because its VPN adapter did not come up: Wintun was still creating it. Xray said: Using existing driver 0.14 | Creating adapter",
             "Xray stopped while starting (exit code: 0xffffffff). Xray said: Failed to start: main: failed to start server > app/proxyman/inbound: failed to start proxy > proxy/tun: unable to set ips > The parameter is incorrect.",
             "Xray stopped while starting (exit code: 0xffffffff). Xray said: Failed to start: main: failed to start server > app/proxyman/inbound: failed to start proxy > Element not found.",
+            "Xray stopped while starting (exit code: 0xffffffff). Xray said: Timed out waiting for device query: The wait operation timed out. (Code 0x00000102) | Failed to setup adapter (problem code: 0x1F, ntstatus: 0xC00002F0): The system cannot find the file specified. (Code 0x00000002)",
+            "Xray's VPN adapter did not come up: Windows holds a broken TunRay adapter device (problem code 0x1f)",
         ] {
             assert!(adapter_failed(text), "{text}");
         }

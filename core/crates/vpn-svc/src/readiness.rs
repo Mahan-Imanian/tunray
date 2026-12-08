@@ -15,6 +15,8 @@ use vpn_core::xray::process::{CoreEvent, Supervisor};
 const IPV4_TARGETS: [Ipv4Addr; 2] = [Ipv4Addr::new(1, 1, 1, 1), Ipv4Addr::new(8, 8, 8, 8)];
 const IPV6_TARGET: Ipv6Addr = Ipv6Addr::new(0x2606, 0x4700, 0x4700, 0, 0, 0, 0, 0x1111);
 const ADAPTER_LIMIT: Duration = Duration::from_secs(15);
+/// From when a missing adapter is looked for among the devices, to catch a broken one before Wintun's own 15 s.
+const BROKEN_CHECK_AFTER: Duration = Duration::from_secs(3);
 /// Xray sets its routes before the adapter's address, so they should already be there. This only covers a slow PC.
 const ROUTE_LIMIT: Duration = Duration::from_secs(3);
 /// Xray 26.11.9 sets up IPv4 and then IPv6 in one pass, so the IPv6 address follows the IPv4 one at once. When it
@@ -228,6 +230,8 @@ pub async fn wait_tunnel(subnet: (Ipv4Addr, u8), skip: &[String], ipv6: bool, xr
     let t0 = Instant::now();
     let mut listed = None;
     let mut ipv4_at = None;
+    let mut next_device_check = Duration::ZERO;
+    let mut broken_seen = None;
     let luid = loop {
         let list = list_adapters().await;
         let state = own_adapter(&list, subnet, ipv6);
@@ -246,6 +250,19 @@ pub async fn wait_tunnel(subnet: (Ipv4Addr, u8), skip: &[String], ipv6: bool, xr
             if since.elapsed() >= IPV6_LIMIT {
                 bail!("{}", xray.with_said(format!("Xray's VPN adapter did not come up: it got its IPv4 address but not its IPv6 address within {} ms", IPV6_LIMIT.as_millis())));
             }
+        }
+        // Wintun fails slowly when a broken TunRay device is in the way: it waits 15 s, then gives up. Normally the
+        // adapter is listed within a second, so a missing one is looked for among the devices after that.
+        if state == AdapterState::Missing && t0.elapsed() >= BROKEN_CHECK_AFTER && t0.elapsed() >= next_device_check {
+            next_device_check = t0.elapsed() + Duration::from_secs(1);
+            // Seen twice a second apart, so a device that's only part way through being set up isn't taken for one.
+            let problem = tokio::task::spawn_blocking(|| crate::devnode::sweep(false).broken).await.ok().flatten();
+            if let Some(p) = problem
+                && broken_seen == Some(p)
+            {
+                bail!("{}", xray.with_said(format!("Xray's VPN adapter did not come up: Windows holds a broken TunRay adapter device (problem code {p:#x})")));
+            }
+            broken_seen = problem;
         }
         if t0.elapsed() >= ADAPTER_LIMIT {
             let secs = ADAPTER_LIMIT.as_secs();
