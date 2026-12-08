@@ -88,6 +88,7 @@ export type FailureCause =
   | 'kill_switch_failed'
   | 'kill_switch_old_service'
   | 'fragment_old_service'
+  | 'finalmask_old_service'
   | 'proxy_old_service'
   | 'insecure_link'
 
@@ -153,6 +154,8 @@ export type Settings = {
   fragment_settings?: Fragment
   /** TLS fingerprint for links that name none. Empty keeps Xray's own. */
   default_fingerprint?: string
+  /** The F&F preset for TLS servers whose link brings no splits of its own. */
+  ff?: boolean
   /** Minutes between real tests of the live server's group while connected: 0 (off), 15, 30 or 60. */
   retest_minutes?: number
   /** After a background retest, move to a server that answered much faster. */

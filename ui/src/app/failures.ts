@@ -66,6 +66,7 @@ const CAUSES: Record<Cause, { why: (vpn?: string) => string; next?: (vpn?: strin
   kill_switch_old_service: { why: () => t('The kill switch needs a newer TunRay service.'), next: () => t('Reinstall TunRay to update it, or turn the kill switch off in Settings, under Connection.'), settings: 'connection' },
   proxy_old_service: { why: () => t('SOCKS and HTTP servers in VPN mode need a newer TunRay service.'), next: () => t('Reinstall TunRay to update it, or use App ports or Whole PC with this server.') },
   fragment_old_service: { why: () => t('Splitting the TLS hello in VPN mode needs a newer TunRay service.'), next: () => t('Reinstall TunRay to update it, or turn the split off in Settings, under Censorship.'), settings: 'censorship' },
+  finalmask_old_service: { why: () => t('F&F and the splits or cipher suites a link carries need a newer TunRay service in VPN mode.'), next: () => t('Reinstall TunRay to update it, or turn F&F off in Settings, under Censorship.'), settings: 'censorship' },
   insecure_link: { why: () => t('This link turns certificate checks off (insecure=1), which Xray no longer allows.'), next: () => t("If the server uses its own certificate, pick Trust certificate in the server's menu. Otherwise ask your provider for a link with pcs.") },
 }
 

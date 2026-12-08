@@ -74,6 +74,7 @@ const FINGERPRINTS = [
   { value: 'safari', label: 'Safari' },
   { value: 'edge', label: 'Edge' },
   { value: 'random', get label() { return t('Random') } },
+  { value: 'unsafe', get label() { return t("Go's own TLS (unsafe)") } },
 ]
 const showRange = ([a, b]: [number, number]) => (a === b ? String(a) : `${a}-${b}`)
 /** "a-b" or "a", whole numbers, a no more than b. */
@@ -710,6 +711,13 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     <FragmentFields value={settings.fragment_settings ?? FRAGMENT_PRESET} disabled={disabled} onSave={(f) => put({ fragment_settings: f }, t('Split saved'))} />
                   </div>
                 )}
+                <label className="srow">
+                  <span>
+                    <b>{t('F&F for Cloudflare servers')}</b>
+                    <small>{t("Two chained splits of the TLS hello with Go's own TLS and a fixed cipher list, the method reported working for Cloudflare-fronted servers on Irancell-type networks. Used for TLS servers over TCP whose link brings no splits of its own, in place of the split above. A server that runs Xray's TLS itself may refuse it.")}</small>
+                  </span>
+                  <Switch checked={settings?.ff ?? false} disabled={disabled} onCheckedChange={(v) => put({ ff: v })} aria-label={t('F&F for Cloudflare servers')} className={SWITCH_CLS} />
+                </label>
                 <div className="srow col">
                   <span>
                     <b>{t('Default TLS fingerprint')}</b>
