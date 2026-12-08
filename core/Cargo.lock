@@ -1647,7 +1647,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vpn-core"
-version = "0.2.9"
+version = "0.2.10"
 dependencies = [
  "aes",
  "anyhow",
@@ -1678,7 +1678,7 @@ dependencies = [
 
 [[package]]
 name = "vpn-ipc"
-version = "0.2.9"
+version = "0.2.10"
 dependencies = [
  "serde",
  "serde_json",
@@ -1687,7 +1687,7 @@ dependencies = [
 
 [[package]]
 name = "vpn-svc"
-version = "0.2.9"
+version = "0.2.10"
 dependencies = [
  "anyhow",
  "reqwest",
@@ -1704,7 +1704,7 @@ dependencies = [
 
 [[package]]
 name = "vpnctl"
-version = "0.2.9"
+version = "0.2.10"
 dependencies = [
  "anyhow",
  "clap",
@@ -1718,7 +1718,7 @@ dependencies = [
 
 [[package]]
 name = "vpnd"
-version = "0.2.9"
+version = "0.2.10"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
