@@ -127,9 +127,14 @@ async fn serve_client(ctrl: Arc<Controller>, pipe: NamedPipeServer, _permit: tok
                     if matches!(event, vpn_svc::proto::Event::Log { .. }) && LOG_OWNER.load(Ordering::Relaxed) != me {
                         continue;
                     }
+                    let is_log = matches!(event, vpn_svc::proto::Event::Log { .. });
                     let Ok(s) = serde_json::to_string(&ServerMessage::Push { event }) else { continue };
-                    // A slow client loses log lines rather than holding up the service.
-                    if let Err(mpsc::error::TrySendError::Closed(_)) = ev_tx.try_send(s) {
+                    // A slow client loses log lines rather than holding up the service, but never a status change.
+                    if is_log {
+                        if let Err(mpsc::error::TrySendError::Closed(_)) = ev_tx.try_send(s) {
+                            break;
+                        }
+                    } else if ev_tx.send(s).await.is_err() {
                         break;
                     }
                 }
