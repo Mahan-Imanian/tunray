@@ -58,8 +58,8 @@ pub struct Tuning {
     pub log_level: String,
     /// While another VPN is on: the real adapter to reach the server through, as its test did.
     pub interface: Option<String>,
-    /// Loopback port for Xray's routing API, so rule changes reach a running core without a restart.
-    pub api_port: Option<u16>,
+    /// The way into Xray's API, so changes reach a running core without a restart.
+    pub ctl: Option<Ctl>,
     /// TLS hello splitting and the default fingerprint, as for tests.
     pub shaping: Shaping,
     /// Loopback port where Xray serves its traffic counters. Live connections only, never tests.
@@ -68,7 +68,7 @@ pub struct Tuning {
 
 impl Default for Tuning {
     fn default() -> Self {
-        Self { mux: false, log_level: "warning".into(), interface: None, api_port: None, shaping: Shaping::default(), metrics_port: None }
+        Self { mux: false, log_level: "warning".into(), interface: None, ctl: None, shaping: Shaping::default(), metrics_port: None }
     }
 }
 
@@ -250,16 +250,45 @@ pub fn connect_config_routed(p: &Profile, local: &LocalInbound, routing: &crate:
     connect_config_tuned(p, local, routing, &Tuning::default())
 }
 
-/// Only the routing service: it can change rules between the outbounds the config already has, nothing else.
-pub fn api_section(port: u16) -> Value {
-    json!({ "tag": "api", "listen": format!("127.0.0.1:{port}"), "services": ["RoutingService"] })
+/// The password-protected loopback port that leads to a core's API, and nowhere else.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Ctl {
+    pub port: u16,
+    pub creds: Credentials,
+}
+
+impl Ctl {
+    /// The one a config was built with.
+    pub fn of(cfg: &Value) -> Option<Self> {
+        let i = cfg["inbounds"].as_array()?.iter().find(|i| i["tag"] == CTL_TAG)?;
+        let a = &i["settings"]["accounts"][0];
+        Some(Self { port: u16::try_from(i["port"].as_u64()?).ok()?, creds: Credentials { user: a["user"].as_str()?.into(), pass: a["pass"].as_str()?.into() } })
+    }
+}
+
+pub const CTL_TAG: &str = "in-ctl";
+
+/// Must stay the first rule: it keeps the port from being used as a proxy, and nothing else leads to the API.
+pub fn ctl_rule() -> Value {
+    json!({ "type": "field", "inboundTag": [CTL_TAG], "outboundTag": "api" })
+}
+
+/// Opens the API of a core behind `ctl`. The API itself doesn't listen anywhere.
+fn with_ctl(cfg: &mut Value, ctl: &Ctl) {
+    cfg["api"] = json!({ "tag": "api", "services": ["RoutingService", "HandlerService"] });
+    if let Some(i) = cfg["inbounds"].as_array_mut() {
+        i.push(json!({ "tag": CTL_TAG, "listen": "127.0.0.1", "port": ctl.port, "protocol": "http", "settings": { "accounts": [{ "user": ctl.creds.user, "pass": ctl.creds.pass }] } }));
+    }
+    if let Some(r) = cfg["routing"]["rules"].as_array_mut() {
+        r.insert(0, ctl_rule());
+    }
 }
 
 /// Counts the bytes of every inbound and serves the counters as JSON at `/debug/vars` on a loopback port, for the
 /// live speed. Nothing listens beyond 127.0.0.1, and test configs never get it.
 pub fn with_metrics(cfg: &mut Value, port: u16) {
     cfg["stats"] = json!({});
-    cfg["policy"] = json!({ "system": { "statsInboundUplink": true, "statsInboundDownlink": true } });
+    cfg["policy"] = json!({ "system": { "statsInboundUplink": true, "statsInboundDownlink": true, "statsOutboundDownlink": true } });
     cfg["metrics"] = json!({ "tag": "metrics", "listen": format!("127.0.0.1:{port}") });
 }
 
@@ -268,7 +297,8 @@ pub fn proxy_rules(routing: &crate::routing::Routing) -> Vec<Value> {
     std::iter::once(json!({ "type": "field", "ip": ["127.0.0.0/8", "::1/128"], "outboundTag": "direct" })).chain(routing.xray_rules()).collect()
 }
 
-pub fn connect_config_tuned(p: &Profile, local: &LocalInbound, routing: &crate::routing::Routing, tuning: &Tuning) -> Result<Value, ConfigError> {
+/// The way out to the server of a proxy-mode connection, tagged "proxy".
+pub fn proxy_outbound(p: &Profile, tuning: &Tuning) -> Result<Value, ConfigError> {
     let mut proxy = outbound(p, "proxy")?;
     shape(&mut proxy, p, &tuning.shaping);
     if tuning.mux && mux_allowed(p) {
@@ -279,24 +309,76 @@ pub fn connect_config_tuned(p: &Profile, local: &LocalInbound, routing: &crate::
     {
         proxy["streamSettings"]["sockopt"]["interface"] = json!(name);
     }
-    Ok(assemble(proxy, local, routing, tuning))
+    Ok(proxy)
 }
 
-fn assemble(proxy: Value, local: &LocalInbound, routing: &crate::routing::Routing, tuning: &Tuning) -> Value {
+/// The way out to the server of VPN mode, tagged "proxy".
+pub fn tun_outbound(p: &Profile, fragment: Option<Fragment>) -> Result<Value, ConfigError> {
+    let mut o = outbound(p, "proxy")?;
+    shape(&mut o, p, &Shaping { fragment, ..Default::default() });
+    Ok(o)
+}
+
+/// Whether a running core can take this server over from another one. Hysteria2 needs host routes in VPN mode,
+/// WireGuard brings its own network stack, and OpenVPN isn't Xray.
+pub fn swappable(p: &Profile) -> bool {
+    !matches!(p.protocol, Protocol::Hysteria2 { .. } | Protocol::Wireguard { .. } | Protocol::OpenVpn { .. })
+}
+
+/// The server dialled by address instead of by name, with the name kept wherever the server sees it. For when a
+/// lookup would have to go through a tunnel that may be dead.
+pub fn pin_address(p: &Profile, ip: std::net::IpAddr) -> Profile {
+    let mut out = p.clone();
+    if !swappable(p) || p.address.parse::<std::net::IpAddr>().is_ok() {
+        return out;
+    }
+    let name = p.address.clone();
+    let fill = |h: &mut Option<String>| {
+        if h.as_deref().is_none_or(str::is_empty) {
+            *h = Some(name.clone());
+        }
+    };
+    if let Security::Tls { sni, .. } = &mut out.security {
+        fill(sni);
+    }
+    // What these send as the host when none is set: the TLS name, then the address.
+    let seen = match &out.security {
+        Security::Tls { sni, .. } => sni.clone(),
+        _ => None,
+    };
+    match &mut out.transport {
+        Transport::Ws { host, .. } | Transport::Xhttp { host, .. } | Transport::HttpUpgrade { host, .. } if host.as_deref().is_none_or(str::is_empty) => *host = seen.or(Some(name)),
+        Transport::Grpc { authority, .. } if authority.as_deref().is_none_or(str::is_empty) => *authority = seen.or(Some(name)),
+        _ => {}
+    }
+    out.address = ip.to_string();
+    out
+}
+
+pub fn connect_config_tuned(p: &Profile, local: &LocalInbound, routing: &crate::routing::Routing, tuning: &Tuning) -> Result<Value, ConfigError> {
+    Ok(assemble(proxy_outbound(p, tuning)?, local, routing, tuning))
+}
+
+/// The local ports apps use.
+pub fn local_inbounds(local: &LocalInbound) -> Vec<Value> {
     let [socks, http] = inbound_pair(local);
     let mut inbounds = vec![socks, http];
     if let Some(port) = local.system_port {
         inbounds.push(json!({ "tag": "in-system", "listen": local.listen(), "port": port, "protocol": "mixed", "settings": { "auth": "noauth", "udp": true },
                               "sniffing": { "enabled": true, "destOverride": ["http", "tls", "quic"], "routeOnly": true } }));
     }
+    inbounds
+}
+
+fn assemble(proxy: Value, local: &LocalInbound, routing: &crate::routing::Routing, tuning: &Tuning) -> Value {
     let mut cfg = json!({
         "log": { "loglevel": tuning.log_level },
-        "inbounds": inbounds,
+        "inbounds": local_inbounds(local),
         "outbounds": [proxy, { "tag": "direct", "protocol": "freedom" }, { "tag": "block", "protocol": "blackhole" }],
         "routing": { "domainStrategy": "AsIs", "rules": proxy_rules(routing) },
     });
-    if let Some(port) = tuning.api_port {
-        cfg["api"] = api_section(port);
+    if let Some(ctl) = &tuning.ctl {
+        with_ctl(&mut cfg, ctl);
     }
     if let Some(port) = tuning.metrics_port {
         with_metrics(&mut cfg, port);
@@ -328,8 +410,8 @@ pub struct TunOptions {
     pub outbound_interface: Option<String>,
     /// When chaining, local-network traffic leaves through this physical adapter instead of the other VPN.
     pub lan_interface: Option<String>,
-    /// Loopback port for Xray's routing API, so rule changes apply without rebuilding the adapter.
-    pub api_port: Option<u16>,
+    /// The way into Xray's API, so changes apply without rebuilding the adapter.
+    pub ctl: Option<Ctl>,
     /// Send proxied traffic out through this adapter instead of to a server: OpenVPN's tunnel, when Xray sits in
     /// front of it.
     pub proxy_interface: Option<String>,
@@ -353,7 +435,7 @@ impl Default for TunOptions {
             block_leaks: true,
             outbound_interface: None,
             lan_interface: None,
-            api_port: None,
+            ctl: None,
             proxy_interface: None,
             server_ips: Vec::new(),
             fragment: None,
@@ -430,11 +512,7 @@ pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result
     let proxy = match &tun.proxy_interface {
         // Names are looked up by Xray's own DNS: the system resolver is captured by this TUN, so it would loop back here.
         Some(name) => json!({ "tag": "proxy", "protocol": "freedom", "settings": { "domainStrategy": "UseIPv4" }, "streamSettings": { "sockopt": { "interface": name } } }),
-        None => {
-            let mut o = outbound(p, "proxy")?;
-            shape(&mut o, p, &Shaping { fragment: tun.fragment.clone(), ..Default::default() });
-            o
-        }
+        None => tun_outbound(p, tun.fragment.clone())?,
     };
     let mut cfg = assemble(proxy, &LocalInbound { system_port: None, ..local.clone() }, &crate::routing::Routing::default(), &Tuning::default());
     let gateway = std::net::Ipv4Addr::from(u32::from(tun.subnet.0) + 1);
@@ -489,8 +567,8 @@ pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result
         { "type": "field", "inboundTag": ["dns-internal"], "outboundTag": "proxy" },
         { "type": "field", "ip": direct, "outboundTag": lan_tag },
     ]);
-    if let Some(port) = tun.api_port {
-        cfg["api"] = api_section(port);
+    if let Some(ctl) = &tun.ctl {
+        with_ctl(&mut cfg, ctl);
     }
     if let Some(port) = tun.metrics_port {
         with_metrics(&mut cfg, port);
@@ -843,7 +921,7 @@ mod tests {
         let live = connect_config_tuned(&p, &local, &crate::routing::Routing::default(), &Tuning { metrics_port: Some(10990), ..Default::default() }).unwrap();
         assert_eq!(live["metrics"], json!({ "tag": "metrics", "listen": "127.0.0.1:10990" }));
         assert_eq!(live["stats"], json!({}));
-        assert_eq!(live["policy"]["system"], json!({ "statsInboundUplink": true, "statsInboundDownlink": true }));
+        assert_eq!(live["policy"]["system"], json!({ "statsInboundUplink": true, "statsInboundDownlink": true, "statsOutboundDownlink": true }));
         let tun = tun_config(&p, &local, &TunOptions { metrics_port: Some(10991), ..Default::default() }).unwrap();
         assert_eq!(tun["metrics"]["listen"], "127.0.0.1:10991");
         let plain = connect_config_tuned(&p, &local, &crate::routing::Routing::default(), &Tuning::default()).unwrap();

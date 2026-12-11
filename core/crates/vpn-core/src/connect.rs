@@ -7,9 +7,9 @@ use anyhow::{Result, bail};
 
 use crate::model::Profile;
 use crate::routing::Routing;
-use crate::xray::config::{Credentials, LocalInbound, Tuning, connect_config_tuned};
+use crate::xray::config::{Credentials, Ctl, LocalInbound, Tuning, connect_config_tuned, local_inbounds, proxy_outbound, swappable};
 use crate::xray::core::explain_start_failure;
-use crate::xray::process::{Supervisor, SupervisorOptions, free_port_except, free_ports};
+use crate::xray::process::{LiveHandle, Supervisor, SupervisorOptions, free_port_except, free_ports};
 
 pub struct Session {
     pub profile: Profile,
@@ -41,8 +41,8 @@ impl Session {
         }
     }
 
-    pub fn rules_handle(&self) -> crate::xray::process::RulesHandle {
-        self.supervisor.rules_handle()
+    pub fn handle(&self) -> LiveHandle {
+        self.supervisor.handle()
     }
 
     /// Applies new rules to the running core, without dropping the connection.
@@ -51,13 +51,13 @@ impl Session {
     }
 }
 
-/// Each core gets its own routing API port, so rule changes never need a restart, and its own port for the traffic
+/// Each core gets its own way into its API, so changes don't need a restart, and its own port for the traffic
 /// counters.
 fn with_api(tuning: &Tuning, local: &LocalInbound) -> Tuning {
     let taken = [local.socks_port, local.http_port, local.system_port.unwrap_or(0)];
-    let api_port = free_port_except(&taken);
-    let metrics_port = free_port_except(&[taken[0], taken[1], taken[2], api_port.unwrap_or(0)]);
-    Tuning { api_port, metrics_port, ..tuning.clone() }
+    let ctl = free_port_except(&taken).map(|port| Ctl { port, creds: Credentials::random() });
+    let metrics_port = free_port_except(&[taken[0], taken[1], taken[2], ctl.as_ref().map_or(0, |c| c.port)]);
+    Tuning { ctl, metrics_port, ..tuning.clone() }
 }
 
 /// Slow but working servers on filtered networks answered within 4.4 s in testing. Dead ones fail well inside 10 s.
@@ -147,6 +147,25 @@ pub async fn start_on(bin: &std::path::Path, profile: &Profile, local: LocalInbo
     let config = connect_config_tuned(profile, &local, routing, &tuning)?;
     let supervisor = Supervisor::start(bin.to_path_buf(), config, SupervisorOptions { ready_port: Some(local.socks_port), ..Default::default() }).await?;
     Ok(Session { profile: profile.clone(), local, verified_ms, supervisor, metrics_port: tuning.metrics_port })
+}
+
+/// Whether the server still answers when dialled this way, from a throwaway core on spare ports.
+pub async fn prove(bin: &std::path::Path, profile: &Profile, probe_url: &str, tuning: &Tuning) -> Result<u32> {
+    let free = free_ports(2)?;
+    let trial = open_on(bin, profile, probe_url, LocalInbound::loopback(free[0], free[1], Credentials::random()), &Routing::default(), tuning).await?;
+    let ms = trial.verified_ms;
+    trial.stop().await;
+    Ok(ms)
+}
+
+/// Moves a running core to another server and other local ports, or the same server dialled another way, without
+/// stopping it. Connections open through the old server carry on until they end or are reset.
+pub async fn swap(core: &LiveHandle, from: &Profile, next: &Profile, local: &LocalInbound, tuning: &Tuning) -> Result<()> {
+    if !swappable(from) || !swappable(next) {
+        bail!("this server needs a fresh start");
+    }
+    core.set_local(&local_inbounds(local)).await?;
+    core.swap_server(proxy_outbound(next, tuning)?).await
 }
 
 pub enum SwitchOutcome {

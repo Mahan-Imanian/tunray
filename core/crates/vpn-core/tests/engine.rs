@@ -276,11 +276,12 @@ async fn rules_change_on_a_live_connection_without_a_restart() {
 
 #[tokio::test]
 async fn the_config_in_front_of_openvpn_passes_xray_validation() {
-    use vpn_core::xray::config::{TunOptions, tun_config};
+    use vpn_core::xray::config::{Ctl, TunOptions, tun_config};
     let Some(bin) = xray() else { return };
     let p = vpn_core::parse::ovpn::parse_ovpn("client\nremote vpn.example.net 1194\n", None).unwrap().profile;
     let local = LocalInbound::loopback(10900, 10901, Credentials::random());
-    let opts = TunOptions { proxy_interface: Some("TunRay OpenVPN".into()), outbound_interface: Some("Wi-Fi".into()), api_port: Some(10902), ..Default::default() };
+    let opts =
+        TunOptions { proxy_interface: Some("TunRay OpenVPN".into()), outbound_interface: Some("Wi-Fi".into()), ctl: Some(Ctl { port: 10902, creds: Credentials::random() }), ..Default::default() };
     let cfg = tun_config(&p, &local, &opts).unwrap();
     assert_eq!(cfg["outbounds"][0]["protocol"], "freedom");
     assert_eq!(cfg["outbounds"][0]["streamSettings"]["sockopt"]["interface"], "TunRay OpenVPN");
@@ -288,7 +289,8 @@ async fn the_config_in_front_of_openvpn_passes_xray_validation() {
     assert_eq!(cfg["outbounds"][0]["settings"]["domainStrategy"], "UseIPv4");
     let addrs: Vec<&str> = cfg["dns"]["servers"].as_array().unwrap().iter().map(|s| s["address"].as_str().unwrap()).collect();
     assert_eq!(addrs, vpn_core::xray::config::FRONTED_DNS);
-    assert_eq!(cfg["api"]["services"], serde_json::json!(["RoutingService"]));
+    assert!(cfg["api"]["listen"].is_null(), "the API never listens by itself");
+    assert_eq!(cfg["routing"]["rules"][0], vpn_core::xray::config::ctl_rule());
     config_check(&bin, &cfg).await.unwrap();
 }
 
@@ -699,5 +701,80 @@ async fn live_traffic_counts_a_download_and_its_counters_stay_on_loopback() {
         let outside = tokio::time::timeout(Duration::from_secs(2), tokio::net::TcpStream::connect((addr.ip(), port))).await;
         assert!(!matches!(outside, Ok(Ok(_))), "the counters answered on {}", addr.ip());
     }
+    session.stop().await;
+}
+
+/// A running core moves to another server and other local ports while a download runs through it.
+#[tokio::test]
+async fn a_running_core_changes_server_and_ports_without_dropping_a_download() {
+    use vpn_core::xray::config::Tuning;
+    let Some(bin) = xray() else { return };
+    let (_first, a) = local_vless_server(&bin).await;
+    let (mut second, b) = local_vless_server(&bin).await;
+    let probe = format!("http://localhost:{}/", probe_server().await);
+    let session = connect::open(&bin, &a, &probe, None).await.unwrap();
+    let pid = *session.supervisor.pid.borrow();
+    let core = session.handle();
+
+    let url = download_server(200_000, Duration::from_secs(2)).await.replace("{bytes}", "200000").replace("127.0.0.1", "localhost");
+    let http = reqwest::Client::builder().proxy(reqwest::Proxy::all(session.socks_url()).unwrap()).timeout(Duration::from_secs(20)).build().unwrap();
+    let download = tokio::spawn(async move { http.get(&url).send().await?.bytes().await.map(|b| b.len()) });
+    tokio::time::sleep(Duration::from_millis(400)).await;
+
+    let free = vpn_core::xray::process::free_ports(3).unwrap();
+    let local = LocalInbound { system_port: Some(free[2]), ..LocalInbound::loopback(free[0], free[1], Credentials::random()) };
+    let t = std::time::Instant::now();
+    connect::swap(&core, &a, &b, &local, &Tuning::default()).await.unwrap();
+    eprintln!("server and ports changed in {} ms", t.elapsed().as_millis());
+    let via = |l: &LocalInbound| format!("socks5h://{}:{}@127.0.0.1:{}", l.creds.user, l.creds.pass, l.socks_port);
+    connect::verify_through(&via(&local), &probe, Duration::from_secs(3)).await.unwrap();
+    connect::verify_through(&format!("http://127.0.0.1:{}", free[2]), &probe, Duration::from_secs(3)).await.unwrap();
+    assert!(connect::verify_through(&session.socks_url(), &probe, Duration::from_secs(2)).await.is_err(), "the old port is still open");
+    assert_eq!(download.await.unwrap().unwrap(), 200_000, "the download broke");
+    assert_eq!(*session.supervisor.pid.borrow(), pid, "the core restarted");
+
+    // Rules still apply to the server the core moved to.
+    let block = vpn_core::routing::Routing {
+        rules: vec![vpn_core::routing::Rule { id: "r".into(), matcher: "domain:localhost".into(), action: vpn_core::routing::Action::Block, enabled: true, preset: None }],
+        ..Default::default()
+    };
+    core.set_rules(vpn_core::xray::config::proxy_rules(&block)).await.unwrap();
+    assert!(connect::verify_through(&via(&local), &probe, Duration::from_secs(3)).await.is_err(), "the block rule didn't apply");
+    core.set_rules(vpn_core::xray::config::proxy_rules(&Default::default())).await.unwrap();
+    connect::verify_through(&via(&local), &probe, Duration::from_secs(3)).await.unwrap();
+
+    // A server that's only being tried carries nothing but what comes in through the one port.
+    let staged = core.stage(vpn_core::xray::config::proxy_outbound(&a, &Tuning::default()).unwrap()).await.unwrap();
+    core.try_staged(&staged, "in-http").await.unwrap();
+    let _ = second.kill().await;
+    connect::verify_through(&format!("http://{}:{}@127.0.0.1:{}", local.creds.user, local.creds.pass, local.http_port), &probe, Duration::from_secs(3)).await.unwrap();
+    assert!(connect::verify_through(&via(&local), &probe, Duration::from_secs(2)).await.is_err(), "the live server is gone, so nothing else can answer");
+    core.go_live(staged).await.unwrap();
+    connect::verify_through(&via(&local), &probe, Duration::from_secs(3)).await.unwrap();
+
+    // What a restart after a crash would run.
+    let cfg = core.config();
+    assert_eq!(cfg["outbounds"][0], vpn_core::xray::config::proxy_outbound(&a, &Tuning::default()).unwrap());
+    assert!(cfg["inbounds"].as_array().unwrap().iter().any(|i| i["port"] == free[0]));
+    session.stop().await;
+}
+
+/// The port that leads to a core's API takes only its own password, and is no way to the internet.
+#[tokio::test]
+async fn the_control_port_is_no_proxy_and_needs_its_password() {
+    use vpn_core::xray::config::Ctl;
+    let Some(bin) = xray() else { return };
+    let (_server, profile) = local_vless_server(&bin).await;
+    let probe = format!("http://localhost:{}/", probe_server().await);
+    let session = connect::open(&bin, &profile, &probe, None).await.unwrap();
+    let ctl = Ctl::of(&session.handle().config()).unwrap();
+    let url = |c: &Credentials| format!("http://{}:{}@127.0.0.1:{}", c.user, c.pass, ctl.port);
+    assert!(connect::verify_through(&url(&ctl.creds), &probe, Duration::from_secs(2)).await.is_err(), "it works as a proxy");
+    let wrong = Ctl { port: ctl.port, creds: Credentials::random() };
+    assert!(vpn_core::xray::api::set_rules(&bin, &wrong, &[]).await.is_err(), "a wrong password got in");
+    // Not through the apps' own port either.
+    let http = reqwest::Client::builder().proxy(reqwest::Proxy::all(session.socks_url()).unwrap()).timeout(Duration::from_secs(2)).build().unwrap();
+    assert!(http.get("http://192.0.2.54:1/").send().await.is_err());
+    session.set_routing(&Default::default()).await.unwrap();
     session.stop().await;
 }

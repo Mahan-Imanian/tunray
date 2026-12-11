@@ -13,6 +13,9 @@ use serde_json::Value;
 pub struct Counters {
     pub up: u64,
     pub down: u64,
+    /// Bytes back from the server alone, not from sites the rules send directly.
+    #[serde(default)]
+    pub server_down: u64,
 }
 
 /// Speeds in bytes a second, and the bytes since the connection started.
@@ -31,11 +34,13 @@ pub fn parse(vars: &Value) -> Option<Counters> {
     let inbound = vars.get("stats")?.get("inbound")?.as_object()?;
     let n = |v: &Value, k: &str| v.get(k).and_then(Value::as_u64).unwrap_or(0);
     let (mut up, mut down) = (0u64, 0u64);
-    for (_, v) in inbound.iter().filter(|(tag, _)| !matches!(tag.as_str(), "api" | "metrics")) {
+    for (_, v) in inbound.iter().filter(|(tag, _)| !matches!(tag.as_str(), "api" | "metrics" | "in-ctl")) {
         up = up.saturating_add(n(v, "uplink"));
         down = down.saturating_add(n(v, "downlink"));
     }
-    Some(Counters { up, down })
+    // The server's outbound is "proxy", or "proxy~2" and so on once the core moved to another server.
+    let server_down = vars["stats"]["outbound"].as_object().into_iter().flatten().filter(|(tag, _)| tag.as_str() == "proxy" || tag.starts_with("proxy~")).map(|(_, v)| n(v, "downlink")).sum();
+    Some(Counters { up, down, server_down })
 }
 
 fn client() -> &'static reqwest::Client {
@@ -94,7 +99,7 @@ mod tests {
     #[test]
     fn reads_the_local_side_of_every_inbound() {
         let v: Value = serde_json::from_str(SAMPLE).unwrap();
-        assert_eq!(parse(&v), Some(Counters { up: 223, down: 8892 }));
+        assert_eq!(parse(&v), Some(Counters { up: 223, down: 8892, server_down: 8860 }));
         let fresh: Value = serde_json::from_str(r#"{"stats":{"inbound":{},"outbound":{},"user":{}}}"#).unwrap();
         assert_eq!(parse(&fresh), Some(Counters::default()), "no traffic yet reads as zero");
         assert_eq!(parse(&serde_json::json!({ "memstats": {} })), None);
@@ -104,9 +109,9 @@ mod tests {
     fn speeds_come_from_two_readings_and_totals_add_up() {
         let t0 = Instant::now();
         let mut m = Meter::default();
-        let first = m.sample(1, Counters { up: 1_000, down: 50_000 }, t0);
+        let first = m.sample(1, Counters { up: 1_000, down: 50_000, ..Default::default() }, t0);
         assert_eq!(first, Traffic { up_per_sec: 0, down_per_sec: 0, up_total: 1_000, down_total: 50_000 }, "one reading has no speed yet");
-        let second = m.sample(1, Counters { up: 3_000, down: 2_050_000 }, t0 + Duration::from_secs(2));
+        let second = m.sample(1, Counters { up: 3_000, down: 2_050_000, ..Default::default() }, t0 + Duration::from_secs(2));
         assert_eq!(second, Traffic { up_per_sec: 1_000, down_per_sec: 1_000_000, up_total: 3_000, down_total: 2_050_000 });
     }
 
@@ -114,12 +119,12 @@ mod tests {
     fn a_restart_or_a_new_core_never_gives_negative_speeds() {
         let t0 = Instant::now();
         let mut m = Meter::default();
-        m.sample(1, Counters { up: 10_000, down: 900_000 }, t0);
+        m.sample(1, Counters { up: 10_000, down: 900_000, ..Default::default() }, t0);
         // Xray restarted after a crash: its counters start again.
-        let after = m.sample(1, Counters { up: 500, down: 4_000 }, t0 + Duration::from_secs(1));
+        let after = m.sample(1, Counters { up: 500, down: 4_000, ..Default::default() }, t0 + Duration::from_secs(1));
         assert_eq!(after, Traffic { up_per_sec: 500, down_per_sec: 4_000, up_total: 10_500, down_total: 904_000 });
         // Another server's Xray took over, with counters that happen to be higher.
-        let switched = m.sample(2, Counters { up: 20_000, down: 1_000_000 }, t0 + Duration::from_secs(2));
+        let switched = m.sample(2, Counters { up: 20_000, down: 1_000_000, ..Default::default() }, t0 + Duration::from_secs(2));
         assert_eq!(switched, Traffic { up_per_sec: 0, down_per_sec: 0, up_total: 30_500, down_total: 1_904_000 });
     }
 
@@ -127,8 +132,8 @@ mod tests {
     fn a_long_gap_gives_no_speed_but_keeps_the_total() {
         let t0 = Instant::now();
         let mut m = Meter::default();
-        m.sample(1, Counters { up: 0, down: 0 }, t0);
-        let later = m.sample(1, Counters { up: 600_000, down: 6_000_000 }, t0 + Duration::from_secs(60));
+        m.sample(1, Counters { up: 0, down: 0, ..Default::default() }, t0);
+        let later = m.sample(1, Counters { up: 600_000, down: 6_000_000, ..Default::default() }, t0 + Duration::from_secs(60));
         assert_eq!(later, Traffic { up_per_sec: 0, down_per_sec: 0, up_total: 600_000, down_total: 6_000_000 });
     }
 }

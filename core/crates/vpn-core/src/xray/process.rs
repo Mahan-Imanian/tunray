@@ -11,6 +11,8 @@ use tokio::process::{Child, Command};
 use tokio::sync::{broadcast, watch};
 use tokio_util::sync::CancellationToken;
 
+use super::api;
+
 pub fn hide_window(cmd: &mut Command) {
     // DETACHED_PROCESS: no console at all. CREATE_NO_WINDOW still starts a hidden conhost.exe.
     #[cfg(windows)]
@@ -409,8 +411,7 @@ pub struct Supervisor {
     /// A supervisor dropped without `stop` (a connect cancelled partway) still ends its Xray.
     _ends_on_drop: tokio_util::sync::DropGuard,
     bin: PathBuf,
-    /// What a restart after a crash runs, kept current when rules change at run time.
-    config: std::sync::Arc<std::sync::Mutex<serde_json::Value>>,
+    live: std::sync::Arc<Live>,
 }
 
 pub struct SupervisorOptions {
@@ -445,8 +446,8 @@ impl Supervisor {
 
         let ev = events.clone();
         let c = cancel.clone();
-        let shared = std::sync::Arc::new(std::sync::Mutex::new(config));
-        let current = shared.clone();
+        let live = std::sync::Arc::new(Live::new(config));
+        let current = live.clone();
         let task_bin = bin.clone();
         let task = tokio::spawn(async move {
             let bin = task_bin;
@@ -481,7 +482,9 @@ impl Supervisor {
                     let _ = ev.send(CoreEvent::Exited { code, restarting: true, attempt });
                     let backoff = Duration::from_millis(200 * 2u64.pow(attempt.saturating_sub(1).min(5)));
                     tokio::select! { _ = c.cancelled() => return, _ = tokio::time::sleep(backoff) => {} }
-                    let config = current.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                    let config = current.restart();
+                    // The local ports can have changed since the first start.
+                    let ready_port = opts.ready_port.map(|p| socks_port(&config).unwrap_or(p));
                     let mut next = match spawn(&bin, &config).await {
                         Ok(next) => next,
                         Err(e) => {
@@ -492,7 +495,7 @@ impl Supervisor {
                     let log = SharedStartLog::default();
                     let readers = pipe_logs(&mut next, ev.clone(), Some(log.clone()));
                     // A restart is judged the way the first start was. Started goes out only once Xray owns its port.
-                    if let Some(p) = opts.ready_port {
+                    if let Some(p) = ready_port {
                         let checked = tokio::select! {
                             _ = c.cancelled() => {
                                 let _ = next.kill().await;
@@ -516,26 +519,25 @@ impl Supervisor {
             }
         });
         let _ends_on_drop = cancel.clone().drop_guard();
-        Ok(Self { events, running, pid, cancel, task, _ends_on_drop, bin, config: shared })
+        Ok(Self { events, running, pid, cancel, task, _ends_on_drop, bin, live })
     }
 
     /// The loopback port of this core's traffic counters, when its config has them.
     pub fn metrics_port(&self) -> Option<u16> {
-        let cfg = self.config.lock().unwrap_or_else(|e| e.into_inner());
-        cfg["metrics"]["listen"].as_str()?.strip_prefix("127.0.0.1:")?.parse().ok()
+        self.live.config()["metrics"]["listen"].as_str()?.strip_prefix("127.0.0.1:")?.parse().ok()
     }
 
-    /// A handle that can change the rules without holding on to the supervisor.
-    pub fn rules_handle(&self) -> RulesHandle {
-        RulesHandle { bin: self.bin.clone(), config: self.config.clone() }
+    /// A handle that can change the running core without holding on to the supervisor.
+    pub fn handle(&self) -> LiveHandle {
+        LiveHandle { bin: self.bin.clone(), live: self.live.clone() }
     }
 
     pub async fn set_rules(&self, rules: Vec<serde_json::Value>) -> Result<()> {
-        self.rules_handle().set_rules(rules).await
+        self.handle().set_rules(rules).await
     }
 
     pub fn rules(&self) -> Vec<serde_json::Value> {
-        self.rules_handle().rules()
+        self.handle().rules()
     }
 
     pub async fn stop(self) {
@@ -544,26 +546,219 @@ impl Supervisor {
     }
 }
 
-#[derive(Clone)]
-pub struct RulesHandle {
-    bin: PathBuf,
-    config: std::sync::Arc<std::sync::Mutex<serde_json::Value>>,
+/// The tag of the way out to the server in every config. The running core's may carry a suffix, see `Live`.
+const PROXY_TAG: &str = "proxy";
+
+fn socks_port(cfg: &serde_json::Value) -> Option<u16> {
+    cfg["inbounds"].as_array()?.iter().find(|i| i["tag"] == "in-socks")?["port"].as_u64()?.try_into().ok()
 }
 
-impl RulesHandle {
-    pub fn rules(&self) -> Vec<serde_json::Value> {
-        self.config.lock().unwrap_or_else(|e| e.into_inner())["routing"]["rules"].as_array().cloned().unwrap_or_default()
+/// A core's config and how the running process differs from it.
+///
+/// The config is what a restart after a crash runs, kept current as things change. In the running process the server
+/// can have moved to another outbound tag ("proxy~2"): Xray can't replace an outbound in place, so a new one is
+/// added, the rules move to it at once, and the old one goes. Nothing in between is without a way out.
+struct Live {
+    state: std::sync::Mutex<LiveState>,
+    /// One change at a time.
+    turn: tokio::sync::Mutex<()>,
+}
+
+struct LiveState {
+    config: serde_json::Value,
+    tag: String,
+    seq: u32,
+}
+
+impl Live {
+    fn new(config: serde_json::Value) -> Self {
+        Self { state: std::sync::Mutex::new(LiveState { config, tag: PROXY_TAG.into(), seq: 1 }), turn: Default::default() }
     }
 
-    /// Swaps the routing rules of the running core through its API, if the config opened one.
+    fn state(&self) -> std::sync::MutexGuard<'_, LiveState> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn config(&self) -> serde_json::Value {
+        self.state().config.clone()
+    }
+
+    /// The config for a new process, where the server is back on its usual tag.
+    fn restart(&self) -> serde_json::Value {
+        let mut s = self.state();
+        s.tag = PROXY_TAG.into();
+        s.config.clone()
+    }
+}
+
+/// The rules as the running core needs them: the API's own rule first, "proxy" under its live tag, and since the
+/// core's default way out can be gone by now, everything else to that tag last.
+pub fn live_rules(rules: &[serde_json::Value], tag: &str) -> Vec<serde_json::Value> {
+    use serde_json::json;
+    std::iter::once(crate::xray::config::ctl_rule())
+        .chain(rules.iter().cloned().map(|mut r| {
+            if r["outboundTag"] == PROXY_TAG {
+                r["outboundTag"] = json!(tag);
+            }
+            r
+        }))
+        .chain((tag != PROXY_TAG).then(|| json!({ "type": "field", "network": "tcp,udp", "outboundTag": tag })))
+        .collect()
+}
+
+fn without_ctl(rules: Vec<serde_json::Value>) -> Vec<serde_json::Value> {
+    let own = crate::xray::config::ctl_rule();
+    rules.into_iter().filter(|r| *r != own).collect()
+}
+
+/// A server added to a running core that carries nothing yet.
+pub struct Staged {
+    tag: String,
+    outbound: serde_json::Value,
+    /// Started early, for the rules that make it live.
+    rules: Option<api::Call>,
+}
+
+/// Changes a running core in place: its rules, server and local ports.
+#[derive(Clone)]
+pub struct LiveHandle {
+    bin: PathBuf,
+    live: std::sync::Arc<Live>,
+}
+
+impl LiveHandle {
+    /// Whether both belong to the same core.
+    pub fn same(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.live, &other.live)
+    }
+
+    pub fn config(&self) -> serde_json::Value {
+        self.live.config()
+    }
+
+    fn ctl(&self) -> Result<crate::xray::config::Ctl> {
+        crate::xray::config::Ctl::of(&self.live.config()).context("This core was started without its API")
+    }
+
+    /// Without the API's own rule, which `set_rules` adds itself.
+    pub fn rules(&self) -> Vec<serde_json::Value> {
+        without_ctl(self.live.config()["routing"]["rules"].as_array().cloned().unwrap_or_default())
+    }
+
+    fn save_rules(&self, rules: &[serde_json::Value]) {
+        self.live.state().config["routing"]["rules"] = std::iter::once(crate::xray::config::ctl_rule()).chain(rules.iter().cloned()).collect();
+    }
+
+    /// Swaps the routing rules of the running core.
     pub async fn set_rules(&self, rules: Vec<serde_json::Value>) -> Result<()> {
-        let port = {
-            let cfg = self.config.lock().unwrap_or_else(|e| e.into_inner());
-            cfg["api"]["listen"].as_str().and_then(|l| l.rsplit(':').next()).and_then(|p| p.parse::<u16>().ok())
+        let _turn = self.live.turn.lock().await;
+        let rules = without_ctl(rules);
+        let tag = self.live.state().tag.clone();
+        api::set_rules(&self.bin, &self.ctl()?, &live_rules(&rules, &tag)).await?;
+        self.save_rules(&rules);
+        Ok(())
+    }
+
+    /// Adds a server next to the live one. `outbound` is tagged "proxy", as in a config.
+    pub async fn stage(&self, outbound: serde_json::Value) -> Result<Staged> {
+        let _turn = self.live.turn.lock().await;
+        let tag = {
+            let mut s = self.live.state();
+            s.seq += 1;
+            format!("{PROXY_TAG}~{}", s.seq)
         };
-        let Some(port) = port else { bail!("This core was started without its routing API") };
-        crate::xray::api::set_rules(&self.bin, port, &rules).await?;
-        self.config.lock().unwrap_or_else(|e| e.into_inner())["routing"]["rules"] = serde_json::Value::Array(rules);
+        let mut tagged = outbound.clone();
+        tagged["tag"] = serde_json::json!(tag);
+        let ctl = self.ctl()?;
+        let rules = api::Call::rules(&self.bin, &ctl).ok();
+        api::add_outbound(&self.bin, &ctl, &tagged).await?;
+        Ok(Staged { tag, outbound, rules })
+    }
+
+    /// Sends what comes in through one local port to the staged server, to check it while the live one carries on.
+    pub async fn try_staged(&self, staged: &Staged, inbound: &str) -> Result<()> {
+        let _turn = self.live.turn.lock().await;
+        let tag = self.live.state().tag.clone();
+        let mut rules = live_rules(&self.rules(), &tag);
+        rules.insert(1, serde_json::json!({ "type": "field", "inboundTag": [inbound], "outboundTag": staged.tag }));
+        api::set_rules(&self.bin, &self.ctl()?, &rules).await
+    }
+
+    /// Takes a staged server out again.
+    pub async fn unstage(&self, staged: Staged) {
+        let _turn = self.live.turn.lock().await;
+        let tag = self.live.state().tag.clone();
+        let Ok(ctl) = self.ctl() else { return };
+        let _ = api::set_rules(&self.bin, &ctl, &live_rules(&self.rules(), &tag)).await;
+        let _ = api::remove_outbound(&self.bin, &ctl, &staged.tag).await;
+    }
+
+    /// Makes the staged server the live one. Connections open through the old one carry on until they end or are
+    /// reset. On failure the old one stays.
+    pub async fn go_live(&self, mut staged: Staged) -> Result<()> {
+        let turn = self.live.turn.lock().await;
+        let ctl = self.ctl()?;
+        let old = self.live.state().tag.clone();
+        let call = match staged.rules.take() {
+            Some(c) => Ok(c),
+            None => api::Call::rules(&self.bin, &ctl),
+        };
+        let set = match call {
+            Ok(c) => c.set_rules(&live_rules(&self.rules(), &staged.tag)).await,
+            Err(e) => Err(e),
+        };
+        if let Err(e) = set {
+            drop(turn);
+            self.unstage(staged).await;
+            return Err(e);
+        }
+        {
+            let mut s = self.live.state();
+            // A crash in between started a core that never had the staged server. Its config is what counts then.
+            if let Some(o) = s.config["outbounds"].as_array_mut().and_then(|l| l.iter_mut().find(|o| o["tag"] == PROXY_TAG)) {
+                *o = staged.outbound;
+            }
+            s.tag = staged.tag;
+        }
+        // Only tidying up, so it doesn't hold up the switch.
+        let bin = self.bin.clone();
+        tokio::spawn(async move { drop(api::remove_outbound(&bin, &ctl, &old).await) });
+        Ok(())
+    }
+
+    pub async fn swap_server(&self, outbound: serde_json::Value) -> Result<()> {
+        let staged = self.stage(outbound).await?;
+        self.go_live(staged).await
+    }
+
+    /// Opens, closes and changes the core's local ports to match `wanted`. Ports that stay the same aren't touched,
+    /// and open connections carry on. When a new port can't open, the ports go back to what they were.
+    pub async fn set_local(&self, wanted: &[serde_json::Value]) -> Result<()> {
+        let _turn = self.live.turn.lock().await;
+        let ctl = self.ctl()?;
+        let mine = |i: &&serde_json::Value| matches!(i["tag"].as_str(), Some("in-socks" | "in-http" | "in-system"));
+        let all = self.live.config()["inbounds"].as_array().cloned().unwrap_or_default();
+        let have: Vec<serde_json::Value> = all.iter().filter(mine).cloned().collect();
+        let gone: Vec<&serde_json::Value> = have.iter().filter(|i| !wanted.contains(i)).collect();
+        let new: Vec<&serde_json::Value> = wanted.iter().filter(|i| !have.contains(i)).collect();
+        let tags = |l: &[&'_ serde_json::Value]| l.iter().filter_map(|i| i["tag"].as_str().map(str::to_string)).collect::<Vec<_>>();
+        let close = async |tags: Vec<String>| match tags.is_empty() {
+            true => Ok(()),
+            false => api::remove_inbounds(&self.bin, &ctl, &tags.iter().map(String::as_str).collect::<Vec<_>>()).await,
+        };
+        let open = if new.is_empty() { None } else { Some(api::Call::inbounds(&self.bin, &ctl)?) };
+        close(tags(&gone)).await?;
+        if let Some(open) = open
+            && let Err(e) = open.add_inbounds(&new).await
+        {
+            let _ = close(tags(&new)).await;
+            if !gone.is_empty() {
+                let _ = api::Call::inbounds(&self.bin, &ctl)?.add_inbounds(&gone).await;
+            }
+            return Err(e);
+        }
+        let rest = all.iter().filter(|i| !mine(i)).cloned();
+        self.live.state().config["inbounds"] = wanted.iter().cloned().chain(rest).collect();
         Ok(())
     }
 }
