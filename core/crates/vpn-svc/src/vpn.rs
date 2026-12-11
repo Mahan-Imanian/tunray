@@ -15,9 +15,9 @@ use vpn_core::journal::{Journal, SystemOps, WindowsOps};
 use vpn_core::model::Protocol;
 use vpn_core::netenv;
 use vpn_core::openvpn;
-use vpn_core::xray::config::{Credentials, DNS_CHECK_IP, DNS_TIMEOUT_MS, LocalInbound, TunOptions, on_local_network, server_routes, tun_config};
+use vpn_core::xray::config::{Credentials, Ctl, DNS_CHECK_IP, DNS_TIMEOUT_MS, LocalInbound, TunOptions, on_local_network, pin_address, server_routes, tun_config, tun_outbound};
 use vpn_core::xray::core::{CoreStore, PINNED, explain_start_failure, sha256_cached};
-use vpn_core::xray::process::{CoreEvent, Supervisor, SupervisorOptions, free_port_except, free_ports};
+use vpn_core::xray::process::{CoreEvent, LiveHandle, Staged, Supervisor, SupervisorOptions, free_port_except, free_ports};
 use vpn_svc::proto::{Event, Phase, StartPlan, Status};
 
 use crate::killswitch::{Engage, Firewall, KillSwitch, SessionEvent};
@@ -442,7 +442,7 @@ impl Controller {
             }
         };
         let c = vpn_core::xray::stats::read(port).await?;
-        Ok(Some(vpn_svc::proto::Traffic { session, up: c.up, down: c.down }))
+        Ok(Some(vpn_svc::proto::Traffic { session, up: c.up, down: c.down, server_down: c.server_down }))
     }
 
     /// Swaps the user's rules in the running core. The adapter, routes and open connections stay as they are.
@@ -453,6 +453,9 @@ impl Controller {
         let old = sup.rules();
         let mut rules = s.base_rules.clone();
         rules.extend(routing.xray_rules());
+        if old.last() == Some(&no_ipv6_rule()) {
+            rules.push(no_ipv6_rule());
+        }
         sup.set_rules(rules.clone()).await?;
         tracing::info!("rules changed without a restart ({} active)", routing.xray_rules().len());
         drop(slot);
@@ -464,6 +467,110 @@ impl Controller {
             Err(e) => tracing::warn!("open connections couldn't be reset: {e}"),
         }
         Ok(())
+    }
+
+    /// Moves the running session to `plan`'s server inside the running Xray. The adapter, routes and DNS stay, so apps
+    /// see no change of network, and nothing leaves outside the tunnel meanwhile. An error leaves the session on the
+    /// server it had.
+    pub async fn swap(self: &Arc<Self>, plan: StartPlan, check: bool, reset: bool, stopped: impl Fn() -> bool) -> Result<Status> {
+        let cancel = tokio_util::sync::CancellationToken::new();
+        std::mem::replace(&mut *self.starting.lock().unwrap_or_else(|e| e.into_inner()), cancel.clone()).cancel();
+        if stopped() {
+            cancel.cancel();
+        }
+        let mut slot = self.session.lock().await;
+        let Some(s) = slot.as_mut() else { bail!("VPN mode isn't on") };
+        let Engine::Xray(sup, None) = &s.engine else { bail!("This session can't change its server while running") };
+        let t0 = std::time::Instant::now();
+        let core = sup.handle();
+        let pid = *sup.pid.borrow();
+        let cfg = core.config();
+        if !cfg["outbounds"][0]["protocol"].as_str().is_some_and(|p| matches!(p, "vless" | "vmess" | "trojan" | "shadowsocks" | "socks" | "http")) {
+            bail!("This session can't change its server while running");
+        }
+        let (old_ips, old_port) = server_of(&cfg);
+        // Dialled by address: Xray would look a name up through the tunnel, which may be why the server changes.
+        let ips = server_addresses(&plan.profile.address).await?;
+        let profile = match ips.iter().find(|ip| ip.is_ipv4()).or(ips.first()) {
+            Some(ip) => pin_address(&plan.profile, *ip),
+            None => plan.profile.clone(),
+        };
+        let outbound = tun_outbound(&profile, plan.fragment.clone())?;
+        let has_v6 = cfg["inbounds"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|i| i["tag"] == "in-tun" && i["settings"]["gateway"].as_array().is_some_and(|g| g.iter().any(|g| g.as_str().is_some_and(|g| g.contains(':')))));
+        let no_v6 = has_v6 && !self.ipv6_servers.lock().unwrap_or_else(|e| e.into_inner()).contains(&plan.profile.id);
+        let staged = core.stage(outbound).await?;
+        let checked = if check {
+            tokio::select! {
+                r = check_staged(&core, &staged, &cfg, &plan.probe) => r,
+                () = cancel.cancelled() => Err(anyhow::anyhow!(vpn_svc::proto::CANCELLED)),
+            }
+        } else {
+            Ok(0)
+        };
+        let ms = match checked {
+            Ok(ms) => ms,
+            Err(e) => {
+                core.unstage(staged).await;
+                return Err(e);
+            }
+        };
+        let old_links = reset.then(|| crate::netreset::ToServer::read(pid, &old_ips, old_port));
+        core.go_live(staged).await?;
+        // Apps that got an IPv6 address from the old server fall back to IPv4 when the new one can't carry it.
+        if no_v6 || core.rules().last().is_some_and(|r| *r == no_ipv6_rule()) {
+            let mut rules: Vec<_> = core.rules().into_iter().filter(|r| *r != no_ipv6_rule()).collect();
+            if no_v6 {
+                rules.push(no_ipv6_rule());
+            }
+            if let Err(e) = core.set_rules(rules).await {
+                tracing::warn!("IPv6 couldn't be held back for the new server: {e:#}");
+            }
+        }
+        // The check belongs to the server this session started on.
+        if let Some(c) = s.check.take() {
+            c.abort();
+        }
+        match old_links {
+            Some(Ok(l)) => {
+                let n = l.reset().reset;
+                tracing::info!("reset {n} connection(s) to the old server");
+                if n == 0 {
+                    let all = |tag: &str| vec![json!({ "type": "field", "network": "tcp", "outboundTag": tag })];
+                    let _ = tokio::task::spawn_blocking(move || crate::netreset::reset_adapter(&all("old"), &all("new"))).await;
+                }
+            }
+            Some(Err(e)) => tracing::warn!("connections to the old server couldn't be reset: {e}"),
+            None => {}
+        }
+        tracing::info!("VPN mode moved to another server in {} ms, without a restart", t0.elapsed().as_millis());
+        if let (Some(user), Some(pass), Some(port)) = socks_of(&cfg) {
+            self.learn_ipv6(&plan.profile.id, &LocalInbound::loopback(port, 0, Credentials { user, pass }));
+        }
+        let mut st = self.status();
+        st.profile = Some(plan.profile.name.clone());
+        if check {
+            st.verified_ms = Some(ms);
+        }
+        st.error = None;
+        self.set_status(st.clone());
+        Ok(st)
+    }
+
+    /// Turns the kill switch on, changes it or turns it off while a session runs.
+    pub async fn set_kill_switch(&self, opts: Option<vpn_svc::proto::KillOptions>) -> Result<Status> {
+        let slot = self.session.lock().await;
+        let Some(s) = slot.as_ref() else { bail!("VPN mode isn't on") };
+        let chained = s.engine.xray().is_some_and(|x| {
+            let cfg = x.handle().config();
+            cfg["inbounds"].as_array().into_iter().flatten().any(|i| i["tag"] == "in-tun" && i["settings"]["autoOutboundsInterface"].as_str().is_some_and(|n| n != "auto"))
+        }) && !matches!(s.engine, Engine::Fronted(..));
+        self.engage(opts, chained).await?;
+        self.refresh_tunnels();
+        Ok(self.status())
     }
 
     pub async fn stop(&self) -> Status {
@@ -692,10 +799,13 @@ impl Controller {
     /// Turns the kill switch on, changes it or turns it off for a Start, before anything else of the start runs. A
     /// refused or failed switch fails the start, and a running session stays as it is.
     async fn kill_for_start(&self, plan: &StartPlan) -> Result<()> {
-        let Some(opts) = plan.kill_switch else {
+        self.engage(plan.kill_switch, plan.interface.is_some()).await
+    }
+
+    async fn engage(&self, opts: Option<vpn_svc::proto::KillOptions>, chained: bool) -> Result<()> {
+        let Some(opts) = opts else {
             return self.kill_event(SessionEvent::Start(None));
         };
-        let chained = plan.interface.is_some();
         let (other, luids) = tokio::task::spawn_blocking(|| {
             let list = netenv::adapters().ok();
             (list.as_deref().and_then(netenv::other_vpn), own_luids())
@@ -969,14 +1079,14 @@ impl Controller {
         // Chaining through another VPN: Xray leaves through its adapter, LAN traffic through the physical one, and the
         // DNS leak block stays off so that VPN's own lookups keep working.
         let chained = plan.interface.is_some();
-        let api_port = free_port_except(&ports);
+        let ctl = free_port_except(&ports).map(|port| Ctl { port, creds: Credentials::random() });
         let mut opts = TunOptions {
             subnet,
             block_leaks: !chained,
             outbound_interface: plan.interface.clone(),
             lan_interface: if chained { phys.first().map(|a| a.name.clone()) } else { None },
-            api_port,
-            metrics_port: api_port.and_then(|a| free_port_except(&[ports[0], ports[1], a])),
+            metrics_port: ctl.as_ref().and_then(|c| free_port_except(&[ports[0], ports[1], c.port])),
+            ctl,
             proxy_interface: proxy_interface.map(str::to_string),
             server_ips,
             fragment: plan.fragment.clone(),
@@ -1276,6 +1386,48 @@ enum AfterLive {
 /// port and the grace lasts. A firewall that refuses won't change its mind, and a server that doesn't answer is dead.
 fn after_live_next(server_answers: bool, firewall: bool, elapsed: Duration) -> AfterLive {
     if server_answers && !firewall && elapsed < AFTER_LIVE_GRACE { AfterLive::Retry } else { AfterLive::Fail }
+}
+
+/// The addresses and port of the server a running config dials.
+fn server_of(cfg: &serde_json::Value) -> (Vec<std::net::IpAddr>, u16) {
+    let o = &cfg["outbounds"][0];
+    let s = [&o["settings"]["vnext"][0], &o["settings"]["servers"][0]].into_iter().find(|s| s.is_object()).unwrap_or(&serde_json::Value::Null);
+    let port = s["port"].as_u64().and_then(|p| u16::try_from(p).ok()).unwrap_or(0);
+    let host = s["address"].as_str().unwrap_or_default();
+    let ips = match host.trim_matches(['[', ']']).parse() {
+        Ok(ip) => vec![ip],
+        Err(_) => cfg["dns"]["hosts"][host].as_array().into_iter().flatten().filter_map(|ip| ip.as_str()?.parse().ok()).collect(),
+    };
+    (ips, port)
+}
+
+/// The user name, password and port of Xray's own SOCKS inbound.
+fn socks_of(cfg: &serde_json::Value) -> (Option<String>, Option<String>, Option<u16>) {
+    let i = cfg["inbounds"].as_array().into_iter().flatten().find(|i| i["tag"] == "in-socks").unwrap_or(&serde_json::Value::Null);
+    let a = &i["settings"]["accounts"][0];
+    let text = |v: &serde_json::Value| v.as_str().map(str::to_string);
+    (text(&a["user"]), text(&a["pass"]), i["port"].as_u64().and_then(|p| u16::try_from(p).ok()))
+}
+
+/// Ends IPv6 connections from apps at once, so they fall back to IPv4.
+fn no_ipv6_rule() -> serde_json::Value {
+    json!({ "type": "field", "inboundTag": ["in-tun"], "ip": ["::/0"], "outboundTag": "block" })
+}
+
+/// How long a server gets to answer before the running session moves to it.
+const SWAP_CHECK: Duration = Duration::from_millis(6500);
+
+/// Asks the test address through a staged server, over the HTTP port, which nothing else in VPN mode uses.
+async fn check_staged(core: &LiveHandle, staged: &Staged, cfg: &serde_json::Value, probe: &str) -> Result<u32> {
+    core.try_staged(staged, "in-http").await?;
+    let (Some(user), Some(pass), _) = socks_of(cfg) else { bail!("no local port") };
+    let port = cfg["inbounds"].as_array().into_iter().flatten().find(|i| i["tag"] == "in-http").and_then(|i| i["port"].as_u64()).context("no local port")?;
+    let url = format!("http://{user}:{pass}@127.0.0.1:{port}");
+    match tokio::time::timeout(SWAP_CHECK, vpn_core::connect::verify_retry(&url, probe, 2, SWAP_CHECK)).await {
+        Ok(Ok(ms)) => Ok(ms),
+        Ok(Err(e)) => Err(anyhow::anyhow!("{}: {e:#}", vpn_svc::proto::SWAP_NO_ANSWER)),
+        Err(_) => Err(anyhow::anyhow!("{}: no answer in time", vpn_svc::proto::SWAP_NO_ANSWER)),
+    }
 }
 
 /// Whether the server answers through Xray's own SOCKS port right now. Two tries, each up to 8 s.

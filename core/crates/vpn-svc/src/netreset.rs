@@ -78,6 +78,12 @@ pub fn pick_adapter(rows: &[Row], adapter: Ipv4Addr, mut changed: impl FnMut(&Ro
     (picked, kept)
 }
 
+/// Connections of one process to any of `servers` on `port`. Never loopback ones.
+pub fn pick_server(rows: &[Row], pid: u32, servers: &[std::net::IpAddr], port: u16) -> Vec<usize> {
+    let ours = |r: &Row| live(r.state) && r.pid == pid && r.remote_port == port && !r.remote.is_loopback() && servers.contains(&r.remote.into());
+    rows.iter().enumerate().filter(|(_, r)| ours(r)).map(|(i, _)| i).collect()
+}
+
 #[cfg(windows)]
 mod win {
     use std::net::Ipv4Addr;
@@ -186,6 +192,26 @@ pub fn reset_loopback(ports: &[u16], keep: &[u16]) -> std::io::Result<Summary> {
     Ok(delete_all(&rows, &picked, kept))
 }
 
+/// Connections one process has open to a server, read now and reset later: the ones made in between stay.
+#[cfg(windows)]
+pub struct ToServer {
+    rows: Vec<Row>,
+    picked: Vec<usize>,
+}
+
+#[cfg(windows)]
+impl ToServer {
+    pub fn read(pid: u32, servers: &[std::net::IpAddr], port: u16) -> std::io::Result<Self> {
+        let rows = win::table()?;
+        let picked = pick_server(&rows, pid, servers, port);
+        Ok(Self { rows, picked })
+    }
+
+    pub fn reset(self) -> Summary {
+        delete_all(&self.rows, &self.picked, 0)
+    }
+}
+
 /// For VPN mode: connections through TunRay's adapter whose route differs between `old` and `new`. Xray never sees
 /// the site name here, so a change to a site rule resets every connection that the rules before it don't settle.
 #[cfg(windows)]
@@ -217,6 +243,22 @@ mod tests {
 
     const LO: [u8; 4] = [127, 0, 0, 1];
     const ANY: [u8; 4] = [0, 0, 0, 0];
+
+    #[test]
+    fn only_that_process_and_that_server_are_picked() {
+        let mut rows = vec![
+            row(5, [192, 168, 1, 5], 50001, [203, 0, 113, 9], 443),
+            row(5, [192, 168, 1, 5], 50002, [203, 0, 113, 9], 8443),
+            row(5, [192, 168, 1, 5], 50003, [203, 0, 113, 10], 443),
+            row(11, [192, 168, 1, 5], 50004, [203, 0, 113, 9], 443),
+            row(5, [192, 168, 1, 5], 50005, [203, 0, 113, 9], 443),
+            row(5, LO, 50006, LO, 443),
+        ];
+        rows[4].pid = 200;
+        let servers = ["203.0.113.9".parse().unwrap(), "127.0.0.1".parse().unwrap()];
+        assert_eq!(pick_server(&rows, 100, &servers, 443), vec![0]);
+        assert_eq!(pick_server(&rows, 100, &[], 443), Vec::<usize>::new());
+    }
 
     #[test]
     fn loopback_picks_both_ends_and_keeps_the_unchanged() {

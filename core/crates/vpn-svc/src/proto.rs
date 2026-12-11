@@ -14,7 +14,7 @@ use vpn_core::model::{Protocol, Security, Transport};
 use vpn_core::routing::Routing;
 
 /// Raised with each change an older service would refuse. The engine reads it from Hello before it sends new fields.
-pub const PROTOCOL_VERSION: u32 = 6;
+pub const PROTOCOL_VERSION: u32 = 7;
 /// The first version that takes `kill_switch` in Start and answers Lookup.
 pub const KILL_SWITCH_VERSION: u32 = 2;
 /// The first version that takes `fragment` in Start.
@@ -25,6 +25,8 @@ pub const PROXY_SERVER_VERSION: u32 = 4;
 pub const TRAFFIC_VERSION: u32 = 5;
 /// The first version that passes a server's splits ("fm"), cipher suites ("cs") and curves ("cp") to Xray.
 pub const FINALMASK_VERSION: u32 = 6;
+/// The first version that takes SwapServer and SetKillSwitch.
+pub const SWAP_VERSION: u32 = 7;
 
 /// Longest request line accepted. A profile with every field filled is a few KB.
 pub const MAX_LINE: usize = 256 * 1024;
@@ -63,6 +65,8 @@ pub const KILL_SWITCH_CHAINED: &str = "The kill switch can't be used while VPN m
 pub const KILL_SWITCH_OTHER_VPN: &str = "The kill switch can't be used while another VPN is connected";
 /// Starts a Start error when Windows refused the kill switch's filters. VPN mode doesn't start without them.
 pub const KILL_SWITCH_FAILED: &str = "The kill switch couldn't be turned on";
+/// Starts a SwapServer error when the new server didn't answer. The session still runs on the one before.
+pub const SWAP_NO_ANSWER: &str = "The server didn't answer, so VPN mode stays on the one before";
 /// Most names one Lookup takes.
 pub const MAX_LOOKUP_NAMES: usize = 32;
 
@@ -115,6 +119,26 @@ pub enum Request {
         #[serde(default)]
         routing: Routing,
     },
+    /// Moves the running session to another server, or dials the same one another way, without restarting it. Fails
+    /// when the session or the server can't, and the caller then sends a Start instead. Needs SWAP_VERSION.
+    SwapServer {
+        profile: Box<Profile>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        probe: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fragment: Option<vpn_core::antifilter::Fragment>,
+        /// Ask the new server for the test address first. Not needed for one that just answered.
+        #[serde(default)]
+        check: bool,
+        /// Reset the connections to the old server, so apps reconnect through the new one at once.
+        #[serde(default)]
+        reset: bool,
+    },
+    /// Turns the kill switch on, changes it or turns it off for the running session. Needs SWAP_VERSION.
+    SetKillSwitch {
+        #[serde(default)]
+        kill_switch: Option<KillOptions>,
+    },
     /// Resets apps' loopback connections to the engine's own ports (App ports, Whole PC), so they reconnect and new
     /// rules reach them. Connections whose app-side port is in `keep` stay open.
     ResetConnections {
@@ -139,6 +163,9 @@ pub struct Traffic {
     pub session: u64,
     pub up: u64,
     pub down: u64,
+    /// What came back from the server alone. Added in SWAP_VERSION.
+    #[serde(default)]
+    pub server_down: u64,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -359,6 +386,16 @@ pub fn validate_start(profile: &Profile, routing: &Routing, dns: Option<&str>, m
     Ok(StartPlan { profile: profile.clone(), routing, dns, mtu, probe, interface, quick: false, check_first: false, kill_switch: None, fragment: None })
 }
 
+/// What SwapServer takes, checked as for a Start.
+pub fn validate_swap(profile: &Profile, probe: Option<&str>, fragment: Option<vpn_core::antifilter::Fragment>) -> Result<StartPlan, String> {
+    let mut plan = validate_start(profile, &Routing::default(), None, None, probe, None)?;
+    plan.fragment = validate_fragment(fragment)?;
+    if !vpn_core::xray::config::swappable(&plan.profile) {
+        return Err("This server needs a fresh start".into());
+    }
+    Ok(plan)
+}
+
 /// The TLS hello split for a Start: its ranges inside Xray's limits, and the packets either "tlshello" or a range.
 pub fn validate_fragment(f: Option<vpn_core::antifilter::Fragment>) -> Result<Option<vpn_core::antifilter::Fragment>, String> {
     if let Some(f) = &f {
@@ -474,11 +511,12 @@ mod tests {
         let line = serde_json::to_string(&ClientMessage { id: 9, req: Request::Traffic }).unwrap();
         assert_eq!(line, r#"{"id":9,"req":{"type":"traffic"}}"#);
         assert!(matches!(serde_json::from_str::<ClientMessage>(&line).unwrap().req, Request::Traffic));
-        let t = Traffic { session: 3, up: 1_200, down: 9_000_000 };
+        let t = Traffic { session: 3, up: 1_200, down: 9_000_000, server_down: 0 };
         let v = serde_json::to_value(t).unwrap();
-        assert_eq!(v, json!({ "session": 3, "up": 1_200, "down": 9_000_000 }));
+        assert_eq!(v, json!({ "session": 3, "up": 1_200, "down": 9_000_000, "server_down": 0 }));
         assert_eq!(serde_json::from_value::<Traffic>(v).unwrap(), t);
-        const { assert!(TRAFFIC_VERSION <= PROTOCOL_VERSION) };
+        assert_eq!(serde_json::from_value::<Traffic>(json!({ "session": 3, "up": 1_200, "down": 9_000_000 })).unwrap(), t, "an older service leaves it out");
+        const { assert!(TRAFFIC_VERSION <= PROTOCOL_VERSION && SWAP_VERSION <= PROTOCOL_VERSION) };
     }
 
     #[test]

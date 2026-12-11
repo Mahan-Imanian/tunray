@@ -70,6 +70,11 @@ async fn handle(ctrl: Arc<Controller>, req: Request, stops_seen: u64) -> (bool, 
                 tracing::info!("reset {} local connection(s), kept {}, in {} ms", s.reset, s.kept, t.elapsed().as_millis());
                 serde_json::to_value(s)?
             }
+            Request::SwapServer { profile, probe, fragment, check, reset } => {
+                let plan = vpn_svc::proto::validate_swap(&profile, probe.as_deref(), fragment).map_err(anyhow::Error::msg)?;
+                serde_json::to_value(ctrl.swap(plan, check, reset, move || STOPS.load(Ordering::SeqCst) != stops_seen).await?)?
+            }
+            Request::SetKillSwitch { kill_switch } => serde_json::to_value(ctrl.set_kill_switch(kill_switch).await?)?,
             Request::Traffic => serde_json::to_value(ctrl.traffic().await?)?,
             Request::Lookup { names } => lookup(vpn_svc::proto::validate_lookup(&names).map_err(anyhow::Error::msg)?).await,
             Request::Start { profile, routing, dns, mtu, probe, interface, quick, check_first, kill_switch, fragment } => {
