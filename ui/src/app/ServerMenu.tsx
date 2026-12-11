@@ -22,7 +22,6 @@ type Props = {
   /** Download speed for this server, or for the whole selection when it's part of one. */
   onSpeed: (id: string) => void
   speedBusy: boolean
-  speedMb: number
   speedCount: number
   onRename: (s: Row) => void
   onSignIn?: (s: Row) => void
@@ -96,7 +95,7 @@ export function ServerMenu(p: Props) {
         {!p.busy && <Key k="Ctrl T" />}
       </ContextMenuItem>
       <ContextMenuItem disabled={p.speedBusy || s.result === 'unsupported' || (!!s.vpn_only && !p.live)} onClick={() => p.onSpeed(s.id)}>
-        <CircleGauge /> {p.speedCount > 1 ? t('Test download speed of {n} servers, {mb} MB each', { n: p.speedCount, mb: p.speedMb }) : t('Test download speed, {mb} MB', { mb: p.speedMb })}
+        <CircleGauge /> {p.speedCount > 1 ? t('Test download speed of {n} servers', { n: p.speedCount }) : t('Test download speed')}
       </ContextMenuItem>
       <ContextMenuSeparator />
       <ContextMenuItem onClick={() => p.onRename(s)}>

@@ -4,7 +4,7 @@
 import type { Backend, EngineEvent, LinkStatus, Request } from './types'
 import { createDemoBackend } from './demo'
 
-const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window && !new URLSearchParams(location.search).has('demo')
+export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window && !new URLSearchParams(location.search).has('demo')
 
 function createTauriBackend(): Backend {
   const core = import('@tauri-apps/api/core')

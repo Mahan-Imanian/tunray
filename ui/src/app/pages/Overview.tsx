@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
-import { useEffect, useMemo } from 'react'
+import { useMemo } from 'react'
 import { toast } from 'sonner'
 import { ArrowRight, Copy, CircleGauge, Loader2, Play, Power, ShieldAlert, Zap } from 'lucide-react'
 import { RES, SLOW_MS } from '../rows'
@@ -11,7 +11,6 @@ import { SessionClock } from '../SessionClock'
 import { Sparkline } from './Sparkline'
 import { StateGlyph } from '../controls'
 import { mbps, ms, rate, size, t } from '../i18n'
-import { watchTraffic } from '../backend'
 
 export default function Overview({ ctx }: { ctx: PageCtx }) {
   const { snap, servers } = ctx
@@ -39,16 +38,6 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
   const top = useMemo(() => [...ctx.activity.values()].filter((a) => a.outbound !== 'dns-out').sort((a, b) => b.count - a.count).slice(0, 6), [ctx.activity])
   const busy = snap?.testing != null
 
-  // Live traffic comes only while this page is in sight, so it costs nothing otherwise.
-  useEffect(() => {
-    const sync = () => watchTraffic(document.visibilityState === 'visible')
-    sync()
-    document.addEventListener('visibilitychange', sync)
-    return () => {
-      document.removeEventListener('visibilitychange', sync)
-      watchTraffic(false)
-    }
-  }, [])
   const tr = ctx.traffic
   // Before the first reading, the engine's last totals stand in.
   const counted = tr.now ?? (conn?.traffic ? { up_per_sec: 0, down_per_sec: 0, ...conn.traffic } : null)
@@ -72,7 +61,7 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
         <section className={`card hero ${on ? 'on' : blocked ? 'blocked' : ''}`} aria-label={t('Connection')}>
           <div className="hero-top">
             {blocked ? <ShieldAlert size={18} className="glyph blocked" aria-hidden /> : <StateGlyph state={phase === 'connecting' ? 'connecting' : on ? 'on' : 'off'} size={16} />}
-            <div className="hero-title">{on ? t('Protected') : phase === 'connecting' ? t('Connecting…') : blocked ? t('Traffic blocked') : t('Not protected')}</div>
+            <div className="hero-title">{on ? (modeOf(conn) === 'ports' ? t('Connected') : t('Protected')) : phase === 'connecting' ? t('Connecting…') : blocked ? t('Traffic blocked') : t('Not protected')}</div>
             {on && conn?.since && <SessionClock className="hero-time" since={conn.since} />}
             <div style={{ flex: 1 }} />
             {blocked && (
@@ -122,7 +111,7 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
               {!ctx.speed.running && live?.speed_at != null && <small>{t('Measured {time}', { time: fmtTime(live.speed_at) })}</small>}
               <button className="btn ghost small" disabled={ctx.speed.running || ctx.engineDown} onClick={ctx.speed.run}>
                 {ctx.speed.running ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <CircleGauge size={13} aria-hidden />}
-                {t('Test speed, {mb} MB', { mb: ctx.speed.mb })}
+                {t('Test speed')}
               </button>
             </div>
           )}

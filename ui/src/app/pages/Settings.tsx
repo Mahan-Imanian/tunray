@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { ERROR_MS } from '../notify'
-import { getAutostart, getTraySpeed, openLink, revealReport, setAutostart, setTraySpeed } from '../backend'
+import { isTauri, openLink, revealReport, setAutostart, setTraySpeed } from '../backend'
 import { UpdateCard } from '../UpdateUI'
 import { useUpdates } from '../updates'
 import { Archive, Cable, Check, Cpu, EyeOff, FileDown, Gauge, Heart, Info, Keyboard, Languages, LifeBuoy, Lock, Monitor, Plug, Rss, ShieldCheck, SunMoon, Waypoints, X } from 'lucide-react'
@@ -12,7 +12,7 @@ import { Switch } from '@/components/ui/switch'
 import { Choice, StateGlyph } from '../controls'
 import { MODE_LABEL, modeOf, type PageCtx } from './common'
 import { PageHead } from './ui'
-import { useSettings } from './useSettings'
+import { useSettings, useShellPrefs } from './useSettings'
 import { Subscriptions } from './Subscriptions'
 import { GlobalShortcuts } from './Hotkeys'
 import { BackupRows } from './Backup'
@@ -234,7 +234,7 @@ function Slider({ label, value, min, max, display, onCommit, disabled }: { label
 export default function Settings({ ctx }: { ctx: PageCtx }) {
   const lang = useLang()
   const themePref = useThemePref()
-  const { settings, save, saving, reload } = useSettings(ctx)
+  const { settings, save, reload } = useSettings(ctx)
   const [draft, setProbe] = useState<string | null>(null)
   const probe = draft ?? settings?.probe_url ?? ''
   const [speedDraft, setSpeedDraft] = useState<string | null>(null)
@@ -259,7 +259,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
   // Leaving VPN mode would lift the kill switch's block, so the mode waits for a Disconnect.
   const blocked = ctx.snap?.conn.phase === 'off' && !!ctx.snap?.conn.blocked
   const core = ctx.snap?.core
-  const disabled = !settings || saving || ctx.engineDown
+  const disabled = !settings || ctx.engineDown
   const killUsable = mode === 'vpn' && !vpnMissing
 
   useEffect(() => {
@@ -295,12 +295,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
       // the call already explained it
     }
   }
-  const [autostart, setAuto] = useState<boolean | null>(null)
-  const [traySpeed, setTraySpeedShown] = useState<boolean | null>(null)
-  useEffect(() => {
-    void getAutostart().then(setAuto)
-    void getTraySpeed().then(setTraySpeedShown)
-  }, [])
+  const { autostart, traySpeed, loaded: prefsLoaded, setAutostartShown: setAuto, setTraySpeedShown } = useShellPrefs()
   const upd = useUpdates()
   const put = (patch: Partial<SettingsT>, done?: string) => settings && save({ ...settings, ...patch }, done)
   const subs = ctx.snap?.subs ?? []
@@ -378,12 +373,12 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                   </span>
                   <Switch checked={settings?.kill_switch ?? false} disabled={disabled || !killUsable} onCheckedChange={(v) => put({ kill_switch: v }, v ? t('Kill switch is on') : t('Kill switch is off'))} aria-label={t('Block traffic if VPN mode drops')} className={SWITCH_CLS} />
                 </label>
-                <label className="srow nested">
+                <label className="srow nested" aria-disabled={disabled || !killUsable || !settings?.kill_switch || undefined}>
                   <span>
                     <b>{t('Let the local network through')}</b>
                     <small>{t('Printers, shared folders and other devices on your network keep working while traffic is blocked.')}</small>
                   </span>
-                  <Switch checked={settings?.kill_switch_lan ?? true} disabled={disabled || !killUsable || !settings?.kill_switch} onCheckedChange={(v) => put({ kill_switch_lan: v })} aria-label={t('Let the local network through')} className={SWITCH_CLS} />
+                  <Switch checked={!!settings?.kill_switch && (settings.kill_switch_lan ?? true)} disabled={disabled || !killUsable || !settings?.kill_switch} onCheckedChange={(v) => put({ kill_switch_lan: v })} aria-label={t('Let the local network through')} className={SWITCH_CLS} />
                 </label>
                 <label className="srow">
                   <span>
@@ -408,14 +403,15 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     ]}
                   />
                 </div>
-                {autostart != null && (
+                {isTauri && (prefsLoaded ? autostart != null : true) && (
                   <label className="srow">
                     <span>
                       <b>{t('Start with Windows')}</b>
                       <small>{t('Opens quietly in the tray when you sign in.')}</small>
                     </span>
                     <Switch
-                      checked={autostart}
+                      checked={autostart ?? false}
+                      disabled={autostart == null}
                       onCheckedChange={(v) =>
                         void setAutostart(v)
                           .then(() => setAuto(v))
@@ -426,14 +422,15 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     />
                   </label>
                 )}
-                {traySpeed != null && (
+                {isTauri && (prefsLoaded ? traySpeed != null : true) && (
                   <label className="srow">
                     <span>
                       <b>{t('Show speed in the tray tooltip')}</b>
                       <small>{t('While connected, pointing at the tray icon shows the download and upload speed.')}</small>
                     </span>
                     <Switch
-                      checked={traySpeed}
+                      checked={traySpeed ?? false}
+                      disabled={traySpeed == null}
                       onCheckedChange={(v) =>
                         void setTraySpeed(v)
                           .then(() => setTraySpeedShown(v))

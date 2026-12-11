@@ -13,7 +13,7 @@ import { useEngine } from './useEngine'
 import { ERROR_MS, engineText, notify, setLogsOpener } from './notify'
 import { setSettingsOpener } from './failures'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { mark, onTrayRequest, takeTrayRequest } from './backend'
+import { mark, onTrayRequest, takeTrayRequest, watchTraffic } from './backend'
 import { ConnModule } from './ConnModule'
 import { Palette } from './Palette'
 import { Signal, Tabs } from './controls'
@@ -33,7 +33,7 @@ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import logo from '../assets/tunray.png'
 import { modeOf, type Page, type PageCtx } from './pages/common'
-
+import { primeSettings } from './pages/useSettings'
 const Overview = lazy(() => import('./pages/Overview'))
 const RulesPage = lazy(() => import('./pages/Rules'))
 const ActivityPage = lazy(() => import('./pages/Activity'))
@@ -104,6 +104,19 @@ export default function VpnApp() {
   const testingNow = snap?.testing ?? null
   const busy = testingNow != null
 
+  // Live speeds come only while connected and the window is in sight, so they cost nothing otherwise.
+  const engineOn = enginePhase === 'on'
+  useEffect(() => {
+    if (!engineOn) return
+    const sync = () => watchTraffic(document.visibilityState === 'visible')
+    sync()
+    document.addEventListener('visibilitychange', sync)
+    return () => {
+      document.removeEventListener('visibilitychange', sync)
+      watchTraffic(false)
+    }
+  }, [engineOn])
+
   const marked = useRef(false)
   useEffect(() => {
     if (snap && !marked.current) {
@@ -112,9 +125,10 @@ export default function VpnApp() {
       requestAnimationFrame(() => requestAnimationFrame(() => mark('servers')))
       // Load the other pages while idle, so switching to them never waits on a download.
       const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 300))
+      idle(() => primeSettings(call))
       idle(() => void Promise.all([import('./pages/Overview'), import('./pages/Rules'), import('./pages/Activity'), import('./pages/Logs'), import('./pages/Settings')]))
     }
-  }, [snap])
+  }, [snap, call])
 
   const [filter, setFilter] = useState<Filter>('all')
   const [groupPick, setGroup] = useState<string | null>(null)
@@ -438,15 +452,7 @@ export default function VpnApp() {
   // Download speed costs traffic, so it only ever runs on servers the user picked.
   const testSpeed = (ids: string[]) => testIds(ids, 'speed')
 
-  // The size is shown before a speed test runs, so it's read again whenever the page changes (Settings may change it).
-  const [speedMb, setSpeedMb] = useState(10)
   const [speedCurrent, setSpeedCurrent] = useState(false)
-  useEffect(() => {
-    if (!link.connected) return
-    void call<Settings>({ type: 'get_settings' }, { quiet: true })
-      .then((s) => setSpeedMb(s.speed_mb ?? 10))
-      .catch(() => {})
-  }, [link.connected, page, call])
   const testConnectionSpeed = async () => {
     if (speedCurrent) return
     setSpeedCurrent(true)
@@ -773,7 +779,7 @@ export default function VpnApp() {
     connect: (id) => connect(id),
     disconnect: stop,
     testAll: () => testIds(null),
-    speed: { mb: speedMb, running: speedCurrent, run: () => void testConnectionSpeed() },
+    speed: { running: speedCurrent, run: () => void testConnectionSpeed() },
     clearActivity,
     clearLogs,
     addServers: () => setAddOpen(true),
@@ -888,6 +894,7 @@ export default function VpnApp() {
           blocked={conn?.blocked}
           compact={page === 'overview'}
           rail={rail}
+          traffic={traffic}
           onConnect={() => {
             const target = chosen
             if (target) connect(target.id)
@@ -1164,7 +1171,6 @@ export default function VpnApp() {
                       onTest={(id) => testIds([id])}
                       onSpeed={(id) => testSpeed(picks.length > 1 && picks.includes(id) ? picks : [id])}
                       speedBusy={busy}
-                      speedMb={speedMb}
                       speedCount={picks.length > 1 && picks.includes(menuFor ?? '') ? picks.length : 1}
                       onRename={(s) => {
                         setNameDraft(s.name)
@@ -1192,7 +1198,7 @@ export default function VpnApp() {
                       <Play size={14} aria-hidden />
                       <span className="bl">{t('Test')}</span>
                     </button>
-                    <button className="btn ghost" disabled={busy} onClick={() => testSpeed(picks)} aria-label={t('Speed')} title={t('Downloads up to {mb} MB through each server, one at a time.', { mb: speedMb })}>
+                    <button className="btn ghost" disabled={busy} onClick={() => testSpeed(picks)} aria-label={t('Speed')} title={t('Downloads through each server, one at a time.')}>
                       <CircleGauge size={14} aria-hidden />
                       <span className="bl">{t('Speed')}</span>
                     </button>
@@ -1312,7 +1318,7 @@ export default function VpnApp() {
                         </div>
                         <button className="btn ghost small speed-btn" disabled={busy || engineDown || (cur.vpn_only && !(protectedNow && liveId === cur.id))} onClick={() => testSpeed([cur.id])}>
                           {isSpeedTesting(cur.id) ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <CircleGauge size={13} aria-hidden />}
-                          {isSpeedTesting(cur.id) ? t('Measuring…') : t('Test download speed, {mb} MB', { mb: speedMb })}
+                          {isSpeedTesting(cur.id) ? t('Measuring…') : t('Test download speed')}
                         </button>
                       </div>
                       <div>
@@ -1368,7 +1374,6 @@ export default function VpnApp() {
         speedSelected={() => testSpeed(picks.length > 1 ? picks : sel ? [sel] : [])}
         speedCount={picks.length > 1 ? picks.length : sel ? 1 : 0}
         speedCurrent={on ? () => void testConnectionSpeed() : undefined}
-        speedMb={speedMb}
         busy={busy}
         failedCount={busy ? 0 : failedIds.length}
         removeFailed={askRemoveFailed}

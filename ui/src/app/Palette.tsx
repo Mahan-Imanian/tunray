@@ -26,7 +26,6 @@ type Props = {
   speedSelected: () => void
   speedCount: number
   speedCurrent?: () => void
-  speedMb: number
   busy: boolean
   failedCount: number
   removeFailed: () => void
@@ -68,12 +67,7 @@ export function Palette(p: Props) {
           <Command.List>
             <Command.Empty>{t('Nothing matches.')}</Command.Empty>
             <Command.Group heading={t('Connection')}>
-              {p.phase === 'on' ? (
-                <Command.Item value="disconnect stop" keywords={[t('Disconnect')]} onSelect={run(p.disconnect)}>
-                  <Power size={15} />
-                  {t('Disconnect')}
-                </Command.Item>
-              ) : (
+              {p.phase !== 'on' &&
                 p.fastest && (
                   <Command.Item value={`connect fastest ${p.fastest.name}`} keywords={[t('Connect to the fastest')]} onSelect={run(() => p.connect(p.fastest!.id))}>
                     <Zap size={15} />
@@ -82,13 +76,11 @@ export function Palette(p: Props) {
                       {p.fastest.name} · {ms(p.fastest.delay ?? '–')}
                     </span>
                   </Command.Item>
-                )
-              )}
+                )}
               {p.speedCurrent && (
                 <Command.Item value="test this connection speed download bandwidth" keywords={[t("Test this connection's speed")]} onSelect={run(p.speedCurrent)}>
                   <CircleGauge size={15} />
                   {t("Test this connection's speed")}
-                  <span className="cmd-meta">{t('{mb} MB', { mb: p.speedMb })}</span>
                 </Command.Item>
               )}
               <Command.Item value="mode app ports" keywords={[t('Use App ports')]} onSelect={run(() => p.setMode('ports'))}>
@@ -106,6 +98,13 @@ export function Palette(p: Props) {
                 {t('Use VPN mode')}
                 {p.mode === 'vpn' && <span className="cmd-meta">{t('Current')}</span>}
               </Command.Item>
+              {/* Last, so Ctrl K and Enter never drops the connection by accident. */}
+              {p.phase === 'on' && (
+                <Command.Item value="disconnect stop" keywords={[t('Disconnect')]} onSelect={run(p.disconnect)}>
+                  <Power size={15} />
+                  {t('Disconnect')}
+                </Command.Item>
+              )}
             </Command.Group>
             <Command.Group heading={t('Servers')}>
               <Command.Item value="test all servers" keywords={[t('Test all servers')]} onSelect={run(p.testAll)}>
@@ -116,7 +115,7 @@ export function Palette(p: Props) {
                 <Command.Item value="test download speed of selected servers bandwidth" keywords={[t('Test download speed of selected servers')]} onSelect={run(p.speedSelected)}>
                   <CircleGauge size={15} />
                   {t('Test download speed of selected servers')}
-                  <span className="cmd-meta">{p.speedCount === 1 ? t('1 server, {mb} MB', { mb: p.speedMb }) : t('{n} servers, {mb} MB each', { n: p.speedCount, mb: p.speedMb })}</span>
+                  {p.speedCount > 1 && <span className="cmd-meta">{t('{n} servers', { n: p.speedCount })}</span>}
                 </Command.Item>
               )}
               {p.failedCount > 0 && (
