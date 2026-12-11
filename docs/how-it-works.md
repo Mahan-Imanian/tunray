@@ -373,7 +373,7 @@ the app refuses the field, so the engine asks the service's version first and
 says so instead of starting without the split. Servers the split doesn't
 apply to, such as Hysteria2 or OpenVPN, start without it on any service.
 
-**F&F for Cloudflare servers** puts two fragment masks in
+**Stronger split for Cloudflare servers** (F&F) puts two fragment masks in
 `streamSettings.finalmask.tcp`: `tlshello` with `lengths` 0, 104, 1 and no
 delay, then `1-1` with `lengths` 114, 1, a 1 ms delay and `maxSplit` 11. It
 sets `tlsSettings.fingerprint` to `unsafe`, which makes Xray build the hello

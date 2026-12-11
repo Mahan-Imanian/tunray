@@ -213,7 +213,7 @@ The [user guide](docs/user-guide.md) covers every setting.
   start of each TLS or REALITY connection over TCP goes out in small pieces,
   which helps where a filter reads the server name. Which packets, the piece
   size and the pause between pieces can be changed.
-- **F&F for Cloudflare servers**, off by default, in the same section: two
+- **Stronger split for Cloudflare servers** (F&F), off by default, in the same section: two
   chained splits of the TLS hello, Go's own TLS (`unsafe`) and a fixed cipher
   list, the method reported working for Cloudflare-fronted servers on
   Irancell-type networks in Iran. Used for TLS servers over TCP whose link

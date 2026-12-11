@@ -249,7 +249,7 @@ Censorship**.
 
 **"F&F and the splits or cipher suites a link carries need a newer TunRay service in VPN mode".**
 The installed service is older than the app and would drop them. Run the
-installer again to update the service, or turn **F&F for Cloudflare servers**
+installer again to update the service, or turn **Stronger split for Cloudflare servers** (F&F)
 off in **Settings › Censorship**. A link that carries its own splits needs the
 newer service either way.
 

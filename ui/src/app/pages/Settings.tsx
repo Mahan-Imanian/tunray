@@ -74,7 +74,7 @@ const FINGERPRINTS = [
   { value: 'safari', label: 'Safari' },
   { value: 'edge', label: 'Edge' },
   { value: 'random', get label() { return t('Random') } },
-  { value: 'unsafe', get label() { return t("Go's own TLS (unsafe)") } },
+  { value: 'unsafe', get label() { return t('No disguise') } },
 ]
 const showRange = ([a, b]: [number, number]) => (a === b ? String(a) : `${a}-${b}`)
 /** "a-b" or "a", whole numbers, a no more than b. */
@@ -710,15 +710,15 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                 )}
                 <label className="srow">
                   <span>
-                    <b>{t('F&F for Cloudflare servers')}</b>
-                    <small>{t("Two chained splits of the TLS hello with Go's own TLS and a fixed cipher list, the method reported working for Cloudflare-fronted servers on Irancell-type networks. Used for TLS servers over TCP whose link brings no splits of its own, in place of the split above. A server that runs Xray's TLS itself may refuse it.")}</small>
+                    <b>{t('Stronger split for Cloudflare servers')}</b>
+                    <small>{t("Try this when servers behind Cloudflare fail only on some mobile networks. It splits the start of each connection twice, in place of the split above, for TLS servers over TCP whose link sets no split of its own. Also known as F&F. A server that isn't behind Cloudflare may refuse it.")}</small>
                   </span>
-                  <Switch checked={settings?.ff ?? false} disabled={disabled} onCheckedChange={(v) => put({ ff: v })} aria-label={t('F&F for Cloudflare servers')} className={SWITCH_CLS} />
+                  <Switch checked={settings?.ff ?? false} disabled={disabled} onCheckedChange={(v) => put({ ff: v })} aria-label={t('Stronger split for Cloudflare servers')} className={SWITCH_CLS} />
                 </label>
                 <div className="srow col">
                   <span>
                     <b>{t('Default TLS fingerprint')}</b>
-                    <small>{t('The browser your TLS servers see TunRay as, for links that name none. Links that name one keep it. Xray default keeps what TunRay did before.')}</small>
+                    <small>{t('The browser your TLS servers see TunRay as, for links that name none. Links that name one keep it. Xray default keeps what TunRay did before. No disguise is the easiest to spot.')}</small>
                   </span>
                   <Choice label={t('Default TLS fingerprint')} full value={settings?.default_fingerprint ?? ''} disabled={disabled} onChange={(v) => put({ default_fingerprint: v })} items={FINGERPRINTS.map((f) => ({ value: f.value, label: f.label }))} />
                 </div>

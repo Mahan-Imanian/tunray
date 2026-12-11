@@ -363,7 +363,7 @@ filter them. Leave them off unless servers fail only on such a network.
   piece size in bytes and the pause between pieces in milliseconds. Sizes and
   pauses are ranges, and each piece picks a value in between. **Use the usual
   values** puts back `tlshello`, `100-200` and `10-20`.
-- **F&F for Cloudflare servers** (off by default) splits the TLS hello twice
+- **Stronger split for Cloudflare servers** (F&F, off by default) splits the TLS hello twice
   in a row, the first time into pieces of 0, 104 and 1 bytes and then the
   next write into 114 and 1 byte pieces 1 ms apart, and builds the hello with
   Go's own TLS (`unsafe`) and a fixed list of 13 cipher suites. These are the
@@ -375,8 +375,8 @@ filter them. Leave them off unless servers fail only on such a network.
   for such servers.
 - **Default TLS fingerprint** is the browser your TLS servers see TunRay as,
   for links that don't name one. Links that name one keep it. **Xray
-  default**, the default, keeps what TunRay did before. **Go's own TLS
-  (unsafe)** lets a link's cipher suites apply. Hysteria2 servers don't use
+  default**, the default, keeps what TunRay did before. **No disguise**, Go's own TLS
+  (`unsafe`), is the easiest to spot and lets a link's cipher suites apply. Hysteria2 servers don't use
   it.
 
 Links from PattN, PattNG and Free-Configs keep the splits (`fm`), cipher
