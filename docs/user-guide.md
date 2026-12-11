@@ -164,8 +164,8 @@ The test address, how many servers run at once and how long to wait are in
 ### Retest in the background
 
 **Settings › Testing › Retest in the background** tests your servers again on
-its own while you're connected, every 15, 30 or 60 minutes. It's off by
-default.
+its own while you're connected, every 15, 30 or 60 minutes. It's on by
+default, every 15 minutes.
 
 - It tests the group of the server you're using, at most 200 servers with
   the live one first, 4 at a time, so it stays light next to your connection.
@@ -254,14 +254,28 @@ and any other server. TunRay stops one before it starts the other, and App
 ports stay on until VPN mode is up. Picking several servers quickly is fine.
 The last pick wins.
 
-When the connection stops answering (after sleep, a network change or two
-missed checks), TunRay reconnects, then moves to the fastest working server,
-keeping the current connection until a replacement answers. Turn the moving
-off with **Settings › Connection › Recover on its own**.
+When the server stops answering, TunRay races it against up to 5 likely
+stand-ins and moves to the first that answers, keeping the current connection
+until one does. Servers from the same provider with the same account go first,
+since sites are more likely to see the same exit, then the rest of the
+server's group. It notices within about 2 seconds when apps keep sending and
+nothing comes back, and also from the check every 30 seconds. While nothing
+answers it keeps trying every 10 seconds, then every 30, with other stand-ins
+each round. After sleep or a network change it starts the connection afresh.
+Turn the moving off with **Settings › Connection › Recover on its own**.
+
+Switching to another Xray server, by hand or on its own, changes the running
+connection in place. In App ports and Whole PC the local ports stay open; in
+VPN mode the adapter stays up, so apps don't see a network change. A
+different server still means a different exit, so open connections through
+the old one are reset and apps reconnect at once. Hysteria2, WireGuard and
+OpenVPN servers start afresh instead.
 
 ### Live traffic
 
-While you're connected, the Overview's Health card shows a **Traffic** part:
+While you're connected, the sidebar shows the download and upload speed above
+the mode switch, with a chart of the last 40 seconds and what was received
+and sent since you connected. The Overview's Health card shows a **Traffic** part:
 the download and upload speed right now, the data downloaded and uploaded
 since you connected, and a chart of the last minute's speeds (download in the
 accent colour, upload in orange). The numbers count everything your apps send
@@ -269,7 +283,7 @@ through TunRay, including sites your rules send directly. They count from
 zero again after you disconnect, and carry on across a switch to another
 server.
 
-The speeds are read only while the Overview is on screen, or while the tray
+The speeds are read only while the window is on screen, or while the tray
 tooltip shows them, so they cost nothing otherwise. They aren't counted for
 OpenVPN servers, and in VPN mode they need the TunRay service from this
 version.
@@ -316,8 +330,8 @@ With it on:
   blocked.
 - Tests that fail while traffic is blocked aren't saved, since the test's own
   traffic couldn't get out. TunRay says how many results it left out.
-- Turning the kill switch on or off while VPN mode is connected reconnects
-  once to apply it.
+- Turning the kill switch on or off while VPN mode is connected applies at
+  once, without reconnecting.
 
 TunRay's own Xray and OpenVPN, the TunRay service, DHCP and IPv6 neighbour
 discovery still get through, so the PC keeps its network address and VPN mode
@@ -371,7 +385,7 @@ Xray configs with a `finalmask` fragment or `cipherSuites`. A link's own
 splits win over F&F and over **Split the TLS hello**. A REALITY link that asks
 for `unsafe` gets Chrome, since Xray refuses Go's own TLS for REALITY.
 
-Changing any of these while connected reconnects once to apply it. In VPN mode the
+Changing any of these while connected dials the server again inside the running connection, without reconnecting. In VPN mode the
 split needs the TunRay service from the same version. If the service is
 older, VPN mode doesn't start with the split on for a server it applies to,
 and reinstalling TunRay updates the service.

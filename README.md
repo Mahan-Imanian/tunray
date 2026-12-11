@@ -73,8 +73,10 @@
   see your real connection. Iranian sites have a ready-made preset.
 - **Xray and OpenVPN together.** Add your `.ovpn` files next to your other
   links and use the same rules on both.
-- **Stays connected.** After sleep or a Wi-Fi change it reconnects on its own
-  and picks the fastest server that's working.
+- **Stays connected.** When a server stops answering, it races likely
+  stand-ins and moves to the first that answers, without closing the local
+  ports or VPN adapter your apps use. After sleep or a Wi-Fi change it
+  reconnects on its own.
 - **Private by default.** No account and no tracking, and every update is
   signed.
 
@@ -169,8 +171,8 @@ The [user guide](docs/user-guide.md) covers every setting.
   downloads up to 5, 10 or 25 MB from Cloudflare's speed test, or an address
   you set, one server at a time, and only when you run it. Results show in a
   **Speed** column you can sort.
-- An optional retest in the background every 15, 30 or 60 minutes while
-  you're connected. It tests the live server's group, at most 200 servers and
+- A retest in the background every 15, 30 or 60 minutes while you're
+  connected, on by default every 15 minutes. It tests the live server's group, at most 200 servers and
   4 at a time. If you also turn on **Move to a much faster server**, TunRay
   switches when another server answered at least twice as fast and 150 ms
   sooner, at most once every 10 minutes.

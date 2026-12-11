@@ -437,11 +437,33 @@ at most 5 seconds. The service sends Xray's log lines only to the link that
 started the session, so after a dropped link Activity stays empty until the
 next connect.
 
-While connected, the engine checks the connection every 30 seconds and again
-after 5 seconds on a miss. It also checks within seconds after the PC wakes
-and after a network change. After two misses it reconnects the same server,
-then tries the fastest working ones, keeping the current connection until a
-replacement answers. You can turn the switching off in Settings.
+While connected, the engine checks the connection every 30 seconds. With
+Recover on its own on, it also reads the traffic counters every 2 seconds and
+treats 2 seconds of apps sending at least 200 bytes with nothing back from the
+server's outbound (`statsOutboundDownlink` of `proxy` and `proxy~N`) as a
+stall. A missed check or a stall gives the live server half its grace (four
+times its recent check time, 2 to 6 s) to answer through the connection. Then
+up to 5 stand-ins and the live server itself are tested from fresh cores
+(`failover_candidates` in `resilience.rs`: same protocol and TLS name or
+REALITY key first, then the group by last result, then other groups' working
+servers; never ones whose last test failed, never OpenVPN), and a winner is
+taken once the live server failed or its grace ran out. In VPN mode they
+are tested on the physical adapter, with server names looked up through the
+service earlier while the connection worked. A sibling wins at once; another
+server wins after 300 ms without a sibling. If the live server answers from a
+fresh core, its connections are reset and it stays. While nothing answers, the
+check comes back every 10 s for 6 rounds, then every 30 s, and each round
+skips stand-ins already tried until all have been. After sleep or a network
+change, the engine reconnects as before and starts a fresh core.
+
+Switching between Xray servers changes the running core instead of starting
+a new one. The core's API has no listener of its own; the engine reaches it
+through an HTTP inbound (`in-ctl`) on a random port with a random password,
+whose only route is the API. The new server is added as `proxy~N`, the rules
+are pointed at it, the old outbound is removed (its open connections drain),
+and changed local inbounds are removed and added. In VPN mode the service does
+the same on its Xray (`SwapServer`, protocol 7), checks the new server through
+a staged route first, and resets the old server's connections.
 
 The background retest, when it's on, is checked every 30 seconds. Once a full
 interval has passed since connecting or since the last run, and no test,

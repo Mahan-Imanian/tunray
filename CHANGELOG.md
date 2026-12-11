@@ -7,6 +7,24 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+### Added
+
+- When the live server stops answering, TunRay now races it against up to 5 likely stand-ins and moves to the first that answers, instead of reconnecting the same server first and then trying others one after another. Servers from the same provider with the same account and TLS name or REALITY key go first, since sites are more likely to see the same exit, then the rest of the server's group by last result, then other groups' working servers. If only the live connection got stuck and the server still answers from a fresh connection, it starts afresh on the same server. A stall is also noticed from the live traffic within about 2 seconds, when apps keep sending and nothing comes back from the server, not only from the 30-second check. It never gives up: while nothing answers, it checks again every 10 seconds, then every 30, each round with stand-ins it hasn't tried yet, and starts over once all have had a turn. It runs with **Recover on its own** on, which stays the default.
+- The sidebar shows the live download and upload speed above the mode switch, with a chart of the last 40 seconds and what was received and sent since connecting.
+
+### Changed
+
+- Switching servers in App ports and Whole PC changes the running Xray in place: the local ports stay open, and apps' connections through the old server are reset so they reconnect through the new one. In VPN mode the adapter, its routes and DNS stay up, and the service changes the server inside the running Xray, so apps don't see the network change. A server that doesn't answer leaves the connection on the old one. Hysteria2, WireGuard and OpenVPN servers still start afresh. In a test on this PC, a change of server and local ports in a running Xray took 696 ms and a download through it finished across the change.
+- Settings apply to a live connection without reconnecting: local ports, the password for them, sharing with other devices and the Windows proxy change in the running Xray, mux and the TLS split dial the server again inside it, and the kill switch turns on or off in the running VPN mode. The log level applies at the next connect.
+- The background retest is on by default, every 15 minutes, also for existing settings that had it off.
+- Settings, Rules and Activity open on the last known settings instead of waiting for the engine each time, and a change shows at once instead of greying out every control until the engine answers. **Start with Windows** and **Show speed in the tray tooltip** no longer appear a moment after the page.
+- Speed-test buttons and menus no longer show the test size. It stays in **Settings › Testing**.
+- Option switches such as Language, Theme and Speed test size have equal-width options, each filled when picked.
+
+### Removed
+
+- The line under the sidebar's mode switch that described each mode.
+
 ## [0.2.10] - 2026-12-09
 
 ### Added
