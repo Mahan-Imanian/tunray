@@ -20,6 +20,12 @@ versions may change behaviour and settings.
 - Settings, Rules and Activity open on the last known settings instead of waiting for the engine each time, and a change shows at once instead of greying out every control until the engine answers. **Start with Windows** and **Show speed in the tray tooltip** no longer appear a moment after the page.
 - Speed-test buttons and menus no longer show the test size. It stays in **Settings › Testing**.
 - Option switches such as Language, Theme and Speed test size have equal-width options, each filled when picked.
+- Activity holds its rows in place while the pointer is over them or a row's menu is open, and a pill shows how many new sites are waiting.
+- After a test, the connected server stays at the top of the fastest-first list, and a **Re-sort** button shows when new results no longer match the order.
+- A server's panel puts **Connect** first, with **Test this server** always below it.
+- The narrow sidebar names the current server under the connection state, and the power button's tooltip names the server and mode. Settings sits right after Logs on every page.
+- Rules' add row has controls of one height, and **Add rule** says why it's greyed out.
+- Censorship options use plainer names: **F&F for Cloudflare servers** is now **Stronger split for Cloudflare servers**, and the `unsafe` fingerprint is **No disguise**.
 
 ### Removed
 
