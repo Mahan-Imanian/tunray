@@ -1072,6 +1072,11 @@ const dict: Record<string, string> = {
   "Not connected": "Не подключено",
   "{n} received": "Получено {n}",
   "{n} sent": "Отправлено {n}",
+  "1 new site": "1 новый сайт",
+  "{n} new sites": "Новых сайтов: {n}",
+  "Re-sort": "Пересортировать",
+  "Results changed since the list was sorted": "Результаты изменились после сортировки списка",
+  'Type a site, address or app first': 'Сначала введите сайт, адрес или приложение',
 }
 
 export default dict

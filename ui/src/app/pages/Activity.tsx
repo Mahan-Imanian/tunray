@@ -25,10 +25,24 @@ export default function Activity({ ctx }: { ctx: PageCtx }) {
   const [route, setRoute] = useState<RouteFilter>('all')
   const listRef = useRef<HTMLDivElement>(null)
   const all = useMemo(() => [...ctx.activity.values()].filter((a) => a.outbound !== 'dns-out').sort((a, b) => b.last - a.last), [ctx.activity])
+  // While the pointer is on the list or a menu is open, rows keep their places, so a click lands where it was aimed.
+  // New sites wait behind a button until then.
+  const [pointing, setPointing] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const held = pointing || menuOpen
+  const [frozen, setFrozen] = useState<string[] | null>(null)
+  if (held && !frozen && all.length) setFrozen(all.map((a) => a.host))
+  if (!held && frozen) setFrozen(null)
+  const shown = useMemo(() => {
+    if (!frozen) return all
+    const by = new Map(all.map((a) => [a.host, a]))
+    return frozen.flatMap((h) => by.get(h) ?? [])
+  }, [all, frozen])
+  const waiting = all.length - shown.length
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase()
-    return all.filter((a) => (route === 'all' || a.outbound === route) && (!needle || a.host.includes(needle)))
-  }, [all, q, route])
+    return shown.filter((a) => (route === 'all' || a.outbound === route) && (!needle || a.host.includes(needle)))
+  }, [shown, q, route])
   const counts: Record<RouteFilter, number> = {
     all: all.length,
     proxy: all.filter((a) => a.outbound === 'proxy').length,
@@ -85,7 +99,12 @@ export default function Activity({ ctx }: { ctx: PageCtx }) {
             <div>{all.length ? t('No sites match this filter.') : ctx.snap?.conn.phase === 'on' ? t('Nothing yet. Open a site in an app that uses the proxy.') : t('Connect, then the sites your apps reach appear here.')}</div>
           </div>
         ) : (
-          <div ref={listRef} className="tbody" role="list" aria-label={t('Sites')}>
+          <div ref={listRef} className="tbody" role="list" aria-label={t('Sites')} onPointerEnter={() => setPointing(true)} onPointerLeave={() => setPointing(false)}>
+            {waiting > 0 && (
+              <button type="button" className="new-pill" onClick={() => { setPointing(false); setMenuOpen(false); setFrozen(null); listRef.current?.scrollTo({ top: 0 }) }}>
+                {waiting === 1 ? t('1 new site') : t('{n} new sites', { n: waiting })}
+              </button>
+            )}
             <div style={{ height: virtual.getTotalSize(), position: 'relative' }}>
               {virtual.getVirtualItems().map((v) => {
                 const a = rows[v.index]
@@ -113,7 +132,7 @@ export default function Activity({ ctx }: { ctx: PageCtx }) {
                     <span className="tn">{a.count}</span>
                     <span className="tn muted">{ago(a.last)}</span>
                     <span style={{ textAlign: 'end' }}>
-                      <DropdownMenu>
+                      <DropdownMenu onOpenChange={setMenuOpen}>
                         <DropdownMenuTrigger render={<button className="btn ghost small" disabled={!settings || saving} aria-label={t('Make a rule for {host}', { host: a.host })} />}>
                           {t('Rule')} <ChevronDown size={13} aria-hidden />
                         </DropdownMenuTrigger>

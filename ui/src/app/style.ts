@@ -498,6 +498,11 @@ export const CSS = `
 .hy .set-note { margin:8px 0 0; font-size:12px; color:var(--t2); }
 .hy .srow.nested { padding-inline-start:24px; }
 .hy .srow[aria-disabled="true"] > span { opacity:.55; }
+.hy .cta.cta2 { height:34px; margin-top:-6px; background:var(--fg-06); color:var(--t1); font-weight:500; font-size:13px; }
+.hy .cta.cta2:hover:not([aria-disabled="true"]) { background:var(--fg-10); }
+.hy .cta.cta2[aria-disabled="true"] { opacity:.5; cursor:default; }
+.hy .resort { margin-inline-start:8px; height:22px; padding:0 8px; border:0; border-radius:999px; background:var(--ink-16); color:var(--ink-t); font-size:11.5px; font-weight:600; cursor:pointer; }
+.hy .new-pill { position:sticky; top:8px; z-index:3; display:block; margin:0 auto -30px; height:28px; padding:0 12px; border:0; border-radius:999px; background:var(--accent); color:var(--on-accent); font-size:12px; font-weight:600; cursor:pointer; box-shadow:0 2px 8px var(--sh-45); }
 .hy .ov { align-items:start; }
 .hy .hero-time { font:500 13px/18px "Cascadia Mono",Consolas,monospace; color:var(--t3); font-variant-numeric:tabular-nums; margin-left:4px; }
 .hy .hroute { max-width:720px; }
@@ -756,6 +761,11 @@ export const CSS = `
 .hy .field:focus-within, .hy .search:focus-within { box-shadow:inset 0 0 0 1px var(--accent-ink), 0 0 0 3px var(--ink-22); }
 .hy .field input::placeholder, .hy .search input::placeholder { color:var(--ph); }
 .hy .field.labeled { flex-direction:column; align-items:stretch; justify-content:center; gap:0; height:52px; padding:6px 12px 4px; }
+.hy .addrule .field.labeled { height:40px; min-width:180px; padding:3px 12px 2px; }
+.hy .addrule .field.labeled .fl { font-size:11px; line-height:14px; }
+.hy .addrule .btn { height:40px; }
+.hy .addrule .choice button { height:36px; }
+.hy .addrule .add-wrap { display:inline-flex; }
 .hy .field.labeled .fl { font-size:12px; line-height:16px; color:var(--md-on-surface-variant); }
 .hy .field.labeled:focus-within .fl { color:var(--md-primary); }
 .hy .field.labeled input { font-size:14px; line-height:20px; }
@@ -1293,6 +1303,7 @@ export const CSS = `
 .hy .cm.rail .cm-head { flex-direction:column; gap:6px; }
 .hy .cm.rail .cm-title { font-size:12px; line-height:16px; white-space:normal; }
 .hy .cm.rail .cm-btn { width:56px; height:56px; border-radius:16px; padding:0; }
+.hy .cm.rail .cm-where { max-width:100%; margin-top:-6px; font-size:11px; line-height:14px; color:var(--t2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .hy .cm.rail .cm-warn { color:var(--md-warning); display:grid; place-items:center; }
 .hy .group-pick select { height:32px; padding:0 28px 0 12px; border-radius:8px; border:0; background:var(--md-surface-high); color:var(--t1); font:inherit; cursor:pointer; max-width:220px; }
 .hy .group-pick select:focus-visible { outline:2px solid var(--accent-ink); outline-offset:2px; }

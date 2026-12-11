@@ -301,10 +301,12 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
           </label>
           <AppPicker ctx={ctx} disabled={!settings} onPick={setDraft} />
           <Choice label={t('What to do')} value={action} onChange={setAction} items={ACTIONS.map((a) => ({ value: a, label: ACTION_LABEL[a] }))} />
-          <button className="btn primary" type="submit" disabled={!draft.trim() || saving || !settings}>
-            <Plus size={15} aria-hidden />
-            {t('Add rule')}
-          </button>
+          <span className="add-wrap" title={!draft.trim() ? t('Type a site, address or app first') : undefined}>
+            <button className="btn primary" type="submit" disabled={!draft.trim() || saving || !settings}>
+              <Plus size={15} aria-hidden />
+              {t('Add rule')}
+            </button>
+          </span>
         </form>
 
         <section className="card" aria-label={t('Your rules')}>

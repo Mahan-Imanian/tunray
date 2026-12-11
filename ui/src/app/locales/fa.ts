@@ -1072,6 +1072,11 @@ const dict: Record<string, string> = {
   "Not connected": "وصل نیست",
   "{n} received": "{n} دریافت",
   "{n} sent": "{n} ارسال",
+  "1 new site": "۱ سایت جدید",
+  "{n} new sites": "{n} سایت جدید",
+  "Re-sort": "دوباره مرتب کن",
+  "Results changed since the list was sorted": "نتایج از آخرین مرتب‌سازی فهرست تغییر کرده‌اند",
+  'Type a site, address or app first': 'اول یک سایت، نشانی یا برنامه بنویسید',
 }
 
 export default dict

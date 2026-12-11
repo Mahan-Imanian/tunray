@@ -199,6 +199,9 @@ export default function VpnApp() {
         return s.result === 'untested' ? 3 : 4
       }
       r = [...r].sort((a, b) => tier(a) - tier(b) || (a.delay ?? 0) - (b.delay ?? 0))
+      // The connected server stays on top, so it never wanders off while results come in.
+      const live = enginePhase === 'on' ? r.findIndex((s) => s.id === liveId) : -1
+      if (live > 0) r = [r[live], ...r.slice(0, live), ...r.slice(live + 1)]
     } else if (sortDelay === -1) {
       r = [...r].sort((a, b) => {
         if (a.delay == null && b.delay == null) return 0
@@ -208,7 +211,7 @@ export default function VpnApp() {
       })
     }
     return r
-  }, [inGroup, filter, q, sortDelay, sortBy, busy, pending, testingNow?.started_at, testingNow?.kind])
+  }, [inGroup, filter, q, sortDelay, sortBy, busy, pending, testingNow?.started_at, testingNow?.kind, enginePhase, liveId])
 
   // Rows keep their place across connects, switches and state pushes, which change delays and results. The order is
   // worked out again only while a test runs, when it ends, or when the view itself changes.
@@ -240,6 +243,9 @@ export default function VpnApp() {
     order.current = { key, ids: out.map((r) => r.id) }
     return out
   }, [sorted, inGroup, group, filter, q, sortBy, sortDelay, testsDone, busy])
+
+  // Results changed since the rows last moved, so the shown order no longer matches the sort.
+  const stale = !busy && sortDelay !== 0 && rows.length === sorted.length && rows.some((r, i) => r.id !== sorted[i].id)
 
   // Until you pick a server, the list highlights the fastest working one, the same server the sidebar would connect to.
   const bestRow = rows.filter((r) => r.result === 'ok' || r.result === 'slow').sort((x, y) => (x.delay ?? 1e9) - (y.delay ?? 1e9))[0]
@@ -875,7 +881,7 @@ export default function VpnApp() {
             {t('Logs')}
             {errorCount > 0 && <span className="cnt err" aria-label={t('Errors: {n}', { n: errorCount })}>{errorCount}</span>}
           </button>
-          <button className="nav" aria-current={page === 'settings' ? 'page' : undefined} onClick={() => setPage('settings')} style={{ marginTop: 'auto' }}>
+          <button className="nav" aria-current={page === 'settings' ? 'page' : undefined} onClick={() => setPage('settings')}>
             <Cog6ToothIcon aria-hidden />
             {t('Settings')}
           </button>
@@ -1098,6 +1104,11 @@ export default function VpnApp() {
                     >
                       {t('Delay')} {sortBy !== 'delay' || sortDelay === 0 ? <ChevronsUpDown size={12} /> : sortDelay === 1 ? <ArrowUp size={12} /> : <ArrowDown size={12} />}
                     </button>
+                    {stale && (
+                      <button className="resort" onClick={() => setTestsDone((n) => n + 1)} title={t('Results changed since the list was sorted')}>
+                        {t('Re-sort')}
+                      </button>
+                    )}
                   </span>
                   {showSpeed && (
                     <span>
@@ -1272,21 +1283,6 @@ export default function VpnApp() {
                         </div>
                       )}
 
-                      {(cur.result === 'failed' || cur.result === 'untested') && !(on && liveId === cur.id) && (
-                        <button
-                          className="cta"
-                          style={{ background: cur.result === 'failed' ? 'var(--md-secondary-container)' : 'var(--fg-08)', color: cur.result === 'failed' ? 'var(--md-on-secondary-container)' : 'var(--t1)' }}
-                          aria-disabled={busy || engineDown}
-                          onClick={() => {
-                            if (busy || engineDown) return
-                            setSingle(cur.id)
-                            testIds([cur.id])
-                          }}
-                        >
-                          {single === cur.id ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Play size={16} aria-hidden />}
-                          {single === cur.id ? t('Testing…') : cur.result === 'failed' ? t('Test again') : t('Test this server')}
-                        </button>
-                      )}
                       <motion.button
                         whileTap={{ scale: 0.98 }}
                         transition={SPRING}
@@ -1298,12 +1294,25 @@ export default function VpnApp() {
                             ? { background: 'var(--fg-10)', color: 'var(--t1)' }
                             : cur.result === 'failed' || cur.result === 'unsupported'
                               ? { background: 'var(--fg-08)', color: 'var(--t1)', boxShadow: 'inset 0 0 0 1px var(--line2)' }
-                              : { background: 'var(--md-secondary-container)', color: 'var(--md-on-secondary-container)' }
+                              : { background: 'var(--accent)', color: 'var(--on-accent)' }
                         }
                       >
                         {phase === 'connecting' && target === cur.id ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Power size={16} aria-hidden />}
                         {on && liveId === cur.id ? t('Disconnect') : phase === 'connecting' && target === cur.id ? t('Cancel') : cur.result === 'failed' ? t('Try anyway') : on ? t('Switch to {name}', { name: cur.name }) : t('Connect')}
                       </motion.button>
+                      {/* Always here, under Connect, so the panel doesn't jump between servers. */}
+                      <button
+                        className="cta cta2"
+                        aria-disabled={busy || engineDown}
+                        onClick={() => {
+                          if (busy || engineDown) return
+                          setSingle(cur.id)
+                          testIds([cur.id])
+                        }}
+                      >
+                        {single === cur.id ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Play size={16} aria-hidden />}
+                        {single === cur.id ? t('Testing…') : cur.result === 'untested' ? t('Test this server') : t('Test again')}
+                      </button>
 
                       <div>
                         <div className="gh">{t('Performance')}</div>

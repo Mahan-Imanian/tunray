@@ -154,6 +154,7 @@ export function ConnModule(p: {
     const warn = p.conflicts.find((c) => c.kind === 'vpn_adapter') ?? p.conflicts[0]
     // While blocked, the main button lifts the block. A server row still connects.
     const label = phase === 'on' || blocked ? t('Disconnect') : phase === 'connecting' ? t('Cancel') : t('Connect')
+    const where = [server?.name, MODE_LABEL[mode]].filter(Boolean).join(' · ')
     return (
       <section className={`cm rail ${shown}${blocked ? ' blocked' : ''}`} aria-label={t('Connection')}>
         {warn && (
@@ -162,10 +163,11 @@ export function ConnModule(p: {
           </span>
         )}
         {head}
+        {server && <span className="cm-where" title={where}>{server.name}</span>}
         <button
           className={`cm-btn ${phase === 'on' || blocked ? 'stop' : phase === 'connecting' ? 'busy' : 'go'}`}
           aria-label={label}
-          title={blocked ? t('Disconnect lifts the block, and traffic goes out directly.') : label}
+          title={blocked ? t('Disconnect lifts the block, and traffic goes out directly.') : where ? `${label} · ${where}` : label}
           onClick={phase === 'off' && !blocked ? p.onConnect : p.onDisconnect}
           disabled={phase === 'off' && !blocked && (p.disabled || !server)}
         >

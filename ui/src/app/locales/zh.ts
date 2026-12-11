@@ -1072,6 +1072,11 @@ const dict: Record<string, string> = {
   "Not connected": "未连接",
   "{n} received": "已接收 {n}",
   "{n} sent": "已发送 {n}",
+  "1 new site": "1 个新网站",
+  "{n} new sites": "{n} 个新网站",
+  "Re-sort": "重新排序",
+  "Results changed since the list was sorted": "排序后结果已有变化",
+  'Type a site, address or app first': '请先输入网站、地址或应用',
 }
 
 export default dict
