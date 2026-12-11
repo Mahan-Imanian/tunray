@@ -5,7 +5,9 @@
 
 use std::time::Duration;
 
+use vpn_core::model::{Profile, Protocol, Security};
 use vpn_core::netenv::Adapter;
+use vpn_core::xray::stats::Counters;
 
 /// The same server first (after sleep or a network change a fresh connection usually fixes it), then servers that passed
 /// their last test, fastest first.
@@ -13,6 +15,103 @@ pub fn fallback_order(current: &str, candidates: &[(String, Option<u32>)], max: 
     let mut rest: Vec<&(String, Option<u32>)> = candidates.iter().filter(|(id, ms)| id != current && ms.is_some()).collect();
     rest.sort_by_key(|(_, ms)| ms.unwrap_or(u32::MAX));
     std::iter::once(current.to_string()).chain(rest.into_iter().map(|(id, _)| id.clone())).take(max).collect()
+}
+
+/// The same account and the same TLS name or REALITY key: most likely the same provider's server at another address,
+/// often with the same exit, so sites may not even see a change.
+pub fn same_backend(a: &Profile, b: &Profile) -> bool {
+    let key = |p: &Profile| match &p.security {
+        Security::Tls { sni, .. } => sni.clone().unwrap_or_else(|| p.address.clone()),
+        Security::Reality { public_key, .. } => public_key.clone(),
+        Security::None => p.address.clone(),
+    };
+    a.id != b.id && a.protocol == b.protocol && !matches!(a.protocol, Protocol::OpenVpn { .. }) && key(a) == key(b)
+}
+
+/// Servers to race when the live one stops answering, best bets first: the live server's siblings, then its group by
+/// last result (untested after working ones), then other groups' working servers. Never ones that failed their last
+/// test, nor OpenVPN servers, which take too long to try. `last` maps a server to its last result: Some(ms) worked,
+/// None failed, missing never tested.
+pub fn failover_candidates(current: &Profile, all: &[Profile], last: &std::collections::HashMap<String, Option<u32>>, max: usize) -> Vec<Profile> {
+    let mut list: Vec<(u8, u32, &Profile)> = all
+        .iter()
+        .filter(|p| p.id != current.id && !matches!(p.protocol, Protocol::OpenVpn { .. }))
+        .filter_map(|p| {
+            let ms = match last.get(&p.id) {
+                Some(None) => return None,
+                Some(Some(ms)) => *ms,
+                None => u32::MAX,
+            };
+            let rank = if same_backend(current, p) {
+                0
+            } else if p.group == current.group {
+                1
+            } else if ms == u32::MAX {
+                return None;
+            } else {
+                2
+            };
+            Some((rank, ms, p))
+        })
+        .collect();
+    list.sort_by_key(|(rank, ms, _)| (*rank, *ms));
+    list.into_iter().take(max).map(|(_, _, p)| p.clone()).collect()
+}
+
+/// Apps kept sending for this long and nothing came back from the server.
+pub const STALL_AFTER: Duration = Duration::from_secs(2);
+
+/// Notices a server that stopped answering from the live traffic: apps keep sending, and nothing comes back from the
+/// server, while traffic that doesn't go through it may still flow.
+#[derive(Debug, Default)]
+pub struct Stall {
+    last: Option<(u64, Counters)>,
+    since: Option<std::time::Instant>,
+    last_sent: Option<std::time::Instant>,
+    sent: u64,
+    quiet_until: Option<std::time::Instant>,
+}
+
+impl Stall {
+    /// True when the server looks stuck. `source` names the core the reading came from.
+    pub fn sample(&mut self, source: u64, c: Counters, now: std::time::Instant) -> bool {
+        let Some((s, prev)) = self.last.replace((source, c)) else { return false };
+        if s != source || c.up < prev.up || c.server_down != prev.server_down {
+            self.since = None;
+            self.sent = 0;
+            return false;
+        }
+        let up = c.up - prev.up;
+        if up == 0 {
+            return false;
+        }
+        // Something sent long after the last try starts a new count.
+        if self.last_sent.is_some_and(|t| now.saturating_duration_since(t) > Duration::from_secs(10)) {
+            self.since = None;
+            self.sent = 0;
+        }
+        self.last_sent = Some(now);
+        let since = *self.since.get_or_insert(now);
+        self.sent += up;
+        if self.quiet_until.is_some_and(|q| now < q) || now.saturating_duration_since(since) < STALL_AFTER || self.sent < 200 {
+            return false;
+        }
+        self.since = None;
+        self.sent = 0;
+        true
+    }
+
+    /// No alarm for a while, after a check found the server fine.
+    pub fn hold(&mut self, now: std::time::Instant, d: Duration) {
+        self.quiet_until = Some(now + d);
+    }
+}
+
+/// How long the live server gets to answer a check before another one takes over: four times its usual time, between
+/// 2 and 6 s.
+pub fn grace(recent_ms: &[u32]) -> Duration {
+    let avg = if recent_ms.is_empty() { 500 } else { recent_ms.iter().map(|m| u64::from(*m)).sum::<u64>() / recent_ms.len() as u64 };
+    Duration::from_millis((avg * 4).clamp(2000, 6000))
 }
 
 /// Changes when Wi-Fi switches, a cable is pulled, or an address renews. Link-local addresses and
@@ -82,6 +181,65 @@ mod tests {
         assert_eq!(fallback_order("a", &c, 4), vec!["a", "b", "d"]);
         assert_eq!(fallback_order("a", &c, 2), vec!["a", "b"]);
         assert_eq!(fallback_order("x", &[], 4), vec!["x"], "with nothing tested, only the reconnect is tried");
+    }
+
+    fn link(id: &str, sni: &str, group: &str) -> Profile {
+        let mut p = vpn_core::parse::parse_link(&format!("vless://1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10@{id}.example.net:443?security=tls&sni={sni}&type=ws#{id}")).unwrap();
+        p.id = id.into();
+        p.group = group.into();
+        p
+    }
+
+    #[test]
+    fn siblings_go_first_then_the_group_then_other_groups_working_servers() {
+        let live = link("live", "cdn.example.com", "g");
+        let all = vec![
+            live.clone(),
+            link("fast", "other.example.com", "g"),
+            link("sib", "cdn.example.com", "g"),
+            link("untested", "x.example.com", "g"),
+            link("dead", "y.example.com", "g"),
+            link("away", "z.example.com", "h"),
+            link("away-untested", "w.example.com", "h"),
+        ];
+        let last: std::collections::HashMap<String, Option<u32>> = [("fast", Some(90)), ("sib", Some(400)), ("dead", None), ("away", Some(50))].into_iter().map(|(k, v)| (k.to_string(), v)).collect();
+        let ids: Vec<String> = failover_candidates(&live, &all, &last, 10).into_iter().map(|p| p.id).collect();
+        assert_eq!(ids, ["sib", "fast", "untested", "away"]);
+        assert_eq!(failover_candidates(&live, &all, &last, 2).len(), 2);
+        assert!(same_backend(&live, &all[2]) && !same_backend(&live, &all[1]));
+    }
+
+    #[test]
+    fn a_stall_is_sending_with_nothing_back_from_the_server() {
+        let t0 = std::time::Instant::now();
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        let c = |up: u64, server_down: u64| Counters { up, down: 0, server_down };
+        let mut s = Stall::default();
+        assert!(!s.sample(1, c(0, 0), at(0)));
+        assert!(!s.sample(1, c(500, 0), at(1000)));
+        assert!(!s.sample(1, c(900, 0), at(2000)), "not two seconds yet");
+        assert!(s.sample(1, c(1300, 0), at(3000)));
+        // An answer resets it.
+        let mut s = Stall::default();
+        s.sample(1, c(0, 0), at(0));
+        s.sample(1, c(500, 0), at(1000));
+        s.sample(1, c(900, 10), at(2000));
+        assert!(!s.sample(1, c(1300, 10), at(3000)));
+        // A new core starts over, and a hold keeps it quiet.
+        let mut s = Stall::default();
+        s.sample(1, c(0, 0), at(0));
+        s.sample(1, c(500, 0), at(1000));
+        assert!(!s.sample(2, c(900, 0), at(3000)));
+        s.hold(at(3000), Duration::from_secs(30));
+        s.sample(2, c(1500, 0), at(4000));
+        assert!(!s.sample(2, c(2500, 0), at(7000)));
+    }
+
+    #[test]
+    fn the_grace_follows_the_servers_usual_time() {
+        assert_eq!(grace(&[]), Duration::from_secs(2));
+        assert_eq!(grace(&[1000, 1200]), Duration::from_millis(4400));
+        assert_eq!(grace(&[3000]), Duration::from_secs(6));
     }
 
     #[test]

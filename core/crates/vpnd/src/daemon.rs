@@ -150,6 +150,21 @@ pub struct Settings {
     pub retest_minutes: u32,
     /// After a background retest, move to a server that answered much faster than the live one.
     pub switch_to_faster: bool,
+    /// Which defaults the file has seen. Files from before 0.2.11 have none.
+    #[serde(default)]
+    pub settings_rev: u32,
+}
+
+/// Raised when a default changes for files that already exist. 1: the background retest runs every 15 minutes.
+const SETTINGS_REV: u32 = 1;
+
+impl Settings {
+    fn upgrade(&mut self) {
+        if self.settings_rev < 1 && self.retest_minutes == 0 {
+            self.retest_minutes = 15;
+        }
+        self.settings_rev = SETTINGS_REV;
+    }
 }
 
 impl Default for Settings {
@@ -187,8 +202,9 @@ impl Default for Settings {
             fragment_settings: vpn_core::antifilter::Fragment::default(),
             default_fingerprint: String::new(),
             ff: false,
-            retest_minutes: 0,
+            retest_minutes: 15,
             switch_to_faster: false,
+            settings_rev: SETTINGS_REV,
         }
     }
 }
@@ -729,6 +745,20 @@ const MAX_HEALTH: usize = 60;
 const BLOCK_CONFIRM: std::time::Duration = std::time::Duration::from_millis(1500);
 const HEALTH_EVERY: std::time::Duration = std::time::Duration::from_secs(30);
 
+/// Servers raced against the live one when it stops answering.
+const FAILOVER_RACERS: usize = 5;
+
+/// What a check of a live server that seemed stuck found.
+enum Failover {
+    /// Another check or connect is running, or the connection changed meanwhile.
+    Busy,
+    Healthy,
+    /// Moved to another server, or started the live one afresh.
+    Moved,
+    /// Nothing answered.
+    Down,
+}
+
 /// Reads Xray's access log line: "... from 127.0.0.1:5000 accepted tcp:example.com:443 [in-system >> proxy]".
 fn parse_access(line: &str) -> Option<(String, String, u16, String, String)> {
     let rest = line.split(" accepted ").nth(1)?;
@@ -877,6 +907,24 @@ pub struct Daemon {
     last_switch: std::sync::atomic::AtomicU64,
     /// When the last background retest started, in Unix ms.
     retest_last: std::sync::atomic::AtomicU64,
+    /// A server that just answered a race, with its time, so the switch to it needn't check it again.
+    proven: std::sync::Mutex<Option<(String, u32, std::time::Instant)>>,
+    /// The next switch to the live server itself resets its connections, as after it got stuck.
+    heal: std::sync::atomic::AtomicBool,
+    /// When the live server was last started afresh after it got stuck.
+    healed_at: std::sync::Mutex<Option<std::time::Instant>>,
+    /// The next connect starts the core afresh instead of changing the running one.
+    fresh_start: std::sync::atomic::AtomicBool,
+    /// Server addresses looked up while the connection worked, for a switch when lookups through it can't.
+    addrs: std::sync::Mutex<HashMap<String, std::net::IpAddr>>,
+    addrs_at: std::sync::Mutex<Option<std::time::Instant>>,
+    /// Watches the live traffic for a server that stopped answering.
+    stall: std::sync::Mutex<crate::resilience::Stall>,
+    ticks: std::sync::atomic::AtomicU64,
+    /// Health checks missed in a row.
+    misses: std::sync::atomic::AtomicU32,
+    /// Stand-ins that didn't answer since the live server stopped, so the next round tries others.
+    tried: std::sync::Mutex<std::collections::HashSet<String>>,
     logfile: crate::diagnostics::LogFile,
 }
 
@@ -921,6 +969,7 @@ impl Daemon {
         let results = store.load(RESULTS, &mut unreadable).unwrap_or_default();
         let mut settings: Settings = store.load(SETTINGS, &mut unreadable).unwrap_or_default();
         settings.routing.refresh_presets();
+        settings.upgrade();
         let subs: Vec<Subscription> = store.load(SUBSCRIPTIONS, &mut unreadable).unwrap_or_default();
         // The local-port password stays the same across runs, so copied proxy URLs keep working.
         let creds = store.load::<(String, String)>(LOCAL_AUTH, &mut unreadable).map(|(user, pass)| Credentials { user, pass }).unwrap_or_else(|| {
@@ -989,6 +1038,16 @@ impl Daemon {
             svc_version: Default::default(),
             last_switch: Default::default(),
             retest_last: Default::default(),
+            proven: Default::default(),
+            heal: Default::default(),
+            healed_at: Default::default(),
+            fresh_start: Default::default(),
+            addrs: Default::default(),
+            addrs_at: Default::default(),
+            stall: Default::default(),
+            ticks: Default::default(),
+            misses: Default::default(),
+            tried: Default::default(),
             logfile,
         });
         for note in unreadable {
@@ -1960,20 +2019,24 @@ impl Daemon {
         use std::sync::atomic::Ordering::SeqCst;
         let watched = self.traffic_watchers.load(SeqCst) > 0;
         let counted = self.traffic.lock().is_ok_and(|t| t.1.is_some());
-        if !watched && !counted {
+        // With automatic switching on, the counters are also read every 2 s while nobody watches, to notice a server
+        // that stopped answering.
+        let even = self.ticks.fetch_add(1, SeqCst).is_multiple_of(2);
+        let (phase, vpn, port, generation, guard) = {
+            let inner = self.inner.lock().await;
+            let guard = inner.settings.auto_switch && inner.phase == ConnPhase::On;
+            (inner.phase.clone(), inner.vpn.is_some(), inner.session.as_ref().and_then(|s| s.metrics_port), self.conn_gen.load(SeqCst), guard)
+        };
+        if !watched && !counted && !guard {
             return;
         }
-        let (phase, vpn, port, generation) = {
-            let inner = self.inner.lock().await;
-            (inner.phase.clone(), inner.vpn.is_some(), inner.session.as_ref().and_then(|s| s.metrics_port), self.conn_gen.load(SeqCst))
-        };
         if phase == ConnPhase::Off {
             if counted && let Ok(mut t) = self.traffic.lock() {
                 *t = Default::default();
             }
             return;
         }
-        if !watched || phase != ConnPhase::On || self.traffic_busy.swap(true, SeqCst) {
+        if !(watched || guard && even) || phase != ConnPhase::On || self.traffic_busy.swap(true, SeqCst) {
             return;
         }
         let reading = if vpn {
@@ -1986,6 +2049,13 @@ impl Daemon {
         };
         self.traffic_busy.store(false, SeqCst);
         let Some((source, counters)) = reading else { return };
+        // An older VPN-mode service sends no count of what came back from the server, which would read as a stall.
+        let counts_server = !vpn || self.svc_version.lock().ok().and_then(|g| g.as_ref().map(|(_, v)| *v)).is_some_and(|v| v >= vpn_svc::proto::SWAP_VERSION);
+        let stalled = guard && counts_server && self.stall.lock().is_ok_and(|mut s| s.sample(source, counters, std::time::Instant::now()));
+        if stalled && !self.recovering.load(SeqCst) {
+            let me = self.clone();
+            tokio::spawn(async move { me.after_miss("while apps got no answer", true).await });
+        }
         let t = match self.traffic.lock() {
             Ok(mut g) => {
                 let t = g.0.sample(source, counters, std::time::Instant::now());
@@ -1994,6 +2064,9 @@ impl Daemon {
             }
             Err(_) => return,
         };
+        if !watched {
+            return;
+        }
         let _ = self.events.send(Event::Traffic { up_per_sec: t.up_per_sec, down_per_sec: t.down_per_sec, up_total: t.up_total, down_total: t.down_total });
     }
 
@@ -2020,7 +2093,7 @@ impl Daemon {
         let reply = tokio::time::timeout(ask, link.call(vpn_svc::proto::Request::Traffic)).await.ok()?.ok()?;
         let t: vpn_svc::proto::Traffic = serde_json::from_value::<Option<_>>(reply).ok()??;
         // The top bit keeps the service's session numbers apart from App ports cores.
-        Some(((1 << 63) | t.session, vpn_core::xray::stats::Counters { up: t.up, down: t.down }))
+        Some(((1 << 63) | t.session, vpn_core::xray::stats::Counters { up: t.up, down: t.down, server_down: t.server_down }))
     }
 
     /// Run every 30 seconds. Starts the background retest when it's on and due.
@@ -2119,7 +2192,7 @@ impl Daemon {
         });
     }
 
-    fn watch_session(self: &Arc<Self>, mut events: broadcast::Receiver<CoreEvent>, id: String) {
+    fn watch_session(self: &Arc<Self>, mut events: broadcast::Receiver<CoreEvent>, core: vpn_core::xray::process::LiveHandle) {
         let me = self.clone();
         tokio::spawn(async move {
             loop {
@@ -2131,7 +2204,7 @@ impl Daemon {
                 };
                 match ev {
                     CoreEvent::GaveUp { reason } => {
-                        let still_live = me.inner.lock().await.session.as_ref().is_some_and(|s| s.profile.id == id);
+                        let still_live = me.inner.lock().await.session.as_ref().is_some_and(|s| s.handle().same(&core));
                         if still_live {
                             let _ = me.sysproxy.restore();
                             let mut inner = me.inner.lock().await;
@@ -2261,7 +2334,63 @@ impl Daemon {
             let mut current = current;
             let mut early = None;
             let mut unverified_from: Option<Option<String>> = None;
-            if let Some(ms) = fresh {
+            // A running core takes the new server and ports in place: apps keep their connections to the local ports
+            // and see no gap. Without the service, connections to the old server can't be reset, so only the same
+            // server moves that way.
+            let mut swapped: Option<SwitchOutcome> = None;
+            let in_place = !me.fresh_start.swap(false, std::sync::atomic::Ordering::SeqCst)
+                && current
+                    .as_ref()
+                    .is_some_and(|c| vpn_core::xray::config::swappable(&c.profile) && vpn_core::xray::config::swappable(&profile) && (c.profile.id == profile.id || service != "missing"));
+            if in_place && let Some(mut cur) = current.take() {
+                let raced = me.proven(&profile.id);
+                let tried = match (raced, fresh) {
+                    (Some(ms), _) => Ok((ms, tuning.clone(), false)),
+                    (None, Some(ms)) => Ok((ms, tuning.clone(), true)),
+                    (None, None) => match connect::prove(&bin, &profile, &probe, &tuning).await {
+                        Ok(ms) => Ok((ms, tuning.clone(), false)),
+                        Err(_) if tuning.interface.is_some() => connect::prove(&bin, &profile, &probe, &unbound).await.map(|ms| (ms, unbound.clone(), false)),
+                        Err(e) => Err(e),
+                    },
+                };
+                match tried {
+                    Err(error) => swapped = Some(SwitchOutcome::KeptCurrent { current: cur, error }),
+                    Ok((ms, t, unchecked)) => {
+                        let core = cur.handle();
+                        let rules = core.rules();
+                        let moved = cur.profile.id != profile.id || me.heal.swap(false, std::sync::atomic::Ordering::SeqCst);
+                        let t0 = std::time::Instant::now();
+                        match connect::swap(&core, &cur.profile, &profile, &local, &t).await {
+                            Ok(()) => {
+                                me.push_log("info", "app", format!("Changed the running connection in {} ms", t0.elapsed().as_millis()));
+                                if unchecked {
+                                    unverified_from = Some(Some(cur.profile.id.clone()));
+                                }
+                                cur.profile = profile.clone();
+                                cur.local = local.clone();
+                                cur.verified_ms = ms;
+                                if moved {
+                                    // Apps' connections through the old server are reset, so they reconnect through the new one.
+                                    let me = me.clone();
+                                    let old = vpn_core::xray::process::live_rules(&rules, "proxy");
+                                    let new = vpn_core::xray::process::live_rules(&rules, "proxy~new");
+                                    let local = local.clone();
+                                    tokio::spawn(async move { me.reset_local(old, new, local).await });
+                                }
+                                swapped = Some(SwitchOutcome::Switched(cur));
+                            }
+                            Err(e) => {
+                                me.push_log("warning", "app", format!("The running connection couldn't change in place, so it starts again: {e:#}"));
+                                current = Some(cur);
+                            }
+                        }
+                    }
+                }
+            }
+            let same_core = matches!(swapped, Some(SwitchOutcome::Switched(_)));
+            if swapped.is_none()
+                && let Some(ms) = fresh
+            {
                 let prev = current.as_ref().map(|c| c.profile.id.clone());
                 if let Some(c) = current.take() {
                     c.stop().await;
@@ -2277,7 +2406,9 @@ impl Daemon {
                     }
                 }
             }
-            let outcome = if let Some(s) = early {
+            let outcome = if let Some(o) = swapped {
+                o
+            } else if let Some(s) = early {
                 SwitchOutcome::Switched(s)
             } else {
                 match current {
@@ -2333,6 +2464,7 @@ impl Daemon {
             match outcome {
                 SwitchOutcome::Switched(s) => {
                     let events = s.supervisor.events.subscribe();
+                    let core = s.handle();
                     let name = s.profile.name.clone();
                     let ms = s.verified_ms;
                     let socks = s.socks_url();
@@ -2361,7 +2493,9 @@ impl Daemon {
                             record_connected(inner.results.entry(profile.id.clone()).or_default(), ms, false);
                         }
                     }
-                    me.watch_session(events, profile.id.clone());
+                    if !same_core {
+                        me.watch_session(events, core);
+                    }
                     me.apply_system_proxy().await;
                     // Rules changed while this connect ran.
                     if me.inner.lock().await.settings.routing != routing {
@@ -2530,7 +2664,7 @@ impl Daemon {
             inner.session.as_ref().map(|s| (s.profile.id.clone(), s.local.system_port.is_some()))
         };
         match live {
-            Some((id, has_port)) if enabled && !has_port => self.connect(id, true).await?,
+            Some((_, has_port)) if enabled && !has_port => self.refresh_core(false).await,
             _ => self.apply_system_proxy().await,
         }
         self.broadcast_state().await;
@@ -2538,7 +2672,7 @@ impl Daemon {
     }
 
     async fn on_core_line(self: &Arc<Self>, line: String) {
-        let Some((network, host, port, inbound, outbound)) = parse_access(&line) else {
+        let Some((network, host, port, inbound, mut outbound)) = parse_access(&line) else {
             if process_unknown(&line) {
                 let mut last = self.process_unknown_at.lock().unwrap_or_else(|e| e.into_inner());
                 if !keep_repeated(&mut last, now_ms(), PROCESS_UNKNOWN_EVERY_MS) {
@@ -2548,6 +2682,14 @@ impl Daemon {
             self.push_log(log_level(&line), "xray", line);
             return;
         };
+        // The engine's own requests to the core's API.
+        if inbound == vpn_core::xray::config::CTL_TAG {
+            return;
+        }
+        // A core that moved to another server has it under "proxy~2" and so on.
+        if let Some((tag, _)) = outbound.split_once('~') {
+            outbound = tag.to_string();
+        }
         if network == "tcp"
             && let Some(src) = access_source(&line).filter(|s| s.ip().is_loopback())
             && let Ok(mut flows) = self.flows.lock()
@@ -2601,13 +2743,24 @@ impl Daemon {
         }
     }
 
-    async fn probe_once(&self) -> Option<Option<u32>> {
+    /// Asks the test address through the live connection. None when there's no connection.
+    async fn ask_live(&self, timeout: std::time::Duration) -> Option<Option<u32>> {
         let (url, probe, vpn) = {
             let inner = self.inner.lock().await;
             let on = inner.phase == ConnPhase::On;
             (inner.session.as_ref().filter(|_| on).map(|s| s.socks_url()), inner.settings.probe_url.clone(), on && inner.vpn.is_some())
         };
-        let ms = if vpn { direct_probe(&probe).await } else { connect::verify_through(&url?, &probe, std::time::Duration::from_secs(6)).await.ok() };
+        if !vpn && url.is_none() {
+            return None;
+        }
+        Some(match url {
+            Some(url) if !vpn => connect::verify_through(&url, &probe, timeout).await.ok(),
+            _ => tokio::time::timeout(timeout, direct_probe(&probe)).await.ok().flatten(),
+        })
+    }
+
+    async fn probe_once(&self) -> Option<Option<u32>> {
+        let ms = self.ask_live(std::time::Duration::from_secs(6)).await?;
         let point = HealthPoint { at: now_ms(), ms };
         if let Ok(mut h) = self.health.lock() {
             if h.len() >= MAX_HEALTH {
@@ -2635,12 +2788,245 @@ impl Daemon {
         false
     }
 
+    /// After a missed health check or a stall in the traffic: races the live server against its best stand-ins and
+    /// moves to the first that answers. `stall` says the traffic noticed it, which a pass then holds off for a while.
+    async fn after_miss(self: &Arc<Self>, reason: &'static str, stall: bool) {
+        use std::sync::atomic::Ordering::SeqCst;
+        if !self.inner.lock().await.settings.auto_switch {
+            return;
+        }
+        match self.failover(reason).await {
+            Failover::Busy => {}
+            Failover::Healthy => {
+                self.misses.store(0, SeqCst);
+                self.tried.lock().map(|mut t| t.clear()).ok();
+                if stall && let Ok(mut s) = self.stall.lock() {
+                    s.hold(std::time::Instant::now(), std::time::Duration::from_secs(30));
+                }
+            }
+            Failover::Moved => {
+                self.misses.store(0, SeqCst);
+                self.tried.lock().map(|mut t| t.clear()).ok();
+            }
+            Failover::Down => {
+                // Never given up on: the health check comes back every 10 s, then every 30 s, each round with servers
+                // not tried yet, and the traffic watch waits a little longer each time before it asks again.
+                let n = self.misses.fetch_add(1, SeqCst) + 1;
+                if let Ok(mut s) = self.stall.lock() {
+                    s.hold(std::time::Instant::now(), std::time::Duration::from_secs((5 * u64::from(n)).min(30)));
+                }
+                let name = self.live_profile().await.map(|p| p.name).unwrap_or_else(|| "the server".into());
+                if n == 1 {
+                    self.failure(
+                        "server_down",
+                        name,
+                        None,
+                        "Your server isn't answering".into(),
+                        "No other server answered either. The app keeps checking, and switches as soon as one does.".into(),
+                        true,
+                    );
+                }
+            }
+        }
+    }
+
+    async fn live_profile(&self) -> Option<Profile> {
+        let inner = self.inner.lock().await;
+        if inner.phase != ConnPhase::On {
+            return None;
+        }
+        inner.session.as_ref().map(|s| s.profile.clone()).or_else(|| inner.vpn.as_ref().map(|v| v.0.clone()))
+    }
+
+    async fn failover(self: &Arc<Self>, reason: &'static str) -> Failover {
+        use std::sync::atomic::Ordering::SeqCst;
+        if self.recovering.swap(true, SeqCst) {
+            return Failover::Busy;
+        }
+        let r = self.race(reason).await;
+        self.recovering.store(false, SeqCst);
+        r
+    }
+
+    async fn race(self: &Arc<Self>, reason: &'static str) -> Failover {
+        use std::time::{Duration, Instant};
+        let Some(current) = self.live_profile().await else { return Failover::Busy };
+        let tried = self.tried.lock().map(|t| t.clone()).unwrap_or_default();
+        let (candidates, vpn, probe, shaped) = {
+            let inner = self.inner.lock().await;
+            let mut last: HashMap<String, Option<u32>> = inner
+                .results
+                .iter()
+                .filter_map(|(id, r)| match &r.real {
+                    Some(LastResult::Ok { ms }) => Some((id.clone(), Some(*ms))),
+                    Some(LastResult::Failed { .. }) => Some((id.clone(), None)),
+                    _ => None,
+                })
+                .collect();
+            let fresh = crate::resilience::failover_candidates(&current, &inner.profiles, &last, FAILOVER_RACERS);
+            last.extend(tried.iter().map(|id| (id.clone(), None)));
+            let mut next = crate::resilience::failover_candidates(&current, &inner.profiles, &last, FAILOVER_RACERS);
+            // Every stand-in has had its turn, so the rounds start over from the best ones.
+            if next.is_empty() {
+                self.tried.lock().map(|mut t| t.clear()).ok();
+                next = fresh;
+            }
+            (next, inner.vpn.is_some(), inner.settings.probe_url.clone(), shaping(&inner.settings))
+        };
+        if let Ok(mut t) = self.tried.lock() {
+            t.extend(candidates.iter().map(|p| p.id.clone()));
+        }
+        let recent: Vec<u32> = self.health.lock().map(|h| h.iter().rev().filter_map(|p| p.ms).take(5).collect()).unwrap_or_default();
+        let grace = crate::resilience::grace(&recent);
+        let started = Instant::now();
+        let mut live = Box::pin(self.ask_live(Duration::from_secs(6)));
+        let mut live_done = false;
+        // The live server gets half its grace before anything else is tried.
+        tokio::select! {
+            r = &mut live => match r {
+                Some(None) => live_done = true,
+                _ => return Failover::Healthy,
+            },
+            () = tokio::time::sleep(grace / 2) => {}
+        }
+        let Ok((_, bin)) = self.cores.active_binary() else { return Failover::Down };
+        // The live server races too, from a fresh connection, unless that was already tried a moment ago.
+        let healed_lately = self.healed_at.lock().ok().and_then(|g| *g).is_some_and(|t| t.elapsed() < Duration::from_secs(60));
+        let mut racers: Vec<Profile> = candidates.iter().map(|p| self.pinned(p)).collect();
+        if !healed_lately {
+            racers.push(self.pinned(&current));
+        }
+        if racers.is_empty() {
+            return if live.await.is_some_and(|r| r.is_some()) { Failover::Healthy } else { Failover::Down };
+        }
+        let siblings: Vec<String> = candidates.iter().filter(|p| crate::resilience::same_backend(&current, p)).map(|p| p.id.clone()).collect();
+        let interface = if vpn { tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().ok().and_then(|a| vpn_core::netenv::physical_adapter(&a))).await.ok().flatten() } else { None };
+        let opts = TestOptions { concurrency: racers.len(), timeout: Duration::from_secs(5), probe_url: probe, interface, hold: None, shaping: shaped, lookups: vpn };
+        let cancel = CancellationToken::new();
+        let _stop = cancel.clone().drop_guard();
+        let (tx, mut rx) = mpsc::unbounded_channel::<tester::TestResult>();
+        tokio::spawn(async move {
+            let _ = tester::real_delay_all(&bin, &racers, &opts, &cancel, |r| drop(tx.send(r.clone()))).await;
+        });
+        let (mut winner, mut current_ms, mut race_done): (Option<(String, u32, Instant)>, Option<u32>, bool) = (None, None, false);
+        loop {
+            tokio::select! {
+                r = &mut live, if !live_done => match r {
+                    Some(None) => live_done = true,
+                    _ => return Failover::Healthy,
+                },
+                r = rx.recv(), if !race_done => match r {
+                    Some(t) => if let Outcome::Ok { ms } = t.outcome {
+                        if t.id == current.id {
+                            current_ms = Some(ms);
+                        } else if winner.as_ref().is_none_or(|(w, ..)| !siblings.contains(w) && siblings.contains(&t.id)) {
+                            winner = Some((t.id, ms, Instant::now()));
+                        }
+                    },
+                    None => race_done = true,
+                },
+                () = tokio::time::sleep(Duration::from_millis(100)) => {}
+            }
+            if !live_done && started.elapsed() < grace {
+                continue;
+            }
+            // Its own server answers from a fresh connection: only the live one got stuck, and the exit stays the same.
+            if let Some(ms) = current_ms {
+                return self.move_to(&current, &current, ms, reason).await;
+            }
+            if let Some((id, ms, at)) = &winner
+                && (siblings.contains(id) || siblings.is_empty() || race_done || at.elapsed() >= Duration::from_millis(300))
+                && let Some(next) = candidates.iter().find(|p| p.id == *id)
+            {
+                return self.move_to(&current, next, *ms, reason).await;
+            }
+            if race_done && live_done {
+                return Failover::Down;
+            }
+        }
+    }
+
+    async fn move_to(self: &Arc<Self>, from: &Profile, to: &Profile, ms: u32, reason: &str) -> Failover {
+        let same = from.id == to.id;
+        if let Ok(mut p) = self.proven.lock() {
+            *p = Some((to.id.clone(), ms, std::time::Instant::now()));
+        }
+        if same {
+            self.heal.store(true, std::sync::atomic::Ordering::SeqCst);
+            if let Ok(mut h) = self.healed_at.lock() {
+                *h = Some(std::time::Instant::now());
+            }
+        }
+        // The user may have picked another server or disconnected meanwhile.
+        if self.live_profile().await.is_none_or(|p| p.id != from.id) {
+            return Failover::Busy;
+        }
+        let t0 = std::time::Instant::now();
+        if !self.connect_wait(to.id.clone(), true).await {
+            self.push_log("warning", "app", format!("Moving from {} to {} didn't work", from.name, to.name));
+            return Failover::Down;
+        }
+        let took = t0.elapsed().as_millis();
+        if same {
+            self.push_log("info", "app", format!("{} got stuck {reason}, so its connection started afresh in {took} ms", from.name));
+        } else {
+            {
+                let mut inner = self.inner.lock().await;
+                let e = inner.results.entry(from.id.clone()).or_default();
+                e.real = Some(LastResult::Failed { reason: "It stopped answering".into() });
+                e.tested_at = Some(now_ms());
+            }
+            self.push_log("warning", "app", format!("{} stopped answering {reason}, so TunRay moved to {} in {took} ms", from.name, to.name));
+            self.notice("warning", format!("Switched to {}", to.name), Some(format!("{} stopped answering {reason}", from.name)));
+        }
+        Failover::Moved
+    }
+
+    /// Looks the likely stand-ins' addresses up while lookups through the connection work, so a switch away from a
+    /// server that stopped answering doesn't depend on them. VPN mode only, at most every 5 minutes.
+    async fn remember_addresses(self: &Arc<Self>) {
+        if self.addrs_at.lock().ok().and_then(|g| *g).is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(300)) {
+            return;
+        }
+        if let Ok(mut g) = self.addrs_at.lock() {
+            *g = Some(std::time::Instant::now());
+        }
+        let Some(current) = self.live_profile().await else { return };
+        let candidates = {
+            let inner = self.inner.lock().await;
+            let last: HashMap<String, Option<u32>> = inner.results.iter().filter(|(_, r)| matches!(r.real, Some(LastResult::Failed { .. }))).map(|(id, _)| (id.clone(), None)).collect();
+            crate::resilience::failover_candidates(&current, &inner.profiles, &last, FAILOVER_RACERS)
+        };
+        let mut names: Vec<String> = std::iter::once(&current).chain(&candidates).map(|p| p.address.clone()).filter(|a| a.parse::<std::net::IpAddr>().is_err()).collect();
+        names.sort();
+        names.dedup();
+        names.truncate(vpn_svc::proto::MAX_LOOKUP_NAMES);
+        if names.is_empty() {
+            return;
+        }
+        let Ok(v) = self.svc_call(vpn_svc::proto::Request::Lookup { names }).await else { return };
+        let found: HashMap<String, std::net::IpAddr> = v["found"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter_map(|(name, ips)| {
+                let ips: Vec<std::net::IpAddr> = ips.as_array()?.iter().filter_map(|ip| ip.as_str()?.parse().ok()).collect();
+                Some((name.clone(), *ips.iter().find(|ip| ip.is_ipv4()).or(ips.first())?))
+            })
+            .collect();
+        if let Ok(mut a) = self.addrs.lock() {
+            a.extend(found);
+        }
+    }
+
     /// Reconnects the live server, then tries the fastest working ones.
     /// The current session stays up until a replacement passes its check.
     async fn recover_connection(self: &Arc<Self>, reason: &str) {
         if self.recovering.swap(true, std::sync::atomic::Ordering::SeqCst) {
             return;
         }
+        // After sleep or a network change, the core starts afresh, so it binds to the network as it is now.
+        self.fresh_start.store(true, std::sync::atomic::Ordering::SeqCst);
         let (current, candidates, auto, names) = {
             let inner = self.inner.lock().await;
             let current = inner.session.as_ref().map(|s| s.profile.id.clone()).or_else(|| inner.vpn.as_ref().map(|v| v.0.id.clone()));
@@ -2799,8 +3185,20 @@ impl Daemon {
                         }
                         Some(Some(_)) => {
                             misses = 0;
+                            me.misses.store(0, std::sync::atomic::Ordering::SeqCst);
                             trigger = None;
                             next_health = Instant::now() + HEALTH_EVERY;
+                            if me.inner.lock().await.vpn.is_some() {
+                                let d = me.clone();
+                                tokio::spawn(async move { d.remember_addresses().await });
+                            }
+                        }
+                        Some(None) if trigger.is_none() && me.inner.lock().await.settings.auto_switch => {
+                            // Checked again soon while nothing answers, then at the usual pace.
+                            let streak = me.misses.load(std::sync::atomic::Ordering::SeqCst);
+                            let d = me.clone();
+                            tokio::spawn(async move { d.after_miss("during a routine check", false).await });
+                            next_health = Instant::now() + if streak < 6 { Duration::from_secs(10) } else { HEALTH_EVERY };
                         }
                         Some(None) => {
                             misses += 1;
@@ -3027,7 +3425,7 @@ impl Daemon {
     pub async fn set_settings(self: &Arc<Self>, value: serde_json::Value) -> Result<serde_json::Value> {
         let mut next: Settings = serde_json::from_value(value).context("those settings are not in a shape the engine understands")?;
         check_settings(&mut next)?;
-        let (routing_changed, conn_changed, live, kill_changed, vpn_live) = {
+        let (routing_changed, conn_changed, live, kill_changed, vpn_live, redial, shape_changed) = {
             let mut inner = self.inner.lock().await;
             let routing_changed = inner.settings.routing != next.routing;
             let o = &inner.settings;
@@ -3035,9 +3433,10 @@ impl Daemon {
             let shape_changed = shaping(o) != shaping(&next);
             let kill_changed = (o.kill_switch, o.kill_switch_lan) != (next.kill_switch, next.kill_switch_lan) || shape_changed;
             let vpn_live = inner.vpn.as_ref().filter(|_| inner.phase == ConnPhase::On).map(|v| v.0.id.clone());
-            let conn_changed = (o.socks_port, o.http_port, o.local_auth, o.allow_lan, o.mux, &o.log_level)
-                != (next.socks_port, next.http_port, next.local_auth, next.allow_lan, next.mux, &next.log_level)
-                || shape_changed;
+            // The log level reaches the core at its next start, so it doesn't count.
+            let redial = o.mux != next.mux || shape_changed;
+            let conn_changed = (o.socks_port, o.http_port, o.local_auth, o.allow_lan) != (next.socks_port, next.http_port, next.local_auth, next.allow_lan) || redial;
+            next.settings_rev = o.settings_rev;
             let bypass_changed = o.bypass != next.bypass;
             // The engine owns this. A settings object fetched earlier must not roll it back.
             next.last_server = o.last_server.clone();
@@ -3053,19 +3452,19 @@ impl Daemon {
             // Only a proxy session uses the local ports and core options. VPN mode doesn't pass them to the service,
             // so its server stays up. Rules reach both through apply_routing.
             let live = inner.session.as_ref().map(|s| s.profile.id.clone());
-            (routing_changed, conn_changed, live, kill_changed, vpn_live)
+            (routing_changed, conn_changed, live, kill_changed, vpn_live, redial, shape_changed)
         };
-        // The service takes the kill switch with a Start, so a running VPN-mode session starts again with the change.
+        // A new split or fingerprint dials the server again inside the running session. The kill switch changes in place.
         if kill_changed && let Some(id) = vpn_live {
-            self.connect(id, true).await?;
-            self.notice("info", "Settings applied", Some("The connection was refreshed so the change takes effect".into()));
+            if shape_changed || !self.set_kill_live().await {
+                self.connect(id, true).await?;
+            }
         } else if kill_changed && !next.kill_switch && self.blocked.load(std::sync::atomic::Ordering::SeqCst) && self.inner.lock().await.phase == ConnPhase::Off {
             // A connect still running sent the old setting. It applies the new one when it finishes.
             self.svc_stop().await?;
         }
-        if conn_changed && let Some(id) = live {
-            self.connect(id, true).await?;
-            self.notice("info", "Settings applied", Some("The connection was refreshed so the change takes effect".into()));
+        if conn_changed && live.is_some() {
+            self.refresh_core(redial).await;
         } else if routing_changed {
             // A connect that's still running picks the rules up when it finishes.
             self.apply_routing().await;
@@ -3085,6 +3484,117 @@ impl Daemon {
         Ok(self.settings().await)
     }
 
+    /// Puts changed local ports and connection options into the live App ports or Whole PC connection without
+    /// stopping it. `redial` dials the server again with them, after a throwaway core shows it still answers that way.
+    async fn refresh_core(self: &Arc<Self>, redial: bool) {
+        let (id, core, profile, held, sys, probe) = {
+            let inner = self.inner.lock().await;
+            let Some(s) = inner.session.as_ref().filter(|_| inner.phase == ConnPhase::On) else { return };
+            (s.profile.id.clone(), s.handle(), s.profile.clone(), s.local.system_port, inner.want_system_proxy, inner.settings.probe_url.clone())
+        };
+        let (local, mut tuning) = self.local_for(sys, true, held).await;
+        if self.inner.lock().await.results.get(&id).is_some_and(|r| r.direct_around_vpn) {
+            tuning.interface = tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().ok().and_then(|a| vpn_core::netenv::physical_adapter(&a))).await.ok().flatten();
+        }
+        let t0 = std::time::Instant::now();
+        let r: Result<()> = async {
+            if !redial {
+                return core.set_local(&vpn_core::xray::config::local_inbounds(&local)).await;
+            }
+            let (_, bin) = self.cores.active_binary()?;
+            if !vpn_core::xray::config::swappable(&profile) {
+                bail!("this server needs a fresh start");
+            }
+            if let Err(e) = connect::prove(&bin, &profile, &probe, &tuning).await {
+                self.failure(
+                    "switch_failed",
+                    profile.name.clone(),
+                    Some(profile.name.clone()),
+                    format!("{} didn't answer with the new settings", profile.name),
+                    format!("The connection keeps the settings it had until you reconnect. {}", plain_error(&format!("{e:#}"))),
+                    false,
+                );
+                return Ok(());
+            }
+            connect::swap(&core, &profile, &profile, &local, &tuning).await
+        }
+        .await;
+        match r {
+            Ok(()) => {
+                let mut inner = self.inner.lock().await;
+                if let Some(s) = inner.session.as_mut().filter(|s| s.handle().same(&core)) {
+                    s.local = local;
+                }
+                drop(inner);
+                self.push_log("info", "app", format!("Settings applied to the live connection in {} ms", t0.elapsed().as_millis()));
+                self.apply_system_proxy().await;
+            }
+            Err(e) => {
+                self.push_log("warning", "app", format!("The settings couldn't be changed in place, so the connection starts again: {e:#}"));
+                let _ = self.connect(id, true).await;
+            }
+        }
+    }
+
+    /// Turns the kill switch on, changes it or turns it off for the running VPN-mode session. False when the service
+    /// is too old to, and the session has to start again instead.
+    async fn set_kill_live(self: &Arc<Self>) -> bool {
+        let Some(v) = self.service_version().await.filter(|v| *v >= vpn_svc::proto::SWAP_VERSION) else { return false };
+        let settings = self.inner.lock().await.settings.clone();
+        let kill = match kill_options(&settings, v) {
+            Ok(k) => k,
+            Err(_) => return false,
+        };
+        match self.svc_call(vpn_svc::proto::Request::SetKillSwitch { kill_switch: kill }).await {
+            Ok(st) => {
+                self.set_blocked(st.get("blocking").and_then(serde_json::Value::as_bool).unwrap_or(false));
+                self.live_under_block.store(kill.is_some(), std::sync::atomic::Ordering::SeqCst);
+                self.push_log("info", "app", format!("The kill switch is {} for the live connection", if kill.is_some() { "on" } else { "off" }));
+            }
+            Err(e) => {
+                // Turning it on was refused, say next to another VPN, so the setting goes back.
+                {
+                    let mut inner = self.inner.lock().await;
+                    if kill.is_some() {
+                        inner.settings.kill_switch = false;
+                        self.persist(&inner);
+                    }
+                }
+                self.notice("error", "The kill switch couldn't be turned on", Some(plain_error(&format!("{e:#}"))));
+            }
+        }
+        true
+    }
+
+    /// The service's protocol version, asked once per link.
+    async fn service_version(self: &Arc<Self>) -> Option<u32> {
+        let link = self.svc_link().await.ok()?;
+        let known = self.svc_version.lock().ok().and_then(|g| g.as_ref().filter(|(w, _)| w.upgrade().is_some_and(|l| Arc::ptr_eq(&l, &link))).map(|(_, v)| *v));
+        if known.is_some() {
+            return known;
+        }
+        let hello = tokio::time::timeout(std::time::Duration::from_secs(3), link.call(vpn_svc::proto::Request::Hello)).await.ok()?.ok()?;
+        let v = serde_json::from_value::<vpn_svc::proto::Hello>(hello).ok()?.version;
+        if let Ok(mut g) = self.svc_version.lock() {
+            *g = Some((Arc::downgrade(&link), v));
+        }
+        Some(v)
+    }
+
+    /// The time of a server that just won a race, if it did in the last 20 s.
+    fn proven(&self, id: &str) -> Option<u32> {
+        let g = self.proven.lock().ok()?;
+        g.as_ref().filter(|(p, _, at)| p == id && at.elapsed() < std::time::Duration::from_secs(20)).map(|(_, ms, _)| *ms)
+    }
+
+    /// The server dialled by an address looked up earlier, when there is one.
+    fn pinned(&self, p: &Profile) -> Profile {
+        match self.addrs.lock().ok().and_then(|a| a.get(&p.address).copied()) {
+            Some(ip) => vpn_core::xray::config::pin_address(p, ip),
+            None => p.clone(),
+        }
+    }
+
     /// Puts the current rules into the live connection without dropping it. Only if the core can't take them (a
     /// service from an older version, say) does the connection restart with them.
     async fn apply_routing(self: &Arc<Self>) {
@@ -3095,7 +3605,7 @@ impl Daemon {
             if inner.phase != ConnPhase::On {
                 return;
             }
-            (inner.settings.routing.clone(), inner.session.as_ref().map(|s| (s.profile.id.clone(), s.rules_handle(), s.local.clone())), inner.vpn.as_ref().map(|(p, _)| p.id.clone()))
+            (inner.settings.routing.clone(), inner.session.as_ref().map(|s| (s.profile.id.clone(), s.handle(), s.local.clone())), inner.vpn.as_ref().map(|(p, _)| p.id.clone()))
         };
         let t = std::time::Instant::now();
         let mut moved = None;
@@ -3681,12 +4191,44 @@ impl Daemon {
             fragment: fragment.clone(),
         };
         let blocked = |r: &Result<serde_json::Value>| r.as_ref().is_err_and(|e| format!("{e:#}").contains(vpn_svc::proto::FIREWALL_BLOCKED));
-        let mut result = match &wire {
-            Ok(w) => self.svc_call(start(w, first.clone())).await,
-            Err(e) => Err(anyhow::anyhow!("{e:#}")),
-        };
+        // A running session takes the new server inside its Xray: the adapter, its routes and DNS stay, so apps see no
+        // change of network and nothing leaves outside the tunnel in between.
+        let live = self.inner.lock().await.vpn.as_ref().map(|(p, _)| p.clone());
+        let fresh_start = self.fresh_start.swap(false, std::sync::atomic::Ordering::SeqCst);
+        let raced = self.proven(&profile.id);
+        let (mut swapped, mut swap_refused) = (false, false);
+        let mut result = Err(anyhow::anyhow!("not started"));
+        if !fresh_start
+            && current.is_none()
+            && other.is_none()
+            && let (Some(l), Ok(w)) = (&live, &wire)
+            && vpn_core::xray::config::swappable(l)
+            && vpn_core::xray::config::swappable(&profile)
+            && self.service_version().await.is_some_and(|v| v >= vpn_svc::proto::SWAP_VERSION)
+        {
+            let moved = l.id != profile.id || self.heal.swap(false, std::sync::atomic::Ordering::SeqCst);
+            let req = vpn_svc::proto::Request::SwapServer { profile: Box::new(self.pinned(w)), probe: Some(probe.clone()), fragment: fragment.clone(), check: raced.is_none(), reset: moved };
+            match self.svc_call(req).await {
+                Ok(v) => {
+                    swapped = true;
+                    result = Ok(v);
+                }
+                Err(e) if format!("{e:#}").contains(vpn_svc::proto::SWAP_NO_ANSWER) => {
+                    swap_refused = true;
+                    result = Err(e);
+                }
+                Err(e) => self.push_log("info", "app", format!("VPN mode starts again for this server: {e:#}")),
+            }
+        }
+        if !swapped && !swap_refused {
+            result = match &wire {
+                Ok(w) => self.svc_call(start(w, first.clone())).await,
+                Err(e) => Err(anyhow::anyhow!("{e:#}")),
+            };
+        }
         // Both ways send apps' traffic through TunRay's adapter, so a firewall that refused one refuses the other.
         if result.is_err()
+            && !swap_refused
             && !blocked(&result)
             && !is_ovpn
             && kill.is_none()
@@ -3717,7 +4259,12 @@ impl Daemon {
         match result {
             Ok(st) => {
                 self.set_blocked(st.get("blocking").and_then(serde_json::Value::as_bool).unwrap_or(false));
-                let ms = fresh.unwrap_or_else(|| st.get("verified_ms").and_then(serde_json::Value::as_u64).unwrap_or(0) as u32);
+                let checked = st.get("verified_ms").and_then(serde_json::Value::as_u64).unwrap_or(0) as u32;
+                let ms = match (swapped, raced) {
+                    (true, Some(ms)) => ms,
+                    (true, None) => checked,
+                    _ => fresh.unwrap_or(checked),
+                };
                 if let Some(s) = current.take() {
                     let _ = self.sysproxy.restore();
                     s.stop().await;
@@ -3726,11 +4273,13 @@ impl Daemon {
                     let mut inner = self.inner.lock().await;
                     inner.vpn = Some((profile.clone(), ms));
                     // A start that checks after going live can still fail, and then goes back to this one.
-                    inner.vpn_prev = if fresh.is_some() || !check_first { prev.filter(|p| *p != profile.id) } else { None };
+                    inner.vpn_prev = if !swapped && (fresh.is_some() || !check_first) { prev.filter(|p| *p != profile.id) } else { None };
                     inner.phase = ConnPhase::On;
                     inner.target = None;
                     inner.switching_from = None;
-                    inner.since = Some(now_ms());
+                    if !swapped || inner.since.is_none() {
+                        inner.since = Some(now_ms());
+                    }
                     self.last_switch.store(now_ms(), std::sync::atomic::Ordering::SeqCst);
                     inner.vpn_service = "ready";
                     inner.settings.last_server = Some(profile.id.clone());
@@ -3743,7 +4292,7 @@ impl Daemon {
                         self.queue_kick.notify_one();
                     }
                     // A quick start keeps the test's time, so it can't keep itself fresh.
-                    if fresh.is_none() {
+                    if fresh.is_none() || swapped {
                         let openvpn = matches!(profile.protocol, vpn_core::model::Protocol::OpenVpn { .. });
                         record_connected(inner.results.entry(profile.id.clone()).or_default(), ms, openvpn);
                     }
@@ -3756,6 +4305,26 @@ impl Daemon {
                 if self.inner.lock().await.settings.routing != routing {
                     self.routing_kick.notify_one();
                 }
+            }
+            Err(e) if swap_refused => {
+                // The session never left the server it had.
+                let back = live.map(|l| l.name).unwrap_or_else(|| "the server".into());
+                {
+                    let mut inner = self.inner.lock().await;
+                    inner.phase = ConnPhase::On;
+                    inner.target = None;
+                    inner.switching_from = None;
+                    inner.recover_failed_open = true;
+                }
+                self.push_log("error", "app", format!("Couldn't switch to {}: {e:#}", profile.name));
+                self.failure(
+                    "switch_failed",
+                    profile.name.clone(),
+                    Some(back.clone()),
+                    format!("{} didn't answer", profile.name),
+                    format!("Still connected through {back}. {}", with_insecure_hint(&profile, plain_error(&format!("{e:#}")))),
+                    false,
+                );
             }
             Err(e) => {
                 // Asked only when no Start went out: the service's own word on whether that session still runs.
@@ -5317,16 +5886,20 @@ mod retest_tests {
     }
 
     #[tokio::test]
-    async fn retest_settings_start_off_and_snap_to_an_offered_interval() {
+    async fn retest_settings_start_at_15_minutes_and_snap_to_an_offered_interval() {
         let (d, daemon) = daemon("settings");
         let mut v = daemon.settings().await;
-        assert_eq!((v["retest_minutes"].as_u64(), v["switch_to_faster"].as_bool()), (Some(0), Some(false)));
+        assert_eq!((v["retest_minutes"].as_u64(), v["switch_to_faster"].as_bool()), (Some(15), Some(false)));
         for (asked, kept) in [(15, 15), (20, 30), (31, 60), (600, 60), (0, 0)] {
             v["retest_minutes"] = asked.into();
             assert_eq!(daemon.set_settings(v.clone()).await.unwrap()["retest_minutes"].as_u64(), Some(kept), "{asked}");
         }
-        let old: Settings = serde_json::from_str(r#"{"auto_switch":true}"#).unwrap();
-        assert_eq!((old.retest_minutes, old.switch_to_faster), (0, false), "older files keep today's behaviour");
+        let mut old: Settings = serde_json::from_str(r#"{"auto_switch":true}"#).unwrap();
+        old.upgrade();
+        assert_eq!((old.retest_minutes, old.switch_to_faster), (15, false), "files from before the new default get it once");
+        let mut off: Settings = serde_json::from_str(r#"{"retest_minutes":0,"settings_rev":1}"#).unwrap();
+        off.upgrade();
+        assert_eq!(off.retest_minutes, 0, "turned off after the new default, it stays off");
         drop(daemon);
         let _ = std::fs::remove_dir_all(&d);
     }
