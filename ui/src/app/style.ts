@@ -764,7 +764,7 @@ export const CSS = `
 .hy .addrule .field.labeled { height:40px; min-width:180px; padding:3px 12px 2px; }
 .hy .addrule .field.labeled .fl { font-size:11px; line-height:14px; }
 .hy .addrule .btn { height:40px; }
-.hy .addrule .choice button { height:36px; }
+.hy .addrule .choice button { height:40px !important; }
 .hy .addrule .add-wrap { display:inline-flex; }
 .hy .field.labeled .fl { font-size:12px; line-height:16px; color:var(--md-on-surface-variant); }
 .hy .field.labeled:focus-within .fl { color:var(--md-primary); }
