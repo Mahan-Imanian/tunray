@@ -2795,7 +2795,7 @@ impl Daemon {
         if !self.inner.lock().await.settings.auto_switch {
             return;
         }
-        match self.failover(reason).await {
+        match self.failover(reason, stall).await {
             Failover::Busy => {}
             Failover::Healthy => {
                 self.misses.store(0, SeqCst);
@@ -2838,17 +2838,17 @@ impl Daemon {
         inner.session.as_ref().map(|s| s.profile.clone()).or_else(|| inner.vpn.as_ref().map(|v| v.0.clone()))
     }
 
-    async fn failover(self: &Arc<Self>, reason: &'static str) -> Failover {
+    async fn failover(self: &Arc<Self>, reason: &'static str, stall: bool) -> Failover {
         use std::sync::atomic::Ordering::SeqCst;
         if self.recovering.swap(true, SeqCst) {
             return Failover::Busy;
         }
-        let r = self.race(reason).await;
+        let r = self.race(reason, stall).await;
         self.recovering.store(false, SeqCst);
         r
     }
 
-    async fn race(self: &Arc<Self>, reason: &'static str) -> Failover {
+    async fn race(self: &Arc<Self>, reason: &'static str, stall: bool) -> Failover {
         use std::time::{Duration, Instant};
         let Some(current) = self.live_profile().await else { return Failover::Busy };
         let tried = self.tried.lock().map(|t| t.clone()).unwrap_or_default();
@@ -2877,17 +2877,19 @@ impl Daemon {
             t.extend(candidates.iter().map(|p| p.id.clone()));
         }
         let recent: Vec<u32> = self.health.lock().map(|h| h.iter().rev().filter_map(|p| p.ms).take(5).collect()).unwrap_or_default();
+        // Apps already got nothing back for a while when the traffic shows a stall, so the live server gets less time.
         let grace = crate::resilience::grace(&recent);
+        let grace = if stall { grace.min(std::time::Duration::from_millis(2500)) } else { grace };
         let started = Instant::now();
         let mut live = Box::pin(self.ask_live(Duration::from_secs(6)));
         let mut live_done = false;
-        // The live server gets half its grace before anything else is tried.
+        // The live server gets half its grace before anything else is tried, or none after a stall.
         tokio::select! {
             r = &mut live => match r {
                 Some(None) => live_done = true,
                 _ => return Failover::Healthy,
             },
-            () = tokio::time::sleep(grace / 2) => {}
+            () = tokio::time::sleep(if stall { Duration::ZERO } else { grace / 2 }) => {}
         }
         let Ok((_, bin)) = self.cores.active_binary() else { return Failover::Down };
         // The live server races too, from a fresh connection, unless that was already tried a moment ago.

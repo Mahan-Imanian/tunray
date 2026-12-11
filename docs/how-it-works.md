@@ -441,8 +441,10 @@ While connected, the engine checks the connection every 30 seconds. With
 Recover on its own on, it also reads the traffic counters every 2 seconds and
 treats 2 seconds of apps sending at least 200 bytes with nothing back from the
 server's outbound (`statsOutboundDownlink` of `proxy` and `proxy~N`) as a
-stall. A missed check or a stall gives the live server half its grace (four
-times its recent check time, 2 to 6 s) to answer through the connection. Then
+stall. A missed check gives the live server half its grace (four
+times its recent check time, 2 to 6 s) to answer through the connection before
+the race starts; after a stall the race starts at once and the grace is at
+most 2.5 s. Then
 up to 5 stand-ins and the live server itself are tested from fresh cores
 (`failover_candidates` in `resilience.rs`: same protocol and TLS name or
 REALITY key first, then the group by last result, then other groups' working
