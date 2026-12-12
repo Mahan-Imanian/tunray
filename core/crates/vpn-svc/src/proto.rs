@@ -14,7 +14,7 @@ use vpn_core::model::{Protocol, Security, Transport};
 use vpn_core::routing::Routing;
 
 /// Raised with each change an older service would refuse. The engine reads it from Hello before it sends new fields.
-pub const PROTOCOL_VERSION: u32 = 7;
+pub const PROTOCOL_VERSION: u32 = 8;
 /// The first version that takes `kill_switch` in Start and answers Lookup.
 pub const KILL_SWITCH_VERSION: u32 = 2;
 /// The first version that takes `fragment` in Start.
@@ -27,12 +27,15 @@ pub const TRAFFIC_VERSION: u32 = 5;
 pub const FINALMASK_VERSION: u32 = 6;
 /// The first version that takes SwapServer and SetKillSwitch.
 pub const SWAP_VERSION: u32 = 7;
+/// The first version that takes WARP MASQUE servers and servers behind an entry server.
+pub const MASQUE_VERSION: u32 = 8;
 
 /// Longest request line accepted. A profile with every field filled is a few KB.
 pub const MAX_LINE: usize = 256 * 1024;
 const MAX_STRING: usize = 2048;
 const MAX_NAME: usize = 200;
 const MAX_EXTRA_BYTES: usize = 16 * 1024;
+const MAX_ENTRY_BYTES: usize = 64 * 1024;
 const MAX_EXTRA_DEPTH: usize = 8;
 const MAX_RULES: usize = 5000;
 pub const MTU_RANGE: std::ops::RangeInclusive<u16> = 1280..=9000;
@@ -291,6 +294,17 @@ pub fn validate_profile(p: &Profile) -> Result<(), String> {
     // An OpenVPN config is multi-line text, so it gets its own check: it must already be sanitised, since the service
     // runs OpenVPN as SYSTEM and anyone who can open this pipe can send one.
     let mut flat = p.clone();
+    // The entry server rides along as JSON text, longer than other strings. It gets the same checks as a server.
+    if let Some(via) = flat.extra.remove(vpn_core::chain::VIA) {
+        if via.len() > MAX_ENTRY_BYTES {
+            return Err("The entry server is too large".into());
+        }
+        let entry: Profile = serde_json::from_str(&via).map_err(|_| "The entry server can't be read".to_string())?;
+        if entry.extra.contains_key(vpn_core::chain::VIA) || !vpn_core::chain::can_carry(&entry, p) {
+            return Err("That entry server can't carry this server".into());
+        }
+        validate_profile(&entry).map_err(|e| format!("Entry server: {e}"))?;
+    }
     if let Protocol::OpenVpn { config, auth, .. } = &mut flat.protocol {
         vpn_core::parse::ovpn::verify_clean(config).map_err(|e| format!("The OpenVPN config isn't allowed: {e}"))?;
         if let Some(a) = auth
@@ -317,6 +331,9 @@ pub fn validate_profile(p: &Profile) -> Result<(), String> {
     match &p.protocol {
         Protocol::Wireguard { address, reserved, .. } if address.len() > 8 || reserved.as_ref().is_some_and(|r| r.len() > 3) => {
             return Err("The WireGuard settings are out of range".into());
+        }
+        Protocol::Masque { private_key, public_key, address, .. } if private_key.trim().is_empty() || public_key.trim().is_empty() || address.is_empty() || address.len() > 2 => {
+            return Err("The WARP MASQUE settings are out of range".into());
         }
         _ => {}
     }
@@ -517,6 +534,36 @@ mod tests {
         assert_eq!(serde_json::from_value::<Traffic>(v).unwrap(), t);
         assert_eq!(serde_json::from_value::<Traffic>(json!({ "session": 3, "up": 1_200, "down": 9_000_000 })).unwrap(), t, "an older service leaves it out");
         const { assert!(TRAFFIC_VERSION <= PROTOCOL_VERSION && SWAP_VERSION <= PROTOCOL_VERSION) };
+    }
+
+    fn warp() -> Profile {
+        let keys = vpn_core::warp::Keys { private_key: "a2V5".into(), public_key: "cHVi".into(), address: vec!["172.16.0.2/32".into()], endpoint_h3: None };
+        vpn_core::warp::profile(&keys, "WARP", true, "chatgpt.com")
+    }
+
+    #[test]
+    fn a_warp_server_and_an_entry_server_are_checked_like_any_server() {
+        assert_eq!(validate_profile(&warp()), Ok(()));
+        let mut keyless = warp();
+        if let Protocol::Masque { address, .. } = &mut keyless.protocol {
+            address.clear();
+        }
+        assert!(validate_profile(&keyless).is_err());
+        let behind = vpn_core::chain::attach(&profile(), &warp());
+        assert_eq!(validate_profile(&behind), Ok(()));
+        // The entry's own fields get the same checks, and it can't be OpenVPN or have an entry of its own.
+        let mut bad = warp();
+        bad.name = "x\u{0}".into();
+        assert!(validate_profile(&vpn_core::chain::attach(&profile(), &bad)).is_err());
+        let mut nested = profile();
+        nested.extra.insert(vpn_core::chain::VIA.into(), serde_json::to_string(&behind).unwrap());
+        assert!(validate_profile(&nested).is_err());
+        let mut huge = profile();
+        huge.extra.insert(vpn_core::chain::VIA.into(), "x".repeat(MAX_ENTRY_BYTES + 1));
+        assert!(validate_profile(&huge).is_err());
+        let mut garbled = profile();
+        garbled.extra.insert(vpn_core::chain::VIA.into(), "{".into());
+        assert!(validate_profile(&garbled).is_err());
     }
 
     #[test]

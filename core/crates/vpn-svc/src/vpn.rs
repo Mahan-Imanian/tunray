@@ -506,7 +506,9 @@ impl Controller {
         let core = sup.handle();
         let pid = *sup.pid.borrow();
         let cfg = core.config();
-        if !cfg["outbounds"][0]["protocol"].as_str().is_some_and(|p| matches!(p, "vless" | "vmess" | "trojan" | "shadowsocks" | "socks" | "http")) {
+        // A server behind an entry needs both outbounds built together, so it always starts afresh.
+        let chained = vpn_core::chain::entry_of(&plan.profile).is_some() || cfg["outbounds"].as_array().is_some_and(|o| o.iter().any(|o| o["tag"] == "proxy-via"));
+        if chained || !cfg["outbounds"][0]["protocol"].as_str().is_some_and(|p| matches!(p, "vless" | "vmess" | "trojan" | "shadowsocks" | "socks" | "http")) {
             bail!("This session can't change its server while running");
         }
         let (old_ips, old_port) = server_of(&cfg);
@@ -1089,14 +1091,16 @@ impl Controller {
         let bin = self.stage_core(data)?;
         // Looked up before this session's adapter exists. A switch may have found it through the previous session's
         // tunnel already. Behind OpenVPN there's no server.
+        // Behind an entry server, this PC connects to the entry only.
+        let dialled = vpn_core::chain::dialled(&plan.profile);
         let server_ips = match proxy_interface {
             Some(_) => Vec::new(),
-            None => server_addresses(&plan.profile.address).await?,
+            None => server_addresses(&dialled.address).await?,
         };
         // Before Xray's routes exist, so Windows still names the real adapter as the way to the server. Not when
         // chaining: the other VPN carries Xray's connections there.
         let route_ips = match (proxy_interface, &plan.interface) {
-            (None, None) if !on_local_network(&plan.profile.address) => server_routes(&plan.profile, &server_ips),
+            (None, None) if !on_local_network(&dialled.address) => server_routes(&dialled, &server_ips),
             _ => Vec::new(),
         };
         let routes = if route_ips.is_empty() {
