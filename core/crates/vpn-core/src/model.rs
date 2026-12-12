@@ -38,6 +38,18 @@ pub enum Protocol {
         reserved: Option<Vec<u8>>,
         mtu: Option<u32>,
     },
+    /// Cloudflare WARP over MASQUE (HTTP/2 or HTTP/3), run by Xray's own MASQUE outbound. The address is the WARP
+    /// endpoint, and the TLS name in `Security::Tls` can be any name: Xray checks the endpoint by its key.
+    Masque {
+        /// This device's ECDSA P-256 key, PKCS #8 DER in base64.
+        private_key: String,
+        /// The endpoint's public key, PKIX DER in base64 or PEM, as WARP's registration gives it.
+        public_key: String,
+        /// This device's addresses inside WARP, one IPv4 and one IPv6 at most.
+        address: Vec<String>,
+        /// HTTP/2 over TCP when true, HTTP/3 over QUIC when false.
+        http2: bool,
+    },
     /// A SOCKS5 proxy. Without a user it signs in with no password.
     Socks {
         user: Option<String>,
@@ -77,6 +89,7 @@ impl Protocol {
             Protocol::Shadowsocks { .. } => "Shadowsocks",
             Protocol::Hysteria2 { .. } => "Hysteria2",
             Protocol::Wireguard { .. } => "WireGuard",
+            Protocol::Masque { .. } => "WARP MASQUE",
             Protocol::Socks { .. } => "SOCKS",
             Protocol::Http { .. } => "HTTP",
             Protocol::OpenVpn { .. } => "OpenVPN",

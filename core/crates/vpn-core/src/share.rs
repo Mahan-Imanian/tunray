@@ -47,7 +47,8 @@ impl Query {
     }
     fn extra(&mut self, extra: &BTreeMap<String, String>) {
         for (k, v) in extra {
-            if !self.0.iter().any(|(have, _)| have == k) {
+            // An entry server is this PC's own setting, never part of the server.
+            if k != crate::chain::VIA && !self.0.iter().any(|(have, _)| have == k) {
                 self.set(k, v.clone());
             }
         }
@@ -222,6 +223,8 @@ pub fn to_link(p: &Profile) -> Result<String, ShareError> {
         // An http:// address is a subscription everywhere, so an HTTP proxy has no link that reads back as one.
         Protocol::Http { .. } => Err(ShareError::Unsupported("HTTP proxy")),
         Protocol::OpenVpn { .. } => Err(ShareError::Unsupported("OpenVPN")),
+        // No client reads WARP MASQUE from a link, and its key is this device's own.
+        Protocol::Masque { .. } => Err(ShareError::Unsupported("WARP MASQUE")),
     }
 }
 

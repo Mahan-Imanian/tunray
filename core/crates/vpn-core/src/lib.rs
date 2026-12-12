@@ -4,6 +4,7 @@
 pub mod antifilter;
 pub mod apps;
 pub mod certpin;
+pub mod chain;
 pub mod connect;
 pub mod dnscheck;
 pub mod journal;
@@ -19,6 +20,7 @@ pub mod share;
 pub mod sysproxy;
 pub mod tester;
 pub mod v2rayn;
+pub mod warp;
 pub mod xray;
 
 pub use model::Profile;

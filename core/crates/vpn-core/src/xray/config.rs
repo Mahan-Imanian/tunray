@@ -187,6 +187,21 @@ pub fn outbound(p: &Profile, tag: &str) -> Result<Value, ConfigError> {
                 "mtu": mtu.unwrap_or(1420),
             },
         }),
+        Protocol::Masque { private_key, public_key, address, http2 } => {
+            let mut st = stream(p);
+            st["network"] = json!("masque");
+            st["masqueSettings"] = json!({ "warp": { "privateKey": private_key, "publicKey": public_key, "address": address } });
+            // Xray picks HTTP/2 from the ALPN alone, and HTTP/3 otherwise. QUIC can't take a browser fingerprint.
+            if let Some(t) = st["tlsSettings"].as_object_mut() {
+                if *http2 {
+                    t.insert("alpn".into(), json!(["h2"]));
+                } else {
+                    t.remove("alpn");
+                    t.remove("fingerprint");
+                }
+            }
+            json!({ "protocol": "masque", "settings": { "address": p.address, "port": p.port }, "streamSettings": st })
+        }
         Protocol::Socks { user, pass } | Protocol::Http { user, pass } => {
             let mut server = json!({ "address": p.address, "port": p.port });
             if let Some(u) = user {
@@ -300,7 +315,10 @@ pub fn proxy_rules(routing: &crate::routing::Routing) -> Vec<Value> {
 /// The way out to the server of a proxy-mode connection, tagged "proxy".
 pub fn proxy_outbound(p: &Profile, tuning: &Tuning) -> Result<Value, ConfigError> {
     let mut proxy = outbound(p, "proxy")?;
-    shape(&mut proxy, p, &tuning.shaping);
+    // Behind an entry the network sees only the entry's handshake, so the splits and fingerprint go there.
+    if crate::chain::entry_of(p).is_none() {
+        shape(&mut proxy, p, &tuning.shaping);
+    }
     if tuning.mux && mux_allowed(p) {
         proxy["mux"] = json!({ "enabled": true, "concurrency": 8 });
     }
@@ -315,14 +333,42 @@ pub fn proxy_outbound(p: &Profile, tuning: &Tuning) -> Result<Value, ConfigError
 /// The way out to the server of VPN mode, tagged "proxy".
 pub fn tun_outbound(p: &Profile, fragment: Option<Fragment>) -> Result<Value, ConfigError> {
     let mut o = outbound(p, "proxy")?;
-    shape(&mut o, p, &Shaping { fragment, ..Default::default() });
+    if crate::chain::entry_of(p).is_none() {
+        shape(&mut o, p, &Shaping { fragment, ..Default::default() });
+    }
     Ok(o)
 }
 
-/// Whether a running core can take this server over from another one. Hysteria2 needs host routes in VPN mode,
-/// WireGuard brings its own network stack, and OpenVPN isn't Xray.
+/// Puts `p`'s entry server, if it has one, in front of the outbound tagged `tag`: Xray reaches the server through the
+/// entry, and only the entry's address leaves this PC. The entry gets the splits and the adapter binding instead.
+fn with_via(cfg: &mut Value, p: &Profile, tag: &str, shaping: &Shaping, iface: Option<&str>) -> Result<(), ConfigError> {
+    let Some(entry) = crate::chain::entry_of(p) else { return Ok(()) };
+    let via = format!("{tag}-via");
+    let mut e = outbound(&entry, &via)?;
+    shape(&mut e, &entry, shaping);
+    if let Some(name) = iface
+        && !on_local_network(&entry.address)
+    {
+        e["streamSettings"]["sockopt"]["interface"] = json!(name);
+    }
+    let outbounds = cfg["outbounds"].as_array_mut().expect("outbounds");
+    if let Some(main) = outbounds.iter_mut().find(|o| o["tag"] == tag) {
+        if !main["streamSettings"].is_object() {
+            main["streamSettings"] = json!({});
+        }
+        if let Some(sockopt) = main["streamSettings"]["sockopt"].as_object_mut() {
+            sockopt.remove("interface");
+        }
+        main["streamSettings"]["sockopt"]["dialerProxy"] = json!(via);
+    }
+    outbounds.push(e);
+    Ok(())
+}
+
+/// Whether a running core can take this server over from another one. Hysteria2 and MASQUE need host routes in VPN
+/// mode, WireGuard brings its own network stack, OpenVPN isn't Xray, and a server behind an entry needs two outbounds.
 pub fn swappable(p: &Profile) -> bool {
-    !matches!(p.protocol, Protocol::Hysteria2 { .. } | Protocol::Wireguard { .. } | Protocol::OpenVpn { .. })
+    !matches!(p.protocol, Protocol::Hysteria2 { .. } | Protocol::Wireguard { .. } | Protocol::Masque { .. } | Protocol::OpenVpn { .. }) && crate::chain::entry_of(p).is_none()
 }
 
 /// The server dialled by address instead of by name, with the name kept wherever the server sees it. For when a
@@ -356,7 +402,9 @@ pub fn pin_address(p: &Profile, ip: std::net::IpAddr) -> Profile {
 }
 
 pub fn connect_config_tuned(p: &Profile, local: &LocalInbound, routing: &crate::routing::Routing, tuning: &Tuning) -> Result<Value, ConfigError> {
-    Ok(assemble(proxy_outbound(p, tuning)?, local, routing, tuning))
+    let mut cfg = assemble(proxy_outbound(p, tuning)?, local, routing, tuning);
+    with_via(&mut cfg, p, "proxy", &tuning.shaping, tuning.interface.as_deref())?;
+    Ok(cfg)
 }
 
 /// The local ports apps use.
@@ -450,13 +498,18 @@ impl Default for TunOptions {
 /// cache is cleared, no new connection to the server can open. One address family only, since Xray picks an address
 /// at random and an IPv6 one fails on a network without IPv6.
 fn pin_server(cfg: &mut Value, p: &Profile, ips: &[std::net::IpAddr]) {
+    // Behind an entry, the entry is the server this PC connects to.
+    let (p, tag) = match crate::chain::entry_of(p) {
+        Some(e) => (e, "proxy-via"),
+        None => (p.clone(), "proxy"),
+    };
     if p.address.parse::<std::net::IpAddr>().is_ok() || ips.is_empty() {
         return;
     }
     let v4: Vec<String> = ips.iter().filter(|ip| ip.is_ipv4()).map(|ip| ip.to_string()).collect();
     let (list, v6) = if v4.is_empty() { (ips.iter().map(|ip| ip.to_string()).collect::<Vec<_>>(), true) } else { (v4, false) };
     cfg["dns"]["hosts"][p.address.as_str()] = json!(list);
-    let Some(o) = cfg["outbounds"].as_array_mut().expect("outbounds").iter_mut().find(|o| o["tag"] == "proxy") else { return };
+    let Some(o) = cfg["outbounds"].as_array_mut().expect("outbounds").iter_mut().find(|o| o["tag"] == tag) else { return };
     // WireGuard looks its endpoint up with Xray's DNS by itself, so the hosts entry is enough. Its own strategy also
     // decides how sites inside its tunnel are looked up, so it's left as it is.
     if o["protocol"] != "wireguard" {
@@ -467,13 +520,13 @@ fn pin_server(cfg: &mut Value, p: &Profile, ips: &[std::net::IpAddr]) {
     }
 }
 
-/// The addresses Xray sends to for a server whose traffic is UDP, which get a host route through the real adapter
+/// The addresses Xray sends to for a server whose traffic is UDP (Hysteria2, MASQUE over HTTP/3), which get a host route through the real adapter
 /// while VPN mode is on. Hysteria2 failed in VPN mode although Xray 26.11.9 binds its UDP sockets to the real adapter
 /// as it does TCP ones. The route keeps the server's packets out of the VPN routes even if that binding doesn't hold,
 /// which hasn't been confirmed on a live PC. Empty for other protocols. Pinned
 /// addresses as `pin_server` picks them: IPv4 when there are any.
 pub fn server_routes(p: &Profile, looked_up: &[std::net::IpAddr]) -> Vec<std::net::IpAddr> {
-    if !matches!(p.protocol, Protocol::Hysteria2 { .. }) {
+    if !matches!(p.protocol, Protocol::Hysteria2 { .. } | Protocol::Masque { http2: false, .. }) {
         return Vec::new();
     }
     if let Ok(ip) = p.address.trim_matches(|c| c == '[' || c == ']').parse::<std::net::IpAddr>() {
@@ -545,6 +598,7 @@ pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result
     let hosts: serde_json::Map<String, Value> = DOH_HOSTS.iter().map(|(name, ips)| (name.to_string(), json!(ips))).collect();
     cfg["dns"] = json!({ "tag": "dns-internal", "servers": servers, "hosts": hosts, "queryStrategy": strategy, "enableParallelQuery": true, "serveStale": true, "serveExpiredTTL": 3600 });
     if tun.proxy_interface.is_none() {
+        with_via(&mut cfg, p, "proxy", &Shaping { fragment: tun.fragment.clone(), ..Default::default() }, None)?;
         pin_server(&mut cfg, p, &tun.server_ips);
     }
     if tun.proxy_interface.is_some()
@@ -608,11 +662,21 @@ pub fn test_config_via(profiles: &[Profile], free: &[u16], creds: &Credentials, 
         let out_tag = format!("o{i}");
         match outbound(p, &out_tag) {
             Ok(mut o) => {
-                shape(&mut o, p, shaping);
+                let chained = crate::chain::entry_of(p).is_some();
+                if !chained {
+                    shape(&mut o, p, shaping);
+                }
                 if let Some(name) = iface
                     && !on_local_network(&p.address)
+                    && !chained
                 {
                     o["streamSettings"]["sockopt"]["interface"] = json!(name);
+                }
+                // A server whose entry can't be built can't be reached, so it gets no port.
+                let mut part = json!({ "outbounds": [o] });
+                if with_via(&mut part, p, &out_tag, shaping, iface).is_err() {
+                    ports.push((p.id.clone(), None));
+                    continue;
                 }
                 let Some(port) = free.next() else {
                     ports.push((p.id.clone(), None));
@@ -621,7 +685,7 @@ pub fn test_config_via(profiles: &[Profile], free: &[u16], creds: &Credentials, 
                 let in_tag = format!("i{i}");
                 inbounds.push(json!({ "tag": in_tag, "listen": "127.0.0.1", "port": port, "protocol": "socks",
                                       "settings": { "auth": "password", "accounts": [{ "user": creds.user, "pass": creds.pass }], "udp": false } }));
-                outbounds.push(o);
+                outbounds.extend(part["outbounds"].as_array().cloned().unwrap_or_default());
                 rules.push(json!({ "type": "field", "inboundTag": [in_tag], "outboundTag": out_tag }));
                 ports.push((p.id.clone(), Some(port)));
             }

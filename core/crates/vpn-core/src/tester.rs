@@ -73,6 +73,8 @@ impl Default for TestOptions {
 }
 
 pub async fn tcp_ping(p: &Profile, timeout: Duration) -> Outcome {
+    // Behind an entry server, the entry is the server this PC connects to.
+    let p = &crate::chain::dialled(p);
     let addr = match tokio::time::timeout(timeout, tokio::net::lookup_host((p.address.as_str(), p.port))).await {
         Ok(Ok(mut it)) => match it.next() {
             Some(a) => a,
