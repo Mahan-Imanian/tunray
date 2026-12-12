@@ -1001,53 +1001,65 @@ impl Controller {
         };
         if let Some(why) = &skip {
             tracing::info!("the VPN adapter gets no IPv6, because {why}. IPv6 outside it is blocked");
-            let e = match self.start_tun_once(plan, data, proxy_interface, direct_ips, check, false, &AtomicBool::default()).await {
-                Ok(started) => return Ok(started),
-                Err(e) => e,
-            };
-            let first = format!("{e:#}");
-            if !adapter_failed(&first) {
-                return Err(e);
-            }
-            // Most often a broken adapter device left by an Xray stopped while Wintun was creating its adapter. The
-            // next attempt removes it before Xray starts.
-            tracing::warn!("VPN mode starts once more after its adapter failed: {first}");
-            wait_failed_adapter_gone().await;
-            return self.start_tun_once(plan, data, proxy_interface, direct_ips, check, false, &AtomicBool::default()).await.map_err(|e| {
-                let second = format!("{e:#}");
-                if adapter_failed(&second) { anyhow::anyhow!("{first}. A second try failed too: {second}") } else { e }
-            });
         }
-        let e = match self.start_tun_once(plan, data, proxy_interface, direct_ips, check, true, &AtomicBool::default()).await {
+        let ipv6 = skip.is_none();
+        let e = match self.start_tun_once(plan, data, proxy_interface, direct_ips, check, ipv6, &AtomicBool::default()).await {
             Ok(started) => return Ok(started),
             Err(e) => e,
         };
+        let failed_at = std::time::Instant::now();
         let first = format!("{e:#}");
-        if !adapter_failed(&first) {
+        let refused = failed_add(&first);
+        if !refused && !adapter_failed(&first) {
             return Err(e);
         }
-        tracing::warn!("VPN mode starts once more without IPv6 on its adapter, because with IPv6: {first}");
+        if ipv6 {
+            tracing::warn!("VPN mode starts once more without IPv6 on its adapter, because with IPv6: {first}");
+        } else {
+            tracing::warn!("VPN mode starts once more after its adapter failed: {first}");
+        }
         wait_failed_adapter_gone().await;
         let came_up = AtomicBool::default();
-        match self.start_tun_once(plan, data, proxy_interface, direct_ips, check, false, &came_up).await {
+        let e = match self.start_tun_once(plan, data, proxy_interface, direct_ips, check, false, &came_up).await {
             Ok(started) => {
-                self.remember_no_ipv6(&first);
-                Ok(started)
-            }
-            Err(e) => {
-                let second = format!("{e:#}");
-                if adapter_failed(&second) {
-                    // Without IPv6 it failed the same way, so IPv6 wasn't the reason and stays on for the next start.
-                    bail!("{first}. Without IPv6 on the adapter it failed too: {second}");
-                }
-                // The adapter came up without IPv6, and this start failed later, on the server or its checks. A
-                // server that failed before the adapter was up says nothing about IPv6.
-                if came_up.load(Ordering::Relaxed) {
+                if ipv6 && !refused {
                     self.remember_no_ipv6(&first);
                 }
-                Err(e)
+                return Ok(started);
+            }
+            Err(e) => e,
+        };
+        let second = format!("{e:#}");
+        let refused_again = failed_add(&second);
+        if !refused || !refused_again {
+            if refused_again || adapter_failed(&second) {
+                let retry = if ipv6 { "Without IPv6 on the adapter it failed too" } else { "A second try failed too" };
+                bail!("{first}. {retry}: {second}");
+            }
+            // The adapter came up without IPv6, and this start failed later, on the server or its checks.
+            if ipv6 && !refused && came_up.load(Ordering::Relaxed) {
+                self.remember_no_ipv6(&first);
+            }
+            return Err(e);
+        }
+
+        for n in 0.. {
+            let Some(delay) = failed_add_delay(n, failed_at.elapsed()) else { break };
+            tracing::warn!("Windows refused the VPN adapter (problem code 0x1F). The next retry starts after {} seconds and adapter cleanup", delay.as_secs());
+            tokio::time::sleep(delay).await;
+            wait_failed_adapter_gone().await;
+            if failed_at.elapsed() > FAILED_ADD_BUDGET {
+                break;
+            }
+            match self.start_tun_once(plan, data, proxy_interface, direct_ips, check, false, &AtomicBool::default()).await {
+                Err(e) if failed_add(&format!("{e:#}")) => (),
+                result => return result,
             }
         }
+        bail!(
+            "{first}. Windows refused new VPN adapters for {} seconds, and other apps' tunnel adapters can fail the same way during that time. Try again in a minute.",
+            failed_at.elapsed().as_secs()
+        );
     }
 
     /// Asks an IPv6 address through the server in the background, and remembers a server that reaches it, so its next
@@ -1829,6 +1841,22 @@ fn adapter_failed(text: &str) -> bool {
         .any(|m| text.contains(m))
 }
 
+fn failed_add(text: &str) -> bool {
+    let text = text.to_ascii_lowercase();
+    text.contains("windows holds a broken tunray adapter device (problem code 0x1f)") || text.contains("failed to setup adapter (problem code: 0x1f, ntstatus: 0xc00002f0)")
+}
+
+const FAILED_ADD_BUDGET: Duration = Duration::from_secs(180);
+
+fn failed_add_delay(n: usize, elapsed: Duration) -> Option<Duration> {
+    let delay = Duration::from_secs(match n {
+        0 => 5,
+        1 => 15,
+        _ => 30,
+    });
+    (elapsed <= FAILED_ADD_BUDGET - delay).then_some(delay)
+}
+
 async fn wait_adapter() -> Result<()> {
     wait_adapter_ready(false).await
 }
@@ -2034,7 +2062,7 @@ fn remove_stale_adapters() {
 
 #[cfg(test)]
 mod tests {
-    use super::{AFTER_LIVE_GRACE, AfterLive, adapter_failed, after_live_next, idle_long_enough, same_subnet};
+    use super::{AFTER_LIVE_GRACE, AfterLive, adapter_failed, after_live_next, failed_add, failed_add_delay, idle_long_enough, same_subnet};
     use std::time::Duration;
 
     #[test]
@@ -2095,6 +2123,35 @@ mod tests {
         ] {
             assert!(!adapter_failed(text), "{text}");
         }
+    }
+
+    #[test]
+    fn only_windows_refusing_to_add_the_adapter_gets_extra_retries() {
+        for text in [
+            "Xray's VPN adapter did not come up: WINDOWS holds a broken TunRay adapter device (problem code 0x1F). Xray said: Creating adapter",
+            "Failed to SETUP adapter (problem code: 0X1f, NTStatus: 0xc00002F0): The system cannot find the file specified.",
+        ] {
+            assert!(failed_add(text), "{text}");
+        }
+        for text in [
+            "Xray's VPN adapter did not come up: it got its IPv4 address but not its IPv6 address within 4000 ms",
+            "Xray's VPN adapter did not come up: Xray stopped while setting it up",
+            "Xray did not open port 54041 within 24000 ms, because its VPN adapter did not come up: Wintun was still creating it. Xray said: Using existing driver 0.14 | Creating adapter",
+            "Interface configuration failed",
+            "Failed to setup adapter (problem code: 0x1E, ntstatus: 0xC00002F0)",
+        ] {
+            assert!(!failed_add(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn adapter_add_retries_back_off_within_three_minutes() {
+        for (n, secs) in [5, 15, 30, 30].into_iter().enumerate() {
+            assert_eq!(failed_add_delay(n, Duration::from_secs(40)), Some(Duration::from_secs(secs)));
+        }
+        assert_eq!(failed_add_delay(3, Duration::from_secs(150)), Some(Duration::from_secs(30)));
+        assert_eq!(failed_add_delay(3, Duration::from_millis(150_001)), None);
+        assert_eq!(failed_add_delay(0, Duration::from_secs(181)), None);
     }
 
     #[test]
