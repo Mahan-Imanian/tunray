@@ -323,8 +323,7 @@ With it on:
   blocked until you connect again or disconnect.
 - **Disconnect** ends the block, and traffic goes out directly. Quitting
   TunRay or leaving VPN mode ends it too. While traffic is blocked, the mode
-  can't be changed until you disconnect. Closing the window keeps TunRay in
-  the tray while it blocks.
+  can't be changed until you disconnect.
 - **Let the local network through** (on by default) keeps printers, shared
   folders and other devices on your network reachable while traffic is
   blocked.
@@ -505,8 +504,7 @@ working. **Overview** shows the addresses to copy.
   - **Open TunRay** and **Quit**.
 - If a connect started from the tray fails while the window is out of sight, a
   notification says so. Open TunRay to see why.
-- The window opens where you left it and at the same size, also after it was
-  closed to the tray for a while. A maximized window opens maximized. If that
+- The window opens where you left it and at the same size. A maximized window opens maximized. If that
   place is gone, for example because a monitor was unplugged, the window opens
   centred on the screen instead. When the monitor's scale changed, the size
   follows it.
@@ -514,8 +512,9 @@ working. **Overview** shows the addresses to copy.
   sight, a notification says traffic is blocked.
 - When TunRay connects, switches or disconnects while its window is out of
   sight, a Windows notification tells you.
-- Closing the window quits TunRay when you're not connected. While connected,
-  or while the kill switch blocks traffic, it stays in the tray.
+- Closing the window quits TunRay and disconnects. Nothing of TunRay keeps
+  running after that: its engine, the VPN-mode service and every Xray or
+  OpenVPN core stop with it. The service starts only when you use VPN mode.
 - **Settings › Connection** can start TunRay with Windows (quietly, in the
   tray) and connect when it opens, to the last or the fastest server.
 

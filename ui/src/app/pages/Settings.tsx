@@ -767,7 +767,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                 <div className="srow">
                   <span>
                     <b>{t('Closing the window')}</b>
-                    <small>{t("Quits the app when you're not connected. While you're connected it stays in the tray to keep the connection up. To disconnect, quit from the tray menu.")}</small>
+                    <small>{t('Quits TunRay and disconnects. Its engine, its service and every core it started stop with it.')}</small>
                   </span>
                 </div>
               </div>

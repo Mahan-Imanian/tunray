@@ -156,7 +156,7 @@ export function GlobalShortcuts() {
       <p>{t('These work while another app is in front or TunRay is in the tray. They are off until you set them.')}</p>
       <div className="srows">
         <Row action="toggle" title={t('Connect or disconnect')} desc={t('Connects to the server you used last, or the fastest one, like Connect in the tray menu.')} hotkeys={hotkeys} onChange={setHotkeys} />
-        <Row action="show" title={t('Show TunRay')} desc={t('Brings the window to the front, even after it was closed to the tray.')} hotkeys={hotkeys} onChange={setHotkeys} />
+        <Row action="show" title={t('Show TunRay')} desc={t('Brings the window to the front, also when TunRay started quietly in the tray.')} hotkeys={hotkeys} onChange={setHotkeys} />
       </div>
     </div>
   )

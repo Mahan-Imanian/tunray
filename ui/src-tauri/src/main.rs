@@ -353,14 +353,6 @@ fn set_background(w: &WebviewWindow, background: bool) {
     });
 }
 
-/// Bumped whenever the window is shown or hidden, so a stale unload timer does nothing.
-static HIDE_GEN: AtomicU64 = AtomicU64::new(0);
-
-fn unload_after() -> Duration {
-    let secs = std::env::var("VPN_TRAY_UNLOAD_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(300);
-    Duration::from_secs(secs)
-}
-
 /// 1280 x 800 centred above the taskbar where that fits, smaller on small or scaled screens.
 fn fit_to_screen(w: &WebviewWindow) {
     use tauri::{PhysicalPosition, PhysicalSize};
@@ -437,7 +429,6 @@ fn save_soon(w: &WebviewWindow) {
 }
 
 fn show_main(app: &AppHandle) {
-    HIDE_GEN.fetch_add(1, Ordering::Relaxed);
     let w = match app.get_webview_window("main") {
         Some(w) => w,
         None => match app.config().app.windows.first().map(|c| WebviewWindowBuilder::from_config(app, c).and_then(|b| b.build())) {
@@ -459,25 +450,6 @@ fn show_main(app: &AppHandle) {
     let _ = w.show();
     let _ = w.set_focus();
     update::on_window_shown(app);
-}
-
-fn hide_main(w: &WebviewWindow) {
-    let mine = HIDE_GEN.fetch_add(1, Ordering::Relaxed) + 1;
-    capture(w);
-    let _ = w.hide();
-    set_background(w, true);
-    let app = w.app_handle().clone();
-    // A hidden page can't end its own key recording, so the global shortcuts come back here.
-    let resume = app.clone();
-    tauri::async_runtime::spawn_blocking(move || hotkeys::resume(&resume));
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(unload_after()).await;
-        if HIDE_GEN.load(Ordering::Relaxed) == mine
-            && let Some(w) = app.get_webview_window("main")
-        {
-            let _ = w.destroy();
-        }
-    });
 }
 
 /// Stops the engine too, so nothing keeps running unseen.
@@ -518,24 +490,11 @@ fn main() {
                 tauri::async_runtime::spawn_blocking(move || hotkeys::resume(&app));
             }
             if let WindowEvent::CloseRequested { api, .. } = e
-                && let Some(wv) = w.app_handle().get_webview_window(w.label())
+                && w.label() == "main"
             {
                 api.prevent_close();
-                capture(&wv);
-                // Hide at once. Staying in the tray or quitting is decided right after.
-                let _ = wv.hide();
-                let app = w.app_handle().clone();
-                tauri::async_runtime::spawn(async move {
-                    let conn = call(&app.state::<Engine>(), json!({ "type": "get_state" }), Duration::from_millis(800)).await.ok().and_then(|v| v.get("conn").cloned());
-                    let phase = conn.as_ref().and_then(|c| c["phase"].as_str().map(String::from));
-                    // Quitting would lift the kill switch's block, so a blocking app stays in the tray too.
-                    let blocked = conn.as_ref().is_some_and(|c| c["blocked"].as_bool() == Some(true));
-                    if blocked || matches!(phase.as_deref(), Some("on") | Some("connecting")) {
-                        hide_main(&wv);
-                    } else {
-                        quit(app).await;
-                    }
-                });
+                // Closing the window quits: the engine, the service and every core stop with the app.
+                tauri::async_runtime::spawn(quit(w.app_handle().clone()));
             }
         })
         .manage(Engine { next: AtomicU64::new(1), tx: Mutex::new(None), pending: Arc::default(), connected: AtomicBool::new(false) })

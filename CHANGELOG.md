@@ -14,6 +14,8 @@ versions may change behaviour and settings.
 
 ### Changed
 
+- Closing the window now quits TunRay and disconnects, instead of keeping it in the tray while connected. Nothing of TunRay runs after that: the engine, the VPN-mode service and every core stop with the app.
+- The VPN-mode service no longer starts with Windows or keeps spare Xray processes waiting. The engine starts it when you use VPN mode, and it stops about 10 seconds after the app is gone, or 35 seconds if a session was still running. While a session runs it starts at boot, so a crash or power cut is still put right after a restart.
 - Switching servers in App ports and Whole PC changes the running Xray in place: the local ports stay open, and apps' connections through the old server are reset so they reconnect through the new one. In VPN mode the adapter, its routes and DNS stay up, and the service changes the server inside the running Xray, so apps don't see the network change. A server that doesn't answer leaves the connection on the old one. Hysteria2, WireGuard and OpenVPN servers still start afresh. In a test on this PC, a change of server and local ports in a running Xray took 696 ms and a download through it finished across the change.
 - Settings apply to a live connection without reconnecting: local ports, the password for them, sharing with other devices and the Windows proxy change in the running Xray, mux and the TLS split dial the server again inside it, and the kill switch turns on or off in the running VPN mode. The log level applies at the next connect.
 - The background retest is on by default, every 15 minutes, also for existing settings that had it off.
