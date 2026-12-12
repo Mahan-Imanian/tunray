@@ -13,7 +13,7 @@ type Call = <T>(req: Request, opts?: { quiet?: boolean }) => Promise<T>
 type Http = 'h2' | 'h3'
 
 /** What the engine accepts as an SNI: a host name with a dot, not an address. Empty means Cloudflare's own. */
-export function sniOk(sni: string) {
+function sniOk(sni: string) {
   const s = sni.trim().replace(/\.$/, '')
   if (!s) return true
   if (s.length > 253 || !s.includes('.') || /^[\d.]+$/.test(s) || s.includes(':')) return false

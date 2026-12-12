@@ -118,7 +118,7 @@ export function Subscriptions({ subs, servers, call, disabled, onAdd }: { subs: 
                 <b><Fit text={s.name} /></b>
               )}
               <small className={s.error ? 'warn' : undefined} title={s.error ?? s.url}>
-                {s.error ? s.error : `${host(s.url)} · ${t('{n} servers', { n: s.count })}${s.filter ? ` · ${t('filtered')}` : ''} · ${s.updated_at ? t('updated {when}', { when: ago(s.updated_at) }) : t('never updated')}`}
+                {s.error ? s.error : `${host(s.url)} · ${t('{n} servers', { n: s.count })}${s.filter ? ` · ${t('filtered')}` : ''}${s.entry ? ` · ${t('through {name}', { name: servers.find((v) => v.id === s.entry)?.name ?? '?' })}` : ''} · ${s.updated_at ? t('updated {when}', { when: ago(s.updated_at) }) : t('never updated')}`}
               </small>
               {s.info && <Usage info={s.info} />}
             </span>

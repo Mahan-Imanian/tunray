@@ -366,15 +366,15 @@ export const CSS = `
 .hy .cm-btn:disabled { opacity:.5; cursor:default; }
 .hy .cm .heads { padding-top:2px; border-top:0; }
 
-.hy .choice { display:inline-grid; grid-auto-flow:column; padding:2px; border-radius:8px; background:var(--md-surface-lowest); box-shadow:inset 0 0 0 1px var(--fg-06); }
-.hy .choice.full { display:grid; grid-auto-columns:1fr; }
-.hy .choice button { position:relative; height:28px; padding:0 12px; border:0; background:none; border-radius:8px; cursor:pointer; color:var(--t2); font-weight:500; white-space:nowrap; }
-.hy .choice button:hover:not(:disabled) { color:var(--t1); }
-.hy .choice button[aria-checked="true"] { color:var(--t1); }
-.hy .choice .th { position:absolute; inset:0; border-radius:8px; background:var(--thumb); box-shadow:0 1px 2px var(--sh-45), inset 0 0 0 1px var(--fg-08); }
-.hy .choice .lab { position:relative; }
-.hy .choice[aria-disabled] { opacity:.55; }
-.hy .choice button:disabled { cursor:default; }
+:is(.hy, .hy-dlg) .choice { display:inline-grid; grid-auto-flow:column; padding:2px; border-radius:8px; background:var(--md-surface-lowest); box-shadow:inset 0 0 0 1px var(--fg-06); }
+:is(.hy, .hy-dlg) .choice.full { display:grid; grid-auto-columns:1fr; }
+:is(.hy, .hy-dlg) .choice button { position:relative; height:28px; padding:0 12px; border:0; background:none; border-radius:8px; cursor:pointer; color:var(--t2); font-weight:500; white-space:nowrap; }
+:is(.hy, .hy-dlg) .choice button:hover:not(:disabled) { color:var(--t1); }
+:is(.hy, .hy-dlg) .choice button[aria-checked="true"] { color:var(--t1); }
+:is(.hy, .hy-dlg) .choice .th { position:absolute; inset:0; border-radius:8px; background:var(--thumb); box-shadow:0 1px 2px var(--sh-45), inset 0 0 0 1px var(--fg-08); }
+:is(.hy, .hy-dlg) .choice .lab { position:relative; }
+:is(.hy, .hy-dlg) .choice[aria-disabled] { opacity:.55; }
+:is(.hy, .hy-dlg) .choice button:disabled { cursor:default; }
 
 .hy .row2 { padding-bottom:0; }
 .hy .tabs { display:flex; gap:22px; align-self:stretch; }
@@ -752,9 +752,9 @@ export const CSS = `
   .hy .row-btn { min-width:80px; }
 }
 
-.hy .choice { background:transparent; box-shadow:inset 0 0 0 1px var(--hair); }
-.hy .choice .th { background:var(--ink-16); box-shadow:inset 0 0 0 1px var(--ink-50); }
-.hy .choice button[aria-checked="true"] { color:var(--ink-t-strong); }
+:is(.hy, .hy-dlg) .choice { background:transparent; box-shadow:inset 0 0 0 1px var(--hair); }
+:is(.hy, .hy-dlg) .choice .th { background:var(--ink-16); box-shadow:inset 0 0 0 1px var(--ink-50); }
+:is(.hy, .hy-dlg) .choice button[aria-checked="true"] { color:var(--ink-t-strong); }
 
 .hy .field, .hy .search { height:34px; border-radius:8px; background:var(--md-surface-lowest); box-shadow:inset 0 0 0 1px var(--fg-08), inset 0 1px 2px var(--sh-35); transition:box-shadow .16s; }
 .hy .field:hover, .hy .search:hover { box-shadow:inset 0 0 0 1px var(--fg-14), inset 0 1px 2px var(--sh-35); }

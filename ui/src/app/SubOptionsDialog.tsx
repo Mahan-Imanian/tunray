@@ -29,7 +29,7 @@ function preview(filter: string, names: string[]): { kept: number } | { bad: tru
 }
 
 /** Servers that can carry this subscription's servers: from outside it, not OpenVPN, without an entry of their own. */
-export function entryChoices(sub: SubView, subs: SubView[], servers: ServerView[]) {
+function entryChoices(sub: SubView, subs: SubView[], servers: ServerView[]) {
   const chained = new Set(subs.filter((s) => s.entry).map((s) => s.name))
   return servers.filter((s) => s.group !== sub.name && s.protocol !== 'OpenVPN' && !chained.has(s.group))
 }
