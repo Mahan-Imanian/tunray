@@ -35,6 +35,10 @@ versions may change behaviour and settings.
 
 - The line under the sidebar's mode switch that described each mode.
 
+### Fixed
+
+- VPN mode keeps trying for up to 3 minutes when Windows refuses to add its adapter (problem code 0x1F), instead of failing after two tries. On one PC this followed a tunnel adapter closing (TunRay's own OpenVPN adapter, or another VPN's). It usually cleared by the next try, twice lasted about 1.5 and 2.5 minutes, and meanwhile broke other apps' tunnel adapters too.
+
 ## [0.2.10] - 2026-12-09
 
 ### Added
