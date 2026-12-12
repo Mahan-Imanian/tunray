@@ -25,11 +25,15 @@ pub struct Subscription {
     /// Which servers of a download to keep, by name. See `NameFilter`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filter: Option<String>,
+    /// The id of a server every server of this subscription is reached through, as PattN's "Previous proxy". Not one
+    /// of this subscription's own servers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<String>,
 }
 
 impl Subscription {
     pub fn new(id: String, name: String, url: String) -> Self {
-        Self { id, name, url, updated_at: None, error: None, auto: true, meta: SubMeta::default(), user_agent: None, filter: None }
+        Self { id, name, url, updated_at: None, error: None, auto: true, meta: SubMeta::default(), user_agent: None, filter: None, entry: None }
     }
 }
 

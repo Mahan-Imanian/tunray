@@ -219,6 +219,8 @@ const RETEST_CONCURRENCY: usize = 4;
 pub struct SubOptions {
     pub user_agent: Option<String>,
     pub filter: Option<String>,
+    /// A server id. Empty goes back to none.
+    pub entry: Option<String>,
 }
 
 /// Checks and tidies settings from the window or a backup. Values out of range are clamped, and ones that can't
@@ -318,10 +320,22 @@ fn is_proxy_server(p: &Profile) -> bool {
     matches!(p.protocol, vpn_core::model::Protocol::Socks { .. } | vpn_core::model::Protocol::Http { .. })
 }
 
-/// An older service can't read a SOCKS or HTTP server at all, so the Start is refused here with the reason.
+/// Said when a WARP server, or a server behind an entry server, is used in VPN mode with a service from before them.
+const MASQUE_OLD_SERVICE: &str = "WARP servers and entry servers in VPN mode need a newer TunRay service";
+
+/// A WARP MASQUE server, or one reached through an entry server: only a service from 0.2.11 on can read it.
+fn needs_masque_service(p: &Profile) -> bool {
+    matches!(p.protocol, vpn_core::model::Protocol::Masque { .. }) || vpn_core::chain::entry_of(p).is_some()
+}
+
+/// An older service can't read a SOCKS, HTTP or WARP server, or an entry server, so the Start is refused here with
+/// the reason.
 fn proxy_server_check(p: &Profile, service_version: u32) -> Result<(), String> {
-    if is_proxy_server(p) && service_version < vpn_svc::proto::PROXY_SERVER_VERSION {
+    if (is_proxy_server(p) || vpn_core::chain::entry_of(p).is_some_and(|e| is_proxy_server(&e))) && service_version < vpn_svc::proto::PROXY_SERVER_VERSION {
         return Err(format!("{PROXY_OLD_SERVICE}. Reinstall TunRay to update it, or use App ports or Whole PC with this server."));
+    }
+    if needs_masque_service(p) && service_version < vpn_svc::proto::MASQUE_VERSION {
+        return Err(format!("{MASQUE_OLD_SERVICE}. Reinstall TunRay to update it, or use App ports or Whole PC with this server."));
     }
     Ok(())
 }
@@ -366,6 +380,16 @@ fn server_dns_reason() -> String {
 
 /// The full error text still goes to the log. A start that failed on this PC is kept as it is: the words Xray adds
 /// to it ("unable to set DNS", "unexpected EOF") would otherwise read as a fault of the server.
+/// Why getting WARP keys failed, in words the window shows. Cloudflare's own answer is kept in the log.
+fn warp_failure(e: &anyhow::Error) -> String {
+    let text = format!("{e:#}");
+    if text.contains("couldn't be reached") {
+        "Cloudflare's WARP registration couldn't be reached. It's filtered on some networks: connect to a server first, then try again, and TunRay asks through it.".into()
+    } else {
+        format!("Cloudflare didn't give WARP keys: {}", plain_error(&text))
+    }
+}
+
 pub fn plain_error(e: &str) -> String {
     let l = e.to_ascii_lowercase();
     if l.contains("address already in use") || l.contains("only one usage") {
@@ -499,6 +523,7 @@ fn local_failure(detail: &str) -> bool {
         FRAGMENT_OLD_SERVICE,
         FINALMASK_OLD_SERVICE,
         PROXY_OLD_SERVICE,
+        MASQUE_OLD_SERVICE,
     ]
     .iter()
     .any(|m| detail.contains(m))
@@ -590,6 +615,7 @@ const CAUSES: &[(&str, &[&str])] = &[
     ("fragment_old_service", &[FRAGMENT_OLD_SERVICE]),
     ("finalmask_old_service", &[FINALMASK_OLD_SERVICE]),
     ("proxy_old_service", &[PROXY_OLD_SERVICE]),
+    ("masque_old_service", &[MASQUE_OLD_SERVICE]),
     ("insecure_link", &["turns certificate checks off (insecure=1)"]),
     ("ovpn_auth_refused", &[vpn_svc::proto::OVPN_AUTH_REFUSED]),
     ("ovpn_turned_away", &[vpn_svc::proto::OVPN_TURNED_AWAY]),
@@ -815,6 +841,37 @@ fn log_level(line: &str) -> &'static str {
         "debug"
     } else {
         "info"
+    }
+}
+
+impl Inner {
+    /// `p` with its subscription's entry server in front, ready for a core. Never saved.
+    fn with_entry(&self, p: &Profile) -> Profile {
+        let entry = self.subs.iter().find(|s| s.name == p.group).and_then(|s| s.entry.as_deref()).and_then(|id| self.profiles.iter().find(|x| x.id == id));
+        match entry {
+            Some(e) => vpn_core::chain::attach(p, e),
+            None => p.clone(),
+        }
+    }
+
+    /// Clears entries whose server is gone, after a subscription update replaced its servers.
+    fn prune_entries(&mut self) {
+        let ids: std::collections::HashSet<&str> = self.profiles.iter().map(|p| p.id.as_str()).collect();
+        let gone: Vec<String> = self.subs.iter().filter_map(|s| s.entry.clone()).filter(|e| !ids.contains(e.as_str())).collect();
+        for id in gone {
+            self.entry_moved(&id, None);
+        }
+    }
+
+    fn is_entry(&self, id: &str) -> bool {
+        self.subs.iter().any(|s| s.entry.as_deref() == Some(id))
+    }
+
+    /// Points entries at a server's new id, or clears them when it's gone.
+    fn entry_moved(&mut self, old: &str, new: Option<&str>) {
+        for s in self.subs.iter_mut().filter(|s| s.entry.as_deref() == Some(old)) {
+            s.entry = new.map(str::to_string);
+        }
     }
 }
 
@@ -1281,6 +1338,16 @@ impl Daemon {
                     speed_at: r.speed_at,
                     hops_ports: vpn_core::antifilter::hops_ports(p),
                     can_pin: vpn_core::certpin::can_pin(p),
+                    warp: match &p.protocol {
+                        vpn_core::model::Protocol::Masque { http2, .. } => Some(vpn_ipc::WarpView {
+                            http2: *http2,
+                            sni: match &p.security {
+                                vpn_core::model::Security::Tls { sni: Some(s), .. } => s.clone(),
+                                _ => vpn_core::warp::DEFAULT_SNI.into(),
+                            },
+                        }),
+                        _ => None,
+                    },
                 }
             })
             .collect();
@@ -1325,6 +1392,7 @@ impl Daemon {
                     updating: inner.updating.contains(&s.id),
                     user_agent: s.user_agent.clone(),
                     filter: s.filter.clone(),
+                    entry: s.entry.clone(),
                     info: (s.meta != vpn_core::parse::SubMeta::default()).then(|| SubInfo {
                         upload: s.meta.upload,
                         download: s.meta.download,
@@ -1511,6 +1579,9 @@ impl Daemon {
         let mut inner = self.inner.lock().await;
         inner.profiles.retain(|p| !ids.contains(&p.id));
         inner.results.retain(|k, _| !ids.contains(k));
+        for id in &ids {
+            inner.entry_moved(id, None);
+        }
         self.persist(&inner);
         drop(inner);
         self.broadcast_state().await;
@@ -1532,6 +1603,8 @@ impl Daemon {
                 .iter()
                 .filter(|p| {
                     Some(&p.id) != live.as_ref()
+                        // A subscription's entry server stays: removing it would change where those servers go.
+                        && !inner.is_entry(&p.id)
                         && match inner.results.get(&p.id).and_then(|r| r.real.as_ref()) {
                             Some(LastResult::Failed { reason }) => with_lookup_failures || cause_of(reason) != Some("server_dns"),
                             _ => false,
@@ -1782,7 +1855,12 @@ impl Daemon {
         let send = |r: &tester::TestResult| {
             let _ = tx.send(r.clone());
         };
-        // OpenVPN servers get their own reachability check since Xray can't run them.
+        // OpenVPN servers get their own reachability check since Xray can't run them. The others go through their
+        // subscription's entry server, as a connect would.
+        let profiles: Vec<Profile> = {
+            let inner = self.inner.lock().await;
+            profiles.iter().map(|p| inner.with_entry(p)).collect()
+        };
         let (ovpn, xray): (Vec<Profile>, Vec<Profile>) = profiles.iter().cloned().partition(|p| matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }));
         let ovpn_task = {
             let (tx, opts, cancel) = (tx.clone(), opts.clone(), cancel.clone());
@@ -1856,6 +1934,10 @@ impl Daemon {
                 None => Default::default(),
             };
             (speed_options(&inner.settings, concurrency, Some(self.hold_tests.subscribe())), live_ovpn, around)
+        };
+        let profiles: Vec<Profile> = {
+            let inner = self.inner.lock().await;
+            profiles.iter().map(|p| inner.with_entry(p)).collect()
         };
         let (ovpn, xray): (Vec<Profile>, Vec<Profile>) = profiles.iter().cloned().partition(|p| matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }));
         let mut ok = 0usize;
@@ -2254,7 +2336,7 @@ impl Daemon {
                 }
                 return Ok(());
             }
-            let profile = inner.profiles.iter().find(|p| p.id == id).cloned().context("That server no longer exists")?;
+            let profile = inner.profiles.iter().find(|p| p.id == id).map(|p| inner.with_entry(p)).context("That server no longer exists")?;
             if let vpn_core::model::Protocol::OpenVpn { needs_auth, auth, .. } = &profile.protocol {
                 if !inner.settings.vpn_mode || inner.vpn_service == "missing" {
                     bail!("OpenVPN servers work in VPN mode only. Turn on VPN mode to use this server.");
@@ -2894,7 +2976,10 @@ impl Daemon {
         let Ok((_, bin)) = self.cores.active_binary() else { return Failover::Down };
         // The live server races too, from a fresh connection, unless that was already tried a moment ago.
         let healed_lately = self.healed_at.lock().ok().and_then(|g| *g).is_some_and(|t| t.elapsed() < Duration::from_secs(60));
-        let mut racers: Vec<Profile> = candidates.iter().map(|p| self.pinned(p)).collect();
+        let mut racers: Vec<Profile> = {
+            let inner = self.inner.lock().await;
+            candidates.iter().map(|p| inner.with_entry(&self.pinned(p))).collect()
+        };
         if !healed_lately {
             racers.push(self.pinned(&current));
         }
@@ -4130,7 +4215,7 @@ impl Daemon {
         let (dns, probe) = (settings.vpn_dns.clone(), settings.probe_url.clone());
         // Asked each time, since the service can be updated while the engine runs.
         let shaped = needs_finalmask(&vpn_core::antifilter::with_shaping(&profile, &shaping(&settings)));
-        let version = if settings.kill_switch || shaped || is_proxy_server(&profile) || (settings.fragment && vpn_core::antifilter::fragment_applies(&profile)) {
+        let version = if settings.kill_switch || shaped || is_proxy_server(&profile) || needs_masque_service(&profile) || (settings.fragment && vpn_core::antifilter::fragment_applies(&profile)) {
             self.svc_call(vpn_svc::proto::Request::Hello).await.and_then(|v| Ok(serde_json::from_value::<vpn_svc::proto::Hello>(v)?.version)).map_err(|e| format!("{e:#}"))
         } else {
             Ok(vpn_svc::proto::PROTOCOL_VERSION)
@@ -4605,6 +4690,7 @@ impl Daemon {
                     let m = subs::merge(&mut inner.profiles, &sub.name, fresh, live.as_deref());
                     let ids: std::collections::HashSet<String> = inner.profiles.iter().map(|p| p.id.clone()).collect();
                     inner.results.retain(|k, _| ids.contains(k));
+                    inner.prune_entries();
                     Ok(m)
                 }
             }
@@ -4716,6 +4802,24 @@ impl Daemon {
         let mut inner = self.inner.lock().await;
         let taken: Vec<String> = inner.subs.iter().filter(|s| s.id != id).map(|s| s.name.clone()).collect();
         let Some(i) = inner.subs.iter().position(|s| s.id == id) else { bail!("That subscription no longer exists") };
+        let entry = match options.entry.as_deref().map(str::trim) {
+            None => None,
+            Some("") => Some(None),
+            Some(e) => {
+                let group = &inner.subs[i].name;
+                let p = inner.profiles.iter().find(|p| p.id == e).context("That entry server is no longer in your list")?;
+                if &p.group == group {
+                    bail!("Pick a server from outside this subscription as its entry");
+                }
+                if matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }) {
+                    bail!("An OpenVPN server can't be an entry for other servers");
+                }
+                if inner.subs.iter().any(|s| s.name == p.group && s.entry.is_some()) {
+                    bail!("That server has an entry server of its own. Pick one without.");
+                }
+                Some(Some(e.to_string()))
+            }
+        };
         if let Some(name) = name.map(|n| n.trim().to_string()) {
             if name.is_empty() || name.len() > 80 {
                 bail!("Give the subscription a name of up to 80 characters");
@@ -4740,6 +4844,9 @@ impl Daemon {
         }
         if let Some(f) = options.filter {
             inner.subs[i].filter = Some(f.trim().to_string()).filter(|f| !f.is_empty());
+        }
+        if let Some(e) = entry {
+            inner.subs[i].entry = e;
         }
         self.persist(&inner);
         drop(inner);
@@ -4842,11 +4949,67 @@ impl Daemon {
                 bail!("That link can't be read. The Logs page says why.");
             }
         };
+        let new_id = self
+            .put_in_place(&id, |old| {
+                if matches!(old.protocol, vpn_core::model::Protocol::OpenVpn { .. }) {
+                    bail!("OpenVPN servers have no link to edit");
+                }
+                Ok(fresh)
+            })
+            .await?;
+        Ok(new_id)
+    }
+
+    /// Gets new WARP keys and adds a WARP MASQUE server with them. Cloudflare's WARP API is asked directly, and through
+    /// the live connection if that fails, since the API is filtered on some networks.
+    pub async fn add_warp(self: &Arc<Self>, name: String, http2: bool, sni: String) -> Result<String> {
+        let name = name.trim();
+        let name = if name.is_empty() { vpn_core::warp::GROUP } else { name };
+        if name.chars().count() > 80 {
+            bail!("Give the server a name of up to 80 characters");
+        }
+        if !vpn_core::warp::valid_sni(&sni) {
+            bail!("The SNI must be a domain name, such as chatgpt.com");
+        }
+        let via = self.inner.lock().await.session.as_ref().map(|s| s.socks_url());
+        let keys = match vpn_core::warp::register(&reqwest::Client::builder().no_proxy().build()?).await {
+            Ok(k) => k,
+            Err(direct) => match via {
+                Some(url) => {
+                    self.push_log("info", "app", format!("Getting WARP keys directly failed, so they come through the connection: {direct:#}"));
+                    vpn_core::warp::register(&reqwest::Client::builder().proxy(reqwest::Proxy::all(&url)?).build()?).await.map_err(|e| anyhow::anyhow!("{}", warp_failure(&e)))?
+                }
+                None => bail!("{}", warp_failure(&direct)),
+            },
+        };
+        let p = vpn_core::warp::profile(&keys, name, http2, &sni);
+        let id = p.id.clone();
+        let mut inner = self.inner.lock().await;
+        if !inner.profiles.iter().any(|x| x.id == id) {
+            inner.profiles.push(p);
+        }
+        self.persist(&inner);
+        drop(inner);
+        self.push_log("info", "app", format!("Added the WARP server {name} with new keys"));
+        self.broadcast_state().await;
+        Ok(id)
+    }
+
+    /// Changes a WARP MASQUE server's transport and TLS name.
+    pub async fn edit_warp(self: &Arc<Self>, id: String, http2: bool, sni: String) -> Result<String> {
+        if !vpn_core::warp::valid_sni(&sni) {
+            bail!("The SNI must be a domain name, such as chatgpt.com");
+        }
+        self.put_in_place(&id, |old| vpn_core::warp::retuned(old, http2, &sni).context("That isn't a WARP server")).await
+    }
+
+    /// Replaces a saved server with what `next` makes of it, keeping its name and group, and moves what pointed at
+    /// its old id to the new one. Refused while the server is in use.
+    async fn put_in_place(self: &Arc<Self>, id: &str, next: impl FnOnce(&Profile) -> Result<Profile>) -> Result<String> {
+        let id = id.to_string();
         let mut inner = self.inner.lock().await;
         let i = inner.profiles.iter().position(|p| p.id == id).context("That server no longer exists")?;
-        if matches!(inner.profiles[i].protocol, vpn_core::model::Protocol::OpenVpn { .. }) {
-            bail!("OpenVPN servers have no link to edit");
-        }
+        let fresh = next(&inner.profiles[i])?;
         let live = inner.session.as_ref().is_some_and(|s| s.profile.id == id) || inner.vpn.as_ref().is_some_and(|(p, _)| p.id == id);
         let pending = (inner.phase == ConnPhase::Connecting && inner.target.as_deref() == Some(id.as_str())) || inner.queued.as_deref() == Some(id.as_str());
         if live || pending {
@@ -4877,6 +5040,7 @@ impl Daemon {
             if inner.vpn_prev.as_deref() == Some(id.as_str()) {
                 inner.vpn_prev = Some(new_id.clone());
             }
+            inner.entry_moved(&id, Some(&new_id));
         }
         self.persist(&inner);
         drop(inner);
@@ -5308,8 +5472,8 @@ mod link_tests {
 #[cfg(test)]
 mod kill_switch_tests {
     use super::{
-        FRAGMENT_OLD_SERVICE, KILL_SWITCH_OLD_SERVICE, PROXY_OLD_SERVICE, Settings, blocked_retry_wait, fragment_for_start, kill_options, local_failure, proxy_server_check, shaping,
-        with_insecure_hint,
+        FRAGMENT_OLD_SERVICE, KILL_SWITCH_OLD_SERVICE, MASQUE_OLD_SERVICE, PROXY_OLD_SERVICE, Settings, blocked_retry_wait, fragment_for_start, kill_options, local_failure, proxy_server_check,
+        shaping, with_insecure_hint,
     };
     use vpn_svc::proto::{KILL_SWITCH_VERSION, KillOptions};
 
@@ -5378,6 +5542,24 @@ mod kill_switch_tests {
         let e = proxy_server_check(&socks, vpn_svc::proto::PROXY_SERVER_VERSION - 1).unwrap_err();
         assert!(e.starts_with(PROXY_OLD_SERVICE) && local_failure(&e), "{e}");
         assert_eq!(super::cause_of(&e), Some("proxy_old_service"));
+    }
+
+    #[test]
+    fn an_older_service_is_not_sent_a_warp_server_or_an_entry_server() {
+        let keys = vpn_core::warp::Keys { private_key: "a2V5".into(), public_key: "cHVi".into(), address: vec!["172.16.0.2/32".into()], endpoint_h3: None };
+        let warp = vpn_core::warp::profile(&keys, "WARP", true, "chatgpt.com");
+        let vless = vpn_core::parse::parse_link("vless://1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10@203.0.113.1:443?security=tls#v").unwrap();
+        let behind = vpn_core::chain::attach(&vless, &warp);
+        for p in [&warp, &behind] {
+            assert_eq!(proxy_server_check(p, vpn_svc::proto::MASQUE_VERSION), Ok(()));
+            let e = proxy_server_check(p, vpn_svc::proto::MASQUE_VERSION - 1).unwrap_err();
+            assert!(e.starts_with(MASQUE_OLD_SERVICE) && local_failure(&e), "{e}");
+            assert_eq!(super::cause_of(&e), Some("masque_old_service"));
+        }
+        assert_eq!(proxy_server_check(&vless, 1), Ok(()));
+        // A SOCKS entry needs what a SOCKS server needs.
+        let socks = vpn_core::parse::parse_link("socks://dXNlcjpwYXNz@203.0.113.1:1080#s").unwrap();
+        assert!(proxy_server_check(&vpn_core::chain::attach(&vless, &socks), vpn_svc::proto::PROXY_SERVER_VERSION - 1).unwrap_err().starts_with(PROXY_OLD_SERVICE));
     }
 
     #[test]
@@ -5794,7 +5976,7 @@ mod sub_option_tests {
         let d = dir("edit");
         let daemon = Daemon::new(d.clone(), CoreStore::new(d.join("cores")));
         daemon.inner.lock().await.subs.push(Subscription::new("s1".into(), "Provider".into(), "https://example.com/sub".into()));
-        let opts = |ua: Option<&str>, f: Option<&str>| SubOptions { user_agent: ua.map(String::from), filter: f.map(String::from) };
+        let opts = |ua: Option<&str>, f: Option<&str>| SubOptions { user_agent: ua.map(String::from), filter: f.map(String::from), entry: None };
         let e = daemon.edit_sub("s1".into(), Some("Renamed".into()), None, None, opts(None, Some("(open"))).await.unwrap_err();
         assert_eq!(e.to_string(), "That name filter isn't a pattern TunRay can read");
         assert!(daemon.edit_sub("s1".into(), None, None, None, opts(Some("bad\nagent"), None)).await.is_err());
@@ -5810,6 +5992,39 @@ mod sub_option_tests {
         let inner = daemon.inner.lock().await;
         assert!(inner.subs[0].user_agent.is_none() && inner.subs[0].filter.is_none(), "empty values go back to the defaults");
         drop(inner);
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn an_entry_server_is_checked_rides_along_and_follows_its_server() {
+        let d = dir("entry");
+        let daemon = Daemon::new(d.clone(), CoreStore::new(d.join("cores")));
+        let mut member = vpn_core::parse::parse_link("vless://1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10@203.0.113.1:443?security=tls#m").unwrap();
+        member.group = "Provider".into();
+        let keys = vpn_core::warp::Keys { private_key: "a2V5".into(), public_key: "cHVi".into(), address: vec!["172.16.0.2/32".into()], endpoint_h3: None };
+        let warp = vpn_core::warp::profile(&keys, "WARP", true, "chatgpt.com");
+        let (mid, wid) = (member.id.clone(), warp.id.clone());
+        {
+            let mut inner = daemon.inner.lock().await;
+            inner.subs.push(Subscription::new("s1".into(), "Provider".into(), "https://example.com/sub".into()));
+            inner.profiles.extend([member, warp]);
+        }
+        let entry = |e: &str| SubOptions { entry: Some(e.into()), ..Default::default() };
+        let e = daemon.edit_sub("s1".into(), None, None, None, entry(&mid)).await.unwrap_err();
+        assert_eq!(e.to_string(), "Pick a server from outside this subscription as its entry");
+        assert!(daemon.edit_sub("s1".into(), None, None, None, entry("missing")).await.is_err());
+        daemon.edit_sub("s1".into(), None, None, None, entry(&wid)).await.unwrap();
+        {
+            let inner = daemon.inner.lock().await;
+            let m = inner.profiles.iter().find(|p| p.id == mid).unwrap();
+            assert_eq!(vpn_core::chain::entry_of(&inner.with_entry(m)).map(|e| e.id), Some(wid.clone()));
+            assert!(vpn_core::chain::entry_of(m).is_none(), "the saved server stays as it was");
+            assert!(inner.is_entry(&wid));
+        }
+        daemon.remove(vec![wid.clone()]).await.unwrap();
+        assert!(daemon.inner.lock().await.subs[0].entry.is_none(), "a removed entry server is cleared");
+        daemon.edit_sub("s1".into(), None, None, None, entry("")).await.unwrap();
         drop(daemon);
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -5845,7 +6060,7 @@ mod sub_option_tests {
         assert!(seen.lock().unwrap().iter().all(|ua| ua == "clash.meta/1.18"), "{:?}", seen.lock().unwrap());
         assert!(!seen.lock().unwrap().is_empty());
         // A filter that matches nothing is reported and leaves the servers as they were.
-        daemon.edit_sub("s1".into(), None, None, None, SubOptions { user_agent: Some(String::new()), filter: Some("nothing-like-this".into()) }).await.unwrap();
+        daemon.edit_sub("s1".into(), None, None, None, SubOptions { user_agent: Some(String::new()), filter: Some("nothing-like-this".into()), entry: None }).await.unwrap();
         let up = daemon.update_sub("s1").await;
         assert_eq!(up.error.as_deref(), Some("None of its servers match the name filter"));
         assert_eq!(daemon.inner.lock().await.profiles.iter().filter(|p| p.group == "Provider").count(), 2);

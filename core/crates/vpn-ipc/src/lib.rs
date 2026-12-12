@@ -122,6 +122,25 @@ pub enum Request {
         /// A pattern for server names: only matching servers are kept, or with a leading `!` only the others.
         #[serde(default)]
         filter: Option<String>,
+        /// The id of a server every server of the subscription is reached through. Empty goes back to none.
+        #[serde(default)]
+        entry: Option<String>,
+    },
+    /// Gets new Cloudflare WARP keys and adds a WARP MASQUE server with them. Replies with `{ "id": new id }`.
+    AddWarp {
+        name: String,
+        /// HTTP/2 over TCP when true, HTTP/3 over QUIC when false.
+        http2: bool,
+        /// The TLS name the network sees. Empty means Cloudflare's own.
+        #[serde(default)]
+        sni: String,
+    },
+    /// Changes a WARP MASQUE server's transport and TLS name. Replies with `{ "id": new id }`.
+    EditWarp {
+        id: String,
+        http2: bool,
+        #[serde(default)]
+        sni: String,
     },
     /// Forgets a subscription. With `servers` its servers go too, otherwise they stay as a plain group.
     RemoveSub {
@@ -269,6 +288,15 @@ pub struct ServerView {
     /// A TLS server whose link turns certificate checks off and pins nothing, so its certificate can be trusted.
     #[serde(default)]
     pub can_pin: bool,
+    /// A Cloudflare WARP MASQUE server: its HTTP version and the SNI it shows.
+    #[serde(default)]
+    pub warp: Option<WarpView>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct WarpView {
+    pub http2: bool,
+    pub sni: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -401,6 +429,9 @@ pub struct SubView {
     pub user_agent: Option<String>,
     #[serde(default)]
     pub filter: Option<String>,
+    /// The id of the server its servers are reached through.
+    #[serde(default)]
+    pub entry: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -589,7 +620,13 @@ mod tests {
         let old: Request = serde_json::from_str(r#"{"type":"edit_sub","id":"s","auto":false}"#).unwrap();
         assert!(matches!(old, Request::EditSub { user_agent: None, filter: None, auto: Some(false), .. }));
         let new: Request = serde_json::from_str(r#"{"type":"edit_sub","id":"s","user_agent":"clash","filter":"!test"}"#).unwrap();
-        assert!(matches!(new, Request::EditSub { user_agent: Some(u), filter: Some(f), .. } if u == "clash" && f == "!test"));
+        assert!(matches!(new, Request::EditSub { user_agent: Some(u), filter: Some(f), entry: None, .. } if u == "clash" && f == "!test"));
+        let entry: Request = serde_json::from_str(r#"{"type":"edit_sub","id":"s","entry":"abc"}"#).unwrap();
+        assert!(matches!(entry, Request::EditSub { entry: Some(e), .. } if e == "abc"));
+        let warp: Request = serde_json::from_str(r#"{"type":"add_warp","name":"WARP","http2":true,"sni":"chatgpt.com"}"#).unwrap();
+        assert!(matches!(warp, Request::AddWarp { http2: true, sni, .. } if sni == "chatgpt.com"));
+        let retune: Request = serde_json::from_str(r#"{"type":"edit_warp","id":"w","http2":false}"#).unwrap();
+        assert!(matches!(retune, Request::EditWarp { http2: false, sni, .. } if sni.is_empty()));
         assert!(matches!(serde_json::from_str(r#"{"type":"save_backup"}"#).unwrap(), Request::SaveBackup));
         let restore: Request = serde_json::from_str(r#"{"type":"restore_backup","base64":"e30=","mode":"replace"}"#).unwrap();
         assert!(matches!(restore, Request::RestoreBackup { mode: RestoreMode::Replace, settings: false, .. }));
