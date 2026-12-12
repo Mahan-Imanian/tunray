@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
-import { Copy, CircleGauge, Filter, Gauge, KeyRound, Link2, Pencil, Play, Plus, Power, QrCode, Repeat, ShieldCheck, SquarePen, Trash2 } from 'lucide-react'
+import { Cloud, Copy, CircleGauge, Filter, Gauge, KeyRound, Link2, Pencil, Play, Plus, Power, QrCode, Repeat, ShieldCheck, SquarePen, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
 import { Signal } from './controls'
@@ -32,6 +32,7 @@ type Props = {
   onShowQr: (id: string) => void
   shareCount: number
   onEditLink: (s: Row) => void
+  onWarp?: (s: Row) => void
   onShowGroup: (group: string) => void
   onRemove: (id: string) => void
   onTestAll: () => void
@@ -110,6 +111,11 @@ export function ServerMenu(p: Props) {
       {s.can_pin && p.onTrust && (
         <ContextMenuItem onClick={() => p.onTrust?.(s)}>
           <ShieldCheck /> {t('Trust certificate…')}
+        </ContextMenuItem>
+      )}
+      {s.warp && p.onWarp && (
+        <ContextMenuItem onClick={() => p.onWarp?.(s)}>
+          <Cloud /> {t('WARP settings…')}
         </ContextMenuItem>
       )}
       {canShare(s) && (

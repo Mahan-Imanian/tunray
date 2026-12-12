@@ -28,23 +28,30 @@ function preview(filter: string, names: string[]): { kept: number } | { bad: tru
   }
 }
 
-/** Per-subscription download options: the User-Agent sent to the provider and a filter on server names. */
-export function SubOptionsDialog({ sub, servers, call, onClose }: { sub: SubView | null; servers: ServerView[]; call: Call; onClose: () => void }) {
+/** Servers that can carry this subscription's servers: from outside it, not OpenVPN, without an entry of their own. */
+export function entryChoices(sub: SubView, subs: SubView[], servers: ServerView[]) {
+  const chained = new Set(subs.filter((s) => s.entry).map((s) => s.name))
+  return servers.filter((s) => s.group !== sub.name && s.protocol !== 'OpenVPN' && !chained.has(s.group))
+}
+
+/** Per-subscription options: the User-Agent sent to the provider, a filter on server names, and an entry server. */
+export function SubOptionsDialog({ sub, subs, servers, call, onClose }: { sub: SubView | null; subs: SubView[]; servers: ServerView[]; call: Call; onClose: () => void }) {
   const dark = useDark()
   // Drafts tagged with the subscription they belong to, so each opening starts from its saved values.
-  const [draft, setDraft] = useState<{ for: string; ua: string; filter: string; error?: string } | null>(null)
+  const [draft, setDraft] = useState<{ for: string; ua: string; filter: string; entry: string; error?: string } | null>(null)
   const [saving, setSaving] = useState(false)
-  const cur = sub && draft?.for === sub.id ? draft : sub ? { for: sub.id, ua: sub.user_agent ?? '', filter: sub.filter ?? '' } : null
+  const cur = sub && draft?.for === sub.id ? draft : sub ? { for: sub.id, ua: sub.user_agent ?? '', filter: sub.filter ?? '', entry: sub.entry ?? '' } : null
   const names = sub ? servers.filter((s) => s.group === sub.name).map((s) => s.name) : []
   const seen = cur ? preview(cur.filter, names) : null
   const uaOk = !cur || (cur.ua.trim().length <= 200 && /^[\x20-\x7e]*$/.test(cur.ua.trim()))
-  const changed = !!sub && !!cur && (cur.ua.trim() !== (sub.user_agent ?? '') || cur.filter.trim() !== (sub.filter ?? ''))
+  const changed = !!sub && !!cur && (cur.ua.trim() !== (sub.user_agent ?? '') || cur.filter.trim() !== (sub.filter ?? '') || cur.entry !== (sub.entry ?? ''))
+  const choices = sub ? entryChoices(sub, subs, servers) : []
 
   const save = async () => {
     if (!sub || !cur || !changed || !uaOk || saving) return
     setSaving(true)
     try {
-      await call({ type: 'edit_sub', id: sub.id, user_agent: cur.ua.trim(), filter: cur.filter.trim() }, { quiet: true })
+      await call({ type: 'edit_sub', id: sub.id, user_agent: cur.ua.trim(), filter: cur.filter.trim(), entry: cur.entry }, { quiet: true })
       onClose()
       // The new options apply to a fresh download.
       void updateSubs(call, [sub.id])
@@ -89,6 +96,21 @@ export function SubOptionsDialog({ sub, servers, call, onClose }: { sub: SubView
                 : !seen || !names.length
                   ? t('A regular expression, case ignored. Start it with ! to drop the servers that match instead. Leave it empty to keep them all.')
                   : t('Keeps {kept} of the {total} servers in your list now.', { kept: seen.kept, total: names.length })}
+            </p>
+            <label>
+              {t('Entry server')}
+              <select value={cur.entry} onChange={(e) => setDraft({ ...cur, entry: e.target.value, error: undefined })} aria-describedby="sub-entry-note">
+                <option value="">{t('None: connect to its servers directly')}</option>
+                {cur.entry && !choices.some((s) => s.id === cur.entry) && <option value={cur.entry}>{t('A server that is no longer in your list')}</option>}
+                {choices.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} · {s.protocol} · {s.group}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p id="sub-entry-note" className="link-seen">
+              {t("Its servers are reached through this server, for servers that are blocked where you are. Pick a WARP server for providers that turn away addresses from your country. Some apps call it the previous proxy.")}
             </p>
             {cur.error && (
               <p className="auth-err" role="alert">

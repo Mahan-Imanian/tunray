@@ -170,7 +170,7 @@ export function Subscriptions({ subs, servers, call, disabled, onAdd }: { subs: 
           </li>
         ))}
       </ul>
-      <SubOptionsDialog sub={subs.find((s) => s.id === options) ?? null} servers={servers} call={call} onClose={() => setOptions(null)} />
+      <SubOptionsDialog sub={subs.find((s) => s.id === options) ?? null} subs={subs} servers={servers} call={call} onClose={() => setOptions(null)} />
     </div>
   )
 }

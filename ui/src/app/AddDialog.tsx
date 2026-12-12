@@ -2,14 +2,16 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { CheckCircle2, CircleAlert, ClipboardPaste, Database, FileUp, ImageUp, Loader2, QrCode, Smartphone, X } from 'lucide-react'
+import { toast } from 'sonner'
+import { CheckCircle2, CircleAlert, ClipboardPaste, Cloud, Database, FileUp, ImageUp, Loader2, QrCode, Smartphone, X } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { t } from './i18n'
 import { CONFIG_ACCEPT, describe, imageOf, importable, sourceFor } from './importing'
 import type { DetectedApp, ImportSource, Request } from './types'
 import { useDark } from './theme'
+import { WarpAdd } from './WarpDialog'
 
-export type Source = 'paste' | 'file' | 'qr' | 'apps' | 'phone'
+export type Source = 'paste' | 'file' | 'qr' | 'apps' | 'phone' | 'warp'
 
 const FORMATS = ['vless://', 'vmess://', 'trojan://', 'ss://', 'hy2://', 'socks://', 'https://', 'base64', 'Clash', 'sing-box', 'Xray JSON', '.ovpn']
 
@@ -19,6 +21,7 @@ const SOURCES = (): [Source, typeof QrCode, string, string][] => [
   ['qr', QrCode, t('QR code'), t('A screenshot or a photo')],
   ['apps', Database, t('Another app'), t('v2rayN, NekoRay or Throne')],
   ['phone', Smartphone, t('Your phone'), t('v2rayNG, Hiddify or NekoBox')],
+  ['warp', Cloud, t('WARP'), t('Cloudflare WARP over MASQUE')],
 ]
 
 export function AddDialog({
@@ -342,6 +345,17 @@ export function AddDialog({
                 )}
                 <p className="add-note">{t('The other app is only read, never changed. Its subscriptions come along and keep updating here.')}</p>
               </div>
+            )}
+
+            {source === 'warp' && (
+              <WarpAdd
+                call={call}
+                demo={demo}
+                onAdded={() => {
+                  onOpenChange(false)
+                  toast.success(t('WARP server added'), { description: t('Its keys were made for this PC. Test it, or pick it as the entry server in a subscription\'s options.') })
+                }}
+              />
             )}
 
             {source === 'phone' && (

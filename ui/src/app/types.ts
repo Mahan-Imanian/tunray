@@ -31,6 +31,8 @@ export type ServerView = {
   hops_ports?: boolean
   /** A TLS server whose link turns certificate checks off (insecure=1), so its certificate can be trusted instead. */
   can_pin?: boolean
+  /** A Cloudflare WARP MASQUE server: HTTP/2 over TCP or HTTP/3 over QUIC, and the TLS name the network sees. */
+  warp?: { http2: boolean; sni: string } | null
 }
 
 export type ConnView = {
@@ -90,6 +92,7 @@ export type FailureCause =
   | 'fragment_old_service'
   | 'finalmask_old_service'
   | 'proxy_old_service'
+  | 'masque_old_service'
   | 'insecure_link'
 
 export type Snapshot = {
@@ -106,8 +109,9 @@ export type Snapshot = {
 }
 
 export type SubInfo = { upload: number | null; download: number | null; total: number | null; expire: number | null; title: string | null; update_hours: number | null; support_url: string | null; web_page_url: string | null }
-/** `user_agent` replaces TunRay's own when downloading. `filter` keeps only servers whose name matches, or with a leading ! only the others. */
-export type SubView = { id: string; name: string; url: string; updated_at: number | null; error: string | null; auto: boolean; count: number; updating: boolean; info?: SubInfo | null; user_agent?: string | null; filter?: string | null }
+/** `user_agent` replaces TunRay's own when downloading. `filter` keeps only servers whose name matches, or with a leading ! only the others.
+ * `entry`: the id of a server outside the subscription that its servers are reached through. */
+export type SubView = { id: string; name: string; url: string; updated_at: number | null; error: string | null; auto: boolean; count: number; updating: boolean; info?: SubInfo | null; user_agent?: string | null; filter?: string | null; entry?: string | null }
 /** `filtered`: servers in the download that the name filter left out. */
 export type SubUpdate = { id: string; name: string; added: number; removed: number; total: number; error: string | null; filtered?: number }
 export type RestoreMode = 'merge' | 'replace'
@@ -211,8 +215,10 @@ export type Request =
   | { type: 'restore_backup'; base64: string; mode: RestoreMode; settings: boolean }
   | { type: 'detect_apps' }
   | { type: 'update_subs'; ids: string[] | null }
-  | { type: 'edit_sub'; id: string; name?: string | null; url?: string | null; auto?: boolean | null; user_agent?: string | null; filter?: string | null }
+  | { type: 'edit_sub'; id: string; name?: string | null; url?: string | null; auto?: boolean | null; user_agent?: string | null; filter?: string | null; entry?: string | null }
   | { type: 'remove_sub'; id: string; servers: boolean }
+  | { type: 'add_warp'; name: string; http2: boolean; sni: string }
+  | { type: 'edit_warp'; id: string; http2: boolean; sni: string }
   | { type: 'rename_server'; id: string; name: string }
   | { type: 'export_links'; ids: string[] }
   | { type: 'replace_server'; id: string; link: string }

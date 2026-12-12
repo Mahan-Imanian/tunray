@@ -1263,6 +1263,11 @@ export const CSS = `
 .auth-form label { display:flex; flex-direction:column; gap:6px; font-size:12px; color:var(--t2); }
 .auth-form input { height:34px; border-radius:8px; border:0; padding:0 10px; background:var(--fg-06); box-shadow:inset 0 0 0 1px var(--line); color:var(--t1); font:13px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; outline:none; }
 .auth-form input:focus { box-shadow:inset 0 0 0 2px var(--accent-ink); }
+.auth-form select { height:34px; border-radius:8px; border:0; padding:0 8px; background:var(--fg-06); box-shadow:inset 0 0 0 1px var(--line); color:var(--t1); font:13px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; outline:none; }
+.auth-form select:focus-visible { box-shadow:inset 0 0 0 2px var(--accent-ink); }
+.warp-row { display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:12px; color:var(--t2); }
+.add-dlg .add-warp { flex:1; }
+.add-dlg .add-warp .add-foot { margin-top:auto; }
 .auth-form .add-foot { justify-content:flex-end; display:flex; gap:10px; }
 .auth-err { color:var(--md-error); font-size:12px; margin:0; }
 .frag-form { display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px; }

@@ -551,6 +551,7 @@ export function createDemoBackend(): Backend {
           if (f) nameFilter(f)
           x.filter = f || null
         }
+        if (req.entry != null) x.entry = req.entry || null
         pushState()
         return null
       }
@@ -637,6 +638,16 @@ export function createDemoBackend(): Backend {
       case 'clear_logs':
         logs.length = 0
         return null
+      case 'add_warp':
+        throw new Error('Works in the desktop app')
+      case 'edit_warp': {
+        const v = servers.find((x) => x.id === req.id)
+        if (!v?.warp) throw new Error("That isn't a WARP server")
+        v.warp = { http2: req.http2, sni: req.sni.trim() || 'consumer-masque.cloudflareclient.com' }
+        v.transport = req.http2 ? 'TCP' : 'UDP'
+        pushState()
+        return { id: v.id }
+      }
     }
   }
 

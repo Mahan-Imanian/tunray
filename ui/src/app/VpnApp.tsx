@@ -28,6 +28,7 @@ import { fileSource, imageOf, importable, sourceFor } from './importing'
 import { AuthDialog } from './AuthDialog'
 import { TrustDialog } from './TrustDialog'
 import { EditLinkDialog } from './EditLinkDialog'
+import { WarpSettingsDialog } from './WarpDialog'
 import { canShare, copyLinks } from './share'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -151,6 +152,7 @@ export default function VpnApp() {
   const [trustFor, setTrustFor] = useState<{ id: string; name: string } | null>(null)
   const [qrFor, setQrFor] = useState<string[] | null>(null)
   const [editFor, setEditFor] = useState<{ id: string; name: string; group: string } | null>(null)
+  const [warpFor, setWarpFor] = useState<Row | null>(null)
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
   const [menuFor, setMenuFor] = useState<string | null>(null)
   const subs = snap?.subs ?? []
@@ -1193,6 +1195,7 @@ export default function VpnApp() {
                       onShowQr={(id) => setQrFor(sharePicks(id))}
                       shareCount={picks.length > 1 && picks.includes(menuFor ?? '') ? picks.filter((id) => servers.some((x) => x.id === id && canShare(x))).length : 1}
                       onEditLink={(s) => setEditFor({ id: s.id, name: s.name, group: s.group })}
+                      onWarp={setWarpFor}
                       onShowGroup={(g) => setGroup(g)}
                       onRemove={removeOne}
                       onTestAll={() => testIds(null)}
@@ -1427,6 +1430,18 @@ export default function VpnApp() {
           if (selPick === oldId) setSel(newId)
           setMulti((m) => (m.has(oldId) ? new Set([...m].map((x) => (x === oldId ? newId : x))) : m))
           toast.success(t('Link saved. Testing the server again.'))
+          testIds([newId])
+        }}
+      />
+      <WarpSettingsDialog
+        server={warpFor}
+        call={call}
+        onClose={() => setWarpFor(null)}
+        onSaved={(oldId, newId) => {
+          setWarpFor(null)
+          if (selPick === oldId) setSel(newId)
+          setMulti((m) => (m.has(oldId) ? new Set([...m].map((x) => (x === oldId ? newId : x))) : m))
+          toast.success(t('WARP settings saved. Testing the server again.'))
           testIds([newId])
         }}
       />
