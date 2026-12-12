@@ -420,6 +420,27 @@ and no `pcs` of its own. Hysteria2 shows its certificate over
 QUIC, which this doesn't read, so those servers need a link with `pcs`. While
 the kill switch blocks traffic, the certificate can't be read.
 
+**WARP over MASQUE.** Adding a WARP server makes a new P-256 key on this PC
+and registers it with Cloudflare's WARP API (`api.cloudflareclient.com`) in
+two requests: one makes a device, the next sets its MASQUE key. The answer
+gives the endpoint's public key and the tunnel's IPv4 and IPv6 addresses.
+The engine first asks directly, and if that fails while a session runs, once
+more through the session's SOCKS port. The server becomes an Xray `masque`
+outbound with `masqueSettings.warp` holding the keys and addresses, at
+`162.159.198.2:443` for HTTP/2 (TLS with ALPN `h2`) or `162.159.198.1:443`
+for HTTP/3. The SNI goes in `tlsSettings.serverName`, and Xray checks the
+endpoint's key against the saved one whatever the SNI. In VPN mode an HTTP/3
+WARP server gets a route outside the tunnel for its address, like Hysteria2.
+
+**Entry servers.** A subscription's entry server is saved as a server id. When
+one of its servers is tested or connected, the engine adds the entry server
+as a second outbound, tagged `<tag>-via`, and points the server's
+`sockopt.dialerProxy` at it. Split and F&F settings go on the entry
+outbound, since that one meets the network. In VPN mode the service looks up
+and routes the entry server's address, not the server's, and it gets the pair
+from version 8 of its pipe protocol on. A chained
+session starts afresh on a server change instead of changing in place.
+
 ## Staying connected
 
 If Xray stops, it is started again, up to 3 times a minute in VPN mode and 5 in

@@ -59,7 +59,9 @@ or in a fork used to improve TunRay.
   Google (8.8.8.8), because Windows lookups are blocked then. When the user
   runs a speed test, it downloads from the speed test address
   (`speed.cloudflare.com` unless the user changed it in Settings › Testing).
-  Nothing contacts that address unless a speed test runs. Don't add
+  Nothing contacts that address unless a speed test runs. When the user adds
+  a WARP server, the engine registers new keys with Cloudflare's WARP API
+  (`api.cloudflareclient.com`), and at no other time. Don't add
   telemetry, accounts, remote config or other third-party lookups.
 
 ## Layout

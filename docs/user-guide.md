@@ -409,6 +409,24 @@ tests the server again. Updating the subscription keeps the trusted
 certificate as long as the provider's link still says `insecure=1`. This works for servers over TCP. A Hysteria2 link
 with `insecure=1` needs a new link with `pcs` from your provider.
 
+**Cloudflare WARP.** **Add servers › WARP** adds a Cloudflare WARP server
+over MASQUE. TunRay asks Cloudflare for a new set of WARP keys for this PC and
+saves them with the server. Pick:
+
+- **HTTP/2**, over TCP, which gets through most filters, or **HTTP/3**, over
+  QUIC, which is faster where UDP is open.
+- **SNI**: the domain the network sees in the TLS hello. A site that's allowed
+  where you are, such as `chatgpt.com`, often gets through. Leave it empty
+  for Cloudflare's own.
+
+If Cloudflare's registration is filtered on your network, connect to any
+working server first and try again: TunRay then asks through that connection.
+**WARP settings…** in the server's menu changes the HTTP version and SNI and
+keeps the keys. A WARP server has no share link, because its keys belong to
+this PC. Use it on its own, or as a subscription's **Entry server** so the
+subscription's servers are reached through WARP (see
+[Subscriptions](#subscriptions)).
+
 ## Subscriptions
 
 A subscription is a provider address TunRay downloads again to keep the list
@@ -438,6 +456,14 @@ current. Add one by pasting its `https://` address in **Add servers**.
     some providers add. The dialog shows how many of the servers in your list
     it keeps. Servers it leaves out are removed at each update. If it leaves
     none, the update fails and your servers stay as they were.
+  - **Entry server**: a server from outside this subscription that its
+    servers are reached through. Some apps call it the previous proxy. Use it
+    when a provider turns away addresses from your country, or when its
+    servers are blocked where you are but the entry server gets through. A
+    WARP server (see [Censored networks](#censored-networks)) is a common
+    pick. Tests, speed tests and connects all go through it. If you remove the
+    entry server, the subscription goes back to connecting directly. A server
+    whose own subscription has an entry server can't be one.
 
 ## Rules
 

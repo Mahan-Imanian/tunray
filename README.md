@@ -209,6 +209,12 @@ The [user guide](docs/user-guide.md) covers every setting.
   even while TunRay is in the tray.
 
 **Censored networks**
+- **Cloudflare WARP over MASQUE** with an SNI of your choice, such as
+  `chatgpt.com`, over HTTP/2 or HTTP/3. TunRay asks Cloudflare for the keys
+  when you add one.
+- **Entry server** for a subscription (the "previous proxy" of other apps):
+  its servers are reached through another server, such as WARP, for
+  providers that turn away addresses from your country.
 - **Split the TLS hello**, off by default, in **Settings › Censorship**. The
   start of each TLS or REALITY connection over TCP goes out in small pieces,
   which helps where a filter reads the server name. Which packets, the piece
@@ -298,6 +304,7 @@ The [user guide](docs/user-guide.md) covers every setting.
 | OpenVPN (VPN mode only) | UDP, TCP | TLS |
 | SOCKS5 | TCP | none, TLS |
 | HTTP proxy (no UDP) | TCP | none, TLS |
+| Cloudflare WARP over MASQUE | HTTP/2 over TCP, HTTP/3 over QUIC | TLS, any SNI |
 
 Links: `vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria2://` (and
 `hy2://`), `wireguard://`, `socks://` (and `socks5://`). HTTP proxies come
