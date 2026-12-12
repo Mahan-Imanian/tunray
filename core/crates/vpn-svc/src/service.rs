@@ -44,7 +44,7 @@ pub fn run_console() -> Result<()> {
             let _ = tokio::signal::ctrl_c().await;
             c.cancel();
         });
-        let r = crate::server::run(ctrl.clone(), cancel).await;
+        let r = crate::server::run(ctrl.clone(), cancel, false).await;
         ctrl.shutdown().await;
         r
     })
@@ -78,13 +78,16 @@ fn run_service(data: Result<std::path::PathBuf>) -> Result<()> {
         _ => ServiceControlHandlerResult::NotImplemented,
     })?;
     handle.set_service_status(status(ServiceState::StartPending, ServiceControlAccept::empty(), Duration::from_secs(10), 0))?;
+    crate::vpn::AS_SERVICE.store(true, std::sync::atomic::Ordering::Relaxed);
     let rt = runtime()?;
     let r = rt.block_on(async {
         let ctrl = Controller::new(data);
         handle.set_service_status(status(ServiceState::Running, ServiceControlAccept::STOP | ServiceControlAccept::SHUTDOWN, Duration::default(), 0))?;
-        let r = crate::server::run(ctrl.clone(), cancel).await;
+        let r = crate::server::run(ctrl.clone(), cancel, true).await;
         handle.set_service_status(status(ServiceState::StopPending, ServiceControlAccept::empty(), Duration::from_secs(15), 0))?;
         ctrl.shutdown().await;
+        let me = ctrl.clone();
+        let _ = tokio::task::spawn_blocking(move || me.set_boot_start(me.needs_boot_recovery())).await;
         r
     });
     if let Err(e) = &r {

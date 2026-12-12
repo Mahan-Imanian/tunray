@@ -61,9 +61,24 @@ pub fn query() -> SvcState {
 }
 
 /// Starts the service. Signed-in users may do this because the installer grants them the start right. The service
-/// starts at boot anyway, so this only brings back one that stopped.
+/// doesn't run until VPN mode needs it, and stops again once the app is gone.
 pub fn start() -> Result<()> {
     let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT).context("opening the service manager")?;
     let svc = manager.open_service(SERVICE_NAME, ServiceAccess::START).context("opening the TunRay service")?;
     svc.start::<&str>(&[]).context("starting the TunRay service")
+}
+
+/// Whether Windows starts the service at boot. Only the service sets this, as SYSTEM: on while a session has changed
+/// network settings, so a crash or power loss is put right at the next boot, and off again once they are restored.
+pub fn set_boot_start(on: bool) -> Result<()> {
+    let sc = std::env::var_os("SystemRoot").map(|r| std::path::PathBuf::from(r).join("System32").join("sc.exe")).unwrap_or_else(|| "sc.exe".into());
+    let mut cmd = std::process::Command::new(sc);
+    cmd.args(["config", SERVICE_NAME, "start=", if on { "auto" } else { "demand" }]);
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let out = cmd.output().context("running sc.exe")?;
+    anyhow::ensure!(out.status.success(), "sc.exe config failed: {}", String::from_utf8_lossy(&out.stdout).trim());
+    Ok(())
 }

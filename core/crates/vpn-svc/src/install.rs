@@ -47,8 +47,9 @@ pub fn install() -> Result<()> {
         name: OsString::from(SERVICE_NAME),
         display_name: OsString::from(DISPLAY_NAME),
         service_type: ServiceType::OWN_PROCESS,
-        // Automatic so it restores crash leftovers at boot, and the engine never needs admin rights to start it.
-        start_type: ServiceStartType::AutoStart,
+        // Started by the engine when VPN mode is used, and stopped once the app is gone. While a session runs the
+        // service switches itself to start at boot, so a crash or power loss is still cleaned up.
+        start_type: ServiceStartType::OnDemand,
         error_control: ServiceErrorControl::Normal,
         executable_path: exe,
         launch_arguments: vec![],
@@ -74,8 +75,8 @@ pub fn install() -> Result<()> {
         command: None,
         actions: Some(vec![restart(5), restart(30)]),
     })?;
-    // Signed-in users may start it (RP for IU); the rest is Windows' default. The app uses this to bring back a
-    // service that stopped, without asking for administrator rights.
+    // Signed-in users may start it (RP for IU); the rest is Windows' default. The engine uses this to start it for
+    // VPN mode without asking for administrator rights.
     let sc = std::env::var_os("SystemRoot").map(|r| std::path::PathBuf::from(r).join("System32").join("sc.exe")).unwrap_or_else(|| "sc.exe".into());
     let sddl = "D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWRPLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)";
     match std::process::Command::new(sc).args(["sdset", SERVICE_NAME, sddl]).output() {
@@ -83,8 +84,7 @@ pub fn install() -> Result<()> {
         Ok(o) => eprintln!("Could not let users start the service: {}", String::from_utf8_lossy(&o.stdout).trim()),
         Err(e) => eprintln!("Could not let users start the service: {e}"),
     }
-    svc.start::<&str>(&[]).context("starting the service")?;
-    println!("Installed and started {SERVICE_NAME}.");
+    println!("Installed {SERVICE_NAME}. It starts when VPN mode is used.");
     Ok(())
 }
 

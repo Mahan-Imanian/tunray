@@ -15,7 +15,7 @@
 !macro NSIS_HOOK_PREINSTALL
   !insertmacro TUNRAY_STOP_APP
   ; Stop, not uninstall: tunray-svc.exe is unlocked, but the service survives an update cancelled halfway.
-  ; POSTINSTALL reconfigures and starts it. Stopping also restores VPN-mode network settings.
+  ; POSTINSTALL reconfigures it; the engine starts it when VPN mode is used. Stopping also restores VPN-mode network settings.
   nsExec::Exec 'powershell.exe -NoProfile -NonInteractive -Command "Stop-Service -Name TunRaySvc -Force -ErrorAction SilentlyContinue"'
   Pop $0
 !macroend

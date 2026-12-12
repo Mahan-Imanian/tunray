@@ -88,8 +88,22 @@ struct Session {
     base_rules: Vec<serde_json::Value>,
 }
 
+/// Set when Windows' service manager runs this process, not `run-console`. Only then does it change its own start type.
+pub static AS_SERVICE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// How long the service stays without the app before it stops. A session still running gets the engine's grace
+/// first, since a crashed engine comes back and takes it over.
+const IDLE_EXIT: std::time::Duration = std::time::Duration::from_secs(10);
+const IDLE_EXIT_WITH_SESSION: std::time::Duration = std::time::Duration::from_secs(35);
+
+fn idle_long_enough(alone_since: std::time::Instant, busy: bool, now: std::time::Instant) -> bool {
+    now.saturating_duration_since(alone_since) >= if busy { IDLE_EXIT_WITH_SESSION } else { IDLE_EXIT }
+}
+
 pub struct Controller {
     pub elevated: bool,
+    /// Open pipe clients, and since when there have been none.
+    pipe: std::sync::Mutex<(usize, Option<std::time::Instant>)>,
     /// The protected data folder, `None` when not elevated or it could not be secured.
     data: Option<PathBuf>,
     data_error: Option<String>,
@@ -215,6 +229,8 @@ impl Controller {
             no_ipv6: Default::default(),
             ipv6_servers: Default::default(),
             kill: std::sync::Mutex::new(KillSwitch::new(firewall())),
+            // The engine that started the service connects within seconds; this gives it longer before the first check.
+            pipe: std::sync::Mutex::new((0, Some(std::time::Instant::now() + std::time::Duration::from_secs(20)))),
             events,
         });
         c.recover();
@@ -300,6 +316,11 @@ impl Controller {
         // That Stop may have run before the token above was in place.
         if stopped() {
             cancel.cancel();
+        }
+        // Before anything changes, so a crash from here on is put right at the next boot.
+        {
+            let me = self.clone();
+            let _ = tokio::task::spawn_blocking(move || me.set_boot_start(true)).await;
         }
         // Looked up while the previous session still runs: Windows answers slowly for a moment after it ends.
         let names = crate::lookup::names(&plan.profile);
@@ -871,11 +892,43 @@ impl Controller {
 
     /// A client opened the service pipe. The kill switch ends once none has had it open for a while.
     pub fn client_joined(&self) {
-        self.kill().client_joined(std::time::Instant::now());
+        let now = std::time::Instant::now();
+        self.kill().client_joined(now);
+        let mut p = self.pipe.lock().unwrap_or_else(|e| e.into_inner());
+        *p = (p.0 + 1, None);
     }
 
     pub fn client_left(&self) {
-        self.kill().client_left(std::time::Instant::now());
+        let now = std::time::Instant::now();
+        self.kill().client_left(now);
+        let mut p = self.pipe.lock().unwrap_or_else(|e| e.into_inner());
+        p.0 = p.0.saturating_sub(1);
+        if p.0 == 0 {
+            p.1 = Some(now);
+        }
+    }
+
+    /// True once the app has been gone long enough that the service should stop, taking everything with it.
+    pub fn idle_exit_due(&self, now: std::time::Instant) -> bool {
+        let Some(since) = self.pipe.lock().unwrap_or_else(|e| e.into_inner()).1 else { return false };
+        let busy = self.session.try_lock().map(|s| s.is_some()).unwrap_or(true) || self.kill().engaged();
+        idle_long_enough(since, busy, now)
+    }
+
+    /// Starts the service at boot only while something could be left to put back.
+    pub fn set_boot_start(&self, on: bool) {
+        // Test builds never touch the installed service.
+        if cfg!(test) || !AS_SERVICE.load(std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
+        if let Err(e) = vpn_svc::scm::set_boot_start(on) {
+            tracing::warn!("could not change when the service starts: {e:#}");
+        }
+    }
+
+    /// Settings an earlier session changed are still not put back.
+    pub fn needs_boot_recovery(&self) -> bool {
+        self.journal().is_some_and(|j| !j.pending().is_empty())
     }
 
     fn stage_openvpn(&self, data: &Path) -> Result<PathBuf> {
@@ -1977,8 +2030,21 @@ fn remove_stale_adapters() {
 
 #[cfg(test)]
 mod tests {
-    use super::{AFTER_LIVE_GRACE, AfterLive, adapter_failed, after_live_next, same_subnet};
+    use super::{AFTER_LIVE_GRACE, AfterLive, adapter_failed, after_live_next, idle_long_enough, same_subnet};
     use std::time::Duration;
+
+    #[test]
+    fn the_service_stops_soon_after_the_app_and_later_with_a_session_running() {
+        let t = std::time::Instant::now();
+        assert!(!idle_long_enough(t, false, t + Duration::from_secs(9)));
+        assert!(idle_long_enough(t, false, t + Duration::from_secs(10)));
+        // A crashed engine gets the kill switch's grace to come back and take the session over.
+        assert!(!idle_long_enough(t, true, t + Duration::from_secs(34)));
+        assert!(idle_long_enough(t, true, t + Duration::from_secs(35)));
+        assert!(Duration::from_secs(35) > crate::killswitch::ENGINE_GRACE);
+        // The first check, set in the future when the service starts, waits for it.
+        assert!(!idle_long_enough(t + Duration::from_secs(20), false, t + Duration::from_secs(25)));
+    }
 
     #[test]
     fn a_missed_check_after_going_live_is_retried_only_while_the_server_answers() {

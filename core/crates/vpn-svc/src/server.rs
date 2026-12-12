@@ -192,14 +192,22 @@ fn create(attrs: &SecurityAttributes, first: bool) -> std::io::Result<NamedPipeS
     unsafe { ServerOptions::new().first_pipe_instance(first).reject_remote_clients(true).create_with_security_attributes_raw(PIPE_NAME, attrs.as_ptr() as *mut _) }
 }
 
-pub async fn run(ctrl: Arc<Controller>, cancel: CancellationToken) -> Result<()> {
+/// Serves the pipe until `cancel`. With `idle_exit`, it also returns once the app has been gone for a while.
+pub async fn run(ctrl: Arc<Controller>, cancel: CancellationToken, idle_exit: bool) -> Result<()> {
     let attrs = SecurityAttributes::from_sddl(PIPE_SDDL)?;
     let mut server = create(&attrs, true).with_context(|| format!("{PIPE_NAME} is already in use; is the service already running?"))?;
     let slots = Arc::new(Semaphore::new(MAX_CLIENTS));
     tracing::info!("listening on {PIPE_NAME}");
+    let mut idle_check = tokio::time::interval(std::time::Duration::from_secs(2));
     loop {
         tokio::select! {
             _ = cancel.cancelled() => break,
+            _ = idle_check.tick(), if idle_exit => {
+                if ctrl.idle_exit_due(std::time::Instant::now()) {
+                    tracing::info!("the app is gone, stopping");
+                    break;
+                }
+            }
             r = server.connect() => {
                 let next = create(&attrs, false)?;
                 let connected = std::mem::replace(&mut server, next);
