@@ -1,6 +1,6 @@
 [package]
 name = "tunray"
-version = "0.2.12"
+version = "0.2.13"
 edition = "2024"
 license-file = "../../LICENSE"
 publish = false
