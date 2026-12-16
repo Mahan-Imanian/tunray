@@ -65,7 +65,7 @@ const dict: Record<string, string> = {
   "Open a screenshot or photo of the code": "打开二维码的截图或照片",
   "Or drop it here, or paste it with Ctrl V. From a phone: share the server as a QR code in v2rayNG, Hiddify or NekoBox, take a screenshot and send it to this PC.": "也可以拖到这里，或用 Ctrl V 粘贴。从手机：在 v2rayNG、Hiddify 或 NekoBox 中把服务器分享为二维码，截图后发送到这台电脑。",
   "Open image": "打开图片",
-  '{name} is connected': '{name} 已连接',
+  '{name} is on': '{name} 已开启',
   "Running TunRay on top of {name} can slow things down or send some traffic the wrong way. If {name}'s firewall or kill switch is on, VPN mode won't start at all. Disconnect {name} and this message goes away on its own.": "在 {name} 上面运行 TunRay 可能会变慢，部分流量也可能走错路。如果 {name} 开着防火墙或 kill switch，VPN 模式根本启动不了。断开 {name} 后，这条提示会自己消失。",
   'Another app has set a Windows proxy. TunRay puts it back when you disconnect.': '另一个应用设置了 Windows 代理。TunRay 会在断开时将其恢复。',
   'Another app set a Windows proxy': '其他应用设置了 Windows 代理',
@@ -1173,6 +1173,14 @@ const dict: Record<string, string> = {
   "What gets through to WARP changes with the network. TunRay can look for a way that works now.": "能连上 WARP 的方式会随网络变化。TunRay 可以查找现在可用的方式。",
   "{name} is updated, and it passed a test with real data.": "{name} 已更新，并通过了真实数据测试。",
   "{name} works here and passed a test with real data.": "{name} 在此可用，并通过了真实数据测试。",
+  'Test delay of {n} servers': '测试 {n} 个服务器的延迟',
+  'Remove {n} servers': '删除 {n} 个服务器',
+  'App ports@short': '端口',
+  'VPN mode@short': 'VPN',
+  'Use a port from 1024 to 65535': '请使用 1024 到 65535 之间的端口',
+  'Use a number from 1 to 168': '请使用 1 到 168 之间的数字',
+  'For the packets, use tlshello or a range such as 1-3': '数据包请填写 tlshello 或范围，例如 1-3',
+  'Use a number or a range with the smaller number first, such as 100-200': '请填写数字或从小到大的范围，例如 100-200',
 }
 
 export default dict

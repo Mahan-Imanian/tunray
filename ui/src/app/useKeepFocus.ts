@@ -19,7 +19,7 @@ export function useKeepFocus(panel: RefObject<HTMLElement | null>, change: unkno
     const back = (e: FocusEvent) => {
       const dialog = panel.current?.closest('[role=dialog]')
       const to = e.target as Element
-      if (!dialog || dialog.contains(to) || to.closest('[data-sonner-toaster], [role=dialog], [data-base-ui-focus-guard]')) return
+      if (!dialog || dialog.contains(to) || to.closest('[data-sonner-toaster], [role=dialog], [role=listbox], [data-slot=select-content], [data-base-ui-focus-guard]')) return
       panel.current?.querySelector<HTMLElement>('[data-main]')?.focus()
     }
     document.addEventListener('focusin', back)

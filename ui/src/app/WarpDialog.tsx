@@ -8,6 +8,7 @@ import { Switch } from '@/components/ui/switch'
 import { Choice } from './controls'
 import { known, t } from './i18n'
 import type { Request, ServerView } from './types'
+import { Picker } from './Picker'
 import { useDark } from './theme'
 import { useKeepFocus } from './useKeepFocus'
 import { WarpSetup } from './WarpSetup'
@@ -41,8 +42,8 @@ function ipOk(ip: string) {
 }
 
 type Field = 'warp-ip' | 'warp-sni'
-/** The first field that can't be used as it is. WireGuard has no TLS hello, so the SNI doesn't count there. */
-const wrongField = (o: Options): Field | null => (o.family === 'own' && !ipOk(o.address) ? 'warp-ip' : !o.wireguard && !sniOk(o.sni) ? 'warp-sni' : null)
+/** The fields that can't be used as they are. WireGuard has no TLS hello, so the SNI doesn't count there. */
+const wrongFields = (o: Options): Field[] => [...(o.family === 'own' && !ipOk(o.address) ? (['warp-ip'] as const) : []), ...(!o.wireguard && !sniOk(o.sni) ? (['warp-sni'] as const) : [])]
 
 const request = (o: Options) => {
   const address = o.family === 'own' ? o.address.trim() : ''
@@ -57,17 +58,20 @@ function optionsOf(w: Saved): Options {
 
 /** How a WARP server connects, shared by adding one and changing one. A saved server stays on WireGuard or on MASQUE,
  *  since each has its own keys. */
-function WarpFields({ value, onChange, wrong, onWrong, disabled, saved }: { value: Options; onChange: (v: Options) => void; wrong: Field | null; onWrong: (f: Field | null) => void; disabled?: boolean; saved?: boolean }) {
+function WarpFields({ value, onChange, wrong, onWrong, disabled, saved }: { value: Options; onChange: (v: Options) => void; wrong: Field[]; onWrong: (f: Field[]) => void; disabled?: boolean; saved?: boolean }) {
   const { wireguard, http2 } = value
-  const sni = wrong !== 'warp-sni'
-  const ip = wrong !== 'warp-ip'
+  const sni = !wrong.includes('warp-sni')
+  const ip = !wrong.includes('warp-ip')
   const set = (v: Partial<Options>) => {
-    onWrong(null)
+    // A changed field is judged again later, and the other keeps its message.
+    const gone: Field[] = 'sni' in v ? ['warp-sni'] : 'address' in v ? ['warp-ip'] : ['warp-ip', 'warp-sni']
+    onWrong(wrong.filter((f) => !gone.includes(f)))
     onChange({ ...value, ...v })
   }
   // A field is judged once it's left, not while it's typed in. A press on a button does its own check.
   const left = (e: FocusEvent<HTMLInputElement>) => {
-    if (e.target.value && wrongField(value) === e.target.id && !(e.relatedTarget instanceof HTMLButtonElement)) onWrong(e.target.id as Field)
+    const id = e.target.id as Field
+    if (e.target.value && wrongFields(value).includes(id) && !(e.relatedTarget instanceof HTMLButtonElement)) onWrong([...wrong.filter((f) => f !== id), id])
   }
   return (
     <>
@@ -110,14 +114,8 @@ function WarpFields({ value, onChange, wrong, onWrong, disabled, saved }: { valu
       )}
       {wireguard ? (
         <div className="warp-row">
-          <label htmlFor="warp-port">{t('Port')}</label>
-          <select id="warp-port" value={value.port} onChange={(e) => set({ port: Number(e.target.value) })} disabled={disabled} dir="ltr">
-            {WG_PORTS.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </select>
+          <span id="warp-port">{t('Port')}</span>
+          <Picker aria-labelledby="warp-port" ltr value={String(value.port)} onChange={(p) => set({ port: Number(p) })} disabled={disabled} items={WG_PORTS.map((p) => ({ value: String(p), label: String(p) }))} />
         </div>
       ) : (
         <>
@@ -148,10 +146,10 @@ function WarpFields({ value, onChange, wrong, onWrong, disabled, saved }: { valu
 type Draft = { name: string; options: Options }
 
 /** Puts the user on the field to fix, if there is one. */
-function stopAt(wrong: Field | null, onWrong: (f: Field | null) => void) {
+function stopAt(wrong: Field[], onWrong: (f: Field[]) => void) {
   onWrong(wrong)
-  if (wrong) document.getElementById(wrong)?.focus()
-  return !!wrong
+  if (wrong[0]) document.getElementById(wrong[0])?.focus()
+  return wrong.length > 0
 }
 
 /** Adds a WARP server the way the user sets it, without looking for what works. */
@@ -159,12 +157,12 @@ function WarpManual({ call, demo, draft, onDraft, onAdded, onBack }: { call: Cal
   const { name, options } = draft
   const form = useRef<HTMLFormElement>(null)
   useKeepFocus(form, null)
-  const [wrong, setWrong] = useState<Field | null>(null)
+  const [wrong, setWrong] = useState<Field[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
   const add = async () => {
-    if (busy || stopAt(wrongField(options), setWrong)) return
+    if (busy || stopAt(wrongFields(options), setWrong)) return
     setBusy(true)
     setError('')
     try {
@@ -282,13 +280,13 @@ function WarpSettings({ server, servers, find, call, onClose, onSaved, onConnect
   const [finding, setFinding] = useState(find)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const [wrong, setWrong] = useState<Field | null>(null)
+  const [wrong, setWrong] = useState<Field[]>([])
   const panel = useRef<HTMLFormElement>(null)
   useKeepFocus(panel, finding)
   const changed = JSON.stringify(request(options)) !== JSON.stringify(request(was))
 
   const save = async () => {
-    if (!changed || saving || stopAt(wrongField(options), setWrong)) return
+    if (!changed || saving || stopAt(wrongFields(options), setWrong)) return
     setSaving(true)
     setError('')
     try {

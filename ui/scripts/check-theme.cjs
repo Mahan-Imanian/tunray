@@ -39,7 +39,7 @@ for (const k of light.keys()) if (!dark.has(k)) fail.push(`--${k} has no dark va
 const index = fs.readFileSync(path.join(root, 'src/index.css'), 'utf8')
 const defined = new Set([...(css + index).matchAll(/--([\w-]+)\s*:/g)].map((m) => m[1]))
 // Set by libraries or inline styles at run time.
-for (const k of ['width', 'initial-height', 'pct']) defined.add(k)
+for (const k of ['width', 'initial-height', 'pct', 'anchor-width', 'available-height']) defined.add(k)
 function walk(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [path.join(dir, e.name)] : []))
 }

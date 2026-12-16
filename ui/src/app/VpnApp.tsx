@@ -45,6 +45,8 @@ const SettingsPage = lazy(() => import('./pages/Settings'))
 const ShareDialog = lazy(() => import('./ShareDialog').then((m) => ({ default: m.ShareDialog })))
 const PAGES: Page[] = ['overview', 'servers', 'rules', 'activity', 'logs', 'settings']
 import type { ImportSource, ImportSummary, Mode, ServerView, Settings, SpeedResult, TestKind } from './types'
+import { Picker } from './Picker'
+import { useEdges } from './useEdges'
 import { useTheme } from './theme'
 
 type ServerViewLite = Pick<ServerView, 'id' | 'name' | 'needs_auth' | 'has_auth'>
@@ -167,12 +169,14 @@ export default function VpnApp() {
   const searchRef = useRef<HTMLInputElement>(null)
   const testRequested = useRef(false)
   const listRef = useRef<HTMLDivElement>(null)
+  const groupsRef = useRef<HTMLDivElement>(null)
 
   const groups = useMemo(() => {
     const m = new Map<string, number>()
     for (const s of servers) m.set(s.group, (m.get(s.group) ?? 0) + 1)
     return [...m.entries()]
   }, [servers])
+  useEdges(groupsRef, groups)
 
   const group = groupPick && groups.some(([g]) => g === groupPick) ? groupPick : null
   const inGroup = useMemo(() => (group ? servers.filter((s) => s.group === group) : servers), [servers, group])
@@ -472,8 +476,11 @@ export default function VpnApp() {
     const list = ids ?? inGroup.map((s) => s.id)
     if (!list.length) return
     setPending((p) => (busy ? new Set([...p, ...list]) : new Set(list)))
-    setSortBy(kind === 'speed' ? 'speed' : 'delay')
-    setSortDelay(1)
+    // One server's test says nothing about the others, so the list stays in the order it has.
+    if (list.length > 1) {
+      setSortBy(kind === 'speed' ? 'speed' : 'delay')
+      setSortDelay(1)
+    }
     if (kind === 'speed') setAnnounce(list.length === 1 ? t('Testing the download speed of 1 server') : t('Testing the download speed of {n} servers', { n: list.length }))
     else setAnnounce(list.length === 1 ? t('Testing 1 server') : t('Testing {n} servers', { n: list.length }))
     testRequested.current = true
@@ -599,6 +606,10 @@ export default function VpnApp() {
       setTimeout(() => setBulkConfirm(false), 4000)
       return
     }
+    removeAllPicked()
+  }
+
+  const removeAllPicked = () => {
     // The connected server is kept: removing it would drop the connection as a side effect.
     const ids = picks.filter((id) => id !== liveId)
     const kept = ids.length < picks.length
@@ -805,7 +816,10 @@ export default function VpnApp() {
     return onTrayRequest(take)
   }, [engineReady])
   const engineDown = !link.connected || error != null || (snap != null && !snap.core.verified)
+  // A menu opened on one of several picked servers acts on all of them.
+  const menuPicks = picks.length > 1 && picks.includes(menuFor ?? '') ? picks.length : 1
   const ctx: PageCtx = {
+    chosen,
     snap,
     servers,
     activity,
@@ -878,23 +892,25 @@ export default function VpnApp() {
             {t('Servers')}
             <span className="cnt">{servers.length}</span>
           </button>
-          {groups.map(([g, n]) => {
-            const sub = subs.find((x) => x.name === g)
-            return (
-              <div key={g} className={`nav-sub-wrap${sub ? ' is-sub' : ''}`}>
-                <button className="nav sub" aria-current={page === 'servers' && group === g ? 'page' : undefined} onClick={() => (setPage('servers'), setGroup(g))}>
-                  {sub ? <Rss className="sub-glyph" /> : <Link2 />}
-                  <Fit className="gname" text={g} />
-                  <span className="cnt">{n}</span>
-                </button>
-                {sub && (
-                  <button className="sub-upd" aria-label={t('Update {name}', { name: g })} title={t('Update now')} disabled={engineDown || sub.updating} onClick={() => void updateSubs(call, [sub.id])}>
-                    <RefreshCw size={13} className={sub.updating ? 'animate-spin' : undefined} />
+          {groups.length > 0 && <div className="nav-groups" ref={groupsRef}>
+            {groups.map(([g, n]) => {
+              const sub = subs.find((x) => x.name === g)
+              return (
+                <div key={g} className={`nav-sub-wrap${sub ? ' is-sub' : ''}`}>
+                  <button className="nav sub" aria-current={page === 'servers' && group === g ? 'page' : undefined} onClick={() => (setPage('servers'), setGroup(g))}>
+                    {sub ? <Rss className="sub-glyph" /> : <Link2 />}
+                    <Fit className="gname" text={g} />
+                    <span className="cnt">{n}</span>
                   </button>
-                )}
-              </div>
-            )
-          })}
+                  {sub && (
+                    <button className="sub-upd" aria-label={t('Update {name}', { name: g })} title={t('Update now')} disabled={engineDown || sub.updating} onClick={() => void updateSubs(call, [sub.id])}>
+                      <RefreshCw size={13} className={sub.updating ? 'animate-spin' : undefined} />
+                    </button>
+                  )}
+                </div>
+              )
+            })}
+          </div>}
           <button className="nav" aria-current={page === 'rules' ? 'page' : undefined} onClick={() => setPage('rules')}>
             <ArrowsRightLeftIcon aria-hidden />
             {t('Rules')}
@@ -991,7 +1007,7 @@ export default function VpnApp() {
             <>
           <Tooltip>
             <TooltipTrigger
-              render={<button className={`btn ghost test${busy ? ' busy' : ''}`} onClick={() => (busy ? stopTest() : testIds(null))} aria-disabled={engineDown || inGroup.length === 0} aria-describedby="hy-test-status" />}
+              render={<button className={`btn ghost test${busy ? ' busy' : ''}`} onClick={() => !engineDown && (busy ? stopTest() : testIds(null))} aria-disabled={engineDown || inGroup.length === 0} aria-describedby="hy-test-status" />}
             >
               {busy ? <Square size={13} aria-hidden /> : <Play size={15} aria-hidden />}
               {busy && testingNow ? (
@@ -1036,7 +1052,7 @@ export default function VpnApp() {
             </>
           )}
           <Tooltip>
-            <TooltipTrigger render={<button className="btn ghost" onClick={() => setAddOpen(true)} aria-disabled={engineDown} />}>
+            <TooltipTrigger render={<button className="btn ghost" onClick={() => !engineDown && setAddOpen(true)} aria-disabled={engineDown} />}>
               <Plus size={15} aria-hidden />
               {t('Add servers')}
               <kbd>Ctrl V</kbd>
@@ -1062,17 +1078,7 @@ export default function VpnApp() {
                 items={(['all', 'working', 'untested', 'failed'] as Filter[]).map((f) => ({ value: f, label: LABEL[f], count: counts[f], tone: f === 'failed' ? ('error' as const) : undefined }))}
               />
               {rail && groups.length > 0 && (
-                <label className="group-pick">
-                  <span className="sr-only">{t('Group')}</span>
-                  <select value={group ?? ''} onChange={(e) => setGroup(e.target.value || null)}>
-                    <option value="">{t('All groups')}</option>
-                    {groups.map(([g, n]) => (
-                      <option key={g} value={g}>
-                        {g} ({n})
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <Picker className="group-pick" aria-label={t('Group')} value={group ?? ''} onChange={(g) => setGroup(g || null)} items={[{ value: '', label: t('All groups'), meta: servers.length }, ...groups.map(([g, n]) => ({ value: g, label: g, meta: n }))]} />
               )}
               {failedIds.length > 0 && !busy && (
                 <Popover open={failedConfirm} onOpenChange={setFailedConfirm}>
@@ -1187,7 +1193,19 @@ export default function VpnApp() {
                           aria-activedescendant={cur && (!big || virtual.getVirtualItems().some((v) => rows[v.index]?.id === cur.id)) ? `hy-${cur.id}` : undefined}
                           onKeyDown={onKey}
                           onContextMenu={(e) => {
-                            const id = (e.target as HTMLElement).closest<HTMLElement>('[data-id]')?.dataset.id ?? null
+                            const row = (e.target as HTMLElement).closest<HTMLElement>('[data-id]')
+                            // Shift+F10 and the menu key come from the list itself, and mean the selected server.
+                            const byKey = !row && e.target === e.currentTarget && e.button !== 2
+                            const at = byKey && cur ? document.getElementById(`hy-${cur.id}`)?.getBoundingClientRect() : undefined
+                            const list = e.currentTarget.getBoundingClientRect()
+                            if (cur && at && at.bottom > list.top && at.top < list.bottom) {
+                              e.preventDefault()
+                              ;(e as typeof e & { preventBaseUIHandler?: () => void }).preventBaseUIHandler?.()
+                              const x = document.documentElement.dir === 'rtl' ? at.right - 120 : at.left + 120
+                              document.getElementById(`hy-${cur.id}`)?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: at.top + at.height / 2 }))
+                              return
+                            }
+                            const id = row?.dataset.id ?? (byKey ? (cur?.id ?? null) : null)
                             setMenuFor(id)
                             if (id) setSel(id)
                           }}
@@ -1209,10 +1227,10 @@ export default function VpnApp() {
                       busy={isTesting(menuFor ?? '')}
                       onConnect={(id) => connect(id)}
                       onDisconnect={stop}
-                      onTest={(id) => testIds([id])}
-                      onSpeed={(id) => testSpeed(picks.length > 1 && picks.includes(id) ? picks : [id])}
+                      onTest={(id) => testIds(menuPicks > 1 ? picks : [id])}
+                      onSpeed={(id) => testSpeed(menuPicks > 1 ? picks : [id])}
                       speedBusy={busy}
-                      speedCount={picks.length > 1 && picks.includes(menuFor ?? '') ? picks.length : 1}
+                      picked={menuPicks}
                       onRename={(s) => {
                         setNameDraft(s.name)
                         setRenaming(s.id)
@@ -1226,7 +1244,7 @@ export default function VpnApp() {
                       onWarp={(server) => setWarpFor({ server, find: false })}
                       onWarpFind={(server) => setWarpFor({ server, find: true })}
                       onShowGroup={(g) => setGroup(g)}
-                      onRemove={removeOne}
+                      onRemove={(id) => (menuPicks > 1 ? removeAllPicked() : removeOne(id))}
                       onTestAll={() => testIds(null)}
                       failedCount={busy ? 0 : failedIds.length}
                       onRemoveFailed={askRemoveFailed}
@@ -1279,6 +1297,7 @@ export default function VpnApp() {
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter') commitRename(cur.id, cur.name)
                                 if (e.key === 'Escape') setRenaming(null)
+                                if (e.key === 'Enter' || e.key === 'Escape') requestAnimationFrame(() => listRef.current?.focus())
                               }}
                             />
                           ) : (

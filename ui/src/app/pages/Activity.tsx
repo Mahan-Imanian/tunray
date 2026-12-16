@@ -99,12 +99,7 @@ export default function Activity({ ctx }: { ctx: PageCtx }) {
             <div>{all.length ? t('No sites match this filter.') : ctx.snap?.conn.phase === 'on' ? t('Nothing yet. Open a site in an app that uses the proxy.') : t('Connect, then the sites your apps reach appear here.')}</div>
           </div>
         ) : (
-          <div ref={listRef} className="tbody" role="list" aria-label={t('Sites')} onPointerEnter={() => setPointing(true)} onPointerLeave={() => setPointing(false)}>
-            {waiting > 0 && (
-              <button type="button" className="new-pill" onClick={() => { setPointing(false); setMenuOpen(false); setFrozen(null); listRef.current?.scrollTo({ top: 0 }) }}>
-                {waiting === 1 ? t('1 new site') : t('{n} new sites', { n: waiting })}
-              </button>
-            )}
+          <div ref={listRef} className="tbody" role="list" aria-label={t('Sites')} onPointerEnter={() => setPointing(true)} onPointerMove={() => setPointing(true)} onPointerLeave={() => setPointing(false)}>
             <div style={{ height: virtual.getTotalSize(), position: 'relative' }}>
               {virtual.getVirtualItems().map((v) => {
                 const a = rows[v.index]
@@ -157,6 +152,11 @@ export default function Activity({ ctx }: { ctx: PageCtx }) {
                 )
               })}
             </div>
+            {waiting > 0 && (
+              <button type="button" className="new-pill" onClick={() => { setPointing(false); setMenuOpen(false); setFrozen(null); listRef.current?.scrollTo({ top: 0 }) }}>
+                {waiting === 1 ? t('1 new site') : t('{n} new sites', { n: waiting })}
+              </button>
+            )}
           </div>
         )}
       </div>

@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
-import { useMemo, useState } from 'react'
-import { AlertTriangle, ArrowDown, ArrowUp, Monitor, Plug, Power, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { useMemo, useRef } from 'react'
+import { AlertTriangle, ArrowDown, ArrowUp, ChevronDown, Monitor, Plug, Power, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Choice, StateGlyph } from './controls'
+import { useDark } from './theme'
 import { SessionClock } from './SessionClock'
 import { ms, rate, size, t } from './i18n'
 import { Fit } from './Fit'
@@ -11,11 +14,12 @@ import { MODE_LABEL } from './pages/common'
 import type { Row } from './rows'
 import type { Conflict, Mode } from './types'
 import type { TrafficState } from './useEngine'
+import { useEdges } from './useEdges'
 
 type Phase = 'off' | 'connecting' | 'on'
 
 function conflictLabel(c: Conflict) {
-  if (c.kind === 'vpn_adapter') return t('{name} is connected', { name: c.name })
+  if (c.kind === 'vpn_adapter') return t('{name} is on', { name: c.name })
   return t('Another app set a Windows proxy')
 }
 
@@ -24,27 +28,69 @@ function conflictDetail(c: Conflict) {
   return t('Another app has set a Windows proxy. TunRay puts it back when you disconnect.')
 }
 
-function ConflictRow({ conflicts }: { conflicts: Conflict[] }) {
-  const [open, setOpen] = useState(false)
+/** The conflicts in full, in a popover, so they never push the pages out of the sidebar. */
+function ConflictDetails({ conflicts }: { conflicts: Conflict[] }) {
+  const dark = useDark()
+  return (
+    <PopoverContent side="inline-end" align="end" sideOffset={12} className={`hy-dlg clean-pop cw-pop${dark}`}>
+      {conflicts.map((c) => (
+        <div key={c.kind + c.name}>
+          <b className="clean-pop-t">{conflictLabel(c)}</b>
+          <p>{conflictDetail(c)}</p>
+        </div>
+      ))}
+    </PopoverContent>
+  )
+}
+
+function ConflictRow({ conflicts, rail }: { conflicts: Conflict[]; rail?: boolean }) {
   if (!conflicts.length) return null
   const main = conflicts.find((c) => c.kind === 'vpn_adapter') ?? conflicts[0]
+  const label = conflictLabel(main)
   return (
-    <div className="cw">
-      <div className="cw-row">
-        <AlertTriangle size={14} aria-hidden />
-        <span>{conflictLabel(main)}</span>
-        <button className="cw-more" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-          {open ? t('Hide') : t('Details')}
-        </button>
-      </div>
-      {open && (
-        <div className="cw-detail">
-          {conflicts.map((c) => (
-            <p key={c.kind + c.name}>{conflictDetail(c)}</p>
-          ))}
+    <Popover>
+      {rail ? (
+        <PopoverTrigger render={<button type="button" className="cm-warn" aria-label={label} title={label} />}>
+          <AlertTriangle size={16} aria-hidden />
+        </PopoverTrigger>
+      ) : (
+        <div className="cw-row">
+          <AlertTriangle size={14} aria-hidden />
+          <span title={label}>{label}</span>
+          <PopoverTrigger render={<button type="button" className="cw-more" />}>{t('Details')}</PopoverTrigger>
         </div>
       )}
-    </div>
+      <ConflictDetails conflicts={conflicts} />
+    </Popover>
+  )
+}
+
+const MODE_ICON = { ports: Plug, system: Monitor, vpn: ShieldCheck }
+const MODES: Mode[] = ['ports', 'system', 'vpn']
+
+/** The narrow sidebar's way to change who uses the connection. */
+function ModeMenu({ mode, disabled, onMode }: { mode: Mode; disabled: boolean; onMode: (m: Mode) => void }) {
+  const dark = useDark()
+  const Icon = MODE_ICON[mode]
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<button type="button" className="cm-mode" disabled={disabled} aria-label={`${t('Who uses the connection')}: ${MODE_LABEL[mode]}`} title={MODE_LABEL[mode]} />}>
+        <Icon size={15} aria-hidden />
+        <ChevronDown size={12} aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className={`hy-menu${dark}`} side="inline-end" align="end" sideOffset={8}>
+        <DropdownMenuRadioGroup value={mode} onValueChange={(m) => m !== mode && onMode(m as Mode)}>
+          {MODES.map((m) => {
+            const I = MODE_ICON[m]
+            return (
+              <DropdownMenuRadioItem key={m} value={m} closeOnClick>
+                <I size={14} aria-hidden /> {MODE_LABEL[m]}
+              </DropdownMenuRadioItem>
+            )
+          })}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -96,8 +142,16 @@ function LiveMeter({ on, traffic }: { on: boolean; traffic: TrafficState }) {
       <div className="lv-tot">
         {now ? (
           <>
-            <span>{t('{n} received', { n: size(now.down_total) })}</span>
-            <span>{t('{n} sent', { n: size(now.up_total) })}</span>
+            <span title={t('{n} received', { n: size(now.down_total) })}>
+              <ArrowDown size={11} aria-hidden />
+              <span className="sr-only">{t('{n} received', { n: size(now.down_total) })}</span>
+              <span aria-hidden>{size(now.down_total)}</span>
+            </span>
+            <span title={t('{n} sent', { n: size(now.up_total) })}>
+              <ArrowUp size={11} aria-hidden />
+              <span className="sr-only">{t('{n} sent', { n: size(now.up_total) })}</span>
+              <span aria-hidden>{size(now.up_total)}</span>
+            </span>
           </>
         ) : (
           <span>{t('Measuring speed…')}</span>
@@ -133,6 +187,8 @@ export function ConnModule(p: {
   onMode: (m: Mode) => void
 }) {
   const { phase, server } = p
+  const top = useRef<HTMLDivElement>(null)
+  useEdges(top, `${phase} ${p.conflicts.length} ${!!p.blocked} ${!!p.rail} ${!!p.compact}`)
   const shown: Phase = p.switching ? 'on' : phase
   const blocked = !!p.blocked && phase === 'off' && !p.linkLost
 
@@ -151,19 +207,15 @@ export function ConnModule(p: {
   )
 
   if (p.rail) {
-    const warn = p.conflicts.find((c) => c.kind === 'vpn_adapter') ?? p.conflicts[0]
     // While blocked, the main button lifts the block. A server row still connects.
     const label = phase === 'on' || blocked ? t('Disconnect') : phase === 'connecting' ? t('Cancel') : t('Connect')
     const where = [server?.name, MODE_LABEL[mode]].filter(Boolean).join(' · ')
     return (
       <section className={`cm rail ${shown}${blocked ? ' blocked' : ''}`} aria-label={t('Connection')}>
-        {warn && (
-          <span className="cm-warn" role="img" aria-label={conflictLabel(warn)} title={`${conflictLabel(warn)}. ${conflictDetail(warn)}`}>
-            <AlertTriangle size={16} />
-          </span>
-        )}
+        <ConflictRow rail conflicts={p.conflicts} />
         {head}
         {server && <span className="cm-where" title={where}>{server.name}</span>}
+        <ModeMenu mode={mode} disabled={p.disabled || phase === 'connecting' || blocked} onMode={p.onMode} />
         <button
           className={`cm-btn ${phase === 'on' || blocked ? 'stop' : phase === 'connecting' ? 'busy' : 'go'}`}
           aria-label={label}
@@ -187,23 +239,25 @@ export function ConnModule(p: {
 
   return (
     <section className={`cm ${shown}${blocked ? ' blocked' : ''}`} aria-label={t('Connection')}>
-      <ConflictRow conflicts={p.conflicts} />
-      {head}
-      {blocked && <p className="cm-block">{t('The kill switch blocks traffic until VPN mode runs again.')}</p>}
-      <ol className={`route ${phase}`} aria-label={t('Traffic path')}>
-        <li>
-          <b>{t('This PC')}</b>
-        </li>
-        <li className="srv">
-          <b><Fit text={server?.name ?? t('No server')} /></b>
-          <small>{serverSub}</small>
-        </li>
-        <li>
-          <b>{t('Internet')}</b>
-          <small>{internetSub}</small>
-        </li>
-      </ol>
-      {p.traffic && phase === 'on' && !p.linkLost && <LiveMeter on traffic={p.traffic} />}
+      <div className="cm-in" ref={top}>
+        <ConflictRow conflicts={p.conflicts} />
+        {head}
+        {blocked && <p className="cm-block">{t('The kill switch blocks traffic until VPN mode runs again.')}</p>}
+        <ol className={`route ${phase}`} aria-label={t('Traffic path')}>
+          <li>
+            <b>{t('This PC')}</b>
+          </li>
+          <li className="srv">
+            <b><Fit text={server?.name ?? t('No server')} /></b>
+            <small>{serverSub}</small>
+          </li>
+          <li>
+            <b>{t('Internet')}</b>
+            <small>{internetSub}</small>
+          </li>
+        </ol>
+        {p.traffic && phase === 'on' && !p.linkLost && <LiveMeter on traffic={p.traffic} />}
+      </div>
       <Choice
         full
         label={t('Who uses the connection')}
@@ -211,9 +265,9 @@ export function ConnModule(p: {
         disabled={p.disabled || phase === 'connecting' || blocked}
         onChange={(v) => p.onMode(v)}
         items={[
-          { value: 'ports', label: <span className="seg" title={MODE_LABEL.ports}><Plug size={15} aria-hidden /><span>{MODE_LABEL.ports}</span></span> },
+          { value: 'ports', label: <span className="seg" title={MODE_LABEL.ports}><Plug size={15} aria-hidden /><span>{t('App ports@short')}</span></span> },
           { value: 'system', label: <span className="seg" title={MODE_LABEL.system}><Monitor size={15} aria-hidden /><span>{MODE_LABEL.system}</span></span> },
-          { value: 'vpn', label: <span className="seg" title={MODE_LABEL.vpn}><ShieldCheck size={15} aria-hidden /><span>{MODE_LABEL.vpn}</span></span> },
+          { value: 'vpn', label: <span className="seg" title={MODE_LABEL.vpn}><ShieldCheck size={15} aria-hidden /><span>{t('VPN mode@short')}</span></span> },
         ]}
       />
       {phase === 'on' ? (
@@ -229,7 +283,6 @@ export function ConnModule(p: {
       ) : blocked ? (
         <div className="cm-btns">
           <button className="cm-btn go" onClick={p.onConnect} disabled={p.disabled || !server}>
-            <Power size={15} aria-hidden />
             {t('Connect')}
           </button>
           <button className="cm-btn stop" onClick={p.onDisconnect} title={t('Disconnect lifts the block, and traffic goes out directly.')}>

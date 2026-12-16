@@ -24,6 +24,8 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
 
   const working = servers.filter((s) => s.result === 'ok' || s.result === 'slow')
   const fastest = [...working].sort((a, b) => (a.delay ?? 1e9) - (b.delay ?? 1e9))[0]
+  // With nothing tested yet, the server used last still connects.
+  const next = fastest ?? ctx.chosen
   const counts = {
     ok: servers.filter((s) => s.result === 'ok').length,
     slow: servers.filter((s) => s.result === 'slow').length,
@@ -75,10 +77,14 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
                 <Power size={15} aria-hidden />
                 {t('Disconnect')}
               </button>
+            ) : phase === 'connecting' ? (
+              <button className="btn ghost" onClick={ctx.disconnect}>
+                {t('Cancel')}
+              </button>
             ) : (
-              <button className="btn primary" disabled={!fastest || phase === 'connecting' || ctx.engineDown} onClick={() => fastest && ctx.connect(fastest.id)} title={fastest ? undefined : t('Test your servers first')}>
+              <button className="btn primary" disabled={!next || ctx.engineDown} onClick={() => next && ctx.connect(next.id)}>
                 <Zap size={15} aria-hidden />
-                {fastest ? t('Connect · fastest, {ms} ms', { ms: fastest.delay ?? '' }) : t('Connect · test servers first')}
+                {fastest ? t('Connect · fastest, {ms} ms', { ms: fastest.delay ?? '' }) : t('Connect')}
               </button>
             )}
           </div>
@@ -88,7 +94,7 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
               <b>{t('This PC')}</b>
             </li>
             <li>
-              <b>{(phase === 'connecting' ? target : undefined)?.name ?? live?.name ?? fastest?.name ?? t('No server')}</b>
+              <b>{(phase === 'connecting' ? target : undefined)?.name ?? live?.name ?? next?.name ?? t('No server')}</b>
               <small>{on ? t('verified in {ms} ms', { ms: conn?.verified_ms ?? '–' }) : phase === 'connecting' ? t('checking it answers…') : fastest?.delay != null ? t('ready · {ms} ms', { ms: fastest.delay }) : t('ready, not tested yet')}</small>
             </li>
             <li>

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
+import { useState } from 'react'
 import { CircleGauge, Cloud, Copy, Filter, Gauge, KeyRound, Link2, Pencil, Play, Plus, Power, QrCode, Radar, Repeat, ShieldCheck, SquarePen, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
@@ -22,7 +23,8 @@ type Props = {
   /** Download speed for this server, or for the whole selection when it's part of one. */
   onSpeed: (id: string) => void
   speedBusy: boolean
-  speedCount: number
+  /** Servers the test, speed and remove rows act on. */
+  picked: number
   onRename: (s: Row) => void
   onSignIn?: (s: Row) => void
   /** Reads the certificate of a server whose link has insecure=1, for the user to trust. */
@@ -41,6 +43,18 @@ type Props = {
   onAdd: () => void
   failedCount: number
   onRemoveFailed: () => void
+}
+
+/** Removes on the second press. It starts over each time the menu opens. */
+function RemoveItem({ label, asks, onRemove }: { label: string; asks: boolean; onRemove: () => void }) {
+  const [armed, setArmed] = useState(false)
+  const go = armed || !asks
+  return (
+    <ContextMenuItem className="mi-danger" closeOnClick={go} onClick={() => (go ? onRemove() : setArmed(true))}>
+      <Trash2 /> {armed ? t('Click again to remove') : label}
+      {!armed && <Key k="Del" />}
+    </ContextMenuItem>
+  )
 }
 
 const Key = ({ k }: { k: string }) => <span className="mi-key">{k}</span>
@@ -94,11 +108,11 @@ export function ServerMenu(p: Props) {
         </ContextMenuItem>
       )}
       <ContextMenuItem disabled={p.busy || s.result === 'unsupported'} onClick={() => p.onTest(s.id)}>
-        <Gauge /> {p.busy ? t('Testing…') : t('Test delay')}
+        <Gauge /> {p.busy ? t('Testing…') : p.picked > 1 ? t('Test delay of {n} servers', { n: p.picked }) : t('Test delay')}
         {!p.busy && <Key k="Ctrl T" />}
       </ContextMenuItem>
       <ContextMenuItem disabled={p.speedBusy || s.result === 'unsupported' || (!!s.vpn_only && !p.live)} onClick={() => p.onSpeed(s.id)}>
-        <CircleGauge /> {p.speedCount > 1 ? t('Test download speed of {n} servers', { n: p.speedCount }) : t('Test download speed')}
+        <CircleGauge /> {p.picked > 1 ? t('Test download speed of {n} servers', { n: p.picked }) : t('Test download speed')}
       </ContextMenuItem>
       <ContextMenuSeparator />
       <ContextMenuItem onClick={() => p.onRename(s)}>
@@ -145,10 +159,8 @@ export function ServerMenu(p: Props) {
         <Filter /> {t('Show only {group}', { group: s.group })}
       </ContextMenuItem>
       <ContextMenuSeparator />
-      <ContextMenuItem className="mi-danger" onClick={() => p.onRemove(s.id)}>
-        <Trash2 /> {t('Remove server')}
-        <Key k="Del" />
-      </ContextMenuItem>
+      {/* Removing the live server asks on its own. */}
+      <RemoveItem label={p.picked > 1 ? t('Remove {n} servers', { n: p.picked }) : t('Remove server')} asks={p.picked > 1 || !p.live} onRemove={() => p.onRemove(s.id)} />
     </ContextMenuContent>
   )
 }

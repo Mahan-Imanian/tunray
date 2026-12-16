@@ -4,7 +4,8 @@
 import { useState } from 'react'
 import { Loader2, SlidersHorizontal } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { known, t } from './i18n'
+import { known, ms, t } from './i18n'
+import { Picker } from './Picker'
 import { updateSubs } from './subsActions'
 import type { Request, ServerView, SubView } from './types'
 import { useDark } from './theme'
@@ -28,10 +29,12 @@ function preview(filter: string, names: string[]): { kept: number } | { bad: tru
   }
 }
 
-/** Servers that can carry this subscription's servers: from outside it, not OpenVPN, without an entry of their own. */
+/** Servers that can carry this subscription's servers: from outside it, not OpenVPN, without an entry of their own.
+ *  WARP servers come first, since that's what most people pick. */
 function entryChoices(sub: SubView, subs: SubView[], servers: ServerView[]) {
   const chained = new Set(subs.filter((s) => s.entry).map((s) => s.name))
-  return servers.filter((s) => s.group !== sub.name && s.protocol !== 'OpenVPN' && !chained.has(s.group))
+  const warp = (s: ServerView) => (s.group === 'WARP' ? 0 : 1)
+  return servers.filter((s) => s.group !== sub.name && s.protocol !== 'OpenVPN' && !chained.has(s.group)).sort((a, b) => warp(a) - warp(b))
 }
 
 /** Per-subscription options: the User-Agent sent to the provider, a filter on server names, and an entry server. */
@@ -97,18 +100,20 @@ export function SubOptionsDialog({ sub, subs, servers, call, onClose }: { sub: S
                   ? t('A regular expression, case ignored. Start it with ! to drop the servers that match instead. Leave it empty to keep them all.')
                   : t('Keeps {kept} of the {total} servers in your list now.', { kept: seen.kept, total: names.length })}
             </p>
-            <label>
-              {t('Entry server')}
-              <select value={cur.entry} onChange={(e) => setDraft({ ...cur, entry: e.target.value, error: undefined })} aria-describedby="sub-entry-note">
-                <option value="">{t('None: connect to its servers directly')}</option>
-                {cur.entry && !choices.some((s) => s.id === cur.entry) && <option value={cur.entry}>{t('A server that is no longer in your list')}</option>}
-                {choices.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} · {s.protocol} · {s.group}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="auth-field">
+              <span id="sub-entry">{t('Entry server')}</span>
+              <Picker
+                aria-labelledby="sub-entry"
+                aria-describedby="sub-entry-note"
+                value={cur.entry}
+                onChange={(entry) => setDraft({ ...cur, entry, error: undefined })}
+                items={[
+                  { value: '', label: t('None: connect to its servers directly') },
+                  ...(cur.entry && !choices.some((s) => s.id === cur.entry) ? [{ value: cur.entry, label: t('A server that is no longer in your list') }] : []),
+                  ...choices.map((s) => ({ value: s.id, label: s.name, hint: [s.group, s.protocol].filter(Boolean).join(' · '), meta: s.real?.result === 'ok' ? ms(s.real.ms) : s.real?.result === 'failed' ? <i>{t('failed')}</i> : undefined })),
+                ]}
+              />
+            </div>
             <p id="sub-entry-note" className="link-seen">
               {t("Its servers are reached through this server, for servers that are blocked where you are. Pick a WARP server for providers that turn away addresses from your country. Some apps call it the previous proxy.")}
             </p>

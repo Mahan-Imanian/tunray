@@ -69,6 +69,8 @@ export function onLangChange(f: () => void) {
 export function t(text: string, vars?: Record<string, string | number>) {
   const out = (lang === 'en' ? text : (DICTS[lang][text] ?? text)).replace(/@\w+$/, '')
   const filled = vars ? out.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : out
+  // English needs the singular after a 1 that came in through a variable.
+  if (lang === 'en' && vars) return filled.replace(/(^|[^\d.,])1 (server|subscription|link|site|rule|line|error)s\b/g, '$11 $2')
   return lang === 'fa' ? filled.replace(/([\d.,–-]+) ms/g, (_, n) => ms(n)) : filled
 }
 

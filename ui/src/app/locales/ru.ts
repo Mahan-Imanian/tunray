@@ -65,7 +65,7 @@ const dict: Record<string, string> = {
   "Open a screenshot or photo of the code": "Откройте снимок экрана или фото кода",
   "Or drop it here, or paste it with Ctrl V. From a phone: share the server as a QR code in v2rayNG, Hiddify or NekoBox, take a screenshot and send it to this PC.": "Или перетащите его сюда, или вставьте через Ctrl V. С телефона: поделитесь сервером как QR-кодом в v2rayNG, Hiddify или NekoBox, сделайте снимок экрана и отправьте его на этот ПК.",
   "Open image": "Открыть изображение",
-  '{name} is connected': '{name} подключён',
+  '{name} is on': '{name} включён',
   "Running TunRay on top of {name} can slow things down or send some traffic the wrong way. If {name}'s firewall or kill switch is on, VPN mode won't start at all. Disconnect {name} and this message goes away on its own.": "Если TunRay работает поверх {name}, всё может тормозить, а часть трафика пойдёт не туда. А если у {name} включён файрвол или kill switch, режим VPN вообще не запустится. Отключите {name}, и это сообщение пропадёт само.",
   'Another app has set a Windows proxy. TunRay puts it back when you disconnect.': 'Другое приложение задало прокси Windows. TunRay вернёт его при отключении.',
   'Another app set a Windows proxy': 'Другое приложение задало прокси Windows',
@@ -1173,6 +1173,14 @@ const dict: Record<string, string> = {
   "What gets through to WARP changes with the network. TunRay can look for a way that works now.": "Путь к WARP меняется вместе с сетью. TunRay может найти тот, что работает сейчас.",
   "{name} is updated, and it passed a test with real data.": "{name} обновлён и прошёл проверку реальными данными.",
   "{name} works here and passed a test with real data.": "{name} здесь работает и прошёл проверку реальными данными.",
+  'Test delay of {n} servers': 'Проверить задержку серверов: {n}',
+  'Remove {n} servers': 'Удалить серверы: {n}',
+  'App ports@short': 'Порты',
+  'VPN mode@short': 'VPN',
+  'Use a port from 1024 to 65535': 'Укажите порт от 1024 до 65535',
+  'Use a number from 1 to 168': 'Укажите число от 1 до 168',
+  'For the packets, use tlshello or a range such as 1-3': 'Для пакетов укажите tlshello или диапазон, например 1-3',
+  'Use a number or a range with the smaller number first, such as 100-200': 'Укажите число или диапазон, начиная с меньшего, например 100-200',
 }
 
 export default dict

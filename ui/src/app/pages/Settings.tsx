@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { ERROR_MS } from '../notify'
 import { isTauri, openLink, revealReport, setAutostart, setTraySpeed } from '../backend'
@@ -12,6 +12,8 @@ import { Switch } from '@/components/ui/switch'
 import { Choice, StateGlyph } from '../controls'
 import { MODE_LABEL, modeOf, type PageCtx } from './common'
 import { PageHead } from './ui'
+import { Picker } from '../Picker'
+import { useEdges } from '../useEdges'
 import { useSettings, useShellPrefs } from './useSettings'
 import { Subscriptions } from './Subscriptions'
 import { GlobalShortcuts } from './Hotkeys'
@@ -132,6 +134,11 @@ function FragmentFields({ value, disabled, onSave }: { value: Fragment; disabled
       <button className="btn primary" type="submit" disabled={disabled || !ok || !changed}>
         {t('Save')}
       </button>
+      {!ok && (
+        <small className="frag-note" role="alert">
+          {!pr ? t('For the packets, use tlshello or a range such as 1-3') : t('Use a number or a range with the smaller number first, such as 100-200')}
+        </small>
+      )}
       {!preset && (
         <button
           className="btn ghost"
@@ -149,17 +156,50 @@ function FragmentFields({ value, disabled, onSave }: { value: Fragment; disabled
   )
 }
 
-function PortField({ label, value, disabled, onCommit }: { label: string; value: number; disabled: boolean; onCommit: (v: number) => void }) {
+/** A whole number in a range. A value outside it stays in the field with the reason, and Esc brings the saved one back. */
+function NumberField({ label, value, min, max, hint, unit, disabled, onCommit }: { label: string; value: number | null; min: number; max: number; hint: string; unit?: string; disabled: boolean; onCommit: (v: number) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
+  const [bad, setBad] = useState(false)
+  const id = useId()
+  const reset = () => {
+    setDraft(null)
+    setBad(false)
+  }
   const commit = () => {
     if (draft == null) return
     const n = Number(draft)
-    setDraft(null)
-    if (Number.isInteger(n) && n >= 1024 && n <= 65535 && n !== value) onCommit(n)
+    if (!draft || n < min || n > max) return setBad(true)
+    reset()
+    if (n !== value) onCommit(n)
   }
   return (
-    <span className="field port">
-      <input inputMode="numeric" value={draft ?? String(value)} aria-label={label} disabled={disabled} spellCheck={false} onChange={(e) => setDraft(e.target.value.replace(/\D/g, '').slice(0, 5))} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} />
+    <span className="num-field">
+      <span className={`field ${unit ? 'hours' : 'port'}`}>
+        <input
+          inputMode="numeric"
+          value={draft ?? String(value ?? '')}
+          aria-label={label}
+          aria-invalid={bad || undefined}
+          aria-describedby={bad ? id : undefined}
+          disabled={disabled}
+          spellCheck={false}
+          onChange={(e) => {
+            setDraft(e.target.value.replace(/\D/g, '').slice(0, 5))
+            setBad(false)
+          }}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') commit()
+            if (e.key === 'Escape') reset()
+          }}
+        />
+        {unit && <span aria-hidden>{unit}</span>}
+      </span>
+      {bad && (
+        <small id={id} role="alert">
+          {hint}
+        </small>
+      )}
     </span>
   )
 }
@@ -201,6 +241,20 @@ function Section({ id, title, desc, children }: { id: string; title: string; des
     </section>
   )
 }
+
+/** Arrow keys move between the mode tiles. Enter or Space picks one, since a pick reconnects. */
+function tileKeys(e: KeyboardEvent<HTMLElement>) {
+  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
+  if (!step) return
+  e.preventDefault()
+  const all = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role=radio]:enabled')]
+  const side = e.key === 'ArrowRight' || e.key === 'ArrowLeft'
+  const by = side && document.documentElement.dir === 'rtl' ? -step : step
+  all[(all.indexOf(document.activeElement as HTMLButtonElement) + by + all.length) % all.length]?.focus()
+}
+
+/** Seconds, kept left-to-right inside Persian text. */
+const secs = (v: number) => `\u2066${v} s\u2069`
 
 function Slider({ label, value, min, max, display, onCommit, disabled }: { label: string; value: number; min: number; max: number; display: (v: number) => string; onCommit: (v: number) => void; disabled?: boolean }) {
   const [draft, setDraft] = useState<number | null>(null)
@@ -246,14 +300,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
   const autoHours = settings?.sub_auto_hours ?? 12
   const presetHours = [0, 6, 12, 24].includes(autoHours)
   const [customOpen, setCustomOpen] = useState(false)
-  const [hoursDraft, setHoursDraft] = useState<string | null>(null)
   const showCustom = customOpen || !presetHours
-  const commitHours = () => {
-    if (hoursDraft == null) return
-    const h = Math.round(Number(hoursDraft))
-    setHoursDraft(null)
-    if (Number.isFinite(h) && h >= 1 && h <= 168 && h !== autoHours) put({ sub_auto_hours: h })
-  }
   const scroller = useRef<HTMLDivElement>(null)
   const mode = modeOf(ctx.snap?.conn)
   const otherVpn = ctx.snap?.conflicts?.find((c) => c.kind === 'vpn_adapter')
@@ -282,6 +329,15 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
     return () => root.removeEventListener('scroll', pick)
   }, [])
 
+  // In a narrow window the sections are one row that scrolls sideways.
+  const chips = useRef<HTMLElement>(null)
+  useEdges(chips, lang)
+  useEffect(() => {
+    const el = chips.current
+    const at = el?.querySelector<HTMLElement>('[aria-current]')
+    if (el && at && el.scrollWidth > el.clientWidth) el.scrollTo({ left: at.offsetLeft - el.offsetLeft - (el.clientWidth - at.offsetWidth) / 2, behavior: 'smooth' })
+  }, [active])
+
   const go = (id: string) => {
     setActive(id)
     scroller.current?.querySelector(`#set-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -306,7 +362,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
     <div className="pg flat set">
       <PageHead title={t('Settings')} sub={t('Changes save as you make them')} />
       <div className="set-body">
-        <nav className="set-nav" aria-label={t('Settings sections')}>
+        <nav className="set-nav" ref={chips} aria-label={t('Settings sections')}>
           {SECTIONS.map(({ id, label, icon: Icon }) => (
             <button key={id} aria-current={active === id ? 'true' : undefined} onClick={() => go(id)}>
               <Icon size={15} aria-hidden />
@@ -343,8 +399,8 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
             </Section>
 
             <Section id="connection" title={t('Connection')} desc={t('Who uses the connection once you connect. You can also switch this from Ctrl K.')}>
-              <div className="tiles" role="radiogroup" aria-label={t('Who uses the connection')}>
-                <button className="tile" role="radio" aria-checked={mode === 'ports'} disabled={ctx.engineDown || (blocked && mode !== 'ports')} onClick={() => mode !== 'ports' && void setMode('ports')}>
+              <div className="tiles" role="radiogroup" aria-label={t('Who uses the connection')} onKeyDown={tileKeys}>
+                <button className="tile" role="radio" tabIndex={mode === 'ports' ? 0 : -1} aria-checked={mode === 'ports'} disabled={ctx.engineDown || (blocked && mode !== 'ports')} onClick={() => mode !== 'ports' && void setMode('ports')}>
                   <span className="tile-ic">
                     <Plug size={18} aria-hidden />
                   </span>
@@ -354,7 +410,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     <Check size={12} />
                   </i>
                 </button>
-                <button className="tile" role="radio" aria-checked={mode === 'system'} disabled={ctx.engineDown || (blocked && mode !== 'system')} onClick={() => mode !== 'system' && void setMode('system')}>
+                <button className="tile" role="radio" tabIndex={mode === 'system' ? 0 : -1} aria-checked={mode === 'system'} disabled={ctx.engineDown || (blocked && mode !== 'system')} onClick={() => mode !== 'system' && void setMode('system')}>
                   <span className="tile-ic">
                     <Monitor size={18} aria-hidden />
                   </span>
@@ -364,7 +420,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     <Check size={12} />
                   </i>
                 </button>
-                <button className="tile" role="radio" aria-checked={mode === 'vpn'} disabled={ctx.engineDown || (blocked && mode !== 'vpn')} onClick={() => mode !== 'vpn' && void setMode('vpn')}>
+                <button className="tile" role="radio" tabIndex={mode === 'vpn' ? 0 : -1} aria-checked={mode === 'vpn'} disabled={ctx.engineDown || (blocked && mode !== 'vpn')} onClick={() => mode !== 'vpn' && void setMode('vpn')}>
                   <span className="tile-ic">
                     <ShieldCheck size={18} aria-hidden />
                   </span>
@@ -406,6 +462,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                   <Choice
                     label={t('When the app opens')}
                     value={settings?.connect_on_launch ?? 'off'}
+                    disabled={disabled}
                     onChange={(v) => put({ connect_on_launch: v })}
                     items={[
                       { value: 'off', label: t('Wait for me') },
@@ -474,10 +531,10 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     <Choice
                       label={t('Update automatically')}
                       value={showCustom ? 'custom' : String(autoHours)}
+                      disabled={disabled}
                       onChange={(v) => {
                         if (v === 'custom') {
                           setCustomOpen(true)
-                          setHoursDraft(String(presetHours && autoHours ? autoHours : 8))
                           return
                         }
                         setCustomOpen(false)
@@ -492,21 +549,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                       ]}
                     />
                     {showCustom && (
-                      <label className="field hours">
-                        <input
-                          type="number"
-                          min={1}
-                          max={168}
-                          step={1}
-                          value={hoursDraft ?? String(autoHours || '')}
-                          disabled={disabled}
-                          aria-label={t('Hours between updates')}
-                          onChange={(e) => setHoursDraft(e.target.value)}
-                          onBlur={commitHours}
-                          onKeyDown={(e) => e.key === 'Enter' && commitHours()}
-                        />
-                        <span aria-hidden>{t('hours')}</span>
-                      </label>
+                      <NumberField label={t('Hours between updates')} value={autoHours || null} min={1} max={168} hint={t('Use a number from 1 to 168')} unit={t('hours')} disabled={disabled} onCommit={(h) => put({ sub_auto_hours: h })} />
                     )}
                   </div>
                 </div>
@@ -527,14 +570,14 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     <b>{t('SOCKS5 port')}</b>
                     <small>{t('For apps with a SOCKS proxy setting, like Telegram.')}</small>
                   </span>
-                  <PortField label={t('SOCKS5 port')} value={settings?.socks_port ?? 10880} disabled={disabled} onCommit={(v) => put({ socks_port: v }, t('Port saved'))} />
+                  <NumberField label={t('SOCKS5 port')} min={1024} max={65535} hint={t('Use a port from 1024 to 65535')} value={settings?.socks_port ?? 10880} disabled={disabled} onCommit={(v) => put({ socks_port: v }, t('Port saved'))} />
                 </div>
                 <div className="srow">
                   <span>
                     <b>{t('HTTP port')}</b>
                     <small>{t('For browsers, terminals and apps with an HTTP proxy setting.')}</small>
                   </span>
-                  <PortField label={t('HTTP port')} value={settings?.http_port ?? 10881} disabled={disabled} onCommit={(v) => put({ http_port: v }, t('Port saved'))} />
+                  <NumberField label={t('HTTP port')} min={1024} max={65535} hint={t('Use a port from 1024 to 65535')} value={settings?.http_port ?? 10881} disabled={disabled} onCommit={(v) => put({ http_port: v }, t('Port saved'))} />
                 </div>
                 <label className="srow">
                   <span>
@@ -567,7 +610,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     <b>{t('Give up after')}</b>
                     <small>{t('How long a server has to answer before it counts as failed.')}</small>
                   </span>
-                  <Slider label={t('Timeout')} min={2} max={30} value={settings?.test_timeout_secs ?? 6} display={(v) => `${v} s`} disabled={disabled} onCommit={(v) => settings && save({ ...settings, test_timeout_secs: v })} />
+                  <Slider label={t('Timeout')} min={2} max={30} value={settings?.test_timeout_secs ?? 6} display={secs} disabled={disabled} onCommit={(v) => settings && save({ ...settings, test_timeout_secs: v })} />
                 </div>
                 <div className="srow">
                   <span>
@@ -621,7 +664,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                   </span>
                   <div className="probes" role="radiogroup" aria-label={t('Test address')}>
                     {PROBES.map((pr) => {
-                      const on = settings?.probe_url === pr.url
+                      const on = draft == null && settings?.probe_url === pr.url
                       return (
                         <button key={pr.id} className="probe-opt" role="radio" aria-checked={on} disabled={disabled} onClick={() => settings && !on && save({ ...settings, probe_url: pr.url }, t('Testing through {name}', { name: pr.name })).then((ok) => ok && setProbe(null))}>
                           <b>{pr.name}</b>
@@ -670,7 +713,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     <b>{t('Speed test time limit')}</b>
                     <small>{t('A slow server stops here, and its speed comes from what arrived.')}</small>
                   </span>
-                  <Slider label={t('Speed test time limit')} min={5} max={30} value={settings?.speed_secs ?? 10} display={(v) => `${v} s`} disabled={disabled} onCommit={(v) => settings && save({ ...settings, speed_secs: v })} />
+                  <Slider label={t('Speed test time limit')} min={5} max={30} value={settings?.speed_secs ?? 10} display={secs} disabled={disabled} onCommit={(v) => settings && save({ ...settings, speed_secs: v })} />
                 </div>
                 <div className="srow col">
                   <span>
@@ -726,12 +769,12 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                   </span>
                   <Switch checked={settings?.ff ?? false} disabled={disabled} onCheckedChange={(v) => put({ ff: v })} aria-label={t('Stronger split for Cloudflare servers')} className={SWITCH_CLS} />
                 </label>
-                <div className="srow col">
+                <div className="srow">
                   <span>
                     <b>{t('Default TLS fingerprint')}</b>
                     <small>{t('The browser your TLS servers see TunRay as, for links that name none. Links that name one keep it. Xray default keeps what TunRay did before. No disguise is the easiest to spot.')}</small>
                   </span>
-                  <Choice label={t('Default TLS fingerprint')} full value={settings?.default_fingerprint ?? ''} disabled={disabled} onChange={(v) => put({ default_fingerprint: v })} items={FINGERPRINTS.map((f) => ({ value: f.value, label: f.label }))} />
+                  <Picker className="set-pick" aria-label={t('Default TLS fingerprint')} value={settings?.default_fingerprint ?? ''} disabled={disabled} onChange={(v) => put({ default_fingerprint: v as SettingsT['default_fingerprint'] })} items={FINGERPRINTS.map((f) => ({ value: f.value, label: f.label }))} />
                 </div>
                 <div className="srow">
                   <span>
@@ -766,6 +809,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                   <Choice
                     label={t('Log detail')}
                     value={settings?.log_level ?? 'warning'}
+                    disabled={disabled}
                     onChange={(v) => put({ log_level: v })}
                     items={[
                       { value: 'error', label: t('Errors') },

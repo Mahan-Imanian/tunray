@@ -65,7 +65,7 @@ const dict: Record<string, string> = {
   "Open a screenshot or photo of the code": "یک اسکرین‌شات یا عکس از کد را باز کنید",
   "Or drop it here, or paste it with Ctrl V. From a phone: share the server as a QR code in v2rayNG, Hiddify or NekoBox, take a screenshot and send it to this PC.": "یا آن را اینجا رها کنید، یا با Ctrl V بچسبانید. از گوشی: سرور را در v2rayNG، Hiddify یا NekoBox به‌صورت کد QR به اشتراک بگذارید، اسکرین‌شات بگیرید و به این رایانه بفرستید.",
   "Open image": "باز کردن تصویر",
-  '{name} is connected': '{name} وصل است',
+  '{name} is on': '{name} روشن است',
   "Running TunRay on top of {name} can slow things down or send some traffic the wrong way. If {name}'s firewall or kill switch is on, VPN mode won't start at all. Disconnect {name} and this message goes away on its own.": "اجرای TunRay روی {name} ممکن است سرعت را پایین بیاورد یا بخشی از ترافیک را از راه اشتباه بفرستد. اگر فایروال یا کیل‌سوییچ {name} روشن باشد، حالت VPN اصلاً روشن نمی‌شود. {name} را قطع کنید تا این پیام خودش برود.",
   'Another app has set a Windows proxy. TunRay puts it back when you disconnect.': 'برنامهٔ دیگری پروکسی ویندوز را تنظیم کرده است. TunRay هنگام قطع اتصال آن را برمی‌گرداند.',
   'Another app set a Windows proxy': 'برنامهٔ دیگری پروکسی ویندوز را تنظیم کرده است',
@@ -242,7 +242,7 @@ const dict: Record<string, string> = {
   'Removed {name}': '{name} حذف شد',
   'Presets': 'پیش‌تنظیم‌ها',
   'Built in, no downloads': 'داخلی، بدون دانلود',
-  'Private networks (your router, 192.168.x.x, 10.x.x.x) always go direct, whatever the rules say.': 'شبکه‌های خصوصی (مودم شما، 192.168.x.x، 10.x.x.x) همیشه مستقیم می‌روند، قوانین هرچه باشند.',
+  'Private networks (your router, 192.168.x.x, 10.x.x.x) always go direct, whatever the rules say.': 'شبکه‌های خصوصی (مودم شما، ⁦192.168.x.x⁩، ⁦10.x.x.x⁩) همیشه مستقیم می‌روند، قوانین هرچه باشند.',
   'Check a site': 'بررسی یک سایت',
   'Where would a site go?': 'یک سایت از کدام مسیر می‌رود؟',
   'Type a site, for example shaparak.ir': 'نام سایت را بنویسید، مثلاً shaparak.ir',
@@ -1173,6 +1173,14 @@ const dict: Record<string, string> = {
   "What gets through to WARP changes with the network. TunRay can look for a way that works now.": "راه رسیدن به WARP با شبکه تغییر می‌کند. TunRay می‌تواند راهی پیدا کند که الان کار کند.",
   "{name} is updated, and it passed a test with real data.": "{name} به‌روز شد و با دادهٔ واقعی تست شد.",
   "{name} works here and passed a test with real data.": "{name} اینجا کار می‌کند و با دادهٔ واقعی تست شد.",
+  'Test delay of {n} servers': 'آزمون تأخیر {n} سرور',
+  'Remove {n} servers': 'حذف {n} سرور',
+  'App ports@short': 'پورت‌ها',
+  'VPN mode@short': 'VPN',
+  'Use a port from 1024 to 65535': 'پورتی از 1024 تا 65535 وارد کنید',
+  'Use a number from 1 to 168': 'عددی از 1 تا 168 وارد کنید',
+  'For the packets, use tlshello or a range such as 1-3': 'برای بسته‌ها ⁦tlshello⁩ یا بازه‌ای مثل ⁦1-3⁩ بنویسید',
+  'Use a number or a range with the smaller number first, such as 100-200': 'یک عدد یا بازه بنویسید که با عدد کوچک‌تر شروع شود، مثل ⁦100-200⁩',
 }
 
 export default dict

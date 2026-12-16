@@ -9,6 +9,8 @@ import type { TrafficState } from '../useEngine'
 export type Page = 'overview' | 'servers' | 'rules' | 'activity' | 'logs' | 'settings'
 
 export type PageCtx = {
+  /** The server the main Connect button would use. */
+  chosen: Row | undefined
   snap: Snapshot | null
   servers: Row[]
   activity: Map<string, ActivityEntry>

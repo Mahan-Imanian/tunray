@@ -75,6 +75,8 @@ const CAUSE = new URLSearchParams(location.search).get('cause') as FailureCause 
 const LOST = new URLSearchParams(location.search).has('lost')
 // ?blocked=1 starts in VPN mode with the kill switch on, after VPN mode dropped, so traffic is blocked.
 const BLOCKED = new URLSearchParams(location.search).has('blocked')
+/** ?conflict shows another VPN connected beside TunRay. */
+const CONFLICT = new URLSearchParams(location.search).has('conflict')
 // ?warp=fail ends the automatic WARP setup with nothing found, ?warp=keys without keys.
 const WARP = new URLSearchParams(location.search).get('warp')
 
@@ -169,7 +171,7 @@ export function createDemoBackend(): Backend {
     health: [...health],
     routing_mode: settings.routing.mode,
     rule_count: settings.routing.rules.filter((r) => r.enabled).length,
-    conflicts: [],
+    conflicts: CONFLICT ? [{ kind: 'vpn_adapter', name: 'Proton VPN', detail: '', blocks_tun: false }] : [],
     warp_scan: warpScan,
     subs: subs.map((x) => ({ ...x, count: servers.filter((v) => v.group === x.name).length })),
   })

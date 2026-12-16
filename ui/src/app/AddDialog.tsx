@@ -83,6 +83,9 @@ export function AddDialog({
     if (ok) {
       setText('')
       onOpenChange(false)
+    } else if (document.activeElement === document.body || !document.activeElement?.closest('[role=dialog] :enabled')) {
+      // The button that was pressed was disabled meanwhile, which drops the focus.
+      requestAnimationFrame(() => (textRef.current ?? tabRefs.current[sources.findIndex(([id]) => id === source)])?.focus())
     }
   }
   const fromFiles = async (files: Blob[]) => {
