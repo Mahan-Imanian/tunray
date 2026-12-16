@@ -409,9 +409,25 @@ tests the server again. Updating the subscription keeps the trusted
 certificate as long as the provider's link still says `insecure=1`. This works for servers over TCP. A Hysteria2 link
 with `insecure=1` needs a new link with `pcs` from your provider.
 
-**Cloudflare WARP.** **Add servers › WARP** adds a Cloudflare WARP server
-over MASQUE or WireGuard. TunRay asks Cloudflare for a new set of WARP keys for
-this PC and saves them with the server. Pick:
+**Cloudflare WARP.** Open **Add servers › WARP** and press **Set up WARP**.
+TunRay asks Cloudflare for a set of WARP keys for this PC, tries many ways to
+reach WARP on your internet (WireGuard, HTTP/2 and HTTP/3, each with different
+addresses, ports or site names), connects again with the best ones to see that
+they hold, and sends some data through them. It took 21 to 42 seconds on the
+network it was tested on and uses about 10 MB. You can close the
+panel while it looks, and the result waits there.
+
+What works is saved in the group **WARP**: the best one, and a spare of the
+other kind when both WireGuard and HTTP/2 or HTTP/3 got through. Press
+**Connect** to use the best one. It looks past the VPN while one is connected,
+so the result is right for your own internet. Looking again updates the servers
+it added and keeps their keys.
+
+When a WARP server stops connecting, your network has probably changed. Press
+**Find what works** in the message, or **Find what works here…** in the server's
+menu, and TunRay looks again for that server.
+
+**Set it up by hand** adds one the way you want it. Pick:
 
 - **HTTP/2**, over TCP, **HTTP/3**, over QUIC (UDP), or **WireGuard**, over
   UDP. Which one gets through depends on your network and changes over time,
@@ -421,23 +437,23 @@ this PC and saves them with the server. Pick:
   they don't recognise after a few packets.
 - **Send random packets first**, for WireGuard and on by default: it helps on
   networks that recognise how a WireGuard connection starts.
-- **WARP address**: IPv4, or IPv6 if your internet provider gives you one.
-  IPv6 can work where WARP's IPv4 address is blocked. Without IPv6 on your
-  connection, the test says so. WireGuard also has **IPv4 #2**, an address in
-  another range, for networks that block the first one's.
-- **Port**, for WireGuard: 2408, 500, 1701 or 4500. WARP answers on all four,
-  so try another if one is blocked.
-- **SNI**, for HTTP/2 and HTTP/3: the domain the network sees in the TLS hello. A site that's allowed
-  where you are, such as `chatgpt.com`, often gets through. Leave it empty
-  for Cloudflare's own.
+- **WARP address**: IPv4, IPv6 if your internet provider gives you one, or
+  **Other** for an IP address of WARP you know works. IPv6 can work where
+  WARP's IPv4 address is blocked. Without IPv6 on your connection, the test
+  says so.
+- **Port**, for WireGuard: one of the 14 ports WARP answers on.
+- **Site name the network sees (SNI)**, for HTTP/2 and HTTP/3. A site that's
+  allowed where you are, such as `chatgpt.com`, often gets through. Leave it
+  empty for Cloudflare's own.
 
 If Cloudflare's registration is filtered on your network, connect to any
 working server first and try again: TunRay then asks through that connection.
 **WARP settings…** in the server's menu changes these and keeps the
 keys. WireGuard and MASQUE need different keys, so to change between them, add
 another WARP server. A MASQUE one has no share link. A WireGuard one does, but
-use its keys on one device at a time. Use a WARP server on its own, or as a subscription's **Entry server** so the
-subscription's servers are reached through WARP (see
+use its keys on one device at a time. Use a WARP server on its own, or as a
+subscription's **Entry server** so the subscription's servers are reached
+through WARP (see
 [Subscriptions](#subscriptions)).
 
 ## Subscriptions
@@ -649,7 +665,9 @@ TunRay service looks up server names over HTTPS from Cloudflare and Google
 outside the tunnel, so those two see the names of the servers you connect to.
 When you run a [speed test](#download-speed), it downloads from Cloudflare's
 speed test (`speed.cloudflare.com`) or the address you set, through the
-servers being tested. It also checks GitHub for new versions, as described in [Updates](#updates).
+servers being tested. When you set up [WARP](#censored-networks), it gets keys
+from Cloudflare and sends it up to about 10 MB of test data, outside any VPN.
+It also checks GitHub for new versions, as described in [Updates](#updates).
 
 [Live traffic](#live-traffic) is counted on this PC. Xray serves its byte
 counters on a port at 127.0.0.1, which only this computer can reach, and

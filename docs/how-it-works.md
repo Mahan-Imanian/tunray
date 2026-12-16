@@ -425,7 +425,9 @@ and registers it with Cloudflare's WARP API (`api.cloudflareclient.com`) in
 two requests: one makes a device, the next sets its MASQUE key. The answer
 gives the endpoint's public key and the tunnel's IPv4 and IPv6 addresses.
 The engine first asks directly, and if that fails while a session runs, once
-more through the session's SOCKS port. The server becomes an Xray `masque`
+more through the session's SOCKS port. A direct request that fails is tried at two
+other Cloudflare addresses with the same host name, since some networks block
+the usual ones. The server becomes an Xray `masque`
 outbound with `masqueSettings.warp` holding the keys and addresses, at
 `162.159.198.2:443` for HTTP/2 (TLS with ALPN `h2`) or `162.159.198.1:443`
 for HTTP/3. Over IPv6 those are `[2606:4700:103::2]:443` and
@@ -440,12 +442,38 @@ WARP server gets a route outside the tunnel for its address, like Hysteria2.
 **WARP over WireGuard.** The same API takes one request with a new X25519 key
 and answers with the tunnel's addresses and a three-byte client id, which goes
 in each packet's reserved field. The server is a normal Xray `wireguard`
-outbound at `162.159.192.1`, `188.114.96.1` or `[2606:4700:d0::a29f:c001]`, on
-port 2408, 500, 1701 or 4500, with an MTU of 1280. The random packets are an Xray `noise`
+outbound at `162.159.192.1`, `[2606:4700:d0::a29f:c001]` or another WARP
+address, on one of 14 ports, with an MTU of 1280. The random packets are an Xray `noise`
 mask: three packets of 40 to 180 bytes before the handshake, and again after
 15 seconds of silence. TunRay tells WARP from other WireGuard servers by
 Cloudflare's public key. In VPN mode every WireGuard server gets a route
 outside the tunnel for its address.
+
+**Automatic WARP setup.** The engine looks for WARP connections that work on
+the internet line itself, so its Xray processes are bound to the network adapter
+and go past a connected VPN. Saved WARP keys are used again, and new ones are
+registered only when there are none or nothing got through with the old ones.
+
+1. Search: up to 6 rounds of 28 tries at once, 4.5 seconds each. A round has 14
+   WireGuard tries (random addresses in WARP's 7 ranges, each on another port,
+   with the random-packet opener), 12 HTTP/2 tries (the usual address and random
+   ones in `162.159.198.0/24` and `162.159.199.0/24`, half with `chatgpt.com` as
+   the SNI and half with other names) and 2 HTTP/3 tries. A try counts when the
+   test address answers through it. It stops early once enough of each kind
+   work, or a kind has failed for 3 rounds.
+2. Confirm: up to 3 candidates of each kind connect 3 more times from fresh
+   Xray processes.
+3. Upload: each kind's best sends up to 4 MB, for at most about 5 seconds, to
+   `speed.cloudflare.com/__up`, because some networks let a connection start and
+   then slow or cut it.
+
+One that sends at least twice as fast as the other comes first, then the one
+that connected every time, then the quicker answer. The best of each kind is
+saved. It starts only from a button.
+
+A MASQUE connection can also fail at random, and Xray doesn't recover it inside
+the same process. So a connect that gets no answer from a MASQUE server tries
+again with a fresh one, up to 4 times, and VPN mode adds the outbound again.
 
 **Entry servers.** A subscription's entry server is saved as a server id. When
 one of its servers is tested or connected, the engine adds the entry server
@@ -679,7 +707,8 @@ into the app, when you choose Restart to update. While the kill switch is on,
 the service looks up server names over HTTPS from Cloudflare (`1.1.1.1`) and
 Google (`8.8.8.8`), outside the tunnel. When you run a speed test, it
 downloads from Cloudflare's speed test (`speed.cloudflare.com`) or the address
-set in Settings › Testing, through the servers being tested. **Trust
+set in Settings › Testing, through the servers being tested. The WARP setup
+gets keys from Cloudflare and sends it test data, as described above. **Trust
 certificate** opens one direct TLS connection to that server to read its
 certificate. It makes no other
 requests: no telemetry, accounts or IP lookups.

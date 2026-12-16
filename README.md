@@ -209,11 +209,12 @@ The [user guide](docs/user-guide.md) covers every setting.
   even while TunRay is in the tray.
 
 **Censored networks**
-- **Cloudflare WARP over MASQUE** with an SNI of your choice, such as
-  `chatgpt.com`, over HTTP/2 or HTTP/3 and WARP's IPv4 or IPv6 address. HTTP/3
-  can start like a call (STUN), for networks that cut UDP they don't
-  recognise. WARP over **WireGuard** works too, with random packets first and
-  a choice of four ports. TunRay asks Cloudflare for the keys when you add one.
+- **Cloudflare WARP, set up with one button.** No servers of your own needed.
+  TunRay tries many WARP addresses, ports and site names over WireGuard, HTTP/2
+  and HTTP/3 on your internet, checks the best ones with real data and adds
+  them to your list. When your network changes, **Find it** looks again. You
+  can also pick the transport, address, port and SNI (such as `chatgpt.com`)
+  by hand.
 - **Entry server** for a subscription (the "previous proxy" of other apps):
   its servers are reached through another server, such as WARP, for
   providers that turn away addresses from your country.
@@ -506,7 +507,8 @@ once there is one.
   [Your data](docs/user-guide.md#your-data), server name lookups over HTTPS
   from Cloudflare or Google while the kill switch is on, a download from
   Cloudflare's speed test (`speed.cloudflare.com`, or the address you set in
-  Settings › Testing) only when you run a speed test, and a check for new versions on
+  Settings › Testing) only when you run a speed test, WARP keys and up to
+  about 10 MB of test data to Cloudflare only when you set up WARP, and a check for new versions on
   GitHub when it opens and every 6 hours, which you can turn off. It has no accounts or telemetry.
   Live speeds come from counters Xray serves on 127.0.0.1 only. Any program on
   this PC, under any account, could read those counters, also in VPN mode,

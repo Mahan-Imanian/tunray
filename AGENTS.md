@@ -61,7 +61,10 @@ or in a fork used to improve TunRay.
   (`speed.cloudflare.com` unless the user changed it in Settings › Testing).
   Nothing contacts that address unless a speed test runs. When the user adds
   a WARP server, the engine registers new keys with Cloudflare's WARP API
-  (`api.cloudflareclient.com`), and at no other time. Don't add
+  (`api.cloudflareclient.com`), and at no other time. When the user presses
+  **Set up WARP** or **Find it**, the engine tries WARP's own addresses and
+  sends up to 4 MB of zeros to `speed.cloudflare.com` through each
+  connection it may keep. It never starts this by itself. Don't add
   telemetry, accounts, remote config or other third-party lookups.
 
 ## Layout
