@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Copy, MoreHorizontal, Pencil, Plus, RefreshCw, Rss, SlidersHorizontal, Trash2, ExternalLink, LifeBuoy } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -58,12 +58,35 @@ function host(url: string) {
   }
 }
 
+/** Deletes the address and its servers for good, so it takes a second press. It starts over each time the menu opens. */
+function RemoveAll({ onRemove }: { onRemove: () => void }) {
+  const [armed, setArmed] = useState(false)
+  return (
+    <DropdownMenuItem variant="destructive" className="mi-danger" closeOnClick={armed} onClick={() => (armed ? onRemove() : setArmed(true))}>
+      <Trash2 size={14} /> {armed ? t('Click again to remove') : t('Remove with its servers')}
+    </DropdownMenuItem>
+  )
+}
+
 export function Subscriptions({ subs, servers, call, disabled, onAdd }: { subs: SubView[]; servers: ServerView[]; call: Call; disabled: boolean; onAdd: () => void }) {
   const dark = useDark()
   const [renaming, setRenaming] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [options, setOptions] = useState<string | null>(null)
   const busyAll = subs.some((s) => s.updating)
+  const box = useRef<HTMLDivElement>(null)
+  const count = useRef(subs.length)
+  // A removed row takes the focused button with it, so the next row's menu gets the focus, or Add servers after the last.
+  useEffect(() => {
+    const fewer = subs.length < count.current
+    count.current = subs.length
+    if (!fewer) return
+    const at = setTimeout(() => {
+      const now = document.activeElement
+      if (!now || now === document.body) (box.current?.querySelector<HTMLElement>('[aria-haspopup=menu]') ?? box.current?.querySelector<HTMLElement>('.btn'))?.focus({ preventScroll: true })
+    }, 200)
+    return () => clearTimeout(at)
+  }, [subs.length])
 
   const rename = async (s: SubView) => {
     const next = name.trim()
@@ -74,7 +97,7 @@ export function Subscriptions({ subs, servers, call, disabled, onAdd }: { subs: 
 
   if (subs.length === 0) {
     return (
-      <div className="subs-empty">
+      <div className="subs-empty" ref={box}>
         <Rss size={16} aria-hidden />
         <span>{t('No subscriptions yet. Add one by pasting its address, and its servers stay up to date from then on.')}</span>
         <button className="btn ghost" onClick={onAdd} disabled={disabled}>
@@ -86,7 +109,7 @@ export function Subscriptions({ subs, servers, call, disabled, onAdd }: { subs: 
   }
 
   return (
-    <div className="subs">
+    <div className="subs" ref={box}>
       <div className="subs-bar">
         <span className="muted">{t('{n} subscriptions', { n: subs.length })}</span>
         <button className="btn ghost" disabled={disabled || busyAll} onClick={() => void updateSubs(call, null)}>
@@ -162,9 +185,7 @@ export function Subscriptions({ subs, servers, call, disabled, onAdd }: { subs: 
                 <DropdownMenuItem onClick={() => void call({ type: 'remove_sub', id: s.id, servers: false }).then(() => toast.success(t('Subscription removed'), { description: t('Its servers stay as a plain group.') })).catch(() => {})}>
                   <Trash2 size={14} /> {t('Remove, keep its servers')}
                 </DropdownMenuItem>
-                <DropdownMenuItem variant="destructive" onClick={() => void call({ type: 'remove_sub', id: s.id, servers: true }).then(() => toast.success(t('Subscription and its servers removed'))).catch(() => {})}>
-                  <Trash2 size={14} /> {t('Remove with its servers')}
-                </DropdownMenuItem>
+                <RemoveAll onRemove={() => void call({ type: 'remove_sub', id: s.id, servers: true }).then(() => toast.success(t('Subscription and its servers removed'))).catch(() => {})} />
               </DropdownMenuContent>
             </DropdownMenu>
           </li>
