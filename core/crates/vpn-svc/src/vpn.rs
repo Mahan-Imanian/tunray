@@ -1203,10 +1203,12 @@ impl Controller {
             came_up.store(true, Ordering::Relaxed);
             Ok(())
         };
+        let core = supervisor.handle();
+        let redial = vpn_core::warp::needs_redial(&plan.profile).then_some(&core);
         let checked = match check {
             Check::Tunnel => tunnel.await.map(|()| 0),
-            Check::Server => server_and_tunnel(&local, &plan.probe, tunnel).await,
-            Check::Full => verify(&local, &plan.probe, tunnel).await,
+            Check::Server => server_and_tunnel(&local, &plan.probe, redial, tunnel).await,
+            Check::Full => verify(&local, &plan.probe, redial, tunnel).await,
         };
         match checked {
             Ok(ms) => Ok((supervisor, local, base_rules, ms, routes)),
@@ -1384,7 +1386,7 @@ impl Controller {
                 Ok(ms) => ms,
                 Err(e) => {
                     tracing::warn!("no quick round trip through OpenVPN ({e:#}), so the full check runs now");
-                    match verify(&local, &plan.probe, async { Ok(()) }).await {
+                    match verify(&local, &plan.probe, None, async { Ok(()) }).await {
                         Ok(ms) => ms,
                         Err(e) => {
                             supervisor.stop().await;
@@ -1440,7 +1442,7 @@ const LOOKUPS_FAILED: &str = "DNS lookups through the VPN adapter failed";
 /// One run of the check after going live.
 async fn check_live(later: &Later, probe: &str) -> Result<u32> {
     match later {
-        Later::Full(l) => verify(l, probe, async { Ok(()) }).await,
+        Later::Full(l) => verify(l, probe, None, async { Ok(()) }).await,
         _ => through_adapter(probe).await,
     }
 }
@@ -1527,8 +1529,8 @@ where
 
 /// The server through Xray's own SOCKS port, and lookups through it, alongside the adapter and route check. Returns
 /// once both pass, with the server's time. The traffic check through the adapter runs after going live.
-async fn server_and_tunnel(local: &LocalInbound, probe: &str, tunnel: impl std::future::Future<Output = Result<()>>) -> Result<u32> {
-    let server = server_check(local, probe);
+async fn server_and_tunnel(local: &LocalInbound, probe: &str, redial: Option<&LiveHandle>, tunnel: impl std::future::Future<Output = Result<()>>) -> Result<u32> {
+    let server = server_check(local, probe, redial);
     tokio::pin!(server, tunnel);
     let (mut answered, mut up) = (None, false);
     loop {
@@ -1559,8 +1561,8 @@ async fn server_and_tunnel(local: &LocalInbound, probe: &str, tunnel: impl std::
 /// First the server and lookups through Xray's own SOCKS port, then a plain request from the service, which
 /// the new routes send through the TUN adapter. `tunnel` is the adapter and route check, which runs alongside the
 /// server check and must pass before the request.
-async fn verify(local: &LocalInbound, probe: &str, tunnel: impl std::future::Future<Output = Result<()>>) -> Result<u32> {
-    let server = server_check(local, probe);
+async fn verify(local: &LocalInbound, probe: &str, redial: Option<&LiveHandle>, tunnel: impl std::future::Future<Output = Result<()>>) -> Result<u32> {
+    let server = server_check(local, probe, redial);
     let adapter = async {
         tunnel.await?;
         through_adapter(probe).await
@@ -1594,9 +1596,22 @@ async fn verify(local: &LocalInbound, probe: &str, tunnel: impl std::future::Fut
 
 /// The server through Xray's own SOCKS port, and the test address's name looked up through Xray's own DNS, which is
 /// what the adapter's lookups reach. Both run at once. An error from the server not answering carries `SERVER_SILENT`
-/// and comes first, since it explains a failed lookup too.
-async fn server_check(local: &LocalInbound, probe: &str) -> Result<u32> {
+/// and comes first, since it explains a failed lookup too. With `redial`, a server that stays silent is dialled afresh
+/// a few times first, see `vpn_core::warp::needs_redial`.
+async fn server_check(local: &LocalInbound, probe: &str, redial: Option<&LiveHandle>) -> Result<u32> {
     let socks = format!("socks5h://{}:{}@127.0.0.1:{}", local.creds.user, local.creds.pass, local.socks_port);
+    if let Some(core) = redial {
+        for n in 1..=vpn_core::warp::REDIALS {
+            match vpn_core::connect::verify_retry(&socks, probe, 3, vpn_core::warp::REDIAL_TIMEOUT).await {
+                Ok(_) => break,
+                Err(e) if n == vpn_core::warp::REDIALS => return Err(e.context(SERVER_SILENT)),
+                Err(_) => {
+                    tracing::info!("WARP didn't answer on connection {n}, so it's dialled again");
+                    core.redial().await?;
+                }
+            }
+        }
+    }
     let (server, lookups) = tokio::join!(vpn_core::connect::verify_retry(&socks, probe, 3, Duration::from_secs(8)), server_lookups(local, probe));
     let ms = server.context(SERVER_SILENT)?;
     lookups?;
