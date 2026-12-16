@@ -33,6 +33,10 @@ versions may change behaviour and settings.
 - The narrow sidebar names the current server under the connection state, and the power button's tooltip names the server and mode. Settings sits right after Logs on every page.
 - Rules' add row has controls of one height, and **Add rule** says why it's greyed out.
 - Censorship options use plainer names: **F&F for Cloudflare servers** is now **Stronger split for Cloudflare servers**, and the `unsafe` fingerprint is **No disguise**.
+- Lists such as **Entry server**, the WARP port, the TLS fingerprint and the group filter are drawn by TunRay in its own theme, instead of by Windows. WARP servers come first under **Entry server**, with their delay.
+- Removing a server or a subscription from its menu takes a second press.
+- When another VPN is on, its details open beside the sidebar, and the narrow sidebar has a menu to change who uses the connection.
+- With several servers picked, the right-click menu tests, speed-tests or removes all of them.
 
 ### Removed
 
@@ -42,6 +46,12 @@ versions may change behaviour and settings.
 
 - VPN mode keeps trying for up to 3 minutes when Windows refuses to add its adapter (problem code 0x1F), instead of failing after two tries. On one PC this followed a tunnel adapter closing (TunRay's own OpenVPN adapter, or another VPN's). It usually cleared by the next try, twice lasted about 1.5 and 2.5 minutes, and meanwhile broke other apps' tunnel adapters too.
 - Every animation plays whatever Windows is set to. Toasts, the WARP setup, the update progress and a few others stood still when animations were off in Windows.
+- Disconnecting with the kill switch on no longer shows **Traffic blocked** for a moment, as if VPN mode had dropped.
+- Connecting in VPN mode is quicker: the last session's adapter is cleared away after a disconnect instead of at the next connect, and the window no longer waits for settings to be written to disk.
+- **Connect**, **Disconnect** and every page in the sidebar stay in view in short windows.
+- Buttons' drop-down menus no longer put an invisible layer over the window while they are open, so a menu can't keep the rest of the app from taking clicks, as was reported after removing a subscription.
+- After a subscription is removed, the keyboard stays in the list instead of losing its place.
+- Settings say what's wrong with a port, an update interval or a TLS split value they don't accept.
 
 ## [0.2.10] - 2026-12-09
 
