@@ -210,8 +210,9 @@ The [user guide](docs/user-guide.md) covers every setting.
 
 **Censored networks**
 - **Cloudflare WARP over MASQUE** with an SNI of your choice, such as
-  `chatgpt.com`, over HTTP/2 or HTTP/3. TunRay asks Cloudflare for the keys
-  when you add one.
+  `chatgpt.com`, over HTTP/2 or HTTP/3 and WARP's IPv4 or IPv6 address. HTTP/3
+  can start like a call (STUN), for networks that cut UDP they don't
+  recognise. TunRay asks Cloudflare for the keys when you add one.
 - **Entry server** for a subscription (the "previous proxy" of other apps):
   its servers are reached through another server, such as WARP, for
   providers that turn away addresses from your country.

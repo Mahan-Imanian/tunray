@@ -413,16 +413,23 @@ with `insecure=1` needs a new link with `pcs` from your provider.
 over MASQUE. TunRay asks Cloudflare for a new set of WARP keys for this PC and
 saves them with the server. Pick:
 
-- **HTTP/2**, over TCP, which gets through most filters, or **HTTP/3**, over
-  QUIC, which is faster where UDP is open.
+- **HTTP/2**, over TCP, or **HTTP/3**, over QUIC (UDP). Which one gets through
+  depends on your network and changes over time, so try the other if one
+  fails.
+- **Start like a call (STUN)**, for HTTP/3 and on by default: TunRay first
+  sends a packet like the start of a call. Some networks cut UDP connections
+  they don't recognise after a few packets.
+- **WARP address**: IPv4, or IPv6 if your internet provider gives you one.
+  IPv6 can work where WARP's IPv4 address is blocked. Without IPv6 on your
+  connection, the test says so.
 - **SNI**: the domain the network sees in the TLS hello. A site that's allowed
   where you are, such as `chatgpt.com`, often gets through. Leave it empty
   for Cloudflare's own.
 
 If Cloudflare's registration is filtered on your network, connect to any
 working server first and try again: TunRay then asks through that connection.
-**WARP settings…** in the server's menu changes the HTTP version and SNI and
-keeps the keys. A WARP server has no share link, because its keys belong to
+**WARP settings…** in the server's menu changes all of these and keeps the
+keys. A WARP server has no share link, because its keys belong to
 this PC. Use it on its own, or as a subscription's **Entry server** so the
 subscription's servers are reached through WARP (see
 [Subscriptions](#subscriptions)).

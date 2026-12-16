@@ -428,7 +428,12 @@ The engine first asks directly, and if that fails while a session runs, once
 more through the session's SOCKS port. The server becomes an Xray `masque`
 outbound with `masqueSettings.warp` holding the keys and addresses, at
 `162.159.198.2:443` for HTTP/2 (TLS with ALPN `h2`) or `162.159.198.1:443`
-for HTTP/3. The SNI goes in `tlsSettings.serverName`, and Xray checks the
+for HTTP/3. Over IPv6 those are `[2606:4700:103::2]:443` and
+`[2606:4700:103::1]:443`, and HTTP/2 gets no tunnel from the second one. The
+STUN opener is an Xray `noise` mask on the HTTP/3 server: two copies of one
+STUN binding request (88 bytes, with random ids and a valid fingerprint) go
+out ahead of the QUIC handshake, and again after 15 seconds of silence. The
+SNI goes in `tlsSettings.serverName`, and Xray checks the
 endpoint's key against the saved one whatever the SNI. In VPN mode an HTTP/3
 WARP server gets a route outside the tunnel for its address, like Hysteria2.
 
