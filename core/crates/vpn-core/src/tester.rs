@@ -359,7 +359,7 @@ pub async fn real_delay_all<F: FnMut(&TestResult) + Send>(bin: &std::path::Path,
     Ok(first)
 }
 
-async fn pass(
+pub(crate) async fn pass(
     bin: &std::path::Path,
     profiles: &[Profile],
     opts: &TestOptions,

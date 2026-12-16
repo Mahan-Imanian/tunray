@@ -121,6 +121,21 @@ pub async fn open_routed(bin: &std::path::Path, profile: &Profile, probe_url: &s
 }
 
 pub async fn open_on(bin: &std::path::Path, profile: &Profile, probe_url: &str, local: LocalInbound, routing: &Routing, tuning: &Tuning) -> Result<Session> {
+    if !crate::warp::needs_redial(profile) {
+        return open_once(bin, profile, probe_url, local, routing, tuning, VERIFY_TIMEOUT).await;
+    }
+    // Each try gets its own core, since a core keeps waiting on the connection it has.
+    let mut last = None;
+    for _ in 0..crate::warp::REDIALS {
+        match open_once(bin, profile, probe_url, local.clone(), routing, tuning, crate::warp::REDIAL_TIMEOUT).await {
+            Ok(s) => return Ok(s),
+            Err(e) => last = Some(e),
+        }
+    }
+    Err(last.unwrap_or_else(|| anyhow::anyhow!("no attempt was made")))
+}
+
+async fn open_once(bin: &std::path::Path, profile: &Profile, probe_url: &str, local: LocalInbound, routing: &Routing, tuning: &Tuning, timeout: Duration) -> Result<Session> {
     let t0 = Instant::now();
     let tuning = with_api(tuning, &local);
     let config = connect_config_tuned(profile, &local, routing, &tuning)?;
@@ -130,7 +145,7 @@ pub async fn open_on(bin: &std::path::Path, profile: &Profile, probe_url: &str, 
         Err(e) => return Err(explain_start_failure(bin, &config, e).await),
     };
     let ready = t0.elapsed().as_millis();
-    let verified = verify_retry(&socks_url_of(&local), probe_url, 3, VERIFY_TIMEOUT).await;
+    let verified = verify_retry(&socks_url_of(&local), probe_url, 3, timeout).await;
     tracing::debug!("open_on: xray ready {ready} ms, verified at {} ms", t0.elapsed().as_millis());
     match verified {
         Ok(ms) => Ok(Session { profile: profile.clone(), local, verified_ms: ms, supervisor, metrics_port: tuning.metrics_port }),
@@ -199,6 +214,16 @@ pub async fn switch_on(bin: &std::path::Path, current: Session, next: &Profile, 
         Err(error) => return SwitchOutcome::KeptCurrent { current, error },
     };
     current.stop().await;
+    if crate::warp::needs_redial(next) {
+        // Its next connection can fail at random too, so it's checked again.
+        return match open_on(bin, next, probe_url, local, routing, tuning).await {
+            Ok(s) => {
+                trial.stop().await;
+                SwitchOutcome::Switched(s)
+            }
+            Err(_) => SwitchOutcome::Switched(trial),
+        };
+    }
     // The old Xray can take a moment to release its ports, so taking them back is retried briefly.
     for attempt in 0..4 {
         if attempt > 0 {

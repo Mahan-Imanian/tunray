@@ -110,11 +110,19 @@ async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Value) 
             }
             Request::ExportLinks { ids } => serde_json::to_value(daemon.export_links(ids).await)?,
             Request::ReplaceServer { id, link } => serde_json::json!({ "id": daemon.replace_server(id, link).await? }),
-            Request::AddWarp { name, http2, sni, ipv6, opener, wireguard, second, port } => {
-                serde_json::json!({ "id": daemon.add_warp(name, vpn_core::warp::Options { http2, sni, ipv6, opener, wireguard, second, port }).await? })
+            Request::AddWarp { name, http2, sni, ipv6, opener, wireguard, second, port, address } => {
+                serde_json::json!({ "id": daemon.add_warp(name, vpn_core::warp::Options { http2, sni, ipv6, opener, wireguard, second, port, address }).await? })
             }
-            Request::EditWarp { id, http2, sni, ipv6, opener, wireguard, second, port } => {
-                serde_json::json!({ "id": daemon.edit_warp(id, vpn_core::warp::Options { http2, sni, ipv6, opener, wireguard, second, port }).await? })
+            Request::EditWarp { id, http2, sni, ipv6, opener, wireguard, second, port, address } => {
+                serde_json::json!({ "id": daemon.edit_warp(id, vpn_core::warp::Options { http2, sni, ipv6, opener, wireguard, second, port, address }).await? })
+            }
+            Request::ScanWarp { id } => {
+                daemon.scan_warp(id).await?;
+                serde_json::Value::Null
+            }
+            Request::CancelWarpScan => {
+                daemon.cancel_warp_scan();
+                serde_json::Value::Null
             }
             Request::SetServerAuth { id, username, password } => {
                 daemon.set_server_auth(id, username, password).await?;

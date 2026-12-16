@@ -726,6 +726,19 @@ impl LiveHandle {
         Ok(())
     }
 
+    /// Takes the outbound this PC dials through out and puts it back, so the next connection through it is a new one.
+    /// For a session that isn't live yet.
+    pub async fn redial(&self) -> Result<()> {
+        let _turn = self.live.turn.lock().await;
+        let ctl = self.ctl()?;
+        let via = format!("{PROXY_TAG}-via");
+        let config = self.live.config();
+        let find = |tag: &str| config["outbounds"].as_array().into_iter().flatten().find(|o| o["tag"] == tag).cloned();
+        let outbound = find(&via).or_else(|| find(PROXY_TAG)).context("This core has no server")?;
+        api::remove_outbound(&self.bin, &ctl, outbound["tag"].as_str().unwrap_or(PROXY_TAG)).await?;
+        api::add_outbound(&self.bin, &ctl, &outbound).await
+    }
+
     pub async fn swap_server(&self, outbound: serde_json::Value) -> Result<()> {
         let staged = self.stage(outbound).await?;
         self.go_live(staged).await

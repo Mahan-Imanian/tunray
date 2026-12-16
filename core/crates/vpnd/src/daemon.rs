@@ -882,6 +882,8 @@ impl Inner {
     }
 }
 
+mod warp_setup;
+
 struct Inner {
     /// A server picked while another connect was running. The latest pick wins.
     queued: Option<String>,
@@ -990,6 +992,8 @@ pub struct Daemon {
     /// Stand-ins that didn't answer since the live server stopped, so the next round tries others.
     tried: std::sync::Mutex<std::collections::HashSet<String>>,
     logfile: crate::diagnostics::LogFile,
+    /// The automatic WARP setup and what ends it. Kept after it ends, so the window can still show the result.
+    warp_scan: std::sync::Mutex<Option<(vpn_ipc::WarpScanView, CancellationToken)>>,
 }
 
 fn to_last(o: &Outcome) -> Option<LastResult> {
@@ -1045,6 +1049,7 @@ impl Daemon {
         let logfile = crate::diagnostics::LogFile::open(&data);
         let (events, _) = broadcast::channel(1024);
         let daemon = Arc::new(Self {
+            warp_scan: Default::default(),
             queue_kick: tokio::sync::Notify::new(),
             routing_kick: tokio::sync::Notify::new(),
             routing_lock: Mutex::new(()),
@@ -1353,6 +1358,7 @@ impl Daemon {
                         wireguard: o.wireguard,
                         second: o.second,
                         port: o.port,
+                        address: o.address,
                     }),
                 }
             })
@@ -1375,6 +1381,7 @@ impl Daemon {
                 blocked: self.blocked.load(std::sync::atomic::Ordering::SeqCst),
                 traffic: self.traffic.lock().ok().and_then(|t| t.1),
             },
+            warp_scan: self.warp_scan_view(),
             testing: inner.testing.as_ref().map(|t| TestingView { kind: t.kind.clone(), done: t.done, total: t.total, started_at: t.started_at, background: t.background.is_some() }),
             core: self.core_view(),
             conflicts: inner.conflicts.clone(),
@@ -1430,7 +1437,12 @@ impl Daemon {
 
     pub async fn is_idle(&self) -> bool {
         let inner = self.inner.lock().await;
-        inner.phase == ConnPhase::Off && inner.vpn.is_none() && inner.testing.is_none() && inner.updating.is_empty() && !self.speed_current.load(std::sync::atomic::Ordering::SeqCst)
+        !self.warp_scan_running()
+            && inner.phase == ConnPhase::Off
+            && inner.vpn.is_none()
+            && inner.testing.is_none()
+            && inner.updating.is_empty()
+            && !self.speed_current.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     pub async fn snapshot(&self) -> Snapshot {
@@ -2362,6 +2374,7 @@ impl Daemon {
             // Bumped under the lock, like disconnect does, so whichever comes later always wins.
             let generation = self.conn_gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
             *self.connecting.lock().unwrap_or_else(|e| e.into_inner()) = CancellationToken::new();
+            self.stop_warp_scan_for_connect();
             (profile, inner.session.take(), inner.want_system_proxy, inner.settings.routing.clone(), inner.settings.probe_url.clone(), generation)
         };
         let (vpn_mode, service) = {
@@ -2629,11 +2642,15 @@ impl Daemon {
     /// The latency of a passed test from the last few minutes, which lets a connect go live before its check.
     /// Never during a recovery: the server just stopped answering, so an unchecked start would report it reconnected
     /// and skip the other servers, then drop when the check after it fails.
+    /// Nor for a server whose connections fail at random, since a passed test says little about the next one.
     async fn fresh_result(&self, id: &str) -> Option<u32> {
         if self.recovering.load(std::sync::atomic::Ordering::SeqCst) {
             return None;
         }
         let inner = self.inner.lock().await;
+        if inner.profiles.iter().any(|p| p.id == id && vpn_core::warp::needs_redial(&inner.with_entry(p))) {
+            return None;
+        }
         let openvpn = inner.profiles.iter().any(|p| p.id == id && matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }));
         inner.results.get(id).and_then(|r| fresh_ms(r, now_ms(), openvpn))
     }
@@ -4976,20 +4993,13 @@ impl Daemon {
         if !vpn_core::warp::valid_sni(&options.sni) {
             bail!("The SNI must be a domain name, such as chatgpt.com");
         }
+        if !vpn_core::warp::valid_address(&options.address) {
+            bail!("The address must be an IP address, such as 188.114.97.7");
+        }
         if options.wireguard && options.port != 0 && !vpn_core::warp::WG_PORTS.contains(&options.port) {
             bail!("WARP doesn't answer on that port");
         }
-        let via = self.inner.lock().await.session.as_ref().map(|s| s.socks_url());
-        let keys = match vpn_core::warp::register(&reqwest::Client::builder().no_proxy().build()?, options.wireguard).await {
-            Ok(k) => k,
-            Err(direct) => match via {
-                Some(url) => {
-                    self.push_log("info", "app", format!("Getting WARP keys directly failed, so they come through the connection: {direct:#}"));
-                    vpn_core::warp::register(&reqwest::Client::builder().proxy(reqwest::Proxy::all(&url)?).build()?, options.wireguard).await.map_err(|e| anyhow::anyhow!("{}", warp_failure(&e)))?
-                }
-                None => bail!("{}", warp_failure(&direct)),
-            },
-        };
+        let keys = self.warp_keys(options.wireguard).await?;
         let p = vpn_core::warp::profile(&keys, name, &options);
         let id = p.id.clone();
         let mut inner = self.inner.lock().await;
@@ -5007,6 +5017,9 @@ impl Daemon {
     pub async fn edit_warp(self: &Arc<Self>, id: String, options: vpn_core::warp::Options) -> Result<String> {
         if !vpn_core::warp::valid_sni(&options.sni) {
             bail!("The SNI must be a domain name, such as chatgpt.com");
+        }
+        if !vpn_core::warp::valid_address(&options.address) {
+            bail!("The address must be an IP address, such as 188.114.97.7");
         }
         self.put_in_place(&id, |old| vpn_core::warp::retuned(old, &options).context("That isn't a WARP server")).await
     }

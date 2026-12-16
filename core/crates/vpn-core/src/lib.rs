@@ -22,6 +22,7 @@ pub mod sysproxy;
 pub mod tester;
 pub mod v2rayn;
 pub mod warp;
+pub mod warp_scan;
 pub mod xray;
 
 pub use model::Profile;

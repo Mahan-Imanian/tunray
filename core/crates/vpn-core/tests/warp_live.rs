@@ -118,3 +118,62 @@ async fn the_stun_request_leaves_before_the_quic_handshake() {
     assert!(firsts[..2].iter().all(|b| b[..2] == [0, 1] && b[4..] == [0x21, 0x12, 0xa4, 0x42]));
     assert_eq!(firsts[2][0] & 0xc0, 0xc0);
 }
+
+/// TUNRAY_XRAY: another Xray to run. TUNRAY_WARP_IFACE: the adapter to leave through, beside a VPN. TUNRAY_WARP_KEYS: a
+/// file to keep the keys in between runs, so a repeat doesn't register new devices.
+#[tokio::test]
+#[ignore = "contacts Cloudflare's WARP API and tries many of its addresses"]
+async fn the_automatic_setup_finds_a_way_in() {
+    use vpn_core::warp_scan::{KeySet, Scan, keys_of};
+    let bin = set("TUNRAY_XRAY").map(PathBuf::from).unwrap_or_else(xray);
+    let saved: Vec<vpn_core::Profile> = set("TUNRAY_WARP_KEYS").and_then(|f| std::fs::read(f).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let mut keys = KeySet::default();
+    for (wireguard, k) in saved.iter().filter_map(keys_of) {
+        *(if wireguard { &mut keys.wireguard } else { &mut keys.masque }) = Some(k);
+    }
+    for wireguard in [true, false] {
+        let slot = if wireguard { &mut keys.wireguard } else { &mut keys.masque };
+        if slot.is_none() {
+            *slot = Some(vpn_core::warp::register_direct(wireguard).await.expect("WARP registration"));
+        }
+    }
+    if let Some(f) = set("TUNRAY_WARP_KEYS") {
+        let servers = [(&keys.wireguard, Options { wireguard: true, ..Default::default() }), (&keys.masque, Options { http2: true, ..Default::default() })];
+        let servers: Vec<_> = servers.iter().map(|(k, o)| vpn_core::warp::profile(k.as_ref().unwrap(), "WARP", o)).collect();
+        std::fs::write(f, serde_json::to_vec(&servers).unwrap()).unwrap();
+    }
+    let cancel = Default::default();
+    let scan = Scan { bin: &bin, keys: &keys, probe: PROBE, interface: set("TUNRAY_WARP_IFACE"), ipv6: vpn_core::warp_scan::has_ipv6(), cancel: &cancel };
+    let t0 = std::time::Instant::now();
+    let mut last = None;
+    let found = scan.run(&mut |p| last = Some((t0.elapsed(), p.clone())).inspect(|(t, p)| println!("{:>6} ms {p:?}", t.as_millis()))).await.expect("the scan");
+    println!("{} ms, last step {last:?}", t0.elapsed().as_millis());
+    for f in &found {
+        println!("{:?} {}:{} sni={:?} ms={} passed={} upload={:?}", f.lane, f.options.address, f.options.port, f.options.sni, f.ms, f.passed, f.upload);
+    }
+    assert!(!found.is_empty());
+    // What was found has to connect the way the app does it, and keep carrying traffic.
+    let tuning = Tuning { interface: set("TUNRAY_WARP_IFACE"), ..Default::default() };
+    for f in &found {
+        let of = if f.options.wireguard { &keys.wireguard } else { &keys.masque };
+        let p = vpn_core::warp::profile(of.as_ref().unwrap(), "WARP", &f.options);
+        for i in 1..=5 {
+            let t0 = std::time::Instant::now();
+            let [a, b] = vpn_core::xray::process::free_ports(2).unwrap()[..] else { unreachable!() };
+            let local = vpn_core::xray::config::LocalInbound::loopback(a, b, vpn_core::xray::config::Credentials::random());
+            match vpn_core::connect::open_on(&bin, &p, PROBE, local, &Default::default(), &tuning).await {
+                Ok(s) => {
+                    let up = t0.elapsed().as_millis();
+                    let client = reqwest::Client::builder().proxy(reqwest::Proxy::all(s.socks_url()).unwrap()).timeout(std::time::Duration::from_secs(30)).build().unwrap();
+                    let t1 = std::time::Instant::now();
+                    let trace = async { client.get("https://www.cloudflare.com/cdn-cgi/trace").send().await?.text().await }.await.unwrap_or_else(|e| e.to_string());
+                    let warp = trace.lines().find(|l| l.starts_with("warp=")).unwrap_or(&trace).to_string();
+                    let down = async { client.get("https://speed.cloudflare.com/__down?bytes=2000000").send().await?.bytes().await }.await;
+                    println!("{:?} connect {i}: up in {up} ms, {warp}, {:?} bytes in {} ms", f.lane, down.map(|b| b.len()).map_err(|e| e.to_string()), t1.elapsed().as_millis());
+                    s.stop().await;
+                }
+                Err(e) => println!("{:?} connect {i}: failed after {} ms: {e:#}", f.lane, t0.elapsed().as_millis()),
+            }
+        }
+    }
+}

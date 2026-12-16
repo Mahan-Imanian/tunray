@@ -148,6 +148,9 @@ pub enum Request {
         /// The WireGuard port. 0 for the usual one.
         #[serde(default)]
         port: u16,
+        /// An IP address other than the usual ones. Empty for the usual one.
+        #[serde(default)]
+        address: String,
     },
     /// Changes how a WARP server connects. Replies with `{ "id": new id }`.
     EditWarp {
@@ -167,7 +170,17 @@ pub enum Request {
         /// The WireGuard port. 0 for the usual one.
         #[serde(default)]
         port: u16,
+        /// An IP address other than the usual ones. Empty for the usual one.
+        #[serde(default)]
+        address: String,
     },
+    /// Looks for WARP connections that work on this internet connection and saves the best ones as servers. Progress
+    /// comes as `Event::WarpScan`. `id` is a WARP server to repair: it takes what's found for its kind.
+    ScanWarp {
+        #[serde(default)]
+        id: Option<String>,
+    },
+    CancelWarpScan,
     /// Forgets a subscription. With `servers` its servers go too, otherwise they stay as a plain group.
     RemoveSub {
         id: String,
@@ -336,6 +349,61 @@ pub struct WarpView {
     /// The WireGuard port. 0 for MASQUE.
     #[serde(default)]
     pub port: u16,
+    /// Its address, when that isn't one of WARP's usual ones.
+    #[serde(default)]
+    pub address: String,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum WarpStage {
+    /// Getting keys from Cloudflare.
+    Keys,
+    /// Trying many addresses, ports and names at once.
+    Search,
+    /// Connecting afresh a few times with the best ones.
+    Confirm,
+    /// Sending data through the best one.
+    Upload,
+    Done,
+    Failed,
+    Cancelled,
+}
+
+/// One way to reach WARP in the automatic setup.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct WarpLane {
+    /// "wireguard", "http2" or "http3".
+    pub lane: String,
+    /// Every address tried so far, in order: whether it answered.
+    pub tries: Vec<bool>,
+    pub best_ms: Option<u32>,
+}
+
+/// A server the automatic setup saved, best first.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct WarpFound {
+    pub id: String,
+    pub lane: String,
+    pub ms: u32,
+    /// Bytes a second it sent, when that could be measured.
+    pub upload: Option<u64>,
+    /// It took the place of the server the scan was asked to repair.
+    #[serde(default)]
+    pub repaired: bool,
+}
+
+/// The automatic WARP setup, running or finished.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct WarpScanView {
+    pub stage: WarpStage,
+    /// The server being repaired.
+    pub repair: Option<String>,
+    pub lanes: Vec<WarpLane>,
+    pub found: Vec<WarpFound>,
+    /// Why it stopped, for a failed one.
+    pub error: Option<String>,
+    pub started_at: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -450,6 +518,9 @@ pub struct Snapshot {
     pub rule_count: usize,
     #[serde(default)]
     pub subs: Vec<SubView>,
+    /// The automatic WARP setup, kept after it ends until the next one.
+    #[serde(default)]
+    pub warp_scan: Option<WarpScanView>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -566,6 +637,10 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         background: bool,
     },
+    /// Progress of the automatic WARP setup.
+    WarpScan {
+        scan: WarpScanView,
+    },
     Notice {
         level: String,
         title: String,
@@ -668,6 +743,8 @@ mod tests {
         assert!(matches!(wg, Request::AddWarp { wireguard: true, port: 500, opener: false, .. }));
         let retune: Request = serde_json::from_str(r#"{"type":"edit_warp","id":"w","http2":false}"#).unwrap();
         assert!(matches!(retune, Request::EditWarp { http2: false, sni, .. } if sni.is_empty()));
+        let scan: Request = serde_json::from_str(r#"{"type":"scan_warp"}"#).unwrap();
+        assert!(matches!(scan, Request::ScanWarp { id: None }));
         assert!(matches!(serde_json::from_str(r#"{"type":"save_backup"}"#).unwrap(), Request::SaveBackup));
         let restore: Request = serde_json::from_str(r#"{"type":"restore_backup","base64":"e30=","mode":"replace"}"#).unwrap();
         assert!(matches!(restore, Request::RestoreBackup { mode: RestoreMode::Replace, settings: false, .. }));
