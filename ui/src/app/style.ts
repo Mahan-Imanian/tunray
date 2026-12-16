@@ -1034,7 +1034,7 @@ export const CSS = `
 .add-dlg .add-src-t b { font-weight:600; display:flex; align-items:center; gap:6px; }
 .add-dlg .add-src-t small { font-size:11.5px; line-height:15px; color:var(--t3); }
 .add-dlg .add-badge { font-size:11px; font-weight:600; min-width:18px; height:18px; padding:0 5px; border-radius:9px; display:inline-grid; place-items:center; background:var(--ink-18); color:var(--ink-t); }
-.add-dlg .add-panel { padding:16px 20px 18px; display:flex; flex-direction:column; gap:12px; min-width:0; }
+.add-dlg .add-panel { padding:16px 20px 18px; display:flex; flex-direction:column; gap:12px; min-width:0; max-height:calc(100dvh - 112px); overflow-y:auto; }
 .add-dlg .add-panel textarea { flex:1; min-height:200px; resize:none; }
 .add-dlg .add-foot { display:flex; align-items:center; gap:12px; }
 .add-dlg .add-seen { flex:1; min-width:0; font-size:12px; line-height:16px; color:var(--t3); }
@@ -1137,8 +1137,8 @@ export const CSS = `
 .hy [data-slot=switch][data-checked]:hover [data-slot=switch-thumb] { background:var(--md-primary-container) !important; }
 .hy [data-slot=switch]:active [data-slot=switch-thumb] { width:28px !important; height:28px !important; translate:2px 0 !important; }
 .hy [data-slot=switch][data-checked]:active [data-slot=switch-thumb] { translate:22px 0 !important; }
-:root[dir=rtl] .hy [data-slot=switch-thumb] { translate:-8px 0 !important; }
-:root[dir=rtl] .hy [data-slot=switch][data-checked] [data-slot=switch-thumb] { translate:-24px 0 !important; }
+:root[dir=rtl] .hy [data-slot=switch-thumb], :root[dir=rtl] .hy-dlg [data-slot=switch-thumb] { translate:-8px 0 !important; }
+:root[dir=rtl] .hy [data-slot=switch][data-checked] [data-slot=switch-thumb], :root[dir=rtl] .hy-dlg [data-slot=switch][data-checked] [data-slot=switch-thumb] { translate:-24px 0 !important; }
 .hy [data-slot=switch]:focus-visible { outline:3px solid var(--md-primary); outline-offset:2px; box-shadow:inset 0 0 0 2px var(--md-outline) !important; }
 .hy [data-slot=switch][data-checked]:focus-visible { box-shadow:none !important; }
 

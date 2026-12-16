@@ -4,13 +4,17 @@
 import { useState } from 'react'
 import { Cloud, Loader2 } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { Switch } from '@/components/ui/switch'
 import { Choice } from './controls'
 import { known, t } from './i18n'
-import type { Request } from './types'
+import type { Request, ServerView } from './types'
 import { useDark } from './theme'
 
 type Call = <T>(req: Request, opts?: { quiet?: boolean }) => Promise<T>
-type Http = 'h2' | 'h3'
+type Options = { http2: boolean; sni: string; ipv6: boolean; stun: boolean }
+
+/** A new HTTP/3 connection starts with a STUN request unless the user turns that off. */
+const NEW: Options = { http2: true, sni: 'chatgpt.com', ipv6: false, stun: true }
 
 /** What the engine accepts as an SNI: a host name with a dot, not an address. Empty means Cloudflare's own. */
 function sniOk(sni: string) {
@@ -20,17 +24,17 @@ function sniOk(sni: string) {
   return s.split('.').every((l) => /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(l))
 }
 
-/** HTTP version and SNI, shared by adding a WARP server and changing one. */
-function WarpFields({ http, sni, onHttp, onSni, disabled }: { http: Http; sni: string; onHttp: (v: Http) => void; onSni: (v: string) => void; disabled?: boolean }) {
-  const ok = sniOk(sni)
+/** How a WARP server connects, shared by adding one and changing one. */
+function WarpFields({ value, onChange, disabled }: { value: Options; onChange: (v: Options) => void; disabled?: boolean }) {
+  const ok = sniOk(value.sni)
   return (
     <>
       <div className="warp-row">
         <span>{t('Transport')}</span>
         <Choice
           label={t('Transport')}
-          value={http}
-          onChange={onHttp}
+          value={value.http2 ? 'h2' : 'h3'}
+          onChange={(v) => onChange({ ...value, http2: v === 'h2' })}
           disabled={disabled}
           items={[
             { value: 'h2', label: 'HTTP/2' },
@@ -38,10 +42,35 @@ function WarpFields({ http, sni, onHttp, onSni, disabled }: { http: Http; sni: s
           ]}
         />
       </div>
-      <p className="link-seen">{http === 'h2' ? t('HTTP/2 runs over TCP and gets through most filters. Pick it if HTTP/3 fails.') : t('HTTP/3 runs over QUIC (UDP). It is faster where UDP is open.')}</p>
+      <p className="link-seen">{value.http2 ? t('HTTP/2 runs over TCP. If it fails, try HTTP/3.') : t('HTTP/3 runs over QUIC (UDP). If it fails, try HTTP/2.')}</p>
+      {!value.http2 && (
+        <>
+          <div className="warp-row">
+            <span id="warp-stun">{t('Start like a call (STUN)')}</span>
+            <Switch checked={value.stun} disabled={disabled} onCheckedChange={(stun) => onChange({ ...value, stun })} aria-labelledby="warp-stun" aria-describedby="warp-stun-note" className="data-checked:bg-[var(--accent)]" />
+          </div>
+          <p id="warp-stun-note" className="link-seen">
+            {t("Sends a packet like the start of a call first. It helps on networks that cut UDP they don't recognise.")}
+          </p>
+        </>
+      )}
+      <div className="warp-row">
+        <span>{t('WARP address')}</span>
+        <Choice
+          label={t('WARP address')}
+          value={value.ipv6 ? 'v6' : 'v4'}
+          onChange={(v) => onChange({ ...value, ipv6: v === 'v6' })}
+          disabled={disabled}
+          items={[
+            { value: 'v4', label: 'IPv4' },
+            { value: 'v6', label: 'IPv6' },
+          ]}
+        />
+      </div>
+      {value.ipv6 && <p className="link-seen">{t('IPv6 can work where IPv4 is blocked. Your internet provider must give you IPv6.')}</p>}
       <label>
         {t('SNI')}
-        <input value={sni} onChange={(e) => onSni(e.target.value)} placeholder="chatgpt.com" spellCheck={false} dir="ltr" disabled={disabled} aria-invalid={!ok || undefined} aria-describedby="warp-sni-note" />
+        <input value={value.sni} onChange={(e) => onChange({ ...value, sni: e.target.value })} placeholder="chatgpt.com" spellCheck={false} dir="ltr" disabled={disabled} aria-invalid={!ok || undefined} aria-describedby="warp-sni-note" />
       </label>
       <p id="warp-sni-note" className={`link-seen${ok ? '' : ' no'}`} aria-live="polite">
         {ok ? t("The domain the network sees in the TLS hello. A site that's allowed where you are, such as chatgpt.com, often gets through. Leave it empty for Cloudflare's own.") : t('The SNI must be a domain name, such as chatgpt.com')}
@@ -53,18 +82,17 @@ function WarpFields({ http, sni, onHttp, onSni, disabled }: { http: Http; sni: s
 /** The WARP source in the Add dialog: asks Cloudflare for new keys and adds a WARP MASQUE server. */
 export function WarpAdd({ call, demo, onAdded }: { call: Call; demo: boolean; onAdded: (id: string) => void }) {
   const [name, setName] = useState('')
-  const [http, setHttp] = useState<Http>('h2')
-  const [sni, setSni] = useState('chatgpt.com')
+  const [options, setOptions] = useState(NEW)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const ok = sniOk(sni) && name.trim().length <= 80
+  const ok = sniOk(options.sni) && name.trim().length <= 80
 
   const add = async () => {
     if (!ok || busy) return
     setBusy(true)
     setError('')
     try {
-      const r = await call<{ id: string }>({ type: 'add_warp', name: name.trim(), http2: http === 'h2', sni: sni.trim() }, { quiet: true })
+      const r = await call<{ id: string }>({ type: 'add_warp', name: name.trim(), ...options, sni: options.sni.trim() }, { quiet: true })
       setName('')
       onAdded(r.id)
     } catch (e) {
@@ -87,7 +115,7 @@ export function WarpAdd({ call, demo, onAdded }: { call: Call; demo: boolean; on
         {t('Name')}
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="WARP" maxLength={80} disabled={busy} />
       </label>
-      <WarpFields http={http} sni={sni} onHttp={setHttp} onSni={setSni} disabled={busy} />
+      <WarpFields value={options} onChange={setOptions} disabled={busy} />
       {error && (
         <p className="auth-err" role="alert">
           {error}
@@ -103,30 +131,37 @@ export function WarpAdd({ call, demo, onAdded }: { call: Call; demo: boolean; on
   )
 }
 
-/** Changes a WARP server's HTTP version and SNI. The keys stay. */
+/** Changes how a WARP server connects. The keys stay. */
 export function WarpSettingsDialog({
   server,
   call,
   onClose,
   onSaved,
 }: {
-  server: { id: string; name: string; warp?: { http2: boolean; sni: string } | null } | null
+  server: Pick<ServerView, 'id' | 'name' | 'warp'> | null
   call: Call
   onClose: () => void
   onSaved: (oldId: string, newId: string) => void
 }) {
   const dark = useDark()
-  const start = (s: NonNullable<typeof server>): { for: string; http: Http; sni: string; error?: string } => ({ for: s.id, http: s.warp?.http2 === false ? 'h3' : 'h2', sni: s.warp?.sni ?? '' })
-  const [draft, setDraft] = useState<{ for: string; http: Http; sni: string; error?: string } | null>(null)
+  type Draft = { for: string; options: Options; error?: string }
+  // HTTP/2 has no opener, so a server moved from it to HTTP/3 gets a new one's default.
+  const start = (s: NonNullable<typeof server>): Draft => {
+    const w = s.warp ?? NEW
+    return { for: s.id, options: { http2: w.http2, sni: w.sni, ipv6: !!w.ipv6, stun: w.http2 ? NEW.stun : !!w.stun } }
+  }
+  const [draft, setDraft] = useState<Draft | null>(null)
   const [saving, setSaving] = useState(false)
   const cur = server && draft?.for === server.id ? draft : server ? start(server) : null
-  const changed = !!server && !!cur && (cur.http !== start(server).http || cur.sni.trim() !== start(server).sni)
+  const was = server && start(server).options
+  const now = cur?.options
+  const changed = !!was && !!now && (now.http2 !== was.http2 || now.sni.trim() !== was.sni || now.ipv6 !== was.ipv6 || (!now.http2 && now.stun !== was.stun))
 
   const save = async () => {
-    if (!server || !cur || !changed || !sniOk(cur.sni) || saving) return
+    if (!server || !cur || !changed || !sniOk(cur.options.sni) || saving) return
     setSaving(true)
     try {
-      const r = await call<{ id: string }>({ type: 'edit_warp', id: server.id, http2: cur.http === 'h2', sni: cur.sni.trim() }, { quiet: true })
+      const r = await call<{ id: string }>({ type: 'edit_warp', id: server.id, ...cur.options, sni: cur.options.sni.trim() }, { quiet: true })
       onSaved(server.id, r.id)
     } catch (e) {
       setDraft({ ...cur, error: known(String(e)) })
@@ -152,7 +187,7 @@ export function WarpSettingsDialog({
               void save()
             }}
           >
-            <WarpFields http={cur.http} sni={cur.sni} onHttp={(http) => setDraft({ ...cur, http, error: undefined })} onSni={(sni) => setDraft({ ...cur, sni, error: undefined })} disabled={saving} />
+            <WarpFields value={cur.options} onChange={(options) => setDraft({ for: cur.for, options })} disabled={saving} />
             {cur.error && (
               <p className="auth-err" role="alert">
                 {cur.error}
@@ -162,7 +197,7 @@ export function WarpSettingsDialog({
               <button type="button" className="btn ghost" onClick={onClose}>
                 {t('Cancel')}
               </button>
-              <button type="submit" className="btn primary" disabled={!changed || !sniOk(cur.sni) || saving}>
+              <button type="submit" className="btn primary" disabled={!changed || !sniOk(cur.options.sni) || saving}>
                 {saving && <Loader2 size={14} className="animate-spin" aria-hidden />}
                 {t('Save')}
               </button>

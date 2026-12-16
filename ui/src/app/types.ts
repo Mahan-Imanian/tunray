@@ -31,8 +31,9 @@ export type ServerView = {
   hops_ports?: boolean
   /** A TLS server whose link turns certificate checks off (insecure=1), so its certificate can be trusted instead. */
   can_pin?: boolean
-  /** A Cloudflare WARP MASQUE server: HTTP/2 over TCP or HTTP/3 over QUIC, and the TLS name the network sees. */
-  warp?: { http2: boolean; sni: string } | null
+  /** A Cloudflare WARP MASQUE server: HTTP/2 over TCP or HTTP/3 over QUIC, the TLS name the network sees, WARP's
+   * IPv6 address instead of its IPv4 one, and a STUN request ahead of HTTP/3. */
+  warp?: { http2: boolean; sni: string; ipv6?: boolean; stun?: boolean } | null
 }
 
 export type ConnView = {
@@ -93,6 +94,7 @@ export type FailureCause =
   | 'finalmask_old_service'
   | 'proxy_old_service'
   | 'masque_old_service'
+  | 'no_ipv6'
   | 'insecure_link'
 
 export type Snapshot = {
@@ -217,8 +219,8 @@ export type Request =
   | { type: 'update_subs'; ids: string[] | null }
   | { type: 'edit_sub'; id: string; name?: string | null; url?: string | null; auto?: boolean | null; user_agent?: string | null; filter?: string | null; entry?: string | null }
   | { type: 'remove_sub'; id: string; servers: boolean }
-  | { type: 'add_warp'; name: string; http2: boolean; sni: string }
-  | { type: 'edit_warp'; id: string; http2: boolean; sni: string }
+  | { type: 'add_warp'; name: string; http2: boolean; sni: string; ipv6: boolean; stun: boolean }
+  | { type: 'edit_warp'; id: string; http2: boolean; sni: string; ipv6: boolean; stun: boolean }
   | { type: 'rename_server'; id: string; name: string }
   | { type: 'export_links'; ids: string[] }
   | { type: 'replace_server'; id: string; link: string }
