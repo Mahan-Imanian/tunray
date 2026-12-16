@@ -167,7 +167,7 @@ async fn the_automatic_setup_finds_a_way_in() {
                     let client = reqwest::Client::builder().proxy(reqwest::Proxy::all(s.socks_url()).unwrap()).timeout(std::time::Duration::from_secs(30)).build().unwrap();
                     let t1 = std::time::Instant::now();
                     let trace = async { client.get("https://www.cloudflare.com/cdn-cgi/trace").send().await?.text().await }.await.unwrap_or_else(|e| e.to_string());
-                    let warp = trace.lines().find(|l| l.starts_with("warp=")).unwrap_or(&trace).to_string();
+                    let warp = trace.lines().filter(|l| ["warp=", "ip=", "loc=", "colo="].iter().any(|k| l.starts_with(k))).collect::<Vec<_>>().join(" ");
                     let down = async { client.get("https://speed.cloudflare.com/__down?bytes=2000000").send().await?.bytes().await }.await;
                     println!("{:?} connect {i}: up in {up} ms, {warp}, {:?} bytes in {} ms", f.lane, down.map(|b| b.len()).map_err(|e| e.to_string()), t1.elapsed().as_millis());
                     s.stop().await;
