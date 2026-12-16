@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
-//! Cloudflare WARP keys for MASQUE, made on this PC. Xray's MASQUE outbound connects with them but doesn't register a
-//! device, so TunRay does what Cloudflare's app does: it registers a device, then enrols an ECDSA P-256 key for
-//! MASQUE. This contacts Cloudflare's WARP API only when the user asks for new keys.
+//! Cloudflare WARP keys, made on this PC. Xray connects with them but doesn't register a device, so TunRay does what
+//! Cloudflare's app does: it registers a device with a WireGuard key and, for MASQUE, enrols an ECDSA P-256 key after
+//! that. This contacts Cloudflare's WARP API only when the user asks for new keys.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -24,20 +24,33 @@ pub const ENDPOINT_H3: &str = "162.159.198.1";
 /// The same over IPv6. HTTP/2 gets no tunnel from `::1`.
 pub const ENDPOINT_H2_V6: &str = "2606:4700:103::2";
 pub const ENDPOINT_H3_V6: &str = "2606:4700:103::1";
-/// The `extra` field of a server whose HTTP/3 connection starts with something else, and its only value.
+/// WARP's WireGuard endpoints, the ports it answers on (the first is the usual one) and its public key. The key is how
+/// a WireGuard server is told to be WARP.
+pub const ENDPOINT_WG: &str = "162.159.192.1";
+/// One in another range, for networks that block the first one's.
+pub const ENDPOINT_WG_2: &str = "188.114.96.1";
+pub const ENDPOINT_WG_V6: &str = "2606:4700:d0::a29f:c001";
+pub const WG_PORTS: [u16; 4] = [2408, 500, 1701, 4500];
+pub const WG_PEER: &str = "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=";
+const WG_MTU: u32 = 1280;
+/// The `extra` field of a server whose UDP connection starts with something else: a STUN request before QUIC, or
+/// random packets before WireGuard.
 pub const OPENER: &str = "opener";
 pub const OPENER_STUN: &str = "stun";
+pub const OPENER_NOISE: &str = "noise";
 pub const PORT: u16 = 443;
 pub const GROUP: &str = "WARP";
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 
 /// The keys and addresses of one registered WARP device.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Keys {
     pub private_key: String,
     pub public_key: String,
     pub address: Vec<String>,
+    /// The three bytes WARP wants in each WireGuard packet's reserved field. Empty for MASQUE.
+    pub reserved: Vec<u8>,
 }
 
 /// The P-256 public key as PKIX (SubjectPublicKeyInfo) DER: the fixed header for id-ecPublicKey with prime256v1, then
@@ -89,20 +102,24 @@ async fn answer(resp: reqwest::Response) -> Result<Value> {
     Ok(body)
 }
 
-/// Registers a new WARP device and enrols a MASQUE key for it, through `client`.
-pub async fn register(client: &reqwest::Client) -> Result<Keys> {
+/// Registers a new WARP device through `client`, with a WireGuard key or with a MASQUE one.
+pub async fn register(client: &reqwest::Client, wireguard: bool) -> Result<Keys> {
     use rand::RngCore;
     let mut wg = [0u8; 32];
     let mut serial = [0u8; 8];
     rand::rng().fill_bytes(&mut wg);
     rand::rng().fill_bytes(&mut serial);
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    // Cloudflare's app registers a WireGuard key first. It's never used: MASQUE gets its own key below.
+    // Cloudflare's app registers a WireGuard key first. MASQUE never uses it and gets its own key below.
+    let wg_public = x25519_dalek::PublicKey::from(&x25519_dalek::StaticSecret::from(wg));
     let reg = json!({
-        "key": B64.encode(wg), "install_id": "", "fcm_token": "", "tos": timestamp(now), "model": "PC",
+        "key": B64.encode(wg_public.as_bytes()), "install_id": "", "fcm_token": "", "tos": timestamp(now), "model": "PC",
         "serial_number": hex::encode(serial), "os_version": "", "key_type": "curve25519", "tunnel_type": "wireguard", "locale": "en_US",
     });
     let account = answer(headers(client.post(format!("{API}/reg"))).timeout(TIMEOUT).body(reg.to_string()).send().await.context("WARP's registration couldn't be reached")?).await?;
+    if wireguard {
+        return wg_keys_from(&account, &wg);
+    }
     let id = account["id"].as_str().context("WARP's registration sent no device id")?;
     let token = account["token"].as_str().context("WARP's registration sent no token")?;
 
@@ -113,11 +130,23 @@ pub async fn register(client: &reqwest::Client) -> Result<Keys> {
     keys_from(&device, &private)
 }
 
-/// The keys from the enrolment's answer.
+/// The MASQUE keys from the enrolment's answer.
 fn keys_from(device: &Value, private: &[u8]) -> Result<Keys> {
     let cfg = &device["config"];
-    let peer = &cfg["peers"][0];
-    let public_key = bare_key(peer["public_key"].as_str().unwrap_or_default()).context("WARP's registration sent no endpoint key")?;
+    let public_key = bare_key(cfg["peers"][0]["public_key"].as_str().unwrap_or_default()).context("WARP's registration sent no endpoint key")?;
+    Ok(Keys { private_key: B64.encode(private), public_key, address: addresses(cfg)?, reserved: Vec::new() })
+}
+
+/// The WireGuard keys from the registration's answer.
+fn wg_keys_from(account: &Value, private: &[u8; 32]) -> Result<Keys> {
+    let cfg = &account["config"];
+    let public_key = cfg["peers"][0]["public_key"].as_str().filter(|k| B64.decode(k).is_ok_and(|b| b.len() == 32)).context("WARP's registration sent no endpoint key")?;
+    let reserved = cfg["client_id"].as_str().and_then(|c| B64.decode(c).ok()).filter(|b| b.len() == 3).context("WARP's registration sent no client id")?;
+    Ok(Keys { private_key: B64.encode(private), public_key: public_key.to_string(), address: addresses(cfg)?, reserved })
+}
+
+/// This device's addresses inside WARP.
+fn addresses(cfg: &Value) -> Result<Vec<String>> {
     let mut address = Vec::new();
     for (key, bits) in [("v4", 32), ("v6", 128)] {
         if let Some(a) = cfg["interface"]["addresses"][key].as_str().filter(|a| !a.is_empty()) {
@@ -127,7 +156,7 @@ fn keys_from(device: &Value, private: &[u8]) -> Result<Keys> {
     if address.is_empty() {
         bail!("WARP's registration sent no address for this device");
     }
-    Ok(Keys { private_key: B64.encode(private), public_key, address })
+    Ok(address)
 }
 
 /// A PEM key as one line of base64, which Xray also reads. Server fields can't hold line breaks.
@@ -139,38 +168,54 @@ fn bare_key(pem: &str) -> Option<String> {
 /// What the user picks for a WARP server.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Options {
-    /// HTTP/2 over TCP, or HTTP/3 over QUIC.
+    /// WireGuard instead of MASQUE. It has its own keys, so a saved server can't change this.
+    pub wireguard: bool,
+    /// MASQUE's HTTP/2 over TCP, or HTTP/3 over QUIC.
     pub http2: bool,
-    /// The TLS name the network sees. Empty means Cloudflare's own.
+    /// The TLS name the network sees. Empty means Cloudflare's own. WireGuard has none.
     pub sni: String,
     /// Connect to WARP's IPv6 address.
     pub ipv6: bool,
-    /// Start an HTTP/3 connection with a STUN request. HTTP/2 has no use for it.
-    pub stun: bool,
+    /// Connect to WireGuard's second IPv4 address. IPv6 and MASQUE have no second one.
+    pub second: bool,
+    /// Start an HTTP/3 connection with a STUN request, or a WireGuard one with random packets. HTTP/2 has no use for it.
+    pub opener: bool,
+    /// The WireGuard port, one of `WG_PORTS`. 0 means the usual one, and MASQUE ignores it.
+    pub port: u16,
 }
 
 impl Options {
     pub fn of(p: &Profile) -> Option<Self> {
+        if is_warp_wg(p) {
+            return Some(Self { wireguard: true, ipv6: is_v6(&p.address), second: p.address == ENDPOINT_WG_2, opener: opener(p).is_some(), port: p.port, ..Default::default() });
+        }
         let Protocol::Masque { http2, .. } = &p.protocol else { return None };
         let sni = match &p.security {
             Security::Tls { sni: Some(s), .. } => s.clone(),
             _ => DEFAULT_SNI.into(),
         };
-        Some(Self { http2: *http2, sni, ipv6: is_v6(&p.address), stun: opens_with_stun(p) })
+        Some(Self { http2: *http2, sni, ipv6: is_v6(&p.address), opener: opener(p).is_some(), ..Default::default() })
     }
 
     fn endpoint(&self) -> &'static str {
-        match (self.ipv6, self.http2) {
-            (true, true) => ENDPOINT_H2_V6,
-            (true, false) => ENDPOINT_H3_V6,
-            (false, true) => ENDPOINT_H2,
-            (false, false) => ENDPOINT_H3,
+        match (self.wireguard, self.http2, self.ipv6) {
+            (true, _, false) if self.second => ENDPOINT_WG_2,
+            (true, _, false) => ENDPOINT_WG,
+            (true, _, true) => ENDPOINT_WG_V6,
+            (_, true, false) => ENDPOINT_H2,
+            (_, true, true) => ENDPOINT_H2_V6,
+            (_, false, false) => ENDPOINT_H3,
+            (_, false, true) => ENDPOINT_H3_V6,
         }
     }
 
+    fn wg_port(&self) -> u16 {
+        if self.port == 0 { WG_PORTS[0] } else { self.port }
+    }
+
     fn mark_opener(&self, p: &mut Profile) {
-        if self.stun && !self.http2 {
-            p.extra.insert(OPENER.into(), OPENER_STUN.into());
+        if self.opener && (self.wireguard || !self.http2) {
+            p.extra.insert(OPENER.into(), if self.wireguard { OPENER_NOISE } else { OPENER_STUN }.into());
         } else {
             p.extra.remove(OPENER);
         }
@@ -181,23 +226,65 @@ fn is_v6(address: &str) -> bool {
     address.trim_matches(['[', ']']).parse::<std::net::Ipv6Addr>().is_ok()
 }
 
-/// Whether a server's connection starts with a STUN request.
-pub fn opens_with_stun(p: &Profile) -> bool {
-    matches!(p.protocol, Protocol::Masque { http2: false, .. }) && p.extra.get(OPENER).is_some_and(|o| o == OPENER_STUN)
+fn is_warp_wg(p: &Profile) -> bool {
+    matches!(&p.protocol, Protocol::Wireguard { peer_public_key, .. } if peer_public_key == WG_PEER)
+}
+
+/// What a server's connection starts with, if it isn't its own handshake: `OPENER_STUN` or `OPENER_NOISE`.
+pub fn opener(p: &Profile) -> Option<&'static str> {
+    let fits = match p.protocol {
+        Protocol::Masque { http2: false, .. } => OPENER_STUN,
+        Protocol::Wireguard { .. } => OPENER_NOISE,
+        _ => return None,
+    };
+    p.extra.get(OPENER).is_some_and(|o| o == fits).then_some(fits)
+}
+
+/// Xray's mask for a server's opener.
+pub fn opener_mask(p: &Profile) -> Option<Value> {
+    Some(if opener(p)? == OPENER_STUN { stun_mask() } else { noise_mask() })
+}
+
+/// Three packets of random bytes before WireGuard's first one, and again after 15 silent seconds. A filter that looks
+/// at a connection's first packets then doesn't see WireGuard's handshake there.
+fn noise_mask() -> Value {
+    let packet = json!({ "rand": "40-180", "delay": "3-8" });
+    json!({ "type": "noise", "settings": { "reset": "15-15", "noise": [packet, packet, packet] } })
 }
 
 /// Xray's mask that sends the STUN request before the first packet, twice like a client whose first one got no
 /// answer, and again when the connection has been silent for 15 seconds.
-pub fn stun_mask() -> Value {
+fn stun_mask() -> Value {
     let request = hex::encode(crate::stun::binding_request());
     let packet = json!({ "type": "hex", "packet": request, "delay": "5-15" });
     json!({ "type": "noise", "settings": { "reset": "15-15", "noise": [packet, packet] } })
 }
 
-/// A server for these keys.
+/// A server for these keys, which must be of the kind `o` asks for.
 pub fn profile(keys: &Keys, name: &str, o: &Options) -> Profile {
     let http2 = o.http2;
-
+    if o.wireguard {
+        let mut p = Profile {
+            id: String::new(),
+            name: name.to_string(),
+            address: o.endpoint().to_string(),
+            port: o.wg_port(),
+            protocol: Protocol::Wireguard {
+                secret_key: keys.private_key.clone(),
+                peer_public_key: keys.public_key.clone(),
+                address: keys.address.clone(),
+                reserved: Some(keys.reserved.clone()),
+                mtu: Some(WG_MTU),
+            },
+            transport: Transport::Udp,
+            security: Security::None,
+            extra: BTreeMap::new(),
+            group: GROUP.into(),
+        };
+        o.mark_opener(&mut p);
+        p.id = p.compute_id();
+        return p;
+    }
     let mut p = Profile {
         id: String::new(),
         name: name.to_string(),
@@ -230,9 +317,23 @@ pub fn valid_sni(sni: &str) -> bool {
 }
 
 /// The same WARP server with other options. A server on one of WARP's own endpoints moves to the one that fits, and
-/// one on another address keeps it until the user switches between IPv4 and IPv6. The id changes with it.
+/// one on another address keeps it until the user switches between IPv4 and IPv6. The id changes with it. None for a
+/// server that isn't WARP, and for a move between WireGuard and MASQUE, which need different keys.
 pub fn retuned(p: &Profile, o: &Options) -> Option<Profile> {
     let http2 = o.http2;
+    if o.wireguard {
+        if !is_warp_wg(p) {
+            return None;
+        }
+        let mut out = p.clone();
+        if [ENDPOINT_WG, ENDPOINT_WG_2, ENDPOINT_WG_V6].contains(&p.address.as_str()) || is_v6(&p.address) != o.ipv6 || o.second {
+            out.address = o.endpoint().to_string();
+        }
+        out.port = o.wg_port();
+        o.mark_opener(&mut out);
+        out.id = out.compute_id();
+        return Some(out);
+    }
     let Protocol::Masque { private_key, public_key, address, .. } = &p.protocol else { return None };
     let mut out = p.clone();
     if [ENDPOINT_H2, ENDPOINT_H3, ENDPOINT_H2_V6, ENDPOINT_H3_V6].contains(&p.address.as_str()) || is_v6(&p.address) != o.ipv6 {
@@ -316,7 +417,7 @@ mod tests {
     fn ipv6_moves_a_server_to_the_ipv6_endpoint_and_back() {
         let k = keys_from(&enrolled(), b"key").unwrap();
         for (http2, endpoint) in [(true, ENDPOINT_H2_V6), (false, ENDPOINT_H3_V6)] {
-            let v6 = Options { http2, ipv6: true, sni: "www.chess.com".into(), stun: false };
+            let v6 = Options { http2, ipv6: true, sni: "www.chess.com".into(), ..Default::default() };
             let p = profile(&k, "WARP", &v6);
             assert_eq!(p.address, endpoint);
             assert_eq!(Options::of(&p).unwrap(), v6);
@@ -334,11 +435,11 @@ mod tests {
     #[test]
     fn the_stun_opener_goes_only_with_http3_and_makes_another_server() {
         let k = keys_from(&enrolled(), b"key").unwrap();
-        let on = Options { stun: true, ..Default::default() };
+        let on = Options { opener: true, ..Default::default() };
         let p = profile(&k, "WARP", &on);
-        assert!(opens_with_stun(&p) && Options::of(&p).unwrap().stun);
+        assert!(opener(&p) == Some(OPENER_STUN) && Options::of(&p).unwrap().opener);
         let plain = retuned(&p, &Options::default()).unwrap();
-        assert!(!opens_with_stun(&plain));
+        assert!(opener(&plain).is_none());
         assert_ne!(plain.id, p.id);
         let mask = crate::xray::config::outbound(&p, "proxy").unwrap()["streamSettings"]["finalmask"].clone();
         assert!(mask.get("tcp").is_none());
@@ -347,7 +448,73 @@ mod tests {
         assert!(mask["udp"][0]["settings"]["noise"][0]["packet"].as_str().unwrap().starts_with("0001"));
         assert!(crate::xray::config::outbound(&plain, "proxy").unwrap()["streamSettings"].get("finalmask").is_none());
         let h2 = retuned(&p, &Options { http2: true, ..on }).unwrap();
-        assert!(!opens_with_stun(&h2) && !h2.extra.contains_key(OPENER));
+        assert!(opener(&h2).is_none() && !h2.extra.contains_key(OPENER));
+    }
+
+    fn wg_account() -> Value {
+        json!({ "config": {
+            "client_id": "AQID",
+            "peers": [{ "public_key": WG_PEER, "endpoint": { "host": "engage.cloudflareclient.com:2408" } }],
+            "interface": { "addresses": { "v4": "172.16.0.2", "v6": "2606:4700:110:8a36::1" } },
+        } })
+    }
+
+    #[test]
+    fn the_registration_gives_wireguard_keys() {
+        let k = wg_keys_from(&wg_account(), &[7; 32]).unwrap();
+        assert_eq!(k, Keys { private_key: B64.encode([7; 32]), public_key: WG_PEER.into(), address: vec!["172.16.0.2/32".into(), "2606:4700:110:8a36::1/128".into()], reserved: vec![1, 2, 3] });
+        for (field, bad) in [("client_id", json!("AQ==")), ("client_id", Value::Null), ("peers", json!([{ "public_key": "AQID" }]))] {
+            let mut a = wg_account();
+            a["config"][field] = bad;
+            assert!(wg_keys_from(&a, &[7; 32]).is_err(), "{field}");
+        }
+    }
+
+    #[test]
+    fn a_wireguard_server_changes_port_address_and_opener_but_not_its_kind() {
+        let k = wg_keys_from(&wg_account(), &[7; 32]).unwrap();
+        let on = Options { wireguard: true, opener: true, ..Default::default() };
+        let p = profile(&k, "WARP", &on);
+        assert_eq!((p.address.as_str(), p.port), (ENDPOINT_WG, 2408));
+        assert_eq!(Options::of(&p).unwrap(), Options { port: 2408, ..on.clone() });
+        let o = crate::xray::config::outbound(&p, "proxy").unwrap();
+        assert_eq!(o["settings"]["reserved"], json!([1, 2, 3]));
+        assert_eq!(o["settings"]["mtu"], 1280);
+        assert_eq!(o["settings"]["peers"][0], json!({ "publicKey": WG_PEER, "endpoint": "162.159.192.1:2408" }));
+        assert_eq!(o["streamSettings"]["finalmask"]["udp"][0]["settings"]["noise"].as_array().unwrap().len(), 3);
+        assert_eq!(crate::xray::config::server_routes(&p, &[]), vec![ENDPOINT_WG.parse::<std::net::IpAddr>().unwrap()]);
+
+        let v6 = retuned(&p, &Options { wireguard: true, ipv6: true, port: 500, ..Default::default() }).unwrap();
+        assert_eq!((v6.address.as_str(), v6.port), (ENDPOINT_WG_V6, 500));
+        let o = crate::xray::config::outbound(&v6, "proxy").unwrap();
+        assert_eq!(o["settings"]["peers"][0]["endpoint"], "[2606:4700:d0::a29f:c001]:500");
+        assert!(o["streamSettings"].get("finalmask").is_none());
+        assert_eq!(retuned(&v6, &on).unwrap().id, p.id);
+        assert_ne!(retuned(&p, &Options { opener: false, ..on.clone() }).unwrap().id, p.id);
+
+        let mut own = p.clone();
+        let second = retuned(&p, &Options { second: true, ..on.clone() }).unwrap();
+        assert_eq!(second.address, ENDPOINT_WG_2);
+        assert!(Options::of(&second).unwrap().second);
+        assert_eq!(retuned(&second, &on).unwrap().id, p.id);
+        (own.address, own.port) = ("188.114.97.9".into(), 854);
+        let kept = retuned(&own, &Options { opener: false, ..Options::of(&own).unwrap() }).unwrap();
+        assert_eq!((kept.address.as_str(), kept.port), ("188.114.97.9", 854), "an imported one keeps its address and port");
+        assert!(retuned(&p, &Options::default()).is_none(), "a WireGuard key can't run MASQUE");
+        assert!(retuned(&profile(&keys_from(&enrolled(), b"key").unwrap(), "WARP", &Options::default()), &on).is_none());
+        if let Protocol::Wireguard { peer_public_key, .. } = &mut own.protocol {
+            *peer_public_key = "cHVi".into();
+        }
+        assert!(Options::of(&own).is_none() && retuned(&own, &on).is_none(), "someone else's WireGuard server isn't WARP");
+    }
+
+    #[test]
+    fn a_wireguard_share_link_keeps_the_opener() {
+        let k = wg_keys_from(&wg_account(), &[7; 32]).unwrap();
+        let p = profile(&k, "WARP", &Options { wireguard: true, opener: true, ..Default::default() });
+        let back = crate::parse::parse_link(&crate::share::to_link(&p).unwrap()).unwrap();
+        assert_eq!(back.id, p.id);
+        assert_eq!(opener(&back), Some(OPENER_NOISE));
     }
 
     #[test]

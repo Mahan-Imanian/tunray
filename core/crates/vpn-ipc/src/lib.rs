@@ -126,7 +126,7 @@ pub enum Request {
         #[serde(default)]
         entry: Option<String>,
     },
-    /// Gets new Cloudflare WARP keys and adds a WARP MASQUE server with them. Replies with `{ "id": new id }`.
+    /// Gets new Cloudflare WARP keys and adds a WARP server with them. Replies with `{ "id": new id }`.
     AddWarp {
         name: String,
         /// HTTP/2 over TCP when true, HTTP/3 over QUIC when false.
@@ -137,11 +137,19 @@ pub enum Request {
         /// Connect to WARP's IPv6 address.
         #[serde(default)]
         ipv6: bool,
-        /// Start an HTTP/3 connection with a STUN request, like a call.
+        /// Start an HTTP/3 connection with a STUN request, like a call, or a WireGuard one with random packets.
         #[serde(default)]
-        stun: bool,
+        opener: bool,
+        #[serde(default)]
+        wireguard: bool,
+        /// Connect to WireGuard's second IPv4 address.
+        #[serde(default)]
+        second: bool,
+        /// The WireGuard port. 0 for the usual one.
+        #[serde(default)]
+        port: u16,
     },
-    /// Changes how a WARP MASQUE server connects. Replies with `{ "id": new id }`.
+    /// Changes how a WARP server connects. Replies with `{ "id": new id }`.
     EditWarp {
         id: String,
         http2: bool,
@@ -150,7 +158,15 @@ pub enum Request {
         #[serde(default)]
         ipv6: bool,
         #[serde(default)]
-        stun: bool,
+        opener: bool,
+        #[serde(default)]
+        wireguard: bool,
+        /// Connect to WireGuard's second IPv4 address.
+        #[serde(default)]
+        second: bool,
+        /// The WireGuard port. 0 for the usual one.
+        #[serde(default)]
+        port: u16,
     },
     /// Forgets a subscription. With `servers` its servers go too, otherwise they stay as a plain group.
     RemoveSub {
@@ -298,7 +314,7 @@ pub struct ServerView {
     /// A TLS server whose link turns certificate checks off and pins nothing, so its certificate can be trusted.
     #[serde(default)]
     pub can_pin: bool,
-    /// A Cloudflare WARP MASQUE server: how it connects.
+    /// A Cloudflare WARP server: how it connects.
     #[serde(default)]
     pub warp: Option<WarpView>,
 }
@@ -310,7 +326,16 @@ pub struct WarpView {
     #[serde(default)]
     pub ipv6: bool,
     #[serde(default)]
-    pub stun: bool,
+    pub opener: bool,
+    /// WireGuard instead of MASQUE.
+    #[serde(default)]
+    pub wireguard: bool,
+    /// On WireGuard's second IPv4 address.
+    #[serde(default)]
+    pub second: bool,
+    /// The WireGuard port. 0 for MASQUE.
+    #[serde(default)]
+    pub port: u16,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -637,8 +662,10 @@ mod tests {
         assert!(matches!(new, Request::EditSub { user_agent: Some(u), filter: Some(f), entry: None, .. } if u == "clash" && f == "!test"));
         let entry: Request = serde_json::from_str(r#"{"type":"edit_sub","id":"s","entry":"abc"}"#).unwrap();
         assert!(matches!(entry, Request::EditSub { entry: Some(e), .. } if e == "abc"));
-        let warp: Request = serde_json::from_str(r#"{"type":"add_warp","name":"WARP","http2":false,"sni":"chatgpt.com","stun":true}"#).unwrap();
-        assert!(matches!(warp, Request::AddWarp { http2: false, sni, ipv6: false, stun: true, .. } if sni == "chatgpt.com"));
+        let warp: Request = serde_json::from_str(r#"{"type":"add_warp","name":"WARP","http2":false,"sni":"chatgpt.com","opener":true}"#).unwrap();
+        assert!(matches!(warp, Request::AddWarp { http2: false, sni, ipv6: false, opener: true, .. } if sni == "chatgpt.com"));
+        let wg: Request = serde_json::from_str(r#"{"type":"add_warp","name":"","http2":false,"wireguard":true,"port":500}"#).unwrap();
+        assert!(matches!(wg, Request::AddWarp { wireguard: true, port: 500, opener: false, .. }));
         let retune: Request = serde_json::from_str(r#"{"type":"edit_warp","id":"w","http2":false}"#).unwrap();
         assert!(matches!(retune, Request::EditWarp { http2: false, sni, .. } if sni.is_empty()));
         assert!(matches!(serde_json::from_str(r#"{"type":"save_backup"}"#).unwrap(), Request::SaveBackup));

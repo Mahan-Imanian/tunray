@@ -537,7 +537,7 @@ mod tests {
     }
 
     fn warp() -> Profile {
-        let keys = vpn_core::warp::Keys { private_key: "a2V5".into(), public_key: "cHVi".into(), address: vec!["172.16.0.2/32".into()] };
+        let keys = vpn_core::warp::Keys { private_key: "a2V5".into(), public_key: "cHVi".into(), address: vec!["172.16.0.2/32".into()], ..Default::default() };
         vpn_core::warp::profile(&keys, "WARP", &vpn_core::warp::Options { http2: true, sni: "chatgpt.com".into(), ..Default::default() })
     }
 

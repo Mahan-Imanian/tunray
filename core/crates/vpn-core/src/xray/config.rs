@@ -177,16 +177,22 @@ pub fn outbound(p: &Profile, tag: &str) -> Result<Value, ConfigError> {
             "settings": { "servers": [{ "address": p.address, "port": p.port, "method": method, "password": password }] },
             "streamSettings": stream(p),
         }),
-        Protocol::Wireguard { secret_key, peer_public_key, address, reserved, mtu } => json!({
-            "protocol": "wireguard",
-            "settings": {
-                "secretKey": secret_key,
-                "address": if address.is_empty() { vec!["172.16.0.2/32".to_string()] } else { address.clone() },
-                "peers": [{ "publicKey": peer_public_key, "endpoint": if p.address.contains(':') { format!("[{}]:{}", p.address, p.port) } else { format!("{}:{}", p.address, p.port) } }],
-                "reserved": reserved.clone().unwrap_or_default(),
-                "mtu": mtu.unwrap_or(1420),
-            },
-        }),
+        Protocol::Wireguard { secret_key, peer_public_key, address, reserved, mtu } => {
+            let mut o = json!({
+                "protocol": "wireguard",
+                "settings": {
+                    "secretKey": secret_key,
+                    "address": if address.is_empty() { vec!["172.16.0.2/32".to_string()] } else { address.clone() },
+                    "peers": [{ "publicKey": peer_public_key, "endpoint": if p.address.contains(':') { format!("[{}]:{}", p.address, p.port) } else { format!("{}:{}", p.address, p.port) } }],
+                    "reserved": reserved.clone().unwrap_or_default(),
+                    "mtu": mtu.unwrap_or(1420),
+                },
+            });
+            if let Some(mask) = crate::warp::opener_mask(p) {
+                o["streamSettings"] = json!({ "finalmask": { "udp": [mask] } });
+            }
+            o
+        }
         Protocol::Masque { private_key, public_key, address, http2 } => {
             let mut st = stream(p);
             st["network"] = json!("masque");
@@ -200,8 +206,8 @@ pub fn outbound(p: &Profile, tag: &str) -> Result<Value, ConfigError> {
                     t.remove("fingerprint");
                 }
             }
-            if crate::warp::opens_with_stun(p) {
-                st["finalmask"] = json!({ "udp": [crate::warp::stun_mask()] });
+            if let Some(mask) = crate::warp::opener_mask(p) {
+                st["finalmask"] = json!({ "udp": [mask] });
             }
             json!({ "protocol": "masque", "settings": { "address": p.address, "port": p.port }, "streamSettings": st })
         }
@@ -523,13 +529,13 @@ fn pin_server(cfg: &mut Value, p: &Profile, ips: &[std::net::IpAddr]) {
     }
 }
 
-/// The addresses Xray sends to for a server whose traffic is UDP (Hysteria2, MASQUE over HTTP/3), which get a host route through the real adapter
-/// while VPN mode is on. Hysteria2 failed in VPN mode although Xray 26.11.9 binds its UDP sockets to the real adapter
-/// as it does TCP ones. The route keeps the server's packets out of the VPN routes even if that binding doesn't hold,
-/// which hasn't been confirmed on a live PC. Empty for other protocols. Pinned
+/// The addresses Xray sends to for a server whose traffic is UDP (Hysteria2, WireGuard, MASQUE over HTTP/3), which get
+/// a host route through the real adapter while VPN mode is on. Hysteria2 failed in VPN mode although Xray 26.11.9 binds
+/// its UDP sockets to the real adapter as it does TCP ones. The route keeps the server's packets out of the VPN routes
+/// even if that binding doesn't hold, which hasn't been confirmed on a live PC. Empty for other protocols. Pinned
 /// addresses as `pin_server` picks them: IPv4 when there are any.
 pub fn server_routes(p: &Profile, looked_up: &[std::net::IpAddr]) -> Vec<std::net::IpAddr> {
-    if !matches!(p.protocol, Protocol::Hysteria2 { .. } | Protocol::Masque { http2: false, .. }) {
+    if !matches!(p.protocol, Protocol::Hysteria2 { .. } | Protocol::Wireguard { .. } | Protocol::Masque { http2: false, .. }) {
         return Vec::new();
     }
     if let Ok(ip) = p.address.trim_matches(|c| c == '[' || c == ']').parse::<std::net::IpAddr>() {

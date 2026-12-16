@@ -177,8 +177,9 @@ impl Profile {
             h.update(b"mport:");
             h.update(m.as_bytes());
         }
-        if crate::warp::opens_with_stun(self) {
-            h.update(b"opener:stun");
+        if let Some(o) = crate::warp::opener(self) {
+            h.update(b"opener:");
+            h.update(o.as_bytes());
         }
         hex::encode(&h.finalize()[..6])
     }

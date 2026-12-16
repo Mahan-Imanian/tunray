@@ -384,8 +384,6 @@ fn server_dns_reason() -> String {
     format!("{}.", vpn_core::tester::LOOKUPS_FAILED)
 }
 
-/// The full error text still goes to the log. A start that failed on this PC is kept as it is: the words Xray adds
-/// to it ("unable to set DNS", "unexpected EOF") would otherwise read as a fault of the server.
 /// Why getting WARP keys failed, in words the window shows. Cloudflare's own answer is kept in the log.
 fn warp_failure(e: &anyhow::Error) -> String {
     let text = format!("{e:#}");
@@ -396,6 +394,8 @@ fn warp_failure(e: &anyhow::Error) -> String {
     }
 }
 
+/// The full error text still goes to the log. A start that failed on this PC is kept as it is: the words Xray adds
+/// to it ("unable to set DNS", "unexpected EOF") would otherwise read as a fault of the server.
 pub fn plain_error(e: &str) -> String {
     let l = e.to_ascii_lowercase();
     if l.contains("address already in use") || l.contains("only one usage") {
@@ -1345,7 +1345,15 @@ impl Daemon {
                     speed_at: r.speed_at,
                     hops_ports: vpn_core::antifilter::hops_ports(p),
                     can_pin: vpn_core::certpin::can_pin(p),
-                    warp: vpn_core::warp::Options::of(p).map(|o| vpn_ipc::WarpView { http2: o.http2, sni: o.sni, ipv6: o.ipv6, stun: o.stun }),
+                    warp: vpn_core::warp::Options::of(p).map(|o| vpn_ipc::WarpView {
+                        http2: o.http2,
+                        sni: o.sni,
+                        ipv6: o.ipv6,
+                        opener: o.opener,
+                        wireguard: o.wireguard,
+                        second: o.second,
+                        port: o.port,
+                    }),
                 }
             })
             .collect();
@@ -4957,7 +4965,7 @@ impl Daemon {
         Ok(new_id)
     }
 
-    /// Gets new WARP keys and adds a WARP MASQUE server with them. Cloudflare's WARP API is asked directly, and through
+    /// Gets new WARP keys and adds a WARP server with them. Cloudflare's WARP API is asked directly, and through
     /// the live connection if that fails, since the API is filtered on some networks.
     pub async fn add_warp(self: &Arc<Self>, name: String, options: vpn_core::warp::Options) -> Result<String> {
         let name = name.trim();
@@ -4968,13 +4976,16 @@ impl Daemon {
         if !vpn_core::warp::valid_sni(&options.sni) {
             bail!("The SNI must be a domain name, such as chatgpt.com");
         }
+        if options.wireguard && options.port != 0 && !vpn_core::warp::WG_PORTS.contains(&options.port) {
+            bail!("WARP doesn't answer on that port");
+        }
         let via = self.inner.lock().await.session.as_ref().map(|s| s.socks_url());
-        let keys = match vpn_core::warp::register(&reqwest::Client::builder().no_proxy().build()?).await {
+        let keys = match vpn_core::warp::register(&reqwest::Client::builder().no_proxy().build()?, options.wireguard).await {
             Ok(k) => k,
             Err(direct) => match via {
                 Some(url) => {
                     self.push_log("info", "app", format!("Getting WARP keys directly failed, so they come through the connection: {direct:#}"));
-                    vpn_core::warp::register(&reqwest::Client::builder().proxy(reqwest::Proxy::all(&url)?).build()?).await.map_err(|e| anyhow::anyhow!("{}", warp_failure(&e)))?
+                    vpn_core::warp::register(&reqwest::Client::builder().proxy(reqwest::Proxy::all(&url)?).build()?, options.wireguard).await.map_err(|e| anyhow::anyhow!("{}", warp_failure(&e)))?
                 }
                 None => bail!("{}", warp_failure(&direct)),
             },
@@ -4992,7 +5003,7 @@ impl Daemon {
         Ok(id)
     }
 
-    /// Changes how a WARP MASQUE server connects.
+    /// Changes how a WARP server connects.
     pub async fn edit_warp(self: &Arc<Self>, id: String, options: vpn_core::warp::Options) -> Result<String> {
         if !vpn_core::warp::valid_sni(&options.sni) {
             bail!("The SNI must be a domain name, such as chatgpt.com");
@@ -5543,7 +5554,7 @@ mod kill_switch_tests {
 
     #[test]
     fn an_older_service_is_not_sent_a_warp_server_or_an_entry_server() {
-        let keys = vpn_core::warp::Keys { private_key: "a2V5".into(), public_key: "cHVi".into(), address: vec!["172.16.0.2/32".into()] };
+        let keys = vpn_core::warp::Keys { private_key: "a2V5".into(), public_key: "cHVi".into(), address: vec!["172.16.0.2/32".into()], ..Default::default() };
         let warp = vpn_core::warp::profile(&keys, "WARP", &vpn_core::warp::Options { http2: true, sni: "chatgpt.com".into(), ..Default::default() });
         let vless = vpn_core::parse::parse_link("vless://1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10@203.0.113.1:443?security=tls#v").unwrap();
         let behind = vpn_core::chain::attach(&vless, &warp);
@@ -6007,7 +6018,7 @@ mod sub_option_tests {
         let daemon = Daemon::new(d.clone(), CoreStore::new(d.join("cores")));
         let mut member = vpn_core::parse::parse_link("vless://1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10@203.0.113.1:443?security=tls#m").unwrap();
         member.group = "Provider".into();
-        let keys = vpn_core::warp::Keys { private_key: "a2V5".into(), public_key: "cHVi".into(), address: vec!["172.16.0.2/32".into()] };
+        let keys = vpn_core::warp::Keys { private_key: "a2V5".into(), public_key: "cHVi".into(), address: vec!["172.16.0.2/32".into()], ..Default::default() };
         let warp = vpn_core::warp::profile(&keys, "WARP", &vpn_core::warp::Options { http2: true, sni: "chatgpt.com".into(), ..Default::default() });
         let (mid, wid) = (member.id.clone(), warp.id.clone());
         {

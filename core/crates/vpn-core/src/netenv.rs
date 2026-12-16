@@ -297,11 +297,38 @@ pub fn ipv6_unusable() -> Option<String> {
 /// Said of a failure when `lacks_ipv6` is true for the server.
 pub const NO_IPV6: &str = "The server's address is IPv6, and this internet connection has none.";
 
-/// Whether a server is dialled at an IPv6 address this PC has no route to. Connecting a UDP socket asks Windows for
-/// the route and sends nothing.
+/// Whether a server is dialled at an IPv6 address this PC can't reach: it has no route there, or only a local address
+/// to send from. Connecting a UDP socket asks Windows for both and sends nothing.
 pub fn lacks_ipv6(address: &str) -> bool {
     let Ok(ip) = address.trim_matches(['[', ']']).parse::<Ipv6Addr>() else { return false };
-    std::net::UdpSocket::bind((Ipv6Addr::UNSPECIFIED, 0)).and_then(|s| s.connect((ip, 443))).is_err()
+    let from = std::net::UdpSocket::bind((Ipv6Addr::UNSPECIFIED, 0)).and_then(|s| s.connect((ip, 443)).and_then(|()| s.local_addr()));
+    match from {
+        Ok(std::net::SocketAddr::V6(a)) => stays_local(*a.ip(), ip),
+        Ok(_) => false,
+        Err(_) => true,
+    }
+}
+
+/// Some routers hand out IPv6 addresses (fd00::/8) and a route without having IPv6 internet. Packets from such an
+/// address to one on the internet (2000::/3) get no answer.
+fn stays_local(from: Ipv6Addr, to: Ipv6Addr) -> bool {
+    to.segments()[0] & 0xe000 == 0x2000 && (from.is_unique_local() || from.is_unicast_link_local())
+}
+
+#[cfg(test)]
+mod ipv6_tests {
+    use super::*;
+
+    #[test]
+    fn a_local_ipv6_address_does_not_reach_the_internet() {
+        let ip = |s: &str| s.parse::<Ipv6Addr>().unwrap();
+        for from in ["fd17:625c:f037:2::9", "fe80::1"] {
+            assert!(stays_local(ip(from), ip("2606:4700:103::2")), "{from}");
+        }
+        assert!(!stays_local(ip("2001:db8::5"), ip("2606:4700:103::2")));
+        assert!(!stays_local(ip("fd17:625c:f037:2::9"), ip("fd00::1")), "a server on the same network");
+        assert!(!stays_local(ip("::1"), ip("::1")));
+    }
 }
 
 pub fn ipv6_off_by(disabled_components: u32) -> bool {
