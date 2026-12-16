@@ -177,6 +177,9 @@ impl Profile {
             h.update(b"mport:");
             h.update(m.as_bytes());
         }
+        if crate::warp::opens_with_stun(self) {
+            h.update(b"opener:stun");
+        }
         hex::encode(&h.finalize()[..6])
     }
 }

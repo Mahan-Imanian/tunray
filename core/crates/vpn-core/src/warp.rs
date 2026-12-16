@@ -21,6 +21,12 @@ pub const DEFAULT_SNI: &str = "consumer-masque.cloudflareclient.com";
 /// WARP's MASQUE endpoints: HTTP/2 over TCP and HTTP/3 over QUIC, both on port 443.
 pub const ENDPOINT_H2: &str = "162.159.198.2";
 pub const ENDPOINT_H3: &str = "162.159.198.1";
+/// The same over IPv6. HTTP/2 gets no tunnel from `::1`.
+pub const ENDPOINT_H2_V6: &str = "2606:4700:103::2";
+pub const ENDPOINT_H3_V6: &str = "2606:4700:103::1";
+/// The `extra` field of a server whose HTTP/3 connection starts with something else, and its only value.
+pub const OPENER: &str = "opener";
+pub const OPENER_STUN: &str = "stun";
 pub const PORT: u16 = 443;
 pub const GROUP: &str = "WARP";
 
@@ -32,8 +38,6 @@ pub struct Keys {
     pub private_key: String,
     pub public_key: String,
     pub address: Vec<String>,
-    /// The HTTP/3 endpoint the registration named, when it named one.
-    pub endpoint_h3: Option<String>,
 }
 
 /// The P-256 public key as PKIX (SubjectPublicKeyInfo) DER: the fixed header for id-ecPublicKey with prime256v1, then
@@ -123,9 +127,7 @@ fn keys_from(device: &Value, private: &[u8]) -> Result<Keys> {
     if address.is_empty() {
         bail!("WARP's registration sent no address for this device");
     }
-    // "162.159.198.1:0": the address without the placeholder port.
-    let endpoint_h3 = peer["endpoint"]["v4"].as_str().and_then(|e| e.rsplit_once(':').map(|(h, _)| h.to_string())).filter(|h| h.parse::<std::net::Ipv4Addr>().is_ok());
-    Ok(Keys { private_key: B64.encode(private), public_key, address, endpoint_h3 })
+    Ok(Keys { private_key: B64.encode(private), public_key, address })
 }
 
 /// A PEM key as one line of base64, which Xray also reads. Server fields can't hold line breaks.
@@ -134,20 +136,80 @@ fn bare_key(pem: &str) -> Option<String> {
     B64.decode(&b64).ok().filter(|der| !der.is_empty()).map(|_| b64)
 }
 
-/// A server for these keys. The SNI is the TLS name the network sees; empty means Cloudflare's own.
-pub fn profile(keys: &Keys, name: &str, http2: bool, sni: &str) -> Profile {
-    let address = if http2 { ENDPOINT_H2.to_string() } else { keys.endpoint_h3.clone().unwrap_or_else(|| ENDPOINT_H3.to_string()) };
+/// What the user picks for a WARP server.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Options {
+    /// HTTP/2 over TCP, or HTTP/3 over QUIC.
+    pub http2: bool,
+    /// The TLS name the network sees. Empty means Cloudflare's own.
+    pub sni: String,
+    /// Connect to WARP's IPv6 address.
+    pub ipv6: bool,
+    /// Start an HTTP/3 connection with a STUN request. HTTP/2 has no use for it.
+    pub stun: bool,
+}
+
+impl Options {
+    pub fn of(p: &Profile) -> Option<Self> {
+        let Protocol::Masque { http2, .. } = &p.protocol else { return None };
+        let sni = match &p.security {
+            Security::Tls { sni: Some(s), .. } => s.clone(),
+            _ => DEFAULT_SNI.into(),
+        };
+        Some(Self { http2: *http2, sni, ipv6: is_v6(&p.address), stun: opens_with_stun(p) })
+    }
+
+    fn endpoint(&self) -> &'static str {
+        match (self.ipv6, self.http2) {
+            (true, true) => ENDPOINT_H2_V6,
+            (true, false) => ENDPOINT_H3_V6,
+            (false, true) => ENDPOINT_H2,
+            (false, false) => ENDPOINT_H3,
+        }
+    }
+
+    fn mark_opener(&self, p: &mut Profile) {
+        if self.stun && !self.http2 {
+            p.extra.insert(OPENER.into(), OPENER_STUN.into());
+        } else {
+            p.extra.remove(OPENER);
+        }
+    }
+}
+
+fn is_v6(address: &str) -> bool {
+    address.trim_matches(['[', ']']).parse::<std::net::Ipv6Addr>().is_ok()
+}
+
+/// Whether a server's connection starts with a STUN request.
+pub fn opens_with_stun(p: &Profile) -> bool {
+    matches!(p.protocol, Protocol::Masque { http2: false, .. }) && p.extra.get(OPENER).is_some_and(|o| o == OPENER_STUN)
+}
+
+/// Xray's mask that sends the STUN request before the first packet, twice like a client whose first one got no
+/// answer, and again when the connection has been silent for 15 seconds.
+pub fn stun_mask() -> Value {
+    let request = hex::encode(crate::stun::binding_request());
+    let packet = json!({ "type": "hex", "packet": request, "delay": "5-15" });
+    json!({ "type": "noise", "settings": { "reset": "15-15", "noise": [packet, packet] } })
+}
+
+/// A server for these keys.
+pub fn profile(keys: &Keys, name: &str, o: &Options) -> Profile {
+    let http2 = o.http2;
+
     let mut p = Profile {
         id: String::new(),
         name: name.to_string(),
-        address,
+        address: o.endpoint().to_string(),
         port: PORT,
         protocol: Protocol::Masque { private_key: keys.private_key.clone(), public_key: keys.public_key.clone(), address: keys.address.clone(), http2 },
         transport: if http2 { Transport::Tcp { header: None, host: None, path: None } } else { Transport::Udp },
-        security: Security::Tls { sni: Some(sni_or_default(sni)), alpn: Vec::new(), fingerprint: None, allow_insecure: false },
+        security: Security::Tls { sni: Some(sni_or_default(&o.sni)), alpn: Vec::new(), fingerprint: None, allow_insecure: false },
         extra: BTreeMap::new(),
         group: GROUP.into(),
     };
+    o.mark_opener(&mut p);
     p.id = p.compute_id();
     p
 }
@@ -167,13 +229,14 @@ pub fn valid_sni(sni: &str) -> bool {
             && s.split('.').all(|l| !l.is_empty() && l.len() <= 63 && !l.starts_with('-') && !l.ends_with('-') && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')))
 }
 
-/// The same WARP server with another transport or TLS name. A server on one of WARP's own endpoints moves to the
-/// other transport's endpoint, and one on an address the user picked keeps it. The id changes with it.
-pub fn retuned(p: &Profile, http2: bool, sni: &str) -> Option<Profile> {
+/// The same WARP server with other options. A server on one of WARP's own endpoints moves to the one that fits, and
+/// one on another address keeps it until the user switches between IPv4 and IPv6. The id changes with it.
+pub fn retuned(p: &Profile, o: &Options) -> Option<Profile> {
+    let http2 = o.http2;
     let Protocol::Masque { private_key, public_key, address, .. } = &p.protocol else { return None };
     let mut out = p.clone();
-    if [ENDPOINT_H2, ENDPOINT_H3].contains(&p.address.as_str()) {
-        out.address = (if http2 { ENDPOINT_H2 } else { ENDPOINT_H3 }).to_string();
+    if [ENDPOINT_H2, ENDPOINT_H3, ENDPOINT_H2_V6, ENDPOINT_H3_V6].contains(&p.address.as_str()) || is_v6(&p.address) != o.ipv6 {
+        out.address = o.endpoint().to_string();
     }
     out.protocol = Protocol::Masque { private_key: private_key.clone(), public_key: public_key.clone(), address: address.clone(), http2 };
     out.transport = if http2 { Transport::Tcp { header: None, host: None, path: None } } else { Transport::Udp };
@@ -181,7 +244,8 @@ pub fn retuned(p: &Profile, http2: bool, sni: &str) -> Option<Profile> {
         Security::Tls { fingerprint, .. } => fingerprint.clone(),
         _ => None,
     };
-    out.security = Security::Tls { sni: Some(sni_or_default(sni)), alpn: Vec::new(), fingerprint, allow_insecure: false };
+    out.security = Security::Tls { sni: Some(sni_or_default(&o.sni)), alpn: Vec::new(), fingerprint, allow_insecure: false };
+    o.mark_opener(&mut out);
     out.id = out.compute_id();
     Some(out)
 }
@@ -212,11 +276,15 @@ mod tests {
         } })
     }
 
+    fn h2_as(sni: &str) -> Options {
+        Options { http2: true, sni: sni.into(), ..Default::default() }
+    }
+
     #[test]
-    fn the_enrolment_gives_keys_addresses_and_the_quic_endpoint() {
+    fn the_enrolment_gives_keys_and_addresses() {
         let k = keys_from(&enrolled(), b"key").unwrap();
         assert_eq!(k.address, ["172.16.0.2/32", "2606:4700:110:8a36::1/128"]);
-        assert_eq!(k.endpoint_h3.as_deref(), Some("162.159.198.1"));
+
         assert_eq!(k.private_key, B64.encode(b"key"));
         assert_eq!(k.public_key, "MFkwEwYHKoZIzj0C");
         let mut bare = enrolled();
@@ -230,18 +298,56 @@ mod tests {
     #[test]
     fn a_server_picks_its_endpoint_by_transport_and_keeps_the_chosen_name() {
         let k = keys_from(&enrolled(), b"key").unwrap();
-        let h2 = profile(&k, "WARP", true, " ChatGPT.com. ");
+        let h2 = profile(&k, "WARP", &h2_as(" ChatGPT.com. "));
         assert_eq!((h2.address.as_str(), h2.port), (ENDPOINT_H2, 443));
         assert!(matches!(&h2.security, Security::Tls { sni: Some(s), .. } if s == "chatgpt.com"));
-        let h3 = profile(&k, "WARP", false, "");
+        let h3 = profile(&k, "WARP", &Options::default());
         assert_eq!(h3.address, ENDPOINT_H3);
         assert!(matches!(&h3.security, Security::Tls { sni: Some(s), .. } if s == DEFAULT_SNI));
-        let back = retuned(&h3, true, "chatgpt.com").unwrap();
+        let back = retuned(&h3, &h2_as("chatgpt.com")).unwrap();
         assert_eq!(back.address, ENDPOINT_H2);
         assert_eq!(back.id, h2.id);
         let mut own = h2.clone();
         own.address = "162.159.198.9".into();
-        assert_eq!(retuned(&own, false, "").unwrap().address, "162.159.198.9");
+        assert_eq!(retuned(&own, &Options::default()).unwrap().address, "162.159.198.9");
+    }
+
+    #[test]
+    fn ipv6_moves_a_server_to_the_ipv6_endpoint_and_back() {
+        let k = keys_from(&enrolled(), b"key").unwrap();
+        for (http2, endpoint) in [(true, ENDPOINT_H2_V6), (false, ENDPOINT_H3_V6)] {
+            let v6 = Options { http2, ipv6: true, sni: "www.chess.com".into(), stun: false };
+            let p = profile(&k, "WARP", &v6);
+            assert_eq!(p.address, endpoint);
+            assert_eq!(Options::of(&p).unwrap(), v6);
+            let v4 = retuned(&p, &Options { ipv6: false, ..v6.clone() }).unwrap();
+            assert_eq!(v4.address, if http2 { ENDPOINT_H2 } else { ENDPOINT_H3 });
+            assert_eq!(retuned(&v4, &v6).unwrap().id, p.id);
+            let mut own = v4.clone();
+            own.address = "162.159.198.9".into();
+            assert_eq!(retuned(&own, &v6).unwrap().address, endpoint);
+        }
+        let h3 = profile(&k, "WARP", &Options { ipv6: true, ..Default::default() });
+        assert_eq!(crate::xray::config::server_routes(&h3, &[]), vec![ENDPOINT_H3_V6.parse::<std::net::IpAddr>().unwrap()]);
+    }
+
+    #[test]
+    fn the_stun_opener_goes_only_with_http3_and_makes_another_server() {
+        let k = keys_from(&enrolled(), b"key").unwrap();
+        let on = Options { stun: true, ..Default::default() };
+        let p = profile(&k, "WARP", &on);
+        assert!(opens_with_stun(&p) && Options::of(&p).unwrap().stun);
+        let plain = retuned(&p, &Options::default()).unwrap();
+        assert!(!opens_with_stun(&plain));
+        assert_ne!(plain.id, p.id);
+        let mask = crate::xray::config::outbound(&p, "proxy").unwrap()["streamSettings"]["finalmask"].clone();
+        assert!(mask.get("tcp").is_none());
+        assert_eq!(mask["udp"][0]["type"], "noise");
+        assert_eq!(mask["udp"][0]["settings"]["reset"], "15-15");
+        assert!(mask["udp"][0]["settings"]["noise"][0]["packet"].as_str().unwrap().starts_with("0001"));
+        assert!(crate::xray::config::outbound(&plain, "proxy").unwrap()["streamSettings"].get("finalmask").is_none());
+        let h2 = retuned(&p, &Options { http2: true, ..on }).unwrap();
+        assert!(!opens_with_stun(&h2) && !h2.extra.contains_key(OPENER));
     }
 
     #[test]
@@ -257,7 +363,7 @@ mod tests {
     #[test]
     fn xray_gets_a_masque_outbound_over_http2_or_http3() {
         let k = keys_from(&enrolled(), b"key").unwrap();
-        let mut h2 = profile(&k, "WARP", true, "chatgpt.com");
+        let mut h2 = profile(&k, "WARP", &h2_as("chatgpt.com"));
         if let Security::Tls { fingerprint, .. } = &mut h2.security {
             *fingerprint = Some("firefox".into());
         }
@@ -270,7 +376,7 @@ mod tests {
         assert_eq!(st["tlsSettings"]["serverName"], "chatgpt.com");
         assert_eq!(st["tlsSettings"]["alpn"], json!(["h2"]));
         assert_eq!(st["tlsSettings"]["fingerprint"], "firefox");
-        let h3 = retuned(&h2, false, "chatgpt.com").unwrap();
+        let h3 = retuned(&h2, &Options { sni: "chatgpt.com".into(), ..Default::default() }).unwrap();
         let st = crate::xray::config::outbound(&h3, "proxy").unwrap()["streamSettings"].clone();
         assert!(st["tlsSettings"].get("alpn").is_none() && st["tlsSettings"].get("fingerprint").is_none());
         assert_eq!(crate::xray::config::server_routes(&h3, &[]), vec![ENDPOINT_H3.parse::<std::net::IpAddr>().unwrap()]);

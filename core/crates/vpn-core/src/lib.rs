@@ -17,6 +17,7 @@ pub mod paths;
 pub mod routing;
 pub mod secret;
 pub mod share;
+pub mod stun;
 pub mod sysproxy;
 pub mod tester;
 pub mod v2rayn;

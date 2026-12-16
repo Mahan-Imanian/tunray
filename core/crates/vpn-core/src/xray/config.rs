@@ -200,6 +200,9 @@ pub fn outbound(p: &Profile, tag: &str) -> Result<Value, ConfigError> {
                     t.remove("fingerprint");
                 }
             }
+            if crate::warp::opens_with_stun(p) {
+                st["finalmask"] = json!({ "udp": [crate::warp::stun_mask()] });
+            }
             json!({ "protocol": "masque", "settings": { "address": p.address, "port": p.port }, "streamSettings": st })
         }
         Protocol::Socks { user, pass } | Protocol::Http { user, pass } => {

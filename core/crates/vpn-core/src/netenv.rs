@@ -294,6 +294,16 @@ pub fn ipv6_unusable() -> Option<String> {
     None
 }
 
+/// Said of a failure when `lacks_ipv6` is true for the server.
+pub const NO_IPV6: &str = "The server's address is IPv6, and this internet connection has none.";
+
+/// Whether a server is dialled at an IPv6 address this PC has no route to. Connecting a UDP socket asks Windows for
+/// the route and sends nothing.
+pub fn lacks_ipv6(address: &str) -> bool {
+    let Ok(ip) = address.trim_matches(['[', ']']).parse::<Ipv6Addr>() else { return false };
+    std::net::UdpSocket::bind((Ipv6Addr::UNSPECIFIED, 0)).and_then(|s| s.connect((ip, 443))).is_err()
+}
+
 pub fn ipv6_off_by(disabled_components: u32) -> bool {
     disabled_components & 0x10 != 0
 }

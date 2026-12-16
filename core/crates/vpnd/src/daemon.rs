@@ -340,9 +340,15 @@ fn proxy_server_check(p: &Profile, service_version: u32) -> Result<(), String> {
     Ok(())
 }
 
-/// A failure of a server whose link turns certificate checks off gets that named, since it's the likely cause.
-fn with_insecure_hint(p: &Profile, why: String) -> String {
-    match vpn_core::certpin::insecure_reason(p) {
+/// What makes a server fail whatever the error says: an IPv6 address on a connection without IPv6, or a link that
+/// turns certificate checks off.
+fn known_reason(p: &Profile) -> Option<&'static str> {
+    if vpn_core::netenv::lacks_ipv6(&vpn_core::chain::dialled(p).address) { Some(vpn_core::netenv::NO_IPV6) } else { vpn_core::certpin::insecure_reason(p) }
+}
+
+/// A failure with its likely cause named, when the server itself shows one.
+fn with_known_reason(p: &Profile, why: String) -> String {
+    match known_reason(p) {
         Some(r) if !why.contains(r) => format!("{why} {r}"),
         _ => why,
     }
@@ -616,6 +622,7 @@ const CAUSES: &[(&str, &[&str])] = &[
     ("finalmask_old_service", &[FINALMASK_OLD_SERVICE]),
     ("proxy_old_service", &[PROXY_OLD_SERVICE]),
     ("masque_old_service", &[MASQUE_OLD_SERVICE]),
+    ("no_ipv6", &[vpn_core::netenv::NO_IPV6]),
     ("insecure_link", &["turns certificate checks off (insecure=1)"]),
     ("ovpn_auth_refused", &[vpn_svc::proto::OVPN_AUTH_REFUSED]),
     ("ovpn_turned_away", &[vpn_svc::proto::OVPN_TURNED_AWAY]),
@@ -1338,16 +1345,7 @@ impl Daemon {
                     speed_at: r.speed_at,
                     hops_ports: vpn_core::antifilter::hops_ports(p),
                     can_pin: vpn_core::certpin::can_pin(p),
-                    warp: match &p.protocol {
-                        vpn_core::model::Protocol::Masque { http2, .. } => Some(vpn_ipc::WarpView {
-                            http2: *http2,
-                            sni: match &p.security {
-                                vpn_core::model::Security::Tls { sni: Some(s), .. } => s.clone(),
-                                _ => vpn_core::warp::DEFAULT_SNI.into(),
-                            },
-                        }),
-                        _ => None,
-                    },
+                    warp: vpn_core::warp::Options::of(p).map(|o| vpn_ipc::WarpView { http2: o.http2, sni: o.sni, ipv6: o.ipv6, stun: o.stun }),
                 }
             })
             .collect();
@@ -1825,16 +1823,21 @@ impl Daemon {
         last: bool,
     ) -> (usize, Vec<tester::TestResult>, Vec<String>, Option<anyhow::Error>) {
         let (tx, mut rx) = mpsc::unbounded_channel::<tester::TestResult>();
-        // A link with insecure=1 fails because Xray no longer skips certificate checks, which says more than the
-        // probe's own error.
-        let insecure: HashMap<String, &'static str> = profiles.iter().filter_map(|p| vpn_core::certpin::insecure_reason(p).map(|r| (p.id.clone(), r))).collect();
+        // OpenVPN servers get their own reachability check since Xray can't run them. The others go through their
+        // subscription's entry server, as a connect would.
+        let profiles: Vec<Profile> = {
+            let inner = self.inner.lock().await;
+            profiles.iter().map(|p| inner.with_entry(p)).collect()
+        };
+        // These say more than the probe's own error.
+        let reasons: HashMap<String, &'static str> = profiles.iter().filter_map(|p| known_reason(p).map(|r| (p.id.clone(), r))).collect();
         let updater = {
             let me = self.clone();
             let kind = kind.clone();
             tokio::spawn(async move {
                 let (mut ok, mut held, mut seen) = (0usize, Vec::new(), Vec::new());
                 while let Some(mut r) = rx.recv().await {
-                    if let (Outcome::Failed { reason }, Some(why), TestKind::Real) = (&mut r.outcome, insecure.get(&r.id), &kind) {
+                    if let (Outcome::Failed { reason }, Some(why), TestKind::Real) = (&mut r.outcome, reasons.get(&r.id), &kind) {
                         *reason = why.to_string();
                     }
                     if !last && matches!(r.outcome, Outcome::Failed { .. }) {
@@ -1854,12 +1857,6 @@ impl Daemon {
         };
         let send = |r: &tester::TestResult| {
             let _ = tx.send(r.clone());
-        };
-        // OpenVPN servers get their own reachability check since Xray can't run them. The others go through their
-        // subscription's entry server, as a connect would.
-        let profiles: Vec<Profile> = {
-            let inner = self.inner.lock().await;
-            profiles.iter().map(|p| inner.with_entry(p)).collect()
         };
         let (ovpn, xray): (Vec<Profile>, Vec<Profile>) = profiles.iter().cloned().partition(|p| matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }));
         let ovpn_task = {
@@ -2526,7 +2523,7 @@ impl Daemon {
                                 profile.name.clone(),
                                 None,
                                 format!("Couldn't connect to {}", profile.name),
-                                with_insecure_hint(&profile, plain_error(&format!("{error:#}"))),
+                                with_known_reason(&profile, plain_error(&format!("{error:#}"))),
                                 false,
                             );
                             me.broadcast_state().await;
@@ -2611,7 +2608,7 @@ impl Daemon {
                         profile.name.clone(),
                         Some(back.clone()),
                         format!("{} didn't answer", profile.name),
-                        format!("Still connected through {back}. {}", with_insecure_hint(&profile, plain_error(&format!("{error:#}")))),
+                        format!("Still connected through {back}. {}", with_known_reason(&profile, plain_error(&format!("{error:#}")))),
                         false,
                     );
                 }
@@ -4409,7 +4406,7 @@ impl Daemon {
                     profile.name.clone(),
                     Some(back.clone()),
                     format!("{} didn't answer", profile.name),
-                    format!("Still connected through {back}. {}", with_insecure_hint(&profile, plain_error(&format!("{e:#}")))),
+                    format!("Still connected through {back}. {}", with_known_reason(&profile, plain_error(&format!("{e:#}")))),
                     false,
                 );
             }
@@ -4510,7 +4507,7 @@ impl Daemon {
                             profile.name.clone(),
                             None,
                             format!("Couldn't start VPN mode through {}", profile.name),
-                            with_insecure_hint(&profile, plain_error(&format!("{e:#}"))),
+                            with_known_reason(&profile, plain_error(&format!("{e:#}"))),
                             false,
                         ),
                     }
@@ -4962,13 +4959,13 @@ impl Daemon {
 
     /// Gets new WARP keys and adds a WARP MASQUE server with them. Cloudflare's WARP API is asked directly, and through
     /// the live connection if that fails, since the API is filtered on some networks.
-    pub async fn add_warp(self: &Arc<Self>, name: String, http2: bool, sni: String) -> Result<String> {
+    pub async fn add_warp(self: &Arc<Self>, name: String, options: vpn_core::warp::Options) -> Result<String> {
         let name = name.trim();
         let name = if name.is_empty() { vpn_core::warp::GROUP } else { name };
         if name.chars().count() > 80 {
             bail!("Give the server a name of up to 80 characters");
         }
-        if !vpn_core::warp::valid_sni(&sni) {
+        if !vpn_core::warp::valid_sni(&options.sni) {
             bail!("The SNI must be a domain name, such as chatgpt.com");
         }
         let via = self.inner.lock().await.session.as_ref().map(|s| s.socks_url());
@@ -4982,7 +4979,7 @@ impl Daemon {
                 None => bail!("{}", warp_failure(&direct)),
             },
         };
-        let p = vpn_core::warp::profile(&keys, name, http2, &sni);
+        let p = vpn_core::warp::profile(&keys, name, &options);
         let id = p.id.clone();
         let mut inner = self.inner.lock().await;
         if !inner.profiles.iter().any(|x| x.id == id) {
@@ -4995,12 +4992,12 @@ impl Daemon {
         Ok(id)
     }
 
-    /// Changes a WARP MASQUE server's transport and TLS name.
-    pub async fn edit_warp(self: &Arc<Self>, id: String, http2: bool, sni: String) -> Result<String> {
-        if !vpn_core::warp::valid_sni(&sni) {
+    /// Changes how a WARP MASQUE server connects.
+    pub async fn edit_warp(self: &Arc<Self>, id: String, options: vpn_core::warp::Options) -> Result<String> {
+        if !vpn_core::warp::valid_sni(&options.sni) {
             bail!("The SNI must be a domain name, such as chatgpt.com");
         }
-        self.put_in_place(&id, |old| vpn_core::warp::retuned(old, http2, &sni).context("That isn't a WARP server")).await
+        self.put_in_place(&id, |old| vpn_core::warp::retuned(old, &options).context("That isn't a WARP server")).await
     }
 
     /// Replaces a saved server with what `next` makes of it, keeping its name and group, and moves what pointed at
@@ -5473,7 +5470,7 @@ mod link_tests {
 mod kill_switch_tests {
     use super::{
         FRAGMENT_OLD_SERVICE, KILL_SWITCH_OLD_SERVICE, MASQUE_OLD_SERVICE, PROXY_OLD_SERVICE, Settings, blocked_retry_wait, fragment_for_start, kill_options, local_failure, proxy_server_check,
-        shaping, with_insecure_hint,
+        shaping, with_known_reason,
     };
     use vpn_svc::proto::{KILL_SWITCH_VERSION, KillOptions};
 
@@ -5546,8 +5543,8 @@ mod kill_switch_tests {
 
     #[test]
     fn an_older_service_is_not_sent_a_warp_server_or_an_entry_server() {
-        let keys = vpn_core::warp::Keys { private_key: "a2V5".into(), public_key: "cHVi".into(), address: vec!["172.16.0.2/32".into()], endpoint_h3: None };
-        let warp = vpn_core::warp::profile(&keys, "WARP", true, "chatgpt.com");
+        let keys = vpn_core::warp::Keys { private_key: "a2V5".into(), public_key: "cHVi".into(), address: vec!["172.16.0.2/32".into()] };
+        let warp = vpn_core::warp::profile(&keys, "WARP", &vpn_core::warp::Options { http2: true, sni: "chatgpt.com".into(), ..Default::default() });
         let vless = vpn_core::parse::parse_link("vless://1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10@203.0.113.1:443?security=tls#v").unwrap();
         let behind = vpn_core::chain::attach(&vless, &warp);
         for p in [&warp, &behind] {
@@ -5565,13 +5562,21 @@ mod kill_switch_tests {
     #[test]
     fn an_insecure_link_names_the_likely_cause_once() {
         let p = vpn_core::parse::parse_link("trojan://pw@203.0.113.1:443?sni=a.example&allowInsecure=1#t").unwrap();
-        let why = with_insecure_hint(&p, "It didn't answer in time.".into());
+        let why = with_known_reason(&p, "It didn't answer in time.".into());
         assert_eq!(why, format!("It didn't answer in time. {}", vpn_core::certpin::INSECURE_REASON));
-        assert_eq!(with_insecure_hint(&p, why.clone()), why);
+        assert_eq!(with_known_reason(&p, why.clone()), why);
         let hy = vpn_core::parse::parse_link("hy2://pw@203.0.113.1:443?sni=a.example&insecure=1#h").unwrap();
-        assert!(with_insecure_hint(&hy, "x".into()).ends_with(vpn_core::certpin::INSECURE_REASON_NO_PIN));
+        assert!(with_known_reason(&hy, "x".into()).ends_with(vpn_core::certpin::INSECURE_REASON_NO_PIN));
         let safe = vpn_core::parse::parse_link("trojan://pw@203.0.113.1:443?sni=a.example#t").unwrap();
-        assert_eq!(with_insecure_hint(&safe, "x".into()), "x");
+        assert_eq!(with_known_reason(&safe, "x".into()), "x");
+    }
+
+    #[test]
+    fn a_server_on_ipv6_without_ipv6_says_so() {
+        assert!(!vpn_core::netenv::lacks_ipv6("203.0.113.1") && !vpn_core::netenv::lacks_ipv6("a.example"));
+        assert!(!vpn_core::netenv::lacks_ipv6("::1"));
+        let e = format!("It didn't answer in time. {}", vpn_core::netenv::NO_IPV6);
+        assert_eq!(super::cause_of(&e), Some("no_ipv6"));
     }
 
     #[test]
@@ -6002,8 +6007,8 @@ mod sub_option_tests {
         let daemon = Daemon::new(d.clone(), CoreStore::new(d.join("cores")));
         let mut member = vpn_core::parse::parse_link("vless://1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10@203.0.113.1:443?security=tls#m").unwrap();
         member.group = "Provider".into();
-        let keys = vpn_core::warp::Keys { private_key: "a2V5".into(), public_key: "cHVi".into(), address: vec!["172.16.0.2/32".into()], endpoint_h3: None };
-        let warp = vpn_core::warp::profile(&keys, "WARP", true, "chatgpt.com");
+        let keys = vpn_core::warp::Keys { private_key: "a2V5".into(), public_key: "cHVi".into(), address: vec!["172.16.0.2/32".into()] };
+        let warp = vpn_core::warp::profile(&keys, "WARP", &vpn_core::warp::Options { http2: true, sni: "chatgpt.com".into(), ..Default::default() });
         let (mid, wid) = (member.id.clone(), warp.id.clone());
         {
             let mut inner = daemon.inner.lock().await;

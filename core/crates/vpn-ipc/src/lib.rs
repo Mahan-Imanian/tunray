@@ -134,13 +134,23 @@ pub enum Request {
         /// The TLS name the network sees. Empty means Cloudflare's own.
         #[serde(default)]
         sni: String,
+        /// Connect to WARP's IPv6 address.
+        #[serde(default)]
+        ipv6: bool,
+        /// Start an HTTP/3 connection with a STUN request, like a call.
+        #[serde(default)]
+        stun: bool,
     },
-    /// Changes a WARP MASQUE server's transport and TLS name. Replies with `{ "id": new id }`.
+    /// Changes how a WARP MASQUE server connects. Replies with `{ "id": new id }`.
     EditWarp {
         id: String,
         http2: bool,
         #[serde(default)]
         sni: String,
+        #[serde(default)]
+        ipv6: bool,
+        #[serde(default)]
+        stun: bool,
     },
     /// Forgets a subscription. With `servers` its servers go too, otherwise they stay as a plain group.
     RemoveSub {
@@ -288,7 +298,7 @@ pub struct ServerView {
     /// A TLS server whose link turns certificate checks off and pins nothing, so its certificate can be trusted.
     #[serde(default)]
     pub can_pin: bool,
-    /// A Cloudflare WARP MASQUE server: its HTTP version and the SNI it shows.
+    /// A Cloudflare WARP MASQUE server: how it connects.
     #[serde(default)]
     pub warp: Option<WarpView>,
 }
@@ -297,6 +307,10 @@ pub struct ServerView {
 pub struct WarpView {
     pub http2: bool,
     pub sni: String,
+    #[serde(default)]
+    pub ipv6: bool,
+    #[serde(default)]
+    pub stun: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -623,8 +637,8 @@ mod tests {
         assert!(matches!(new, Request::EditSub { user_agent: Some(u), filter: Some(f), entry: None, .. } if u == "clash" && f == "!test"));
         let entry: Request = serde_json::from_str(r#"{"type":"edit_sub","id":"s","entry":"abc"}"#).unwrap();
         assert!(matches!(entry, Request::EditSub { entry: Some(e), .. } if e == "abc"));
-        let warp: Request = serde_json::from_str(r#"{"type":"add_warp","name":"WARP","http2":true,"sni":"chatgpt.com"}"#).unwrap();
-        assert!(matches!(warp, Request::AddWarp { http2: true, sni, .. } if sni == "chatgpt.com"));
+        let warp: Request = serde_json::from_str(r#"{"type":"add_warp","name":"WARP","http2":false,"sni":"chatgpt.com","stun":true}"#).unwrap();
+        assert!(matches!(warp, Request::AddWarp { http2: false, sni, ipv6: false, stun: true, .. } if sni == "chatgpt.com"));
         let retune: Request = serde_json::from_str(r#"{"type":"edit_warp","id":"w","http2":false}"#).unwrap();
         assert!(matches!(retune, Request::EditWarp { http2: false, sni, .. } if sni.is_empty()));
         assert!(matches!(serde_json::from_str(r#"{"type":"save_backup"}"#).unwrap(), Request::SaveBackup));
