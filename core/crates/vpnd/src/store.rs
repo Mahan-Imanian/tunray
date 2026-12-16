@@ -52,6 +52,9 @@ struct State {
     held: HashMap<String, Held>,
     /// Files whose bytes on disk are known to load, so the old version is worth keeping as `.bak`.
     good: HashSet<String>,
+    /// The last ticket handed out, and the newest one saved for each file.
+    ticket: u64,
+    saved: HashMap<String, u64>,
 }
 
 impl Store {
@@ -136,9 +139,25 @@ impl Store {
         self.state().held.contains_key(name)
     }
 
+    /// A place in the order of saves, taken while the data is copied. A save made later with an older ticket than
+    /// the file already has is skipped, so a slow one can't bring old data back.
+    pub fn ticket(&self) -> u64 {
+        let mut st = self.state();
+        st.ticket += 1;
+        st.ticket
+    }
+
     /// Writes `name` so that a crash or a failed write at any point leaves either the old or the new complete file.
     pub fn save(&self, name: &str, bytes: &[u8]) -> Result<(), SaveError> {
+        self.save_as(name, bytes, self.ticket())
+    }
+
+    /// `save` with a ticket taken earlier.
+    pub fn save_as(&self, name: &str, bytes: &[u8], ticket: u64) -> Result<(), SaveError> {
         let mut st = self.state();
+        if st.saved.get(name).is_some_and(|&t| t > ticket) {
+            return Ok(());
+        }
         if let Some(h) = st.held.get(name) {
             return Err(SaveError::Held(h.clone()));
         }
@@ -147,6 +166,7 @@ impl Store {
         let old = fs::read(&path).ok();
         if old.as_deref() == Some(bytes) {
             st.good.insert(name.into());
+            st.saved.insert(name.into(), ticket);
             return Ok(());
         }
         let tmp = path.with_extension("tmp");
@@ -171,6 +191,7 @@ impl Store {
             return Err(SaveError::Io(e));
         }
         st.good.insert(name.into());
+        st.saved.insert(name.into(), ticket);
         Ok(())
     }
 
@@ -588,5 +609,18 @@ mod tests {
         assert_eq!(fs::read(d.join("profiles.json")).unwrap(), bad);
         drop(daemon);
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_late_save_of_older_data_is_skipped() {
+        let dir = dir("ticket");
+        let store = Store::new(dir.clone());
+        let early = store.ticket();
+        store.save("settings.json", b"2").unwrap();
+        store.save_as("settings.json", b"1", early).unwrap();
+        assert_eq!(fs::read(dir.join("settings.json")).unwrap(), b"2");
+        // Another file's newer save doesn't hold this one back.
+        store.save_as("results.json", b"1", early).unwrap();
+        assert_eq!(fs::read(dir.join("results.json")).unwrap(), b"1");
     }
 }

@@ -1263,19 +1263,39 @@ impl Daemon {
         self.persist_in(inner, &[PROFILES, RESULTS, SETTINGS, SUBSCRIPTIONS]);
     }
 
+    fn bytes_of(inner: &Inner, name: &str) -> Option<Vec<u8>> {
+        match name {
+            PROFILES => serde_json::to_vec_pretty(&inner.profiles),
+            RESULTS => serde_json::to_vec(&inner.results),
+            SETTINGS => serde_json::to_vec_pretty(&Settings { system_proxy: inner.want_system_proxy, ..inner.settings.clone() }),
+            SUBSCRIPTIONS => serde_json::to_vec_pretty(&inner.subs),
+            _ => return None,
+        }
+        .ok()
+    }
+
+    /// Saves what a connect changes without holding it up: a write waits for the disk, which can take hundreds of
+    /// milliseconds, and the window would learn about the connection only after it.
+    fn persist_later(self: &Arc<Self>, inner: &Inner) {
+        let ticket = self.store.ticket();
+        let files: Vec<_> = [RESULTS, SETTINGS].into_iter().filter_map(|n| Some((n, Self::bytes_of(inner, n)?))).collect();
+        let me = self.clone();
+        tokio::task::spawn_blocking(move || {
+            for (name, bytes) in files {
+                if let Err(e) = me.store.save_as(name, &bytes, ticket) {
+                    me.save_failed(name, e);
+                }
+            }
+        });
+    }
+
     /// Saves the files in this order and returns the ones that weren't saved.
     fn persist_in(&self, inner: &Inner, order: &[&'static str]) -> Vec<&'static str> {
         let mut failed = Vec::new();
+        let ticket = self.store.ticket();
         for &name in order {
-            let bytes = match name {
-                PROFILES => serde_json::to_vec_pretty(&inner.profiles),
-                RESULTS => serde_json::to_vec(&inner.results),
-                SETTINGS => serde_json::to_vec_pretty(&Settings { system_proxy: inner.want_system_proxy, ..inner.settings.clone() }),
-                SUBSCRIPTIONS => serde_json::to_vec_pretty(&inner.subs),
-                _ => continue,
-            };
-            let Ok(bytes) = bytes else { continue };
-            if let Err(e) = self.store.save(name, &bytes) {
+            let Some(bytes) = Self::bytes_of(inner, name) else { continue };
+            if let Err(e) = self.store.save_as(name, &bytes, ticket) {
                 self.save_failed(name, e);
                 failed.push(name);
             }
@@ -2586,7 +2606,7 @@ impl Daemon {
                         me.last_switch.store(now_ms(), std::sync::atomic::Ordering::SeqCst);
                         if inner.settings.last_server.as_deref() != Some(profile.id.as_str()) {
                             inner.settings.last_server = Some(profile.id.clone());
-                            me.persist(&inner);
+                            me.persist_later(&inner);
                         }
                         // An unchecked start keeps the test's time, so it can't keep itself fresh.
                         if unverified_from.is_none() {
@@ -3818,14 +3838,21 @@ impl Daemon {
     }
 
     async fn svc_connect(self: &Arc<Self>) -> Result<Arc<crate::vpnsvc::SvcLink>> {
+        // One at a time and in order: a "blocking" handled after the "not blocking" that followed it would stick.
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
         let weak = Arc::downgrade(self);
-        Ok(Arc::new(
-            crate::vpnsvc::SvcLink::connect(move |ev| {
+        tokio::spawn(async move {
+            while let Some(ev) = rx.recv().await {
                 let Some(d) = weak.upgrade() else { return };
                 match ev {
-                    crate::vpnsvc::LinkEvent::Svc(ev) => tokio::spawn(async move { d.on_svc_event(ev).await }),
-                    crate::vpnsvc::LinkEvent::Dropped => tokio::spawn(d.on_link_dropped()),
-                };
+                    crate::vpnsvc::LinkEvent::Svc(ev) => d.on_svc_event(ev).await,
+                    crate::vpnsvc::LinkEvent::Dropped => drop(tokio::spawn(d.on_link_dropped())),
+                }
+            }
+        });
+        Ok(Arc::new(
+            crate::vpnsvc::SvcLink::connect(move |ev| {
+                let _ = tx.send(ev);
             })
             .await?,
         ))
@@ -4405,8 +4432,9 @@ impl Daemon {
                         let openvpn = matches!(profile.protocol, vpn_core::model::Protocol::OpenVpn { .. });
                         record_connected(inner.results.entry(profile.id.clone()).or_default(), ms, openvpn);
                     }
-                    self.persist(&inner);
+                    self.persist_later(&inner);
                 }
+                self.broadcast_state().await;
                 if !reopen {
                     let detail = if fresh.is_some() { format!("VPN mode, {ms} ms in the last test") } else { format!("VPN mode, verified in {ms} ms") };
                     self.notice("success", format!("Connected to {}", profile.name), Some(detail));
