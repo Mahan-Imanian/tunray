@@ -237,7 +237,7 @@ export function WarpSetup({
       </p>
       <header>
         <span className="warp-mark" aria-hidden>
-          {running ? <Loader2 size={18} className="animate-spin motion-reduce:animate-none" /> : done ? <Check size={18} strokeWidth={2.4} /> : failed ? <CircleAlert size={18} /> : <Cloud size={18} />}
+          {running ? <Loader2 size={18} className="animate-spin" /> : done ? <Check size={18} strokeWidth={2.4} /> : failed ? <CircleAlert size={18} /> : <Cloud size={18} />}
         </span>
         <div>
           <h3>{title}</h3>
@@ -250,7 +250,12 @@ export function WarpSetup({
           {error}
         </p>
       )}
-      {done && !done.repair && hasSubs && <p className="warp-note">{t("To reach servers that are blocked here, pick a WARP server as the entry server in a subscription's options.")}</p>}
+      {done && !done.repair && (
+        <p className="warp-note">
+          {t("Sites see an IP address of Cloudflare instead of yours, but still your country. WARP doesn't change that.")}{' '}
+          {hasSubs ? t("To appear in another country, or reach servers blocked here, pick a WARP server as the entry server in a subscription's options.") : t('To appear in another country, use a server there.')}
+        </p>
+      )}
       {state === 'idle' && <p className="warp-note">{t('It usually takes 20 to 45 seconds and up to 10 MB, and needs no account. Cloudflare gets a device key and the test traffic.')}</p>}
       <footer>
         {running ? (
