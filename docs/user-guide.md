@@ -423,6 +423,11 @@ other kind when both WireGuard and HTTP/2 or HTTP/3 got through. Press
 so the result is right for your own internet. Looking again updates the servers
 it added and keeps their keys.
 
+WARP gives you an IP address of Cloudflare, so sites don't see your own. It
+doesn't hide your country: IP checkers still show it, and sites that turn your
+country away still do. To appear in another country, use a server there, on
+its own or with WARP as its subscription's **Entry server**.
+
 When a WARP server stops connecting, your network has probably changed. Press
 **Find what works** in the message, or **Find what works here…** in the server's
 menu, and TunRay looks again for that server.
@@ -576,6 +581,9 @@ working. **Overview** shows the addresses to copy.
 ## Language and theme
 
 **Settings › Language** switches between English, فارسی, 中文 and Русский.
+
+Animations are on whatever Windows is set to. **Reduce motion** in
+**Settings › Appearance** turns them off.
 
 **Settings › Appearance** picks the theme. **System**, the default, follows the
 light or dark setting in Windows and changes when Windows does. **Light** and

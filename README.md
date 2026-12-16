@@ -212,7 +212,8 @@ The [user guide](docs/user-guide.md) covers every setting.
 - **Cloudflare WARP, set up with one button.** No servers of your own needed.
   TunRay tries many WARP addresses, ports and site names over WireGuard, HTTP/2
   and HTTP/3 on your internet, checks the best ones with real data and adds
-  them to your list. When your network changes, **Find it** looks again. You
+  them to your list. WARP changes your IP address but not the country sites
+  see. When your network changes, **Find it** looks again. You
   can also pick the transport, address, port and SNI (such as `chatgpt.com`)
   by hand.
 - **Entry server** for a subscription (the "previous proxy" of other apps):
@@ -285,6 +286,7 @@ The [user guide](docs/user-guide.md) covers every setting.
 - English, فارسی, 中文 and Русский, with a right-to-left layout for Persian.
 - Light and dark themes. TunRay follows the Windows setting until you pick
   one in **Settings › Appearance** or from <kbd>Ctrl</kbd> <kbd>K</kbd>.
+- Animations you can turn off with **Reduce motion** in the same place.
 - A command palette (<kbd>Ctrl</kbd> <kbd>K</kbd>) and full keyboard control:
   <kbd>Ctrl</kbd> <kbd>T</kbd> tests, <kbd>Ctrl</kbd> <kbd>A</kbd> selects,
   <kbd>Enter</kbd> connects, <kbd>F2</kbd> renames, <kbd>Del</kbd> removes.
