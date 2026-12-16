@@ -643,7 +643,10 @@ export function createDemoBackend(): Backend {
       case 'edit_warp': {
         const v = servers.find((x) => x.id === req.id)
         if (!v?.warp) throw new Error("That isn't a WARP server")
-        v.warp = { http2: req.http2, sni: req.sni.trim() || 'consumer-masque.cloudflareclient.com', ipv6: req.ipv6, stun: req.stun && !req.http2 }
+        if (!!v.warp.wireguard !== req.wireguard) throw new Error("That isn't a WARP server")
+        v.warp = req.wireguard
+          ? { http2: false, sni: '', ipv6: req.ipv6, opener: req.opener, wireguard: true, second: req.second && !req.ipv6, port: req.port || 2408 }
+          : { http2: req.http2, sni: req.sni.trim() || 'consumer-masque.cloudflareclient.com', ipv6: req.ipv6, opener: req.opener && !req.http2 }
         v.transport = req.http2 ? 'TCP' : 'UDP'
         pushState()
         return { id: v.id }

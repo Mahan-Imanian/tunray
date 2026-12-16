@@ -21,7 +21,7 @@ const SOURCES = (): [Source, typeof QrCode, string, string][] => [
   ['qr', QrCode, t('QR code'), t('A screenshot or a photo')],
   ['apps', Database, t('Another app'), t('v2rayN, NekoRay or Throne')],
   ['phone', Smartphone, t('Your phone'), t('v2rayNG, Hiddify or NekoBox')],
-  ['warp', Cloud, t('WARP'), t('Cloudflare WARP over MASQUE')],
+  ['warp', Cloud, t('WARP'), t('Cloudflare WARP over MASQUE or WireGuard')],
 ]
 
 export function AddDialog({
