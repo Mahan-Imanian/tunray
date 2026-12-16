@@ -86,7 +86,7 @@ winget install MahanImanian.TunRay
 ## 功能
 
 - 支持 VLESS（REALITY、XHTTP）、VMess、Trojan、Shadowsocks、Hysteria2 和 WireGuard，以及 SOCKS5 和 HTTP 代理。HTTP 代理只传输 TCP，所以通话、游戏和其他使用 UDP 的应用无法通过它工作。
-- 基于 MASQUE 的 Cloudflare WARP，可自选 SNI（如 `chatgpt.com`），使用 HTTP/2 或 HTTP/3，可连接 WARP 的 IPv4 或 IPv6 地址。HTTP/3 可以以类似通话的方式（STUN）开始，适用于会切断陌生 UDP 的网络。添加时向 Cloudflare 申请密钥。
+- 基于 MASQUE 的 Cloudflare WARP，可自选 SNI（如 `chatgpt.com`），使用 HTTP/2 或 HTTP/3，可连接 WARP 的 IPv4 或 IPv6 地址。HTTP/3 可以以类似通话的方式（STUN）开始，适用于会切断陌生 UDP 的网络。也支持基于 WireGuard 的 WARP，可先发送随机数据包，并有四个端口可选。添加时向 Cloudflare 申请密钥。
 - 订阅的入口服务器（其他应用称为“前置代理”）：通过另一台服务器（如 WARP）连接该订阅的服务器，适用于拒绝你所在国家地址的提供商。
 - 针对有过滤的网络，在 **设置 › 审查** 中：「拆分 TLS hello」（默认关闭）会把每个基于 TCP 的 TLS 或 REALITY 连接的开头分成小段发送，让读取服务器名称的过滤更难生效。「适用于 Cloudflare 服务器的 F&F」（默认关闭）进行两次连续分片，并使用 Go 自带 TLS 和固定的密码套件列表；据报告，这种方法在 Irancell 类网络上对 Cloudflare 前置的服务器有效。PattN 和 Free-Configs 的链接会保留自带的分片（`fm`）、密码套件（`cs`）和 `unsafe` 指纹。「默认 TLS 指纹」用于没有指定指纹的链接。
 - Hysteria2 端口跳跃：带端口列表或范围的链接，比如 `:443,20000-30000` 或 `mport=`，每 30 秒换一次端口，链接设置了 `hop-interval` 时按链接的来。服务器需要接受该范围内的所有端口。

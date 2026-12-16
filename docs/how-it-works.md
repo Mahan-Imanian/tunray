@@ -437,6 +437,16 @@ SNI goes in `tlsSettings.serverName`, and Xray checks the
 endpoint's key against the saved one whatever the SNI. In VPN mode an HTTP/3
 WARP server gets a route outside the tunnel for its address, like Hysteria2.
 
+**WARP over WireGuard.** The same API takes one request with a new X25519 key
+and answers with the tunnel's addresses and a three-byte client id, which goes
+in each packet's reserved field. The server is a normal Xray `wireguard`
+outbound at `162.159.192.1`, `188.114.96.1` or `[2606:4700:d0::a29f:c001]`, on
+port 2408, 500, 1701 or 4500, with an MTU of 1280. The random packets are an Xray `noise`
+mask: three packets of 40 to 180 bytes before the handshake, and again after
+15 seconds of silence. TunRay tells WARP from other WireGuard servers by
+Cloudflare's public key. In VPN mode every WireGuard server gets a route
+outside the tunnel for its address.
+
 **Entry servers.** A subscription's entry server is saved as a server id. When
 one of its servers is tested or connected, the engine adds the entry server
 as a second outbound, tagged `<tag>-via`, and points the server's

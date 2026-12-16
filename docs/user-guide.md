@@ -410,27 +410,33 @@ certificate as long as the provider's link still says `insecure=1`. This works f
 with `insecure=1` needs a new link with `pcs` from your provider.
 
 **Cloudflare WARP.** **Add servers › WARP** adds a Cloudflare WARP server
-over MASQUE. TunRay asks Cloudflare for a new set of WARP keys for this PC and
-saves them with the server. Pick:
+over MASQUE or WireGuard. TunRay asks Cloudflare for a new set of WARP keys for
+this PC and saves them with the server. Pick:
 
-- **HTTP/2**, over TCP, or **HTTP/3**, over QUIC (UDP). Which one gets through
-  depends on your network and changes over time, so try the other if one
-  fails.
+- **HTTP/2**, over TCP, **HTTP/3**, over QUIC (UDP), or **WireGuard**, over
+  UDP. Which one gets through depends on your network and changes over time,
+  so try another if one fails.
 - **Start like a call (STUN)**, for HTTP/3 and on by default: TunRay first
   sends a packet like the start of a call. Some networks cut UDP connections
   they don't recognise after a few packets.
+- **Send random packets first**, for WireGuard and on by default: it helps on
+  networks that recognise how a WireGuard connection starts.
 - **WARP address**: IPv4, or IPv6 if your internet provider gives you one.
   IPv6 can work where WARP's IPv4 address is blocked. Without IPv6 on your
-  connection, the test says so.
-- **SNI**: the domain the network sees in the TLS hello. A site that's allowed
+  connection, the test says so. WireGuard also has **IPv4 #2**, an address in
+  another range, for networks that block the first one's.
+- **Port**, for WireGuard: 2408, 500, 1701 or 4500. WARP answers on all four,
+  so try another if one is blocked.
+- **SNI**, for HTTP/2 and HTTP/3: the domain the network sees in the TLS hello. A site that's allowed
   where you are, such as `chatgpt.com`, often gets through. Leave it empty
   for Cloudflare's own.
 
 If Cloudflare's registration is filtered on your network, connect to any
 working server first and try again: TunRay then asks through that connection.
-**WARP settings…** in the server's menu changes all of these and keeps the
-keys. A WARP server has no share link, because its keys belong to
-this PC. Use it on its own, or as a subscription's **Entry server** so the
+**WARP settings…** in the server's menu changes these and keeps the
+keys. WireGuard and MASQUE need different keys, so to change between them, add
+another WARP server. A MASQUE one has no share link. A WireGuard one does, but
+use its keys on one device at a time. Use a WARP server on its own, or as a subscription's **Entry server** so the
 subscription's servers are reached through WARP (see
 [Subscriptions](#subscriptions)).
 

@@ -212,7 +212,8 @@ The [user guide](docs/user-guide.md) covers every setting.
 - **Cloudflare WARP over MASQUE** with an SNI of your choice, such as
   `chatgpt.com`, over HTTP/2 or HTTP/3 and WARP's IPv4 or IPv6 address. HTTP/3
   can start like a call (STUN), for networks that cut UDP they don't
-  recognise. TunRay asks Cloudflare for the keys when you add one.
+  recognise. WARP over **WireGuard** works too, with random packets first and
+  a choice of four ports. TunRay asks Cloudflare for the keys when you add one.
 - **Entry server** for a subscription (the "previous proxy" of other apps):
   its servers are reached through another server, such as WARP, for
   providers that turn away addresses from your country.
@@ -306,6 +307,7 @@ The [user guide](docs/user-guide.md) covers every setting.
 | SOCKS5 | TCP | none, TLS |
 | HTTP proxy (no UDP) | TCP | none, TLS |
 | Cloudflare WARP over MASQUE | HTTP/2 over TCP, HTTP/3 over QUIC | TLS, any SNI |
+| Cloudflare WARP over WireGuard | UDP | built in |
 
 Links: `vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria2://` (and
 `hy2://`), `wireguard://`, `socks://` (and `socks5://`). HTTP proxies come
