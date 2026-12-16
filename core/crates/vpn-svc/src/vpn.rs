@@ -127,6 +127,8 @@ pub struct Controller {
     ipv6_servers: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
     /// Kept outside the session: the block lasts from a Start that asked for it until Stop, across failures.
     kill: std::sync::Mutex<KillSwitch>,
+    /// Stops that are running.
+    stopping: std::sync::atomic::AtomicUsize,
     pub events: broadcast::Sender<Event>,
 }
 
@@ -229,6 +231,7 @@ impl Controller {
             no_ipv6: Default::default(),
             ipv6_servers: Default::default(),
             kill: std::sync::Mutex::new(KillSwitch::new(firewall())),
+            stopping: Default::default(),
             // The engine that started the service connects within seconds; this gives it longer before the first check.
             pipe: std::sync::Mutex::new((0, Some(std::time::Instant::now() + std::time::Duration::from_secs(20)))),
             events,
@@ -238,6 +241,7 @@ impl Controller {
             && let Ok(rt) = tokio::runtime::Handle::try_current()
         {
             rt.spawn(c.clone().watch_kill());
+            clear_device_ahead();
         }
         // Copying and hashing the cores takes about half a second the first time. Doing it now lets the first connect skip it.
         if c.elevated && c.data.is_some() {
@@ -299,7 +303,8 @@ impl Controller {
     }
 
     fn set_status(&self, mut s: Status) {
-        s.blocking = self.kill().blocking(s.running);
+        // While a Stop runs, the block only covers the moment until the adapter is gone. It isn't a drop.
+        s.blocking = self.kill().blocking(s.running) && self.stopping.load(Ordering::SeqCst) == 0;
         if let Ok(mut cur) = self.status.lock() {
             if *cur == s {
                 return;
@@ -597,14 +602,24 @@ impl Controller {
     }
 
     pub async fn stop(&self) -> Status {
+        self.stopping.fetch_add(1, Ordering::SeqCst);
         self.starting.lock().unwrap_or_else(|e| e.into_inner()).cancel();
         let mut slot = self.session.lock().await;
-        if let Some(s) = slot.take() {
+        let had = slot.take();
+        let stopped = had.is_some();
+        if let Some(s) = had {
             self.teardown(s, false).await;
             self.set_status(Status::default());
         }
         // After the session's adapter is gone, so its traffic never leaves another way in between.
         let _ = self.kill_event(SessionEvent::Stop);
+        self.stopping.fetch_sub(1, Ordering::SeqCst);
+        if stopped && !cfg!(test) {
+            // The next connect then doesn't wait for it.
+            clear_device_ahead();
+        }
+        // Says so if the block couldn't be lifted.
+        self.set_status(self.status());
         self.status()
     }
 
@@ -1820,6 +1835,25 @@ async fn wait_failed_adapter_gone() {
 /// away, or just as it's removed, hung for 15 s or failed with problem code 0x1F. The device outlives the adapter
 /// Windows lists by a few hundred milliseconds. OpenVPN's adapter is another device and isn't waited for.
 async fn xray_device_clear() {
+    // A start right after a disconnect waits for the clearing that disconnect began.
+    let _one = CLEARING.lock().await;
+    device_clear().await;
+}
+
+static CLEARING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Clears Xray's adapter device in the background. The lock is taken here, so this can't run into a later start's
+/// new adapter. If it's taken already, that clearing is enough.
+fn clear_device_ahead() {
+    if let Ok(one) = CLEARING.try_lock() {
+        tokio::spawn(async move {
+            device_clear().await;
+            drop(one);
+        });
+    }
+}
+
+async fn device_clear() {
     use crate::devnode::{DevState, XRAY_DEVICE, state};
     let t0 = std::time::Instant::now();
     let now = || async { tokio::task::spawn_blocking(|| state(XRAY_DEVICE)).await.unwrap_or(DevState::Absent) };
@@ -2079,6 +2113,32 @@ fn remove_stale_adapters() {
 mod tests {
     use super::{AFTER_LIVE_GRACE, AfterLive, adapter_failed, after_live_next, failed_add, failed_add_delay, idle_long_enough, same_subnet};
     use std::time::Duration;
+
+    #[tokio::test]
+    async fn a_stop_never_shows_as_blocked() {
+        use crate::killswitch::{Accept, Engage, KillSwitch, SessionEvent};
+        use std::sync::atomic::Ordering;
+        let dir = std::env::temp_dir().join(format!("tunray-svc-stop-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let c = super::Controller::new(Ok(dir.clone()));
+        *c.kill() = KillSwitch::new(Box::new(Accept));
+        c.kill().on(SessionEvent::Start(Some(Engage { allow_lan: false, apps: Vec::new() })), std::time::Instant::now()).unwrap();
+        // A session that ended by itself leaves the block, and says so.
+        c.set_status(super::Status::default());
+        assert!(c.status().blocking);
+        // The same status while a Stop runs doesn't.
+        c.stopping.fetch_add(1, Ordering::SeqCst);
+        c.set_status(super::Status { profile: Some("x".into()), ..Default::default() });
+        assert!(!c.status().blocking);
+        c.stopping.fetch_sub(1, Ordering::SeqCst);
+        c.set_status(super::Status::default());
+        let mut events = c.events.subscribe();
+        assert!(!c.stop().await.blocking);
+        while let Ok(super::Event::Status { status }) = events.try_recv() {
+            assert!(!status.blocking);
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn the_service_stops_soon_after_the_app_and_later_with_a_session_running() {

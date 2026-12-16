@@ -309,6 +309,18 @@ impl Firewall for Refuse {
     fn clear(&mut self) {}
 }
 
+/// One that takes everything.
+#[cfg(test)]
+pub struct Accept;
+
+#[cfg(test)]
+impl Firewall for Accept {
+    fn apply(&mut self, _: &[FilterSpec]) -> Result<()> {
+        Ok(())
+    }
+    fn clear(&mut self) {}
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
