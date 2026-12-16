@@ -138,12 +138,57 @@ fn decode_title(raw: &str) -> String {
     text.chars().filter(|c| !c.is_control()).collect::<String>().trim().to_string()
 }
 
+/// The provider was reached and answered with an error. Its address is left out, since it works like a password.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SubRefused {
+    pub status: u16,
+    pub said: Option<String>,
+}
+
+impl std::fmt::Display for SubRefused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "The provider answered with an error (HTTP {})", self.status)?;
+        self.said.as_ref().map_or(Ok(()), |s| write!(f, ": {s}"))
+    }
+}
+
+impl std::error::Error for SubRefused {}
+
+impl SubRefused {
+    /// The provider has a fault or nothing to give at the moment, as opposed to a link it doesn't know.
+    pub fn may_pass(&self) -> bool {
+        self.status >= 500 || self.status == 429
+    }
+}
+
+/// What a list without servers says about itself in its comments, such as "this mirror is temporarily unavailable".
+pub fn empty_list_says(text: &str) -> Option<String> {
+    text.lines().find_map(|l| said_by_provider(l.trim().strip_prefix('#')?.trim_start_matches('#').as_bytes()))
+}
+
+/// The provider's reason when it sent one short line of plain text, not a web page or JSON.
+fn said_by_provider(body: &[u8]) -> Option<String> {
+    let text = std::str::from_utf8(body).ok()?.trim();
+    let plain = !text.is_empty() && text.chars().count() <= 200 && !text.starts_with(['<', '{', '[']) && !text.chars().any(char::is_control);
+    plain.then(|| text.to_string())
+}
+
 pub async fn fetch_subscription_meta(url: &str, proxy: Option<&str>, user_agent: Option<&str>) -> anyhow::Result<(String, SubMeta)> {
     let mut b = reqwest::Client::builder().timeout(Duration::from_secs(20)).user_agent(user_agent.unwrap_or(SUB_USER_AGENT));
     if let Some(p) = proxy {
         b = b.proxy(reqwest::Proxy::all(p)?);
     }
-    let resp = b.build()?.get(url).send().await?.error_for_status()?;
+    let mut resp = b.build()?.get(url).send().await?;
+    if !resp.status().is_success() {
+        let status = resp.status().as_u16();
+        let mut body = Vec::new();
+        while body.len() < 1024
+            && let Ok(Some(part)) = resp.chunk().await
+        {
+            body.extend_from_slice(&part);
+        }
+        return Err(SubRefused { status, said: said_by_provider(&body) }.into());
+    }
     let headers = resp.headers().clone();
     let meta = SubMeta::from_headers(|k| headers.get(k).and_then(|v| v.to_str().ok()).map(String::from));
     Ok((resp.text().await?, meta))

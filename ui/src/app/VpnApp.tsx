@@ -327,6 +327,7 @@ export default function VpnApp() {
       try {
         const one = await call<ImportSummary>({ type: 'import', source: s }, { quiet: true })
         r.added += one.added
+        r.waiting ??= one.waiting
         r.duplicates += one.duplicates
         r.skipped.push(...one.skipped)
         r.ids!.push(...(one.ids ?? []))
@@ -336,6 +337,7 @@ export default function VpnApp() {
         failed.push(String(e).replace(/^Error: /, ''))
       }
     }
+    const auto = r.waiting && (await call<Settings>({ type: 'get_settings' }, { quiet: true }).catch(() => null))?.sub_auto_hours
     if (failed.length === sources.length) {
       notify('error', t("Couldn't add servers"), { id, ...engineText(failed[0]) })
       return false
@@ -350,6 +352,7 @@ export default function VpnApp() {
         .filter(Boolean)
         .join(t(', '))
       if (r.added === 0 && r.skipped.length && !r.duplicates && !failed.length) notify('error', t('Nothing was added'), { id, ...engineText(r.skipped[0]) })
+      else if (r.added === 0 && r.waiting) toast(t('Subscription saved, but it has no servers yet'), { id, description: [known(r.waiting).replace(/[.。]$/, ''), auto ? t('TunRay tries again every 5 minutes.') : ''].filter(Boolean).join('. '), duration: ERROR_MS })
       else if (r.added === 0 && failed.length) toast.error(t('Nothing was added'), { id, description: bits, duration: ERROR_MS })
       else if (r.added === 0) toast(t('Your list is up to date'), { id, description: bits || undefined })
       else if (r.skipped.length || failed.length) toast(r.added === 1 ? t('Added 1 server') : t('Added {n} servers', { n: r.added }), { id, description: bits })

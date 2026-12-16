@@ -429,6 +429,32 @@ pub fn plain_error(e: &str) -> String {
     why.to_string()
 }
 
+const EMPTY_SUB: &str = "The provider sent an empty list, so it has no servers for this link right now";
+
+/// An empty list, with what its comments say about it.
+fn empty_sub(text: &str) -> String {
+    match vpn_core::parse::empty_list_says(text) {
+        Some(said) => format!("The provider sent no servers: {said}"),
+        None => EMPTY_SUB.to_string(),
+    }
+}
+
+/// The first route that gets the list. When none does, a provider's own answer counts more than a route that never
+/// reached it, whichever came last.
+async fn first_answer<T>(tries: impl Iterator<Item = impl Future<Output = Result<T>>>) -> Result<T> {
+    use futures::StreamExt;
+    let mut tries: futures::stream::FuturesUnordered<_> = tries.collect();
+    let mut why: Option<anyhow::Error> = None;
+    while let Some(r) = tries.next().await {
+        match r {
+            Ok(t) => return Ok(t),
+            Err(e) if why.as_ref().is_some_and(|w| w.is::<vpn_core::parse::SubRefused>()) => drop(e),
+            Err(e) => why = Some(e),
+        }
+    }
+    Err(why.unwrap_or_else(|| anyhow::anyhow!("no route to try")))
+}
+
 /// The files picked together with a .ovpn file, decoded. The window sends at most a little over 64 KB of each, and
 /// only the ones the config names are used.
 fn sibling_files(siblings: &[SiblingFile]) -> Result<Vec<vpn_core::parse::ovpn::OvpnFile>> {
@@ -904,6 +930,8 @@ struct Inner {
     recover_failed_open: bool,
     subs: Vec<Subscription>,
     updating: std::collections::HashSet<String>,
+    /// Subscriptions whose provider had no servers to give at the last try.
+    waiting_subs: std::collections::HashSet<String>,
     creds: Credentials,
     /// The Windows proxy port, picked once per run so it stays put across switches.
     system_port: Option<u16>,
@@ -1073,6 +1101,7 @@ impl Daemon {
                 recover_failed_open: false,
                 subs,
                 updating: Default::default(),
+                waiting_subs: Default::default(),
                 creds,
                 system_port: None,
                 vpn: None,
@@ -1512,8 +1541,12 @@ impl Daemon {
                 };
                 let u = self.update_sub(&id).await;
                 if let Some(e) = u.error {
-                    // A subscription that never downloaded isn't worth keeping, unless the first download is still running.
                     let mut inner = self.inner.lock().await;
+                    // The address works and the provider has no servers at the moment, so it's kept and tried again.
+                    if inner.waiting_subs.contains(&id) {
+                        return Ok(ImportSummary { added: 0, duplicates: 0, skipped: Vec::new(), ids: Vec::new(), group: Some(u.name), subscriptions: 0, notes: Vec::new(), waiting: Some(e) });
+                    }
+                    // A subscription that never downloaded isn't worth keeping, unless the first download is still running.
                     if e != "Already updating" && inner.subs.iter().any(|s| s.id == id && s.updated_at.is_none()) {
                         inner.subs.retain(|s| s.id != id);
                         self.persist(&inner);
@@ -1528,7 +1561,7 @@ impl Daemon {
                     let name = inner.subs.iter().find(|s| s.id == id).map_or(u.name.clone(), |s| s.name.clone());
                     (inner.profiles.iter().filter(|p| p.group == name).map(|p| p.id.clone()).collect(), name)
                 };
-                return Ok(ImportSummary { added: u.added, duplicates: u.total - u.added, skipped: Vec::new(), ids, group: Some(name), subscriptions: 0, notes: Vec::new() });
+                return Ok(ImportSummary { added: u.added, duplicates: u.total - u.added, skipped: Vec::new(), ids, group: Some(name), subscriptions: 0, notes: Vec::new(), waiting: None });
             }
             ImportSource::App { app, path } => import_app(app, path).await?,
             ImportSource::V2rayn { path } => import_app("v2rayn".into(), path).await?,
@@ -1586,6 +1619,7 @@ impl Daemon {
             group,
             subscriptions: new_subs,
             notes: report.notes,
+            waiting: None,
         })
     }
 
@@ -4714,7 +4748,7 @@ impl Daemon {
             let ua = sub.user_agent.clone();
             Box::pin(async move { fetch_subscription_meta(&url, p.as_deref(), ua.as_deref()).await })
         });
-        let text = futures::future::select_ok(tries).await.map(|(t, _)| t);
+        let text = first_answer(tries).await;
         drop(bound);
         let meta = text.as_ref().ok().map(|(_, m)| m.clone());
         let text = text.map(|(t, _)| t);
@@ -4723,6 +4757,15 @@ impl Daemon {
         // Checked when it was set, so a pattern that fails here can only come from a hand-edited file.
         let filter = subs::NameFilter::parse(sub.filter.as_deref().unwrap_or_default());
         let mut filtered = 0;
+        let may_pass = match &text {
+            Ok(t) => import_text(t).profiles.is_empty() && (t.trim().is_empty() || vpn_core::parse::empty_list_says(t).is_some()),
+            Err(e) => e.downcast_ref::<vpn_core::parse::SubRefused>().is_some_and(|r| r.may_pass()),
+        };
+        if may_pass {
+            inner.waiting_subs.insert(id.to_string());
+        } else {
+            inner.waiting_subs.remove(id);
+        }
         let result = match (text, filter) {
             (_, Err(e)) => Err(e.to_string()),
             (Ok(t), Ok(filter)) => {
@@ -4731,7 +4774,7 @@ impl Daemon {
                 let (fresh, left) = subs::apply_filter(report.profiles, filter.as_ref());
                 filtered = left;
                 if found == 0 {
-                    Err(if report.skipped.is_empty() { "The subscription is empty".to_string() } else { format!("No usable servers in it ({} lines skipped)", report.skipped.len()) })
+                    Err(if report.skipped.is_empty() { empty_sub(&t) } else { format!("No usable servers in it ({} lines skipped)", report.skipped.len()) })
                 } else if fresh.is_empty() {
                     // Kept as they are, so a filter typed wrong doesn't empty the list.
                     Err("None of its servers match the name filter".to_string())
@@ -4744,7 +4787,10 @@ impl Daemon {
                     Ok(m)
                 }
             }
-            (Err(e), _) => Err(format!("Couldn't download it: {}", plain_error(&format!("{e:#}")))),
+            (Err(e), _) => Err(match e.downcast_ref::<vpn_core::parse::SubRefused>() {
+                Some(refused) => refused.to_string(),
+                None => format!("Couldn't download it: {}", plain_error(&format!("{e:#}"))),
+            }),
         };
         let out = match result {
             Ok(m) => {
@@ -4834,8 +4880,11 @@ impl Daemon {
             inner.subs.iter().filter(|s| s.auto && s.updated_at.is_none_or(|t| now.saturating_sub(t) >= s.meta.update_hours.map_or(hours, u64::from) * 3_600_000)).map(|s| s.id.clone()).collect()
         };
         for id in due {
+            let before = self.inner.lock().await.subs.iter().find(|s| s.id == id).and_then(|s| s.error.clone());
             let u = self.update_sub(&id).await;
             match u.error {
+                // Said once, not at every try.
+                e @ Some(_) if e == before => {}
                 None if u.added + u.removed > 0 => self.push_log("info", "app", format!("Updated {}: {} new, {} gone", u.name, u.added, u.removed)),
                 None => {}
                 Some(e) => self.push_log("warning", "app", format!("Couldn't update {}: {e}", u.name)),
@@ -6082,6 +6131,115 @@ mod sub_option_tests {
         daemon.remove(vec![wid.clone()]).await.unwrap();
         assert!(daemon.inner.lock().await.subs[0].entry.is_none(), "a removed entry server is cleared");
         daemon.edit_sub("s1".into(), None, None, None, entry("")).await.unwrap();
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn the_providers_answer_beats_a_blocked_route() {
+        use futures::FutureExt;
+        let refused = || anyhow::Error::from(vpn_core::parse::SubRefused { status: 503, said: Some("empty_pool".into()) });
+        let blocked = || anyhow::anyhow!("tls handshake eof");
+        let (a, b) = (
+            std::future::ready(Err::<(), _>(refused())).boxed(),
+            async {
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                Err(blocked())
+            }
+            .boxed(),
+        );
+        assert_eq!(super::first_answer([a, b].into_iter()).await.unwrap_err().to_string(), "The provider answered with an error (HTTP 503): empty_pool");
+        let (a, b) = (
+            std::future::ready(Err::<(), _>(blocked())).boxed(),
+            async {
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                Err(refused())
+            }
+            .boxed(),
+        );
+        assert!(super::first_answer([a, b].into_iter()).await.unwrap_err().is::<vpn_core::parse::SubRefused>());
+        let (a, b) = (
+            std::future::ready(Err(refused())).boxed(),
+            async {
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                Ok(7)
+            }
+            .boxed(),
+        );
+        assert_eq!(super::first_answer([a, b].into_iter()).await.unwrap(), 7);
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_refused_subscription_shows_the_providers_words_and_not_its_address() {
+        use std::io::{Read, Write};
+        let d = dir("refused");
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = server.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for mut c in server.incoming().flatten() {
+                let mut buf = [0u8; 4096];
+                let n = c.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                let (status, body) = if req.starts_with("GET /none") {
+                    ("200 OK", "")
+                } else if req.starts_with("GET /mirror") {
+                    ("200 OK", "# This mirror is temporarily unavailable.\n")
+                } else if req.starts_with("GET /gone") {
+                    ("404 Not Found", "")
+                } else if req.starts_with("GET /page") {
+                    ("502 Bad Gateway", "<html>x</html>")
+                } else {
+                    ("503 Service Unavailable", "No servers (empty_pool)\n")
+                };
+                let _ = write!(c, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            }
+        });
+        let daemon = Daemon::new(d.clone(), CoreStore::new(d.join("cores")));
+        for (id, path, want) in [
+            ("s1", "secret", "The provider answered with an error (HTTP 503): No servers (empty_pool)"),
+            ("s2", "page", "The provider answered with an error (HTTP 502)"),
+            ("s3", "none", super::EMPTY_SUB),
+            ("s4", "mirror", "The provider sent no servers: This mirror is temporarily unavailable."),
+        ] {
+            daemon.inner.lock().await.subs.push(Subscription::new(id.into(), id.into(), format!("http://127.0.0.1:{port}/{path}")));
+            assert_eq!(daemon.update_sub(id).await.error.as_deref(), Some(want));
+        }
+        daemon.inner.lock().await.subs.clear();
+        // Adding one whose provider has nothing right now keeps it. One the provider doesn't know isn't kept.
+        let url = |path: &str| ImportSource::Url { url: format!("http://127.0.0.1:{port}/{path}") };
+        assert!(daemon.import(url("mirror")).await.unwrap().waiting.unwrap().contains("temporarily unavailable"));
+        assert!(daemon.import(url("secret")).await.unwrap().waiting.is_some());
+        assert!(daemon.import(url("gone")).await.is_err());
+        assert_eq!(daemon.inner.lock().await.subs.len(), 2);
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_saved_empty_subscription_fills_in_by_itself() {
+        use std::io::{Read, Write};
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let d = dir("waiting");
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = server.local_addr().unwrap().port();
+        let filled = std::sync::Arc::new(AtomicBool::new(false));
+        let seen = filled.clone();
+        std::thread::spawn(move || {
+            for mut c in server.incoming().flatten() {
+                let _ = c.read(&mut [0u8; 4096]);
+                let body = if seen.load(Ordering::SeqCst) { "ss://YWVzLTI1Ni1nY206cGFzcw@192.0.2.1:8388#One\n" } else { "# Refresh later.\n" };
+                let _ = write!(c, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            }
+        });
+        let daemon = Daemon::new(d.clone(), CoreStore::new(d.join("cores")));
+        assert!(daemon.import(ImportSource::Url { url: format!("http://127.0.0.1:{port}/sub") }).await.unwrap().waiting.is_some());
+        filled.store(true, Ordering::SeqCst);
+        daemon.auto_update_subs().await;
+        let inner = daemon.inner.lock().await;
+        assert_eq!((inner.profiles.len(), inner.subs.len(), inner.subs[0].error.as_deref()), (1, 1, None));
+        drop(inner);
         drop(daemon);
         let _ = std::fs::remove_dir_all(&d);
     }

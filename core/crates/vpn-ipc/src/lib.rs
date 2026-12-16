@@ -585,6 +585,9 @@ pub struct ImportSummary {
     /// Things left out that aren't whole servers, such as OpenVPN options dropped for safety.
     #[serde(default)]
     pub notes: Vec<String>,
+    /// Why a saved subscription has no servers yet, when its provider has none to give right now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

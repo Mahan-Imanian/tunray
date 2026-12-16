@@ -192,7 +192,7 @@ export type ImportSource = { from: 'text'; text: string } | { from: 'file'; name
 export type DetectedApp = { app: string; name: string; path: string; profiles: number; skipped: number; note?: string | null }
 /** Share links in list order, the server name of each, and the names of servers that have no link (OpenVPN). */
 export type ExportedLinks = { links: string[]; names: string[]; skipped: string[] }
-export type ImportSummary = { added: number; duplicates: number; skipped: string[]; ids?: string[]; group?: string | null; subscriptions?: number; notes?: string[] }
+export type ImportSummary = { added: number; duplicates: number; skipped: string[]; ids?: string[]; group?: string | null; subscriptions?: number; notes?: string[]; waiting?: string | null }
 
 export type EngineEvent =
   | { type: 'state'; snapshot: Snapshot }

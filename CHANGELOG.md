@@ -52,6 +52,8 @@ versions may change behaviour and settings.
 - Buttons' drop-down menus no longer put an invisible layer over the window while they are open, so a menu can't keep the rest of the app from taking clicks, as was reported after removing a subscription.
 - After a subscription is removed, the keyboard stays in the list instead of losing its place.
 - Settings say what's wrong with a port, an update interval or a TLS split value they don't accept.
+- A subscription whose provider has no servers at the moment can be added. TunRay saves it and tries again every 5 minutes, instead of refusing it.
+- When a subscription's provider answers with an error, TunRay shows the provider's own words, such as "Subscription temporarily unavailable". Before, a blocked route could hide that answer behind "The server closed the connection during the handshake". The subscription's address no longer appears in the message or the log.
 
 ## [0.2.10] - 2026-12-09
 
