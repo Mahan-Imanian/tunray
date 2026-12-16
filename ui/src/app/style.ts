@@ -186,7 +186,8 @@ export const CSS = `
 .hy .upd-link:focus-visible { outline:2px solid var(--accent-ink); outline-offset:2px; border-radius:4px; }
 .hy .upd-card .upd-auto { min-height:0; padding:12px 0 0; border-top:1px solid var(--hair-row); }
 [dir=rtl] .hy .upd-points { padding:0 18px 0 0; }
-@media (prefers-reduced-motion: reduce) { .hy .upd-pill { animation:none; } .hy .upd-bar span { transition:none; } .hy .upd-bar span.indet { animation:none; width:100% !important; opacity:.5; } }
+:root[data-reduce-motion] *, :root[data-reduce-motion] *::before, :root[data-reduce-motion] *::after { animation-duration:.01ms !important; animation-delay:0s !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; transition-delay:0s !important; }
+:root[data-reduce-motion] .hy .upd-bar span.indet { animation:none; width:100% !important; opacity:.5; }
 
 
 
@@ -430,7 +431,7 @@ export const CSS = `
 .app-pop .ap-skel .ap-txt { gap:8px; }
 .app-pop .ap-skel i { display:block; height:10px; width:45%; border-radius:4px; background:var(--fg-07); }
 .app-pop .ap-skel i + i { width:65%; height:8px; }
-@media (prefers-reduced-motion: no-preference) { .app-pop .ap-skel { animation:ap-pulse 1.4s ease-in-out infinite; } }
+.app-pop .ap-skel { animation:ap-pulse 1.4s ease-in-out infinite; }
 @keyframes ap-pulse { 50% { opacity:.5; } }
 .app-pop .ap-empty { display:flex; flex-direction:column; align-items:center; gap:4px; padding:16px 24px 24px; text-align:center; }
 .app-pop .ap-empty-ico { width:40px; height:40px; border-radius:12px; display:grid; place-items:center; margin-bottom:8px; background:var(--md-surface-highest); color:var(--md-on-surface-variant); }
@@ -1093,7 +1094,6 @@ export const CSS = `
 .add-dlg .add-phone ol { gap:16px; }
 .add-dlg .add-phone li span { font-size:12.5px; line-height:18px; max-width:56ch; }
 .add-dlg .add-apps .apps-list li > svg { width:34px; height:34px; padding:8px; border-radius:10px; background:var(--fg-05); }
-@media (prefers-reduced-motion: reduce) { .add-dlg .add-src, .add-dlg .add-src-ico, .add-dlg .add-editor { transition:none; } }
 @media (max-width:620px) {
   .add-dlg .add-body { grid-template-columns:1fr; grid-template-rows:auto 1fr; }
   .add-dlg .add-rail { flex-direction:row; align-items:center; overflow-x:auto; border-inline-end:0; border-bottom:1px solid var(--fg-07); }
@@ -1196,10 +1196,6 @@ export const CSS = `
 .hy [data-sonner-toaster] [data-sonner-toast].tt[data-expanded=false][data-front=false] > * { opacity:0; }
 /* Sonner unmounts a closed toast after 200ms, so the exit has to finish sooner. */
 .hy [data-sonner-toaster] [data-sonner-toast].tt[data-removed=true][data-swipe-out=false] { transition-duration:180ms; transition-timing-function:var(--md-ease); }
-@media (prefers-reduced-motion: reduce) {
-  .hy [data-sonner-toaster] [data-sonner-toast].tt, .hy [data-sonner-toaster] [data-sonner-toast].tt > * { transition:opacity 200ms linear !important; }
-  .hy [data-sonner-toaster] [data-sonner-toast].tt[data-removed=true] { transition:opacity 150ms linear, transform 0s linear 150ms !important; }
-}
 
 .hy .srow { flex-wrap:wrap; row-gap:10px; }
 .hy .srow > span:first-child { flex:1 1 280px; }
@@ -1326,7 +1322,6 @@ export const CSS = `
 .warp-tip { display:flex; align-items:center; gap:12px; padding:10px 10px 10px 14px; border-radius:12px; background:var(--ink-08); color:var(--t1); font-size:13px; line-height:18px; margin-bottom:4px; }
 .warp-tip > svg { flex:none; color:var(--accent-ink); }
 .warp-tip > span { flex:1; }
-@media (prefers-reduced-motion: reduce) { .wl-tries i { animation:none; } }
 @media (max-width:620px) {
   .warp-lanes li { grid-template-columns:minmax(0,1fr) auto; row-gap:6px; padding:10px 14px; }
   .warp-lanes li .wl-tries { grid-column:1 / -1; grid-row:2; }

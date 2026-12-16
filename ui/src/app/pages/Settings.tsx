@@ -19,6 +19,7 @@ import { BackupRows } from './Backup'
 import logo from '../../assets/tunray.png'
 import type { Fragment, Settings as SettingsT } from '../types'
 import { LANGS, setLang, t, useLang } from '../i18n'
+import { setReduceMotion, useReduceMotion } from '../motion'
 import { setThemePref, useThemePref } from '../theme'
 
 // Labels are getters so they follow the language picked after this module loads.
@@ -234,6 +235,7 @@ function Slider({ label, value, min, max, display, onCommit, disabled }: { label
 export default function Settings({ ctx }: { ctx: PageCtx }) {
   const lang = useLang()
   const themePref = useThemePref()
+  const reduceMotion = useReduceMotion()
   const { settings, save, reload } = useSettings(ctx)
   const [draft, setProbe] = useState<string | null>(null)
   const probe = draft ?? settings?.probe_url ?? ''
@@ -329,6 +331,15 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                   { value: 'dark', label: t('Dark') },
                 ]}
               />
+              <div className="srows" style={{ marginTop: 12 }}>
+                <label className="srow">
+                  <span>
+                    <b>{t('Reduce motion')}</b>
+                    <small>{t('Turns off the animations in the app. The Windows setting for animations is not used.')}</small>
+                  </span>
+                  <Switch checked={reduceMotion} onCheckedChange={setReduceMotion} aria-label={t('Reduce motion')} className={SWITCH_CLS} />
+                </label>
+              </div>
             </Section>
 
             <Section id="connection" title={t('Connection')} desc={t('Who uses the connection once you connect. You can also switch this from Ctrl K.')}>

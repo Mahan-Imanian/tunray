@@ -156,4 +156,3 @@ body { margin: 0; overflow: hidden; -webkit-font-smoothing: antialiased; }
 .editing [data-slot=card] { outline: 1px dashed color-mix(in oklab, var(--muted-foreground) 50%, transparent); outline-offset: 3px; cursor: grab; }
 @keyframes sweep { from { background-position: 150% 0; } to { background-position: -50% 0; } }
 .shimmer { background-image: linear-gradient(100deg, transparent 30%, color-mix(in oklab, white 30%, transparent) 50%, transparent 70%); background-size: 200% 100%; animation: sweep 1.6s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .shimmer { animation: none; } }

@@ -5,6 +5,8 @@ import { StrictMode, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import '@fontsource-variable/manrope'
+import { MotionConfig } from 'motion/react'
+import { useReduceMotion } from './app/motion.ts'
 import VpnApp from './app/VpnApp.tsx'
 import { mark } from './app/backend.ts'
 import { startAutofit } from './app/autofit.ts'
@@ -15,6 +17,14 @@ const Directions = import.meta.env.DEV ? lazy(() => import('./directions/Directi
 const showDirections = Directions != null && new URLSearchParams(location.search).has('directions')
 const Components = import.meta.env.DEV ? lazy(() => import('./directions/Components.tsx')) : null
 const showComponents = Components != null && new URLSearchParams(location.search).has('components')
+
+function App() {
+  return (
+    <MotionConfig reducedMotion={useReduceMotion() ? 'always' : 'never'}>
+      <VpnApp />
+    </MotionConfig>
+  )
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -27,7 +37,7 @@ createRoot(document.getElementById('root')!).render(
         <Directions />
       </Suspense>
     ) : (
-      <VpnApp />
+      <App />
     )}
   </StrictMode>,
 )
