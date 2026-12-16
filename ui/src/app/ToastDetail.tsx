@@ -45,7 +45,7 @@ export function ToastDetail({ lead, detail, open, onToggle, onLogs, action }: Pr
       {(detail || onLogs || action) && (
         <div className="tt-links">
           {action && (
-            <button type="button" onClick={action.run}>
+            <button type="button" className="tt-first" onClick={action.run}>
               {action.label}
             </button>
           )}

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
-import { Cloud, Copy, CircleGauge, Filter, Gauge, KeyRound, Link2, Pencil, Play, Plus, Power, QrCode, Repeat, ShieldCheck, SquarePen, Trash2 } from 'lucide-react'
+import { CircleGauge, Cloud, Copy, Filter, Gauge, KeyRound, Link2, Pencil, Play, Plus, Power, QrCode, Radar, Repeat, ShieldCheck, SquarePen, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
 import { Signal } from './controls'
@@ -33,6 +33,8 @@ type Props = {
   shareCount: number
   onEditLink: (s: Row) => void
   onWarp?: (s: Row) => void
+  /** Looks for a way this WARP server works on the current network. */
+  onWarpFind?: (s: Row) => void
   onShowGroup: (group: string) => void
   onRemove: (id: string) => void
   onTestAll: () => void
@@ -116,6 +118,11 @@ export function ServerMenu(p: Props) {
       {s.warp && p.onWarp && (
         <ContextMenuItem onClick={() => p.onWarp?.(s)}>
           <Cloud /> {t('WARP settings…')}
+        </ContextMenuItem>
+      )}
+      {s.warp && p.onWarpFind && (
+        <ContextMenuItem onClick={() => p.onWarpFind?.(s)}>
+          <Radar /> {t('Find what works here…')}
         </ContextMenuItem>
       )}
       {canShare(s) && (

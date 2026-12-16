@@ -6,6 +6,7 @@ import { backend } from './backend'
 import { explainFailure } from './failures'
 import { known } from './i18n'
 import { dismiss, engineText, notify } from './notify'
+import { setWarpScan } from './warpScan'
 import type { ActivityEntry, EngineEvent, LinkStatus, LogLine, Request, Snapshot, Traffic } from './types'
 
 const MAX_LOGS = 2000
@@ -36,6 +37,7 @@ export function useEngine() {
       switch (e.type) {
         case 'state':
           setSnap(e.snapshot)
+          setWarpScan(e.snapshot.warp_scan ?? null)
           // A new connection counts from zero.
           if (e.snapshot.conn?.phase !== 'on') setTraffic(NO_TRAFFIC)
           // A failure toast stays until closed, so it goes once a connection is up again.
@@ -49,6 +51,9 @@ export function useEngine() {
             const servers = s.servers.map((x) => (x.id === e.id ? { ...x, [e.kind]: e.result, tested_at: Date.now() } : x))
             return { ...s, servers, testing: s.testing && { ...s.testing, done: e.done, total: e.total } }
           })
+          break
+        case 'warp_scan':
+          setWarpScan(e.scan)
           break
         case 'speed_result':
           setSnap((s) => {
@@ -111,6 +116,7 @@ export function useEngine() {
         .rpc<Snapshot>({ type: 'hello', version: PROTOCOL_VERSION })
         .then((x) => {
           setSnap(x)
+          setWarpScan(x.warp_scan ?? null)
           setError(null)
           return Promise.all([backend.rpc<ActivityEntry[]>({ type: 'get_activity' }), backend.rpc<LogLine[]>({ type: 'get_logs' })])
         })

@@ -4,14 +4,14 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { Toaster, toast } from 'sonner'
-import { AlertTriangle, CheckCircle2, Info, XCircle, ArrowDown, ArrowUp, ChevronsUpDown, ClipboardPaste, CircleGauge, Database, Globe, LayoutDashboard, Link2, Loader2, Play, Plus, Power, ScrollText, Search, SearchX, Square, Trash2, X, Pencil, RefreshCw, Rss } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Info, XCircle, ArrowDown, ArrowUp, ChevronsUpDown, ClipboardPaste, Cloud, CircleGauge, Database, Globe, LayoutDashboard, Link2, Loader2, Play, Plus, Power, ScrollText, Search, SearchX, Square, Trash2, X, Pencil, RefreshCw, Rss } from 'lucide-react'
 import { ArrowsRightLeftIcon, Cog6ToothIcon, ServerStackIcon, SignalIcon } from '@heroicons/react/24/outline'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { CSS } from './style'
 import { RES, ago, toRow, type Row } from './rows'
 import { useEngine } from './useEngine'
 import { ERROR_MS, engineText, notify, setLogsOpener } from './notify'
-import { setSettingsOpener } from './failures'
+import { setSettingsOpener, setWarpFinder } from './failures'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { mark, onTrayRequest, takeTrayRequest, watchTraffic } from './backend'
 import { ConnModule } from './ConnModule'
@@ -29,6 +29,7 @@ import { AuthDialog } from './AuthDialog'
 import { TrustDialog } from './TrustDialog'
 import { EditLinkDialog } from './EditLinkDialog'
 import { WarpSettingsDialog } from './WarpDialog'
+import { WarpSetupToast } from './WarpSetup'
 import { canShare, copyLinks } from './share'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -152,7 +153,7 @@ export default function VpnApp() {
   const [trustFor, setTrustFor] = useState<{ id: string; name: string } | null>(null)
   const [qrFor, setQrFor] = useState<string[] | null>(null)
   const [editFor, setEditFor] = useState<{ id: string; name: string; group: string } | null>(null)
-  const [warpFor, setWarpFor] = useState<Row | null>(null)
+  const [warpFor, setWarpFor] = useState<{ server: Row; find: boolean } | null>(null)
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
   const [menuFor, setMenuFor] = useState<string | null>(null)
   const subs = snap?.subs ?? []
@@ -254,6 +255,33 @@ export default function VpnApp() {
   const sel = rows.some((r) => r.id === selPick) ? selPick : (bestRow?.id ?? rows[0]?.id ?? null)
   const picks = rows.filter((r) => multi.has(r.id)).map((r) => r.id)
   const shownMsg = rows.length === 0 ? t('No servers match') : t('{n} servers shown', { n: rows.length })
+
+  const revealing = useRef<string | null>(null)
+  const reveal = (id: string) => {
+    revealing.current = id
+    setSel(id)
+  }
+  useEffect(() => {
+    const id = revealing.current
+    if (!id || sel !== id) return
+    revealing.current = null
+    const n = rows.findIndex((r) => r.id === id)
+    if (big) virtual.scrollToIndex(n, { align: 'auto' })
+    else listRef.current?.querySelector(`[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest' })
+  })
+  const openWarpSetup = (repair: string | null) => {
+    const server = servers.find((s) => s.id === repair)
+    if (server) return setWarpFor({ server, find: true })
+    setAddSource('warp')
+    setAddOpen(true)
+  }
+  useEffect(() => {
+    setWarpFinder((name) => {
+      const server = servers.find((s) => s.warp && s.name === name)
+      return server && (() => setWarpFor({ server, find: true }))
+    })
+    return () => setWarpFinder(null)
+  }, [servers])
 
   useEffect(() => {
     onFinishRef.current = (e) => {
@@ -1195,7 +1223,8 @@ export default function VpnApp() {
                       onShowQr={(id) => setQrFor(sharePicks(id))}
                       shareCount={picks.length > 1 && picks.includes(menuFor ?? '') ? picks.filter((id) => servers.some((x) => x.id === id && canShare(x))).length : 1}
                       onEditLink={(s) => setEditFor({ id: s.id, name: s.name, group: s.group })}
-                      onWarp={setWarpFor}
+                      onWarp={(server) => setWarpFor({ server, find: false })}
+                      onWarpFind={(server) => setWarpFor({ server, find: true })}
                       onShowGroup={(g) => setGroup(g)}
                       onRemove={removeOne}
                       onTestAll={() => testIds(null)}
@@ -1434,7 +1463,13 @@ export default function VpnApp() {
         }}
       />
       <WarpSettingsDialog
-        server={warpFor}
+        server={warpFor?.server ?? null}
+        find={!!warpFor?.find}
+        servers={servers}
+        onConnect={(id) => {
+          setWarpFor(null)
+          connect(id)
+        }}
         call={call}
         onClose={() => setWarpFor(null)}
         onSaved={(oldId, newId) => {
@@ -1451,7 +1486,8 @@ export default function VpnApp() {
           setAddOpen(v)
           if (!v) setAddSource(undefined)
         }}
-        initialSource={addSource} onImport={runImport} onFiles={importFiles} demo={kind === 'demo'} call={call} />
+        initialSource={addSource} onImport={runImport} onFiles={importFiles} demo={kind === 'demo'} call={call} servers={servers} hasSubs={subs.length > 0} onConnect={connect} />
+      <WarpSetupToast servers={servers} selected={selPick} onConnect={connect} onPick={reveal} onOpen={openWarpSetup} />
       <UpdateOutcome call={call} engineReady={link.connected && snap != null} />
     </div>
   )
@@ -1465,12 +1501,14 @@ function Onboarding({ onPick }: { onPick: (source: Source) => void }) {
         <span className="wm">TunRay</span>
       </div>
       <h2>{t('Add your servers')}</h2>
-      <p>{t('This app connects through servers you bring. Paste share links or a subscription URL, or bring over what you already use in another app.')}</p>
+      <p>{t('TunRay connects through servers. Paste share links or a subscription URL, bring over what you already use in another app, or let TunRay set up WARP for you.')}</p>
       <div className="onb-grid">
         <button className="onb-card" onClick={() => onPick('paste')}>
           <ClipboardPaste size={20} aria-hidden />
           <span className="t">{t('Paste links')}</span>
-          <span className="d">{t('vless://, vmess://, trojan://, ss://. Or press Ctrl V anywhere.')}</span>
+          <span className="d">
+            <bdi dir="ltr">vless://, vmess://, trojan://, ss://</bdi>. {t('Or press Ctrl V anywhere.')}
+          </span>
         </button>
         <button className="onb-card" onClick={() => onPick('paste')}>
           <Globe size={20} aria-hidden />
@@ -1481,6 +1519,11 @@ function Onboarding({ onPick }: { onPick: (source: Source) => void }) {
           <Database size={20} aria-hidden />
           <span className="t">{t('Import from another app')}</span>
           <span className="d">{t('Your servers and groups from v2rayN or NekoRay. The other app is only read, never changed.')}</span>
+        </button>
+        <button className="onb-card" onClick={() => onPick('warp')}>
+          <Cloud size={20} aria-hidden />
+          <span className="t">{t('No servers yet?')}</span>
+          <span className="d">{t("Use WARP, Cloudflare's free VPN. TunRay finds what works on your internet.")}</span>
         </button>
       </div>
     </div>

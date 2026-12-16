@@ -1,23 +1,28 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
-import { useState } from 'react'
-import { Cloud, Loader2 } from 'lucide-react'
+import { useRef, useState, type FocusEvent } from 'react'
+import { ArrowLeft, Cloud, Loader2 } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
 import { Choice } from './controls'
 import { known, t } from './i18n'
 import type { Request, ServerView } from './types'
 import { useDark } from './theme'
+import { useKeepFocus } from './useKeepFocus'
+import { WarpSetup } from './WarpSetup'
 
 type Call = <T>(req: Request, opts?: { quiet?: boolean }) => Promise<T>
-type Options = { wireguard: boolean; http2: boolean; sni: string; ipv6: boolean; second: boolean; opener: boolean; port: number }
+type Family = 'v4' | 'v6' | 'own'
+type Options = { wireguard: boolean; http2: boolean; sni: string; family: Family; address: string; opener: boolean; port: number }
+type Saved = NonNullable<ServerView['warp']>
 
 /** The ports WARP answers WireGuard on. The first is the usual one. */
-const WG_PORTS = [2408, 500, 1701, 4500]
+const WG_PORTS = [2408, 500, 1701, 4500, 854, 878, 894, 1074, 2371, 3581, 4233, 5956, 7156, 8854]
+/** What the engine calls WireGuard's second address. Here it's an address like any other. */
+const WG_SECOND = '188.114.96.1'
 
-/** A new HTTP/3 or WireGuard connection starts with its opener unless the user turns that off. */
-const NEW: Options = { wireguard: false, http2: true, sni: 'chatgpt.com', ipv6: false, second: false, opener: true, port: WG_PORTS[0] }
+const NEW: Options = { wireguard: false, http2: true, sni: 'chatgpt.com', family: 'v4', address: '', opener: true, port: WG_PORTS[0] }
 
 /** What the engine accepts as an SNI: a host name with a dot, not an address. Empty means Cloudflare's own. */
 function sniOk(sni: string) {
@@ -27,93 +32,143 @@ function sniOk(sni: string) {
   return s.split('.').every((l) => /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(l))
 }
 
-/** WireGuard has no TLS hello, so a half-typed SNI doesn't count there. */
-const usable = (o: Options) => o.wireguard || sniOk(o.sni)
+/** Whether it looks like an IP address. The engine has the last word. */
+function ipOk(ip: string) {
+  const s = ip.trim()
+  if (s.includes(':')) return /^[0-9a-f:]{3,39}$/i.test(s) && s.split(':').length <= 8
+  const parts = s.split('.')
+  return parts.length === 4 && parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) <= 255)
+}
 
-const request = (o: Options) => ({ ...o, sni: o.wireguard ? '' : o.sni.trim(), second: o.wireguard && o.second && !o.ipv6 })
+type Field = 'warp-ip' | 'warp-sni'
+/** The first field that can't be used as it is. WireGuard has no TLS hello, so the SNI doesn't count there. */
+const wrongField = (o: Options): Field | null => (o.family === 'own' && !ipOk(o.address) ? 'warp-ip' : !o.wireguard && !sniOk(o.sni) ? 'warp-sni' : null)
+
+const request = (o: Options) => {
+  const address = o.family === 'own' ? o.address.trim() : ''
+  return { wireguard: o.wireguard, http2: o.http2, sni: o.wireguard ? '' : o.sni.trim(), ipv6: address ? address.includes(':') : o.family === 'v6', opener: o.opener, port: o.port, address }
+}
+
+/** HTTP/2 has no opener, so a server moved from it to HTTP/3 gets a new one's default. */
+function optionsOf(w: Saved): Options {
+  const address = w.address || (w.second ? WG_SECOND : '')
+  return { wireguard: !!w.wireguard, http2: w.http2, sni: w.sni, family: address ? 'own' : w.ipv6 ? 'v6' : 'v4', address, opener: w.http2 ? NEW.opener : !!w.opener, port: w.port || NEW.port }
+}
 
 /** How a WARP server connects, shared by adding one and changing one. A saved server stays on WireGuard or on MASQUE,
  *  since each has its own keys. */
-function WarpFields({ value, onChange, disabled, saved }: { value: Options; onChange: (v: Options) => void; disabled?: boolean; saved?: boolean }) {
-  const ok = sniOk(value.sni)
+function WarpFields({ value, onChange, wrong, onWrong, disabled, saved }: { value: Options; onChange: (v: Options) => void; wrong: Field | null; onWrong: (f: Field | null) => void; disabled?: boolean; saved?: boolean }) {
   const { wireguard, http2 } = value
-  const transports = [
-    { value: 'h2', label: 'HTTP/2' },
-    { value: 'h3', label: 'HTTP/3' },
-    ...(saved ? [] : [{ value: 'wg', label: 'WireGuard' }]),
-  ]
+  const sni = wrong !== 'warp-sni'
+  const ip = wrong !== 'warp-ip'
+  const set = (v: Partial<Options>) => {
+    onWrong(null)
+    onChange({ ...value, ...v })
+  }
+  // A field is judged once it's left, not while it's typed in. A press on a button does its own check.
+  const left = (e: FocusEvent<HTMLInputElement>) => {
+    if (e.target.value && wrongField(value) === e.target.id && !(e.relatedTarget instanceof HTMLButtonElement)) onWrong(e.target.id as Field)
+  }
   return (
     <>
       {!(saved && wireguard) && (
         <div className="warp-row">
           <span>{t('Transport')}</span>
-          <Choice label={t('Transport')} value={wireguard ? 'wg' : http2 ? 'h2' : 'h3'} onChange={(v) => onChange({ ...value, wireguard: v === 'wg', http2: v === 'h2' })} disabled={disabled} items={transports} />
+          <Choice
+            label={t('Transport')}
+            value={wireguard ? 'wg' : http2 ? 'h2' : 'h3'}
+            onChange={(v) => set({ wireguard: v === 'wg', http2: v === 'h2' })}
+            disabled={disabled}
+            items={[{ value: 'h2', label: 'HTTP/2' }, { value: 'h3', label: 'HTTP/3' }, ...(saved ? [] : [{ value: 'wg', label: 'WireGuard' }])]}
+          />
         </div>
-      )}
-      <p className="link-seen">
-        {wireguard ? t('WireGuard runs over UDP. If it fails, try another port or address, or HTTP/2.') : http2 ? t('HTTP/2 runs over TCP. If it fails, try HTTP/3.') : t('HTTP/3 runs over QUIC (UDP). If it fails, try HTTP/2.')}
-      </p>
-      {(wireguard || !http2) && (
-        <>
-          <div className="warp-row">
-            <span id="warp-opener">{wireguard ? t('Send random packets first') : t('Start like a call (STUN)')}</span>
-            <Switch checked={value.opener} disabled={disabled} onCheckedChange={(opener) => onChange({ ...value, opener })} aria-labelledby="warp-opener" aria-describedby="warp-opener-note" className="data-checked:bg-[var(--accent)]" />
-          </div>
-          <p id="warp-opener-note" className="link-seen">
-            {wireguard ? t('It helps on networks that recognise how a WireGuard connection starts.') : t("Sends a packet like the start of a call first. It helps on networks that cut UDP they don't recognise.")}
-          </p>
-        </>
       )}
       <div className="warp-row">
         <span>{t('WARP address')}</span>
         <Choice
           label={t('WARP address')}
-          value={value.ipv6 ? 'v6' : wireguard && value.second ? 'v4b' : 'v4'}
-          onChange={(v) => onChange({ ...value, ipv6: v === 'v6', second: v === 'v4b' })}
+          value={value.family}
+          onChange={(family) => set({ family })}
           disabled={disabled}
           items={[
             { value: 'v4', label: 'IPv4' },
-            ...(wireguard ? [{ value: 'v4b', label: 'IPv4 #2' }] : []),
             { value: 'v6', label: 'IPv6' },
+            { value: 'own', label: t('Other') },
           ]}
         />
       </div>
-      {value.ipv6 && <p className="link-seen">{t('IPv6 can work where IPv4 is blocked. Your internet provider must give you IPv6.')}</p>}
+      {value.family === 'own' && (
+        <div className="warp-row">
+          <label htmlFor="warp-ip">{t('IP address')}</label>
+          <input id="warp-ip" value={value.address} onChange={(e) => set({ address: e.target.value })} placeholder={wireguard ? '188.114.97.7' : '162.159.198.40'} spellCheck={false} dir="ltr" disabled={disabled} onBlur={left} aria-invalid={!ip || undefined} aria-describedby={ip ? undefined : 'warp-ip-note'} />
+        </div>
+      )}
+      {!ip && (
+        <p id="warp-ip-note" role="alert" className="link-seen no">
+          {t('The address must be an IP address, such as 188.114.97.7')}
+        </p>
+      )}
       {wireguard ? (
         <div className="warp-row">
-          <span>{t('Port')}</span>
-          <Choice label={t('Port')} value={String(value.port)} onChange={(v) => onChange({ ...value, port: Number(v) })} disabled={disabled} items={WG_PORTS.map((p) => ({ value: String(p), label: String(p) }))} />
+          <label htmlFor="warp-port">{t('Port')}</label>
+          <select id="warp-port" value={value.port} onChange={(e) => set({ port: Number(e.target.value) })} disabled={disabled} dir="ltr">
+            {WG_PORTS.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
         </div>
       ) : (
         <>
-          <label>
-            {t('SNI')}
-            <input value={value.sni} onChange={(e) => onChange({ ...value, sni: e.target.value })} placeholder="chatgpt.com" spellCheck={false} dir="ltr" disabled={disabled} aria-invalid={!ok || undefined} aria-describedby="warp-sni-note" />
-          </label>
-          <p id="warp-sni-note" className={`link-seen${ok ? '' : ' no'}`} aria-live="polite">
-            {ok ? t("The domain the network sees in the TLS hello. A site that's allowed where you are, such as chatgpt.com, often gets through. Leave it empty for Cloudflare's own.") : t('The SNI must be a domain name, such as chatgpt.com')}
-          </p>
+          <div className="warp-row">
+            <label htmlFor="warp-sni">{t('Site name the network sees (SNI)')}</label>
+            <input id="warp-sni" value={value.sni} onChange={(e) => set({ sni: e.target.value })} placeholder={t("Cloudflare's own")} spellCheck={false} dir="ltr" disabled={disabled} onBlur={left} aria-invalid={!sni || undefined} aria-describedby={sni ? undefined : 'warp-sni-note'} />
+          </div>
+          {!sni && (
+            <p id="warp-sni-note" role="alert" className="link-seen no">
+              {t('The SNI must be a domain name, such as chatgpt.com')}
+            </p>
+          )}
         </>
+      )}
+      {(wireguard || !http2) && (
+        <div className="warp-row">
+          <span id="warp-opener">
+            {wireguard ? t('Send random packets first') : t('Start like a call (STUN)')}
+            <small>{wireguard ? t('It helps on networks that recognise how a WireGuard connection starts.') : t("It helps on networks that cut UDP they don't recognise.")}</small>
+          </span>
+          <Switch checked={value.opener} disabled={disabled} onCheckedChange={(opener) => set({ opener })} aria-labelledby="warp-opener" className="data-checked:bg-[var(--accent)]" />
+        </div>
       )}
     </>
   )
 }
 
-/** The WARP source in the Add dialog: asks Cloudflare for new keys and adds a WARP server. */
-export function WarpAdd({ call, demo, onAdded }: { call: Call; demo: boolean; onAdded: (id: string) => void }) {
-  const [name, setName] = useState('')
-  const [options, setOptions] = useState(NEW)
+type Draft = { name: string; options: Options }
+
+/** Puts the user on the field to fix, if there is one. */
+function stopAt(wrong: Field | null, onWrong: (f: Field | null) => void) {
+  onWrong(wrong)
+  if (wrong) document.getElementById(wrong)?.focus()
+  return !!wrong
+}
+
+/** Adds a WARP server the way the user sets it, without looking for what works. */
+function WarpManual({ call, demo, draft, onDraft, onAdded, onBack }: { call: Call; demo: boolean; draft: Draft; onDraft: (d: Draft) => void; onAdded: (id: string) => void; onBack: () => void }) {
+  const { name, options } = draft
+  const form = useRef<HTMLFormElement>(null)
+  useKeepFocus(form, null)
+  const [wrong, setWrong] = useState<Field | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const ok = usable(options) && name.trim().length <= 80
 
   const add = async () => {
-    if (!ok || busy) return
+    if (busy || stopAt(wrongField(options), setWrong)) return
     setBusy(true)
     setError('')
     try {
       const r = await call<{ id: string }>({ type: 'add_warp', name: name.trim(), ...request(options) }, { quiet: true })
-      setName('')
       onAdded(r.id)
     } catch (e) {
       setError(known(String(e)))
@@ -124,107 +179,183 @@ export function WarpAdd({ call, demo, onAdded }: { call: Call; demo: boolean; on
 
   return (
     <form
-      className="auth-form add-warp"
+      ref={form}
+      className="auth-form warp-form"
+      noValidate
       onSubmit={(e) => {
         e.preventDefault()
         void add()
       }}
     >
-      <p className="add-note">{t("Cloudflare WARP over MASQUE or WireGuard. TunRay asks Cloudflare for a new set of WARP keys for this PC, and nothing else. Use it on its own, or as the entry server of a subscription in that subscription's options.")}</p>
-      <label>
-        {t('Name')}
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="WARP" maxLength={80} disabled={busy} />
-      </label>
-      <WarpFields value={options} onChange={setOptions} disabled={busy} />
+      <button type="button" className="btn link warp-back" data-main onClick={onBack} disabled={busy}>
+        <ArrowLeft size={14} className="rtl:-scale-x-100" aria-hidden />
+        {t('Automatic setup')}
+      </button>
+      <div className="warp-row">
+        <label htmlFor="warp-name">{t('Name')}</label>
+        <input id="warp-name" value={name} onChange={(e) => onDraft({ ...draft, name: e.target.value })} placeholder="WARP" maxLength={80} disabled={busy} />
+      </div>
+      <WarpFields value={options} onChange={(options) => onDraft({ ...draft, options })} wrong={wrong} onWrong={setWrong} disabled={busy} />
       {error && (
         <p className="auth-err" role="alert">
           {error}
         </p>
       )}
       <div className="add-foot">
-        <button type="submit" className="btn primary" disabled={!ok || busy || demo}>
-          {busy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Cloud size={14} aria-hidden />}
-          {busy ? t('Getting WARP keys…') : t('Get WARP keys and add')}
+        <button type="submit" className="btn primary" disabled={busy || demo}>
+          {busy && <Loader2 size={14} className="animate-spin" aria-hidden />}
+          {busy ? t('Getting WARP keys…') : t('Add WARP server')}
         </button>
       </div>
     </form>
   )
 }
 
-/** Changes how a WARP server connects. The keys stay. */
+/** The WARP source in the Add dialog. */
+export function WarpAdd({
+  call,
+  demo,
+  servers,
+  hasSubs,
+  onAdded,
+  onConnect,
+  onOther,
+}: {
+  call: Call
+  demo: boolean
+  servers: Pick<ServerView, 'id' | 'name'>[]
+  hasSubs: boolean
+  onAdded: (id: string) => void
+  onConnect: (id: string) => void
+  onOther: () => void
+}) {
+  const [manual, setManual] = useState(false)
+  const [draft, setDraft] = useState<Draft>({ name: '', options: NEW })
+  if (manual) return <WarpManual call={call} demo={demo} draft={draft} onDraft={setDraft} onAdded={onAdded} onBack={() => setManual(false)} />
+  return (
+    <WarpSetup
+      call={call}
+      servers={servers}
+      hasSubs={hasSubs}
+      onConnect={onConnect}
+      onOther={onOther}
+      aside={
+        <button type="button" className="btn link" onClick={() => setManual(true)}>
+          {t('Set it up by hand')}
+        </button>
+      }
+    />
+  )
+}
+
+/** Changes how a WARP server connects, by hand or by looking for what works. The keys stay. */
 export function WarpSettingsDialog({
   server,
+  servers,
+  find,
   call,
   onClose,
   onSaved,
+  onConnect,
 }: {
   server: Pick<ServerView, 'id' | 'name' | 'warp'> | null
+  servers: Pick<ServerView, 'id' | 'name'>[]
+  /** Open on the search and start it, for a button that asked for it. */
+  find: boolean
   call: Call
   onClose: () => void
   onSaved: (oldId: string, newId: string) => void
+  onConnect: (id: string) => void
 }) {
   const dark = useDark()
-  type Draft = { for: string; options: Options; error?: string }
-  // HTTP/2 has no opener, so a server moved from it to HTTP/3 gets a new one's default.
-  const start = (s: NonNullable<typeof server>): Draft => {
-    const w = s.warp ?? NEW
-    return { for: s.id, options: { wireguard: !!w.wireguard, http2: w.http2, sni: w.sni, ipv6: !!w.ipv6, second: !!w.second, opener: w.http2 ? NEW.opener : !!w.opener, port: w.port || NEW.port } }
-  }
-  const [draft, setDraft] = useState<Draft | null>(null)
+  const popup = useRef<HTMLDivElement>(null)
+  return (
+    <Dialog open={server != null} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent ref={popup} initialFocus={() => popup.current?.querySelector<HTMLElement>('[data-main]') ?? true} className={`hy-dlg auth-dlg warp-dlg${dark}`}>{server && <WarpSettings key={server.id} {...{ server, servers, find, call, onClose, onSaved, onConnect }} />}</DialogContent>
+    </Dialog>
+  )
+}
+
+function WarpSettings({ server, servers, find, call, onClose, onSaved, onConnect }: { server: Pick<ServerView, 'id' | 'name' | 'warp'> } & Omit<Parameters<typeof WarpSettingsDialog>[0], 'server'>) {
+  const [was] = useState(() => (server.warp ? optionsOf(server.warp) : NEW))
+  const [options, setOptions] = useState(was)
+  const [finding, setFinding] = useState(find)
   const [saving, setSaving] = useState(false)
-  const cur = server && draft?.for === server.id ? draft : server ? start(server) : null
-  const was = server && start(server).options
-  const now = cur?.options
-  const changed = !!was && !!now && (now.http2 !== was.http2 || now.sni.trim() !== was.sni || now.ipv6 !== was.ipv6 || now.second !== was.second || now.port !== was.port || (!now.http2 && now.opener !== was.opener))
+  const [error, setError] = useState('')
+  const [wrong, setWrong] = useState<Field | null>(null)
+  const panel = useRef<HTMLFormElement>(null)
+  useKeepFocus(panel, finding)
+  const changed = JSON.stringify(request(options)) !== JSON.stringify(request(was))
 
   const save = async () => {
-    if (!server || !cur || !changed || !usable(cur.options) || saving) return
+    if (!changed || saving || stopAt(wrongField(options), setWrong)) return
     setSaving(true)
+    setError('')
     try {
-      const r = await call<{ id: string }>({ type: 'edit_warp', id: server.id, ...request(cur.options) }, { quiet: true })
+      const r = await call<{ id: string }>({ type: 'edit_warp', id: server.id, ...request(options) }, { quiet: true })
       onSaved(server.id, r.id)
     } catch (e) {
-      setDraft({ ...cur, error: known(String(e)) })
+      setError(known(String(e)))
     } finally {
       setSaving(false)
     }
   }
 
   return (
-    <Dialog open={server != null} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className={`hy-dlg auth-dlg${dark}`}>
-        <div className="add-head">
-          <DialogTitle>
-            <Cloud size={16} aria-hidden /> {t('WARP settings for {name}', { name: server?.name ?? '' })}
-          </DialogTitle>
-          <DialogDescription>{t('The keys stay the same. Old test results are cleared.')}</DialogDescription>
-        </div>
-        {cur && (
-          <form
-            className="auth-form"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void save()
-            }}
-          >
-            <WarpFields saved value={cur.options} onChange={(options) => setDraft({ for: cur.for, options })} disabled={saving} />
-            {cur.error && (
-              <p className="auth-err" role="alert">
-                {cur.error}
-              </p>
-            )}
-            <div className="add-foot">
-              <button type="button" className="btn ghost" onClick={onClose}>
-                {t('Cancel')}
-              </button>
-              <button type="submit" className="btn primary" disabled={!changed || !usable(cur.options) || saving}>
-                {saving && <Loader2 size={14} className="animate-spin" aria-hidden />}
-                {t('Save')}
-              </button>
-            </div>
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
+    <>
+      <div className="add-head">
+        <DialogTitle>
+          <bdi>{server.name}</bdi>
+        </DialogTitle>
+        <DialogDescription>{finding ? t('WARP setup') : t('WARP settings')}</DialogDescription>
+      </div>
+      {finding ? (
+        <WarpSetup
+          call={call}
+          servers={servers}
+          repair={server.id}
+          autoStart
+          onConnect={onConnect}
+          aside={
+            <button type="button" className="btn link" onClick={() => setFinding(false)}>
+              {t('Settings')}
+            </button>
+          }
+        />
+      ) : (
+        <form
+          ref={panel}
+          className="auth-form warp-form"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault()
+            void save()
+          }}
+        >
+          <div className="warp-tip">
+            <Cloud size={16} aria-hidden />
+            <span>{t('Not connecting? TunRay can find what works on your internet.')}</span>
+            <button type="button" className="btn tonal" data-main disabled={saving} onClick={() => setFinding(true)}>
+              {t('Find it')}
+            </button>
+          </div>
+          <WarpFields saved value={options} onChange={setOptions} wrong={wrong} onWrong={setWrong} disabled={saving} />
+          {error && (
+            <p className="auth-err" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="add-foot">
+            <button type="button" className="btn ghost" onClick={onClose}>
+              {t('Cancel')}
+            </button>
+            <button type="submit" className="btn primary" disabled={!changed || saving}>
+              {saving && <Loader2 size={14} className="animate-spin" aria-hidden />}
+              {t('Save')}
+            </button>
+          </div>
+        </form>
+      )}
+    </>
   )
 }

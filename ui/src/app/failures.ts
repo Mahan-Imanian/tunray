@@ -72,6 +72,9 @@ const CAUSES: Record<Cause, { why: (vpn?: string) => string; next?: (vpn?: strin
   insecure_link: { why: () => t('This link turns certificate checks off (insecure=1), which Xray no longer allows.'), next: () => t("If the server uses its own certificate, pick Trust certificate in the server's menu. Otherwise ask your provider for a link with pcs.") },
 }
 
+/** Causes that come from the server or the way to it, not from this PC. */
+const SERVER_CAUSES = new Set<Cause>(['server_silent', 'quick_check_failed', 'no_ipv6', 'server_dns', 'adapter_traffic'])
+
 /** The button that opens the Settings section a cause points to. */
 const OPEN_SECTION: Record<string, () => string> = {
   ports: () => t('Open Local ports'),
@@ -83,6 +86,12 @@ const OPEN_SECTION: Record<string, () => string> = {
 let openSettings: ((section: string) => void) | null = null
 export function setSettingsOpener(f: ((section: string) => void) | null) {
   openSettings = f
+}
+
+/** Looks for a WARP connection that works, for a server by this name. Gives nothing when it isn't a WARP server. */
+let findWarp: ((name: string) => (() => void) | undefined) | null = null
+export function setWarpFinder(f: typeof findWarp) {
+  findWarp = f
 }
 
 export type Failure = { title: string; lead?: string; detail?: string; action?: { label: string; run: () => void } }
@@ -117,9 +126,13 @@ export function explainFailure(e: Notice): Failure {
   if (e.kept) lines.push(t('Still connected through {name}', { name: e.kept }) + '.')
   // Codes from an older or newer engine that this app doesn't know fall back to the text matching below.
   const cause = e.cause && Object.hasOwn(CAUSES, e.cause) ? e.cause : undefined
-  const { lines: why, action } = explainCause(cause, !!e.diagnosis, e.other_vpn)
+  const { lines: why, action: fix } = explainCause(cause, !!e.diagnosis, e.other_vpn)
+  // What gets through to WARP changes with the network, so a dead WARP server is looked for again.
+  const find = !fix && e.server && (!cause || SERVER_CAUSES.has(cause)) ? findWarp?.(e.server) : undefined
+  const action = fix ?? (find && { label: t('Find what works'), run: find })
   lines.push(...why)
-  if (e.diagnosis) lines.push(WHY[e.diagnosis]())
+  if (find && (!e.diagnosis || e.diagnosis === 'server')) lines.push(t('What gets through to WARP changes with the network. TunRay can look for a way that works now.'))
+  else if (e.diagnosis) lines.push(WHY[e.diagnosis]())
   else if (!cause && LOCAL.has(e.kind)) lines.push(t('The problem is on this PC, not the server.'), t('Try again, or restart TunRay if it keeps failing.'))
   let detail = e.detail?.trim() || undefined
   // The engine repeats the kept server at the start of the detail. The line above already says it.

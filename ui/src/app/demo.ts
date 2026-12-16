@@ -2,7 +2,8 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 // In-browser stand-in for vpnd so the UI can be developed without the desktop shell.
 import { canShare } from './share'
-import type { ActivityEntry, Backend, EngineEvent, ExportedLinks, FailureCause, HealthPoint, ImportSummary, LastResult, LinkStatus, LogLine, Request, RestoreReport, RunningApp, Rule, ServerView, Settings, Snapshot, SpeedResult, SubUpdate, SubView } from './types'
+import type { ActivityEntry, Backend, EngineEvent, ExportedLinks, FailureCause, HealthPoint, ImportSummary, LastResult, LinkStatus, LogLine, Request, RestoreReport, RunningApp, Rule, ServerView, Settings, Snapshot, SpeedResult, SubUpdate, SubView, WarpScan } from './types'
+import { scanRunning } from './warpScan'
 
 const seed: [string, string, string, string, string, number][] = [
   ['Frankfurt REALITY', 'Main subscription', 'VLESS', 'TCP', 'REALITY', 443],
@@ -74,6 +75,8 @@ const CAUSE = new URLSearchParams(location.search).get('cause') as FailureCause 
 const LOST = new URLSearchParams(location.search).has('lost')
 // ?blocked=1 starts in VPN mode with the kill switch on, after VPN mode dropped, so traffic is blocked.
 const BLOCKED = new URLSearchParams(location.search).has('blocked')
+// ?warp=fail ends the automatic WARP setup with nothing found, ?warp=keys without keys.
+const WARP = new URLSearchParams(location.search).get('warp')
 
 export function createDemoBackend(): Backend {
   let n = 0
@@ -167,6 +170,7 @@ export function createDemoBackend(): Backend {
     routing_mode: settings.routing.mode,
     rule_count: settings.routing.rules.filter((r) => r.enabled).length,
     conflicts: [],
+    warp_scan: warpScan,
     subs: subs.map((x) => ({ ...x, count: servers.filter((v) => v.group === x.name).length })),
   })
   const pushState = () => emit({ type: 'state', snapshot: snap() })
@@ -190,6 +194,54 @@ export function createDemoBackend(): Backend {
     const limit = (settings.speed_mb ?? 10) * 1e6
     const secs = Math.min(settings.speed_secs ?? 10, limit / bytes_per_sec)
     return { result: 'ok', bytes_per_sec, bytes: Math.round(bytes_per_sec * secs), ms: Math.round(secs * 1000) }
+  }
+
+  /** The automatic WARP setup, at the engine's pace. */
+  let warpScan: WarpScan | null = null
+  async function scanWarp(repair: string | null) {
+    if (scanRunning(warpScan)) return
+    const started_at = Date.now()
+    const lanes: WarpScan['lanes'] = (['wireguard', 'http2', 'http3'] as const).map((lane) => ({ lane, tries: [], best_ms: null }))
+    const step = (change: Partial<WarpScan>) => {
+      if (warpScan && (warpScan.started_at !== started_at || !scanRunning(warpScan))) return false
+      warpScan = { ...(warpScan ?? { stage: 'keys', repair, lanes, found: [], error: null, started_at }), ...change }
+      emit({ type: 'warp_scan', scan: structuredClone(warpScan) })
+      return scanRunning(warpScan)
+    }
+    warpScan = null
+    step({})
+    await sleep(900)
+    if (WARP === 'keys') return void step({ stage: 'failed', error: 'keys' })
+    const misses = WARP === 'fail'
+    for (let round = 0; round < (misses ? 6 : 2); round++) {
+      const order = [...Array(14).fill(0), ...Array(12).fill(1), 2, 2].sort(() => Math.random() - 0.5)
+      for (const [i, k] of order.entries()) {
+        await sleep(i < 8 ? 40 : 110)
+        const ok = !misses && k < 2 && Math.random() < (k ? 0.45 : 0.2)
+        lanes[k].tries.push(ok)
+        if (!step({ stage: 'search', lanes })) return
+      }
+    }
+    if (misses) return void step({ stage: 'failed', error: 'nothing' })
+    if (!step({ stage: 'confirm' })) return
+    await sleep(3000)
+    if (!step({ stage: 'upload' })) return
+    await sleep(3500)
+    if (!scanRunning(warpScan)) return
+    const save = (name: string, wireguard: boolean, ms: number): string => {
+      const old = servers.find((s) => s.id === repair && !!s.warp?.wireguard === wireguard) ?? servers.find((s) => s.warp && !!s.warp.wireguard === wireguard && s.group === 'WARP')
+      const s = old ?? { ...structuredClone(servers[0]), id: nextId(), name, group: 'WARP', port: 443 }
+      Object.assign(s, { protocol: wireguard ? 'WireGuard' : 'MASQUE', transport: wireguard ? 'UDP' : 'TCP', security: wireguard ? 'none' : 'TLS', real: { result: 'ok', ms }, tested_at: Date.now() })
+      s.warp = wireguard ? { http2: false, sni: '', opener: true, wireguard: true, port: 2371, address: '188.114.99.100' } : { http2: true, sni: 'chatgpt.com', address: '162.159.198.40' }
+      if (!old) servers.push(s)
+      return s.id
+    }
+    const found: WarpScan['found'] = [
+      { id: save('WARP HTTP/2', false, 102), lane: 'http2', ms: 102, upload: 1_414_000, repaired: servers.some((s) => s.id === repair && !s.warp?.wireguard) },
+      { id: save('WARP WireGuard', true, 79), lane: 'wireguard', ms: 79, upload: 119_000, repaired: servers.some((s) => s.id === repair && !!s.warp?.wireguard) },
+    ]
+    pushState()
+    step({ stage: 'done', found })
   }
 
   async function speedTest(list: ServerView[]) {
@@ -640,13 +692,24 @@ export function createDemoBackend(): Backend {
         return null
       case 'add_warp':
         throw new Error('Works in the desktop app')
+      case 'scan_warp':
+        if (conn.phase === 'connecting') throw new Error('Wait until the connection is up, then try again')
+        if (testing) throw new Error('Wait for the test to finish, then try again')
+        void scanWarp(req.id ?? null)
+        return null
+      case 'cancel_warp_scan':
+        if (warpScan && scanRunning(warpScan)) {
+          warpScan = { ...warpScan, stage: 'cancelled' }
+          emit({ type: 'warp_scan', scan: warpScan })
+        }
+        return null
       case 'edit_warp': {
         const v = servers.find((x) => x.id === req.id)
         if (!v?.warp) throw new Error("That isn't a WARP server")
         if (!!v.warp.wireguard !== req.wireguard) throw new Error("That isn't a WARP server")
         v.warp = req.wireguard
-          ? { http2: false, sni: '', ipv6: req.ipv6, opener: req.opener, wireguard: true, second: req.second && !req.ipv6, port: req.port || 2408 }
-          : { http2: req.http2, sni: req.sni.trim() || 'consumer-masque.cloudflareclient.com', ipv6: req.ipv6, opener: req.opener && !req.http2 }
+          ? { http2: false, sni: '', ipv6: req.ipv6, opener: req.opener, wireguard: true, port: req.port || 2408, address: req.address }
+          : { http2: req.http2, sni: req.sni.trim() || 'consumer-masque.cloudflareclient.com', ipv6: req.ipv6, opener: req.opener && !req.http2, address: req.address }
         v.transport = req.http2 ? 'TCP' : 'UDP'
         pushState()
         return { id: v.id }

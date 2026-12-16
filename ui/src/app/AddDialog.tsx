@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, useLayoutEffect } from 'react'
 import { toast } from 'sonner'
 import { CheckCircle2, CircleAlert, ClipboardPaste, Cloud, Database, FileUp, ImageUp, Loader2, QrCode, Smartphone, X } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { t } from './i18n'
 import { CONFIG_ACCEPT, describe, imageOf, importable, sourceFor } from './importing'
-import type { DetectedApp, ImportSource, Request } from './types'
+import type { DetectedApp, ImportSource, Request, ServerView } from './types'
 import { useDark } from './theme'
 import { WarpAdd } from './WarpDialog'
 
@@ -21,7 +21,7 @@ const SOURCES = (): [Source, typeof QrCode, string, string][] => [
   ['qr', QrCode, t('QR code'), t('A screenshot or a photo')],
   ['apps', Database, t('Another app'), t('v2rayN, NekoRay or Throne')],
   ['phone', Smartphone, t('Your phone'), t('v2rayNG, Hiddify or NekoBox')],
-  ['warp', Cloud, t('WARP'), t('Cloudflare WARP over MASQUE or WireGuard')],
+  ['warp', Cloud, t('WARP'), t('Free, from Cloudflare. Set up for you')],
 ]
 
 export function AddDialog({
@@ -31,6 +31,9 @@ export function AddDialog({
   onFiles,
   demo,
   call,
+  servers,
+  hasSubs,
+  onConnect,
   initialSource,
 }: {
   open: boolean
@@ -39,6 +42,9 @@ export function AddDialog({
   onFiles: (files: Blob[]) => Promise<boolean>
   demo: boolean
   call: <T>(req: Request, opts?: { quiet?: boolean }) => Promise<T>
+  servers: Pick<ServerView, 'id' | 'name'>[]
+  hasSubs: boolean
+  onConnect: (id: string) => void
   /** The tab to open on, when the dialog was opened for one way of adding. */
   initialSource?: Source
 }) {
@@ -49,6 +55,11 @@ export function AddDialog({
     setWasOpen(open)
     if (open && initialSource) setSource(initialSource)
   }
+  // The button that opened it, which has the focus again once it's closed.
+  const opener = useRef<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    if (open) opener.current = document.activeElement as HTMLElement | null
+  }, [open])
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
@@ -144,6 +155,7 @@ export function AddDialog({
       }}
     >
       <DialogContent
+        finalFocus={opener}
         className={`hy-dlg add-dlg${dark}${dragging ? ' dropping' : ''}`}
         onDragOver={(e) => {
           const files = [...e.dataTransfer.items].filter((i) => i.kind === 'file')
@@ -351,6 +363,13 @@ export function AddDialog({
               <WarpAdd
                 call={call}
                 demo={demo}
+                servers={servers}
+                hasSubs={hasSubs}
+                onOther={() => setSource('paste')}
+                onConnect={(id) => {
+                  onOpenChange(false)
+                  onConnect(id)
+                }}
                 onAdded={() => {
                   onOpenChange(false)
                   toast.success(t('WARP server added'), { description: t('Its keys were made for this PC. Test it, or pick it as the entry server in a subscription\'s options.') })

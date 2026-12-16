@@ -33,7 +33,7 @@ export type ServerView = {
   can_pin?: boolean
   /** A Cloudflare WARP MASQUE server: HTTP/2 over TCP or HTTP/3 over QUIC, the TLS name the network sees, WARP's
    * IPv6 address instead of its IPv4 one, and a STUN request ahead of HTTP/3. */
-  warp?: { http2: boolean; sni: string; ipv6?: boolean; opener?: boolean; wireguard?: boolean; second?: boolean; port?: number } | null
+  warp?: { http2: boolean; sni: string; ipv6?: boolean; opener?: boolean; wireguard?: boolean; second?: boolean; port?: number; address?: string } | null
 }
 
 export type ConnView = {
@@ -108,6 +108,19 @@ export type Snapshot = {
   routing_mode?: 'rules' | 'global' | ''
   rule_count?: number
   subs?: SubView[]
+  warp_scan?: WarpScan | null
+}
+
+export type WarpLaneId = 'wireguard' | 'http2' | 'http3'
+/** The automatic WARP setup. `tries`: every address tried on a lane, in order, and whether it answered. `found`: the
+ * servers it saved, best first, and whether one took the repaired server's place. `error`: 'nothing', 'keys', or the engine's own words. */
+export type WarpScan = {
+  stage: 'keys' | 'search' | 'confirm' | 'upload' | 'done' | 'failed' | 'cancelled'
+  repair: string | null
+  lanes: { lane: WarpLaneId; tries: boolean[]; best_ms: number | null }[]
+  found: { id: string; lane: WarpLaneId; ms: number; upload: number | null; repaired?: boolean }[]
+  error: string | null
+  started_at: number
 }
 
 export type SubInfo = { upload: number | null; download: number | null; total: number | null; expire: number | null; title: string | null; update_hours: number | null; support_url: string | null; web_page_url: string | null }
@@ -184,6 +197,7 @@ export type ImportSummary = { added: number; duplicates: number; skipped: string
 export type EngineEvent =
   | { type: 'state'; snapshot: Snapshot }
   | { type: 'test_result'; id: string; kind: TestKind; result: LastResult; done: number; total: number }
+  | { type: 'warp_scan'; scan: WarpScan }
   | { type: 'speed_result'; id: string; result: SpeedResult; done: number; total: number }
   | { type: 'test_finished'; kind: TestKind; ok: number; total: number; cancelled: boolean; removed?: number; background?: boolean }
   | { type: 'notice'; level: string; title: string; detail: string | null; kind?: 'connect_failed' | 'switch_failed' | 'vpn_failed' | 'vpn_blocked' | 'server_down' | 'sub_expiring' | 'sub_quota' | 'kill_switch_blocking' | 'tests_blocked' | 'moved_faster'; server?: string; kept?: string; diagnosis?: 'offline' | 'filtered' | 'server'; amount?: number; cause?: FailureCause; other_vpn?: string }
@@ -219,8 +233,11 @@ export type Request =
   | { type: 'update_subs'; ids: string[] | null }
   | { type: 'edit_sub'; id: string; name?: string | null; url?: string | null; auto?: boolean | null; user_agent?: string | null; filter?: string | null; entry?: string | null }
   | { type: 'remove_sub'; id: string; servers: boolean }
-  | { type: 'add_warp'; name: string; http2: boolean; sni: string; ipv6: boolean; opener: boolean; wireguard: boolean; second: boolean; port: number }
-  | { type: 'edit_warp'; id: string; http2: boolean; sni: string; ipv6: boolean; opener: boolean; wireguard: boolean; second: boolean; port: number }
+  | { type: 'add_warp'; name: string; http2: boolean; sni: string; ipv6: boolean; opener: boolean; wireguard: boolean; port: number; address: string }
+  | { type: 'edit_warp'; id: string; http2: boolean; sni: string; ipv6: boolean; opener: boolean; wireguard: boolean; port: number; address: string }
+  /** `id`: a WARP server to repair. */
+  | { type: 'scan_warp'; id?: string }
+  | { type: 'cancel_warp_scan' }
   | { type: 'rename_server'; id: string; name: string }
   | { type: 'export_links'; ids: string[] }
   | { type: 'replace_server'; id: string; link: string }
