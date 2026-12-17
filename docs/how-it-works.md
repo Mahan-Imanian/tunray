@@ -522,20 +522,29 @@ most 2.5 s. Then
 up to 5 stand-ins and the live server itself are tested from fresh cores
 (`failover_candidates` in `resilience.rs`: the live server's group by last
 result, those with the same account and TLS name or REALITY key first, then
-other groups' working servers; never ones whose last test failed, never
-OpenVPN), and a winner is
+untested ones, then ones whose last test failed; one place goes to another
+group's best working server; never OpenVPN), and a winner is
 taken once the live server failed or its grace ran out. In VPN mode they
 are tested on the physical adapter, with server names looked up through the
-service earlier while the connection worked. A sibling in the group wins at
-once, and another server of the group after 300 ms without one. A server from
-another group wins once the whole group has failed, or 2 s after it answered.
+service earlier while the connection worked. A server of the group that
+answers waits up to 1 s for a fresh connection to the live server, and 300 ms
+for a sibling. When only another group's server answered, the network works,
+so the live server and its group are tried again until 8 s have passed
+(`LEAVE_GROUP_AFTER`), and only then does the other group's server win.
 If the live server answers from a
 fresh core, its connections are reset and it stays. While nothing answers, the
-check comes back every 10 s for 6 rounds, then every 30 s, and each round
-skips stand-ins already tried until all have been. After sleep or a network
+check comes back every 10 s for 6 rounds, then every 30 s, and in a big group
+each round takes servers that haven't had a turn yet. After sleep or a network
 change, the engine starts a fresh core and tries up to 4 servers one after
-another: the same one, two of its group, then another group's best
-(`fallback_order`).
+another: the same one, two of its group, the same one again, then another
+group's best (`fallback_order`).
+
+A recovery that left the group looks back at it (`daemon/home.rs`): first
+after 20 s, then at that pace until it answers twice in a row, 8 s apart. The
+connection then goes back to the server the user was on, or to the fastest of
+its group if that one is still down. Leaving again within 15 minutes of the
+last time doubles the wait, up to 10 minutes. Picking a server or
+disconnecting ends it.
 
 Switching between Xray servers changes the running core instead of starting
 a new one. The core's API has no listener of its own; the engine reaches it
@@ -723,8 +732,10 @@ the service looks up server names over HTTPS from Cloudflare (`1.1.1.1`) and
 Google (`8.8.8.8`), outside the tunnel. When you run a speed test, it
 downloads from Cloudflare's speed test (`speed.cloudflare.com`) or the address
 set in Settings › Testing, through the servers being tested. The WARP setup
-gets keys from Cloudflare and sends it test data, and **New IP** reads the WARP
-address from Cloudflare, as described above. **Trust
+gets keys from Cloudflare and sends it test data. After each connect or
+switch, and for **New IP**, the engine reads the address and country sites see
+from Cloudflare (`https://1.1.1.1/cdn-cgi/trace`) through the connection
+(`daemon/exit.rs`), unless a rule sends that address out directly or blocks it. **Trust
 certificate** opens one direct TLS connection to that server to read its
 certificate. It makes no other
 requests: no telemetry, accounts or other IP lookups.

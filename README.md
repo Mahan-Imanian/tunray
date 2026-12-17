@@ -75,7 +75,8 @@
   links and use the same rules on both.
 - **Stays connected.** When a server stops answering, it races likely
   stand-ins and moves to one that answers, from the same group first, without
-  closing the local ports or VPN adapter your apps use. After sleep or a Wi-Fi change it
+  closing the local ports or VPN adapter your apps use. If it had to leave
+  the group, it goes back once the group answers again. After sleep or a Wi-Fi change it
   reconnects on its own.
 - **Private by default.** No account and no tracking, and every update is
   signed.
@@ -511,8 +512,8 @@ once there is one.
   from Cloudflare or Google while the kill switch is on, a download from
   Cloudflare's speed test (`speed.cloudflare.com`, or the address you set in
   Settings › Testing) only when you run a speed test, WARP keys and up to
-  about 10 MB of test data to Cloudflare only when you set up WARP, a look at your WARP IP address on Cloudflare's
-  `1.1.1.1` only when you press **New IP**, and a check for new versions on
+  about 10 MB of test data to Cloudflare only when you set up WARP, a look through your server at the IP address
+  sites see, on Cloudflare's `1.1.1.1` after each connect, and a check for new versions on
   GitHub when it opens and every 6 hours, which you can turn off. It has no accounts or telemetry.
   Live speeds come from counters Xray serves on 127.0.0.1 only. Any program on
   this PC, under any account, could read those counters, also in VPN mode,

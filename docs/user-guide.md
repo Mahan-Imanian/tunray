@@ -247,7 +247,11 @@ next. A taken port comes with a button to **Settings › Local ports**.
 **OpenVPN servers** connect in VPN mode only; in App ports or Whole PC, TunRay
 says so instead of trying. If the server asks for a username and password,
 TunRay asks once and keeps the password encrypted for your Windows account;
-**Sign-in** in the server details changes it. An OpenVPN server connects in
+**Sign-in** in the server details changes it. A sign-in file the config names
+(`auth-user-pass pass.txt`) is read when you pick it together with the
+`.ovpn` file. If the server refuses the sign-in without saying why, TunRay
+tries up to 3 times before it stops, since busy servers and accounts in use on
+many devices often take a later try. An OpenVPN server connects in
 about the time of OpenVPN's own handshake, and one that never answers fails
 after about 8 seconds. In VPN mode you can switch between an OpenVPN server
 and any other server. TunRay stops one before it starts the other, and App
@@ -256,8 +260,10 @@ The last pick wins.
 
 When the server stops answering, TunRay races it against up to 5 likely
 stand-ins, keeping the current connection until one answers. It stays in the
-server's group when it can: a server from another group takes over only when
-the group doesn't answer within about 2 seconds of it. Within the group,
+server's group when it can, also with servers that failed their last test. A
+server from another group takes over only when nothing in the group answered
+for about 8 seconds and more than one try. TunRay then keeps checking the
+group and goes back once it answers twice in a row. Within the group,
 servers from the same provider with the same account go first, since sites are
 more likely to see the same exit. It notices within about 2 seconds when apps keep sending and
 nothing comes back, and also from the check every 30 seconds. While nothing
@@ -276,7 +282,8 @@ OpenVPN servers start afresh instead.
 
 While you're connected, the sidebar shows the download and upload speed above
 the mode switch, with a chart of the last 40 seconds and what was received
-and sent since you connected. The Overview's Health card shows a **Traffic** part:
+and sent since you connected. A short window keeps the speeds and a smaller
+chart. The Overview's Health card shows a **Traffic** part:
 the download and upload speed right now, the data downloaded and uploaded
 since you connected, and a chart of the last minute's speeds (download in the
 accent colour, upload in orange). The numbers count everything your apps send
@@ -670,7 +677,9 @@ shows the new version and links to the download.
 | `%ProgramData%\TunRay\` | The service's copy of Xray and its VPN-mode config. Only SYSTEM and Administrators can write here. |
 
 TunRay has no accounts or telemetry. It connects to your servers, downloads
-your subscriptions, and fetches the test address. When a connection fails it
+your subscriptions, and fetches the test address. After each connect it asks
+Cloudflare's `1.1.1.1`, through the server, which IP address and country sites
+see, and shows them in the server's panel. When a connection fails it
 also makes one direct request to the test address and one TCP connection to
 `1.1.1.1:443`, to tell whether your internet, your network or the server is
 the problem. In VPN mode, name lookups go through your server to Google: as
