@@ -7,9 +7,11 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+## [0.2.11] - 2026-12-17
+
 ### Added
 
-- When the live server stops answering, TunRay now races it against up to 5 likely stand-ins and moves to the first that answers, instead of reconnecting the same server first and then trying others one after another. Servers from the same provider with the same account and TLS name or REALITY key go first, since sites are more likely to see the same exit, then the rest of the server's group by last result, then other groups' working servers. If only the live connection got stuck and the server still answers from a fresh connection, it starts afresh on the same server. A stall is also noticed from the live traffic within about 2 seconds, when apps keep sending and nothing comes back from the server, not only from the 30-second check. It never gives up: while nothing answers, it checks again every 10 seconds, then every 30, each round with stand-ins it hasn't tried yet, and starts over once all have had a turn. It runs with **Recover on its own** on, which stays the default.
+- When the live server stops answering, TunRay now races it against up to 5 likely stand-ins and moves to one that answers, instead of reconnecting the same server first and then trying others one after another. Servers in the same group go first, led by those with the same account and TLS name or REALITY key, since sites are more likely to see the same exit. Other groups' working servers come after. If only the live connection got stuck and the server still answers from a fresh connection, it starts afresh on the same server. A stall is also noticed from the live traffic within about 2 seconds, when apps keep sending and nothing comes back from the server, not only from the 30-second check. It never gives up: while nothing answers, it checks again every 10 seconds, then every 30, each round with stand-ins it hasn't tried yet, and starts over once all have had a turn. It runs with **Recover on its own** on, which stays the default.
 - The sidebar shows the live download and upload speed above the mode switch, with a chart of the last 40 seconds and what was received and sent since connecting.
 - Cloudflare WARP with one button. **Add servers › WARP › Set up WARP** gets WARP keys for this PC, tries many addresses, ports and site names over WireGuard, HTTP/2 and HTTP/3 on your own internet line, connects again with the best ones, checks them by sending data, and adds what works to your list with the best one picked. You can close the panel while it looks. A WARP server that stops connecting offers **Find what works**, which looks again and updates it. It took 21 to 42 seconds in 8 runs on a filtered home line in Iran and found a working connection each time. The result says that sites see Cloudflare's IP address but still your country.
 - WARP set up by hand, over MASQUE with a TLS name of your choice such as `chatgpt.com`, on HTTP/2 over TCP or HTTP/3 over QUIC, or over WireGuard on any of 14 ports. It can use WARP's usual IPv4 or IPv6 address or any other. HTTP/3 can start like a call (STUN) and WireGuard with random packets, for networks that cut what they recognise. **WARP settings…** in the server's menu changes these later. If Cloudflare's registration is filtered, connect to a server first and TunRay asks through it. It runs on the bundled Xray.
@@ -38,6 +40,9 @@ versions may change behaviour and settings.
 - Removing a server or a subscription from its menu takes a second press.
 - When another VPN is on, its details open beside the sidebar, and the narrow sidebar has a menu to change who uses the connection.
 - With several servers picked, the right-click menu tests, speed-tests or removes all of them.
+
+- After a drop, sleep or a network change, TunRay reconnects within the same group first. A server from another group takes over only when the group doesn't answer.
+- The connected server shows one ping everywhere, from its delay test. The sidebar, Overview and tray showed the time of the first check instead, which includes setting up the connection and reads several times higher.
 
 ### Removed
 
@@ -401,7 +406,8 @@ versions may change behaviour and settings.
   multiplexing and log detail.
 - A diagnostics report with addresses, names and IDs removed.
 
-[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.10...HEAD
+[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.11...HEAD
+[0.2.11]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.10...v0.2.11
 [0.2.10]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.9...v0.2.10
 [0.2.9]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.8...v0.2.9
 [0.2.8]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.7...v0.2.8
