@@ -980,7 +980,7 @@ export default function VpnApp() {
           phase={phase}
           switching={switching}
           server={phase === 'on' || switching ? live : phase === 'connecting' ? tgt : chosen}
-          verifiedMs={conn?.verified_ms}
+          verifiedMs={live?.delay ?? conn?.verified_ms}
           since={conn?.since}
           mode={modeOf(conn)}
           conflicts={conflicts}

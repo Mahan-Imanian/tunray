@@ -173,7 +173,6 @@ const dict: Record<string, string> = {
   'Test your servers first': 'اول سرورهایتان را تست کنید',
   'Connect · fastest, {ms} ms': 'اتصال · سریع‌ترین، {ms} ms',
   'Connect · test servers first': 'اتصال · اول سرورها را تست کنید',
-  'verified in {ms} ms': 'تأییدشده در {ms} ms',
   'checking it answers…': 'در حال بررسی پاسخ‌گویی…',
   'ready · {ms} ms': 'آماده · {ms} ms',
   'ready, not tested yet': 'آماده، هنوز تست نشده',

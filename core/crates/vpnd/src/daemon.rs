@@ -722,6 +722,15 @@ fn record_connected(e: &mut Results, ms: u32, openvpn: bool) {
     e.tested_at = Some(now_ms());
 }
 
+/// The delay shown for the live server everywhere: its test's, as in the server list, or the connect's check when the
+/// last test didn't pass.
+fn shown_ms(results: &HashMap<String, Results>, id: &str, checked: u32) -> u32 {
+    match results.get(id).and_then(|r| r.real.as_ref()) {
+        Some(LastResult::Ok { ms } | LastResult::Reachable { ms }) => *ms,
+        _ => checked,
+    }
+}
+
 /// How long a passed test lets a connect go live before its check.
 const FRESH_RESULT_MS: u64 = 30 * 60 * 1000;
 
@@ -1423,7 +1432,7 @@ impl Daemon {
                 phase: inner.phase.clone(),
                 live_id: s.map(|s| s.profile.id.clone()).or_else(|| inner.vpn.as_ref().map(|v| v.0.id.clone())).or_else(|| inner.switching_from.clone()),
                 target_id: inner.target.clone(),
-                verified_ms: s.map(|s| s.verified_ms).or_else(|| inner.vpn.as_ref().map(|v| v.1)),
+                verified_ms: s.map(|s| (&s.profile.id, s.verified_ms)).or_else(|| inner.vpn.as_ref().map(|v| (&v.0.id, v.1))).map(|(id, ms)| shown_ms(&inner.results, id, ms)),
                 since: inner.since,
                 socks: s.map(|s| format!("127.0.0.1:{}", s.local.socks_port)),
                 http: s.map(|s| format!("127.0.0.1:{}", s.local.http_port)),
@@ -2660,7 +2669,8 @@ impl Daemon {
                         me.routing_kick.notify_one();
                     }
                     if !reopen {
-                        let detail = if unverified_from.is_some() { format!("{ms} ms in the last test") } else { format!("Verified in {ms} ms") };
+                        let shown = shown_ms(&me.inner.lock().await.results, &profile.id, ms);
+                        let detail = if unverified_from.is_some() || shown != ms { format!("{shown} ms in the last test") } else { format!("Verified in {ms} ms") };
                         me.notice("success", format!("Connected to {name}"), Some(detail));
                     }
                     if let Some(prev) = unverified_from {
@@ -4474,7 +4484,8 @@ impl Daemon {
                 }
                 self.broadcast_state().await;
                 if !reopen {
-                    let detail = if fresh.is_some() { format!("VPN mode, {ms} ms in the last test") } else { format!("VPN mode, verified in {ms} ms") };
+                    let shown = shown_ms(&self.inner.lock().await.results, &profile.id, ms);
+                    let detail = if fresh.is_some() || shown != ms { format!("VPN mode, {shown} ms in the last test") } else { format!("VPN mode, verified in {ms} ms") };
                     self.notice("success", format!("Connected to {}", profile.name), Some(detail));
                 }
                 if self.inner.lock().await.settings.routing != routing {

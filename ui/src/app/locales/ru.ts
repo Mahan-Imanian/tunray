@@ -173,7 +173,6 @@ const dict: Record<string, string> = {
   'Test your servers first': 'Сначала проверьте серверы',
   'Connect · fastest, {ms} ms': 'Подключить · самый быстрый, {ms} ms',
   'Connect · test servers first': 'Подключить · сначала проверьте серверы',
-  'verified in {ms} ms': 'проверен за {ms} ms',
   'checking it answers…': 'проверяем отклик…',
   'ready · {ms} ms': 'готов · {ms} ms',
   'ready, not tested yet': 'готов, ещё не проверен',

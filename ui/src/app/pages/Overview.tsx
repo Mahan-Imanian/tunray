@@ -95,7 +95,7 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
             </li>
             <li>
               <b>{(phase === 'connecting' ? target : undefined)?.name ?? live?.name ?? next?.name ?? t('No server')}</b>
-              <small>{on ? t('verified in {ms} ms', { ms: conn?.verified_ms ?? '–' }) : phase === 'connecting' ? t('checking it answers…') : fastest?.delay != null ? t('ready · {ms} ms', { ms: fastest.delay }) : t('ready, not tested yet')}</small>
+              <small>{on ? ms(live?.delay ?? conn?.verified_ms ?? '–') : phase === 'connecting' ? t('checking it answers…') : fastest?.delay != null ? t('ready · {ms} ms', { ms: fastest.delay }) : t('ready, not tested yet')}</small>
             </li>
             <li>
               <b>{t('Internet')}</b>
