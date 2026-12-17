@@ -932,6 +932,7 @@ impl Inner {
 mod exit;
 #[cfg(test)]
 mod failover_test;
+mod home;
 mod warp_ip;
 mod warp_setup;
 
@@ -1044,6 +1045,8 @@ pub struct Daemon {
     misses: std::sync::atomic::AtomicU32,
     /// Stand-ins that didn't answer since the live server stopped, so the next round tries others.
     tried: std::sync::Mutex<std::collections::HashSet<String>>,
+    /// The group a recovery left, to go back to when it answers again.
+    home: std::sync::Mutex<home::Home>,
     logfile: crate::diagnostics::LogFile,
     /// The automatic WARP setup and what ends it. Kept after it ends, so the window can still show the result.
     warp_scan: std::sync::Mutex<Option<(vpn_ipc::WarpScanView, CancellationToken)>>,
@@ -1176,6 +1179,7 @@ impl Daemon {
             ticks: Default::default(),
             misses: Default::default(),
             tried: Default::default(),
+            home: Default::default(),
             logfile,
         });
         for note in unreadable {
@@ -3041,23 +3045,14 @@ impl Daemon {
     async fn race(self: &Arc<Self>, reason: &'static str, stall: bool) -> Failover {
         use std::time::{Duration, Instant};
         let Some(current) = self.live_profile().await else { return Failover::Busy };
-        let tried = self.tried.lock().map(|t| t.clone()).unwrap_or_default();
         let (candidates, vpn, probe, shaped) = {
             let inner = self.inner.lock().await;
-            let mut last = last_tests(&inner.results);
-            let fresh = crate::resilience::failover_candidates(&current, &inner.profiles, &last, FAILOVER_RACERS);
-            last.extend(tried.iter().map(|id| (id.clone(), None)));
-            let mut next = crate::resilience::failover_candidates(&current, &inner.profiles, &last, FAILOVER_RACERS);
-            // Every stand-in has had its turn, so the rounds start over from the best ones.
-            if next.is_empty() {
-                self.tried.lock().map(|mut t| t.clear()).ok();
-                next = fresh;
-            }
-            (next, inner.vpn.is_some(), inner.settings.probe_url.clone(), shaping(&inner.settings))
+            let candidates = match self.tried.lock() {
+                Ok(mut tried) => crate::resilience::next_racers(&current, &inner.profiles, &last_tests(&inner.results), &mut tried, FAILOVER_RACERS),
+                Err(_) => Vec::new(),
+            };
+            (candidates, inner.vpn.is_some(), inner.settings.probe_url.clone(), shaping(&inner.settings))
         };
-        if let Ok(mut t) = self.tried.lock() {
-            t.extend(candidates.iter().map(|p| p.id.clone()));
-        }
         let recent: Vec<u32> = self.health.lock().map(|h| h.iter().rev().filter_map(|p| p.ms).take(5).collect()).unwrap_or_default();
         // Apps already got nothing back for a while when the traffic shows a stall, so the live server gets less time.
         let grace = crate::resilience::grace(&recent);
@@ -3087,16 +3082,26 @@ impl Daemon {
             return if live.await.is_some_and(|r| r.is_some()) { Failover::Healthy } else { Failover::Down };
         }
         let rank: HashMap<String, u8> = candidates.iter().map(|p| (p.id.clone(), crate::resilience::closeness(&current, p))).collect();
-        let mut pending = rank.clone();
-        let interface = if vpn { tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().ok().and_then(|a| vpn_core::netenv::physical_adapter(&a))).await.ok().flatten() } else { None };
+        let interface = if vpn { self.outside_adapter().await } else { None };
         let opts = TestOptions { concurrency: racers.len(), timeout: Duration::from_secs(5), probe_url: probe, interface, hold: None, shaping: shaped, lookups: vpn };
         let cancel = CancellationToken::new();
         let _stop = cancel.clone().drop_guard();
-        let (tx, mut rx) = mpsc::unbounded_channel::<tester::TestResult>();
-        tokio::spawn(async move {
-            let _ = tester::real_delay_all(&bin, &racers, &opts, &cancel, |r| drop(tx.send(r.clone()))).await;
-        });
-        let (mut winner, mut current_ms, mut race_done): (Option<(String, u32, Instant)>, Option<u32>, bool) = (None, None, false);
+        let start = |racers: Vec<Profile>| {
+            let (tx, rx) = mpsc::unbounded_channel::<tester::TestResult>();
+            let (bin, opts, cancel) = (bin.clone(), opts.clone(), cancel.clone());
+            tokio::spawn(async move {
+                let _ = tester::real_delay_all(&bin, &racers, &opts, &cancel, |r| drop(tx.send(r.clone()))).await;
+            });
+            rx
+        };
+        let mut pending: std::collections::HashSet<String> = racers.iter().map(|p| p.id.clone()).collect();
+        // The group and the live server, which get more than one try before another group's server takes over.
+        let group: Vec<Profile> = racers.iter().filter(|p| rank.get(&p.id).is_none_or(|r| *r < 2)).cloned().collect();
+        let mut rx = start(racers);
+        let mut winner: Option<(String, u32, Instant)> = None;
+        let mut away: Option<(String, u32)> = None;
+        let mut current_ms: Option<u32> = None;
+        let (mut race_done, mut again_at): (bool, Option<Instant>) = (false, None);
         loop {
             tokio::select! {
                 r = &mut live, if !live_done => match r {
@@ -3107,9 +3112,14 @@ impl Daemon {
                     Some(t) => {
                         pending.remove(&t.id);
                         if let Outcome::Ok { ms } = t.outcome {
+                            let of = |id: &str| rank.get(id).copied().unwrap_or(u8::MAX);
                             if t.id == current.id {
                                 current_ms = Some(ms);
-                            } else if winner.as_ref().is_none_or(|(w, ..)| rank.get(&t.id) < rank.get(w)) {
+                            } else if of(&t.id) > 1 {
+                                if away.as_ref().is_none_or(|(a, _)| of(&t.id) < of(a)) {
+                                    away = Some((t.id, ms));
+                                }
+                            } else if winner.as_ref().is_none_or(|(w, ..)| of(&t.id) < of(w)) {
                                 winner = Some((t.id, ms, Instant::now()));
                             }
                         }
@@ -3125,11 +3135,36 @@ impl Daemon {
             if let Some(ms) = current_ms {
                 return self.move_to(&current, &current, ms, reason).await;
             }
-            if let Some((id, ms, at)) = &winner
-                && (race_done || at.elapsed() >= crate::resilience::settle_wait(rank.get(id).copied().unwrap_or(u8::MAX), &pending.values().copied().collect::<Vec<_>>()))
-                && let Some(next) = candidates.iter().find(|p| p.id == *id)
-            {
-                return self.move_to(&current, next, *ms, reason).await;
+            if let Some((id, ms, at)) = &winner {
+                let better: Vec<u8> = pending.iter().filter_map(|p| rank.get(p).copied()).collect();
+                if (race_done || at.elapsed() >= crate::resilience::settle_wait(rank.get(id).copied().unwrap_or(u8::MAX), pending.contains(&current.id), &better))
+                    && let Some(next) = candidates.iter().find(|p| p.id == *id)
+                {
+                    return self.move_to(&current, next, *ms, reason).await;
+                }
+                continue;
+            }
+            // Only another group's server answered. The network works, so the group is tried again until its time is up.
+            if let Some((id, ms)) = &away {
+                if (group.is_empty() || started.elapsed() >= crate::resilience::LEAVE_GROUP_AFTER)
+                    && let Some(next) = candidates.iter().find(|p| p.id == *id)
+                {
+                    return self.move_to(&current, next, *ms, reason).await;
+                }
+                if pending.iter().any(|p| group.iter().any(|g| g.id == *p)) {
+                    continue;
+                }
+                match again_at {
+                    None => again_at = Some(Instant::now() + Duration::from_secs(1)),
+                    Some(t) if Instant::now() >= t => {
+                        again_at = None;
+                        pending = group.iter().map(|p| p.id.clone()).collect();
+                        rx = start(group.clone());
+                        race_done = false;
+                    }
+                    Some(_) => {}
+                }
+                continue;
             }
             if race_done && live_done {
                 return Failover::Down;
@@ -3168,6 +3203,7 @@ impl Daemon {
                 e.tested_at = Some(now_ms());
             }
             self.push_log("warning", "app", format!("{} stopped answering {reason}, so TunRay moved to {} in {took} ms", from.name, to.name));
+            self.note_recovery_move(from, to);
             self.notice("warning", format!("Switched to {}", to.name), Some(format!("{} stopped answering {reason}", from.name)));
         }
         Failover::Moved
@@ -3185,8 +3221,7 @@ impl Daemon {
         let Some(current) = self.live_profile().await else { return };
         let candidates = {
             let inner = self.inner.lock().await;
-            let last: HashMap<String, Option<u32>> = inner.results.iter().filter(|(_, r)| matches!(r.real, Some(LastResult::Failed { .. }))).map(|(id, _)| (id.clone(), None)).collect();
-            crate::resilience::failover_candidates(&current, &inner.profiles, &last, FAILOVER_RACERS)
+            crate::resilience::next_racers(&current, &inner.profiles, &last_tests(&inner.results), &mut Default::default(), FAILOVER_RACERS)
         };
         let mut names: Vec<String> = std::iter::once(&current).chain(&candidates).map(|p| p.address.clone()).filter(|a| a.parse::<std::net::IpAddr>().is_err()).collect();
         names.sort();
@@ -3224,11 +3259,15 @@ impl Daemon {
                 let order = if inner.settings.auto_switch { crate::resilience::fallback_order(p, &inner.profiles, &last_tests(&inner.results), 4) } else { vec![p.id.clone()] };
                 (p.id.clone(), order)
             });
-            let names: HashMap<String, String> = inner.profiles.iter().map(|p| (p.id.clone(), p.name.clone())).collect();
-            (live, names)
+            (live, inner.profiles.iter().map(|p| (p.id.clone(), p.clone())).collect::<HashMap<String, Profile>>())
         };
-        if let Some((current, order)) = live {
-            let name = |id: &str| names.get(id).cloned().unwrap_or_else(|| "the server".into());
+        if let Some((current, mut order)) = live {
+            let name = |id: &str| names.get(id).map(|p| p.name.clone()).unwrap_or_else(|| "the server".into());
+            let group = |id: &str| names.get(id).map(|p| p.group.as_str());
+            // The network may only just be coming back, so the server gets one more try before another group's.
+            if let Some(i) = order.iter().position(|id| group(id) != group(&current)) {
+                order.insert(i, current.clone());
+            }
             self.push_log("warning", "app", format!("{} stopped answering {reason}; trying to recover", name(&current)));
             let mut recovered = false;
             for id in order {
@@ -3236,6 +3275,9 @@ impl Daemon {
                     if id == current {
                         self.notice("info", "Reconnected", Some(format!("{} answers again {reason}", name(&id))));
                     } else {
+                        if let (Some(from), Some(to)) = (names.get(&current), names.get(&id)) {
+                            self.note_recovery_move(from, to);
+                        }
                         self.notice("warning", format!("Switched to {}", name(&id)), Some(format!("{} stopped answering {reason}", name(&current))));
                     }
                     recovered = true;
@@ -3315,6 +3357,7 @@ impl Daemon {
                 let t = me.clone();
                 tokio::spawn(async move { t.tick_traffic().await });
                 me.watch_exit().await;
+                me.watch_home().await;
 
                 let now = Instant::now();
                 if crate::resilience::slept(now - last_tick) {
@@ -4115,8 +4158,12 @@ impl Daemon {
             let (order, names) = {
                 let inner = self.inner.lock().await;
                 let Some(dropped) = inner.profiles.iter().find(|p| p.id == id) else { return };
-                let order = if inner.settings.auto_switch { crate::resilience::fallback_order(dropped, &inner.profiles, &last_tests(&inner.results), 3) } else { vec![id.clone()] };
-                let names: HashMap<String, String> = inner.profiles.iter().map(|p| (p.id.clone(), p.name.clone())).collect();
+                let mut order = if inner.settings.auto_switch { crate::resilience::fallback_order(dropped, &inner.profiles, &last_tests(&inner.results), 4) } else { vec![id.clone()] };
+                let names: HashMap<String, Profile> = inner.profiles.iter().map(|p| (p.id.clone(), p.clone())).collect();
+                // Only the group in the first round: the drop may have been a short one.
+                if round == 0 {
+                    order.retain(|c| names.get(c).is_some_and(|p| p.group == dropped.group));
+                }
                 (order, names)
             };
             // Counts as a recovery, so each failed try goes to the log instead of a notice.
@@ -4134,13 +4181,16 @@ impl Daemon {
                 }
             }
             self.recovering.store(false, std::sync::atomic::Ordering::SeqCst);
-            let name = |i: &str| names.get(i).cloned().unwrap_or_else(|| "the server".into());
+            let name = |i: &str| names.get(i).map(|p| p.name.clone()).unwrap_or_else(|| "the server".into());
             match back {
                 Some(c) if c == id => {
                     self.notice("info", "Reconnected", Some(format!("VPN mode runs again through {}, so traffic is no longer blocked", name(&c))));
                     return;
                 }
                 Some(c) => {
+                    if let (Some(from), Some(to)) = (names.get(&id), names.get(&c)) {
+                        self.note_recovery_move(from, to);
+                    }
                     self.notice("warning", format!("Switched to {}", name(&c)), Some(format!("{} didn't start again. VPN mode runs through {}, so traffic is no longer blocked", name(&id), name(&c))));
                     return;
                 }

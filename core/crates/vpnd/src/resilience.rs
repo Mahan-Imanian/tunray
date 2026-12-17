@@ -46,42 +46,73 @@ pub fn closeness(current: &Profile, p: &Profile) -> u8 {
     }
 }
 
-/// How long a server outside the live one's group waits for the group to answer.
-pub const GROUP_WAIT: Duration = Duration::from_secs(2);
+/// How long a whole group gets, over more than one try, before a recovery leaves it for another group's server.
+pub const LEAVE_GROUP_AFTER: Duration = Duration::from_secs(8);
 
-/// How long a stand-in that answered waits for closer ones still being tried. `pending` is their closeness.
-pub fn settle_wait(rank: u8, pending: &[u8]) -> Duration {
-    match pending.iter().min() {
-        Some(best) if *best < 2 && rank >= 2 => GROUP_WAIT,
-        Some(best) if *best < rank => Duration::from_millis(300),
-        _ => Duration::ZERO,
+/// How long a stand-in from the group that answered waits for a better one still being tried. The live server itself
+/// is the best: it keeps its place and the address sites see. `pending` is the closeness of the others.
+pub fn settle_wait(rank: u8, itself: bool, pending: &[u8]) -> Duration {
+    if itself {
+        Duration::from_millis(1000)
+    } else if pending.iter().any(|p| *p < rank) {
+        Duration::from_millis(300)
+    } else {
+        Duration::ZERO
     }
 }
 
-/// Servers to race when the live one stops answering, best bets first: the live server's group by last result
-/// (siblings first, untested ones last), then other groups' working servers. Never ones that failed their last
-/// test, nor OpenVPN servers, which take too long to try. `last` maps a server to its last result: Some(ms) worked,
-/// None failed, missing never tested.
+/// Servers to fall back on when the live one stops answering, best bets first: the whole group of the live server by
+/// last result (siblings first, then untested ones, then ones that failed), then other groups' working servers. One
+/// failed test says little, so it only puts a server of the group last. Never OpenVPN servers, which take too long to
+/// try. `last` maps a server to its last result: Some(ms) worked, None failed, missing never tested.
 pub fn failover_candidates(current: &Profile, all: &[Profile], last: &HashMap<String, Option<u32>>, max: usize) -> Vec<Profile> {
-    let mut list: Vec<(u8, u32, &Profile)> = all
+    let mut list: Vec<(bool, u8, u8, u32, &Profile)> = all
         .iter()
         .filter(|p| p.id != current.id && !matches!(p.protocol, Protocol::OpenVpn { .. }))
         .filter_map(|p| {
-            let ms = match last.get(&p.id) {
-                Some(None) => return None,
-                Some(Some(ms)) => *ms,
-                None => u32::MAX,
+            let (state, ms) = match last.get(&p.id) {
+                Some(Some(ms)) => (0, *ms),
+                None => (1, u32::MAX),
+                Some(None) => (2, u32::MAX),
             };
             let rank = closeness(current, p);
-            if rank == 3 && ms == u32::MAX {
+            if (rank == 3 && state > 0) || (rank == 2 && state == 2) {
                 return None;
             }
-            Some((rank, ms, p))
+            Some((rank > 1, state, rank, ms, p))
         })
         .collect();
-    list.sort_by_key(|(rank, ms, _)| (*rank, *ms));
-    list.into_iter().take(max).map(|(_, _, p)| p.clone()).collect()
+    list.sort_by_key(|(away, state, rank, ms, _)| (*away, *state, *rank, *ms));
+    list.into_iter().take(max).map(|(.., p)| p.clone()).collect()
 }
+
+/// The servers one round races, at most `max`: the group first, with one place for another group's best. `tried` had
+/// their turn in earlier rounds and wait until the rest of their kind had theirs too.
+pub fn next_racers(current: &Profile, all: &[Profile], last: &HashMap<String, Option<u32>>, tried: &mut std::collections::HashSet<String>, max: usize) -> Vec<Profile> {
+    let (group, other): (Vec<Profile>, Vec<Profile>) = failover_candidates(current, all, last, usize::MAX).into_iter().partition(|p| p.group == current.group);
+    let mut turn = |list: Vec<Profile>, n: usize| {
+        if list.len() <= n || list.iter().all(|p| tried.contains(&p.id)) {
+            tried.retain(|id| !list.iter().any(|p| p.id == *id));
+        }
+        let next: Vec<Profile> = list.into_iter().filter(|p| !tried.contains(&p.id)).take(n).collect();
+        tried.extend(next.iter().map(|p| p.id.clone()));
+        next
+    };
+    let mut racers = turn(group, max.saturating_sub(usize::from(!other.is_empty())));
+    let left = max.saturating_sub(racers.len());
+    racers.extend(turn(other, left));
+    racers
+}
+
+/// How long after leaving a group the first look back is, longer each time the group was left again soon after.
+pub fn home_wait(again: u32) -> Duration {
+    (Duration::from_secs(20) * 2u32.pow(again.min(6))).min(HOME_WAIT_MAX)
+}
+pub const HOME_WAIT_MAX: Duration = Duration::from_secs(600);
+/// Between the first pass of the group that was left and the one that confirms it.
+pub const HOME_CONFIRM: Duration = Duration::from_secs(8);
+/// Leaving the same group again within this long makes the next look back wait longer.
+pub const LEFT_LATELY: Duration = Duration::from_secs(900);
 
 /// Apps kept sending for this long and nothing came back from the server.
 pub const STALL_AFTER: Duration = Duration::from_secs(2);
@@ -214,21 +245,50 @@ mod tests {
         let last: HashMap<String, Option<u32>> = [("away", Some(50)), ("slow", Some(900)), ("fast", Some(300)), ("dead", None)].into_iter().map(|(k, v)| (k.to_string(), v)).collect();
         assert_eq!(fallback_order(&live, &all, &last, 4), ["live", "fast", "slow", "away"], "the group first, and one place for another group");
         assert_eq!(fallback_order(&live, &all, &last, 3), ["live", "fast", "away"]);
-        assert_eq!(fallback_order(&live, &all, &last, 10), ["live", "fast", "slow", "untested", "away"]);
+        assert_eq!(fallback_order(&live, &all, &last, 10), ["live", "fast", "slow", "untested", "dead", "away"]);
         assert_eq!(fallback_order(&live, &all[..2], &last, 4), ["live", "away"], "nothing else in the group");
         assert_eq!(fallback_order(&live, &all[2..], &last, 3), ["live", "fast", "slow"], "no other group");
         assert_eq!(fallback_order(&live, &[], &HashMap::new(), 4), ["live"]);
     }
 
     #[test]
-    fn a_server_outside_the_group_waits_for_the_group() {
-        let (none, short, long) = (Duration::ZERO, Duration::from_millis(300), GROUP_WAIT);
-        assert_eq!(settle_wait(0, &[1, 3]), none, "nothing better is left");
-        assert_eq!(settle_wait(1, &[0]), short);
-        assert_eq!(settle_wait(3, &[1]), long);
-        assert_eq!(settle_wait(2, &[0, 3]), long);
-        assert_eq!(settle_wait(3, &[2]), short);
-        assert_eq!(settle_wait(3, &[]), none, "the group has all failed");
+    fn a_failed_test_never_leaves_only_another_group() {
+        // Seen live: a background test failed for the whole group, and the next hiccup moved to WARP without trying it.
+        let live = link("live", "cdn.example.com", "g");
+        let all = vec![live.clone(), link("warp", "w.example.com", "warp"), link("b", "b.example.com", "g"), link("c", "c.example.com", "g")];
+        let last: HashMap<String, Option<u32>> = [("live", None), ("b", None), ("c", None), ("warp", Some(70))].into_iter().map(|(k, v)| (k.to_string(), v)).collect();
+        assert_eq!(fallback_order(&live, &all, &last, 4), ["live", "b", "c", "warp"]);
+        let mut tried = Default::default();
+        for _ in 0..3 {
+            let ids: Vec<String> = next_racers(&live, &all, &last, &mut tried, 5).into_iter().map(|p| p.id).collect();
+            assert_eq!(ids, ["b", "c", "warp"], "a small group is tried in full every round");
+        }
+    }
+
+    #[test]
+    fn a_big_group_takes_turns() {
+        let live = link("live", "cdn.example.com", "g");
+        let mut all = vec![live.clone(), link("w1", "w.example.com", "warp"), link("w2", "x.example.com", "warp")];
+        all.extend((0..7).map(|i| link(&format!("s{i}"), &format!("s{i}.example.com"), "g")));
+        let last: HashMap<String, Option<u32>> = (0..7).map(|i| (format!("s{i}"), Some(100 + i))).chain([("w1".to_string(), Some(50)), ("w2".to_string(), Some(60))]).collect();
+        let mut tried = Default::default();
+        let mut round = || next_racers(&live, &all, &last, &mut tried, 5).into_iter().map(|p| p.id).collect::<Vec<_>>();
+        assert_eq!(round(), ["s0", "s1", "s2", "s3", "w1"]);
+        assert_eq!(round(), ["s4", "s5", "s6", "w1", "w2"], "places the group leaves go to other groups");
+        assert_eq!(round(), ["s0", "s1", "s2", "s3", "w1"], "then from the best again");
+    }
+
+    #[test]
+    fn a_stand_in_waits_for_better_ones() {
+        let (none, short) = (Duration::ZERO, Duration::from_millis(300));
+        assert_eq!(settle_wait(0, false, &[1, 3]), none, "nothing better is left");
+        assert_eq!(settle_wait(1, false, &[0]), short);
+        assert_eq!(settle_wait(1, true, &[]), Duration::from_secs(1), "the live server may only have been stuck");
+    }
+
+    #[test]
+    fn the_look_back_waits_longer_each_time() {
+        assert_eq!([0, 1, 2, 5, 40].map(|n| home_wait(n).as_secs()), [20, 40, 80, 600, 600]);
     }
 
     fn link(id: &str, sni: &str, group: &str) -> Profile {
@@ -253,7 +313,7 @@ mod tests {
         ];
         let last: HashMap<String, Option<u32>> = [("fast", Some(90)), ("sib", Some(400)), ("dead", None), ("away", Some(50))].into_iter().map(|(k, v)| (k.to_string(), v)).collect();
         let ids: Vec<String> = failover_candidates(&live, &all, &last, 10).into_iter().map(|p| p.id).collect();
-        assert_eq!(ids, ["sib", "fast", "untested", "away-sib", "away"]);
+        assert_eq!(ids, ["sib", "fast", "untested", "dead", "away", "away-sib"]);
         assert_eq!(failover_candidates(&live, &all, &last, 2).len(), 2);
         assert!(same_backend(&live, &all[2]) && !same_backend(&live, &all[1]));
     }

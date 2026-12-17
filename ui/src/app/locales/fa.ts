@@ -274,7 +274,7 @@ const dict: Record<string, string> = {
   'Not yet': 'به‌زودی',
   "Every app, through a virtual adapter. Still being tested, and it won't start while another VPN is on.": 'همهٔ برنامه‌ها، از طریق یک آداپتور مجازی. هنوز در حال آزمایش است و وقتی VPN دیگری روشن باشد اجرا نمی‌شود.',
   'Recover on its own': 'بازیابی خودکار',
-  'If your server stops answering, after sleep or a network change, reconnect it, then switch to the fastest working server. The connection stays up until a replacement answers.': 'اگر سرورتان پس از خواب سیستم یا تغییر شبکه پاسخ ندهد، دوباره به آن وصل می‌شود و بعد به سریع‌ترین سرور سالم می‌رود. تا وقتی سرور جایگزین پاسخ ندهد، اتصال برقرار می‌ماند.',
+  "If your server stops answering, or after sleep or a network change, TunRay reconnects it, then tries the other servers in its group. It uses another group only when none of them answers, and goes back once they do. The connection stays up until a replacement answers.": "اگر سرورتان جواب ندهد، یا پس از خواب سیستم و تغییر شبکه، TunRay دوباره به آن وصل می‌شود و بعد سراغ سرورهای دیگر همان گروه می‌رود. فقط وقتی هیچ‌کدام جواب ندهند از گروه دیگری استفاده می‌کند و وقتی دوباره جواب بدهند به همان گروه برمی‌گردد. تا وقتی سرور جایگزین جواب ندهد، اتصال برقرار می‌ماند.",
   'Automatic recovery is on': 'بازیابی خودکار روشن شد',
   'Automatic recovery is off: the app only reconnects the same server': 'بازیابی خودکار خاموش شد: برنامه فقط به همان سرور دوباره وصل می‌شود',
   'Servers at once': 'سرورهای هم‌زمان',

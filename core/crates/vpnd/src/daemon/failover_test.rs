@@ -65,8 +65,8 @@ async fn a_dead_server_is_replaced_from_its_group_first() {
         inner.settings.auto_switch = true;
         inner.settings.probe_url = "http://probe.test/generate_204".into();
         (inner.settings.socks_port, inner.settings.http_port) = (free_port().await, free_port().await);
-        for (p, ms) in [(&live, 7), (&near, 800), (&away, 6)] {
-            inner.results.entry(p.id.clone()).or_default().real = Some(LastResult::Ok { ms });
+        for (p, ms) in [(&live, Some(7)), (&near, None), (&away, Some(6))] {
+            inner.results.entry(p.id.clone()).or_default().real = Some(ms.map_or(LastResult::Failed { reason: "It didn't answer in time".into() }, |ms| LastResult::Ok { ms }));
             inner.profiles.push(p.clone());
         }
     }
@@ -76,11 +76,20 @@ async fn a_dead_server_is_replaced_from_its_group_first() {
 
     live_up.store(false, SeqCst);
     daemon.after_miss("in the test", true).await;
-    assert_eq!(daemon.live_profile().await.map(|p| p.name).as_deref(), Some("near"), "its group goes first, though another one is faster");
+    assert_eq!(daemon.live_profile().await.map(|p| p.name).as_deref(), Some("near"), "its group goes first, though its last test failed and another one is faster");
 
     near_up.store(false, SeqCst);
     daemon.after_miss("in the test", true).await;
     assert_eq!(daemon.live_profile().await.map(|p| p.name).as_deref(), Some("away"), "nothing in the group answers");
+
+    // Once the group answers again, two checks in a row bring the connection back to it.
+    for (up, back) in [(false, "away"), (true, "away"), (true, "near")] {
+        near_up.store(up, SeqCst);
+        daemon.look_home_now().await;
+        assert_eq!(daemon.live_profile().await.map(|p| p.name).as_deref(), Some(back));
+    }
+    daemon.look_home_now().await;
+    assert_eq!(daemon.live_profile().await.map(|p| p.name).as_deref(), Some("near"), "nothing left to go back to");
 
     drop(daemon);
     let _ = std::fs::remove_dir_all(&dir);

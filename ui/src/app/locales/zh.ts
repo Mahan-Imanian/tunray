@@ -274,7 +274,7 @@ const dict: Record<string, string> = {
   'Not yet': '即将推出',
   "Every app, through a virtual adapter. Still being tested, and it won't start while another VPN is on.": '通过虚拟网卡代理所有应用。仍在测试中，其他 VPN 开启时无法启动。',
   'Recover on its own': '自动恢复',
-  'If your server stops answering, after sleep or a network change, reconnect it, then switch to the fastest working server. The connection stays up until a replacement answers.': '当服务器在休眠或网络切换后无响应时，先重连该服务器，再切换到最快的可用服务器。在替代服务器响应之前，连接不会中断。',
+  "If your server stops answering, or after sleep or a network change, TunRay reconnects it, then tries the other servers in its group. It uses another group only when none of them answers, and goes back once they do. The connection stays up until a replacement answers.": "服务器停止响应时，或在睡眠和网络变化之后，TunRay 会先重新连接它，再尝试同组的其他服务器。只有它们都不响应时才使用其他组，恢复后会切换回来。在替代服务器响应之前，连接会一直保持。",
   'Automatic recovery is on': '自动恢复已开启',
   'Automatic recovery is off: the app only reconnects the same server': '自动恢复已关闭：仅重连同一服务器',
   'Servers at once': '并发数',

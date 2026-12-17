@@ -450,7 +450,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                 <label className="srow">
                   <span>
                     <b>{t('Recover on its own')}</b>
-                    <small>{t('If your server stops answering, after sleep or a network change, reconnect it, then switch to the fastest working server. The connection stays up until a replacement answers.')}</small>
+                    <small>{t('If your server stops answering, or after sleep or a network change, TunRay reconnects it, then tries the other servers in its group. It uses another group only when none of them answers, and goes back once they do. The connection stays up until a replacement answers.')}</small>
                   </span>
                   <Switch checked={settings?.auto_switch ?? true} disabled={disabled} onCheckedChange={(v) => settings && save({ ...settings, auto_switch: v }, v ? t('Automatic recovery is on') : t('Automatic recovery is off: the app only reconnects the same server'))} aria-label={t('Recover on its own')} className={SWITCH_CLS} />
                 </label>
