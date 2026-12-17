@@ -3,18 +3,25 @@
 //! Decisions for keeping a connection alive without the user: what to try when the server stops
 //! answering, and how to notice that the PC slept or the network changed.
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use vpn_core::model::{Profile, Protocol, Security};
 use vpn_core::netenv::Adapter;
 use vpn_core::xray::stats::Counters;
 
-/// The same server first (after sleep or a network change a fresh connection usually fixes it), then servers that passed
-/// their last test, fastest first.
-pub fn fallback_order(current: &str, candidates: &[(String, Option<u32>)], max: usize) -> Vec<String> {
-    let mut rest: Vec<&(String, Option<u32>)> = candidates.iter().filter(|(id, ms)| id != current && ms.is_some()).collect();
-    rest.sort_by_key(|(_, ms)| ms.unwrap_or(u32::MAX));
-    std::iter::once(current.to_string()).chain(rest.into_iter().map(|(id, _)| id.clone())).take(max).collect()
+/// Servers to try one after another: the same one first (after sleep or a network change a fresh connection usually
+/// fixes it), then its group. The last place goes to the best server of another group, so a group that is down as a
+/// whole doesn't hold the connection back.
+pub fn fallback_order(current: &Profile, all: &[Profile], last: &HashMap<String, Option<u32>>, max: usize) -> Vec<String> {
+    let (group, other): (Vec<Profile>, Vec<Profile>) = failover_candidates(current, all, last, usize::MAX).into_iter().partition(|p| p.group == current.group);
+    let rest = max.saturating_sub(1);
+    let from_group = if other.is_empty() { rest } else { rest.saturating_sub(1) };
+    let mut order = vec![current.id.clone()];
+    order.extend(group.into_iter().take(from_group).map(|p| p.id));
+    let left = max.saturating_sub(order.len());
+    order.extend(other.into_iter().take(left).map(|p| p.id));
+    order
 }
 
 /// The same account and the same TLS name or REALITY key: most likely the same provider's server at another address,
@@ -28,11 +35,34 @@ pub fn same_backend(a: &Profile, b: &Profile) -> bool {
     a.id != b.id && a.protocol == b.protocol && !matches!(a.protocol, Protocol::OpenVpn { .. }) && key(a) == key(b)
 }
 
-/// Servers to race when the live one stops answering, best bets first: the live server's siblings, then its group by
-/// last result (untested after working ones), then other groups' working servers. Never ones that failed their last
+/// How good a stand-in is, lower first: the live server's siblings in its group, the rest of its group, siblings in
+/// other groups, then everything else.
+pub fn closeness(current: &Profile, p: &Profile) -> u8 {
+    match (p.group == current.group, same_backend(current, p)) {
+        (true, true) => 0,
+        (true, false) => 1,
+        (false, true) => 2,
+        (false, false) => 3,
+    }
+}
+
+/// How long a server outside the live one's group waits for the group to answer.
+pub const GROUP_WAIT: Duration = Duration::from_secs(2);
+
+/// How long a stand-in that answered waits for closer ones still being tried. `pending` is their closeness.
+pub fn settle_wait(rank: u8, pending: &[u8]) -> Duration {
+    match pending.iter().min() {
+        Some(best) if *best < 2 && rank >= 2 => GROUP_WAIT,
+        Some(best) if *best < rank => Duration::from_millis(300),
+        _ => Duration::ZERO,
+    }
+}
+
+/// Servers to race when the live one stops answering, best bets first: the live server's group by last result
+/// (siblings first, untested ones last), then other groups' working servers. Never ones that failed their last
 /// test, nor OpenVPN servers, which take too long to try. `last` maps a server to its last result: Some(ms) worked,
 /// None failed, missing never tested.
-pub fn failover_candidates(current: &Profile, all: &[Profile], last: &std::collections::HashMap<String, Option<u32>>, max: usize) -> Vec<Profile> {
+pub fn failover_candidates(current: &Profile, all: &[Profile], last: &HashMap<String, Option<u32>>, max: usize) -> Vec<Profile> {
     let mut list: Vec<(u8, u32, &Profile)> = all
         .iter()
         .filter(|p| p.id != current.id && !matches!(p.protocol, Protocol::OpenVpn { .. }))
@@ -42,15 +72,10 @@ pub fn failover_candidates(current: &Profile, all: &[Profile], last: &std::colle
                 Some(Some(ms)) => *ms,
                 None => u32::MAX,
             };
-            let rank = if same_backend(current, p) {
-                0
-            } else if p.group == current.group {
-                1
-            } else if ms == u32::MAX {
+            let rank = closeness(current, p);
+            if rank == 3 && ms == u32::MAX {
                 return None;
-            } else {
-                2
-            };
+            }
             Some((rank, ms, p))
         })
         .collect();
@@ -176,11 +201,34 @@ mod tests {
     }
 
     #[test]
-    fn retries_the_same_server_then_the_fastest_working_ones() {
-        let c = vec![("a".to_string(), Some(800)), ("b".to_string(), Some(300)), ("c".to_string(), None), ("d".to_string(), Some(500))];
-        assert_eq!(fallback_order("a", &c, 4), vec!["a", "b", "d"]);
-        assert_eq!(fallback_order("a", &c, 2), vec!["a", "b"]);
-        assert_eq!(fallback_order("x", &[], 4), vec!["x"], "with nothing tested, only the reconnect is tried");
+    fn reconnects_within_the_group_before_leaving_it() {
+        let live = link("live", "cdn.example.com", "g");
+        let all = vec![
+            live.clone(),
+            link("away", "z.example.com", "h"),
+            link("slow", "a.example.com", "g"),
+            link("fast", "b.example.com", "g"),
+            link("untested", "c.example.com", "g"),
+            link("dead", "d.example.com", "g"),
+        ];
+        let last: HashMap<String, Option<u32>> = [("away", Some(50)), ("slow", Some(900)), ("fast", Some(300)), ("dead", None)].into_iter().map(|(k, v)| (k.to_string(), v)).collect();
+        assert_eq!(fallback_order(&live, &all, &last, 4), ["live", "fast", "slow", "away"], "the group first, and one place for another group");
+        assert_eq!(fallback_order(&live, &all, &last, 3), ["live", "fast", "away"]);
+        assert_eq!(fallback_order(&live, &all, &last, 10), ["live", "fast", "slow", "untested", "away"]);
+        assert_eq!(fallback_order(&live, &all[..2], &last, 4), ["live", "away"], "nothing else in the group");
+        assert_eq!(fallback_order(&live, &all[2..], &last, 3), ["live", "fast", "slow"], "no other group");
+        assert_eq!(fallback_order(&live, &[], &HashMap::new(), 4), ["live"]);
+    }
+
+    #[test]
+    fn a_server_outside_the_group_waits_for_the_group() {
+        let (none, short, long) = (Duration::ZERO, Duration::from_millis(300), GROUP_WAIT);
+        assert_eq!(settle_wait(0, &[1, 3]), none, "nothing better is left");
+        assert_eq!(settle_wait(1, &[0]), short);
+        assert_eq!(settle_wait(3, &[1]), long);
+        assert_eq!(settle_wait(2, &[0, 3]), long);
+        assert_eq!(settle_wait(3, &[2]), short);
+        assert_eq!(settle_wait(3, &[]), none, "the group has all failed");
     }
 
     fn link(id: &str, sni: &str, group: &str) -> Profile {
@@ -191,7 +239,7 @@ mod tests {
     }
 
     #[test]
-    fn siblings_go_first_then_the_group_then_other_groups_working_servers() {
+    fn the_group_goes_first_then_other_groups_working_servers() {
         let live = link("live", "cdn.example.com", "g");
         let all = vec![
             live.clone(),
@@ -201,10 +249,11 @@ mod tests {
             link("dead", "y.example.com", "g"),
             link("away", "z.example.com", "h"),
             link("away-untested", "w.example.com", "h"),
+            link("away-sib", "cdn.example.com", "h"),
         ];
-        let last: std::collections::HashMap<String, Option<u32>> = [("fast", Some(90)), ("sib", Some(400)), ("dead", None), ("away", Some(50))].into_iter().map(|(k, v)| (k.to_string(), v)).collect();
+        let last: HashMap<String, Option<u32>> = [("fast", Some(90)), ("sib", Some(400)), ("dead", None), ("away", Some(50))].into_iter().map(|(k, v)| (k.to_string(), v)).collect();
         let ids: Vec<String> = failover_candidates(&live, &all, &last, 10).into_iter().map(|p| p.id).collect();
-        assert_eq!(ids, ["sib", "fast", "untested", "away"]);
+        assert_eq!(ids, ["sib", "fast", "untested", "away-sib", "away"]);
         assert_eq!(failover_candidates(&live, &all, &last, 2).len(), 2);
         assert!(same_backend(&live, &all[2]) && !same_backend(&live, &all[1]));
     }

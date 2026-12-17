@@ -731,6 +731,18 @@ fn shown_ms(results: &HashMap<String, Results>, id: &str, checked: u32) -> u32 {
     }
 }
 
+/// Each server's last test for picking a stand-in: Some(ms) passed, None failed, missing for the rest.
+fn last_tests(results: &HashMap<String, Results>) -> HashMap<String, Option<u32>> {
+    results
+        .iter()
+        .filter_map(|(id, r)| match &r.real {
+            Some(LastResult::Ok { ms }) => Some((id.clone(), Some(*ms))),
+            Some(LastResult::Failed { .. }) => Some((id.clone(), None)),
+            _ => None,
+        })
+        .collect()
+}
+
 /// How long a passed test lets a connect go live before its check.
 const FRESH_RESULT_MS: u64 = 30 * 60 * 1000;
 
@@ -917,6 +929,8 @@ impl Inner {
     }
 }
 
+#[cfg(test)]
+mod failover_test;
 mod warp_ip;
 mod warp_setup;
 
@@ -3026,15 +3040,7 @@ impl Daemon {
         let tried = self.tried.lock().map(|t| t.clone()).unwrap_or_default();
         let (candidates, vpn, probe, shaped) = {
             let inner = self.inner.lock().await;
-            let mut last: HashMap<String, Option<u32>> = inner
-                .results
-                .iter()
-                .filter_map(|(id, r)| match &r.real {
-                    Some(LastResult::Ok { ms }) => Some((id.clone(), Some(*ms))),
-                    Some(LastResult::Failed { .. }) => Some((id.clone(), None)),
-                    _ => None,
-                })
-                .collect();
+            let mut last = last_tests(&inner.results);
             let fresh = crate::resilience::failover_candidates(&current, &inner.profiles, &last, FAILOVER_RACERS);
             last.extend(tried.iter().map(|id| (id.clone(), None)));
             let mut next = crate::resilience::failover_candidates(&current, &inner.profiles, &last, FAILOVER_RACERS);
@@ -3076,7 +3082,8 @@ impl Daemon {
         if racers.is_empty() {
             return if live.await.is_some_and(|r| r.is_some()) { Failover::Healthy } else { Failover::Down };
         }
-        let siblings: Vec<String> = candidates.iter().filter(|p| crate::resilience::same_backend(&current, p)).map(|p| p.id.clone()).collect();
+        let rank: HashMap<String, u8> = candidates.iter().map(|p| (p.id.clone(), crate::resilience::closeness(&current, p))).collect();
+        let mut pending = rank.clone();
         let interface = if vpn { tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().ok().and_then(|a| vpn_core::netenv::physical_adapter(&a))).await.ok().flatten() } else { None };
         let opts = TestOptions { concurrency: racers.len(), timeout: Duration::from_secs(5), probe_url: probe, interface, hold: None, shaping: shaped, lookups: vpn };
         let cancel = CancellationToken::new();
@@ -3093,11 +3100,14 @@ impl Daemon {
                     _ => return Failover::Healthy,
                 },
                 r = rx.recv(), if !race_done => match r {
-                    Some(t) => if let Outcome::Ok { ms } = t.outcome {
-                        if t.id == current.id {
-                            current_ms = Some(ms);
-                        } else if winner.as_ref().is_none_or(|(w, ..)| !siblings.contains(w) && siblings.contains(&t.id)) {
-                            winner = Some((t.id, ms, Instant::now()));
+                    Some(t) => {
+                        pending.remove(&t.id);
+                        if let Outcome::Ok { ms } = t.outcome {
+                            if t.id == current.id {
+                                current_ms = Some(ms);
+                            } else if winner.as_ref().is_none_or(|(w, ..)| rank.get(&t.id) < rank.get(w)) {
+                                winner = Some((t.id, ms, Instant::now()));
+                            }
                         }
                     },
                     None => race_done = true,
@@ -3112,7 +3122,7 @@ impl Daemon {
                 return self.move_to(&current, &current, ms, reason).await;
             }
             if let Some((id, ms, at)) = &winner
-                && (siblings.contains(id) || siblings.is_empty() || race_done || at.elapsed() >= Duration::from_millis(300))
+                && (race_done || at.elapsed() >= crate::resilience::settle_wait(rank.get(id).copied().unwrap_or(u8::MAX), &pending.values().copied().collect::<Vec<_>>()))
                 && let Some(next) = candidates.iter().find(|p| p.id == *id)
             {
                 return self.move_to(&current, next, *ms, reason).await;
@@ -3196,7 +3206,7 @@ impl Daemon {
         }
     }
 
-    /// Reconnects the live server, then tries the fastest working ones.
+    /// Reconnects the live server, then tries its group, then another group's best.
     /// The current session stays up until a replacement passes its check.
     async fn recover_connection(self: &Arc<Self>, reason: &str) {
         if self.recovering.swap(true, std::sync::atomic::Ordering::SeqCst) {
@@ -3204,32 +3214,18 @@ impl Daemon {
         }
         // After sleep or a network change, the core starts afresh, so it binds to the network as it is now.
         self.fresh_start.store(true, std::sync::atomic::Ordering::SeqCst);
-        let (current, candidates, auto, names) = {
+        let (live, names) = {
             let inner = self.inner.lock().await;
-            let current = inner.session.as_ref().map(|s| s.profile.id.clone()).or_else(|| inner.vpn.as_ref().map(|v| v.0.id.clone()));
-            // Outside VPN mode an OpenVPN server can't take over.
-            let vpn_mode = inner.settings.vpn_mode;
-            let candidates: Vec<(String, Option<u32>)> = inner
-                .profiles
-                .iter()
-                .filter(|p| vpn_mode || !matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }))
-                .map(|p| {
-                    (
-                        p.id.clone(),
-                        match inner.results.get(&p.id).and_then(|r| r.real.clone()) {
-                            Some(LastResult::Ok { ms }) => Some(ms),
-                            _ => None,
-                        },
-                    )
-                })
-                .collect();
+            let live = inner.session.as_ref().map(|s| &s.profile).or_else(|| inner.vpn.as_ref().map(|v| &v.0)).map(|p| {
+                let order = if inner.settings.auto_switch { crate::resilience::fallback_order(p, &inner.profiles, &last_tests(&inner.results), 4) } else { vec![p.id.clone()] };
+                (p.id.clone(), order)
+            });
             let names: HashMap<String, String> = inner.profiles.iter().map(|p| (p.id.clone(), p.name.clone())).collect();
-            (current, candidates, inner.settings.auto_switch, names)
+            (live, names)
         };
-        if let Some(current) = current {
+        if let Some((current, order)) = live {
             let name = |id: &str| names.get(id).cloned().unwrap_or_else(|| "the server".into());
             self.push_log("warning", "app", format!("{} stopped answering {reason}; trying to recover", name(&current)));
-            let order = if auto { crate::resilience::fallback_order(&current, &candidates, 4) } else { vec![current.clone()] };
             let mut recovered = false;
             for id in order {
                 if self.connect_wait(id.clone(), id == current).await {
@@ -4102,8 +4098,8 @@ impl Daemon {
             && inner.settings.kill_switch
     }
 
-    /// Tries the server that dropped, then with automatic recovery on the fastest servers that passed their last test,
-    /// waiting longer before each round. The service looks server names up itself while it blocks, so a server given
+    /// Tries the server that dropped, then with automatic recovery on its group and another group's best, waiting
+    /// longer before each round. The service looks server names up itself while it blocks, so a server given
     /// by name still works.
     async fn retry_while_blocked(self: &Arc<Self>, id: String) {
         for round in 0u32.. {
@@ -4113,15 +4109,8 @@ impl Daemon {
             }
             let (order, names) = {
                 let inner = self.inner.lock().await;
-                if !inner.profiles.iter().any(|p| p.id == id) {
-                    return;
-                }
-                let candidates: Vec<(String, Option<u32>)> = inner
-                    .profiles
-                    .iter()
-                    .map(|p| (p.id.clone(), inner.results.get(&p.id).and_then(|r| r.real.as_ref()).and_then(|r| if let LastResult::Ok { ms } = r { Some(*ms) } else { None })))
-                    .collect();
-                let order = if inner.settings.auto_switch { crate::resilience::fallback_order(&id, &candidates, 3) } else { vec![id.clone()] };
+                let Some(dropped) = inner.profiles.iter().find(|p| p.id == id) else { return };
+                let order = if inner.settings.auto_switch { crate::resilience::fallback_order(dropped, &inner.profiles, &last_tests(&inner.results), 3) } else { vec![id.clone()] };
                 let names: HashMap<String, String> = inner.profiles.iter().map(|p| (p.id.clone(), p.name.clone())).collect();
                 (order, names)
             };
