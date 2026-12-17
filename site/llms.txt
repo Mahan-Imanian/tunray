@@ -1,8 +1,8 @@
 # TunRay
 
-> TunRay is a desktop client for 64-bit Windows 10 and 11 that connects through your own Xray and OpenVPN servers. It is built on Xray-core and OpenVPN, with a Rust engine and a Tauri 2 window. It does not include servers. Source available under PolyForm Shield 1.0.0 (not an OSI open-source licence). Current version: 0.2.10.
+> TunRay is a desktop client for 64-bit Windows 10 and 11 that connects through your own Xray and OpenVPN servers. It is built on Xray-core and OpenVPN, with a Rust engine and a Tauri 2 window. It does not include servers. Source available under PolyForm Shield 1.0.0 (not an OSI open-source licence). Current version: 0.2.11.
 
-- Protocols: VLESS (Vision, REALITY, XHTTP), VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, and OpenVPN (in VPN mode).
+- Protocols: VLESS (Vision, REALITY, XHTTP), VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, Cloudflare WARP (set up with one button), and OpenVPN (in VPN mode).
 - Modes: VPN (every app, through a virtual adapter and a Windows service), Whole PC (Windows system proxy) and App ports (local SOCKS5 and HTTP ports).
 - Adds servers from share links, base64 lists, subscription addresses, Clash (Mihomo) and sing-box configs, QR codes and .ovpn files, and reads servers from v2rayN, NekoRay and Throne on the same PC.
 - Tests every server with a real request through Xray, switches servers on the same local ports, and reconnects after sleep or network changes.
