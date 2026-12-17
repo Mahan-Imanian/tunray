@@ -124,6 +124,7 @@ async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Value) 
                 daemon.cancel_warp_scan();
                 serde_json::Value::Null
             }
+            Request::NewWarpIp => serde_json::to_value(daemon.new_warp_ip().await?)?,
             Request::SetServerAuth { id, username, password } => {
                 daemon.set_server_auth(id, username, password).await?;
                 serde_json::Value::Null

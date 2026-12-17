@@ -908,6 +908,7 @@ impl Inner {
     }
 }
 
+mod warp_ip;
 mod warp_setup;
 
 struct Inner {
@@ -1022,6 +1023,8 @@ pub struct Daemon {
     logfile: crate::diagnostics::LogFile,
     /// The automatic WARP setup and what ends it. Kept after it ends, so the window can still show the result.
     warp_scan: std::sync::Mutex<Option<(vpn_ipc::WarpScanView, CancellationToken)>>,
+    /// WARP's last few IP addresses, newest last. Held while a new one is being looked for.
+    warp_ips: Mutex<std::collections::VecDeque<String>>,
 }
 
 fn to_last(o: &Outcome) -> Option<LastResult> {
@@ -1078,6 +1081,7 @@ impl Daemon {
         let (events, _) = broadcast::channel(1024);
         let daemon = Arc::new(Self {
             warp_scan: Default::default(),
+            warp_ips: Default::default(),
             queue_kick: tokio::sync::Notify::new(),
             routing_kick: tokio::sync::Notify::new(),
             routing_lock: Mutex::new(()),

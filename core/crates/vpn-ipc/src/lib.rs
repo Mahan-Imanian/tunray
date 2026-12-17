@@ -181,6 +181,8 @@ pub enum Request {
         id: Option<String>,
     },
     CancelWarpScan,
+    /// Reconnects to the live WARP server until sites see another IP address. Replies with `NewIp`.
+    NewWarpIp,
     /// Forgets a subscription. With `servers` its servers go too, otherwise they stay as a plain group.
     RemoveSub {
         id: String,
@@ -378,6 +380,22 @@ pub struct WarpLane {
     /// Every address tried so far, in order: whether it answered.
     pub tries: Vec<bool>,
     pub best_ms: Option<u32>,
+}
+
+/// What came of asking WARP for another IP address.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "result", rename_all = "lowercase")]
+pub enum NewIp {
+    /// `country` is the two-letter code sites see. `before` is missing when the old address couldn't be read.
+    Changed { ip: String, country: Option<String>, before: Option<String> },
+    /// Every reconnect gave the old address again.
+    Same { ip: String },
+    /// Reconnected, but the new address couldn't be read.
+    Unread,
+    /// WARP over WireGuard changes the address from one connection to the next, so there's nothing to reconnect for.
+    Varies,
+    /// The connection ended or moved to another server meanwhile. The app has already said why.
+    Interrupted,
 }
 
 /// A server the automatic setup saved, best first.

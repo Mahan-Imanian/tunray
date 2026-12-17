@@ -363,6 +363,38 @@ fn sni_or_default(sni: &str) -> String {
     if s.is_empty() { DEFAULT_SNI.into() } else { s }
 }
 
+/// Cloudflare's own page that says how a request reached it. Asked by address, so IPv4 and no lookup.
+const TRACE_URL: &str = "https://1.1.1.1/cdn-cgi/trace";
+
+/// What sites see of a WARP connection.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Exit {
+    pub ip: String,
+    /// Two letters, such as IR.
+    pub country: Option<String>,
+}
+
+/// None for a request that didn't come through WARP, such as one a routing rule sends out directly.
+fn exit_of(trace: &str) -> Option<Exit> {
+    let get = |key: &str| trace.lines().find_map(|l| l.strip_prefix(key)?.strip_prefix('=')).map(str::trim).filter(|v| !v.is_empty());
+    if !matches!(get("warp"), Some("on" | "plus")) {
+        return None;
+    }
+    Some(Exit { ip: get("ip")?.parse::<std::net::IpAddr>().ok()?.to_string(), country: get("loc").map(String::from) })
+}
+
+/// The IP address sites see through the live WARP connection: through `proxy`, or the way Windows routes it.
+pub async fn exit(proxy: Option<&str>) -> Result<Exit> {
+    let b = reqwest::Client::builder().timeout(Duration::from_secs(6));
+    let client = match proxy {
+        Some(p) => b.proxy(reqwest::Proxy::all(p)?),
+        None => b.no_proxy(),
+    }
+    .build()?;
+    let text = client.get(TRACE_URL).send().await?.error_for_status()?.text().await?;
+    exit_of(&text).context("the request didn't go through WARP")
+}
+
 /// Whether `sni` can go in a TLS hello: a host name, not an address.
 pub fn valid_sni(sni: &str) -> bool {
     let s = sni.trim().trim_end_matches('.');
@@ -576,6 +608,15 @@ mod tests {
         for bad in ["engage.cloudflareclient.com", "1.2.3", "1.1.1.1:80"] {
             assert!(!valid_address(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn the_exit_counts_only_through_warp() {
+        let trace = |warp: &str| format!("fl=1f1\nh=1.1.1.1\nip=104.28.214.164\nts=1\ncolo=FRA\nloc=IR\nwarp={warp}\ngateway=off\n");
+        assert_eq!(exit_of(&trace("on")), Some(Exit { ip: "104.28.214.164".into(), country: Some("IR".into()) }));
+        assert!(exit_of(&trace("plus")).is_some());
+        assert_eq!(exit_of(&trace("off")), None, "the user's own address isn't WARP's");
+        assert_eq!(exit_of("<html>blocked</html>"), None);
     }
 
     #[test]
