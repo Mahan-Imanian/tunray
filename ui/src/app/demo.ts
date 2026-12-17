@@ -200,6 +200,7 @@ export function createDemoBackend(): Backend {
 
   /** The automatic WARP setup, at the engine's pace. */
   let warpScan: WarpScan | null = null
+  let warpHost = 164
   async function scanWarp(repair: string | null) {
     if (scanRunning(warpScan)) return
     const started_at = Date.now()
@@ -699,6 +700,21 @@ export function createDemoBackend(): Backend {
         if (testing) throw new Error('Wait for the test to finish, then try again')
         void scanWarp(req.id ?? null)
         return null
+      case 'new_warp_ip': {
+        const s = servers.find((x) => x.id === conn.live_id)
+        if (conn.phase !== 'on' || !s?.warp) throw new Error('Connect to a WARP server first')
+        if (s.warp.wireguard) return { result: 'varies' }
+        const gen = ++connGen
+        Object.assign(conn, { phase: 'connecting', target_id: s.id })
+        pushState()
+        await sleep(2200)
+        if (gen !== connGen) return { result: 'interrupted' }
+        Object.assign(conn, { phase: 'on', target_id: null })
+        pushState()
+        const before = `192.0.2.${warpHost}`
+        warpHost = 161 + ((warpHost - 160) % 8)
+        return { result: 'changed', ip: `192.0.2.${warpHost}`, country: 'DE', before }
+      }
       case 'cancel_warp_scan':
         if (warpScan && scanRunning(warpScan)) {
           warpScan = { ...warpScan, stage: 'cancelled' }

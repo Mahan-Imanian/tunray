@@ -8,6 +8,9 @@ import type { TrafficState } from '../useEngine'
 
 export type Page = 'overview' | 'servers' | 'rules' | 'activity' | 'logs' | 'settings'
 
+/** `ip` is the address the last change gave, until the connection changes again. */
+export type NewIpState = { running: boolean; ip: string | null; run: () => void }
+
 export type PageCtx = {
   /** The server the main Connect button would use. */
   chosen: Row | undefined
@@ -22,6 +25,8 @@ export type PageCtx = {
   testAll: () => void
   /** Download speed through the live connection: the size it downloads, whether it runs now, and a way to start it. */
   speed: { running: boolean; run: () => void }
+  /** Another IP address from the live WARP server. Missing while another server is live. */
+  newIp?: NewIpState
   clearActivity: () => void
   clearLogs: () => void
   addServers: () => void

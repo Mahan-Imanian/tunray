@@ -192,6 +192,8 @@ export type ImportSource = { from: 'text'; text: string } | { from: 'file'; name
 export type DetectedApp = { app: string; name: string; path: string; profiles: number; skipped: number; note?: string | null }
 /** Share links in list order, the server name of each, and the names of servers that have no link (OpenVPN). */
 export type ExportedLinks = { links: string[]; names: string[]; skipped: string[] }
+/** What came of asking WARP for another IP address. */
+export type NewIp = { result: 'changed'; ip: string; country: string | null; before: string | null } | { result: 'same'; ip: string } | { result: 'unread' | 'varies' | 'interrupted' }
 export type ImportSummary = { added: number; duplicates: number; skipped: string[]; ids?: string[]; group?: string | null; subscriptions?: number; notes?: string[]; waiting?: string | null }
 
 export type EngineEvent =
@@ -238,6 +240,7 @@ export type Request =
   /** `id`: a WARP server to repair. */
   | { type: 'scan_warp'; id?: string }
   | { type: 'cancel_warp_scan' }
+  | { type: 'new_warp_ip' }
   | { type: 'rename_server'; id: string; name: string }
   | { type: 'export_links'; ids: string[] }
   | { type: 'replace_server'; id: string; link: string }

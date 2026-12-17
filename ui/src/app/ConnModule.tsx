@@ -14,6 +14,7 @@ import { MODE_LABEL } from './pages/common'
 import type { Row } from './rows'
 import type { Conflict, Mode } from './types'
 import type { TrafficState } from './useEngine'
+import type { NewIpState } from './pages/common'
 import { useEdges } from './useEdges'
 
 type Phase = 'off' | 'connecting' | 'on'
@@ -182,6 +183,8 @@ export function ConnModule(p: {
   compact?: boolean
   /** Live speeds, shown above the mode while the full module is in sight. */
   traffic?: TrafficState
+  /** While a WARP server is live: gets another IP address from it. */
+  newIp?: NewIpState
   onConnect: () => void
   onDisconnect: () => void
   onMode: (m: Mode) => void
@@ -254,6 +257,11 @@ export function ConnModule(p: {
           <li>
             <b>{t('Internet')}</b>
             <small>{internetSub}</small>
+            {p.newIp && !p.linkLost && (
+              <button type="button" className="cw-more new-ip" disabled={p.newIp.running || p.disabled} onClick={p.newIp.run}>
+                {p.newIp.running ? t('Changing…') : t('New IP')}
+              </button>
+            )}
           </li>
         </ol>
         {p.traffic && phase === 'on' && !p.linkLost && <LiveMeter on traffic={p.traffic} />}

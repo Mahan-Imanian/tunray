@@ -1184,6 +1184,20 @@ const dict: Record<string, string> = {
   'Use a number from 1 to 168': '请使用 1 到 168 之间的数字',
   'For the packets, use tlshello or a range such as 1-3': '数据包请填写 tlshello 或范围，例如 1-3',
   'Use a number or a range with the smaller number first, such as 100-200': '请填写数字或从小到大的范围，例如 100-200',
+  "New IP": "更换 IP",
+  "Changing\u2026": "正在更换…",
+  "WARP IP address": "WARP IP 地址",
+  "Getting a new IP address": "正在获取新的 IP 地址",
+  "New IP address: {ip}": "新的 IP 地址：{ip}",
+  "Before: {ip}": "之前：{ip}",
+  "Sites see {country}": "网站看到的国家/地区：{country}",
+  "WARP gave the same IP address again": "WARP 再次分配了相同的 IP 地址",
+  "It has only a few for each country. Try again in a moment.": "每个国家/地区只有少量地址。请稍后再试。",
+  "Reconnected, but the new IP address couldn't be checked": "已重新连接，但无法检查新的 IP 地址",
+  "WARP WireGuard changes your IP address by itself": "WARP WireGuard 会自动更换你的 IP 地址",
+  "Sites can see another one on each new connection. WARP HTTP/2 keeps one until you change it.": "每次新连接时网站可能看到不同的地址。WARP HTTP/2 会保持同一个地址，直到你更换。",
+  "TunRay is already getting a new IP": "TunRay 正在获取新的 IP",
+  "Connect to a WARP server first": "请先连接到 WARP 服务器",
 }
 
 export default dict

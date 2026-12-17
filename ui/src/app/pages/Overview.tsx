@@ -3,7 +3,7 @@
 
 import { useMemo } from 'react'
 import { toast } from 'sonner'
-import { ArrowRight, Copy, CircleGauge, Loader2, Play, Power, ShieldAlert, Zap } from 'lucide-react'
+import { ArrowRight, Copy, CircleGauge, Loader2, Play, Power, RefreshCw, ShieldAlert, Zap } from 'lucide-react'
 import { RES, SLOW_MS } from '../rows'
 import { MODE_LABEL, fmtTime, modeOf, type PageCtx } from './common'
 import { PageHead, RoutePill } from './ui'
@@ -118,6 +118,16 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
               <button className="btn ghost small" disabled={ctx.speed.running || ctx.engineDown} onClick={ctx.speed.run}>
                 {ctx.speed.running ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <CircleGauge size={13} aria-hidden />}
                 {t('Test speed')}
+              </button>
+            </div>
+          )}
+          {ctx.newIp && (
+            <div className="hero-speed">
+              <span className="hs-k">{t('WARP IP address')}</span>
+              <b className="hs-v">{ctx.newIp.running ? t('Changing…') : (ctx.newIp.ip ?? '—')}</b>
+              <button className="btn ghost small" disabled={ctx.newIp.running || ctx.engineDown} onClick={ctx.newIp.run}>
+                <RefreshCw size={13} className={ctx.newIp.running ? 'animate-spin' : undefined} aria-hidden />
+                {t('New IP')}
               </button>
             </div>
           )}

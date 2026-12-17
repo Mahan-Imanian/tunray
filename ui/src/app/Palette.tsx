@@ -26,6 +26,7 @@ type Props = {
   speedSelected: () => void
   speedCount: number
   speedCurrent?: () => void
+  newIp?: () => void
   busy: boolean
   failedCount: number
   removeFailed: () => void
@@ -81,6 +82,13 @@ export function Palette(p: Props) {
                 <Command.Item value="test this connection speed download bandwidth" keywords={[t("Test this connection's speed")]} onSelect={run(p.speedCurrent)}>
                   <CircleGauge size={15} />
                   {t("Test this connection's speed")}
+                </Command.Item>
+              )}
+              {p.newIp && (
+                <Command.Item value="new ip address warp rotate change" keywords={[t('New IP')]} onSelect={run(p.newIp)}>
+                  <RefreshCw size={15} />
+                  {t('New IP')}
+                  <span className="cmd-meta">WARP</span>
                 </Command.Item>
               )}
               <Command.Item value="mode app ports" keywords={[t('Use App ports')]} onSelect={run(() => p.setMode('ports'))}>

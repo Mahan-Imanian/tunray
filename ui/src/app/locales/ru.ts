@@ -1184,6 +1184,20 @@ const dict: Record<string, string> = {
   'Use a number from 1 to 168': 'Укажите число от 1 до 168',
   'For the packets, use tlshello or a range such as 1-3': 'Для пакетов укажите tlshello или диапазон, например 1-3',
   'Use a number or a range with the smaller number first, such as 100-200': 'Укажите число или диапазон, начиная с меньшего, например 100-200',
+  "New IP": "Новый IP",
+  "Changing\u2026": "Меняем…",
+  "WARP IP address": "IP-адрес WARP",
+  "Getting a new IP address": "Получаем новый IP-адрес",
+  "New IP address: {ip}": "Новый IP-адрес: {ip}",
+  "Before: {ip}": "Прежний: {ip}",
+  "Sites see {country}": "Сайты видят страну: {country}",
+  "WARP gave the same IP address again": "WARP снова выдал тот же IP-адрес",
+  "It has only a few for each country. Try again in a moment.": "Для каждой страны их всего несколько. Попробуйте ещё раз чуть позже.",
+  "Reconnected, but the new IP address couldn't be checked": "Подключение восстановлено, но проверить новый IP-адрес не удалось",
+  "WARP WireGuard changes your IP address by itself": "WARP WireGuard сам меняет ваш IP-адрес",
+  "Sites can see another one on each new connection. WARP HTTP/2 keeps one until you change it.": "При каждом новом соединении сайты могут видеть другой адрес. WARP HTTP/2 держит один, пока вы его не смените.",
+  "TunRay is already getting a new IP": "TunRay уже получает новый IP",
+  "Connect to a WARP server first": "Сначала подключитесь к серверу WARP",
 }
 
 export default dict

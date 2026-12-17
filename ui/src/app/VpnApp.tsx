@@ -44,7 +44,7 @@ const SettingsPage = lazy(() => import('./pages/Settings'))
 // The QR encoder loads only when a QR code is first shown.
 const ShareDialog = lazy(() => import('./ShareDialog').then((m) => ({ default: m.ShareDialog })))
 const PAGES: Page[] = ['overview', 'servers', 'rules', 'activity', 'logs', 'settings']
-import type { ImportSource, ImportSummary, Mode, ServerView, Settings, SpeedResult, TestKind } from './types'
+import type { ImportSource, ImportSummary, Mode, NewIp, ServerView, Settings, SpeedResult, TestKind } from './types'
 import { Picker } from './Picker'
 import { useEdges } from './useEdges'
 import { useTheme } from './theme'
@@ -690,6 +690,46 @@ export default function VpnApp() {
   const live = servers.find((s) => s.id === liveId)
   const tgt = servers.find((s) => s.id === target)
   const switching = phase === 'connecting' && live != null
+
+  const [changingIp, setChangingIp] = useState(false)
+  const [warpIp, setWarpIp] = useState<string | null>(null)
+  // Any reconnect can change the address, so the shown one only holds until the next.
+  useEffect(() => {
+    if (phase !== 'on') setWarpIp(null)
+  }, [phase])
+  const newWarpIp = async () => {
+    if (changingIp) return
+    setChangingIp(true)
+    setAnnounce(t('Getting a new IP address'))
+    try {
+      const r = await call<NewIp>({ type: 'new_warp_ip' })
+      const id = 'new-ip'
+      if (r.result === 'changed') {
+        setWarpIp(r.ip)
+        const title = t('New IP address: {ip}', { ip: r.ip })
+        const country = r.country && new Intl.DisplayNames([getLang()], { type: 'region' }).of(r.country)
+        toast.success(title, { id, description: [country && t('Sites see {country}', { country }), r.before && t('Before: {ip}', { ip: r.before })].filter(Boolean).join(' · ') })
+        setAnnounce(title)
+      } else if (r.result === 'same') {
+        setWarpIp(r.ip)
+        notify('info', t('WARP gave the same IP address again'), { id, lead: t('It has only a few for each country. Try again in a moment.') })
+      } else if (r.result === 'unread') {
+        notify('warning', t("Reconnected, but the new IP address couldn't be checked"), { id })
+      } else if (r.result === 'varies') {
+        const steady = servers.find((s) => s.warp?.http2 && s.result !== 'failed')
+        notify('info', t('WARP WireGuard changes your IP address by itself'), {
+          id,
+          lead: t('Sites can see another one on each new connection. WARP HTTP/2 keeps one until you change it.'),
+          action: steady && { label: t('Switch to {name}', { name: steady.name }), run: () => connect(steady.id) },
+        })
+      }
+    } catch {
+      // the call already explained it
+    } finally {
+      setChangingIp(false)
+    }
+  }
+  const newIp = live?.warp && (on || changingIp) ? { running: changingIp, ip: warpIp, run: () => void newWarpIp() } : undefined
   const protectedNow = on || switching
   const speedRun = testingNow?.kind === 'speed'
   const isTesting = (id: string) => single === id || (busy && !speedRun && pending.has(id) && !snap?.servers.find((s) => s.id === id && s.tested_at && s.tested_at > (testingNow?.started_at ?? 0)))
@@ -833,6 +873,7 @@ export default function VpnApp() {
     disconnect: stop,
     testAll: () => testIds(null),
     speed: { running: speedCurrent, run: () => void testConnectionSpeed() },
+    newIp,
     clearActivity,
     clearLogs,
     addServers: () => setAddOpen(true),
@@ -950,6 +991,7 @@ export default function VpnApp() {
           compact={page === 'overview'}
           rail={rail}
           traffic={traffic}
+          newIp={newIp}
           onConnect={() => {
             const target = chosen
             if (target) connect(target.id)
@@ -1246,6 +1288,7 @@ export default function VpnApp() {
                       onEditLink={(s) => setEditFor({ id: s.id, name: s.name, group: s.group })}
                       onWarp={(server) => setWarpFor({ server, find: false })}
                       onWarpFind={(server) => setWarpFor({ server, find: true })}
+                      onNewIp={newIp && !changingIp ? newIp.run : undefined}
                       onShowGroup={(g) => setGroup(g)}
                       onRemove={(id) => (menuPicks > 1 ? removeAllPicked() : removeOne(id))}
                       onTestAll={() => testIds(null)}
@@ -1437,6 +1480,7 @@ export default function VpnApp() {
         speedSelected={() => testSpeed(picks.length > 1 ? picks : sel ? [sel] : [])}
         speedCount={picks.length > 1 ? picks.length : sel ? 1 : 0}
         speedCurrent={on ? () => void testConnectionSpeed() : undefined}
+        newIp={newIp && !changingIp ? newIp.run : undefined}
         busy={busy}
         failedCount={busy ? 0 : failedIds.length}
         removeFailed={askRemoveFailed}

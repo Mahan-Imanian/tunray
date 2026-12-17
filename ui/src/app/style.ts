@@ -489,6 +489,8 @@ export const CSS = `
 .hy .cw-row span { flex:1; min-width:0; padding-block:4px; line-height:18px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; }
 .hy .cw-more { border:0; background:none; padding:2px 0; color:var(--accent-ink); font-size:12px; font-weight:500; cursor:pointer; }
 .hy .cw-more:hover { text-decoration:underline; }
+.hy .new-ip { position:absolute; inset-inline-end:0; top:-1px; }
+.hy .new-ip:disabled { color:var(--t3); text-decoration:none; cursor:default; }
 .cw-pop p { margin:6px 0 0; font-size:12.5px; line-height:18px; color:var(--t2); text-wrap:pretty; }
 .cw-pop > div + div { padding-top:12px; border-top:1px solid var(--line); }
 .hy .glyph.blocked { color:var(--md-warning); }

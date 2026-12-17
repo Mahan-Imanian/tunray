@@ -1184,6 +1184,20 @@ const dict: Record<string, string> = {
   'Use a number from 1 to 168': 'عددی از 1 تا 168 وارد کنید',
   'For the packets, use tlshello or a range such as 1-3': 'برای بسته‌ها ⁦tlshello⁩ یا بازه‌ای مثل ⁦1-3⁩ بنویسید',
   'Use a number or a range with the smaller number first, such as 100-200': 'یک عدد یا بازه بنویسید که با عدد کوچک‌تر شروع شود، مثل ⁦100-200⁩',
+  "New IP": "IP جدید",
+  "Changing\u2026": "در حال تغییر…",
+  "WARP IP address": "آدرس IP در WARP",
+  "Getting a new IP address": "در حال گرفتن آدرس IP جدید",
+  "New IP address: {ip}": "آدرس IP جدید: ⁦{ip}⁩",
+  "Before: {ip}": "قبلی: ⁦{ip}⁩",
+  "Sites see {country}": "سایت‌ها {country} را می‌بینند",
+  "WARP gave the same IP address again": "WARP دوباره همان آدرس IP را داد",
+  "It has only a few for each country. Try again in a moment.": "برای هر کشور فقط چند آدرس دارد. کمی بعد دوباره امتحان کنید.",
+  "Reconnected, but the new IP address couldn't be checked": "دوباره وصل شد، ولی آدرس IP جدید را نشد بررسی کرد",
+  "WARP WireGuard changes your IP address by itself": "WARP WireGuard خودش آدرس IP شما را عوض می‌کند",
+  "Sites can see another one on each new connection. WARP HTTP/2 keeps one until you change it.": "سایت‌ها در هر اتصال تازه ممکن است آدرس دیگری ببینند. WARP HTTP/2 یک آدرس را نگه می‌دارد تا خودتان عوضش کنید.",
+  "TunRay is already getting a new IP": "TunRay همین حالا در حال گرفتن IP جدید است",
+  "Connect to a WARP server first": "اول به یک سرور WARP وصل شوید",
 }
 
 export default dict

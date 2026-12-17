@@ -2,7 +2,7 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
 import { useState } from 'react'
-import { CircleGauge, Cloud, Copy, Filter, Gauge, KeyRound, Link2, Pencil, Play, Plus, Power, QrCode, Radar, Repeat, ShieldCheck, SquarePen, Trash2 } from 'lucide-react'
+import { CircleGauge, Cloud, Copy, Filter, Gauge, KeyRound, Link2, Pencil, Play, Plus, Power, QrCode, Radar, RefreshCw, Repeat, ShieldCheck, SquarePen, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
 import { Signal } from './controls'
@@ -37,6 +37,8 @@ type Props = {
   onWarp?: (s: Row) => void
   /** Looks for a way this WARP server works on the current network. */
   onWarpFind?: (s: Row) => void
+  /** Another IP address from the live WARP server. */
+  onNewIp?: () => void
   onShowGroup: (group: string) => void
   onRemove: (id: string) => void
   onTestAll: () => void
@@ -127,6 +129,11 @@ export function ServerMenu(p: Props) {
       {s.can_pin && p.onTrust && (
         <ContextMenuItem onClick={() => p.onTrust?.(s)}>
           <ShieldCheck /> {t('Trust certificate…')}
+        </ContextMenuItem>
+      )}
+      {p.live && p.onNewIp && (
+        <ContextMenuItem onClick={p.onNewIp}>
+          <RefreshCw /> {t('New IP')}
         </ContextMenuItem>
       )}
       {s.warp && p.onWarp && (
