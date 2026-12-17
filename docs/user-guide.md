@@ -428,6 +428,15 @@ doesn't hide your country: IP checkers still show it, and sites that turn your
 country away still do. To appear in another country, use a server there, on
 its own or with WARP as its subscription's **Entry server**.
 
+**New IP**, in the sidebar, on **Overview** and in the live server's menu, gets
+another address from WARP when a site has blocked or limited yours. It
+reconnects, so open downloads and calls stop for a moment, and skips the last
+few addresses you had. Cloudflare keeps a small set for each country (15
+different ones were seen on one line in Iran) and shares them between WARP
+users, so an address can come back later. WARP over WireGuard already changes
+the address by itself from one connection to the next. WARP over HTTP/2 keeps
+one until you change it.
+
 When a WARP server stops connecting, your network has probably changed. Press
 **Find what works** in the message, or **Find what works here…** in the server's
 menu, and TunRay looks again for that server.
@@ -675,6 +684,7 @@ When you run a [speed test](#download-speed), it downloads from Cloudflare's
 speed test (`speed.cloudflare.com`) or the address you set, through the
 servers being tested. When you set up [WARP](#censored-networks), it gets keys
 from Cloudflare and sends it up to about 10 MB of test data, outside any VPN.
+**New IP** asks Cloudflare (`1.1.1.1`) for your WARP address, through WARP.
 It also checks GitHub for new versions, as described in [Updates](#updates).
 
 [Live traffic](#live-traffic) is counted on this PC. Xray serves its byte

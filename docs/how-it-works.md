@@ -475,6 +475,16 @@ A MASQUE connection can also fail at random, and Xray doesn't recover it inside
 the same process. So a connect that gets no answer from a MASQUE server tries
 again with a fresh one, up to 4 times, and VPN mode adds the outbound again.
 
+**A new WARP address.** Cloudflare picks a MASQUE connection's IPv4 address when
+it starts, from a small set for the country it comes from. Other WARP endpoints
+gave addresses from the same set, and so did a WireGuard server with its own
+keys. So **New IP** reads the current
+address from `https://1.1.1.1/cdn-cgi/trace` through WARP, reconnects, and reads
+it again, up to 4 times. The first reconnect has to avoid the last 4 addresses,
+the second the last 2, and the others only the current one. An answer that
+didn't come through WARP doesn't count. WireGuard connections get an address per
+connection inside the tunnel, so nothing is reconnected there.
+
 **Entry servers.** A subscription's entry server is saved as a server id. When
 one of its servers is tested or connected, the engine adds the entry server
 as a second outbound, tagged `<tag>-via`, and points the server's
@@ -708,10 +718,11 @@ the service looks up server names over HTTPS from Cloudflare (`1.1.1.1`) and
 Google (`8.8.8.8`), outside the tunnel. When you run a speed test, it
 downloads from Cloudflare's speed test (`speed.cloudflare.com`) or the address
 set in Settings › Testing, through the servers being tested. The WARP setup
-gets keys from Cloudflare and sends it test data, as described above. **Trust
+gets keys from Cloudflare and sends it test data, and **New IP** reads the WARP
+address from Cloudflare, as described above. **Trust
 certificate** opens one direct TLS connection to that server to read its
 certificate. It makes no other
-requests: no telemetry, accounts or IP lookups.
+requests: no telemetry, accounts or other IP lookups.
 
 ## When a connection fails
 

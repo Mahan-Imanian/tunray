@@ -213,7 +213,8 @@ The [user guide](docs/user-guide.md) covers every setting.
   TunRay tries many WARP addresses, ports and site names over WireGuard, HTTP/2
   and HTTP/3 on your internet, checks the best ones with real data and adds
   them to your list. WARP changes your IP address but not the country sites
-  see. When your network changes, **Find it** looks again. You
+  see. **New IP** swaps it for another one when a site has blocked or limited
+  yours. When your network changes, **Find it** looks again. You
   can also pick the transport, address, port and SNI (such as `chatgpt.com`)
   by hand.
 - **Entry server** for a subscription (the "previous proxy" of other apps):
@@ -510,7 +511,8 @@ once there is one.
   from Cloudflare or Google while the kill switch is on, a download from
   Cloudflare's speed test (`speed.cloudflare.com`, or the address you set in
   Settings › Testing) only when you run a speed test, WARP keys and up to
-  about 10 MB of test data to Cloudflare only when you set up WARP, and a check for new versions on
+  about 10 MB of test data to Cloudflare only when you set up WARP, a look at your WARP IP address on Cloudflare's
+  `1.1.1.1` only when you press **New IP**, and a check for new versions on
   GitHub when it opens and every 6 hours, which you can turn off. It has no accounts or telemetry.
   Live speeds come from counters Xray serves on 127.0.0.1 only. Any program on
   this PC, under any account, could read those counters, also in VPN mode,
