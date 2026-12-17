@@ -74,8 +74,8 @@
 - **Xray and OpenVPN together.** Add your `.ovpn` files next to your other
   links and use the same rules on both.
 - **Stays connected.** When a server stops answering, it races likely
-  stand-ins and moves to the first that answers, without closing the local
-  ports or VPN adapter your apps use. After sleep or a Wi-Fi change it
+  stand-ins and moves to one that answers, from the same group first, without
+  closing the local ports or VPN adapter your apps use. After sleep or a Wi-Fi change it
   reconnects on its own.
 - **Private by default.** No account and no tracking, and every update is
   signed.

@@ -255,10 +255,11 @@ ports stay on until VPN mode is up. Picking several servers quickly is fine.
 The last pick wins.
 
 When the server stops answering, TunRay races it against up to 5 likely
-stand-ins and moves to the first that answers, keeping the current connection
-until one does. Servers from the same provider with the same account go first,
-since sites are more likely to see the same exit, then the rest of the
-server's group. It notices within about 2 seconds when apps keep sending and
+stand-ins, keeping the current connection until one answers. It stays in the
+server's group when it can: a server from another group takes over only when
+the group doesn't answer within about 2 seconds of it. Within the group,
+servers from the same provider with the same account go first, since sites are
+more likely to see the same exit. It notices within about 2 seconds when apps keep sending and
 nothing comes back, and also from the check every 30 seconds. While nothing
 answers it keeps trying every 10 seconds, then every 30, with other stand-ins
 each round. After sleep or a network change it starts the connection afresh.
@@ -318,8 +319,8 @@ With it on:
   Overview say **Traffic blocked**, and the tray says "Blocked until VPN mode
   reconnects". TunRay starts the last working server again after 3 seconds,
   then keeps trying, waiting longer each time, up to a minute. With **Recover
-  on its own** on, each round also tries your fastest working servers. If the
-  very first connect fails, TunRay doesn't retry on its own: traffic stays
+  on its own** on, each round also tries the server's group and the best
+  server of your other groups. If the very first connect fails, TunRay doesn't retry on its own: traffic stays
   blocked until you connect again or disconnect.
 - **Disconnect** ends the block, and traffic goes out directly. Quitting
   TunRay or leaving VPN mode ends it too. While traffic is blocked, the mode

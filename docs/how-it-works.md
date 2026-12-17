@@ -520,17 +520,22 @@ times its recent check time, 2 to 6 s) to answer through the connection before
 the race starts; after a stall the race starts at once and the grace is at
 most 2.5 s. Then
 up to 5 stand-ins and the live server itself are tested from fresh cores
-(`failover_candidates` in `resilience.rs`: same protocol and TLS name or
-REALITY key first, then the group by last result, then other groups' working
-servers; never ones whose last test failed, never OpenVPN), and a winner is
+(`failover_candidates` in `resilience.rs`: the live server's group by last
+result, those with the same account and TLS name or REALITY key first, then
+other groups' working servers; never ones whose last test failed, never
+OpenVPN), and a winner is
 taken once the live server failed or its grace ran out. In VPN mode they
 are tested on the physical adapter, with server names looked up through the
-service earlier while the connection worked. A sibling wins at once; another
-server wins after 300 ms without a sibling. If the live server answers from a
+service earlier while the connection worked. A sibling in the group wins at
+once, and another server of the group after 300 ms without one. A server from
+another group wins once the whole group has failed, or 2 s after it answered.
+If the live server answers from a
 fresh core, its connections are reset and it stays. While nothing answers, the
 check comes back every 10 s for 6 rounds, then every 30 s, and each round
 skips stand-ins already tried until all have been. After sleep or a network
-change, the engine reconnects as before and starts a fresh core.
+change, the engine starts a fresh core and tries up to 4 servers one after
+another: the same one, two of its group, then another group's best
+(`fallback_order`).
 
 Switching between Xray servers changes the running core instead of starting
 a new one. The core's API has no listener of its own; the engine reaches it
