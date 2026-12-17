@@ -651,6 +651,8 @@ const CAUSES: &[(&str, &[&str])] = &[
     ("no_ipv6", &[vpn_core::netenv::NO_IPV6]),
     ("insecure_link", &["turns certificate checks off (insecure=1)"]),
     ("ovpn_auth_refused", &[vpn_svc::proto::OVPN_AUTH_REFUSED]),
+    ("ovpn_refused_why", &[vpn_svc::proto::OVPN_REFUSED_WHY]),
+    ("ovpn_needs_code", &[vpn_svc::proto::OVPN_NEEDS_CODE]),
     ("ovpn_turned_away", &[vpn_svc::proto::OVPN_TURNED_AWAY]),
     ("server_silent", &[vpn_svc::proto::OVPN_NO_ANSWER]),
     ("ovpn_routes_missing", &[vpn_svc::proto::OVPN_ROUTES_MISSING]),
@@ -4634,6 +4636,8 @@ impl Daemon {
                     // OpenVPN's own reasons say more than a check of the network would.
                     let own = [
                         vpn_svc::proto::OVPN_AUTH_REFUSED,
+                        vpn_svc::proto::OVPN_REFUSED_WHY,
+                        vpn_svc::proto::OVPN_NEEDS_CODE,
                         vpn_svc::proto::OVPN_TURNED_AWAY,
                         "OpenVPN stopped:",
                         "needs a username and password",
@@ -5462,6 +5466,8 @@ mod cause_tests {
         let table: &[(&str, &str)] = &[
             (p::CANCELLED, "cancelled"),
             (p::OVPN_AUTH_REFUSED, "ovpn_auth_refused"),
+            (p::OVPN_REFUSED_WHY, "ovpn_refused_why"),
+            (p::OVPN_NEEDS_CODE, "ovpn_needs_code"),
             (p::OVPN_TURNED_AWAY, "ovpn_turned_away"),
             (p::OVPN_NO_ANSWER, "server_silent"),
             (

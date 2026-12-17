@@ -26,6 +26,9 @@ const REMOTE: &str = "remote.txt";
 /// The host routes TunRay added itself, one address per line, for the same cleanup.
 const ROUTES: &str = "routes.txt";
 const FILES: [&str; 5] = [CONFIG, MGMT, AUTH, REMOTE, ROUTES];
+/// How often a server may refuse the sign-in without a reason before the start ends. Busy servers and shared accounts
+/// at their device limit refuse one try and take the next.
+const REFUSALS: u32 = 3;
 /// Said when every server address went quiet or refused, so the start ends long before READY_TIMEOUT.
 const NO_ANSWER: &str = vpn_svc::proto::OVPN_NO_ANSWER;
 
@@ -438,6 +441,7 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
 
     let signed_in = auth.is_some();
     let run = OvpnRun { events, adapter: Some(adapter), kill: Some(kill_tx), exited, mgmt: (port, pass), work: work.to_path_buf(), remote, dns_rule: None, host_routes: None, runtime: text, pushed };
+    let refused = std::sync::atomic::AtomicU32::new(0);
     let outcome = tokio::time::timeout(READY_TIMEOUT, async {
         let mut exited = run.exited.clone();
         let mut quiet = 0;
@@ -445,9 +449,12 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
             tokio::select! {
                 s = state_rx.recv() => match s {
                     Some(LineState::Ready) => return Ok(()),
-                    Some(LineState::AuthFailed) if signed_in => bail!("{}", vpn_svc::proto::OVPN_AUTH_REFUSED),
-                    // Without a sign-in this usually means the server is full or wants one it didn't ask for in the config.
-                    Some(LineState::AuthFailed) => bail!("{}", vpn_svc::proto::OVPN_TURNED_AWAY),
+                    Some(LineState::AuthFailed(why)) => {
+                        let n = refused.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+                        if let Some(e) = refusal(n, why.as_deref(), signed_in) {
+                            return Err(e);
+                        }
+                    }
                     Some(LineState::Fatal(why)) => bail!("OpenVPN stopped: {why}"),
                     Some(LineState::Remote(_)) => {}
                     Some(LineState::NoAnswer) => {
@@ -466,6 +473,7 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
     let failure = match outcome {
         Ok(Ok(())) => None,
         Ok(Err(e)) => Some(e),
+        Err(_) if refused.load(std::sync::atomic::Ordering::SeqCst) > 0 => refusal(REFUSALS, None, signed_in),
         Err(_) => Some(anyhow::anyhow!("OpenVPN didn't finish connecting to the server within {} seconds", READY_TIMEOUT.as_secs())),
     };
     if let Some(e) = failure {
@@ -584,6 +592,19 @@ fn remove_rule_unless_newer(epoch: u64) {
         restore_dns();
     }
     drop(g);
+}
+
+/// The error that ends a start after the server refused the sign-in `n` times, or None to let OpenVPN try again.
+fn refusal(n: u32, why: Option<&str>, signed_in: bool) -> Option<anyhow::Error> {
+    use vpn_svc::proto::{OVPN_AUTH_REFUSED, OVPN_NEEDS_CODE, OVPN_REFUSED_WHY, OVPN_TURNED_AWAY};
+    match why {
+        Some(w) if w.starts_with("CRV1") => Some(anyhow::anyhow!("{OVPN_NEEDS_CODE}")),
+        Some(w) => Some(anyhow::anyhow!("{OVPN_REFUSED_WHY}: {w}")),
+        None if n < REFUSALS => None,
+        None if signed_in => Some(anyhow::anyhow!("{OVPN_AUTH_REFUSED}")),
+        // Without a sign-in this usually means the server is full or wants one it didn't ask for in the config.
+        None => Some(anyhow::anyhow!("{OVPN_TURNED_AWAY}")),
+    }
 }
 
 /// The line that best explains a failed connect: the server's refusal with any reason it gave, else the last error.
@@ -760,6 +781,18 @@ pub fn stage(source_cores: &Path, data: &Path, copy_if_changed: impl Fn(&Path, &
 
 #[cfg(test)]
 mod reason_tests {
+    #[test]
+    fn an_unexplained_refusal_is_tried_again_first() {
+        use super::{REFUSALS, refusal};
+        use vpn_svc::proto as p;
+        let said = |n, why, signed| refusal(n, why, signed).map(|e| e.to_string());
+        assert_eq!((said(1, None, true), said(2, None, false)), (None, None));
+        assert_eq!(said(REFUSALS, None, true).as_deref(), Some(p::OVPN_AUTH_REFUSED));
+        assert_eq!(said(REFUSALS, None, false).as_deref(), Some(p::OVPN_TURNED_AWAY));
+        assert_eq!(said(1, Some("Account expired"), true), Some(format!("{}: Account expired", p::OVPN_REFUSED_WHY)), "a reason is final");
+        assert_eq!(said(1, Some("CRV1:R,E:abc:dXNlcg==:Enter the code"), true).as_deref(), Some(p::OVPN_NEEDS_CODE));
+    }
+
     #[test]
     fn a_refusal_beats_tls_progress() {
         let t: Vec<String> =

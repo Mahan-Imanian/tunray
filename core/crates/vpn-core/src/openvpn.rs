@@ -42,8 +42,10 @@ pub fn runtime_config(clean: &str, adapter: &str, mgmt_port: u16, mgmt_file: &st
     c.push_str("persist-remote-ip\n");
     c.push_str(&format!("management 127.0.0.1 {mgmt_port} \"{mgmt_file}\"\n"));
     if let Some(f) = auth_file {
-        c.push_str(&format!("auth-user-pass \"{f}\"\nauth-retry none\n"));
+        c.push_str(&format!("auth-user-pass \"{f}\"\n"));
     }
+    // A refusal is tried again instead of ending OpenVPN. The service decides when to stop.
+    c.push_str("auth-retry nointeract\n");
     if !clean.lines().any(|l| l.trim_start().starts_with("redirect-gateway")) {
         c.push_str("redirect-gateway def1\n");
     }
@@ -229,7 +231,8 @@ pub fn push_reply(line: &str) -> Option<&str> {
 #[derive(Debug, Clone, PartialEq)]
 pub enum LineState {
     Ready,
-    AuthFailed,
+    /// The server refused the sign-in, with any reason it gave.
+    AuthFailed(Option<String>),
     /// A fatal error, with OpenVPN's own words.
     Fatal(String),
     /// The address OpenVPN connected to, for the host route cleanup after a crash.
@@ -246,8 +249,13 @@ pub fn classify(line: &str) -> Option<LineState> {
     if l.contains("Initialization Sequence Completed") {
         return Some(LineState::Ready);
     }
-    if l.contains("AUTH_FAILED") {
-        return Some(LineState::AuthFailed);
+    if let Some(i) = l.find("AUTH_FAILED") {
+        let reason = l[i + "AUTH_FAILED".len()..].trim_start_matches([',', ':']).trim_end_matches(['\'', ' ']).trim();
+        // A busy server's "not now" says nothing about the sign-in, and OpenVPN tries again by itself.
+        if reason.starts_with("TEMP") {
+            return None;
+        }
+        return Some(LineState::AuthFailed(Some(reason).filter(|r| !r.is_empty()).map(String::from)));
     }
     // "SIGUSR1[soft,server_poll] received" and "SIGUSR1[connection failed(soft),connection-failed] received".
     if l.contains(",server_poll]") || l.contains(",connection-failed]") {
@@ -304,7 +312,9 @@ mod tests {
     fn reads_openvpns_progress() {
         assert_eq!(classify("2026-12-02 17:26:23 Initialization Sequence Completed"), Some(LineState::Ready));
         assert_eq!(classify("Initialization Sequence Completed With Errors ( see http://openvpn.net/faq.html#dhcpclientserv )"), Some(LineState::Ready));
-        assert_eq!(classify("2026-12-02 AUTH: Received control message: AUTH_FAILED"), Some(LineState::AuthFailed));
+        assert_eq!(classify("2026-12-02 AUTH: Received control message: AUTH_FAILED"), Some(LineState::AuthFailed(None)));
+        assert_eq!(classify("AUTH: Received control message: AUTH_FAILED,Account expired"), Some(LineState::AuthFailed(Some("Account expired".into()))));
+        assert_eq!(classify("AUTH: Received control message: AUTH_FAILED,TEMP[backoff 10,advance addr]:server full"), None);
         assert_eq!(classify("2026-12-02 17:26:16 TCP connection established with [AF_INET]219.100.37.207:443"), Some(LineState::Remote("219.100.37.207".into())));
         assert!(matches!(classify("Options error: Unrecognized option or missing parameter(s)"), Some(LineState::Fatal(_))));
         assert_eq!(classify("2026-12-07 01:30:27 Options error: option 'tcp-nodelay' cannot be used in this context ([PUSH-OPTIONS])"), None);

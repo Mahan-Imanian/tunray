@@ -81,6 +81,8 @@ export type FailureCause =
   | 'quick_check_failed'
   | 'server_silent'
   | 'ovpn_auth_refused'
+  | 'ovpn_refused_why'
+  | 'ovpn_needs_code'
   | 'ovpn_turned_away'
   | 'ovpn_needs_auth'
   | 'ovpn_password'

@@ -423,3 +423,36 @@ fn tap_configs_are_still_refused_with_files() {
     let t = "client\ndev tap\nremote a.example 1194\nca ca.crt\n";
     assert_eq!(parse_ovpn_with(t, None, &picked(&[("ca.crt", CA)])).unwrap_err(), OvpnError::Tap);
 }
+
+#[test]
+fn comments_after_options_are_left_out() {
+    let c = config_of("client\nremote a.example 1194 # Frankfurt\nproto udp ; the fast one\ncipher AES-256-CBC # old\nverify-x509-name \"#1 server\" name\n");
+    for l in ["remote a.example 1194\n", "proto udp\n", "cipher AES-256-CBC\n", "verify-x509-name \"#1 server\" name\n"] {
+        assert!(c.contains(l), "{l} in {c}");
+    }
+    verify_clean(&c).unwrap();
+}
+
+#[test]
+fn values_for_the_server_and_optional_settings_are_kept() {
+    let t = "client\nremote a.example 1194\nsetenv UV_ID abc-1\nsetenv opt tls-version-min 1.2 or-highest\nsetenv opt block-outside-dns\nsetenv opt up evil.bat\nsetenv opt ca missing.crt\nsetenv PATH x\nsetenv \"UV_A B\" x\n";
+    let o = parse_ovpn(t, None).unwrap();
+    let Protocol::OpenVpn { config, .. } = &o.profile.protocol else { panic!() };
+    for l in ["setenv UV_ID abc-1\n", "\ntls-version-min 1.2 or-highest\n", "\nblock-outside-dns\n"] {
+        assert!(config.contains(l), "{l} in {config}");
+    }
+    assert!(!config.contains("evil") && !config.contains("missing") && !config.contains("PATH") && !config.contains("UV_A"), "{config}");
+    verify_clean(config).unwrap();
+}
+
+#[test]
+fn a_sign_in_file_picked_with_the_config_is_used() {
+    let t = "client\nremote a.example 1194\nauth-user-pass pass.txt\n";
+    let auth = |files: &[OvpnFile]| match parse_ovpn_with(t, None, files).unwrap().profile.protocol {
+        Protocol::OpenVpn { auth, needs_auth, .. } => (needs_auth, auth.map(|a| (a.username, a.password))),
+        _ => panic!(),
+    };
+    assert_eq!(auth(&picked(&[("Pass.txt", "alice\r\ns3cret\r\n")])), (true, Some(("alice".into(), "s3cret".into()))));
+    assert_eq!(auth(&picked(&[("pass.txt", "alice\n")])), (true, None));
+    assert_eq!(auth(&[]), (true, None));
+}

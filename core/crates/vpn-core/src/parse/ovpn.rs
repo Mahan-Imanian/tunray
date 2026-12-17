@@ -244,7 +244,13 @@ fn split_args(line: &str) -> Vec<String> {
     let mut args = Vec::new();
     let mut cur = String::new();
     let mut quote: Option<char> = None;
+    let mut started = false;
     for c in line.chars() {
+        // A comment can follow the options on the same line.
+        if quote.is_none() && !started && matches!(c, '#' | ';') {
+            break;
+        }
+        started = quote.is_some() || !c.is_whitespace();
         match (quote, c) {
             (Some(q), c) if c == q => quote = None,
             (Some(_), c) => cur.push(c),
@@ -284,6 +290,18 @@ fn directive(out: &mut Out, raw: &str, in_connection: bool, files: &[OvpnFile]) 
             drop_note(out, n, "set by TunRay");
             Ok(())
         }
+        // Values the server asks the client to send along, named UV_..., and options a newer OpenVPN may know.
+        "setenv" | "setenv-safe" if rest.len() == 2 && rest[0].starts_with("UV_") && rest[0].chars().all(|c| c.is_ascii_alphanumeric() || c == '_') => {
+            out.lines.push(format!("setenv {} {}", rest[0], quote(&rest[1])));
+            Ok(())
+        }
+        "setenv" if rest.len() > 1 && rest[0] == "opt" => {
+            let option = rest[1..].iter().map(|a| quote(a)).collect::<Vec<_>>().join(" ");
+            if directive(out, &option, in_connection, files).is_err() {
+                drop_note(out, &rest[1], "an optional setting TunRay can't use");
+            }
+            Ok(())
+        }
         n if DANGEROUS.contains(&n) || n.starts_with("management") => {
             drop_note(out, n, "runs commands or writes files");
             Ok(())
@@ -291,6 +309,13 @@ fn directive(out: &mut Out, raw: &str, in_connection: bool, files: &[OvpnFile]) 
         "auth-user-pass" => {
             // The service supplies its own file at connect time.
             out.needs_auth = true;
+            // A sign-in file picked together with the config: the username on its first line, the password on its second.
+            let picked = rest.first().and_then(|f| files.iter().find(|p| bare_name(f) && p.name.eq_ignore_ascii_case(f)));
+            if let Some(text) = picked.filter(|p| p.bytes.len() <= MAX_LINE).and_then(|p| std::str::from_utf8(&p.bytes).ok())
+                && out.auth.is_none()
+            {
+                out.auth = sign_in(text.trim_start_matches('\u{feff}').lines());
+            }
             Ok(())
         }
         "static-challenge" | "auth-token-user" => {
@@ -380,6 +405,12 @@ fn directive(out: &mut Out, raw: &str, in_connection: bool, files: &[OvpnFile]) 
     }
 }
 
+/// The username and password, one per line. Blank lines are skipped.
+fn sign_in<'a>(lines: impl Iterator<Item = &'a str>) -> Option<OvpnAuth> {
+    let mut it = lines.map(str::trim).filter(|l| !l.is_empty());
+    Some(OvpnAuth { username: it.next()?.to_string(), password: it.next()?.to_string() })
+}
+
 /// A file name with no folder in it, so it can only mean a file next to the .ovpn file.
 fn bare_name(f: &str) -> bool {
     !f.is_empty() && f.len() <= 255 && f != "." && f != ".." && !f.chars().any(|c| matches!(c, '/' | '\\' | ':') || c.is_control())
@@ -441,7 +472,11 @@ fn client_proto(p: &str) -> Option<String> {
 }
 
 fn quote(a: &str) -> String {
-    if a.is_empty() || a.chars().any(|c| c.is_whitespace() || c == '"' || c == '\'') { format!("\"{}\"", a.replace('\\', "\\\\").replace('"', "\\\"")) } else { a.to_string() }
+    if a.is_empty() || a.starts_with(['#', ';']) || a.chars().any(|c| c.is_whitespace() || c == '"' || c == '\'') {
+        format!("\"{}\"", a.replace('\\', "\\\\").replace('"', "\\\""))
+    } else {
+        a.to_string()
+    }
 }
 
 const BLOCKS: &[&str] = &["ca", "cert", "key", "tls-auth", "tls-crypt", "tls-crypt-v2", "extra-certs", "pkcs12", "peer-fingerprint", "crl-verify"];
@@ -486,10 +521,7 @@ fn walk(out: &mut Out, text: &str, in_connection: bool, files: &[OvpnFile]) -> R
                 }
                 "auth-user-pass" => {
                     // Inline sign-in details: taken out of the config and stored protected by the engine.
-                    let mut it = body.iter().map(|l| l.trim()).filter(|l| !l.is_empty());
-                    if let (Some(u), Some(p)) = (it.next(), it.next()) {
-                        out.auth = Some(OvpnAuth { username: u.to_string(), password: p.to_string() });
-                    }
+                    out.auth = sign_in(body.iter().copied()).or(out.auth.take());
                     out.needs_auth = true;
                 }
                 t if BLOCKS.contains(&t) => {

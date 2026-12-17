@@ -43,6 +43,9 @@ pub const MTU_RANGE: std::ops::RangeInclusive<u16> = 1280..=9000;
 pub const FIREWALL_BLOCKED: &str = "A firewall blocked traffic through the VPN adapter";
 /// OpenVPN refusals, matched by the engine so the notice keeps them instead of a guess about the network.
 pub const OVPN_AUTH_REFUSED: &str = "The OpenVPN server refused the username or password";
+/// Followed by the server's own reason.
+pub const OVPN_REFUSED_WHY: &str = "The OpenVPN server refused the sign-in and said";
+pub const OVPN_NEEDS_CODE: &str = "The OpenVPN server asks for a one-time code, which TunRay can't send";
 pub const OVPN_TURNED_AWAY: &str = "The OpenVPN server turned the connection down. It may be full, or it may need a username and password";
 /// Every server address of an OpenVPN config went quiet or refused.
 pub const OVPN_NO_ANSWER: &str = "The OpenVPN server didn't answer";
