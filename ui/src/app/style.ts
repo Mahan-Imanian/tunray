@@ -566,6 +566,14 @@ export const CSS = `
   .hy .modes { grid-template-columns:1fr 1fr; }
 }
 @media (max-height: 795px) {
+  .hy .side .cm .lv { padding:8px 10px; gap:5px; }
+  .hy .side .cm .lv-trace { height:24px; }
+  .hy .side .cm .lv-tot, .hy .side .route li:last-child > small { display:none; }
+}
+@media (max-height: 680px) {
+  .hy .side .cm .lv-trace { display:none; }
+}
+@media (max-height: 625px) {
   .hy .side .cm .lv { display:none; }
 }
 @media (max-height: 760px) {
