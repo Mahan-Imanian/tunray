@@ -365,8 +365,9 @@ fn sni_or_default(sni: &str) -> String {
 
 /// Cloudflare's own page that says how a request reached it. Asked by address, so IPv4 and no lookup.
 const TRACE_URL: &str = "https://1.1.1.1/cdn-cgi/trace";
+pub const TRACE_HOST: &str = "1.1.1.1";
 
-/// What sites see of a WARP connection.
+/// What sites see of a connection.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Exit {
     pub ip: String,
@@ -374,17 +375,15 @@ pub struct Exit {
     pub country: Option<String>,
 }
 
-/// None for a request that didn't come through WARP, such as one a routing rule sends out directly.
-fn exit_of(trace: &str) -> Option<Exit> {
+/// The exit, and whether the request came through WARP. XX is an unknown country and T1 is Tor.
+fn exit_of(trace: &str) -> Option<(Exit, bool)> {
     let get = |key: &str| trace.lines().find_map(|l| l.strip_prefix(key)?.strip_prefix('=')).map(str::trim).filter(|v| !v.is_empty());
-    if !matches!(get("warp"), Some("on" | "plus")) {
-        return None;
-    }
-    Some(Exit { ip: get("ip")?.parse::<std::net::IpAddr>().ok()?.to_string(), country: get("loc").map(String::from) })
+    let country = get("loc").filter(|c| c.len() == 2 && *c != "XX" && c.bytes().all(|b| b.is_ascii_uppercase())).map(String::from);
+    Some((Exit { ip: get("ip")?.parse::<std::net::IpAddr>().ok()?.to_string(), country }, matches!(get("warp"), Some("on" | "plus"))))
 }
 
-/// The IP address sites see through the live WARP connection: through `proxy`, or the way Windows routes it.
-pub async fn exit(proxy: Option<&str>) -> Result<Exit> {
+/// The IP address sites see through `proxy`, or the way Windows routes it, and whether it's WARP's.
+pub async fn trace(proxy: Option<&str>) -> Result<(Exit, bool)> {
     let b = reqwest::Client::builder().timeout(Duration::from_secs(6));
     let client = match proxy {
         Some(p) => b.proxy(reqwest::Proxy::all(p)?),
@@ -392,7 +391,15 @@ pub async fn exit(proxy: Option<&str>) -> Result<Exit> {
     }
     .build()?;
     let text = client.get(TRACE_URL).send().await?.error_for_status()?.text().await?;
-    exit_of(&text).context("the request didn't go through WARP")
+    exit_of(&text).context("the answer had no address")
+}
+
+/// The same for the live WARP connection. A request that didn't come through WARP, such as one a routing rule sends out
+/// directly, is an error.
+pub async fn exit(proxy: Option<&str>) -> Result<Exit> {
+    let (exit, warp) = trace(proxy).await?;
+    anyhow::ensure!(warp, "the request didn't go through WARP");
+    Ok(exit)
 }
 
 /// Whether `sni` can go in a TLS hello: a host name, not an address.
@@ -613,9 +620,13 @@ mod tests {
     #[test]
     fn the_exit_counts_only_through_warp() {
         let trace = |warp: &str| format!("fl=1f1\nh=1.1.1.1\nip=104.28.214.164\nts=1\ncolo=FRA\nloc=IR\nwarp={warp}\ngateway=off\n");
-        assert_eq!(exit_of(&trace("on")), Some(Exit { ip: "104.28.214.164".into(), country: Some("IR".into()) }));
-        assert!(exit_of(&trace("plus")).is_some());
-        assert_eq!(exit_of(&trace("off")), None, "the user's own address isn't WARP's");
+        let seen = Exit { ip: "104.28.214.164".into(), country: Some("IR".into()) };
+        assert_eq!(exit_of(&trace("on")), Some((seen.clone(), true)));
+        assert!(exit_of(&trace("plus")).is_some_and(|(_, warp)| warp));
+        assert_eq!(exit_of(&trace("off")), Some((seen, false)), "the user's own address isn't WARP's");
+        for unknown in ["XX", "T1", "", "<b>"] {
+            assert_eq!(exit_of(&trace("off").replace("loc=IR", &format!("loc={unknown}"))).unwrap().0.country, None);
+        }
         assert_eq!(exit_of("<html>blocked</html>"), None);
     }
 

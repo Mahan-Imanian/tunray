@@ -125,3 +125,13 @@ export function useLang() {
     () => lang,
   )
 }
+
+/** A country's name in the app's language, from its two letters. */
+export function countryName(code: string | null | undefined) {
+  if (!code) return null
+  try {
+    return new Intl.DisplayNames([getLang()], { type: 'region' }).of(code) ?? code
+  } catch {
+    return code
+  }
+}

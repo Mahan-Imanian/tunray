@@ -53,6 +53,8 @@ export type ConnView = {
   blocked?: boolean
   /** Bytes since connecting, as last counted. */
   traffic?: { up_total: number; down_total: number } | null
+  /** The address and country sites see through the live server, once read. */
+  exit?: { ip: string; country: string | null } | null
 }
 
 /** Live speeds in bytes a second and the bytes since connecting, once a second while the window watches. */

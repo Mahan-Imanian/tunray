@@ -15,7 +15,7 @@ export const CSS = `
   --amb-08:rgba(255,179,64,.08); --amb-10:rgba(255,179,64,.1); --amb-12:rgba(255,179,64,.12); --amb-14:rgba(255,179,64,.14); --amb-25:rgba(255,179,64,.25); --amb-30:rgba(255,179,64,.3); --amb-t:#ffb340; --banner-t:#ffd9a0;
   --clean-t:#ff9f97; --clean-t-hover:#ffc4be; --danger:#c4372f; --danger-hover:#a92e27; --err-10:rgba(255,105,97,.1); --err-12:rgba(255,105,97,.12); --err-14:rgba(255,105,97,.14); --err-18:rgba(255,105,97,.18);
   --err-35:rgba(255,105,97,.35); --err-dot:#ff6961; --err2-14:rgba(255,95,87,.14); --fair:#d6e05a; --fg-02:rgba(255,255,255,.02); --fg-03:rgba(255,255,255,.03); --fg-04:rgba(255,255,255,.04); --fg-05:rgba(255,255,255,.05);
-  --fg-06:rgba(255,255,255,.06); --fg-07:rgba(255,255,255,.07); --fg-08:rgba(255,255,255,.08); --fg-09:rgba(255,255,255,.09); --fg-10:rgba(255,255,255,.1); --fg-12:rgba(255,255,255,.12); --fg-13:rgba(255,255,255,.13); --fg-14:rgba(255,255,255,.14);
+  --flag-edge:rgba(255,255,255,.12); --fg-06:rgba(255,255,255,.06); --fg-07:rgba(255,255,255,.07); --fg-08:rgba(255,255,255,.08); --fg-09:rgba(255,255,255,.09); --fg-10:rgba(255,255,255,.1); --fg-12:rgba(255,255,255,.12); --fg-13:rgba(255,255,255,.13); --fg-14:rgba(255,255,255,.14);
   --fg-16:rgba(255,255,255,.16); --fg-18:rgba(255,255,255,.18); --fg-20:rgba(255,255,255,.2); --fg-28:rgba(255,255,255,.28); --fg-30:rgba(255,255,255,.3); --fg-035:rgba(255,255,255,.035); --fg-36:rgba(255,255,255,.36); --fg-055:rgba(255,255,255,.055);
   --fg-90:rgba(255,255,255,.9); --glyph-cut:#141416; --glyph-on-cut:#08240f; --go:#32d74b; --go-t:#5fe07a; --gr-06:rgba(50,215,75,.06); --gr-14:rgba(50,215,75,.14); --gr-16:rgba(50,215,75,.16);
   --gr-28:rgba(50,215,75,.28); --gr-50:rgba(50,215,75,.5); --heart:#ff5a6a; --ink-05:rgba(79,216,204,.05); --ink-07:rgba(79,216,204,.07); --ink-08:rgba(79,216,204,.08); --ink-10:rgba(79,216,204,.1); --ink-11:rgba(79,216,204,.11);
@@ -38,7 +38,7 @@ export const CSS = `
   --amb-08:rgba(176,104,0,0.08); --amb-10:rgba(176,104,0,0.1); --amb-12:rgba(176,104,0,0.12); --amb-14:rgba(176,104,0,0.14); --amb-25:rgba(176,104,0,0.25); --amb-30:rgba(176,104,0,0.3); --amb-t:#8a5100; --banner-t:#6b3f00;
   --clean-t:#b3261e; --clean-t-hover:#8c1d18; --danger:#c4372f; --danger-hover:#a92e27; --err-10:rgba(196,43,28,0.1); --err-12:rgba(196,43,28,0.12); --err-14:rgba(196,43,28,0.14); --err-18:rgba(196,43,28,0.18);
   --err-35:rgba(196,43,28,0.35); --err-dot:#d93025; --err2-14:rgba(196,43,28,0.14); --fair:#8f9a00; --fg-02:rgba(0,0,0,0.016); --fg-03:rgba(0,0,0,0.024); --fg-04:rgba(0,0,0,0.032); --fg-05:rgba(0,0,0,0.04);
-  --fg-06:rgba(0,0,0,0.048); --fg-07:rgba(0,0,0,0.056); --fg-08:rgba(0,0,0,0.064); --fg-09:rgba(0,0,0,0.072); --fg-10:rgba(0,0,0,0.08); --fg-12:rgba(0,0,0,0.096); --fg-13:rgba(0,0,0,0.104); --fg-14:rgba(0,0,0,0.112);
+  --flag-edge:rgba(0,0,0,.14); --fg-06:rgba(0,0,0,0.048); --fg-07:rgba(0,0,0,0.056); --fg-08:rgba(0,0,0,0.064); --fg-09:rgba(0,0,0,0.072); --fg-10:rgba(0,0,0,0.08); --fg-12:rgba(0,0,0,0.096); --fg-13:rgba(0,0,0,0.104); --fg-14:rgba(0,0,0,0.112);
   --fg-16:rgba(0,0,0,0.128); --fg-18:rgba(0,0,0,0.144); --fg-20:rgba(0,0,0,0.16); --fg-28:rgba(0,0,0,0.224); --fg-30:rgba(0,0,0,0.24); --fg-035:rgba(0,0,0,0.028); --fg-36:rgba(0,0,0,0.288); --fg-055:rgba(0,0,0,0.044);
   --fg-90:rgba(0,0,0,0.72); --glyph-cut:#ffffff; --glyph-on-cut:#ffffff; --go:#1e9a40; --go-t:#166a2d; --gr-06:rgba(30,154,64,0.06); --gr-14:rgba(30,154,64,0.14); --gr-16:rgba(30,154,64,0.16);
   --gr-28:rgba(30,154,64,0.28); --gr-50:rgba(30,154,64,0.5); --heart:#e0284f; --ink-05:rgba(10,123,119,0.05); --ink-07:rgba(10,123,119,0.07); --ink-08:rgba(10,123,119,0.08); --ink-10:rgba(10,123,119,0.1); --ink-11:rgba(10,123,119,0.11);
@@ -115,6 +115,18 @@ export const CSS = `
 .hy .insp { width:330px; flex:none; border-left:1px solid var(--line); overflow:auto; padding:20px; display:flex; flex-direction:column; gap:16px; }
 .hy .ih { display:flex; align-items:center; gap:12px; }
 .hy .ih .flag { width:44px; height:44px; border-radius:12px; font-size:13px; }
+.hy .ih .flag { position:relative; flex:none; overflow:hidden; }
+.hy .ih .flag img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; border-radius:inherit; opacity:0; transform:scale(1.06); transition:opacity .22s ease-out, transform .32s cubic-bezier(.2,.8,.2,1); user-select:none; }
+.hy .ih .flag.has-flag img { opacity:1; transform:none; }
+.hy .ih .flag > svg { transition:opacity .16s; }
+.hy .ih .flag.has-flag > svg { opacity:0; }
+.hy .ih .flag.has-flag::after { content:""; position:absolute; inset:0; border-radius:inherit; box-shadow:inset 0 0 0 1px var(--flag-edge); }
+.hy .ip-copy { justify-self:end; display:inline-flex; align-items:center; gap:8px; max-width:100%; margin-inline-end:-8px; padding:4px 8px; border:0; border-radius:8px; background:none; color:var(--t1); font:inherit; font-variant-numeric:tabular-nums; cursor:pointer; }
+.hy .ip-copy bdi { min-width:0; overflow-wrap:anywhere; text-align:end; }
+.hy .kv:has(> .ip-copy) { grid-template-columns:auto minmax(0,1fr); }
+.hy .ip-copy svg { flex:none; color:var(--t2); opacity:0; transition:opacity .12s; }
+.hy .ip-copy:hover { background:var(--fg-06); }
+.hy .ip-copy:hover svg, .hy .ip-copy:focus-visible svg { opacity:1; }
 .hy .ih h2 { font-size:18px; line-height:24px; font-weight:600; margin:0; }
 .hy .cta:not([aria-disabled="true"]):hover { filter:brightness(1.12); }
 .hy .cta { height:40px; width:100%; border-radius:10px; border:0; display:flex; align-items:center; justify-content:center; gap:8px; font-size:14px; font-weight:600; cursor:pointer; }
@@ -846,7 +858,7 @@ export const CSS = `
 :root[dir=rtl] .hy .nav.sub { padding-left:10px; padding-right:30px; }
 :root[dir=rtl] .hy .cnt, :root[dir=rtl] .hy .cm-time, :root[dir=rtl] .hy .card-h .card-note, :root[dir=rtl] .hy .legend li b { margin-left:0; margin-right:auto; }
 :root[dir=rtl] .hy .hero-time { margin-left:0; margin-right:4px; }
-:root[dir=rtl] .hy .kv span:last-child, :root[dir=rtl] .hy .tn, :root[dir=rtl] .hy .toplist .tc, :root[dir=rtl] .hy .slider output { text-align:left; }
+:root[dir=rtl] .hy .ip-copy bdi, :root[dir=rtl] .hy .kv span:last-child, :root[dir=rtl] .hy .tn, :root[dir=rtl] .hy .toplist .tc, :root[dir=rtl] .hy .slider output { text-align:left; }
 :root[dir=rtl] .hy .ms { text-align:left; }
 :root[dir=rtl] .hy .btn.link svg, :root[dir=rtl] .hy .cw-row + * svg.lucide-arrow-right { transform:scaleX(-1); }
 :root[dir=rtl] .hy .tile-mark { right:auto; left:12px; }

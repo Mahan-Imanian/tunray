@@ -929,6 +929,7 @@ impl Inner {
     }
 }
 
+mod exit;
 #[cfg(test)]
 mod failover_test;
 mod warp_ip;
@@ -1048,6 +1049,7 @@ pub struct Daemon {
     warp_scan: std::sync::Mutex<Option<(vpn_ipc::WarpScanView, CancellationToken)>>,
     /// WARP's last few IP addresses, newest last. Held while a new one is being looked for.
     warp_ips: Mutex<std::collections::VecDeque<String>>,
+    exit: std::sync::Mutex<Option<exit::Seen>>,
 }
 
 fn to_last(o: &Outcome) -> Option<LastResult> {
@@ -1105,6 +1107,7 @@ impl Daemon {
         let daemon = Arc::new(Self {
             warp_scan: Default::default(),
             warp_ips: Default::default(),
+            exit: Default::default(),
             queue_kick: tokio::sync::Notify::new(),
             routing_kick: tokio::sync::Notify::new(),
             routing_lock: Mutex::new(()),
@@ -1456,6 +1459,7 @@ impl Daemon {
                 vpn_service: inner.vpn_service.into(),
                 blocked: self.blocked.load(std::sync::atomic::Ordering::SeqCst),
                 traffic: self.traffic.lock().ok().and_then(|t| t.1),
+                exit: (inner.phase == ConnPhase::On).then(|| self.exit_view(s.map(|s| s.profile.id.as_str()).or_else(|| inner.vpn.as_ref().map(|v| v.0.id.as_str())))).flatten(),
             },
             warp_scan: self.warp_scan_view(),
             testing: inner.testing.as_ref().map(|t| TestingView { kind: t.kind.clone(), done: t.done, total: t.total, started_at: t.started_at, background: t.background.is_some() }),
@@ -2892,7 +2896,7 @@ impl Daemon {
         let (rule, own_hosts) = {
             let inner = self.inner.lock().await;
             let host_of = |u: &str| url::Url::parse(u).ok().and_then(|u| u.host_str().map(str::to_lowercase));
-            let own = [host_of(&inner.settings.probe_url), host_of(&tester::speed_url(&inner.settings.speed_url, 1))];
+            let own = [host_of(&inner.settings.probe_url), host_of(&tester::speed_url(&inner.settings.speed_url, 1)), Some(vpn_core::warp::TRACE_HOST.to_string())];
             (inner.settings.routing.matching(&host).map(|r| r.matcher.clone()), own)
         };
         // The engine's own reachability checks and speed tests go through the SOCKS port. They aren't the user's traffic.
@@ -3310,6 +3314,7 @@ impl Daemon {
                 }
                 let t = me.clone();
                 tokio::spawn(async move { t.tick_traffic().await });
+                me.watch_exit().await;
 
                 let now = Instant::now();
                 if crate::resilience::slept(now - last_tick) {

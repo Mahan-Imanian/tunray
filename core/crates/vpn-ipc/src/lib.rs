@@ -458,6 +458,16 @@ pub struct ConnView {
     /// Bytes since connecting, as last counted. Missing until the first count, and after a disconnect.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub traffic: Option<TrafficTotals>,
+    /// What sites see through the live server. Missing until it's read, and when it couldn't be.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit: Option<ExitView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExitView {
+    pub ip: String,
+    /// Two letters, such as DE.
+    pub country: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -57,4 +57,6 @@ with these exceptions:
   `lightningcss` (build time only). They are used unchanged. Their source is on crates.io and npm.
 - `r-efi` offers MIT, Apache-2.0 or LGPL-2.1-or-later. TunRay uses it under MIT or Apache-2.0.
 
+The country flags are from [flag-icons](https://github.com/lipis/flag-icons) 7.9.0 by Panayiotis Lipiridis (MIT).
+
 `core/Cargo.lock`, `ui/src-tauri/Cargo.lock` and `ui/package-lock.json` list every package and version.

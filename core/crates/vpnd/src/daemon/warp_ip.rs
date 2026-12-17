@@ -75,6 +75,7 @@ impl Daemon {
             let Some(now) = self.warp_exit(proxy.as_deref()).await else { return Ok(NewIp::Unread) };
             if !used_lately(&used, &now.ip, avoid) {
                 remember(&mut used, &now.ip);
+                self.note_exit(now.clone()).await;
                 self.push_log("info", "app", format!("WARP gave a new IP address after {} reconnects", n + 1));
                 return Ok(NewIp::Changed { ip: now.ip, country: now.country, before });
             }
@@ -119,11 +120,21 @@ mod tests {
         }
         assert!(daemon.new_warp_ip().await.is_err(), "nothing is connected yet");
         assert!(daemon.connect_wait(server.id.clone(), false).await);
-        for _ in 0..8 {
+        let shown = || async { daemon.snapshot().await.conn.exit };
+        daemon.watch_exit().await;
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        println!("shown {:?}", shown().await);
+        assert!(shown().await.is_some(), "read after connecting");
+        for _ in 0..3 {
             let t = std::time::Instant::now();
-            println!("{:?} in {} ms", daemon.new_warp_ip().await.unwrap(), t.elapsed().as_millis());
+            let new = daemon.new_warp_ip().await.unwrap();
+            println!("{new:?} in {} ms", t.elapsed().as_millis());
+            if let NewIp::Changed { ip, .. } = new {
+                assert_eq!(shown().await.map(|e| e.ip), Some(ip));
+            }
         }
         daemon.disconnect().await.unwrap();
+        assert_eq!(shown().await, None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

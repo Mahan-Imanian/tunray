@@ -4,7 +4,7 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { Toaster, toast } from 'sonner'
-import { AlertTriangle, CheckCircle2, Info, XCircle, ArrowDown, ArrowUp, ChevronsUpDown, ClipboardPaste, Cloud, CircleGauge, Database, Globe, LayoutDashboard, Link2, Loader2, Play, Plus, Power, ScrollText, Search, SearchX, Square, Trash2, X, Pencil, RefreshCw, Rss } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Copy, Info, XCircle, ArrowDown, ArrowUp, ChevronsUpDown, ClipboardPaste, Cloud, CircleGauge, Database, Globe, LayoutDashboard, Link2, Loader2, Play, Plus, Power, ScrollText, Search, SearchX, Square, Trash2, X, Pencil, RefreshCw, Rss } from 'lucide-react'
 import { ArrowsRightLeftIcon, Cog6ToothIcon, ServerStackIcon, SignalIcon } from '@heroicons/react/24/outline'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { CSS } from './style'
@@ -17,7 +17,8 @@ import { mark, onTrayRequest, takeTrayRequest, watchTraffic } from './backend'
 import { ConnModule } from './ConnModule'
 import { Palette } from './Palette'
 import { Signal, Tabs } from './controls'
-import { getLang, known, mbps, ms, speedReason, t, useLang } from './i18n'
+import { FlagTile } from './Flag'
+import { countryName, getLang, known, mbps, ms, speedReason, t, useLang } from './i18n'
 import { updateSubs } from './subsActions'
 import { Fit } from './Fit'
 import { useRail } from './useNarrow'
@@ -707,7 +708,7 @@ export default function VpnApp() {
       if (r.result === 'changed') {
         setWarpIp(r.ip)
         const title = t('New IP address: {ip}', { ip: r.ip })
-        const country = r.country && new Intl.DisplayNames([getLang()], { type: 'region' }).of(r.country)
+        const country = countryName(r.country)
         toast.success(title, { id, description: [country && t('Sites see {country}', { country }), r.before && t('Before: {ip}', { ip: r.before })].filter(Boolean).join(' · ') })
         setAnnounce(title)
       } else if (r.result === 'same') {
@@ -729,7 +730,7 @@ export default function VpnApp() {
       setChangingIp(false)
     }
   }
-  const newIp = live?.warp && (on || changingIp) ? { running: changingIp, ip: warpIp, run: () => void newWarpIp() } : undefined
+  const newIp = live?.warp && (on || changingIp) ? { running: changingIp, ip: conn?.exit?.ip ?? warpIp, run: () => void newWarpIp() } : undefined
   const protectedNow = on || switching
   const speedRun = testingNow?.kind === 'speed'
   const isTesting = (id: string) => single === id || (busy && !speedRun && pending.has(id) && !snap?.servers.find((s) => s.id === id && s.tested_at && s.tested_at > (testingNow?.started_at ?? 0)))
@@ -1328,9 +1329,9 @@ export default function VpnApp() {
                 {cur ? (
                     <div key={cur.id} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                       <div className="ih">
-                        <span className="flag sigtile" aria-hidden>
+                        <FlagTile country={on && liveId === cur.id ? conn?.exit?.country : null}>
                           <Signal delay={cur.delay} result={isTesting(cur.id) ? 'testing' : cur.result} />
-                        </span>
+                        </FlagTile>
                         <div style={{ minWidth: 0, flex: 1 }}>
                           {renaming === cur.id ? (
                             <input
@@ -1410,6 +1411,28 @@ export default function VpnApp() {
                         {single === cur.id ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Play size={16} aria-hidden />}
                         {single === cur.id ? t('Testing…') : cur.result === 'untested' ? t('Test this server') : t('Test again')}
                       </button>
+
+                      {on && liveId === cur.id && (
+                        <div>
+                          <div className="gh">{t('Connection')}</div>
+                          <div className="grp">
+                            <div className="kv">
+                              <span>{t('IP address')}</span>
+                              {cur.warp?.wireguard ? (
+                                <span>{t('Changes by itself')}</span>
+                              ) : conn?.exit ? (
+                                <button type="button" className="ip-copy" title={t('Copy')} aria-label={`${t('Copy')} ${conn.exit.ip}`} onClick={() => void navigator.clipboard.writeText(conn.exit!.ip).then(() => toast(t('Copied'), { duration: 1500 }))}>
+                                  <Copy size={13} aria-hidden />
+                                  <bdi dir="ltr">{conn.exit.ip}</bdi>
+                                </button>
+                              ) : (
+                                <span>—</span>
+                              )}
+                            </div>
+                            <div className="kv"><span>{t('Country')}</span><span>{countryName(conn?.exit?.country) ?? '—'}</span></div>
+                          </div>
+                        </div>
+                      )}
 
                       <div>
                         <div className="gh">{t('Performance')}</div>

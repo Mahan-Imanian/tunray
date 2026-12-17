@@ -27,6 +27,8 @@ const PROTO: Record<string, string> = { vless: 'VLESS', vmess: 'VMess', trojan: 
 // Xray outbound protocols, as the engine names them.
 const XRAY: Record<string, string> = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', shadowsocks: 'Shadowsocks', hysteria: 'Hysteria2', wireguard: 'WireGuard', socks: 'SOCKS', http: 'HTTP' }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+// Where each demo server's traffic comes out, by the first word of its name.
+const CITY: Record<string, string> = { Frankfurt: 'DE', Amsterdam: 'NL', Helsinki: 'FI', Stockholm: 'SE', Paris: 'FR', London: 'GB', Warsaw: 'PL', Tokyo: 'JP', Istanbul: 'TR', Dubai: 'AE', Tehran: 'IR', WARP: 'DE' }
 const SITES = ['www.google.com', 'github.com', 'api.github.com', 'www.youtube.com', 'i.ytimg.com', 'www.wikipedia.org', 'web.whatsapp.com', 'www.digikala.com', 'shaparak.ir', 'www.bbc.com', 'doubleclick.net', 'cdn.jsdelivr.net']
 const PRESETS = [
   { id: 'iran', name: 'Iranian sites go direct', description: 'Sites ending in .ir skip the proxy, so local banking and government sites work.', matchers: ['domain:ir'], action: 'direct' as const },
@@ -349,7 +351,12 @@ export function createDemoBackend(): Backend {
       }
     } else {
       s.real = res
-      Object.assign(conn, { blocked: false, phase: 'on', live_id: s.id, since: Date.now(), verified_ms: res.ms, socks: '127.0.0.1:10880', http: '127.0.0.1:10881', auth: 'demo:demo' })
+      Object.assign(conn, { blocked: false, phase: 'on', exit: null, live_id: s.id, since: Date.now(), verified_ms: res.ms, socks: '127.0.0.1:10880', http: '127.0.0.1:10881', auth: 'demo:demo' })
+      setTimeout(() => {
+        if (conn.phase !== 'on' || conn.live_id !== s.id) return
+        conn.exit = { ip: `192.0.2.${20 + servers.indexOf(s)}`, country: CITY[s.name.split(' ')[0]] ?? null }
+        pushState()
+      }, 700)
       if (LOST) Object.assign(conn, { vpn_mode: true, vpn_service: 'lost' })
       log('info', 'app', `Connected to ${s.name}: verified in ${res.ms} ms`)
     }
@@ -517,7 +524,7 @@ export function createDemoBackend(): Backend {
         return connect(req)
       case 'disconnect':
         connGen++
-        Object.assign(conn, { phase: 'off', live_id: null, target_id: null, since: null, verified_ms: null, socks: null, http: null, blocked: false, traffic: null })
+        Object.assign(conn, { phase: 'off', live_id: null, target_id: null, since: null, verified_ms: null, socks: null, http: null, blocked: false, traffic: null, exit: null })
         totals.up = 0
         totals.down = 0
         pushState()
