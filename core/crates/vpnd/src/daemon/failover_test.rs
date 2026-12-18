@@ -46,14 +46,24 @@ async fn server(name: &str, group: &str, delay: u64) -> (Profile, Arc<AtomicBool
     (p, up)
 }
 
+async fn on(d: &Daemon) -> Option<String> {
+    d.live_profile().await.map(|p| p.name)
+}
+
 async fn free_port() -> u16 {
     TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port()
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_dead_server_is_replaced_from_its_group_first() {
+async fn a_dead_server_is_replaced_by_the_fastest_of_its_group() {
     let (live, live_up) = server("live", "g", 20).await;
-    let (near, near_up) = server("near", "g", 400).await;
+    let (slow, slow_up) = server("slow", "g", 700).await;
+    let (fast, fast_up) = server("fast", "g", 120).await;
+    let (mid, mid_up) = server("mid", "g", 350).await;
+    let mut slower = Vec::new();
+    for i in 1..=3 {
+        slower.push(server(&format!("s{i}"), "g", 900).await);
+    }
     let (away, _) = server("away", "h", 5).await;
     let dir = std::env::temp_dir().join(format!("tunray-failover-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -65,7 +75,11 @@ async fn a_dead_server_is_replaced_from_its_group_first() {
         inner.settings.auto_switch = true;
         inner.settings.probe_url = "http://probe.test/generate_204".into();
         (inner.settings.socks_port, inner.settings.http_port) = (free_port().await, free_port().await);
-        for (p, ms) in [(&live, Some(7)), (&near, None), (&away, Some(6))] {
+        // The last results put the fastest server of the group last, behind six others, so only testing the whole
+        // group finds it.
+        let mut last = vec![(&live, Some(7)), (&slow, Some(5)), (&fast, None), (&mid, Some(9)), (&away, Some(6))];
+        last.extend(slower.iter().zip(1..).map(|((p, _), ms)| (p, Some(ms))));
+        for (p, ms) in last {
             inner.results.entry(p.id.clone()).or_default().real = Some(ms.map_or(LastResult::Failed { reason: "It didn't answer in time".into() }, |ms| LastResult::Ok { ms }));
             inner.profiles.push(p.clone());
         }
@@ -75,21 +89,35 @@ async fn a_dead_server_is_replaced_from_its_group_first() {
     assert_eq!((conn.live_id.as_deref(), conn.verified_ms), (Some(live.id.as_str()), Some(7)), "the same ping as in the list");
 
     live_up.store(false, SeqCst);
+    let t = std::time::Instant::now();
     daemon.after_miss("in the test", true).await;
-    assert_eq!(daemon.live_profile().await.map(|p| p.name).as_deref(), Some("near"), "its group goes first, though its last test failed and another one is faster");
+    eprintln!("dead live server to the fastest of its group: {} ms", t.elapsed().as_millis());
+    assert_eq!(on(&daemon).await.as_deref(), Some("fast"), "the fastest of the group, though its last test failed");
 
-    near_up.store(false, SeqCst);
+    // Another group's server answers faster, but one of the group still answers.
+    for up in [&fast_up, &mid_up].into_iter().chain(slower.iter().map(|(_, up)| up)) {
+        up.store(false, SeqCst);
+    }
+    let t = std::time::Instant::now();
     daemon.after_miss("in the test", true).await;
-    assert_eq!(daemon.live_profile().await.map(|p| p.name).as_deref(), Some("away"), "nothing in the group answers");
+    eprintln!("dead server to the last one of its group: {} ms", t.elapsed().as_millis());
+    assert_eq!(on(&daemon).await.as_deref(), Some("slow"), "the group goes first while any of it answers");
+
+    slow_up.store(false, SeqCst);
+    let t = std::time::Instant::now();
+    daemon.after_miss("in the test", true).await;
+    eprintln!("dead group to another group: {} ms", t.elapsed().as_millis());
+    assert_eq!(on(&daemon).await.as_deref(), Some("away"), "nothing in the group answers");
 
     // Once the group answers again, two checks in a row bring the connection back to it.
-    for (up, back) in [(false, "away"), (true, "away"), (true, "near")] {
-        near_up.store(up, SeqCst);
+    let (s1, s1_up) = &slower[0];
+    for (up, back) in [(false, "away"), (true, "away"), (true, s1.name.as_str())] {
+        s1_up.store(up, SeqCst);
         daemon.look_home_now().await;
-        assert_eq!(daemon.live_profile().await.map(|p| p.name).as_deref(), Some(back));
+        assert_eq!(on(&daemon).await.as_deref(), Some(back));
     }
     daemon.look_home_now().await;
-    assert_eq!(daemon.live_profile().await.map(|p| p.name).as_deref(), Some("near"), "nothing left to go back to");
+    assert_eq!(on(&daemon).await.as_deref(), Some("s1"), "nothing left to go back to");
 
     drop(daemon);
     let _ = std::fs::remove_dir_all(&dir);
