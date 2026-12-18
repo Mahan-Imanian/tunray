@@ -189,6 +189,7 @@ impl Daemon {
             let warp = |p: &&Profile| p.group == warp::GROUP && Options::of(p).is_some_and(|o| best.is_none_or(|w| o.wireguard == w));
             inner.profiles.iter().find(warp).cloned().map(|p| (p, inner.settings.probe_url.clone()))
         };
+        let asked = self.conn_gen.load(SeqCst);
         let result = match (server, self.cores.active_binary()) {
             (Some((p, probe)), Ok((_, bin))) => {
                 let interface = tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().ok().and_then(|a| vpn_core::netenv::physical_adapter(&a))).await.ok().flatten();
@@ -199,6 +200,12 @@ impl Daemon {
         };
         self.scout_checking.store(false, SeqCst);
         let Some((p, r)) = result else { return };
+        // A connect, a test or another network meanwhile changes what the check went through, so it says nothing.
+        let same_net = self.net_key.lock().unwrap_or_else(|e| e.into_inner()).as_deref() == Some(key.as_str());
+        if self.conn_gen.load(SeqCst) != asked || !same_net || !self.is_idle().await {
+            tracing::info!("the WARP scout's check of {} was interrupted, so it counts for nothing", p.name);
+            return;
+        }
         if let Some(way) = Winner::of(&p) {
             self.scout_note(|m, key, now| m.checked(key, &way, r.is_ok(), now));
         }
@@ -211,7 +218,7 @@ impl Daemon {
                     (inner.settings.warp_scout, has_warp(&inner))
                 };
                 let may = scout::scan_after_failure(&self.scout.lock().unwrap_or_else(|e| e.into_inner()), &key, now_ms(), on, warp);
-                if may && self.scout_quiet().await {
+                if may && self.scout_quiet().await && self.is_idle().await {
                     self.scout_scan(None).await;
                 }
             }
