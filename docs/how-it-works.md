@@ -522,18 +522,16 @@ stall. A missed check gives the live server half its grace (four
 times its recent check time, 2 to 6 s) to answer through the connection before
 the race starts; after a stall the race starts at once and the grace is at
 most 2.5 s. Then
-up to 5 stand-ins and the live server itself are tested from fresh cores
-(`failover_candidates` in `resilience.rs`: the live server's group by last
-result, those with the same account and TLS name or REALITY key first, then
-untested ones, then ones whose last test failed; one place goes to another
-group's best working server; never OpenVPN), and a winner is
-taken once the live server failed or its grace ran out. In VPN mode they
+the live server, every server of its group (up to 64 a round, failed ones
+included) and the other groups' working servers are tested from fresh cores
+at once (`failover_candidates` and `next_racers` in `resilience.rs`, never
+OpenVPN). A winner is taken once the live server failed or its grace ran out:
+the fastest group answer, collected until the group is done or 1.5 s after
+its first answer, with a server of the same account and TLS name or REALITY
+key preferred when within 100 ms. Another group's answer is used only once
+every group test has failed. In VPN mode they
 are tested on the physical adapter, with server names looked up through the
-service earlier while the connection worked. A server of the group that
-answers waits up to 1 s for a fresh connection to the live server, and 300 ms
-for a sibling. When only another group's server answered, the network works,
-so the live server and its group are tried again until 8 s have passed
-(`LEAVE_GROUP_AFTER`), and only then does the other group's server win.
+service earlier while the connection worked. A group answer waits up to 1 s for a fresh connection to the live server.
 If the live server answers from a
 fresh core, its connections are reset and it stays. While nothing answers, the
 check comes back every 10 s for 6 rounds, then every 30 s, and in a big group

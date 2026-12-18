@@ -73,8 +73,9 @@
   see your real connection. Iranian sites have a ready-made preset.
 - **Xray and OpenVPN together.** Add your `.ovpn` files next to your other
   links and use the same rules on both.
-- **Stays connected.** When a server stops answering, it races likely
-  stand-ins and moves to one that answers, from the same group first, without
+- **Stays connected.** When a server stops answering, it tests its whole
+  group at once and moves to the fastest that answers, and only to another
+  group when none of them does, without
   closing the local ports or VPN adapter your apps use. If it had to leave
   the group, it goes back once the group answers again. After sleep or a Wi-Fi change it
   reconnects on its own.
@@ -167,9 +168,9 @@ The [user guide](docs/user-guide.md) covers every setting.
 - OpenVPN servers are tested with a ping: the time the server takes to answer
   an OpenVPN hello, shown as **Online** with that ping. The ping stays after
   you connect.
-- A download speed test for the servers you pick, or for the connection in
-  use, so a server that answers but is throttled stands out (#16). It
-  downloads up to 5, 10 or 25 MB from Cloudflare's speed test, or an address
+- A download speed test for the servers you pick, all working servers of a
+  group with one click, or the connection in use, so a server that answers but
+  is throttled stands out (#16, #21). It downloads 1 to 10 MB from Cloudflare's speed test, or an address
   you set, one server at a time, and only when you run it. Results show in a
   **Speed** column you can sort.
 - A retest in the background every 15, 30 or 60 minutes while you're

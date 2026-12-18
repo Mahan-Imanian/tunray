@@ -200,6 +200,10 @@ file through each server and shows the result in MB/s.
   click **Speed** in the bar at the bottom, or right-click a server and pick
   **Test download speed**. The details panel has the same button. Speed tests
   never run on their own, since they use your data.
+- **Test speed of working**, above the server list, measures every server of
+  the group you're viewing whose last test worked, with one click. Ctrl+K has
+  it too. Untested and failed servers are skipped. Each result is saved as
+  soon as it's measured, so closing the app halfway keeps what was done.
 - Servers are measured one at a time, because they share your line. The
   progress shows on the test button, which stops the run if you click it.
 - Results go into a **Speed** column, which appears once a server has been
@@ -216,7 +220,7 @@ file through each server and shows the result in MB/s.
   the time limit runs out. A slow server that hits the time limit gets a speed
   from what arrived.
 
-**Settings › Testing** sets the size (5, 10 or 25 MB, 10 by default), the
+**Settings › Testing** sets the size (1, 2, 5 or 10 MB, 10 by default), the
 time limit (10 seconds by default) and the address. The default address is
 Cloudflare's speed test, `https://speed.cloudflare.com/__down?bytes={bytes}`.
 TunRay contacts it only when you run a speed test. You can use any address
@@ -261,17 +265,17 @@ and any other server. TunRay stops one before it starts the other, and App
 ports stay on until VPN mode is up. Picking several servers quickly is fine.
 The last pick wins.
 
-When the server stops answering, TunRay races it against up to 5 likely
-stand-ins, keeping the current connection until one answers. It stays in the
-server's group when it can, also with servers that failed their last test. A
-server from another group takes over only when nothing in the group answered
-for about 8 seconds and more than one try. TunRay then keeps checking the
-group and goes back once it answers twice in a row. Within the group,
-servers from the same provider with the same account go first, since sites are
-more likely to see the same exit. It notices within about 2 seconds when apps keep sending and
+When the server stops answering, TunRay tests every server of its group at
+once, also those that failed their last test, keeping the current connection
+until one answers. It moves to the fastest that answers, about 2 seconds after
+the server was found dead in tests. A server from another group takes over only when every server of
+the group failed, and then the fastest of the others wins. TunRay then keeps
+checking the group and goes back once it answers twice in a row. A server
+from the same provider with the same account wins when it is within 100 ms of
+the fastest, since sites are more likely to see the same exit. It notices within about 2 seconds when apps keep sending and
 nothing comes back, and also from the check every 30 seconds. While nothing
-answers it keeps trying every 10 seconds, then every 30, with other stand-ins
-each round. After sleep or a network change it starts the connection afresh.
+answers it keeps trying every 10 seconds, then every 30, with servers that
+haven't had a turn yet in a big group. After sleep or a network change it starts the connection afresh.
 Turn the moving off with **Settings › Connection › Recover on its own**.
 
 Switching to another Xray server, by hand or on its own, changes the running
