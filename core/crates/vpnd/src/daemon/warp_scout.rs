@@ -144,7 +144,16 @@ impl Daemon {
     /// Once a minute: the network key, then, while disconnected and nothing else runs, a scan of a new network or a check
     /// of a known one.
     pub(super) async fn scout_tick(self: &Arc<Self>) {
-        let key = tokio::task::spawn_blocking(vpn_core::netenv::network_key).await.ok().flatten();
+        let salt = self.net_salt.clone();
+        let id = tokio::task::spawn_blocking(move || vpn_core::netenv::network_id(salt.as_bytes())).await.ok().flatten();
+        let key = id.and_then(|id| {
+            let mut m = self.scout.lock().unwrap_or_else(|e| e.into_inner());
+            let (key, changed) = m.key_for(&id);
+            if changed {
+                self.scout_save(&m);
+            }
+            key
+        });
         self.scout_network(key.clone()).await;
         let Some(key) = key else { return };
         let (on, warp) = {

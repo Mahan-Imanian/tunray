@@ -280,11 +280,10 @@ pub fn scan(_our_proxy: bool) -> Vec<Conflict> {
     Vec::new()
 }
 
-/// A name for the network this PC is on, the same each time it joins it: a hash of the router's hardware address, or
-/// of the network Windows says the adapter is on when the router's isn't known. Only a hash is kept and it never leaves
-/// the PC. None without a network.
+/// Names for the network this PC is on, the same each time it joins it. Only salted hashes are kept and they never
+/// leave the PC. None without a network.
 #[cfg(windows)]
-pub fn network_key() -> Option<String> {
+pub fn network_id(salt: &[u8]) -> Option<NetworkId> {
     use windows_sys::Win32::NetworkManagement::IpHelper::*;
     use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_UNSPEC, SOCKADDR_IN};
 
@@ -354,26 +353,39 @@ pub fn network_key() -> Option<String> {
             .filter(|m| m.len() == 6 && m.iter().any(|&b| b != 0));
         unsafe { FreeMibTable(table as *const _) };
     }
-    Some(match mac {
-        Some(m) => key_of("router", &m),
-        None => key_of("network", &guid),
-    })
+    let id = NetworkId { network: guid.iter().any(|&b| b != 0).then(|| key_of(salt, "network", &guid)), router: mac.map(|m| key_of(salt, "router", &m)) };
+    (id.network.is_some() || id.router.is_some()).then_some(id)
 }
 
 #[cfg(not(windows))]
-pub fn network_key() -> Option<String> {
+pub fn network_id(_salt: &[u8]) -> Option<NetworkId> {
     None
 }
 
-/// What a network's key is made of, hashed so the address itself isn't kept.
-pub fn key_of(kind: &str, raw: &[u8]) -> String {
+/// The network this PC is on, as two keys: one from the network Windows says the adapter is on, and one from the
+/// router's hardware address, which Windows may not know yet right after joining. Either can be missing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NetworkId {
+    pub network: Option<String>,
+    pub router: Option<String>,
+}
+
+/// What a network's key is made of, hashed with this install's own salt so the address can't be worked back from it.
+pub fn key_of(salt: &[u8], kind: &str, raw: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     let mut h = Sha256::new();
     h.update(b"tunray network\0");
+    h.update(salt);
+    h.update(b"\0");
     h.update(kind.as_bytes());
     h.update(b"\0");
     h.update(raw);
     hex::encode(&h.finalize()[..12])
+}
+
+/// A new random salt for `key_of`, made once per install.
+pub fn new_salt() -> String {
+    hex::encode(rand::random::<[u8; 16]>())
 }
 
 /// Why a new adapter can't get IPv6 on this PC, when that can be told before making one. Bit 0x10 of

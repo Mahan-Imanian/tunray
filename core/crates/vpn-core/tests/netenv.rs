@@ -161,13 +161,19 @@ fn tests_also_go_around_tunrays_own_vpn_mode() {
 }
 
 #[test]
-fn a_network_key_is_a_hash_that_stays_the_same() {
-    let k = vpn_core::netenv::key_of("router", &[0x00, 0x1a, 0x2b, 0x3c, 0x4d, 0x5e]);
-    assert_eq!(k, vpn_core::netenv::key_of("router", &[0x00, 0x1a, 0x2b, 0x3c, 0x4d, 0x5e]));
+fn a_network_key_is_a_salted_hash_that_stays_the_same() {
+    use vpn_core::netenv::{key_of, network_id, new_salt};
+    let mac = [0x00, 0x1a, 0x2b, 0x3c, 0x4d, 0x5e];
+    let salt = new_salt();
+    let k = key_of(salt.as_bytes(), "router", &mac);
+    assert_eq!(k, key_of(salt.as_bytes(), "router", &mac));
     assert_eq!(k.len(), 24);
     assert!(!k.contains("1a2b3c"), "the address itself isn't in it");
-    assert_ne!(k, vpn_core::netenv::key_of("network", &[0x00, 0x1a, 0x2b, 0x3c, 0x4d, 0x5e]));
-    assert_ne!(k, vpn_core::netenv::key_of("router", &[0x00, 0x1a, 0x2b, 0x3c, 0x4d, 0x5f]));
+    assert_ne!(k, key_of(salt.as_bytes(), "network", &mac));
+    assert_ne!(k, key_of(salt.as_bytes(), "router", &[0x00, 0x1a, 0x2b, 0x3c, 0x4d, 0x5f]));
+    let other = new_salt();
+    assert_ne!(salt, other);
+    assert_ne!(k, key_of(other.as_bytes(), "router", &mac), "another install's salt gives another key");
     // This PC's own network, read twice.
-    assert_eq!(vpn_core::netenv::network_key(), vpn_core::netenv::network_key());
+    assert_eq!(network_id(salt.as_bytes()).map(|n| n.network), network_id(salt.as_bytes()).map(|n| n.network));
 }

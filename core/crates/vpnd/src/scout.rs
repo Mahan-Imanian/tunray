@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 //! The WARP scout's memory: for each network this PC joins, the WARP connections that worked there, and the rules for
-//! when it looks again on its own. Networks are known by a hash made on this PC (`netenv::network_key`), which never
+//! when it looks again on its own. Networks are known by a salted hash made on this PC (`netenv::network_id`), which never
 //! leaves it.
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use vpn_core::model::Profile;
+use vpn_core::netenv::NetworkId;
 use vpn_core::warp::{self, Options};
 use vpn_core::warp_scan::Lane;
 
 pub const FILE: &str = "scout.json";
+/// The salt network keys are hashed with, kept apart from what they key.
+pub const SALT_FILE: &str = "network-salt.json";
 /// Scans one network on its own at most this often.
 pub const SCAN_GAP_MS: u64 = 10 * 60 * 1000;
 /// While nothing else runs, the WARP server that works on this network is checked this often.
@@ -30,6 +33,9 @@ pub struct Memory {
     pub networks: BTreeMap<String, Network>,
     /// When the scout registered new WARP devices on its own, in Unix ms.
     pub registered: Vec<u64>,
+    /// The router key each network key was last seen with, so a network keeps its key while Windows doesn't know
+    /// its router.
+    pub routers: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -107,6 +113,28 @@ impl Memory {
         let n = self.networks.entry(key.to_string()).or_default();
         n.seen_at = n.seen_at.max(now);
         n
+    }
+
+    /// The key the scout knows this network by: the router's when it was ever seen here, else the network's. What was
+    /// kept under the network's key moves to the router's once that is known. Says whether anything changed.
+    pub fn key_for(&mut self, id: &NetworkId) -> (Option<String>, bool) {
+        match (&id.network, &id.router) {
+            (Some(net), Some(router)) => {
+                let mut changed = self.routers.insert(net.clone(), router.clone()).as_ref() != Some(router);
+                if let Some(n) = self.networks.remove(net) {
+                    self.networks.entry(router.clone()).or_insert(n);
+                    changed = true;
+                }
+                if self.routers.len() > NETWORKS_MAX * 2 {
+                    let known: Vec<String> = self.networks.keys().cloned().collect();
+                    self.routers.retain(|k, v| k == net || known.contains(v));
+                }
+                (Some(router.clone()), changed)
+            }
+            (None, Some(router)) => (Some(router.clone()), false),
+            (Some(net), None) => (Some(self.routers.get(net).unwrap_or(net).clone()), false),
+            (None, None) => (None, false),
+        }
     }
 
     /// A scan on this network ended with these, best first. Empty when nothing worked.
@@ -303,6 +331,20 @@ mod tests {
         m.scan_started("bare", 0);
         assert_eq!(when_idle(&m, "bare", HOUR, true, true), Idle::Rest, "nothing worked, so not again soon");
         assert_eq!(when_idle(&m, "bare", 6 * HOUR, true, true), Idle::Scan);
+    }
+
+    #[test]
+    fn a_network_keeps_its_key_while_its_router_is_unknown() {
+        let mut m = Memory::default();
+        let id = |network: Option<&str>, router: Option<&str>| NetworkId { network: network.map(Into::into), router: router.map(Into::into) };
+        assert_eq!(m.key_for(&id(Some("g1"), None)), (Some("g1".into()), false), "first seen without its router");
+        m.found("g1", vec![way(Lane::Http3, "162.159.198.2", 1701)], 1000);
+        assert_eq!(m.key_for(&id(Some("g1"), Some("r1"))), (Some("r1".into()), true));
+        assert!(m.knows("r1") && !m.networks.contains_key("g1"), "what it learned moves to the router's key");
+        assert_eq!(m.key_for(&id(Some("g1"), Some("r1"))), (Some("r1".into()), false));
+        assert_eq!(m.key_for(&id(Some("g1"), None)), (Some("r1".into()), false), "the router entry aged out");
+        assert_eq!(m.key_for(&id(None, Some("r2"))), (Some("r2".into()), false));
+        assert_eq!(m.key_for(&id(None, None)), (None, false));
     }
 
     #[test]

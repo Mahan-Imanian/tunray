@@ -1076,6 +1076,8 @@ pub struct Daemon {
     /// What worked with WARP on each network, and the key of the one this PC is on.
     scout: std::sync::Mutex<crate::scout::Memory>,
     net_key: std::sync::Mutex<Option<String>>,
+    /// Made once per install, so a network's key can't be worked back to its router's address without it.
+    net_salt: String,
     /// A scan started because every server stopped answering runs, so recovery waits for what it finds.
     rescuing: std::sync::atomic::AtomicBool,
     /// The scout's own check of the WARP server is running.
@@ -1126,6 +1128,11 @@ impl Daemon {
         settings.upgrade();
         let subs: Vec<Subscription> = store.load(SUBSCRIPTIONS, &mut unreadable).unwrap_or_default();
         let scout = store.load(crate::scout::FILE, &mut unreadable).unwrap_or_default();
+        let net_salt = store.load::<String>(crate::scout::SALT_FILE, &mut unreadable).unwrap_or_else(|| {
+            let s = vpn_core::netenv::new_salt();
+            let _ = store.save(crate::scout::SALT_FILE, &serde_json::to_vec(&s).unwrap_or_default());
+            s
+        });
         // The local-port password stays the same across runs, so copied proxy URLs keep working.
         let creds = store.load::<(String, String)>(LOCAL_AUTH, &mut unreadable).map(|(user, pass)| Credentials { user, pass }).unwrap_or_else(|| {
             let c = Credentials::random();
@@ -1141,6 +1148,7 @@ impl Daemon {
             exit: Default::default(),
             scout: std::sync::Mutex::new(scout),
             net_key: Default::default(),
+            net_salt,
             rescuing: Default::default(),
             scout_checking: Default::default(),
             queue_kick: tokio::sync::Notify::new(),
