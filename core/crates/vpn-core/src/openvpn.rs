@@ -90,11 +90,12 @@ pub fn runtime_config_fronted(clean: &str, adapter: &str, mgmt_port: u16, mgmt_f
     c
 }
 
-/// One `remote` line of a config: the server's name or address and the port OpenVPN will use for it.
+/// One `remote` line of a config: the server's name or address, the port OpenVPN will use for it, and whether over UDP.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Remote {
     pub host: String,
     pub port: u16,
+    pub udp: bool,
 }
 
 fn words(clean: &str) -> impl Iterator<Item = Vec<&str>> {
@@ -138,7 +139,7 @@ pub fn pinnable_remotes(clean: &str) -> Option<Vec<Remote>> {
             if proto.contains('6') || host.parse::<std::net::Ipv6Addr>().is_ok() || matches!(port, 53 | 853) {
                 return None;
             }
-            Some(Remote { host, port })
+            Some(Remote { host, port, udp: proto.starts_with("udp") })
         })
         .collect()
 }
@@ -191,6 +192,20 @@ pub fn pin_plan(clean: &str, resolved: &[(String, Vec<std::net::IpAddr>)]) -> Op
         map.push((r.host, v4));
     }
     Some((pin_remotes(clean, &map), all))
+}
+
+/// The config with its `nth` `remote` line (from 0) moved ahead of the others, which keep their order, and without
+/// `remote-random`, so OpenVPN tries the address that answered first before any other. Out of range changes nothing.
+pub fn put_first(clean: &str, nth: usize) -> String {
+    let is_remote = |l: &str| l.split_whitespace().next() == Some("remote");
+    let mut remotes: Vec<&str> = clean.lines().filter(|l| is_remote(l)).collect();
+    if nth >= remotes.len() {
+        return clean.to_string();
+    }
+    let first = remotes.remove(nth);
+    remotes.insert(0, first);
+    let mut next = remotes.into_iter();
+    clean.lines().filter(|l| l.split_whitespace().next() != Some("remote-random")).map(|l| if is_remote(l) { next.next().unwrap_or(l) } else { l }).collect::<Vec<_>>().join("\n")
 }
 
 /// How many server addresses OpenVPN will try in one round: each name counts once per address it resolved to.
@@ -353,7 +368,7 @@ mod tests {
     #[test]
     fn remotes_pin_only_when_safe() {
         let r = pinnable_remotes("client\nproto tcp\nport 443\nremote vpn.example.com\nremote 1.2.3.4 1195 udp\nremote-random\n").unwrap();
-        assert_eq!(r, vec![Remote { host: "vpn.example.com".into(), port: 443 }, Remote { host: "1.2.3.4".into(), port: 1195 }]);
+        assert_eq!(r, vec![Remote { host: "vpn.example.com".into(), port: 443, udp: false }, Remote { host: "1.2.3.4".into(), port: 1195, udp: true }]);
         assert_eq!(pinnable_remotes("remote a\n").unwrap()[0].port, 1194);
         for unsafe_ in [
             "client\n",
@@ -394,6 +409,15 @@ mod tests {
         assert_eq!(pin_plan(clean, &[("a.example".into(), vec![ip("2001:db8::1")]), ("9.9.9.9".into(), vec![ip("9.9.9.9")])]), None);
         assert_eq!(pin_plan(clean, &resolved[1..]), None);
         assert_eq!(pin_plan("remote a.example 53\n", &resolved), None);
+    }
+
+    #[test]
+    fn the_address_that_answered_goes_first() {
+        let pinned = "client\nremote 1.1.1.1 443 tcp\nremote-random\nremote 2.2.2.2 443 tcp\nverb 3\nremote 3.3.3.3 1194 udp";
+        assert_eq!(put_first(pinned, 2), "client\nremote 3.3.3.3 1194 udp\nremote 1.1.1.1 443 tcp\nverb 3\nremote 2.2.2.2 443 tcp");
+        assert_eq!(put_first(pinned, 0), "client\nremote 1.1.1.1 443 tcp\nremote 2.2.2.2 443 tcp\nverb 3\nremote 3.3.3.3 1194 udp");
+        assert_eq!(put_first(pinned, 3), pinned, "out of range keeps the config");
+        assert_eq!(pinnable_remotes(&put_first(pinned, 1)).unwrap()[0], Remote { host: "2.2.2.2".into(), port: 443, udp: false });
     }
 
     #[test]

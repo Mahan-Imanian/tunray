@@ -198,6 +198,35 @@ pub async fn resolve_remotes(clean: &str) -> Vec<(String, Vec<std::net::IpAddr>)
     join_all(lookups).await
 }
 
+/// Sends OpenVPN's hello to every server address of a pinned config at once, and gives the position of the `remote`
+/// line that answered first within `limit`. None when no address answers, or there is only one.
+pub async fn first_to_answer(pinned: &str, limit: Duration) -> Option<usize> {
+    use vpn_core::tester::{Outcome, hello_openvpn};
+    let remotes = openvpn::pinnable_remotes(pinned)?;
+    if remotes.len() < 2 {
+        return None;
+    }
+    let config: Arc<str> = pinned.into();
+    let mut set = tokio::task::JoinSet::new();
+    for (i, r) in remotes.into_iter().enumerate() {
+        let Ok(ip) = r.host.parse::<std::net::IpAddr>() else { continue };
+        let config = config.clone();
+        set.spawn(async move { (i, hello_openvpn(&config, (ip, r.port).into(), r.udp, limit).await) });
+    }
+    // Dropping the set ends the hellos still waiting.
+    tokio::time::timeout(limit, async {
+        while let Some(done) = set.join_next().await {
+            if let Ok((i, Outcome::Reachable { .. })) = done {
+                return Some(i);
+            }
+        }
+        None
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
 async fn join_all<F: std::future::Future + Send + 'static>(futs: impl Iterator<Item = F>) -> Vec<F::Output>
 where
     F::Output: Send + 'static,
@@ -814,6 +843,23 @@ mod reason_tests {
         assert!(super::rule_removed().await);
         assert!(t0.elapsed() >= std::time::Duration::from_millis(200));
         assert!(!super::rule_removed().await);
+    }
+
+    #[tokio::test]
+    async fn the_address_that_answers_the_hello_is_found() {
+        use tokio::io::AsyncWriteExt;
+        let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let answers = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = answers.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (mut s, _) = answers.accept().await.unwrap();
+            // A framed server reset: length, then opcode 8 (P_CONTROL_HARD_RESET_SERVER_V2) in the top five bits.
+            s.write_all(&[0, 1, 8 << 3]).await.unwrap();
+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        });
+        let config = format!("client\nproto tcp\nremote 127.0.0.1 {}\nremote 127.0.0.1 {port}\n", silent.local_addr().unwrap().port());
+        assert_eq!(super::first_to_answer(&config, std::time::Duration::from_millis(1500)).await, Some(1));
+        assert_eq!(super::first_to_answer("client\nremote 127.0.0.1 1\n", std::time::Duration::from_millis(100)).await, None, "one address");
     }
 
     #[test]

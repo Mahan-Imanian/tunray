@@ -173,6 +173,8 @@ struct OvpnFiles<'a> {
     config: &'a str,
     creds: &'a Option<(String, String)>,
     resolved: &'a [(String, Vec<std::net::IpAddr>)],
+    /// The config with its servers pinned to addresses, the first to answer on top, and those addresses.
+    pinned: Option<(String, Vec<std::net::Ipv4Addr>)>,
 }
 
 /// Another VPN whose adapter Xray's TUN can't run beside, unless the plan chains through it.
@@ -1249,9 +1251,13 @@ impl Controller {
         remove_stale_adapters();
         let resolved = crate::ovpn::resolve_remotes(config).await;
         tracing::info!("OpenVPN staged in {} ms", t0.elapsed().as_millis());
+        let pinned = match openvpn::pin_plan(config, &resolved) {
+            Some((text, ips)) => Some((first_answer_on_top(text).await, ips)),
+            None => None,
+        };
         let creds = auth.as_ref().map(|a| (a.username.clone(), a.password.clone()));
         let work = data.join(OPENVPN_DIR);
-        let ovpn = OvpnFiles { bin: &bin, wintun: &wintun, work: &work, config, creds: &creds, resolved: &resolved };
+        let ovpn = OvpnFiles { bin: &bin, wintun: &wintun, work: &work, config, creds: &creds, resolved: &resolved, pinned };
         // Another VPN that blocks Xray's adapter: OpenVPN runs on its own straight away, not after a fronted connect
         // that can't finish.
         match tun_conflict(plan) {
@@ -1297,7 +1303,7 @@ impl Controller {
     /// The session goes live once both are up. The time returned is one round trip through OpenVPN's tunnel (0 for a
     /// quick start), and the full check runs after going live.
     async fn fronted_openvpn(&self, plan: &StartPlan, data: &Path, f: &OvpnFiles<'_>, t0: std::time::Instant) -> std::result::Result<(Engine, u32, Later, Vec<serde_json::Value>), NotFronted> {
-        let pinned = openvpn::pin_plan(f.config, f.resolved).and_then(|(text, ips)| match crate::ovpn::HostRoutes::add(f.work, &ips.iter().map(|ip| std::net::IpAddr::V4(*ip)).collect::<Vec<_>>()) {
+        let pinned = f.pinned.clone().and_then(|(text, ips)| match crate::ovpn::HostRoutes::add(f.work, &ips.iter().map(|ip| std::net::IpAddr::V4(*ip)).collect::<Vec<_>>()) {
             Ok(routes) => Some((text, ips, routes)),
             Err(e) => {
                 tracing::warn!("OpenVPN and Xray start one after the other: {e:#}");
@@ -1798,6 +1804,28 @@ async fn server_addresses(host: &str) -> Result<Vec<std::net::IpAddr>> {
 /// How long the next start waits for the adapter of a start that failed or was cancelled to go. Xray reuses an
 /// adapter of the same name if one is still there, and a new one made just after such a failure hung for 15 s.
 const FAILED_ADAPTER_LIMIT: Duration = Duration::from_secs(8);
+
+/// How long the hello to a pinned config's server addresses may take before OpenVPN starts.
+const HELLO_LIMIT: Duration = Duration::from_millis(1500);
+
+/// A pinned config with the server address that answered OpenVPN's hello first on top. Unchanged when none answered.
+async fn first_answer_on_top(pinned: String) -> String {
+    let count = openvpn::remote_count(&pinned);
+    if count < 2 {
+        return pinned;
+    }
+    let t0 = std::time::Instant::now();
+    match crate::ovpn::first_to_answer(&pinned, HELLO_LIMIT).await {
+        Some(i) => {
+            tracing::info!("server address {} of {count} answered first, after {} ms, so OpenVPN tries it first", i + 1, t0.elapsed().as_millis());
+            openvpn::put_first(&pinned, i)
+        }
+        None => {
+            tracing::info!("no server address answered within {} ms, so OpenVPN tries them in the config's order", t0.elapsed().as_millis());
+            pinned
+        }
+    }
+}
 
 async fn wait_adapters_gone(limit: Duration) {
     let t0 = std::time::Instant::now();

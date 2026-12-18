@@ -86,7 +86,7 @@ pub async fn tcp_ping(p: &Profile, timeout: Duration) -> Outcome {
     let start = Instant::now();
     match tokio::time::timeout(timeout, tokio::net::TcpStream::connect(addr)).await {
         Ok(Ok(_)) => Outcome::Ok { ms: start.elapsed().as_millis() as u32 },
-        Ok(Err(e)) => Outcome::Failed { reason: format!("No answer on port {}: {}", p.port, e.kind()) },
+        Ok(Err(e)) => Outcome::Failed { reason: format!("No answer on port {}: {}", addr.port(), e.kind()) },
         Err(_) => Outcome::Failed { reason: "No answer: blocked or offline".into() },
     }
 }
@@ -128,7 +128,6 @@ fn classify(e: &reqwest::Error) -> String {
 /// or TCP. Servers that want tls-auth, tls-crypt or tls-crypt-v2 on every packet get a hello signed with the config's
 /// key, so they answer too.
 pub async fn reach_openvpn(p: &Profile, timeout: Duration) -> Outcome {
-    use crate::ovpn_hello::{Wrap, hello, is_server_reset, wrap_of};
     let config = match &p.protocol {
         crate::model::Protocol::OpenVpn { config, .. } => config,
         _ => return Outcome::Unsupported { reason: "Not an OpenVPN server".into() },
@@ -141,11 +140,17 @@ pub async fn reach_openvpn(p: &Profile, timeout: Duration) -> Outcome {
         Ok(Err(_)) => return Outcome::Failed { reason: "The server name did not resolve".into() },
         Err(_) => return Outcome::Failed { reason: "Name lookup timed out".into() },
     };
+    hello_openvpn(config, addr, matches!(p.transport, crate::model::Transport::Udp), timeout).await
+}
+
+/// The hello of `reach_openvpn`, sent to one address over UDP or TCP and signed as `config` says.
+pub async fn hello_openvpn(config: &str, addr: std::net::SocketAddr, udp: bool, timeout: Duration) -> Outcome {
+    use crate::ovpn_hello::{Wrap, hello, is_server_reset, wrap_of};
     let wrap = wrap_of(config);
     let session = rand::random::<[u8; 8]>();
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as u32).unwrap_or(0);
     let start = Instant::now();
-    if matches!(p.transport, crate::model::Transport::Udp) {
+    if udp {
         if wrap == Wrap::Unknown {
             return Outcome::Unsupported { reason: "This UDP OpenVPN server can only be checked by connecting".into() };
         }
@@ -178,7 +183,7 @@ pub async fn reach_openvpn(p: &Profile, timeout: Duration) -> Outcome {
     }
     let mut stream = match tokio::time::timeout(timeout, tokio::net::TcpStream::connect(addr)).await {
         Ok(Ok(s)) => s,
-        Ok(Err(e)) => return Outcome::Failed { reason: format!("No answer on port {}: {}", p.port, e.kind()) },
+        Ok(Err(e)) => return Outcome::Failed { reason: format!("No answer on port {}: {}", addr.port(), e.kind()) },
         Err(_) => return Outcome::Failed { reason: "No answer: blocked or offline".into() },
     };
     let connect_ms = start.elapsed().as_millis() as u32;
