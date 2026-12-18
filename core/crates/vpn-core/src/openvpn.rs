@@ -256,6 +256,8 @@ pub enum LineState {
     AuthFailed(Option<String>),
     /// A fatal error, with OpenVPN's own words.
     Fatal(String),
+    /// The server sent its first reply, so OpenVPN goes on to the TLS handshake and the sign-in.
+    Answered,
     /// The address OpenVPN connected to, for the host route cleanup after a crash.
     Remote(String),
     /// One server address gave no answer within the first-reply time, refused the connection or reset it, and OpenVPN
@@ -292,6 +294,9 @@ pub fn classify(line: &str) -> Option<LineState> {
         if let Some(i) = l.find(marker) {
             return Some(LineState::Fatal(l[i..].to_string()));
         }
+    }
+    if l.contains("TLS: Initial packet from") {
+        return Some(LineState::Answered);
     }
     if let Some(i) = l.find("[AF_INET]") {
         let rest = &l[i + "[AF_INET]".len()..];
@@ -349,6 +354,7 @@ mod tests {
         assert_eq!(classify("Connection reset, restarting [0]"), None);
         assert_eq!(classify("SIGUSR1[soft,ping-restart] received, process restarting"), None);
         assert_eq!(classify("Server poll timeout, restarting"), None);
+        assert_eq!(classify("2026-12-18 09:12:03 TLS: Initial packet from [AF_INET]203.0.113.9:1194, sid=2a3b4c5d 6e7f8091"), Some(LineState::Answered));
     }
 
     #[test]

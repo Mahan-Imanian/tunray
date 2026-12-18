@@ -229,6 +229,21 @@ pub struct Status {
     /// The kill switch is on and no session runs, so traffic outside TunRay's tunnel is blocked.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub blocking: bool,
+    /// What a start is doing, while it runs. Older engines ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stage: Option<StartStage>,
+}
+
+/// A step of an OpenVPN start, for the app to show under the server it connects to.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "step", rename_all = "snake_case")]
+pub enum StartStage {
+    /// OpenVPN tries server address `n` of `of`.
+    Address { n: u32, of: u32 },
+    /// The server answered, and OpenVPN signs in.
+    SigningIn,
+    /// The server refused the sign-in, and OpenVPN tries again: try `n` of `of`.
+    Refused { n: u32, of: u32 },
 }
 
 #[derive(Debug, Clone)]
@@ -806,6 +821,17 @@ mod tests {
         let m: ClientMessage = serde_json::from_str(r#"{"id":1,"req":{"type":"reset_connections","ports":[10880]}}"#).unwrap();
         assert!(matches!(m.req, Request::ResetConnections { ref ports, ref keep } if ports == &[10880] && keep.is_empty()));
         assert!(serde_json::from_str::<ClientMessage>(r#"{"id":1,"req":{"type":"reset_connections","ports":[10880],"address":"10.0.0.1"}}"#).is_err());
+    }
+
+    #[test]
+    fn a_start_stage_travels_and_older_statuses_still_read() {
+        let s = Status { phase: Phase::Starting, stage: Some(StartStage::Address { n: 2, of: 3 }), ..Default::default() };
+        let text = serde_json::to_string(&s).unwrap();
+        assert!(text.contains(r#""stage":{"step":"address","n":2,"of":3}"#), "{text}");
+        assert_eq!(serde_json::from_str::<Status>(&text).unwrap(), s);
+        let old: Status = serde_json::from_str(r#"{"running":false,"phase":"starting","profile":"a","verified_ms":null,"adapter":null,"error":null}"#).unwrap();
+        assert_eq!(old.stage, None);
+        assert!(!serde_json::to_string(&Status::default()).unwrap().contains("stage"));
     }
 
     #[tokio::test]

@@ -14,6 +14,7 @@ use tokio::sync::{broadcast, oneshot, watch};
 use vpn_core::netenv;
 use vpn_core::openvpn::{self, LineState};
 use vpn_core::xray::process::{CoreEvent, contain, free_ports, hide_window};
+use vpn_svc::proto::StartStage;
 
 const READY_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long a stop waits for OpenVPN to exit on its own before killing it.
@@ -345,6 +346,9 @@ impl Drop for HostRoutes {
     }
 }
 
+/// Told each step of a start, for the app to show.
+pub type OnStage = Arc<dyn Fn(StartStage) + Send + Sync>;
+
 /// How OpenVPN runs in VPN mode.
 pub enum Role<'a> {
     /// Xray's TUN sits in front, so OpenVPN gets its own adapter and leaves routes and lookups to Xray.
@@ -356,7 +360,8 @@ pub enum Role<'a> {
 /// `attempts`: how many server addresses there are. Each may go quiet or refuse once, and a single address twice, since
 /// a first packet lost on a busy network shouldn't end the start when another app would just try again. More would
 /// run into READY_TIMEOUT and lose the clearer "didn't answer".
-pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth: Option<(String, String)>, role: Role<'_>, attempts: usize) -> Result<OvpnRun> {
+#[allow(clippy::too_many_arguments)]
+pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth: Option<(String, String)>, role: Role<'_>, attempts: usize, on_stage: OnStage) -> Result<OvpnRun> {
     let (fronted, dns) = match role {
         Role::Fronted => (true, &[][..]),
         Role::Alone(dns) => (false, dns),
@@ -471,6 +476,8 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
     let signed_in = auth.is_some();
     let run = OvpnRun { events, adapter: Some(adapter), kill: Some(kill_tx), exited, mgmt: (port, pass), work: work.to_path_buf(), remote, dns_rule: None, host_routes: None, runtime: text, pushed };
     let refused = std::sync::atomic::AtomicU32::new(0);
+    let of = attempts.max(1);
+    on_stage(StartStage::Address { n: 1, of: of as u32 });
     let outcome = tokio::time::timeout(READY_TIMEOUT, async {
         let mut exited = run.exited.clone();
         let mut quiet = 0;
@@ -483,14 +490,22 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
                         if let Some(e) = refusal(n, why.as_deref(), signed_in) {
                             return Err(e);
                         }
+                        on_stage(StartStage::Refused { n: n + 1, of: REFUSALS });
                     }
                     Some(LineState::Fatal(why)) => bail!("OpenVPN stopped: {why}"),
                     Some(LineState::Remote(_)) => {}
+                    // After a refusal, the sign-in of the next try still shows as that try.
+                    Some(LineState::Answered) => {
+                        if refused.load(std::sync::atomic::Ordering::SeqCst) == 0 {
+                            on_stage(StartStage::SigningIn);
+                        }
+                    }
                     Some(LineState::NoAnswer) => {
                         quiet += 1;
                         if quiet >= quiet_limit(attempts) {
                             bail!("{NO_ANSWER}");
                         }
+                        on_stage(StartStage::Address { n: (quiet % of) as u32 + 1, of: of as u32 });
                     }
                     None => bail!("OpenVPN exited before connecting"),
                 },

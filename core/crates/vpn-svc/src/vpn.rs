@@ -175,6 +175,7 @@ struct OvpnFiles<'a> {
     resolved: &'a [(String, Vec<std::net::IpAddr>)],
     /// The config with its servers pinned to addresses, the first to answer on top, and those addresses.
     pinned: Option<(String, Vec<std::net::Ipv4Addr>)>,
+    on_stage: crate::ovpn::OnStage,
 }
 
 /// Another VPN whose adapter Xray's TUN can't run beside, unless the plan chains through it.
@@ -316,6 +317,16 @@ impl Controller {
         let _ = self.events.send(Event::Status { status: s });
     }
 
+    /// Shows the step a start has reached, while it's still starting.
+    fn show_stage(&self, stage: vpn_svc::proto::StartStage) {
+        let mut s = self.status();
+        if s.phase != Phase::Starting {
+            return;
+        }
+        s.stage = Some(stage);
+        self.set_status(s);
+    }
+
     /// `stopped` is true once a Stop has arrived after this request.
     pub async fn start(self: &Arc<Self>, plan: StartPlan, stopped: impl Fn() -> bool) -> Result<Status> {
         let cancel = tokio_util::sync::CancellationToken::new();
@@ -401,10 +412,18 @@ impl Controller {
             self.set_status(Status::default());
             bail!("{}", vpn_svc::proto::CANCELLED);
         }
+        let on_stage: crate::ovpn::OnStage = {
+            let me = Arc::downgrade(self);
+            Arc::new(move |stage| {
+                if let Some(me) = me.upgrade() {
+                    me.show_stage(stage);
+                }
+            })
+        };
         // Dropping a half-done start ends its processes (they're killed on drop) and its adapter goes with them.
         self.made_adapter.store(false, std::sync::atomic::Ordering::Relaxed);
         let r = tokio::select! {
-            r = self.bring_up(&plan, replacing) => r,
+            r = self.bring_up(&plan, replacing, on_stage) => r,
             _ = cancel.cancelled() => {
                 tracing::info!("the start was cancelled");
                 Err(anyhow::anyhow!(vpn_svc::proto::CANCELLED))
@@ -423,7 +442,16 @@ impl Controller {
                 };
                 *slot = Some(Session { generation, engine, monitor, check, base_rules });
                 flush_dns();
-                let s = Status { running: true, phase: Phase::Running, profile: Some(name), verified_ms: Some(verified_ms), adapter: Some(netenv::OWN_ADAPTER.into()), error: None, blocking: false };
+                let s = Status {
+                    running: true,
+                    phase: Phase::Running,
+                    profile: Some(name),
+                    verified_ms: Some(verified_ms),
+                    adapter: Some(netenv::OWN_ADAPTER.into()),
+                    error: None,
+                    blocking: false,
+                    stage: None,
+                };
                 self.set_status(s.clone());
                 tracing::info!("VPN mode is on");
                 Ok(s)
@@ -976,7 +1004,7 @@ impl Controller {
     }
 
     /// `replacing`: a session ran until this start, so the daemon has a server to go back to.
-    async fn bring_up(&self, plan: &StartPlan, replacing: bool) -> Result<(Engine, u32, Later, Vec<serde_json::Value>)> {
+    async fn bring_up(&self, plan: &StartPlan, replacing: bool, on_stage: crate::ovpn::OnStage) -> Result<(Engine, u32, Later, Vec<serde_json::Value>)> {
         if !self.elevated {
             bail!("VPN mode needs the TunRay service, which runs with administrator rights, and this copy of TunRay doesn't have it");
         }
@@ -984,7 +1012,7 @@ impl Controller {
             bail!("The service could not secure its data folder: {}", self.data_error.as_deref().unwrap_or("unknown error"));
         };
         if matches!(plan.profile.protocol, Protocol::OpenVpn { .. }) {
-            return self.bring_up_openvpn(plan, &data).await;
+            return self.bring_up_openvpn(plan, &data, on_stage).await;
         }
         // Next to another VPN, or when the caller has a connection to keep if this fails, the adapter is checked
         // before going live. Otherwise VPN mode goes live once the server has answered, as other apps do at once.
@@ -1243,7 +1271,7 @@ impl Controller {
         }
     }
 
-    async fn bring_up_openvpn(&self, plan: &StartPlan, data: &Path) -> Result<(Engine, u32, Later, Vec<serde_json::Value>)> {
+    async fn bring_up_openvpn(&self, plan: &StartPlan, data: &Path, on_stage: crate::ovpn::OnStage) -> Result<(Engine, u32, Later, Vec<serde_json::Value>)> {
         let Protocol::OpenVpn { config, auth, needs_auth } = &plan.profile.protocol else { bail!("not an OpenVPN server") };
         if *needs_auth && auth.is_none() {
             bail!("This OpenVPN server needs a username and password");
@@ -1263,7 +1291,7 @@ impl Controller {
         };
         let creds = auth.as_ref().map(|a| (a.username.clone(), a.password.clone()));
         let work = data.join(OPENVPN_DIR);
-        let ovpn = OvpnFiles { bin: &bin, wintun: &wintun, work: &work, config, creds: &creds, resolved: &resolved, pinned };
+        let ovpn = OvpnFiles { bin: &bin, wintun: &wintun, work: &work, config, creds: &creds, resolved: &resolved, pinned, on_stage: on_stage.clone() };
         // Another VPN that blocks Xray's adapter: OpenVPN runs on its own straight away, not after a fronted connect
         // that can't finish.
         match tun_conflict(plan) {
@@ -1290,7 +1318,7 @@ impl Controller {
             }
             None => (config.clone(), openvpn::attempts(config, &resolved)),
         };
-        let run = crate::ovpn::start(&bin, &wintun, &work, &text, creds, crate::ovpn::Role::Alone(&dns), attempts).await?;
+        let run = crate::ovpn::start(&bin, &wintun, &work, &text, creds, crate::ovpn::Role::Alone(&dns), attempts, on_stage).await?;
         // Checked before going live, quick start or not: it takes a few milliseconds once OpenVPN has set its routes.
         if let Some(luid) = run.luid() {
             let skip: Vec<String> = run.remote_ip().into_iter().collect();
@@ -1335,12 +1363,12 @@ impl Controller {
                 tracing::info!("OpenVPN and Xray start together, with {} server address(es) pinned", ips.len());
                 let direct: Vec<String> = ips.iter().map(|ip| format!("{ip}/32")).collect();
                 let attempts = openvpn::remote_count(&text);
-                let (bin, wintun, work, creds) = (f.bin.to_path_buf(), f.wintun.to_path_buf(), f.work.to_path_buf(), f.creds.clone());
+                let (bin, wintun, work, creds, on_stage) = (f.bin.to_path_buf(), f.wintun.to_path_buf(), f.work.to_path_buf(), f.creds.clone(), f.on_stage.clone());
                 // Its own task, so creating its adapter and process doesn't hold up Xray. Dropping the set ends it.
                 let mut set = tokio::task::JoinSet::new();
                 self.made_adapter.store(true, std::sync::atomic::Ordering::Relaxed);
                 set.spawn(async move {
-                    let run = crate::ovpn::start(&bin, &wintun, &work, &text, creds, crate::ovpn::Role::Fronted, attempts).await?;
+                    let run = crate::ovpn::start(&bin, &wintun, &work, &text, creds, crate::ovpn::Role::Fronted, attempts, on_stage).await?;
                     tracing::info!("OpenVPN connected at {} ms", t0.elapsed().as_millis());
                     Ok(run)
                 });
@@ -1391,8 +1419,9 @@ impl Controller {
             }
             None => {
                 self.made_adapter.store(true, std::sync::atomic::Ordering::Relaxed);
-                let run =
-                    crate::ovpn::start(f.bin, f.wintun, f.work, f.config, f.creds.clone(), crate::ovpn::Role::Fronted, openvpn::attempts(f.config, f.resolved)).await.map_err(NotFronted::Failed)?;
+                let run = crate::ovpn::start(f.bin, f.wintun, f.work, f.config, f.creds.clone(), crate::ovpn::Role::Fronted, openvpn::attempts(f.config, f.resolved), f.on_stage.clone())
+                    .await
+                    .map_err(NotFronted::Failed)?;
                 tracing::info!("OpenVPN connected at {} ms", t0.elapsed().as_millis());
                 // The server's address leaves through the real adapter even if OpenVPN's host route goes missing on a reconnect.
                 let direct: Vec<String> = run.remote_ip().map(|ip| format!("{ip}/32")).into_iter().collect();
