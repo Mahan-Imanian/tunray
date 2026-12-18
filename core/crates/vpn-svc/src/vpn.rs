@@ -1275,7 +1275,16 @@ impl Controller {
         // The VPN DNS setting (1.1.1.1 unless changed), the same resolver VPN mode uses with Xray.
         let dns = vec![plan.dns.map(|d| d.to_string()).unwrap_or_else(|| "1.1.1.1".into())];
         self.made_adapter.store(true, std::sync::atomic::Ordering::Relaxed);
-        let run = crate::ovpn::start(&bin, &wintun, &work, config, creds, crate::ovpn::Role::Alone(&dns), openvpn::attempts(config, &resolved)).await?;
+        // Pinned, OpenVPN never looks a name up itself. Its lookups would go to the tunnel's resolver once the lookup
+        // rule is in, which is often blocked before the tunnel is up.
+        let (text, attempts) = match ovpn.pinned {
+            Some((text, _)) => {
+                let n = openvpn::remote_count(&text);
+                (text, n)
+            }
+            None => (config.clone(), openvpn::attempts(config, &resolved)),
+        };
+        let run = crate::ovpn::start(&bin, &wintun, &work, &text, creds, crate::ovpn::Role::Alone(&dns), attempts).await?;
         // Checked before going live, quick start or not: it takes a few milliseconds once OpenVPN has set its routes.
         if let Some(luid) = run.luid() {
             let skip: Vec<String> = run.remote_ip().into_iter().collect();
