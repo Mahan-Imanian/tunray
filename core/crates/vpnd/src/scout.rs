@@ -186,7 +186,7 @@ pub enum Idle {
     Scan,
 }
 
-/// `quiet`: no connect, test or scan is running. `has_warp`: the user keeps a WARP server, so the scout has keys and a
+/// `quiet`: TunRay is disconnected and no test or scan runs. `has_warp`: the user keeps a WARP server, so the scout has keys and a
 /// reason to look. A network seen for the first time is scanned. One where nothing worked is scanned again after the
 /// check interval, one with a way in gets a check then.
 pub fn when_idle(m: &Memory, key: &str, now: u64, quiet: bool, has_warp: bool) -> Idle {

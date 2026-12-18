@@ -138,7 +138,8 @@ impl Daemon {
         }
     }
 
-    /// Once a minute: the network key, then a scan of a new network or a check of a known one while nothing else runs.
+    /// Once a minute: the network key, then, while disconnected and nothing else runs, a scan of a new network or a check
+    /// of a known one.
     pub(super) async fn scout_tick(self: &Arc<Self>) {
         let key = tokio::task::spawn_blocking(vpn_core::netenv::network_key).await.ok().flatten();
         self.scout_network(key.clone()).await;
@@ -150,7 +151,8 @@ impl Daemon {
         if !on {
             return;
         }
-        let quiet = self.scout_quiet().await;
+        // Only while disconnected: a connection that works needs no scan, and one that fails starts its own.
+        let quiet = self.scout_quiet().await && self.is_idle().await;
         let step = scout::when_idle(&self.scout.lock().unwrap_or_else(|e| e.into_inner()), &key, now_ms(), quiet, warp);
         match step {
             Idle::Rest => {}
