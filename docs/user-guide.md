@@ -250,10 +250,13 @@ TunRay asks once and keeps the password encrypted for your Windows account;
 **Sign-in** in the server details changes it. A sign-in file the config names
 (`auth-user-pass pass.txt`) is read when you pick it together with the
 `.ovpn` file. If the server refuses the sign-in without saying why, TunRay
-tries up to 3 times before it stops, since busy servers and accounts in use on
-many devices often take a later try. An OpenVPN server connects in
-about the time of OpenVPN's own handshake, and one that never answers fails
-after about 8 seconds. In VPN mode you can switch between an OpenVPN server
+tries up to 3 times, about 2 seconds apart, before it stops, since busy
+servers and accounts in use on many devices often take a later try. An
+OpenVPN server connects in about the time of OpenVPN's own handshake. When it
+has several addresses, TunRay checks them all at once and starts with the
+first that answers. While it connects, the line under the server says what is
+happening, such as **Trying address 2 of 3** or **Signing in…**. One that never
+answers fails after about 18 seconds. In VPN mode you can switch between an OpenVPN server
 and any other server. TunRay stops one before it starts the other, and App
 ports stay on until VPN mode is up. Picking several servers quickly is fine.
 The last pick wins.
@@ -445,9 +448,17 @@ users, so an address can come back later. WARP over WireGuard already changes
 the address by itself from one connection to the next. WARP over HTTP/2 keeps
 one until you change it.
 
-When a WARP server stops connecting, your network has probably changed. Press
-**Find what works** in the message, or **Find what works here…** in the server's
-menu, and TunRay looks again for that server.
+TunRay keeps WARP working by itself. It remembers what got through on each
+network you use and sets your WARP servers to it when you join that network
+again. When WARP stops working, or every server fails, it looks for a new way
+in the background and tells you when it finds one. On a network it hasn't
+seen, it looks once while you're disconnected, and while you stay disconnected it
+checks the saved route every 6 hours.
+On metered connections it only looks after WARP fails. **Settings › Keep WARP
+working on every network** turns this off. **WARP settings…** shows when the
+current network was last checked and what works there. You can still press
+**Find what works** in the message, or **Find what works here…** in the
+server's menu, to look right away.
 
 **Set it up by hand** adds one the way you want it. Pick:
 
@@ -463,7 +474,9 @@ menu, and TunRay looks again for that server.
   **Other** for an IP address of WARP you know works. IPv6 can work where
   WARP's IPv4 address is blocked. Without IPv6 on your connection, the test
   says so.
-- **Port**, for WireGuard: one of the 14 ports WARP answers on.
+- **Port**, for WireGuard and HTTP/3: one of the ports WARP answers on.
+  HTTP/3 also works on 8095, 1701, 4500, 4443, 8443 and 500, which some
+  mobile networks let through when 443 is cut. HTTP/2 always uses 443.
 - **Site name the network sees (SNI)**, for HTTP/2 and HTTP/3. A site that's
   allowed where you are, such as `chatgpt.com`, often gets through. Leave it
   empty for Cloudflare's own.

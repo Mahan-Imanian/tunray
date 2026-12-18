@@ -7,6 +7,18 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+### Added
+
+- TunRay keeps WARP working by itself. It remembers what gets through on each network, keyed by a salted hash that never leaves the PC, and sets your WARP servers to it when you join that network again. When every server fails or a WARP connect fails, it looks for a new way in the background, at most once every 10 minutes per network, and shows a message when it finds one. A new network gets one look while you're disconnected, and the saved WARP is checked every 6 hours. Metered connections only get a look after a failure. It reuses the saved WARP keys and registers at most 2 new ones a day. **Settings › Keep WARP working on every network** turns it off, and **WARP settings…** shows when this network was last checked and what works.
+- The WARP search tries what gets through on mobile networks in Iran: HTTP/3 on 162.159.198.2, 162.159.199.1 and 2606:4700:103::1 and ::2, on ports 8095, 1701, 4500, 4443, 8443, 500 and 443, mostly with the STUN opener. HTTP/2 tries random IPv6 addresses in 2606:4700:103::/64 with `www.chess.com`. WireGuard tries 54 ports and can start with a STUN opener too. HTTP/3 now gets 8 tries a round instead of 2.
+- WARP over HTTP/3 can use any of those ports when set up by hand.
+- While an OpenVPN server connects, the line under it shows the step: trying address 2 of 3, signing in, or trying again after a refusal.
+
+### Changed
+
+- OpenVPN servers start faster. A refused sign-in is tried again after 2 seconds instead of 10. Three refusals used to take about 28 seconds. A connection the network resets counts as no answer. All addresses of a server are checked at once and the first to answer goes first.
+- Moving from OpenVPN to another server in VPN mode no longer hangs for 2 to 3 minutes when Windows holds a broken adapter. A switch gives up after the second try and goes back, and only Xray's own adapter is checked. When the adapter waits for a Windows restart, TunRay says so at once.
+
 ## [0.2.11] - 2026-12-17
 
 ### Added

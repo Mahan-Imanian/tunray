@@ -215,7 +215,9 @@ The [user guide](docs/user-guide.md) covers every setting.
   and HTTP/3 on your internet, checks the best ones with real data and adds
   them to your list. WARP changes your IP address but not the country sites
   see. **New IP** swaps it for another one when a site has blocked or limited
-  yours. When your network changes, **Find it** looks again. You
+  yours. It keeps working on its own: TunRay remembers what gets through on
+  each network, and when WARP stops working it looks for a new way in the
+  background, also on the ports and addresses that pass mobile filters. You
   can also pick the transport, address, port and SNI (such as `chatgpt.com`)
   by hand.
 - **Entry server** for a subscription (the "previous proxy" of other apps):
@@ -250,8 +252,10 @@ The [user guide](docs/user-guide.md) covers every setting.
   screenshot or photo.
 - OpenVPN `.ovpn` files, dropped on the window or opened (several at once),
   or pasted. They run in VPN mode through a bundled OpenVPN 2.6.23 and connect
-  in about the time of OpenVPN's own handshake. A server that never answers
-  fails after about 8 seconds. Options that run programs, read or write files or take control
+  in about the time of OpenVPN's own handshake. When a server has several
+  addresses, all are checked at once and the first to answer is used. The
+  connecting line shows each step, and a server that never answers fails
+  after about 18 seconds. Options that run programs, read or write files or take control
   of OpenVPN are removed and listed, and a username and password, where asked,
   are kept encrypted for your Windows account. A config that names separate
   certificate or key files (`ca ca.crt`) imports when you pick or drop those

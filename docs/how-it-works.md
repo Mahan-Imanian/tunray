@@ -268,8 +268,11 @@ build, every file checked against a pinned SHA-256):
    refused or finds no route, the check's own error stays. When another VPN
    is connected, the message names it instead, since its routes or firewall
    can cause this too, and the server's last result is kept. A server
-   that never answers fails after about 16 seconds (8 seconds a try, and
-   two tries when it has one address). Options the server pushes that don't apply here
+   that never answers fails after about 18 seconds (8 seconds a try, two
+   tries with a 2-second pause when it has one address). A reset connection
+   counts as no answer before the server is live. Before OpenVPN starts, every
+   address of the server gets an OpenVPN hello at once, and the first to
+   answer is tried first. Options the server pushes that don't apply here
    are skipped, as OpenVPN itself does. On stop or a crash TunRay removes the
    adapter, the lookup rule and the host route OpenVPN added to reach its
    server. A stop gives OpenVPN 1.5 seconds to tell the server it's leaving,
