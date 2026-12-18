@@ -533,6 +533,7 @@ fn local_failure(detail: &str) -> bool {
         "TunRay service",
         "needs TunRay installed",
         "local port is already taken",
+        vpn_svc::proto::ADAPTER_NEEDS_RESTART,
         vpn_svc::proto::ADAPTER_TRAFFIC_FAILED,
         vpn_svc::proto::FIREWALL_BLOCKED,
         vpn_svc::proto::OVPN_ROUTES_MISSING,
@@ -671,6 +672,7 @@ const CAUSES: &[(&str, &[&str])] = &[
     ("tunnel_dns", &["DNS lookups through the VPN adapter failed"]),
     ("lookup_failed", &[vpn_svc::proto::SERVER_LOOKUP_FAILED]),
     ("routes_elsewhere", &["so VPN mode would not carry", "Windows couldn't look up the route"]),
+    ("adapter_restart", &[vpn_svc::proto::ADAPTER_NEEDS_RESTART]),
     ("adapter_down", &["VPN adapter did not come up", "VPN adapter couldn't be created", "adapter is already up in another process", "No free private subnet"]),
     // The supervisor's "Xray stopped 4 times in 60 s", and the engine's own notice for it.
     ("core_crashed", &[" times in ", "the engine kept stopping"]),
@@ -5495,6 +5497,7 @@ mod cause_tests {
                 "Windows would send traffic for 1.1.1.1 past the VPN adapter, through Ethernet. Another app's routes are more specific than TunRay's, so VPN mode would not carry that traffic",
                 "routes_elsewhere",
             ),
+            (&format!("{}. Restart Windows, then connect again", p::ADAPTER_NEEDS_RESTART), "adapter_restart"),
             ("Xray's VPN adapter did not come up (it was listed after 900 ms)", "adapter_down"),
             ("The TunRay adapter is already up in another process, so VPN mode can't start twice", "adapter_down"),
             ("No free private subnet was found for the VPN adapter", "adapter_down"),

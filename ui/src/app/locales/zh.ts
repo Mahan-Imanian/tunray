@@ -725,6 +725,8 @@ const dict: Record<string, string> = {
   "Disconnect {vpn} or turn off its firewall or kill switch, then try again. App ports and Whole PC work alongside it.": "请断开 {vpn}，或关闭它的防火墙或 kill switch，然后重试。“应用端口”和“整台电脑”可以和它同时使用。",
   "Windows didn't bring up TunRay's network adapter.": "Windows 没有启用 TunRay 的网卡。",
   "Try again. If it keeps failing, restart the PC.": "请重试。如果一直失败，请重启电脑。",
+  "Windows holds TunRay's network adapter until the PC restarts.": "在电脑重启之前，Windows 会一直占用 TunRay 的网络适配器。",
+  "Restart the PC, then connect again.": "请重启电脑，然后重新连接。",
   "The server answered, but apps' traffic didn't pass through TunRay's adapter.": "服务器有响应，但应用的流量没有经过 TunRay 的网卡。",
   "A firewall, security app or another VPN may be in the way. Turn it off and try again.": "可能是防火墙、安全软件或另一个 VPN 在阻挡。请关闭它后重试。",
   "Windows sends traffic past TunRay's adapter, because another app's routes win over TunRay's.": "Windows 让流量绕过了 TunRay 的网卡，因为另一个应用的路由优先于 TunRay 的路由。",

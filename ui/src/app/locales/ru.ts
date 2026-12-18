@@ -725,6 +725,8 @@ const dict: Record<string, string> = {
   "Disconnect {vpn} or turn off its firewall or kill switch, then try again. App ports and Whole PC work alongside it.": "Отключите {vpn} или выключите его брандмауэр или kill switch и попробуйте ещё раз. «Приложения» и «Весь ПК» работают вместе с ним.",
   "Windows didn't bring up TunRay's network adapter.": "Windows не включила сетевой адаптер TunRay.",
   "Try again. If it keeps failing, restart the PC.": "Попробуйте ещё раз. Если не поможет, перезагрузите ПК.",
+  "Windows holds TunRay's network adapter until the PC restarts.": "Windows удерживает сетевой адаптер TunRay до перезагрузки ПК.",
+  "Restart the PC, then connect again.": "Перезагрузите ПК, затем подключитесь снова.",
   "The server answered, but apps' traffic didn't pass through TunRay's adapter.": "Сервер ответил, но трафик приложений не прошёл через адаптер TunRay.",
   "A firewall, security app or another VPN may be in the way. Turn it off and try again.": "Возможно, мешает файрвол, защитная программа или другой VPN. Выключите его и попробуйте ещё раз.",
   "Windows sends traffic past TunRay's adapter, because another app's routes win over TunRay's.": "Windows отправляет трафик мимо адаптера TunRay, потому что маршруты другой программы важнее маршрутов TunRay.",

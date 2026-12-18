@@ -40,6 +40,7 @@ const CAUSES: Record<Cause, { why: (vpn?: string) => string; next?: (vpn?: strin
     next: (vpn) => (vpn ? t('Disconnect {vpn} or turn off its firewall or kill switch, then try again. App ports and Whole PC work alongside it.', { vpn }) : t('Turn off its firewall or kill switch, or disconnect it, then try again.')),
   },
   adapter_down: { why: () => t("Windows didn't bring up TunRay's network adapter."), next: () => t('Try again. If it keeps failing, restart the PC.') },
+  adapter_restart: { why: () => t("Windows holds TunRay's network adapter until the PC restarts."), next: () => t('Restart the PC, then connect again.') },
   adapter_traffic: { why: () => t("The server answered, but apps' traffic didn't pass through TunRay's adapter."), next: () => t('A firewall, security app or another VPN may be in the way. Turn it off and try again.') },
   routes_elsewhere: { why: () => t("Windows sends traffic past TunRay's adapter, because another app's routes win over TunRay's."), next: () => t('Turn off other VPNs and try again.') },
   tunnel_dns: { why: () => t("Website names couldn't be looked up through TunRay's adapter."), next: () => t('Try again, or try another server.') },

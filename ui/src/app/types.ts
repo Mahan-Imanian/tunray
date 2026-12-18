@@ -68,6 +68,7 @@ export type FailureCause =
   | 'firewall_blocked'
   | 'other_vpn'
   | 'adapter_down'
+  | 'adapter_restart'
   | 'adapter_traffic'
   | 'routes_elsewhere'
   | 'tunnel_dns'
