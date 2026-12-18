@@ -232,10 +232,11 @@ impl Daemon {
         });
     }
 
-    /// A connect to a WARP server failed and nothing else was picked. Looks for a way in for that server, then
-    /// connects with what it found, unless the user did something else meanwhile.
-    pub(super) fn scout_after_failed_connect(self: &Arc<Self>, server: &Profile) {
-        if Options::of(server).is_none() {
+    /// A connect to a WARP server failed with `why` and nothing else was picked. Looks for a way in for that server,
+    /// then connects with what it found, unless the user did something else meanwhile. A fault on this PC says nothing
+    /// about the network, so it starts nothing.
+    pub(super) fn scout_after_failed_connect(self: &Arc<Self>, server: &Profile, why: &str) {
+        if Options::of(server).is_none() || super::local_failure(why) {
             return;
         }
         let (me, id, way) = (self.clone(), server.id.clone(), Winner::of(server));

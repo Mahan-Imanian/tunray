@@ -2673,7 +2673,7 @@ impl Daemon {
                                 with_known_reason(&profile, plain_error(&format!("{error:#}"))),
                                 false,
                             );
-                            me.scout_after_failed_connect(&profile);
+                            me.scout_after_failed_connect(&profile, &format!("{error:#}"));
                             me.broadcast_state().await;
                             return;
                         }
@@ -2817,8 +2817,8 @@ impl Daemon {
                     }
                     None => {
                         let _ = self.disconnect().await;
+                        self.scout_after_failed_connect(&profile, &why);
                         self.failure("connect_failed", profile.name.clone(), None, format!("Couldn't connect to {}", profile.name), why, false);
-                        self.scout_after_failed_connect(&profile);
                     }
                 }
             }
@@ -4323,7 +4323,7 @@ impl Daemon {
                             None => {
                                 self.failure("connect_failed", p.name.clone(), None, format!("Couldn't connect to {}", p.name), why, false);
                                 self.retry_blocked(blocked, p.id.clone());
-                                self.scout_after_failed_connect(p);
+                                self.scout_after_failed_connect(p, status.error.as_deref().unwrap_or_default());
                             }
                         }
                         self.broadcast_state().await;
@@ -4657,9 +4657,8 @@ impl Daemon {
                 let text = format!("{e:#}");
                 // Only a refusal Windows reported as a firewall (WSAEACCES) is called one. Other failures on this PC next to
                 // another VPN only say that VPN may be the reason, since a slow or failing resolver looks the same.
-                let check = if !text.contains(vpn_svc::proto::FIREWALL_BLOCKED)
-                    && let Some(vpn) = other_label.as_ref().filter(|_| other_vpn_may_block(&text))
-                {
+                let other = !text.contains(vpn_svc::proto::FIREWALL_BLOCKED) && other_label.is_some() && other_vpn_may_block(&text);
+                let check = if other && let Some(vpn) = other_label.as_ref() {
                     self.other_vpn_failure("vpn_failed", profile.name.clone(), None, format!("Couldn't start VPN mode through {}", profile.name), plain_error(&text), vpn);
                     None
                 } else if text.contains(vpn_svc::proto::FIREWALL_BLOCKED) {
@@ -4719,9 +4718,10 @@ impl Daemon {
                         ),
                     }
                 };
-                // Looks for a way in only when the connection gave up, so not with a server kept or going back.
-                if kept.is_none() && back.is_none() && !text.contains(vpn_svc::proto::FIREWALL_BLOCKED) {
-                    self.scout_after_failed_connect(&profile);
+                // Looks for a way in only when the connection gave up, so not with a server kept or going back, and not
+                // when another VPN is the likely reason.
+                if kept.is_none() && back.is_none() && !other && !text.contains(vpn_svc::proto::FIREWALL_BLOCKED) {
+                    self.scout_after_failed_connect(&profile, &text);
                 }
                 // The previous server starts again only after the direct check, which would otherwise run through
                 // its tunnel while that comes up, and only if nothing else was asked for meanwhile.
