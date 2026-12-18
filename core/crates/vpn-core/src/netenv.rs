@@ -280,6 +280,102 @@ pub fn scan(_our_proxy: bool) -> Vec<Conflict> {
     Vec::new()
 }
 
+/// A name for the network this PC is on, the same each time it joins it: a hash of the router's hardware address, or
+/// of the network Windows says the adapter is on when the router's isn't known. Only a hash is kept and it never leaves
+/// the PC. None without a network.
+#[cfg(windows)]
+pub fn network_key() -> Option<String> {
+    use windows_sys::Win32::NetworkManagement::IpHelper::*;
+    use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_UNSPEC, SOCKADDR_IN};
+
+    let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER | GAA_FLAG_INCLUDE_GATEWAYS;
+    let mut len: u32 = 32 * 1024;
+    let mut buf: Vec<u64> = Vec::new();
+    for _ in 0..4 {
+        buf = vec![0u64; (len as usize).div_ceil(8)];
+        // SAFETY: the buffer holds `len` bytes, 8-aligned as the list needs.
+        match unsafe { GetAdaptersAddresses(AF_UNSPEC as u32, flags, std::ptr::null(), buf.as_mut_ptr() as *mut IP_ADAPTER_ADDRESSES_LH, &mut len) } {
+            0 => break,
+            111 => continue,
+            _ => return None,
+        }
+    }
+    let wide = |p: *const u16| -> String {
+        if p.is_null() {
+            return String::new();
+        }
+        // SAFETY: Windows gives NUL-terminated names that live as long as `buf`.
+        unsafe { String::from_utf16_lossy(std::slice::from_raw_parts(p, (0..).take_while(|&i| *p.add(i) != 0).count())) }
+    };
+    // The physical adapters with an IPv4 router: (Ethernet or Wi-Fi first, luid, router, network GUID).
+    let mut found = Vec::new();
+    let mut cur = buf.as_ptr() as *const IP_ADAPTER_ADDRESSES_LH;
+    while !cur.is_null() {
+        // SAFETY: walking the list Windows filled in.
+        let a = unsafe { &*cur };
+        cur = a.Next;
+        let adapter =
+            Adapter { luid: 0, name: wide(a.FriendlyName), description: wide(a.Description), if_type: a.IfType, up: a.OperStatus == 1, ipv4: Vec::new(), ipv6: Vec::new(), dialup_vpn: false };
+        let text = format!("{} {}", adapter.name, adapter.description).to_lowercase();
+        if !adapter.up || adapter.if_type == IF_TYPE_TUNNEL || is_own(&adapter.name) || is_tunnel(&adapter) || VIRTUAL_OK.iter().any(|w| text.contains(w)) {
+            continue;
+        }
+        let mut gateway = None;
+        let mut g = a.FirstGatewayAddress;
+        while !g.is_null() && gateway.is_none() {
+            // SAFETY: the router entries of this adapter, in the same buffer.
+            let ga = unsafe { &*g };
+            let sa = ga.Address.lpSockaddr;
+            if !sa.is_null() && unsafe { (*sa).sa_family } == AF_INET {
+                let sin = unsafe { &*(sa as *const SOCKADDR_IN) };
+                gateway = Some(Ipv4Addr::from(u32::from_be(unsafe { sin.sin_addr.S_un.S_addr })));
+            }
+            g = ga.Next;
+        }
+        let Some(gateway) = gateway.filter(|g| !g.is_unspecified()) else { continue };
+        let guid = a.NetworkGuid;
+        let mut id = guid.data1.to_le_bytes().to_vec();
+        id.extend(guid.data2.to_le_bytes());
+        id.extend(guid.data3.to_le_bytes());
+        id.extend(guid.data4);
+        found.push((!(a.IfType == 6 || a.IfType == 71), unsafe { a.Luid.Value }, gateway, id));
+    }
+    found.sort_by_key(|f| f.0);
+    let (_, luid, gateway, guid) = found.into_iter().next()?;
+    let mut table: *mut MIB_IPNET_TABLE2 = std::ptr::null_mut();
+    let mut mac = None;
+    // SAFETY: Windows allocates the table, read below and freed with FreeMibTable.
+    if unsafe { GetIpNetTable2(AF_INET, &mut table) } == 0 && !table.is_null() {
+        let rows = unsafe { std::slice::from_raw_parts((*table).Table.as_ptr(), (*table).NumEntries as usize) };
+        mac = rows
+            .iter()
+            .find(|r| unsafe { r.InterfaceLuid.Value == luid && r.Address.si_family == AF_INET && Ipv4Addr::from(u32::from_be(r.Address.Ipv4.sin_addr.S_un.S_addr)) == gateway })
+            .map(|r| r.PhysicalAddress[..(r.PhysicalAddressLength as usize).min(32)].to_vec())
+            .filter(|m| m.len() == 6 && m.iter().any(|&b| b != 0));
+        unsafe { FreeMibTable(table as *const _) };
+    }
+    Some(match mac {
+        Some(m) => key_of("router", &m),
+        None => key_of("network", &guid),
+    })
+}
+
+#[cfg(not(windows))]
+pub fn network_key() -> Option<String> {
+    None
+}
+
+/// What a network's key is made of, hashed so the address itself isn't kept.
+pub fn key_of(kind: &str, raw: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(b"tunray network\0");
+    h.update(kind.as_bytes());
+    h.update(b"\0");
+    h.update(raw);
+    hex::encode(&h.finalize()[..12])
+}
+
 /// Why a new adapter can't get IPv6 on this PC, when that can be told before making one. Bit 0x10 of
 /// DisabledComponents turns IPv6 off on every interface but tunnels (0xFF includes it), and Windows applies it at boot.
 pub fn ipv6_unusable() -> Option<String> {

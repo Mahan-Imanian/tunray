@@ -159,3 +159,15 @@ fn tests_also_go_around_tunrays_own_vpn_mode() {
     let ours = adapter("TunRay", "Wintun Userspace Tunnel", 53, [172, 19, 0, 1], 30);
     assert_eq!(vpn_core::netenv::physical_adapter(&[wifi, ours]), Some("Wi-Fi".into()));
 }
+
+#[test]
+fn a_network_key_is_a_hash_that_stays_the_same() {
+    let k = vpn_core::netenv::key_of("router", &[0x00, 0x1a, 0x2b, 0x3c, 0x4d, 0x5e]);
+    assert_eq!(k, vpn_core::netenv::key_of("router", &[0x00, 0x1a, 0x2b, 0x3c, 0x4d, 0x5e]));
+    assert_eq!(k.len(), 24);
+    assert!(!k.contains("1a2b3c"), "the address itself isn't in it");
+    assert_ne!(k, vpn_core::netenv::key_of("network", &[0x00, 0x1a, 0x2b, 0x3c, 0x4d, 0x5e]));
+    assert_ne!(k, vpn_core::netenv::key_of("router", &[0x00, 0x1a, 0x2b, 0x3c, 0x4d, 0x5f]));
+    // This PC's own network, read twice.
+    assert_eq!(vpn_core::netenv::network_key(), vpn_core::netenv::network_key());
+}
