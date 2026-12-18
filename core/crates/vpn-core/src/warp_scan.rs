@@ -59,7 +59,7 @@ impl Lane {
 }
 
 /// Tried at once in a round, by lane.
-const PER_ROUND: [(Lane, usize); 3] = [(Lane::Wireguard, 14), (Lane::Http2, 12), (Lane::Http3, 2)];
+const PER_ROUND: [(Lane, usize); 3] = [(Lane::Wireguard, 12), (Lane::Http2, 10), (Lane::Http3, 8)];
 const MAX_ROUNDS: usize = 6;
 /// Working ones of a lane that are enough to stop looking there.
 const ENOUGH: usize = 3;
@@ -84,47 +84,96 @@ const UPLOAD_STALL: Duration = Duration::from_secs(7);
 const NAMES: [&str; 6] = ["chatgpt.com", "www.chess.com", "www.speedtest.net", "www.digikala.com", "www.python.org", warp::DEFAULT_SNI];
 const WG_RANGES: [[u8; 3]; 7] = [[188, 114, 96], [188, 114, 97], [188, 114, 98], [188, 114, 99], [162, 159, 192], [162, 159, 193], [162, 159, 195]];
 const H2_RANGES: [[u8; 3]; 2] = [[162, 159, 198], [162, 159, 199]];
+/// HTTP/2's IPv6 range. Any host in it answers.
+const H2_V6: [u16; 4] = [0x2606, 0x4700, 0x103, 0];
+/// HTTP/3 addresses with a STUN opener got through Iran's MCI in December 2026. The first four did reliably, the
+/// last two only at times, so they get fewer tries.
+const H3_ADDRESSES: [(&str, u32); 6] = [("162.159.198.2", 4), ("162.159.199.1", 4), ("2606:4700:103::1", 4), ("2606:4700:103::2", 4), ("162.159.198.1", 1), ("162.159.199.2", 1)];
+/// MASQUE's ports for HTTP/3, with UDP 443 last, since filters block it first.
+const H3_PORTS: [u16; 7] = [8095, 1701, 4500, 4443, 8443, 500, 443];
 
 fn pick<T: Copy>(rng: &mut impl Rng, from: &[T]) -> T {
     *from.choose(rng).expect("a list that isn't empty")
+}
+
+/// The HTTP/3 addresses a round may use, with their weights.
+fn h3_addresses(ipv6: bool) -> Vec<(&'static str, u32)> {
+    H3_ADDRESSES.into_iter().filter(|(a, _)| ipv6 || !a.contains(':')).collect()
 }
 
 /// The ways in one round tries. The first round starts with WARP's usual endpoints, for networks that filter nothing.
 pub fn round(n: usize, ipv6: bool, rng: &mut impl Rng) -> Vec<Options> {
     let mut out = Vec::new();
     let host = |rng: &mut _, range: [u8; 3]| Ipv4Addr::new(range[0], range[1], range[2], Rng::random_range(rng, 1..255)).to_string();
+    let h3 = h3_addresses(ipv6);
+    // Every reliable one each round, then by weight.
+    let sure: Vec<&str> = h3.iter().filter(|(_, w)| *w > 1).map(|(a, _)| *a).collect();
+    // UDP 443 only once the others had a round.
+    let h3_ports = if n == 0 { &H3_PORTS[..H3_PORTS.len() - 1] } else { &H3_PORTS[..] };
     for (lane, count) in PER_ROUND {
         for i in 0..count {
             let usual = n == 0 && i == 0;
-            // One in six over IPv6 where the PC has it.
-            let v6 = ipv6 && i % 6 == 1;
             let o = match lane {
-                Lane::Wireguard => Options {
-                    wireguard: true,
-                    opener: !usual,
-                    port: if usual || i % 3 == 0 { pick(rng, &warp::WG_PORTS[..4]) } else { pick(rng, &warp::WG_PORTS) },
-                    ipv6: v6,
-                    address: match (usual, v6) {
+                Lane::Wireguard => {
+                    // One in six over IPv6 where the PC has it.
+                    let v6 = ipv6 && i % 6 == 1;
+                    let opener = !usual && i % 6 != 5;
+                    Options {
+                        wireguard: true,
+                        opener,
+                        stun: opener && i % 3 == 2,
+                        port: if usual || i % 3 == 0 { pick(rng, &warp::WG_PORTS[..4]) } else { pick(rng, &warp::WG_PORTS) },
+                        ipv6: v6,
+                        address: match (usual, v6) {
+                            (true, _) => String::new(),
+                            (_, true) => Ipv6Addr::new(0x2606, 0x4700, pick(rng, &[0xd0, 0xd1]), 0, 0, 0, rng.random(), rng.random()).to_string(),
+                            _ => host(rng, WG_RANGES[i % WG_RANGES.len()]),
+                        },
+                        ..Default::default()
+                    }
+                }
+                Lane::Http2 => {
+                    // One in three over IPv6, where any host of the range works and www.chess.com goes through.
+                    let v6 = ipv6 && i % 3 == 1;
+                    let sni = match (v6, i % 2 == 0) {
+                        (true, _) if (i / 3) % 2 == 0 => NAMES[1],
+                        (false, true) => NAMES[0],
+                        _ => pick(rng, &NAMES[1..]),
+                    };
+                    let address = match (usual, v6) {
                         (true, _) => String::new(),
-                        (_, true) => Ipv6Addr::new(0x2606, 0x4700, pick(rng, &[0xd0, 0xd1]), 0, 0, 0, rng.random(), rng.random()).to_string(),
-                        _ => host(rng, WG_RANGES[i % WG_RANGES.len()]),
-                    },
-                    ..Default::default()
-                },
-                Lane::Http2 => Options {
-                    http2: true,
-                    sni: if i % 2 == 0 { NAMES[0] } else { pick(rng, &NAMES[1..]) }.into(),
-                    ipv6: v6,
-                    address: if usual || v6 { String::new() } else { host(rng, H2_RANGES[i % H2_RANGES.len()]) },
-                    ..Default::default()
-                },
-                Lane::Http3 => Options { sni: NAMES[0].into(), opener: i % 2 == 1, ipv6: ipv6 && n % 2 == 1, ..Default::default() },
+                        (_, true) => h2_v6_host(rng),
+                        _ => host(rng, H2_RANGES[i % H2_RANGES.len()]),
+                    };
+                    Options { http2: true, sni: sni.into(), ipv6: v6, address, ..Default::default() }
+                }
+                Lane::Http3 => {
+                    let address = match sure.get(i) {
+                        Some(a) => *a,
+                        None => h3.choose_weighted(rng, |(_, w)| *w).map(|(a, _)| *a).unwrap_or(warp::ENDPOINT_H3),
+                    };
+                    Options {
+                        sni: if i % 2 == 0 { NAMES[0] } else { pick(rng, &NAMES) }.into(),
+                        opener: i % 4 != 3,
+                        port: h3_ports[(n * count + i) % h3_ports.len()],
+                        ipv6: address.contains(':'),
+                        address: address.into(),
+                        ..Default::default()
+                    }
+                }
             };
             out.push(o);
         }
     }
     out.shuffle(rng);
     out
+}
+
+/// A random host in HTTP/2's IPv6 range, never its first two.
+fn h2_v6_host(rng: &mut impl Rng) -> String {
+    let low: u64 = rng.random_range(2..=u64::MAX);
+    let s = |k: u32| (low >> (16 * k)) as u16;
+    Ipv6Addr::new(H2_V6[0], H2_V6[1], H2_V6[2], H2_V6[3], s(3), s(2), s(1), s(0)).to_string()
 }
 
 /// Keys by kind. One can be missing when its registration failed.
@@ -194,7 +243,7 @@ pub struct Scan<'a> {
 /// Enough has been seen: every lane that can work has plenty, or has had its chance while another one works.
 fn settled(lanes: &[LaneCount; 3], rounds: usize, usable: impl Fn(Lane) -> bool) -> bool {
     let any = lanes.iter().any(|l| l.ok >= ENOUGH);
-    any && Lane::ALL.iter().zip(lanes).all(|(lane, l)| !usable(*lane) || *lane == Lane::Http3 || l.ok >= ENOUGH || (rounds >= HOPELESS && l.ok == 0) || rounds > HOPELESS)
+    any && Lane::ALL.iter().zip(lanes).all(|(lane, l)| !usable(*lane) || l.ok >= ENOUGH || (rounds >= HOPELESS && l.ok == 0) || rounds > HOPELESS)
 }
 
 /// Best first. Some networks slow one kind down a lot, so one that sends at least twice as fast wins, then the one that
@@ -415,7 +464,7 @@ mod tests {
             for o in &r {
                 assert!(warp::valid_sni(&o.sni) && warp::valid_address(&o.address));
                 assert!(o.address.is_empty() || in_ranges(o.address.parse().unwrap()), "{}", o.address);
-                assert!(!o.wireguard || warp::WG_PORTS.contains(&o.port));
+                assert!(o.port_ok() && (o.port != 0 || Lane::of(o) == Lane::Http2), "{o:?}");
                 assert!(ipv6 || !o.ipv6);
                 assert!(o.address.is_empty() || o.address.contains(':') == o.ipv6);
             }
@@ -426,15 +475,74 @@ mod tests {
     }
 
     #[test]
+    fn http3_tries_the_addresses_that_got_through_on_every_port() {
+        let mut rng = rand::rng();
+        let h3 = |r: Vec<Options>| r.into_iter().filter(|o| Lane::of(o) == Lane::Http3).collect::<Vec<_>>();
+        let first = h3(round(0, false, &mut rng));
+        assert!(first.iter().all(|o| o.port != warp::PORT), "UDP 443 waits for the second round");
+        for a in ["162.159.198.2", "162.159.199.1"] {
+            assert!(first.iter().any(|o| o.address == a), "{a} goes in every round");
+        }
+        assert!(first.iter().filter(|o| o.opener).count() > first.len() / 2, "most start like a call");
+        let mut seen = std::collections::HashMap::<String, usize>::new();
+        let mut ports = std::collections::HashSet::new();
+        for n in 0..60 {
+            for o in h3(round(n, true, &mut rng)) {
+                assert!(H3_ADDRESSES.iter().any(|(a, _)| *a == o.address), "{}", o.address);
+                assert!(warp::MASQUE_PORTS.contains(&o.port));
+                *seen.entry(o.address).or_default() += 1;
+                ports.insert(o.port);
+            }
+        }
+        assert_eq!(ports.len(), warp::MASQUE_PORTS.len(), "every MASQUE port gets its turn");
+        let tries = |a: &str| seen.get(a).copied().unwrap_or(0);
+        for sure in ["162.159.198.2", "162.159.199.1", "2606:4700:103::1", "2606:4700:103::2"] {
+            for unsure in ["162.159.198.1", "162.159.199.2"] {
+                assert!(tries(sure) > tries(unsure), "{sure} {} vs {unsure} {}", tries(sure), tries(unsure));
+            }
+        }
+        assert!(h3(round(1, false, &mut rng)).iter().all(|o| !o.ipv6), "no IPv6 without it");
+    }
+
+    #[test]
+    fn http2_over_ipv6_tries_hosts_of_its_range_with_chess_first() {
+        let mut rng = rand::rng();
+        let v6: Vec<Options> = (0..20).flat_map(|n| round(n, true, &mut rng)).filter(|o| Lane::of(o) == Lane::Http2 && o.ipv6).collect();
+        assert!(v6.len() >= 20);
+        for o in &v6 {
+            let a: Ipv6Addr = o.address.parse().unwrap();
+            assert_eq!(a.segments()[..4], H2_V6, "{a}");
+            assert!(u128::from(a) & u128::from(u64::MAX) >= 2, "never ::0 or ::1");
+        }
+        let chess = v6.iter().filter(|o| o.sni == "www.chess.com").count();
+        assert!(chess * 2 > v6.len(), "{chess} of {}", v6.len());
+        assert!(round(0, false, &mut rng).iter().filter(|o| o.http2).all(|o| !o.address.contains(':')));
+    }
+
+    #[test]
+    fn wireguard_tries_both_openers_on_warps_ports() {
+        let mut rng = rand::rng();
+        let wg: Vec<Options> = (0..10).flat_map(|n| round(n, false, &mut rng)).filter(|o| o.wireguard).collect();
+        assert!(wg.iter().all(|o| warp::WG_PORTS.contains(&o.port)));
+        assert!(wg.iter().any(|o| o.opener && o.stun) && wg.iter().any(|o| o.opener && !o.stun) && wg.iter().any(|o| !o.opener));
+        assert!(wg.iter().all(|o| o.opener || !o.stun));
+        assert!(wg.iter().any(|o| o.address.starts_with("162.159.193.")));
+        assert!(wg.iter().any(|o| !warp::WG_PORTS[..14].contains(&o.port)), "the longer port list is used");
+    }
+
+    #[test]
     fn looking_stops_once_each_lane_has_enough_or_had_its_chance() {
         let all = |_| true;
-        assert!(settled(&[count(3), count(4), count(0)], 1, all), "HTTP/3 never holds up the others");
+        assert!(!settled(&[count(3), count(4), count(0)], 1, all), "HTTP/3 gets its chance too");
+        assert!(settled(&[count(3), count(4), count(0)], HOPELESS, all));
+        assert!(settled(&[count(0), count(0), count(3)], 1, |l| l == Lane::Http3), "an HTTP/3 hit counts");
+        assert!(!settled(&[count(0), count(0), count(3)], 1, all));
         assert!(!settled(&[count(3), count(0), count(0)], 1, all));
         assert!(settled(&[count(3), count(0), count(0)], HOPELESS, all));
         assert!(!settled(&[count(3), count(1), count(0)], HOPELESS, all));
         assert!(settled(&[count(3), count(1), count(0)], HOPELESS + 1, all));
         assert!(!settled(&[count(1), count(1), count(0)], HOPELESS + 1, all));
-        assert!(settled(&[count(0), count(3), count(0)], 1, |l| l != Lane::Wireguard), "a lane without keys isn't waited for");
+        assert!(settled(&[count(0), count(3), count(3)], 1, |l| l != Lane::Wireguard), "a lane without keys isn't waited for");
     }
 
     #[test]
