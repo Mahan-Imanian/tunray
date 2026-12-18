@@ -15,15 +15,21 @@ import { WarpSetup } from './WarpSetup'
 
 type Call = <T>(req: Request, opts?: { quiet?: boolean }) => Promise<T>
 type Family = 'v4' | 'v6' | 'own'
-type Options = { wireguard: boolean; http2: boolean; sni: string; family: Family; address: string; opener: boolean; port: number }
+type Options = { wireguard: boolean; http2: boolean; sni: string; family: Family; address: string; opener: boolean; stun: boolean; port: number }
 type Saved = NonNullable<ServerView['warp']>
 
 /** The ports WARP answers WireGuard on. The first is the usual one. */
-const WG_PORTS = [2408, 500, 1701, 4500, 854, 878, 894, 1074, 2371, 3581, 4233, 5956, 7156, 8854]
+const WG_PORTS = [
+  2408, 500, 1701, 4500, 854, 859, 864, 878, 880, 890, 891, 894, 903, 908, 928, 934, 939, 942, 943, 945, 946, 955, 968, 987, 988, 1002, 1010, 1014, 1018, 1070, 1074, 1180, 1387, 1843, 2371, 2506, 3138, 3476, 3581, 3854, 4177, 4198, 4233,
+  5279, 5956, 7103, 7152, 7156, 7281, 7559, 8319, 8742, 8854, 8886,
+]
+/** The ports WARP answers MASQUE on. The first is the usual one. */
+const MASQUE_PORTS = [443, 8095, 1701, 4500, 4443, 8443, 500]
+const portsOf = (wireguard: boolean) => (wireguard ? WG_PORTS : MASQUE_PORTS)
 /** What the engine calls WireGuard's second address. Here it's an address like any other. */
 const WG_SECOND = '188.114.96.1'
 
-const NEW: Options = { wireguard: false, http2: true, sni: 'chatgpt.com', family: 'v4', address: '', opener: true, port: WG_PORTS[0] }
+const NEW: Options = { wireguard: false, http2: true, sni: 'chatgpt.com', family: 'v4', address: '', opener: true, stun: false, port: MASQUE_PORTS[0] }
 
 /** What the engine accepts as an SNI: a host name with a dot, not an address. Empty means Cloudflare's own. */
 function sniOk(sni: string) {
@@ -47,13 +53,13 @@ const wrongFields = (o: Options): Field[] => [...(o.family === 'own' && !ipOk(o.
 
 const request = (o: Options) => {
   const address = o.family === 'own' ? o.address.trim() : ''
-  return { wireguard: o.wireguard, http2: o.http2, sni: o.wireguard ? '' : o.sni.trim(), ipv6: address ? address.includes(':') : o.family === 'v6', opener: o.opener, port: o.port, address }
+  return { wireguard: o.wireguard, http2: o.http2, sni: o.wireguard ? '' : o.sni.trim(), ipv6: address ? address.includes(':') : o.family === 'v6', opener: o.opener, stun: o.wireguard && o.stun, port: o.port, address }
 }
 
 /** HTTP/2 has no opener, so a server moved from it to HTTP/3 gets a new one's default. */
 function optionsOf(w: Saved): Options {
   const address = w.address || (w.second ? WG_SECOND : '')
-  return { wireguard: !!w.wireguard, http2: w.http2, sni: w.sni, family: address ? 'own' : w.ipv6 ? 'v6' : 'v4', address, opener: w.http2 ? NEW.opener : !!w.opener, port: w.port || NEW.port }
+  return { wireguard: !!w.wireguard, http2: w.http2, sni: w.sni, family: address ? 'own' : w.ipv6 ? 'v6' : 'v4', address, opener: w.http2 ? NEW.opener : !!w.opener, stun: !!w.stun, port: w.port || portsOf(!!w.wireguard)[0] }
 }
 
 /** How a WARP server connects, shared by adding one and changing one. A saved server stays on WireGuard or on MASQUE,
@@ -81,7 +87,7 @@ function WarpFields({ value, onChange, wrong, onWrong, disabled, saved }: { valu
           <Choice
             label={t('Transport')}
             value={wireguard ? 'wg' : http2 ? 'h2' : 'h3'}
-            onChange={(v) => set({ wireguard: v === 'wg', http2: v === 'h2' })}
+            onChange={(v) => set({ wireguard: v === 'wg', http2: v === 'h2', ...((v === 'wg') !== wireguard && { port: portsOf(v === 'wg')[0] }) })}
             disabled={disabled}
             items={[{ value: 'h2', label: 'HTTP/2' }, { value: 'h3', label: 'HTTP/3' }, ...(saved ? [] : [{ value: 'wg', label: 'WireGuard' }])]}
           />
@@ -112,12 +118,11 @@ function WarpFields({ value, onChange, wrong, onWrong, disabled, saved }: { valu
           {t('The address must be an IP address, such as 188.114.97.7')}
         </p>
       )}
-      {wireguard ? (
-        <div className="warp-row">
-          <span id="warp-port">{t('Port')}</span>
-          <Picker aria-labelledby="warp-port" ltr value={String(value.port)} onChange={(p) => set({ port: Number(p) })} disabled={disabled} items={WG_PORTS.map((p) => ({ value: String(p), label: String(p) }))} />
-        </div>
-      ) : (
+      <div className="warp-row">
+        <span id="warp-port">{t('Port')}</span>
+        <Picker aria-labelledby="warp-port" ltr value={String(value.port)} onChange={(p) => set({ port: Number(p) })} disabled={disabled} items={portsOf(wireguard).map((p) => ({ value: String(p), label: String(p) }))} />
+      </div>
+      {!wireguard && (
         <>
           <div className="warp-row">
             <label htmlFor="warp-sni">{t('Site name the network sees (SNI)')}</label>
@@ -133,8 +138,8 @@ function WarpFields({ value, onChange, wrong, onWrong, disabled, saved }: { valu
       {(wireguard || !http2) && (
         <div className="warp-row">
           <span id="warp-opener">
-            {wireguard ? t('Send random packets first') : t('Start like a call (STUN)')}
-            <small>{wireguard ? t('It helps on networks that recognise how a WireGuard connection starts.') : t("It helps on networks that cut UDP they don't recognise.")}</small>
+            {wireguard && !value.stun ? t('Send random packets first') : t('Start like a call (STUN)')}
+            <small>{wireguard && !value.stun ? t('It helps on networks that recognise how a WireGuard connection starts.') : t("It helps on networks that cut UDP they don't recognise.")}</small>
           </span>
           <Switch checked={value.opener} disabled={disabled} onCheckedChange={(opener) => set({ opener })} aria-labelledby="warp-opener" className="data-checked:bg-[var(--accent)]" />
         </div>

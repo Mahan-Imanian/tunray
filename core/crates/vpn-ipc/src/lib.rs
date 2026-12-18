@@ -140,12 +140,15 @@ pub enum Request {
         /// Start an HTTP/3 connection with a STUN request, like a call, or a WireGuard one with random packets.
         #[serde(default)]
         opener: bool,
+        /// A WireGuard opener that is a STUN request instead of random packets.
+        #[serde(default)]
+        stun: bool,
         #[serde(default)]
         wireguard: bool,
         /// Connect to WireGuard's second IPv4 address.
         #[serde(default)]
         second: bool,
-        /// The WireGuard port. 0 for the usual one.
+        /// The port, one WARP answers this kind on. 0 for the usual one.
         #[serde(default)]
         port: u16,
         /// An IP address other than the usual ones. Empty for the usual one.
@@ -162,12 +165,15 @@ pub enum Request {
         ipv6: bool,
         #[serde(default)]
         opener: bool,
+        /// A WireGuard opener that is a STUN request instead of random packets.
+        #[serde(default)]
+        stun: bool,
         #[serde(default)]
         wireguard: bool,
         /// Connect to WireGuard's second IPv4 address.
         #[serde(default)]
         second: bool,
-        /// The WireGuard port. 0 for the usual one.
+        /// The port, one WARP answers this kind on. 0 for the usual one.
         #[serde(default)]
         port: u16,
         /// An IP address other than the usual ones. Empty for the usual one.
@@ -342,13 +348,16 @@ pub struct WarpView {
     pub ipv6: bool,
     #[serde(default)]
     pub opener: bool,
+    /// WireGuard's opener is a STUN request instead of random packets.
+    #[serde(default)]
+    pub stun: bool,
     /// WireGuard instead of MASQUE.
     #[serde(default)]
     pub wireguard: bool,
     /// On WireGuard's second IPv4 address.
     #[serde(default)]
     pub second: bool,
-    /// The WireGuard port. 0 for MASQUE.
+    /// The port it connects to, for MASQUE too.
     #[serde(default)]
     pub port: u16,
     /// Its address, when that isn't one of WARP's usual ones.

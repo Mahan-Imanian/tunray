@@ -1455,6 +1455,7 @@ impl Daemon {
                         sni: o.sni,
                         ipv6: o.ipv6,
                         opener: o.opener,
+                        stun: o.stun,
                         wireguard: o.wireguard,
                         second: o.second,
                         port: o.port,
@@ -5159,7 +5160,7 @@ impl Daemon {
         if !vpn_core::warp::valid_address(&options.address) {
             bail!("The address must be an IP address, such as 188.114.97.7");
         }
-        if options.wireguard && options.port != 0 && !vpn_core::warp::WG_PORTS.contains(&options.port) {
+        if !options.port_ok() {
             bail!("WARP doesn't answer on that port");
         }
         let keys = self.warp_keys(options.wireguard).await?;
@@ -5183,6 +5184,9 @@ impl Daemon {
         }
         if !vpn_core::warp::valid_address(&options.address) {
             bail!("The address must be an IP address, such as 188.114.97.7");
+        }
+        if !options.port_ok() {
+            bail!("WARP doesn't answer on that port");
         }
         self.put_in_place(&id, |old| vpn_core::warp::retuned(old, &options).context("That isn't a WARP server")).await
     }

@@ -18,7 +18,7 @@ use crate::model::{Profile, Protocol, Security, Transport};
 pub const API: &str = "https://api.cloudflareclient.com/v0a4471";
 /// The TLS name Cloudflare's own app sends. Blocked on IPv4 in Iran since December 2026, so any other name can be set.
 pub const DEFAULT_SNI: &str = "consumer-masque.cloudflareclient.com";
-/// WARP's MASQUE endpoints: HTTP/2 over TCP and HTTP/3 over QUIC, both on port 443.
+/// WARP's MASQUE endpoints: HTTP/2 over TCP and HTTP/3 over QUIC, both on port 443 unless another is set.
 pub const ENDPOINT_H2: &str = "162.159.198.2";
 pub const ENDPOINT_H3: &str = "162.159.198.1";
 /// The same over IPv6. HTTP/2 gets no tunnel from `::1`.
@@ -30,7 +30,11 @@ pub const ENDPOINT_WG: &str = "162.159.192.1";
 /// One in another range, for networks that block the first one's.
 pub const ENDPOINT_WG_2: &str = "188.114.96.1";
 pub const ENDPOINT_WG_V6: &str = "2606:4700:d0::a29f:c001";
-pub const WG_PORTS: [u16; 14] = [2408, 500, 1701, 4500, 854, 878, 894, 1074, 2371, 3581, 4233, 5956, 7156, 8854];
+/// The first four are the ones Cloudflare documents, the others are from the list in warp-plus (MIT).
+pub const WG_PORTS: [u16; 54] = [
+    2408, 500, 1701, 4500, 854, 859, 864, 878, 880, 890, 891, 894, 903, 908, 928, 934, 939, 942, 943, 945, 946, 955, 968, 987, 988, 1002, 1010, 1014, 1018, 1070, 1074, 1180, 1387, 1843, 2371, 2506,
+    3138, 3476, 3581, 3854, 4177, 4198, 4233, 5279, 5956, 7103, 7152, 7156, 7281, 7559, 8319, 8742, 8854, 8886,
+];
 pub const WG_PEER: &str = "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=";
 const WG_MTU: u32 = 1280;
 /// The `extra` field of a server whose UDP connection starts with something else: a STUN request before QUIC, or
@@ -39,6 +43,9 @@ pub const OPENER: &str = "opener";
 pub const OPENER_STUN: &str = "stun";
 pub const OPENER_NOISE: &str = "noise";
 pub const PORT: u16 = 443;
+/// The ports WARP answers MASQUE on, the usual one first. Cloudflare lists the others as fallbacks for networks that
+/// block it.
+pub const MASQUE_PORTS: [u16; 7] = [PORT, 8095, 1701, 4500, 4443, 8443, 500];
 pub const GROUP: &str = "WARP";
 
 /// The browser whose TLS hello a MASQUE server copies over HTTP/2.
@@ -203,7 +210,9 @@ pub struct Options {
     pub second: bool,
     /// Start an HTTP/3 connection with a STUN request, or a WireGuard one with random packets. HTTP/2 has no use for it.
     pub opener: bool,
-    /// The WireGuard port, one of `WG_PORTS`. 0 means the usual one, and MASQUE ignores it.
+    /// WireGuard's opener is a STUN request, like HTTP/3's, instead of random packets.
+    pub stun: bool,
+    /// The port, one of `WG_PORTS` for WireGuard or of `MASQUE_PORTS` for MASQUE. 0 means the usual one.
     pub port: u16,
     /// Another WARP address than the usual ones, as the automatic setup finds them. Empty for the usual one.
     pub address: String,
@@ -211,23 +220,19 @@ pub struct Options {
 
 impl Options {
     pub fn of(p: &Profile) -> Option<Self> {
-        if is_warp_wg(p) {
-            return Some(Self {
-                wireguard: true,
-                ipv6: is_v6(&p.address),
-                second: p.address == ENDPOINT_WG_2,
-                opener: opener(p).is_some(),
-                port: p.port,
-                address: own_address(p),
-                ..Default::default()
-            });
-        }
-        let Protocol::Masque { http2, .. } = &p.protocol else { return None };
-        let sni = match &p.security {
-            Security::Tls { sni: Some(s), .. } => s.clone(),
-            _ => DEFAULT_SNI.into(),
+        let o = if is_warp_wg(p) {
+            Self { wireguard: true, ipv6: is_v6(&p.address), second: p.address == ENDPOINT_WG_2, opener: opener(p).is_some(), stun: opener(p) == Some(OPENER_STUN), port: p.port, ..Default::default() }
+        } else {
+            let Protocol::Masque { http2, .. } = &p.protocol else { return None };
+            let sni = match &p.security {
+                Security::Tls { sni: Some(s), .. } => s.clone(),
+                _ => DEFAULT_SNI.into(),
+            };
+            Self { http2: *http2, sni, ipv6: is_v6(&p.address), opener: opener(p).is_some(), port: p.port, ..Default::default() }
         };
-        Some(Self { http2: *http2, sni, ipv6: is_v6(&p.address), opener: opener(p).is_some(), address: own_address(p), ..Default::default() })
+        // The usual endpoint of its kind stays empty. Any other address, also another kind's usual one, is its own.
+        let address = if o.endpoint() == p.address { String::new() } else { p.address.clone() };
+        Some(Self { address, ..o })
     }
 
     fn endpoint(&self) -> &str {
@@ -245,23 +250,26 @@ impl Options {
         }
     }
 
-    fn wg_port(&self) -> u16 {
-        if self.port == 0 { WG_PORTS[0] } else { self.port }
+    fn the_port(&self) -> u16 {
+        match (self.port, self.wireguard) {
+            (0, true) => WG_PORTS[0],
+            (0, false) => PORT,
+            (p, _) => p,
+        }
+    }
+
+    /// Whether WARP answers this kind on the port asked for.
+    pub fn port_ok(&self) -> bool {
+        self.port == 0 || if self.wireguard { WG_PORTS.contains(&self.port) } else { MASQUE_PORTS.contains(&self.port) }
     }
 
     fn mark_opener(&self, p: &mut Profile) {
         if self.opener && (self.wireguard || !self.http2) {
-            p.extra.insert(OPENER.into(), if self.wireguard { OPENER_NOISE } else { OPENER_STUN }.into());
+            p.extra.insert(OPENER.into(), if self.wireguard && !self.stun { OPENER_NOISE } else { OPENER_STUN }.into());
         } else {
             p.extra.remove(OPENER);
         }
     }
-}
-
-/// A server's address when it isn't one of the usual endpoints.
-fn own_address(p: &Profile) -> String {
-    let usual = [ENDPOINT_WG, ENDPOINT_WG_2, ENDPOINT_WG_V6, ENDPOINT_H2, ENDPOINT_H3, ENDPOINT_H2_V6, ENDPOINT_H3_V6];
-    if usual.contains(&p.address.as_str()) { String::new() } else { p.address.clone() }
 }
 
 /// Whether `address` can be a WARP server's own address: an IP address, or empty for the usual one.
@@ -287,14 +295,16 @@ fn is_warp_wg(p: &Profile) -> bool {
     matches!(&p.protocol, Protocol::Wireguard { peer_public_key, .. } if peer_public_key == WG_PEER)
 }
 
-/// What a server's connection starts with, if it isn't its own handshake: `OPENER_STUN` or `OPENER_NOISE`.
+/// What a server's connection starts with, if it isn't its own handshake: `OPENER_STUN` or `OPENER_NOISE`. HTTP/3
+/// takes only the first, WireGuard either.
 pub fn opener(p: &Profile) -> Option<&'static str> {
-    let fits = match p.protocol {
-        Protocol::Masque { http2: false, .. } => OPENER_STUN,
-        Protocol::Wireguard { .. } => OPENER_NOISE,
+    let fits: &[&'static str] = match p.protocol {
+        Protocol::Masque { http2: false, .. } => &[OPENER_STUN],
+        Protocol::Wireguard { .. } => &[OPENER_NOISE, OPENER_STUN],
         _ => return None,
     };
-    p.extra.get(OPENER).is_some_and(|o| o == fits).then_some(fits)
+    let o = p.extra.get(OPENER)?;
+    fits.iter().copied().find(|f| f == o)
 }
 
 /// Xray's mask for a server's opener.
@@ -325,7 +335,7 @@ pub fn profile(keys: &Keys, name: &str, o: &Options) -> Profile {
             id: String::new(),
             name: name.to_string(),
             address: o.endpoint().to_string(),
-            port: o.wg_port(),
+            port: o.the_port(),
             protocol: Protocol::Wireguard {
                 secret_key: keys.private_key.clone(),
                 peer_public_key: keys.public_key.clone(),
@@ -346,7 +356,7 @@ pub fn profile(keys: &Keys, name: &str, o: &Options) -> Profile {
         id: String::new(),
         name: name.to_string(),
         address: o.endpoint().to_string(),
-        port: PORT,
+        port: o.the_port(),
         protocol: Protocol::Masque { private_key: keys.private_key.clone(), public_key: keys.public_key.clone(), address: keys.address.clone(), http2 },
         transport: if http2 { Transport::Tcp { header: None, host: None, path: None } } else { Transport::Udp },
         security: Security::Tls { sni: Some(sni_or_default(&o.sni)), alpn: Vec::new(), fingerprint: Some(FINGERPRINT.into()), allow_insecure: false },
@@ -422,7 +432,7 @@ pub fn retuned(p: &Profile, o: &Options) -> Option<Profile> {
         }
         let mut out = p.clone();
         out.address = o.endpoint().to_string();
-        out.port = o.wg_port();
+        out.port = o.the_port();
         o.mark_opener(&mut out);
         out.id = out.compute_id();
         return Some(out);
@@ -430,6 +440,7 @@ pub fn retuned(p: &Profile, o: &Options) -> Option<Profile> {
     let Protocol::Masque { private_key, public_key, address, .. } = &p.protocol else { return None };
     let mut out = p.clone();
     out.address = o.endpoint().to_string();
+    out.port = o.the_port();
     out.protocol = Protocol::Masque { private_key: private_key.clone(), public_key: public_key.clone(), address: address.clone(), http2 };
     out.transport = if http2 { Transport::Tcp { header: None, host: None, path: None } } else { Transport::Udp };
     let fingerprint = match &p.security {
@@ -513,13 +524,33 @@ mod tests {
             let v6 = Options { http2, ipv6: true, sni: "www.chess.com".into(), ..Default::default() };
             let p = profile(&k, "WARP", &v6);
             assert_eq!(p.address, endpoint);
-            assert_eq!(Options::of(&p).unwrap(), v6);
+            assert_eq!(Options::of(&p).unwrap(), Options { port: PORT, ..v6.clone() });
             let v4 = retuned(&p, &Options { ipv6: false, ..v6.clone() }).unwrap();
             assert_eq!(v4.address, if http2 { ENDPOINT_H2 } else { ENDPOINT_H3 });
             assert_eq!(retuned(&v4, &v6).unwrap().id, p.id);
         }
         let h3 = profile(&k, "WARP", &Options { ipv6: true, ..Default::default() });
         assert_eq!(crate::xray::config::server_routes(&h3, &[]), vec![ENDPOINT_H3_V6.parse::<std::net::IpAddr>().unwrap()]);
+    }
+
+    #[test]
+    fn masque_keeps_the_port_and_address_it_was_given() {
+        let k = keys_from(&enrolled(), b"key").unwrap();
+        let h3 = Options { port: 8095, opener: true, address: ENDPOINT_H2.into(), sni: "chatgpt.com".into(), ..Default::default() };
+        let p = profile(&k, "WARP", &h3);
+        assert_eq!((p.address.as_str(), p.port), (ENDPOINT_H2, 8095));
+        assert_eq!(Options::of(&p).unwrap(), h3, "another kind's usual address stays its own");
+        assert_eq!(crate::xray::config::outbound(&p, "proxy").unwrap()["settings"], json!({ "address": ENDPOINT_H2, "port": 8095 }));
+        let back = retuned(&p, &Options { port: 0, ..h3.clone() }).unwrap();
+        assert_eq!(back.port, PORT);
+        assert_ne!(back.id, p.id);
+        assert_eq!(retuned(&back, &h3).unwrap().id, p.id);
+        for port in MASQUE_PORTS {
+            assert!(Options { port, ..Default::default() }.port_ok());
+        }
+        assert!(!Options { port: 2408, ..Default::default() }.port_ok(), "a WireGuard port isn't one MASQUE has");
+        assert!(!Options { wireguard: true, port: 8095, ..Default::default() }.port_ok());
+        assert!(Options { wireguard: true, port: 0, ..Default::default() }.port_ok());
     }
 
     #[test]
@@ -601,10 +632,32 @@ mod tests {
     #[test]
     fn a_wireguard_share_link_keeps_the_opener() {
         let k = wg_keys_from(&wg_account(), &[7; 32]).unwrap();
-        let p = profile(&k, "WARP", &Options { wireguard: true, opener: true, ..Default::default() });
-        let back = crate::parse::parse_link(&crate::share::to_link(&p).unwrap()).unwrap();
-        assert_eq!(back.id, p.id);
-        assert_eq!(opener(&back), Some(OPENER_NOISE));
+        for (stun, want) in [(false, OPENER_NOISE), (true, OPENER_STUN)] {
+            let o = Options { wireguard: true, opener: true, stun, port: 7559, ..Default::default() };
+            let p = profile(&k, "WARP", &o);
+            let back = crate::parse::parse_link(&crate::share::to_link(&p).unwrap()).unwrap();
+            assert_eq!(back.id, p.id);
+            assert_eq!(opener(&back), Some(want));
+            assert_eq!(Options::of(&back).unwrap(), o);
+        }
+    }
+
+    #[test]
+    fn wireguard_can_start_like_a_call_too() {
+        let k = wg_keys_from(&wg_account(), &[7; 32]).unwrap();
+        let noise = profile(&k, "WARP", &Options { wireguard: true, opener: true, ..Default::default() });
+        let stun = retuned(&noise, &Options { wireguard: true, opener: true, stun: true, ..Default::default() }).unwrap();
+        assert_ne!(stun.id, noise.id);
+        let mask = crate::xray::config::outbound(&stun, "proxy").unwrap()["streamSettings"]["finalmask"]["udp"][0].clone();
+        assert!(mask["settings"]["noise"][0]["packet"].as_str().unwrap().starts_with("0001"), "a STUN request goes first");
+        let off = retuned(&stun, &Options { wireguard: true, stun: true, ..Default::default() }).unwrap();
+        assert!(opener(&off).is_none() && !Options::of(&off).unwrap().stun, "no opener means no STUN either");
+        let mut h2 = profile(&keys_from(&enrolled(), b"key").unwrap(), "WARP", &Options { http2: true, ..Default::default() });
+        h2.extra.insert(OPENER.into(), OPENER_STUN.into());
+        assert!(opener(&h2).is_none(), "HTTP/2 has no opener");
+        let mut h3 = retuned(&h2, &Options::default()).unwrap();
+        h3.extra.insert(OPENER.into(), OPENER_NOISE.into());
+        assert!(opener(&h3).is_none(), "HTTP/3 starts with STUN only");
     }
 
     #[test]
