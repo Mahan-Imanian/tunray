@@ -13,12 +13,13 @@ versions may change behaviour and settings.
 - The WARP search tries what gets through on mobile networks in Iran: HTTP/3 on 162.159.198.2, 162.159.199.1 and 2606:4700:103::1 and ::2, on ports 8095, 1701, 4500, 4443, 8443, 500 and 443, mostly with the STUN opener. HTTP/2 tries random IPv6 addresses in 2606:4700:103::/64 with `www.chess.com`. WireGuard tries 54 ports and can start with a STUN opener too. HTTP/3 now gets 8 tries a round instead of 2.
 - WARP over HTTP/3 can use any of those ports when set up by hand.
 - **Test speed of working** above the server list measures every working server of the group you're viewing with one click, and Ctrl+K has it too (#21). Speed results are saved as each one lands.
-- The server list keeps the group and tab you picked when you switch pages or restart the app (#20).
+- The server list keeps the group and tab you picked when you switch pages or restart the app, also after Windows shuts down while TunRay is open (#20).
 - While an OpenVPN server connects, the line under it shows the step: trying address 2 of 3, signing in, or trying again after a refusal.
 
 ### Changed
 
-- When the live server stops answering, TunRay tests its whole group at once, up to 64 servers, and moves to the fastest that answers. Another group's server takes over only when every server of the group failed, instead of after about 8 seconds while the group still had working servers.
+- When the live server stops answering, TunRay tests its whole group at once, up to 64 servers, and moves to the fastest that answers. While none does, it tries them all again every 2 seconds, and another group's server, WARP included, takes over only after 10 seconds without an answer from the group. Waking from sleep and changing networks work the same way.
+- After a move to another group, TunRay first checks the old group after 5 seconds instead of 20 and goes back once it answers twice, 3 seconds apart.
 - Speed tests can download 1, 2, 5 or 10 MB (#21).
 
 - OpenVPN servers start faster. A refused sign-in is tried again after 2 seconds instead of 10. Three refusals used to take about 28 seconds. A connection the network resets counts as no answer. All addresses of a server are checked at once and the first to answer goes first.

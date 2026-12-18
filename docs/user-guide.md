@@ -268,8 +268,10 @@ The last pick wins.
 When the server stops answering, TunRay tests every server of its group at
 once, also those that failed their last test, keeping the current connection
 until one answers. It moves to the fastest that answers, about 2 seconds after
-the server was found dead in tests. A server from another group takes over only when every server of
-the group failed, and then the fastest of the others wins. TunRay then keeps
+the server was found dead in tests. While none answers,
+it tries them all again every 2 seconds. A server from another group takes over
+only after 10 seconds without an answer from the group, and then the fastest of
+the others wins. TunRay then keeps
 checking the group and goes back once it answers twice in a row. A server
 from the same provider with the same account wins when it is within 100 ms of
 the fastest, since sites are more likely to see the same exit. It notices within about 2 seconds when apps keep sending and

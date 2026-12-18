@@ -528,20 +528,22 @@ at once (`failover_candidates` and `next_racers` in `resilience.rs`, never
 OpenVPN). A winner is taken once the live server failed or its grace ran out:
 the fastest group answer, collected until the group is done or 1.5 s after
 its first answer, with a server of the same account and TLS name or REALITY
-key preferred when within 100 ms. Another group's answer is used only once
-every group test has failed. In VPN mode they
+key preferred when within 100 ms. While nothing in the group answers,
+every server of it gets a fresh try every 2 s with 8 s to answer, since a line
+can drop everything for a few seconds. Another group's answer is used only
+after 10 s of that. In VPN mode they
 are tested on the physical adapter, with server names looked up through the
 service earlier while the connection worked. A group answer waits up to 1 s for a fresh connection to the live server.
 If the live server answers from a
 fresh core, its connections are reset and it stays. While nothing answers, the
 check comes back every 10 s for 6 rounds, then every 30 s, and in a big group
 each round takes servers that haven't had a turn yet. After sleep or a network
-change, the engine starts a fresh core and tries up to 4 servers one after
-another: the same one, two of its group, the same one again, then another
-group's best (`fallback_order`).
+change the same round runs, and when nothing answers, the live server is
+connected again from a fresh core.
 
 A recovery that left the group looks back at it (`daemon/home.rs`): first
-after 20 s, then at that pace until it answers twice in a row, 8 s apart. The
+after 5 s, then less often, up to once a minute, until it answers twice in a
+row, 3 s apart. The
 connection then goes back to the server the user was on, or to the fastest of
 its group if that one is still down. Leaving again within 15 minutes of the
 last time doubles the wait, up to 10 minutes. Picking a server or
