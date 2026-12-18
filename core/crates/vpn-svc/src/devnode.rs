@@ -40,8 +40,43 @@ pub fn state(_instance: &str) -> DevState {
     DevState::Absent
 }
 
+/// Whether a device is present and waits for Windows to restart.
+#[cfg(windows)]
+pub fn waits_for_restart(instance: &str) -> bool {
+    use windows_sys::Win32::Devices::DeviceAndDriverInstallation::*;
+    let id: Vec<u16> = instance.encode_utf16().chain([0]).collect();
+    let mut inst = 0u32;
+    // SAFETY: as in `state`.
+    unsafe {
+        if CM_Locate_DevNodeW(&mut inst, id.as_ptr(), CM_LOCATE_DEVNODE_PHANTOM) != CR_SUCCESS {
+            return false;
+        }
+        let (mut status, mut problem) = (0u32, 0u32);
+        CM_Get_DevNode_Status(&mut status, &mut problem, inst, 0) == CR_SUCCESS && restart_status(status, (status & DN_HAS_PROBLEM != 0).then_some(problem))
+    }
+}
+
+#[cfg(not(windows))]
+pub fn waits_for_restart(_instance: &str) -> bool {
+    false
+}
+
 /// Windows' problem code for a device that waits for a restart (CM_PROB_NEED_RESTART).
 pub const NEEDS_RESTART: u32 = 0x0E;
+/// Windows' problem code for a device its driver failed to add (CM_PROB_FAILED_ADD).
+pub const FAILED_ADD: u32 = 0x1F;
+/// The status bit of a device that needs a restart (DN_NEED_RESTART).
+const RESTART_BIT: u32 = 0x100;
+
+/// Whether a present device's status and problem code mean it waits for a restart. A 0x1F device is a failed add even
+/// with the restart bit, and a later start can get past it.
+fn restart_status(status: u32, problem: Option<u32>) -> bool {
+    match problem {
+        Some(NEEDS_RESTART) => true,
+        Some(FAILED_ADD) => false,
+        _ => status & RESTART_BIT != 0,
+    }
+}
 
 /// A TunRay device a sweep couldn't get rid of.
 #[derive(Debug, Clone, PartialEq)]
@@ -112,7 +147,7 @@ pub fn sweep(remove: bool) -> Devices {
             }
             let mut id = [0u16; 256];
             let id = if SetupDiGetDeviceInstanceIdW(devs, &info, id.as_mut_ptr(), id.len() as u32, std::ptr::null_mut()) != 0 { text(&id) } else { String::new() };
-            let needs_restart = present && (status & DN_NEED_RESTART != 0 || (broken && problem == NEEDS_RESTART));
+            let needs_restart = present && restart_status(status, broken.then_some(problem));
             if SetupDiRemoveDevice(devs, &mut info) != 0 && !needs_restart {
                 found.removed += 1;
             } else {
@@ -140,5 +175,15 @@ mod tests {
         assert!(!stuck(XRAY_DEVICE, false).xray_needs_restart());
         assert!(!stuck(r"SWD\WINTUN\{00000000-0000-0000-0000-000000000001}", true).xray_needs_restart());
         assert!(!Devices::default().xray_needs_restart());
+    }
+
+    #[test]
+    fn a_failed_add_with_the_restart_bit_does_not_need_a_restart() {
+        assert!(!restart_status(RESTART_BIT, Some(FAILED_ADD)));
+        assert!(!restart_status(0, Some(FAILED_ADD)));
+        assert!(!restart_status(0, None));
+        assert!(restart_status(0, Some(NEEDS_RESTART)));
+        assert!(restart_status(RESTART_BIT, None));
+        assert!(restart_status(RESTART_BIT, Some(0x0A)));
     }
 }

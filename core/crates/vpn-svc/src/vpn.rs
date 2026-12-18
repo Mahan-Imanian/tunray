@@ -1954,7 +1954,11 @@ async fn device_clear() -> bool {
     let was = s;
     let gone_at = t0.elapsed();
     if tokio::task::spawn_blocking(remove_stale_adapters).await.unwrap_or(false) {
-        return true;
+        // The removal may have taken the device after all. Only one that stays needs the restart.
+        tokio::time::sleep(XRAY_DEVICE_SETTLE).await;
+        if tokio::task::spawn_blocking(|| crate::devnode::waits_for_restart(XRAY_DEVICE)).await.unwrap_or(false) {
+            return true;
+        }
     }
     if was != DevState::Absent {
         // Removal finishes a moment after the call returns.
