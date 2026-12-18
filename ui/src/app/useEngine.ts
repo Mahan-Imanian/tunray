@@ -31,6 +31,7 @@ export function useEngine() {
   const [logs, setLogs] = useState<LogLine[]>([])
   const [traffic, setTraffic] = useState<TrafficState>(NO_TRAFFIC)
   const onFinishRef = useRef<((e: Extract<EngineEvent, { type: 'test_finished' }>) => void) | null>(null)
+  const onMovedRef = useRef<((from: string, to: string) => void) | null>(null)
 
   useEffect(() => {
     const offEv = backend.onEvent((e) => {
@@ -54,6 +55,9 @@ export function useEngine() {
           break
         case 'warp_scan':
           setWarpScan(e.scan)
+          break
+        case 'server_moved':
+          onMovedRef.current?.(e.from, e.to)
           break
         case 'speed_result':
           setSnap((s) => {
@@ -157,5 +161,5 @@ export function useEngine() {
     void backend.rpc({ type: 'clear_logs' }).catch(() => {})
   }, [])
 
-  return { snap, link, error, call, onFinishRef, kind: backend.kind, activity, logs, clearActivity, clearLogs, traffic }
+  return { snap, link, error, call, onFinishRef, onMovedRef, kind: backend.kind, activity, logs, clearActivity, clearLogs, traffic }
 }

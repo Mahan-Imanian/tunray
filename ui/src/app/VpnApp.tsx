@@ -76,7 +76,7 @@ export default function VpnApp() {
   useLang()
   const theme = useTheme()
   const dark = theme === 'dark' ? ' dark' : ''
-  const { snap, link, error, call, onFinishRef, kind, activity, logs, clearActivity, clearLogs, traffic } = useEngine()
+  const { snap, link, error, call, onFinishRef, onMovedRef, kind, activity, logs, clearActivity, clearLogs, traffic } = useEngine()
   const [page, setPage] = useState<Page>('servers')
   useEffect(() => {
     setLogsOpener(() => setPage('logs'))
@@ -287,6 +287,14 @@ export default function VpnApp() {
     })
     return () => setWarpFinder(null)
   }, [servers])
+
+  // The engine can change a server's settings on its own, which gives it a new id. The pick follows it.
+  useEffect(() => {
+    onMovedRef.current = (from, to) => {
+      setSel((s) => (s === from ? to : s))
+      setMulti((m) => (m.has(from) ? new Set([...m].map((x) => (x === from ? to : x))) : m))
+    }
+  }, [onMovedRef])
 
   useEffect(() => {
     onFinishRef.current = (e) => {

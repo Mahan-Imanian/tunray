@@ -715,6 +715,12 @@ pub enum Event {
     WarpScan {
         scan: WarpScanView,
     },
+    /// A server got a new id because its settings changed, also when the engine changed them on its own. A server
+    /// picked by its old id is the one with the new id now.
+    ServerMoved {
+        from: String,
+        to: String,
+    },
     Notice {
         level: String,
         title: String,
@@ -854,6 +860,12 @@ mod tests {
         assert!(fin.get("background").is_none(), "a run the user started reads as before");
         let old: TestingView = serde_json::from_str(r#"{"kind":"real","done":0,"total":3,"started_at":1}"#).unwrap();
         assert!(!old.background);
+    }
+
+    #[test]
+    fn a_moved_server_names_both_ids() {
+        let ev = serde_json::to_value(Event::ServerMoved { from: "a1".into(), to: "b2".into() }).unwrap();
+        assert_eq!(ev, serde_json::json!({ "type": "server_moved", "from": "a1", "to": "b2" }));
     }
 
     #[test]

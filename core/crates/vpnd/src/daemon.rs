@@ -5278,6 +5278,9 @@ impl Daemon {
         self.persist(&inner);
         drop(inner);
         self.push_log("info", "app", format!("Changed the link of {}", old.name));
+        if new_id != id {
+            let _ = self.events.send(Event::ServerMoved { from: id, to: new_id.clone() });
+        }
         self.broadcast_state().await;
         Ok(new_id)
     }
