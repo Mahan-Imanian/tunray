@@ -431,6 +431,22 @@ pub struct WarpScanView {
     /// Why it stopped, for a failed one.
     pub error: Option<String>,
     pub started_at: u64,
+    /// The engine started it on its own, to keep WARP working on this network.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub background: bool,
+}
+
+/// What the WARP scout knows of the network this PC is on.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ScoutView {
+    /// When WARP was last checked or looked for here, in Unix ms. None when never.
+    pub checked_at: Option<u64>,
+    /// The way in that works here: "wireguard", "http2" or "http3". None when nothing has worked.
+    pub lane: Option<String>,
+    #[serde(default)]
+    pub address: String,
+    #[serde(default)]
+    pub port: u16,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -573,6 +589,9 @@ pub struct Snapshot {
     /// The automatic WARP setup, kept after it ends until the next one.
     #[serde(default)]
     pub warp_scan: Option<WarpScanView>,
+    /// The WARP scout on this network. None while the network isn't known.
+    #[serde(default)]
+    pub scout: Option<ScoutView>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

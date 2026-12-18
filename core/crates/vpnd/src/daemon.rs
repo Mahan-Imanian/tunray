@@ -150,6 +150,8 @@ pub struct Settings {
     pub retest_minutes: u32,
     /// After a background retest, move to a server that answered much faster than the live one.
     pub switch_to_faster: bool,
+    /// Look for WARP connections that work on each network on its own, and keep the WARP servers set to them.
+    pub warp_scout: bool,
     /// Which defaults the file has seen. Files from before 0.2.11 have none.
     #[serde(default)]
     pub settings_rev: u32,
@@ -204,6 +206,7 @@ impl Default for Settings {
             ff: false,
             retest_minutes: 15,
             switch_to_faster: false,
+            warp_scout: true,
             settings_rev: SETTINGS_REV,
         }
     }
@@ -948,6 +951,7 @@ mod exit;
 mod failover_test;
 mod home;
 mod warp_ip;
+mod warp_scout;
 mod warp_setup;
 
 struct Inner {
@@ -1069,6 +1073,13 @@ pub struct Daemon {
     /// WARP's last few IP addresses, newest last. Held while a new one is being looked for.
     warp_ips: Mutex<std::collections::VecDeque<String>>,
     exit: std::sync::Mutex<Option<exit::Seen>>,
+    /// What worked with WARP on each network, and the key of the one this PC is on.
+    scout: std::sync::Mutex<crate::scout::Memory>,
+    net_key: std::sync::Mutex<Option<String>>,
+    /// A scan started because every server stopped answering runs, so recovery waits for what it finds.
+    rescuing: std::sync::atomic::AtomicBool,
+    /// The scout's own check of the WARP server is running.
+    scout_checking: std::sync::atomic::AtomicBool,
 }
 
 fn to_last(o: &Outcome) -> Option<LastResult> {
@@ -1114,6 +1125,7 @@ impl Daemon {
         settings.routing.refresh_presets();
         settings.upgrade();
         let subs: Vec<Subscription> = store.load(SUBSCRIPTIONS, &mut unreadable).unwrap_or_default();
+        let scout = store.load(crate::scout::FILE, &mut unreadable).unwrap_or_default();
         // The local-port password stays the same across runs, so copied proxy URLs keep working.
         let creds = store.load::<(String, String)>(LOCAL_AUTH, &mut unreadable).map(|(user, pass)| Credentials { user, pass }).unwrap_or_else(|| {
             let c = Credentials::random();
@@ -1127,6 +1139,10 @@ impl Daemon {
             warp_scan: Default::default(),
             warp_ips: Default::default(),
             exit: Default::default(),
+            scout: std::sync::Mutex::new(scout),
+            net_key: Default::default(),
+            rescuing: Default::default(),
+            scout_checking: Default::default(),
             queue_kick: tokio::sync::Notify::new(),
             routing_kick: tokio::sync::Notify::new(),
             routing_lock: Mutex::new(()),
@@ -1485,6 +1501,7 @@ impl Daemon {
                 stage: (inner.phase == ConnPhase::Connecting).then(|| *self.start_stage.lock().unwrap_or_else(|e| e.into_inner())).flatten(),
             },
             warp_scan: self.warp_scan_view(),
+            scout: self.scout_view(),
             testing: inner.testing.as_ref().map(|t| TestingView { kind: t.kind.clone(), done: t.done, total: t.total, started_at: t.started_at, background: t.background.is_some() }),
             core: self.core_view(),
             conflicts: inner.conflicts.clone(),
@@ -2656,6 +2673,7 @@ impl Daemon {
                                 with_known_reason(&profile, plain_error(&format!("{error:#}"))),
                                 false,
                             );
+                            me.scout_after_failed_connect(&profile);
                             me.broadcast_state().await;
                             return;
                         }
@@ -2800,6 +2818,7 @@ impl Daemon {
                     None => {
                         let _ = self.disconnect().await;
                         self.failure("connect_failed", profile.name.clone(), None, format!("Couldn't connect to {}", profile.name), why, false);
+                        self.scout_after_failed_connect(&profile);
                     }
                 }
             }
@@ -3039,6 +3058,7 @@ impl Daemon {
                         "No other server answered either. The app keeps checking, and switches as soon as one does.".into(),
                         true,
                     );
+                    self.scout_rescue();
                 }
             }
         }
@@ -3054,7 +3074,7 @@ impl Daemon {
 
     async fn failover(self: &Arc<Self>, reason: &'static str, stall: bool) -> Failover {
         use std::sync::atomic::Ordering::SeqCst;
-        if self.recovering.swap(true, SeqCst) {
+        if self.rescuing.load(SeqCst) || self.recovering.swap(true, SeqCst) {
             return Failover::Busy;
         }
         let r = self.race(reason, stall).await;
@@ -3268,7 +3288,8 @@ impl Daemon {
     /// Reconnects the live server, then tries its group, then another group's best.
     /// The current session stays up until a replacement passes its check.
     async fn recover_connection(self: &Arc<Self>, reason: &str) {
-        if self.recovering.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        // A scan for a WARP connection that works runs because nothing answered. Its servers are tried after it.
+        if self.rescuing.load(std::sync::atomic::Ordering::SeqCst) || self.recovering.swap(true, std::sync::atomic::Ordering::SeqCst) {
             return;
         }
         // After sleep or a network change, the core starts afresh, so it binds to the network as it is now.
@@ -3313,6 +3334,7 @@ impl Daemon {
                     "The app keeps checking every 30 seconds. Check your network, or pick another server.".into(),
                     true,
                 );
+                self.scout_rescue();
             }
         }
         self.recovering.store(false, std::sync::atomic::Ordering::SeqCst);
@@ -3357,6 +3379,7 @@ impl Daemon {
             let mut trigger: Option<&'static str> = None;
             let mut next_subs = Instant::now() + Duration::from_secs(20);
             let mut next_retest = Instant::now() + Duration::from_secs(30);
+            let mut next_scout = Instant::now() + Duration::from_secs(15);
             let launch = me.clone();
             tokio::spawn(async move {
                 let left = launch.check_service().await;
@@ -3396,11 +3419,14 @@ impl Daemon {
                     let sig = tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().map(|a| crate::resilience::network_signature(&a)).unwrap_or_default()).await.unwrap_or_default();
                     if let Some(old) = &net_sig
                         && *old != sig
-                        && me.inner.lock().await.phase == ConnPhase::On
                     {
-                        me.push_log("info", "app", "The network changed, so TunRay is checking the connection".into());
-                        trigger = Some("after the network changed");
-                        next_health = now + Duration::from_secs(3);
+                        // The WARP scout learns which network this is soon after.
+                        next_scout = next_scout.min(now + Duration::from_secs(5));
+                        if me.inner.lock().await.phase == ConnPhase::On {
+                            me.push_log("info", "app", "The network changed, so TunRay is checking the connection".into());
+                            trigger = Some("after the network changed");
+                            next_health = now + Duration::from_secs(3);
+                        }
                     }
                     net_sig = Some(sig);
                 }
@@ -3415,6 +3441,12 @@ impl Daemon {
                     next_retest = now + Duration::from_secs(30);
                     let d = me.clone();
                     tokio::spawn(async move { d.maybe_retest().await });
+                }
+
+                if now >= next_scout {
+                    next_scout = now + Duration::from_secs(60);
+                    let d = me.clone();
+                    tokio::spawn(async move { d.scout_tick().await });
                 }
 
                 if now >= next_health && !me.recovering.load(std::sync::atomic::Ordering::SeqCst) {
@@ -4291,6 +4323,7 @@ impl Daemon {
                             None => {
                                 self.failure("connect_failed", p.name.clone(), None, format!("Couldn't connect to {}", p.name), why, false);
                                 self.retry_blocked(blocked, p.id.clone());
+                                self.scout_after_failed_connect(p);
                             }
                         }
                         self.broadcast_state().await;
@@ -4686,6 +4719,10 @@ impl Daemon {
                         ),
                     }
                 };
+                // Looks for a way in only when the connection gave up, so not with a server kept or going back.
+                if kept.is_none() && back.is_none() && !text.contains(vpn_svc::proto::FIREWALL_BLOCKED) {
+                    self.scout_after_failed_connect(&profile);
+                }
                 // The previous server starts again only after the direct check, which would otherwise run through
                 // its tunnel while that comes up, and only if nothing else was asked for meanwhile.
                 if let Some((id, name)) = back {

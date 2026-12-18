@@ -17,9 +17,9 @@ use super::{Daemon, now_ms, plain_error, warp_failure};
 const NOTHING: &str = "nothing";
 const KEYS: &str = "keys";
 
-fn view(repair: Option<String>) -> WarpScanView {
+fn view(repair: Option<String>, background: bool) -> WarpScanView {
     let lanes = Lane::ALL.map(|l| WarpLane { lane: l.code().into(), tries: Vec::new(), best_ms: None }).into();
-    WarpScanView { stage: WarpStage::Keys, repair, lanes, found: Vec::new(), error: None, started_at: now_ms() }
+    WarpScanView { stage: WarpStage::Keys, repair, lanes, found: Vec::new(), error: None, started_at: now_ms(), background }
 }
 
 fn running(v: &WarpScanView) -> bool {
@@ -28,7 +28,7 @@ fn running(v: &WarpScanView) -> bool {
 
 /// The saved server a found one of this kind takes the place of: the one being repaired, else the first in the WARP
 /// group. Servers in use stay as they are, and so does everything the user keeps in other groups.
-fn to_replace<'a>(profiles: &'a [Profile], wireguard: bool, repair: Option<&str>, in_use: &[&str]) -> Option<&'a Profile> {
+pub(super) fn to_replace<'a>(profiles: &'a [Profile], wireguard: bool, repair: Option<&str>, in_use: &[&str]) -> Option<&'a Profile> {
     let fits = |p: &&Profile| Options::of(p).is_some_and(|o| o.wireguard == wireguard) && !in_use.contains(&p.id.as_str());
     profiles.iter().filter(fits).find(|p| Some(p.id.as_str()) == repair).or_else(|| profiles.iter().filter(fits).find(|p| p.group == warp::GROUP))
 }
@@ -60,6 +60,12 @@ impl Daemon {
     }
 
     pub async fn scan_warp(self: &Arc<Self>, repair: Option<String>) -> Result<()> {
+        self.start_warp_scan(repair, false).await.map(|_| ())
+    }
+
+    /// Starts the setup unless one runs. `background` is the scout's own: it uses only saved keys, registers new ones
+    /// rarely, and says nothing but events. Gives the task, which ends with what was saved, when this call started one.
+    pub(super) async fn start_warp_scan(self: &Arc<Self>, repair: Option<String>, background: bool) -> Result<Option<tokio::task::JoinHandle<Vec<WarpFound>>>> {
         {
             let inner = self.inner.lock().await;
             if inner.phase == ConnPhase::Connecting {
@@ -78,27 +84,28 @@ impl Daemon {
         {
             let mut slot = self.warp_scan.lock().unwrap_or_else(|e| e.into_inner());
             if slot.as_ref().is_some_and(|(v, _)| running(v)) {
-                return Ok(());
+                return Ok(None);
             }
-            *slot = Some((view(repair.clone()), cancel.clone()));
+            *slot = Some((view(repair.clone(), background), cancel.clone()));
         }
         self.warp_step(|_| {});
-        self.push_log("info", "app", "Looking for a WARP connection that works on this network".to_string());
+        let what = if background { "TunRay is checking which WARP connections work on this network" } else { "Looking for a WARP connection that works on this network" };
+        self.push_log("info", "app", what.to_string());
         let me = self.clone();
-        tokio::spawn(async move {
-            let r = tokio::select! { r = me.run_warp_scan(repair, &cancel) => r, () = cancel.cancelled() => return };
+        Ok(Some(tokio::spawn(async move {
+            let r = tokio::select! { r = me.run_warp_scan(repair, &cancel, background) => r, () = cancel.cancelled() => return Vec::new() };
             match r {
-                Ok(()) => {}
+                Ok(found) => found,
                 Err(why) => {
                     me.push_log("warning", "app", format!("The WARP setup ended without a server: {why}"));
                     me.warp_step(|v| {
                         v.stage = WarpStage::Failed;
                         v.error = Some(why);
                     });
+                    Vec::new()
                 }
             }
-        });
-        Ok(())
+        })))
     }
 
     /// New WARP keys, straight from this PC or else through the live connection.
@@ -126,7 +133,18 @@ impl Daemon {
         if keys.wireguard.is_none() && keys.masque.is_none() { Err(KEYS.into()) } else { Ok(keys) }
     }
 
-    async fn run_warp_scan(self: &Arc<Self>, repair: Option<String>, cancel: &CancellationToken) -> std::result::Result<(), String> {
+    /// New keys for these kinds only. Only a miss on all of them is an error.
+    async fn new_keys(&self, wireguard: bool, masque: bool) -> std::result::Result<KeySet, String> {
+        let get = async |want: bool, wireguard: bool| if want { self.warp_keys(wireguard).await.map(Some) } else { Ok(None) };
+        let (w, m) = tokio::join!(get(wireguard, true), get(masque, false));
+        for e in [&w, &m].into_iter().filter_map(|r| r.as_ref().err()) {
+            self.push_log("warning", "app", format!("{e:#}"));
+        }
+        let keys = KeySet { wireguard: w.ok().flatten(), masque: m.ok().flatten() };
+        if keys.wireguard.is_none() && keys.masque.is_none() { Err(KEYS.into()) } else { Ok(keys) }
+    }
+
+    async fn run_warp_scan(self: &Arc<Self>, repair: Option<String>, cancel: &CancellationToken, background: bool) -> std::result::Result<Vec<WarpFound>, String> {
         let bin = self.cores.active_binary().map_err(|e| plain_error(&format!("{e:#}")))?.1;
         let (interface, ipv6) =
             tokio::task::spawn_blocking(|| (vpn_core::netenv::adapters().ok().and_then(|a| vpn_core::netenv::physical_adapter(&a)), warp_scan::has_ipv6())).await.unwrap_or_default();
@@ -136,17 +154,25 @@ impl Daemon {
             (KeySet { wireguard: of(true), masque: of(false) }, inner.settings.probe_url.clone())
         };
         let reused = saved.wireguard.is_some() || saved.masque.is_some();
-        let mut keys = self.fill_keys(saved).await?;
+        // The scout never registers a kind the user didn't set up.
+        let mut keys = match background {
+            true if reused => saved,
+            true => return Err(KEYS.into()),
+            false => self.fill_keys(saved).await?,
+        };
         let mut found = self.warp_search(&bin, &keys, &probe, interface.clone(), ipv6, cancel).await?;
-        // Cloudflare may have dropped the saved device, so nothing found means one more go with new keys.
-        if found.is_empty() && reused && !cancel.is_cancelled() {
+        // Cloudflare may have dropped the saved device, so nothing found means one more go with new keys. The scout
+        // does that at most twice a day, so a network where nothing works can't make it register device after device.
+        if found.is_empty() && reused && !cancel.is_cancelled() && (!background || self.scout_may_register()) {
             self.warp_step(|v| v.stage = WarpStage::Keys);
-            keys = self.fill_keys(KeySet::default()).await.map_err(|_| NOTHING.to_string())?;
+            let fresh = if background { self.new_keys(keys.wireguard.is_some(), keys.masque.is_some()).await } else { self.fill_keys(KeySet::default()).await };
+            keys = fresh.map_err(|_| NOTHING.to_string())?;
             found = self.warp_search(&bin, &keys, &probe, interface.clone(), ipv6, cancel).await?;
         }
         if cancel.is_cancelled() {
-            return Ok(());
+            return Ok(Vec::new());
         }
+        self.scout_found(found.iter().filter_map(|f| Some(warp::profile(if f.lane == Lane::Wireguard { keys.wireguard.as_ref()? } else { keys.masque.as_ref()? }, "WARP", &f.options))).collect());
         if found.is_empty() {
             return Err(NOTHING.into());
         }
@@ -156,11 +182,12 @@ impl Daemon {
             saved.push(WarpFound { id, lane: f.lane.code().into(), ms: f.ms, upload: f.upload, repaired: repair.is_some() && replaced == repair });
         }
         self.broadcast_state().await;
+        let out = saved.clone();
         self.warp_step(|v| {
             v.found = saved;
             v.stage = WarpStage::Done;
         });
-        Ok(())
+        Ok(out)
     }
 
     async fn warp_search(&self, bin: &std::path::Path, keys: &KeySet, probe: &str, interface: Option<String>, ipv6: bool, cancel: &CancellationToken) -> std::result::Result<Vec<Found>, String> {
