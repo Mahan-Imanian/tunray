@@ -154,7 +154,8 @@ pub fn round(n: usize, ipv6: bool, rng: &mut impl Rng) -> Vec<Options> {
                     };
                     Options {
                         sni: if i % 2 == 0 { NAMES[0] } else { pick(rng, &NAMES) }.into(),
-                        opener: i % 4 != 3,
+                        // The reliable ones always start like a call. A few of the others go without.
+                        opener: i < sure.len() || i % 4 != 3,
                         port: h3_ports[(n * count + i) % h3_ports.len()],
                         ipv6: address.contains(':'),
                         address: address.into(),
@@ -502,6 +503,19 @@ mod tests {
             }
         }
         assert!(h3(round(1, false, &mut rng)).iter().all(|o| !o.ipv6), "no IPv6 without it");
+    }
+
+    #[test]
+    fn every_reliable_http3_address_starts_like_a_call_each_round() {
+        let mut rng = rand::rng();
+        for n in 0..20 {
+            for ipv6 in [false, true] {
+                let r: Vec<Options> = round(n, ipv6, &mut rng).into_iter().filter(|o| Lane::of(o) == Lane::Http3).collect();
+                for (a, _) in h3_addresses(ipv6).into_iter().filter(|(_, w)| *w > 1) {
+                    assert!(r.iter().any(|o| o.address == a && o.opener), "round {n}: {a}");
+                }
+            }
+        }
     }
 
     #[test]
