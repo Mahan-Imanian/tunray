@@ -260,7 +260,21 @@ impl Options {
 
     /// Whether WARP answers this kind on the port asked for.
     pub fn port_ok(&self) -> bool {
-        self.port == 0 || if self.wireguard { WG_PORTS.contains(&self.port) } else { MASQUE_PORTS.contains(&self.port) }
+        self.port == 0
+            || match (self.wireguard, self.http2) {
+                (true, _) => WG_PORTS.contains(&self.port),
+                // MASQUE over HTTP/2 is only known to answer on 443.
+                (false, true) => self.port == PORT,
+                (false, false) => MASQUE_PORTS.contains(&self.port),
+            }
+    }
+
+    /// Apps from before MASQUE had a port choice send WireGuard's usual port for it, which means MASQUE's usual one.
+    pub fn from_old_app(mut self) -> Self {
+        if !self.wireguard && !self.port_ok() && WG_PORTS.contains(&self.port) {
+            self.port = 0;
+        }
+        self
     }
 
     fn mark_opener(&self, p: &mut Profile) {
@@ -551,6 +565,16 @@ mod tests {
         assert!(!Options { port: 2408, ..Default::default() }.port_ok(), "a WireGuard port isn't one MASQUE has");
         assert!(!Options { wireguard: true, port: 8095, ..Default::default() }.port_ok());
         assert!(Options { wireguard: true, port: 0, ..Default::default() }.port_ok());
+        assert!(Options { http2: true, port: PORT, ..Default::default() }.port_ok());
+        assert!(!Options { http2: true, port: 8095, ..Default::default() }.port_ok(), "HTTP/2 stays on 443");
+        for http2 in [false, true] {
+            let old = Options { http2, port: WG_PORTS[0], ..Default::default() }.from_old_app();
+            assert_eq!(old.port, 0, "an older app's WireGuard port on MASQUE means the usual one");
+        }
+        assert_eq!(Options { http2: true, port: 4500, ..Default::default() }.from_old_app().port, 0);
+        assert_eq!(Options { port: 4500, ..Default::default() }.from_old_app().port, 4500, "HTTP/3 has 4500");
+        assert_eq!(Options { wireguard: true, port: 7559, ..Default::default() }.from_old_app().port, 7559);
+        assert!(!Options { port: 9999, ..Default::default() }.from_old_app().port_ok(), "a port of neither kind is still refused");
     }
 
     #[test]
