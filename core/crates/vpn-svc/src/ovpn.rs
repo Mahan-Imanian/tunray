@@ -607,13 +607,14 @@ fn refusal(n: u32, why: Option<&str>, signed_in: bool) -> Option<anyhow::Error> 
     }
 }
 
-/// The line that best explains a failed connect: the server's refusal with any reason it gave, else the last error.
-/// How many quiet or refused tries end the start: two rounds while they fit in READY_TIMEOUT, at least one.
+/// How many quiet or refused tries end the start: two rounds while they fit in READY_TIMEOUT, at least one. Each try
+/// counts its first-reply time and the pause before the next.
 fn quiet_limit(attempts: usize) -> usize {
-    let fit = (READY_TIMEOUT.as_secs() as usize / openvpn::FIRST_REPLY_SECS as usize).saturating_sub(1);
+    let fit = READY_TIMEOUT.as_secs() as usize / (openvpn::FIRST_REPLY_SECS + openvpn::RETRY_PAUSE_SECS) as usize;
     (attempts.max(1) * 2).min(fit).max(attempts.max(1))
 }
 
+/// The line that best explains a failed connect: the server's refusal with any reason it gave, else the last error.
 /// A TLS line alone is no reason, since OpenVPN logs its progress with that word too.
 fn last_reason<'a>(lines: impl DoubleEndedIterator<Item = &'a String> + Clone) -> Option<&'a String> {
     let mut rev = lines.clone().rev();
@@ -818,7 +819,8 @@ mod reason_tests {
     #[test]
     fn quiet_servers_get_a_second_try_while_it_fits() {
         assert_eq!(super::quiet_limit(1), 2);
-        assert_eq!(super::quiet_limit(2), 2);
+        assert_eq!(super::quiet_limit(2), 3);
+        assert_eq!(super::quiet_limit(3), 3);
         assert_eq!(super::quiet_limit(4), 4);
     }
 }
