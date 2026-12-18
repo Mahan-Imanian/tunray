@@ -17,6 +17,9 @@ use vpn_ipc::{ConnPhase, ScoutView, WarpFound};
 use super::{Daemon, Inner, now_ms};
 use crate::scout::{self, Idle, Winner};
 
+/// Recovery waits for a scan started because nothing answered at most this long.
+const RESCUE_MAX: Duration = Duration::from_secs(90);
+
 /// The WARP servers the scout looks after: those in the WARP group. Their keys are what it scans with.
 fn has_warp(inner: &Inner) -> bool {
     inner.profiles.iter().any(|p| p.group == warp::GROUP && Options::of(p).is_some())
@@ -225,8 +228,11 @@ impl Daemon {
                 return;
             }
             me.push_log("info", "app", "No server answers, so TunRay is looking for a WARP connection that works on this network".into());
-            if let Some(task) = me.scout_scan(None).await {
-                let _ = task.await;
+            if let Some(task) = me.scout_scan(None).await
+                && tokio::time::timeout(RESCUE_MAX, task).await.is_err()
+            {
+                me.push_log("info", "app", "The WARP search took too long, so TunRay goes back to checking the servers".into());
+                me.cancel_background_warp_scan();
             }
             me.rescuing.store(false, SeqCst);
         });

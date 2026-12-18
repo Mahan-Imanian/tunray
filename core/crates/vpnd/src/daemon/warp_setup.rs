@@ -59,6 +59,13 @@ impl Daemon {
         self.warp_step(|v| v.stage = WarpStage::Cancelled);
     }
 
+    /// Ends the scout's own scan. One the user started goes on.
+    pub(super) fn cancel_background_warp_scan(&self) {
+        if self.warp_scan_view().is_some_and(|v| v.background && running(&v)) {
+            self.cancel_warp_scan();
+        }
+    }
+
     pub async fn scan_warp(self: &Arc<Self>, repair: Option<String>) -> Result<()> {
         self.start_warp_scan(repair, false).await.map(|_| ())
     }
