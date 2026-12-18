@@ -8,7 +8,7 @@ import '@fontsource-variable/manrope'
 import { MotionConfig } from 'motion/react'
 import { useReduceMotion } from './app/motion.ts'
 import VpnApp from './app/VpnApp.tsx'
-import { mark } from './app/backend.ts'
+import { mark, restoreView } from './app/backend.ts'
 import { startAutofit } from './app/autofit.ts'
 import { startTrayLabels } from './app/tray.ts'
 
@@ -26,23 +26,27 @@ function App() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    {showComponents && Components ? (
-      <Suspense fallback={null}>
-        <Components />
-      </Suspense>
-    ) : showDirections && Directions ? (
-      <Suspense fallback={null}>
-        <Directions />
-      </Suspense>
-    ) : (
-      <App />
-    )}
-  </StrictMode>,
-)
+function start() {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      {showComponents && Components ? (
+        <Suspense fallback={null}>
+          <Components />
+        </Suspense>
+      ) : showDirections && Directions ? (
+        <Suspense fallback={null}>
+          <Directions />
+        </Suspense>
+      ) : (
+        <App />
+      )}
+    </StrictMode>,
+  )
 
-requestAnimationFrame(() => requestAnimationFrame(() => mark('paint')))
+  requestAnimationFrame(() => requestAnimationFrame(() => mark('paint')))
+}
+
+void restoreView().then(start)
 if (!showComponents && !showDirections) startAutofit()
 startTrayLabels()
 // The app has its own menus. The browser's (Back, Reload, Inspect) only shows in text fields.

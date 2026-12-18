@@ -13,7 +13,7 @@ import { useEngine } from './useEngine'
 import { ERROR_MS, engineText, notify, setLogsOpener } from './notify'
 import { setSettingsOpener, setWarpFinder } from './failures'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { mark, onTrayRequest, takeTrayRequest, watchTraffic } from './backend'
+import { keepView, mark, onTrayRequest, takeTrayRequest, watchTraffic } from './backend'
 import { ConnModule } from './ConnModule'
 import { Palette } from './Palette'
 import { Signal, Tabs } from './controls'
@@ -141,7 +141,11 @@ export default function VpnApp() {
   const [filter, setFilter] = useState<Filter>(saved.filter)
   const [groupPick, setGroup] = useState<string | null>(saved.group)
   // A saved group that's gone shows All, and comes back if a group of that name does.
-  useEffect(() => saveView({ page, group: groupPick, filter }), [page, groupPick, filter])
+  useEffect(() => {
+    const view = { page, group: groupPick, filter }
+    saveView(view)
+    keepView(JSON.stringify(view))
+  }, [page, groupPick, filter])
   const [q, setQ] = useState('')
   const [sortDelay, setSortDelay] = useState<0 | 1 | -1>(0)
   // Which column the sort above applies to. Fastest first means the lowest delay, or the highest download speed.

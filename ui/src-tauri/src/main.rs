@@ -19,6 +19,7 @@ use tokio::sync::{Mutex, mpsc, oneshot};
 mod hotkeys;
 mod tray;
 mod update;
+mod view;
 mod window_state;
 
 static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
@@ -513,6 +514,8 @@ fn main() {
             tray::watch_traffic,
             tray::get_tray_speed,
             tray::set_tray_speed,
+            view::load_view,
+            view::save_view,
             hotkeys::get_hotkeys,
             hotkeys::set_hotkey,
             hotkeys::pause_hotkeys,

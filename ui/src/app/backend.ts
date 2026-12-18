@@ -3,6 +3,7 @@
 
 import type { Backend, EngineEvent, LinkStatus, Request } from './types'
 import { createDemoBackend } from './demo'
+import { VIEW_KEY } from './view'
 
 export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window && !new URLSearchParams(location.search).has('demo')
 
@@ -99,6 +100,30 @@ export function setTrayLabels(labels: Record<string, string>) {
 export function watchTraffic(on: boolean) {
   if (!isTauri) return void backend.rpc({ type: 'watch_traffic', on }).catch(() => {})
   void import('@tauri-apps/api/core').then(({ invoke }) => invoke('watch_traffic', { on })).catch(() => {})
+}
+
+let lastView = ''
+
+/**
+ * Keeps the view in a file of the app's own as soon as it changes. The browser writes its storage to disk late, and a
+ * Windows shutdown or an update would lose the last pick.
+ */
+export function keepView(view: string) {
+  if (!isTauri || view === lastView) return
+  lastView = view
+  void import('@tauri-apps/api/core').then(({ invoke }) => invoke('save_view', { view })).catch(() => {})
+}
+
+/** Puts the kept view where the page reads it, before the first render. */
+export async function restoreView() {
+  if (!isTauri) return
+  try {
+    const { invoke } = await import('@tauri-apps/api/core')
+    const view = await invoke<string | null>('load_view')
+    if (view) localStorage.setItem(VIEW_KEY, view)
+  } catch {
+    // the page's own storage still has a view
+  }
 }
 
 /** Whether the tray tooltip shows the live speed. Null in the browser preview, which has no tray. */

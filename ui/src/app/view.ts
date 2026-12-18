@@ -6,7 +6,7 @@
 /** The page, group and server tab the window shows, kept across page switches and restarts. */
 export type View<P extends string, F extends string> = { page: P; group: string | null; filter: F }
 
-const KEY = 'tunray.view'
+export const VIEW_KEY = 'tunray.view'
 
 /** Reads a saved view, keeping only values that are still valid. */
 export function readView<P extends string, F extends string>(raw: string | null, pages: readonly P[], filters: readonly F[], fallback: View<P, F>): View<P, F> {
@@ -27,7 +27,7 @@ export function readView<P extends string, F extends string>(raw: string | null,
 
 export function loadView<P extends string, F extends string>(pages: readonly P[], filters: readonly F[], fallback: View<P, F>): View<P, F> {
   try {
-    return readView(localStorage.getItem(KEY), pages, filters, fallback)
+    return readView(localStorage.getItem(VIEW_KEY), pages, filters, fallback)
   } catch {
     return fallback
   }
@@ -35,7 +35,7 @@ export function loadView<P extends string, F extends string>(pages: readonly P[]
 
 export function saveView(v: View<string, string>) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(v))
+    localStorage.setItem(VIEW_KEY, JSON.stringify(v))
   } catch {
     // not saved, the view still holds until the app closes
   }
