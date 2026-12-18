@@ -49,10 +49,12 @@ import type { ImportSource, ImportSummary, Mode, NewIp, ServerView, Settings, Sp
 import { Picker } from './Picker'
 import { useEdges } from './useEdges'
 import { useTheme } from './theme'
+import { loadView, saveView } from './view'
 
 type ServerViewLite = Pick<ServerView, 'id' | 'name' | 'needs_auth' | 'has_auth'>
 
 type Filter = 'all' | 'working' | 'untested' | 'failed'
+const FILTERS: Filter[] = ['all', 'working', 'untested', 'failed']
 const SPRING = { type: 'spring' as const, visualDuration: 0.35, bounce: 0.12 }
 const LABEL: Record<Filter, string> = {
   get all() {
@@ -77,7 +79,8 @@ export default function VpnApp() {
   const theme = useTheme()
   const dark = theme === 'dark' ? ' dark' : ''
   const { snap, link, error, call, onFinishRef, onMovedRef, kind, activity, logs, clearActivity, clearLogs, traffic } = useEngine()
-  const [page, setPage] = useState<Page>('servers')
+  const [saved] = useState(() => loadView(PAGES, FILTERS, { page: 'servers', group: null, filter: 'all' }))
+  const [page, setPage] = useState<Page>(saved.page)
   useEffect(() => {
     setLogsOpener(() => setPage('logs'))
     // The section scrolls into view once the Settings page has rendered.
@@ -135,8 +138,10 @@ export default function VpnApp() {
     }
   }, [snap, call])
 
-  const [filter, setFilter] = useState<Filter>('all')
-  const [groupPick, setGroup] = useState<string | null>(null)
+  const [filter, setFilter] = useState<Filter>(saved.filter)
+  const [groupPick, setGroup] = useState<string | null>(saved.group)
+  // A saved group that's gone shows All, and comes back if a group of that name does.
+  useEffect(() => saveView({ page, group: groupPick, filter }), [page, groupPick, filter])
   const [q, setQ] = useState('')
   const [sortDelay, setSortDelay] = useState<0 | 1 | -1>(0)
   // Which column the sort above applies to. Fastest first means the lowest delay, or the highest download speed.
@@ -940,7 +945,8 @@ export default function VpnApp() {
             <LayoutDashboard />
             {t('Overview')}
           </button>
-          <button className="nav" aria-current={page === 'servers' && group == null ? 'page' : undefined} onClick={() => (setPage('servers'), setGroup(null))}>
+          {/* Coming back from another page keeps the group. The rail hides the groups, so there it never changes it. */}
+          <button className="nav" aria-current={page === 'servers' && (rail || group == null) ? 'page' : undefined} onClick={() => (page === 'servers' && !rail ? setGroup(null) : setPage('servers'))}>
             <ServerStackIcon aria-hidden />
             {t('Servers')}
             <span className="cnt">{servers.length}</span>
@@ -1130,7 +1136,7 @@ export default function VpnApp() {
                 label={t('Show servers')}
                 value={filter}
                 onChange={setFilter}
-                items={(['all', 'working', 'untested', 'failed'] as Filter[]).map((f) => ({ value: f, label: LABEL[f], count: counts[f], tone: f === 'failed' ? ('error' as const) : undefined }))}
+                items={FILTERS.map((f) => ({ value: f, label: LABEL[f], count: counts[f], tone: f === 'failed' ? ('error' as const) : undefined }))}
               />
               {rail && groups.length > 0 && (
                 <Picker className="group-pick" aria-label={t('Group')} value={group ?? ''} onChange={(g) => setGroup(g || null)} items={[{ value: '', label: t('All groups'), meta: servers.length }, ...groups.map(([g, n]) => ({ value: g, label: g, meta: n }))]} />
