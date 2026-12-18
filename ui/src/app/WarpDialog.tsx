@@ -27,6 +27,8 @@ const WG_PORTS = [
 /** The ports WARP answers MASQUE on. The first is the usual one. */
 const MASQUE_PORTS = [443, 8095, 1701, 4500, 4443, 8443, 500]
 const portsOf = (wireguard: boolean) => (wireguard ? WG_PORTS : MASQUE_PORTS)
+/** MASQUE over HTTP/2 is only known to answer on 443, so it has no port choice. */
+const portFor = (o: Pick<Options, 'wireguard' | 'http2' | 'port'>) => (!o.wireguard && o.http2 ? MASQUE_PORTS[0] : o.port)
 /** What the engine calls WireGuard's second address. Here it's an address like any other. */
 const WG_SECOND = '188.114.96.1'
 
@@ -54,7 +56,7 @@ const wrongFields = (o: Options): Field[] => [...(o.family === 'own' && !ipOk(o.
 
 const request = (o: Options) => {
   const address = o.family === 'own' ? o.address.trim() : ''
-  return { wireguard: o.wireguard, http2: o.http2, sni: o.wireguard ? '' : o.sni.trim(), ipv6: address ? address.includes(':') : o.family === 'v6', opener: o.opener, stun: o.wireguard && o.stun, port: o.port, address }
+  return { wireguard: o.wireguard, http2: o.http2, sni: o.wireguard ? '' : o.sni.trim(), ipv6: address ? address.includes(':') : o.family === 'v6', opener: o.opener, stun: o.wireguard && o.stun, port: portFor(o), address }
 }
 
 /** HTTP/2 has no opener, so a server moved from it to HTTP/3 gets a new one's default. */
@@ -88,7 +90,7 @@ function WarpFields({ value, onChange, wrong, onWrong, disabled, saved }: { valu
           <Choice
             label={t('Transport')}
             value={wireguard ? 'wg' : http2 ? 'h2' : 'h3'}
-            onChange={(v) => set({ wireguard: v === 'wg', http2: v === 'h2', ...((v === 'wg') !== wireguard && { port: portsOf(v === 'wg')[0] }) })}
+            onChange={(v) => set({ wireguard: v === 'wg', http2: v === 'h2', port: portFor({ wireguard: v === 'wg', http2: v === 'h2', port: (v === 'wg') !== wireguard ? portsOf(v === 'wg')[0] : value.port }) })}
             disabled={disabled}
             items={[{ value: 'h2', label: 'HTTP/2' }, { value: 'h3', label: 'HTTP/3' }, ...(saved ? [] : [{ value: 'wg', label: 'WireGuard' }])]}
           />
@@ -119,10 +121,12 @@ function WarpFields({ value, onChange, wrong, onWrong, disabled, saved }: { valu
           {t('The address must be an IP address, such as 188.114.97.7')}
         </p>
       )}
-      <div className="warp-row">
-        <span id="warp-port">{t('Port')}</span>
-        <Picker aria-labelledby="warp-port" ltr value={String(value.port)} onChange={(p) => set({ port: Number(p) })} disabled={disabled} items={portsOf(wireguard).map((p) => ({ value: String(p), label: String(p) }))} />
-      </div>
+      {(wireguard || !http2) && (
+        <div className="warp-row">
+          <span id="warp-port">{t('Port')}</span>
+          <Picker aria-labelledby="warp-port" ltr value={String(value.port)} onChange={(p) => set({ port: Number(p) })} disabled={disabled} items={portsOf(wireguard).map((p) => ({ value: String(p), label: String(p) }))} />
+        </div>
+      )}
       {!wireguard && (
         <>
           <div className="warp-row">
