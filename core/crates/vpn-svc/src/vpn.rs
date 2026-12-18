@@ -1299,8 +1299,13 @@ impl Controller {
                 return Err(e);
             }
         }
-        wait_for_lookups(&plan.probe).await;
-        let checked = if plan.quick { wait_adapter().await.map(|()| 0) } else { tcp_through_adapter(&dns).await.map_err(no_traffic) };
+        // Lookups settle while traffic is checked. A failed check ends the wait for them.
+        let lookups = async {
+            wait_for_lookups(&plan.probe).await;
+            Ok::<(), anyhow::Error>(())
+        };
+        let traffic = async { if plan.quick { wait_adapter().await.map(|()| 0) } else { tcp_through_adapter(&dns).await.map_err(no_traffic) } };
+        let checked = tokio::try_join!(lookups, traffic).map(|((), ms)| ms);
         match checked {
             Ok(ms) => Ok((Engine::OpenVpn(run), ms, if plan.quick { Later::Adapter(None) } else { Later::Nothing }, Vec::new())),
             Err(e) => {
