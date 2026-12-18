@@ -1380,9 +1380,9 @@ impl Daemon {
 
     /// Saves what a connect changes without holding it up: a write waits for the disk, which can take hundreds of
     /// milliseconds, and the window would learn about the connection only after it.
-    fn persist_later(self: &Arc<Self>, inner: &Inner) {
+    fn persist_later(self: &Arc<Self>, inner: &Inner, names: &[&'static str]) {
         let ticket = self.store.ticket();
-        let files: Vec<_> = [RESULTS, SETTINGS].into_iter().filter_map(|n| Some((n, Self::bytes_of(inner, n)?))).collect();
+        let files: Vec<_> = names.iter().filter_map(|&n| Some((n, Self::bytes_of(inner, n)?))).collect();
         let me = self.clone();
         tokio::task::spawn_blocking(move || {
             for (name, bytes) in files {
@@ -2143,7 +2143,7 @@ impl Daemon {
     }
 
     /// Saves a speed result. `counted` moves the running test's progress along.
-    async fn record_speed(&self, id: &str, outcome: tester::SpeedOutcome, counted: bool) -> Option<SpeedResult> {
+    async fn record_speed(self: &Arc<Self>, id: &str, outcome: tester::SpeedOutcome, counted: bool) -> Option<SpeedResult> {
         let result = to_speed(outcome)?;
         let (done, total) = {
             let mut inner = self.inner.lock().await;
@@ -2166,7 +2166,11 @@ impl Daemon {
                 let e = inner.results.entry(id.to_string()).or_default();
                 e.speed = Some(result.clone());
                 e.speed_at = Some(now_ms());
-                if !counted {
+                // Each server of a run takes seconds, so its result is saved at once: an app closed halfway through
+                // a long run keeps what was measured.
+                if counted {
+                    self.persist_later(&inner, &[RESULTS]);
+                } else {
                     self.persist(&inner);
                 }
             }
@@ -2721,7 +2725,7 @@ impl Daemon {
                         me.last_switch.store(now_ms(), std::sync::atomic::Ordering::SeqCst);
                         if inner.settings.last_server.as_deref() != Some(profile.id.as_str()) {
                             inner.settings.last_server = Some(profile.id.clone());
-                            me.persist_later(&inner);
+                            me.persist_later(&inner, &[RESULTS, SETTINGS]);
                         }
                         // An unchecked start keeps the test's time, so it can't keep itself fresh.
                         if unverified_from.is_none() {
@@ -4579,7 +4583,7 @@ impl Daemon {
                         let openvpn = matches!(profile.protocol, vpn_core::model::Protocol::OpenVpn { .. });
                         record_connected(inner.results.entry(profile.id.clone()).or_default(), ms, openvpn);
                     }
-                    self.persist_later(&inner);
+                    self.persist_later(&inner, &[RESULTS, SETTINGS]);
                 }
                 self.broadcast_state().await;
                 if !reopen {
@@ -5913,7 +5917,20 @@ mod speed_tests {
             r => panic!("{r:?}"),
         }
         assert!(matches!(events.try_recv(), Ok(super::Event::SpeedResult { result: super::SpeedResult::Unsupported { .. }, .. })));
+        // Saved while the run goes on, not only when it ends, and loaded again after a restart.
+        let saved = || std::fs::read_to_string(d.join(super::RESULTS)).unwrap_or_default();
+        for _ in 0..100 {
+            if saved().contains("speed_at") {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        assert!(saved().contains("speed_at"), "{}", saved());
         drop(daemon);
+        let again = super::Daemon::new(d.clone(), vpn_core::xray::core::CoreStore::new(d.join("cores")));
+        let kept = again.inner.lock().await.results.get(&p.id).cloned().unwrap_or_default();
+        assert!(matches!(kept.speed, Some(super::SpeedResult::Unsupported { .. })) && kept.speed_at.is_some(), "{kept:?}");
+        drop(again);
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -5931,6 +5948,9 @@ mod speed_tests {
         let saved = daemon.set_settings(v).await.unwrap();
         assert_eq!(saved["speed_url"], "https://example.com/file.bin");
         assert_eq!((saved["speed_mb"].as_u64(), saved["speed_secs"].as_u64()), (Some(100), Some(3)));
+        let mut v = saved;
+        v["speed_mb"] = 1.into();
+        assert_eq!(daemon.set_settings(v).await.unwrap()["speed_mb"].as_u64(), Some(1));
         drop(daemon);
         let _ = std::fs::remove_dir_all(&d);
     }
