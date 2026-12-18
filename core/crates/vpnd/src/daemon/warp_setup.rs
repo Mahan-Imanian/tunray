@@ -90,8 +90,12 @@ impl Daemon {
         let cancel = CancellationToken::new();
         {
             let mut slot = self.warp_scan.lock().unwrap_or_else(|e| e.into_inner());
-            if slot.as_ref().is_some_and(|(v, _)| running(v)) {
-                return Ok(None);
+            if let Some((v, old)) = slot.as_ref().filter(|(v, _)| running(v)) {
+                // The user's own scan takes over from the scout's, with the user's server and limits.
+                if background || !v.background {
+                    return Ok(None);
+                }
+                old.cancel();
             }
             *slot = Some((view(repair.clone(), background), cancel.clone()));
         }
