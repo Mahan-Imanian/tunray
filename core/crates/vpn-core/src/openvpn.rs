@@ -243,7 +243,8 @@ pub enum LineState {
     Fatal(String),
     /// The address OpenVPN connected to, for the host route cleanup after a crash.
     Remote(String),
-    /// One server address gave no answer within the first-reply time, or refused the connection, and OpenVPN moved on.
+    /// One server address gave no answer within the first-reply time, refused the connection or reset it, and OpenVPN
+    /// moved on. Only the start reads it: once live, a reset is a reconnect OpenVPN handles itself.
     NoAnswer,
 }
 
@@ -263,8 +264,9 @@ pub fn classify(line: &str) -> Option<LineState> {
         }
         return Some(LineState::AuthFailed(Some(reason).filter(|r| !r.is_empty()).map(String::from)));
     }
-    // "SIGUSR1[soft,server_poll] received" and "SIGUSR1[connection failed(soft),connection-failed] received".
-    if l.contains(",server_poll]") || l.contains(",connection-failed]") {
+    // "SIGUSR1[soft,server_poll] received", "SIGUSR1[connection failed(soft),connection-failed] received" and
+    // "SIGUSR1[soft,connection-reset] received", which a firewall that resets the connection causes.
+    if [",server_poll]", ",connection-failed]", ",connection-reset]"].iter().any(|m| l.contains(m)) {
         return Some(LineState::NoAnswer);
     }
     // OpenVPN skips a bad option the server pushed and goes on connecting.
@@ -328,6 +330,8 @@ mod tests {
         assert_eq!(classify("2026-12-02 17:26:23 Data Channel: cipher 'AES-128-CBC'"), None);
         assert_eq!(classify("2026-12-04 10:00:08 SIGUSR1[soft,server_poll] received, process restarting"), Some(LineState::NoAnswer));
         assert_eq!(classify("SIGUSR1[connection failed(soft),connection-failed] received, process restarting"), Some(LineState::NoAnswer));
+        assert_eq!(classify("2026-12-17 21:04:11 SIGUSR1[soft,connection-reset] received, process restarting"), Some(LineState::NoAnswer));
+        assert_eq!(classify("Connection reset, restarting [0]"), None);
         assert_eq!(classify("SIGUSR1[soft,ping-restart] received, process restarting"), None);
         assert_eq!(classify("Server poll timeout, restarting"), None);
     }
