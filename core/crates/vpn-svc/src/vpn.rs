@@ -1860,7 +1860,11 @@ const XRAY_BEHIND_OPENVPN: Duration = Duration::from_secs(15);
 
 /// Xray's start in front of a connected OpenVPN, cut off after XRAY_BEHIND_OPENVPN: OpenVPN can run on its own instead.
 async fn xray_in_time(start: impl std::future::Future<Output = Result<TunStart>>) -> Result<TunStart> {
-    tokio::time::timeout(XRAY_BEHIND_OPENVPN, start).await.unwrap_or_else(|_| Err(anyhow::anyhow!("Xray's VPN adapter wasn't ready {} s after OpenVPN connected", XRAY_BEHIND_OPENVPN.as_secs())))
+    xray_within(XRAY_BEHIND_OPENVPN, start).await
+}
+
+async fn xray_within<T>(limit: Duration, start: impl std::future::Future<Output = Result<T>>) -> Result<T> {
+    tokio::time::timeout(limit, start).await.unwrap_or_else(|_| Err(anyhow::anyhow!("Xray's VPN adapter wasn't ready {} s after OpenVPN connected", limit.as_secs())))
 }
 
 /// How long the hello to a pinned config's server addresses may take before OpenVPN starts.
@@ -2237,6 +2241,16 @@ fn remove_stale_adapters() -> bool {
 mod tests {
     use super::{AFTER_LIVE_GRACE, AddRetries, AfterLive, adapter_failed, after_live_next, failed_add, failed_add_delay, idle_long_enough, same_subnet};
     use std::time::Duration;
+
+    #[tokio::test]
+    async fn xray_behind_openvpn_is_cut_off_at_its_limit() {
+        let t0 = std::time::Instant::now();
+        let late = super::xray_within(Duration::from_millis(30), std::future::pending::<anyhow::Result<u8>>()).await;
+        assert!(late.unwrap_err().to_string().contains("wasn't ready"));
+        assert!(t0.elapsed() < Duration::from_secs(2));
+        assert_eq!(super::xray_within(Duration::from_millis(30), async { Ok(7u8) }).await.unwrap(), 7);
+        assert!(super::xray_within(Duration::from_millis(30), async { Err::<u8, _>(anyhow::anyhow!("no adapter")) }).await.unwrap_err().to_string().contains("no adapter"));
+    }
 
     #[tokio::test]
     async fn a_stop_never_shows_as_blocked() {
