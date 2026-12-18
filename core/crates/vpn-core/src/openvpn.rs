@@ -19,6 +19,9 @@ pub const FILES: &[(&str, &str)] = &[
 /// never answers then fails in seconds instead of running into the service's whole connect timeout.
 pub const FIRST_REPLY_SECS: u32 = 8;
 
+/// How long OpenVPN pauses before it tries the next address or tries again after a refusal.
+pub const RETRY_PAUSE_SECS: u32 = 2;
+
 /// The folder name under `cores/`.
 pub fn dir_name() -> String {
     format!("openvpn-{VERSION}")
@@ -46,6 +49,9 @@ pub fn runtime_config(clean: &str, adapter: &str, mgmt_port: u16, mgmt_file: &st
     }
     // A refusal is tried again instead of ending OpenVPN. The service decides when to stop.
     c.push_str("auth-retry nointeract\n");
+    // With auth-retry OpenVPN pauses 10 s before every restart, or the second connect-retry number if lower. Short pauses
+    // keep a refused or silent server from eating the whole connect time.
+    c.push_str(&format!("connect-retry 1 {RETRY_PAUSE_SECS}\n"));
     if !clean.lines().any(|l| l.trim_start().starts_with("redirect-gateway")) {
         c.push_str("redirect-gateway def1\n");
     }
@@ -404,6 +410,15 @@ mod tests {
             assert!(c.contains(l), "{l}");
         }
         assert!(!runtime_config("redirect-gateway def1 bypass-dhcp\n", "TunRay", 1, "m", None, &[], false).contains("auth-user-pass"));
+    }
+
+    #[test]
+    fn a_retry_pauses_two_seconds_whatever_the_config_says() {
+        for c in [runtime_config("client\nconnect-retry 5 300\n", "TunRay", 1, "m", None, &[], true), runtime_config_fronted("client\nconnect-retry 5 300\n", "TunRay OpenVPN", 1, "m", None)] {
+            let ours = c.find("connect-retry 1 2\n").expect("connect-retry 1 2");
+            assert!(ours > c.find("connect-retry 5 300").unwrap());
+            assert!(ours > c.find("auth-retry nointeract").unwrap());
+        }
     }
 
     #[test]
