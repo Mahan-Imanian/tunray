@@ -143,13 +143,20 @@ async fn the_automatic_setup_finds_a_way_in() {
         std::fs::write(f, serde_json::to_vec(&servers).unwrap()).unwrap();
     }
     let cancel = Default::default();
-    let scan = Scan { bin: &bin, keys: &keys, probe: PROBE, interface: set("TUNRAY_WARP_IFACE"), ipv6: vpn_core::warp_scan::has_ipv6(), cancel: &cancel };
+    let ipv6 = vpn_core::warp_scan::has_ipv6();
+    println!("ipv6={ipv6}");
+    let scan = Scan { bin: &bin, keys: &keys, probe: PROBE, interface: set("TUNRAY_WARP_IFACE"), ipv6, cancel: &cancel };
     let t0 = std::time::Instant::now();
     let mut last = None;
     let found = scan.run(&mut |p| last = Some((t0.elapsed(), p.clone())).inspect(|(t, p)| println!("{:>6} ms {p:?}", t.as_millis()))).await.expect("the scan");
     println!("{} ms, last step {last:?}", t0.elapsed().as_millis());
     for f in &found {
-        println!("{:?} {}:{} sni={:?} ms={} passed={} upload={:?}", f.lane, f.options.address, f.options.port, f.options.sni, f.ms, f.passed, f.upload);
+        let opener = match (f.options.opener, f.options.stun || !f.options.wireguard) {
+            (false, _) => "none",
+            (true, true) => "stun",
+            (true, false) => "noise",
+        };
+        println!("{:?} {}:{} sni={:?} opener={opener} ms={} passed={} upload={:?}", f.lane, f.options.address, f.options.port, f.options.sni, f.ms, f.passed, f.upload);
     }
     assert!(!found.is_empty());
     // What was found has to connect the way the app does it, and keep carrying traffic.
