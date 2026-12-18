@@ -177,3 +177,9 @@ fn a_network_key_is_a_salted_hash_that_stays_the_same() {
     // This PC's own network, read twice.
     assert_eq!(network_id(salt.as_bytes()).map(|n| n.network), network_id(salt.as_bytes()).map(|n| n.network));
 }
+
+#[test]
+fn windows_says_whether_this_connection_is_metered() {
+    // This PC's own connection, read twice. Either answer is fine, as long as asking works.
+    assert_eq!(vpn_core::netenv::metered(), vpn_core::netenv::metered());
+}

@@ -457,7 +457,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                 <label className="srow">
                   <span>
                     <b>{t('Keep WARP working on every network')}</b>
-                    <small>{t('When WARP stops working, TunRay looks for a new way through on its own and keeps your WARP servers set to what works on each network. Each look uses up to 10 MB.')}</small>
+                    <small>{t('When WARP stops working, TunRay looks for a new way through on its own and keeps your WARP servers set to what works on each network. On metered connections it only looks after WARP fails.')}</small>
                   </span>
                   <Switch checked={settings?.warp_scout ?? true} disabled={disabled} onCheckedChange={(v) => put({ warp_scout: v })} aria-label={t('Keep WARP working on every network')} className={SWITCH_CLS} />
                 </label>

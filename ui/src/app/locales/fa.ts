@@ -1208,7 +1208,7 @@ const dict: Record<string, string> = {
   "TunRay is already getting a new IP": "TunRay همین حالا در حال گرفتن IP جدید است",
   "Connect to a WARP server first": "اول به یک سرور WARP وصل شوید",
   "Keep WARP working on every network": "WARP را در هر شبکه‌ای سالم و وصل نگه دار",
-  "When WARP stops working, TunRay looks for a new way through on its own and keeps your WARP servers set to what works on each network. Each look uses up to 10 MB.": "وقتی WARP از کار بیفتد، TunRay خودش راه تازه‌ای پیدا می‌کند و سرورهای WARP شما را روی چیزی که در هر شبکه کار می‌کند تنظیم نگه می‌دارد. هر جست‌وجو تا 10 مگابایت مصرف دارد.",
+  "When WARP stops working, TunRay looks for a new way through on its own and keeps your WARP servers set to what works on each network. On metered connections it only looks after WARP fails.": "وقتی WARP از کار بیفتد، TunRay خودش راه تازه‌ای پیدا می‌کند و سرورهای WARP شما را روی چیزی که در هر شبکه کار می‌کند تنظیم نگه می‌دارد. در اتصال‌های حجمی فقط پس از قطع شدن WARP جست‌وجو می‌کند.",
   "Not checked on this network yet": "هنوز در این شبکه بررسی نشده",
   "Checked on this network {when}: {way} works": "در این شبکه {when} بررسی شد: {way} کار می‌کند",
   "Checked on this network {when}: nothing worked": "در این شبکه {when} بررسی شد: هیچ راهی کار نکرد",

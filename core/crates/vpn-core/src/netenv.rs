@@ -362,6 +362,49 @@ pub fn network_id(_salt: &[u8]) -> Option<NetworkId> {
     None
 }
 
+/// Whether Windows says the internet connection costs by the amount used: a phone plan, a hotspot or a link set as
+/// metered, roaming, or over its data limit. False when Windows can't tell.
+#[cfg(windows)]
+pub fn metered() -> bool {
+    use std::ffi::c_void;
+    use windows_sys::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize};
+    use windows_sys::core::{GUID, HRESULT};
+
+    const CLSID_NETWORK_LIST_MANAGER: GUID = GUID::from_u128(0xdcb00c01_570f_4a9b_8d69_199fdba5723b);
+    const IID_INETWORK_COST_MANAGER: GUID = GUID::from_u128(0xdcb00008_570f_4a9b_8d69_199fdba5723b);
+    // NLM_CONNECTION_COST_FIXED, _VARIABLE, _OVERDATALIMIT and _ROAMING.
+    const COSTLY: u32 = 0x2 | 0x4 | 0x1_0000 | 0x4_0000;
+    // INetworkCostManager's first methods, after IUnknown's.
+    #[repr(C)]
+    struct Vtbl {
+        query_interface: usize,
+        add_ref: usize,
+        release: unsafe extern "system" fn(*mut c_void) -> u32,
+        get_cost: unsafe extern "system" fn(*mut c_void, *mut u32, *const c_void) -> HRESULT,
+    }
+    // SAFETY: COM is set up and torn down on this thread, and the object is released after its one call.
+    unsafe {
+        let init = CoInitializeEx(std::ptr::null(), COINIT_MULTITHREADED as u32);
+        let mut cost = 0u32;
+        let mut read = false;
+        let mut mgr: *mut c_void = std::ptr::null_mut();
+        if CoCreateInstance(&CLSID_NETWORK_LIST_MANAGER, std::ptr::null_mut(), CLSCTX_ALL, &IID_INETWORK_COST_MANAGER, &mut mgr) >= 0 && !mgr.is_null() {
+            let vtbl = *(mgr as *const *const Vtbl);
+            read = ((*vtbl).get_cost)(mgr, &mut cost, std::ptr::null()) >= 0;
+            ((*vtbl).release)(mgr);
+        }
+        if init >= 0 {
+            CoUninitialize();
+        }
+        read && cost & COSTLY != 0
+    }
+}
+
+#[cfg(not(windows))]
+pub fn metered() -> bool {
+    false
+}
+
 /// The network this PC is on, as two keys: one from the network Windows says the adapter is on, and one from the
 /// router's hardware address, which Windows may not know yet right after joining. Either can be missing.
 #[derive(Debug, Clone, PartialEq, Eq)]

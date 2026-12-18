@@ -1208,7 +1208,7 @@ const dict: Record<string, string> = {
   "TunRay is already getting a new IP": "TunRay 正在获取新的 IP",
   "Connect to a WARP server first": "请先连接到 WARP 服务器",
   "Keep WARP working on every network": "让 WARP 在每个网络上都保持可用",
-  "When WARP stops working, TunRay looks for a new way through on its own and keeps your WARP servers set to what works on each network. Each look uses up to 10 MB.": "当 WARP 停止工作时，TunRay 会自动寻找新的通路，并让你的 WARP 服务器保持在每个网络上可用的设置。每次查找最多使用 10 MB。",
+  "When WARP stops working, TunRay looks for a new way through on its own and keeps your WARP servers set to what works on each network. On metered connections it only looks after WARP fails.": "当 WARP 停止工作时，TunRay 会自动寻找新的通路，并让你的 WARP 服务器保持在每个网络上可用的设置。在按流量计费的连接上，只在 WARP 出错后才查找。",
   "Not checked on this network yet": "尚未在此网络上检查",
   "Checked on this network {when}: {way} works": "已在此网络上检查（{when}）：{way} 可用",
   "Checked on this network {when}: nothing worked": "已在此网络上检查（{when}）：都不可用",

@@ -1208,7 +1208,7 @@ const dict: Record<string, string> = {
   "TunRay is already getting a new IP": "TunRay уже получает новый IP",
   "Connect to a WARP server first": "Сначала подключитесь к серверу WARP",
   "Keep WARP working on every network": "Поддерживать работу WARP в любой сети",
-  "When WARP stops working, TunRay looks for a new way through on its own and keeps your WARP servers set to what works on each network. Each look uses up to 10 MB.": "Когда WARP перестаёт работать, TunRay сам ищет новый путь и держит ваши серверы WARP настроенными на то, что работает в каждой сети. Каждый поиск расходует до 10 МБ.",
+  "When WARP stops working, TunRay looks for a new way through on its own and keeps your WARP servers set to what works on each network. On metered connections it only looks after WARP fails.": "Когда WARP перестаёт работать, TunRay сам ищет новый путь и держит ваши серверы WARP настроенными на то, что работает в каждой сети. В лимитных подключениях он ищет только после сбоя WARP.",
   "Not checked on this network yet": "В этой сети ещё не проверялось",
   "Checked on this network {when}: {way} works": "Проверено в этой сети {when}: работает {way}",
   "Checked on this network {when}: nothing worked": "Проверено в этой сети {when}: ничего не работает",

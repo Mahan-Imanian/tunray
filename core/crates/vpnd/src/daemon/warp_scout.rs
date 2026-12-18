@@ -166,6 +166,10 @@ impl Daemon {
         // Only while disconnected: a connection that works needs no scan, and one that fails starts its own.
         let quiet = self.scout_quiet().await && self.is_idle().await;
         let step = scout::when_idle(&self.scout.lock().unwrap_or_else(|e| e.into_inner()), &key, now_ms(), quiet, warp);
+        // Data that costs by the amount isn't spent on looks nobody asked for. Failures still start their own.
+        if step != Idle::Rest && tokio::task::spawn_blocking(vpn_core::netenv::metered).await.unwrap_or(true) {
+            return;
+        }
         match step {
             Idle::Rest => {}
             Idle::Scan => {
