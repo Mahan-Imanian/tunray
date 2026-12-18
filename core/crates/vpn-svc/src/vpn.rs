@@ -319,12 +319,13 @@ impl Controller {
 
     /// Shows the step a start has reached, while it's still starting.
     fn show_stage(&self, stage: vpn_svc::proto::StartStage) {
-        let mut s = self.status();
-        if s.phase != Phase::Starting {
+        // Checked, set and sent under one lock, so a step can't land after a failure's status.
+        let Ok(mut cur) = self.status.lock() else { return };
+        if cur.phase != Phase::Starting || cur.stage == Some(stage) {
             return;
         }
-        s.stage = Some(stage);
-        self.set_status(s);
+        cur.stage = Some(stage);
+        let _ = self.events.send(Event::Status { status: cur.clone() });
     }
 
     /// `stopped` is true once a Stop has arrived after this request.
