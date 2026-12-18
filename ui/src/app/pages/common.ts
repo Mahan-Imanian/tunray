@@ -3,7 +3,7 @@
 
 import { getLang, t } from '../i18n'
 import type { Row } from '../rows'
-import type { ActivityEntry, LogLine, Request, RuleAction, Snapshot, Mode } from '../types'
+import type { ActivityEntry, LogLine, Request, RuleAction, Snapshot, Mode, StartStage } from '../types'
 import type { TrafficState } from '../useEngine'
 
 export type Page = 'overview' | 'servers' | 'rules' | 'activity' | 'logs' | 'settings'
@@ -118,4 +118,12 @@ export function fmtDuration(ms: number) {
   if (h) return t('{h} h {m} min', { h, m })
   if (m) return t('{m} min', { m })
   return `${s} s`
+}
+
+/** The step an OpenVPN start has reached, for the line under the server it connects to. Nothing for a single address. */
+export function stageLine(stage: StartStage | null | undefined): string | null {
+  if (!stage) return null
+  if (stage.step === 'signing_in') return t('Signing in…')
+  if (stage.step === 'refused') return t('The server refused. Trying again, {n} of {of}', { n: stage.n, of: stage.of })
+  return stage.of > 1 ? t('Trying address {n} of {of}', { n: stage.n, of: stage.of }) : null
 }

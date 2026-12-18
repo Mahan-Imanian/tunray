@@ -10,9 +10,9 @@ import { useDark } from './theme'
 import { SessionClock } from './SessionClock'
 import { ms, rate, size, t } from './i18n'
 import { Fit } from './Fit'
-import { MODE_LABEL } from './pages/common'
+import { MODE_LABEL, stageLine } from './pages/common'
 import type { Row } from './rows'
-import type { Conflict, Mode } from './types'
+import type { Conflict, Mode, StartStage } from './types'
 import type { TrafficState } from './useEngine'
 import type { NewIpState } from './pages/common'
 import { useEdges } from './useEdges'
@@ -181,6 +181,8 @@ export function ConnModule(p: {
   /** The kill switch blocks traffic until VPN mode runs again. Disconnect lifts the block. */
   blocked?: boolean
   compact?: boolean
+  /** The step an OpenVPN start has reached, shown under the server while connecting. */
+  stage?: StartStage | null
   /** Live speeds, shown above the mode while the full module is in sight. */
   traffic?: TrafficState
   /** While a WARP server is live: gets another IP address from it. */
@@ -196,7 +198,7 @@ export function ConnModule(p: {
   const blocked = !!p.blocked && phase === 'off' && !p.linkLost
 
   const title = p.linkLost ? t('Reconnecting to the engine…') : p.serviceLost && phase === 'on' ? t('Checking VPN mode…') : phase === 'connecting' ? (p.switching ? t('Switching…') : t('Connecting…')) : phase === 'on' ? (p.mode === 'ports' ? t('Connected') : t('Protected')) : blocked ? t('Traffic blocked') : t('Not protected')
-  const serverSub = phase === 'connecting' ? t('Checking it answers…') : phase === 'on' ? `${server?.security === 'REALITY' ? 'REALITY' : server?.protocol ?? ''} · ${server?.transport ?? ''} · ${ms(p.verifiedMs ?? server?.delay ?? '–')}` : server ? (server.delay != null ? t('Ready · {ms} ms', { ms: server.delay }) : t('Ready, not tested yet')) : t('Pick a server to connect')
+  const serverSub = phase === 'connecting' ? (stageLine(p.stage) ?? t('Checking it answers…')) : phase === 'on' ? `${server?.security === 'REALITY' ? 'REALITY' : server?.protocol ?? ''} · ${server?.transport ?? ''} · ${ms(p.verifiedMs ?? server?.delay ?? '–')}` : server ? (server.delay != null ? t('Ready · {ms} ms', { ms: server.delay }) : t('Ready, not tested yet')) : t('Pick a server to connect')
   const internetSub = phase === 'on' && server ? t('Through {name}', { name: server.name }) : blocked ? t('Blocked by the kill switch') : t('Directly from this PC')
   const mode = p.mode
   const head = (

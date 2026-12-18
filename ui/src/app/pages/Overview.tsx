@@ -5,7 +5,7 @@ import { useMemo } from 'react'
 import { toast } from 'sonner'
 import { ArrowRight, Copy, CircleGauge, Loader2, Play, Power, RefreshCw, ShieldAlert, Zap } from 'lucide-react'
 import { RES, SLOW_MS } from '../rows'
-import { MODE_LABEL, fmtTime, modeOf, type PageCtx } from './common'
+import { MODE_LABEL, fmtTime, modeOf, stageLine, type PageCtx } from './common'
 import { PageHead, RoutePill } from './ui'
 import { SessionClock } from '../SessionClock'
 import { Sparkline } from './Sparkline'
@@ -95,7 +95,7 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
             </li>
             <li>
               <b>{(phase === 'connecting' ? target : undefined)?.name ?? live?.name ?? next?.name ?? t('No server')}</b>
-              <small>{on ? ms(live?.delay ?? conn?.verified_ms ?? '–') : phase === 'connecting' ? t('checking it answers…') : fastest?.delay != null ? t('ready · {ms} ms', { ms: fastest.delay }) : t('ready, not tested yet')}</small>
+              <small>{on ? ms(live?.delay ?? conn?.verified_ms ?? '–') : phase === 'connecting' ? (lowerFirst(stageLine(conn?.stage)) ?? t('checking it answers…')) : fastest?.delay != null ? t('ready · {ms} ms', { ms: fastest.delay }) : t('ready, not tested yet')}</small>
             </li>
             <li>
               <b>{t('Internet')}</b>
@@ -291,4 +291,9 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
       </div>
     </div>
   )
+}
+
+/** The route's small lines start in lower case. */
+function lowerFirst(s: string | null) {
+  return s && s.charAt(0).toLocaleLowerCase() + s.slice(1)
 }

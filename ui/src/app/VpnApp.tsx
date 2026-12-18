@@ -989,6 +989,7 @@ export default function VpnApp() {
           linkLost={!link.connected && snap != null}
           serviceLost={conn?.vpn_service === 'lost'}
           blocked={conn?.blocked}
+          stage={conn?.stage}
           compact={page === 'overview'}
           rail={rail}
           traffic={traffic}

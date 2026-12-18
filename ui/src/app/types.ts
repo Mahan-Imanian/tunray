@@ -55,7 +55,12 @@ export type ConnView = {
   traffic?: { up_total: number; down_total: number } | null
   /** The address and country sites see through the live server, once read. */
   exit?: { ip: string; country: string | null } | null
+  /** The step an OpenVPN start in VPN mode has reached, while connecting. */
+  stage?: StartStage | null
 }
+
+/** A step of an OpenVPN start: trying address `n` of `of`, signing in, or trying again after a refusal. */
+export type StartStage = { step: 'address' | 'refused'; n: number; of: number } | { step: 'signing_in' }
 
 /** Live speeds in bytes a second and the bytes since connecting, once a second while the window watches. */
 export type Traffic = { up_per_sec: number; down_per_sec: number; up_total: number; down_total: number }
