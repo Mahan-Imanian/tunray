@@ -3034,7 +3034,7 @@ impl Daemon {
     }
 
     /// After a missed health check or a stall in the traffic: tests the live server's whole group and moves to its
-    /// fastest answer, or to another group's when none of the group answers. `stall` says the traffic noticed it, which
+    /// fastest answer, or to another group's when none of the group answers for a while. `stall` says the traffic noticed it, which
     /// a pass then holds off for a while.
     async fn after_miss(self: &Arc<Self>, reason: &'static str, stall: bool) {
         use std::sync::atomic::Ordering::SeqCst;
@@ -3126,64 +3126,90 @@ impl Daemon {
             self.push_log("info", "app", format!("{} servers of {}'s group wait for the next try, as one try tests {FAILOVER_RACERS} at most", racers.left_out, current.name));
         }
         // The live server is tested too, from a fresh connection, unless that was already tried a moment ago.
-        let healed_lately = self.healed_at.lock().ok().and_then(|g| *g).is_some_and(|t| t.elapsed() < Duration::from_secs(60));
+        let healed_lately = !racers.group.is_empty() && self.healed_at.lock().ok().and_then(|g| *g).is_some_and(|t| t.elapsed() < Duration::from_secs(60));
         let mut group_ids: std::collections::HashSet<String> = racers.group.iter().map(|p| p.id.clone()).collect();
         let mut by_id: HashMap<String, Profile> = racers.group.iter().chain(&racers.away).map(|p| (p.id.clone(), p.clone())).collect();
-        let mut tests: Vec<Profile> = {
+        let (mut group_tests, away_tests): (Vec<Profile>, Vec<Profile>) = {
             let inner = self.inner.lock().await;
-            racers.group.iter().chain(&racers.away).map(|p| inner.with_entry(&self.pinned(p))).collect()
+            let ready = |list: &[Profile]| list.iter().map(|p| inner.with_entry(&self.pinned(p))).collect();
+            (ready(&racers.group), ready(&racers.away))
         };
         if !healed_lately {
-            tests.push(self.pinned(&current));
+            group_tests.push(self.pinned(&current));
             group_ids.insert(current.id.clone());
             by_id.insert(current.id.clone(), current.clone());
         }
-        if tests.is_empty() {
+        if group_tests.is_empty() && away_tests.is_empty() {
             return if live.await.is_some_and(|r| r.is_some()) { Failover::Healthy } else { Failover::Down };
         }
         let interface = if vpn { self.outside_adapter().await } else { None };
         // Other groups' servers are tested at the same time, so a group that is down as a whole costs no second wait.
-        // Their answers are only used once every test of the group failed.
-        let opts = TestOptions { concurrency: tests.len(), timeout: Duration::from_secs(5), probe_url: probe, interface, hold: None, shaping: shaped, lookups: vpn };
+        // Their answers are only used once every try of the group failed.
+        let opts = TestOptions { concurrency: 1, timeout: crate::resilience::TRY_TIMEOUT, probe_url: probe, interface, hold: None, shaping: shaped, lookups: vpn };
         let cancel = CancellationToken::new();
         let _stop = cancel.clone().drop_guard();
-        let (tx, mut rx) = mpsc::unbounded_channel::<tester::TestResult>();
-        {
-            let cancel = cancel.clone();
-            tokio::spawn(async move {
-                let _ = tester::real_delay_all(&bin, &tests, &opts, &cancel, |r| drop(tx.send(r.clone()))).await;
-            });
-        }
-        let mut pending: std::collections::HashSet<String> = by_id.keys().cloned().collect();
+        // A result with the number of its try, or None once that try is over.
+        let (tx, mut rx) = mpsc::unbounded_channel::<(usize, Option<tester::TestResult>)>();
+        let mut pending: Vec<std::collections::HashSet<String>> = Vec::new();
+        let first_try = Instant::now();
         let (mut in_group, mut elsewhere) = (Vec::<(Profile, u32)>::new(), Vec::<(Profile, u32)>::new());
         let (mut group_first, mut away_first): (Option<Instant>, Option<Instant>) = (None, None);
         loop {
+            let patient = first_try.elapsed() < crate::resilience::GROUP_PATIENCE;
+            if group_first.is_none() && patient && first_try.elapsed() >= crate::resilience::TRY_EVERY * pending.len() as u32 {
+                let n = pending.len();
+                let mut tests = group_tests.clone();
+                if away_first.is_none() {
+                    tests.extend(away_tests.iter().cloned());
+                }
+                pending.push(tests.iter().map(|p| p.id.clone()).collect());
+                let (bin, opts, cancel, tx) = (bin.clone(), TestOptions { concurrency: tests.len().max(1), ..opts.clone() }, cancel.clone(), tx.clone());
+                tokio::spawn(async move {
+                    let _ = tester::real_delay_all(&bin, &tests, &opts, &cancel, |r| drop(tx.send((n, Some(r.clone()))))).await;
+                    let _ = tx.send((n, None));
+                });
+                // The live connection may have come back too.
+                if live_done {
+                    live = Box::pin(self.ask_live(Duration::from_secs(4)));
+                    live_done = false;
+                }
+            }
             tokio::select! {
                 r = &mut live, if !live_done => match r {
                     Some(None) => live_done = true,
                     _ => return Failover::Healthy,
                 },
-                r = rx.recv(), if !pending.is_empty() => match r {
+                Some((n, r)) = rx.recv() => match r {
                     Some(t) => {
-                        if pending.remove(&t.id)
+                        if pending[n].remove(&t.id)
                             && let Outcome::Ok { ms } = t.outcome
                             && let Some(p) = by_id.get(&t.id)
                         {
                             let (answers, first) = if group_ids.contains(&t.id) { (&mut in_group, &mut group_first) } else { (&mut elsewhere, &mut away_first) };
-                            answers.push((p.clone(), ms));
+                            match answers.iter_mut().find(|(a, _)| a.id == p.id) {
+                                Some((_, best)) => *best = ms.min(*best),
+                                None => answers.push((p.clone(), ms)),
+                            }
                             first.get_or_insert_with(Instant::now);
                         }
                     },
-                    None => pending.clear(),
+                    None => pending[n].clear(),
                 },
                 () = tokio::time::sleep(Duration::from_millis(100)) => {}
             }
             if !live_done && started.elapsed() < grace {
                 continue;
             }
-            let round = |group: bool, first: Option<Instant>| crate::resilience::Round {
-                pending: pending.iter().filter(|id| group_ids.contains(*id) == group).count(),
-                first_answer: first.map(|t| t.elapsed()),
+            let patient = first_try.elapsed() < crate::resilience::GROUP_PATIENCE;
+            let round = |group: bool, first: Option<Instant>| {
+                let tests = if group { &group_tests } else { &away_tests };
+                let waiting = pending.iter().flatten().filter(|id| group_ids.contains(*id) == group).count();
+                crate::resilience::Round {
+                    // Once the group had its time, tries still running don't hold another group's answer back.
+                    pending: if group && !patient && first.is_none() && away_first.is_some() { 0 } else { waiting },
+                    first_answer: first.map(|t| t.elapsed()),
+                    retry: patient && first.is_none() && !tests.is_empty(),
+                }
             };
             let answers = match crate::resilience::step(round(true, group_first), round(false, away_first)) {
                 crate::resilience::Step::Wait => continue,
@@ -3285,55 +3311,40 @@ impl Daemon {
         }
     }
 
-    /// Reconnects the live server, then tries its group, then another group's best.
+    /// After sleep or a network change: tests the group like any other recovery, and another group's server only takes
+    /// over when none of it answers. When nothing does, or with switching off, the live server is connected again.
     /// The current session stays up until a replacement passes its check.
-    async fn recover_connection(self: &Arc<Self>, reason: &str) {
+    async fn recover_connection(self: &Arc<Self>, reason: &'static str) {
         // A scan for a WARP connection that works runs because nothing answered. Its servers are tried after it.
         if self.rescuing.load(std::sync::atomic::Ordering::SeqCst) || self.recovering.swap(true, std::sync::atomic::Ordering::SeqCst) {
             return;
         }
         // After sleep or a network change, the core starts afresh, so it binds to the network as it is now.
         self.fresh_start.store(true, std::sync::atomic::Ordering::SeqCst);
-        let (live, names) = {
+        let (live, auto) = {
             let inner = self.inner.lock().await;
-            let live = inner.session.as_ref().map(|s| &s.profile).or_else(|| inner.vpn.as_ref().map(|v| &v.0)).map(|p| {
-                let order = if inner.settings.auto_switch { crate::resilience::fallback_order(p, &inner.profiles, &last_tests(&inner.results), 4) } else { vec![p.id.clone()] };
-                (p.id.clone(), order)
-            });
-            (live, inner.profiles.iter().map(|p| (p.id.clone(), p.clone())).collect::<HashMap<String, Profile>>())
+            let live = inner.session.as_ref().map(|s| &s.profile).or_else(|| inner.vpn.as_ref().map(|v| &v.0)).map(|p| (p.id.clone(), p.name.clone()));
+            (live, inner.settings.auto_switch)
         };
-        if let Some((current, mut order)) = live {
-            let name = |id: &str| names.get(id).map(|p| p.name.clone()).unwrap_or_else(|| "the server".into());
-            let group = |id: &str| names.get(id).map(|p| p.group.as_str());
-            // The network may only just be coming back, so the server gets one more try before another group's.
-            if let Some(i) = order.iter().position(|id| group(id) != group(&current)) {
-                order.insert(i, current.clone());
-            }
-            self.push_log("warning", "app", format!("{} stopped answering {reason}; trying to recover", name(&current)));
+        if let Some((current, name)) = live {
+            self.push_log("warning", "app", format!("{name} stopped answering {reason}; trying to recover"));
             let mut recovered = false;
-            for id in order {
-                if self.connect_wait(id.clone(), id == current).await {
-                    if id == current {
-                        self.notice("info", "Reconnected", Some(format!("{} answers again {reason}", name(&id))));
-                    } else {
-                        if let (Some(from), Some(to)) = (names.get(&current), names.get(&id)) {
-                            self.note_recovery_move(from, to);
-                        }
-                        self.notice("warning", format!("Switched to {}", name(&id)), Some(format!("{} stopped answering {reason}", name(&current))));
+            if auto {
+                match self.race(reason, false).await {
+                    Failover::Healthy => {
+                        self.fresh_start.store(false, std::sync::atomic::Ordering::SeqCst);
+                        recovered = true;
                     }
-                    recovered = true;
-                    break;
+                    Failover::Moved | Failover::Busy => recovered = true,
+                    Failover::Down => {}
                 }
             }
+            if !recovered && self.connect_wait(current, true).await {
+                self.notice("info", "Reconnected", Some(format!("{name} answers again {reason}")));
+                recovered = true;
+            }
             if !recovered {
-                self.failure(
-                    "server_down",
-                    name(&current),
-                    None,
-                    "Your server isn't answering".into(),
-                    "The app keeps checking every 30 seconds. Check your network, or pick another server.".into(),
-                    true,
-                );
+                self.failure("server_down", name, None, "Your server isn't answering".into(), "The app keeps checking every 30 seconds. Check your network, or pick another server.".into(), true);
                 self.scout_rescue();
             }
         }

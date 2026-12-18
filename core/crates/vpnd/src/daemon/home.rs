@@ -63,6 +63,9 @@ impl Home {
         let ready = answered && a.passed;
         a.passed = answered;
         a.next = now + if answered { resilience::HOME_CONFIRM } else { a.wait };
+        if !answered && a.wait < resilience::HOME_MISS_WAIT {
+            a.wait = (a.wait * 2).min(resilience::HOME_MISS_WAIT);
+        }
         ready
     }
 
@@ -167,12 +170,12 @@ impl Daemon {
             let home = inner.profiles.iter().find(|p| p.id == home.id).unwrap_or(home);
             let mut group = vec![home.clone()];
             let others = resilience::failover_candidates(home, &inner.profiles, &super::last_tests(&inner.results), usize::MAX);
-            group.extend(others.into_iter().filter(|p| p.group == home.group).take(3));
+            group.extend(others.into_iter().filter(|p| p.group == home.group).take(7));
             group.retain(|p| inner.profiles.iter().any(|x| x.id == p.id));
             let vpn = inner.vpn.is_some();
             let opts = TestOptions {
                 concurrency: group.len().max(1),
-                timeout: Duration::from_secs(5),
+                timeout: resilience::TRY_TIMEOUT,
                 probe_url: inner.settings.probe_url.clone(),
                 interface: None,
                 hold: None,

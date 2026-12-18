@@ -49,6 +49,14 @@ pub fn closeness(current: &Profile, p: &Profile) -> u8 {
 /// How long a failover round waits after the first answer of a kind for faster ones still being tested.
 pub const SETTLE: Duration = Duration::from_millis(1500);
 
+/// Every server gets a fresh try this often while none of the group answered. A line can drop everything for a few
+/// seconds, and one try per server would then count the whole group as down.
+pub const TRY_EVERY: Duration = Duration::from_secs(2);
+/// How long one try may take. Some servers need several seconds to open a connection on a filtered line.
+pub const TRY_TIMEOUT: Duration = Duration::from_secs(8);
+/// How long the group gets to answer before another group's server is taken.
+pub const GROUP_PATIENCE: Duration = Duration::from_secs(10);
+
 /// Within this of the fastest answer, a server with the live one's exit is taken instead, so sites see no change.
 pub const SAME_EXIT_MARGIN_MS: u32 = 100;
 
@@ -68,6 +76,8 @@ pub fn best_answer<'a>(current: &Profile, answers: &'a [(Profile, u32)]) -> Opti
 pub struct Round {
     pub pending: usize,
     pub first_answer: Option<Duration>,
+    /// Another try is still due if none of them answers.
+    pub retry: bool,
 }
 
 /// What a failover round does next.
@@ -83,16 +93,16 @@ pub enum Step {
 }
 
 /// The group decides first: its best answer once all its tests are done, or [`SETTLE`] after its first answer.
-/// Another group's server is only taken when every test of the group failed, never while one is still running.
+/// Another group's server is only taken when every try of the group failed, never while one is running or due.
 pub fn step(group: Round, away: Round) -> Step {
     let settled = |r: Round| r.pending == 0 || r.first_answer.is_some_and(|t| t >= SETTLE);
     match (group.first_answer, away.first_answer) {
         (Some(_), _) if settled(group) => Step::Group,
         (Some(_), _) => Step::Wait,
-        (None, _) if group.pending > 0 => Step::Wait,
+        (None, _) if group.pending > 0 || group.retry => Step::Wait,
         (None, Some(_)) if settled(away) => Step::Away,
         (None, Some(_)) => Step::Wait,
-        (None, None) if away.pending > 0 => Step::Wait,
+        (None, None) if away.pending > 0 || away.retry => Step::Wait,
         (None, None) => Step::Down,
     }
 }
@@ -154,11 +164,13 @@ pub fn next_racers(current: &Profile, all: &[Profile], last: &HashMap<String, Op
 
 /// How long after leaving a group the first look back is, longer each time the group was left again soon after.
 pub fn home_wait(again: u32) -> Duration {
-    (Duration::from_secs(20) * 2u32.pow(again.min(6))).min(HOME_WAIT_MAX)
+    (Duration::from_secs(5) * 2u32.pow(again.min(7))).min(HOME_WAIT_MAX)
 }
+/// Looks back that find nothing get further apart, up to this.
+pub const HOME_MISS_WAIT: Duration = Duration::from_secs(60);
 pub const HOME_WAIT_MAX: Duration = Duration::from_secs(600);
 /// Between the first pass of the group that was left and the one that confirms it.
-pub const HOME_CONFIRM: Duration = Duration::from_secs(8);
+pub const HOME_CONFIRM: Duration = Duration::from_secs(3);
 /// Leaving the same group again within this long makes the next look back wait longer.
 pub const LEFT_LATELY: Duration = Duration::from_secs(900);
 
@@ -369,7 +381,7 @@ mod tests {
 
     #[test]
     fn the_group_is_left_only_when_none_of_it_answered() {
-        let r = |pending: usize, first_ms: Option<u64>| Round { pending, first_answer: first_ms.map(Duration::from_millis) };
+        let r = |pending: usize, first_ms: Option<u64>| Round { pending, first_answer: first_ms.map(Duration::from_millis), retry: false };
         let (none, settled) = (Some(0), Some(SETTLE.as_millis() as u64));
         assert_eq!(step(r(3, None), r(0, Some(4000))), Step::Wait, "another group answered, but the group is still being tested");
         assert_eq!(step(r(0, None), r(0, Some(4000))), Step::Away, "every test of the group failed");
@@ -380,11 +392,15 @@ mod tests {
         assert_eq!(step(r(0, none), r(5, None)), Step::Group, "all of the group is done");
         assert_eq!(step(r(0, None), r(1, None)), Step::Wait);
         assert_eq!(step(r(0, None), r(0, None)), Step::Down);
+        let due = Round { retry: true, ..r(0, None) };
+        assert_eq!(step(due, r(0, Some(4000))), Step::Wait, "the group gets another try before it's left");
+        assert_eq!(step(r(0, None), due), Step::Wait);
+        assert_eq!(step(Round { retry: true, ..r(0, none) }, r(0, None)), Step::Group, "no more tries once one answered");
     }
 
     #[test]
     fn the_look_back_waits_longer_each_time() {
-        assert_eq!([0, 1, 2, 5, 40].map(|n| home_wait(n).as_secs()), [20, 40, 80, 600, 600]);
+        assert_eq!([0, 1, 2, 5, 40].map(|n| home_wait(n).as_secs()), [5, 10, 20, 160, 600]);
     }
 
     fn link(id: &str, sni: &str, group: &str) -> Profile {

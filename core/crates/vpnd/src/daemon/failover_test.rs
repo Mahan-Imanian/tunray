@@ -122,3 +122,63 @@ async fn a_dead_server_is_replaced_by_the_fastest_of_its_group() {
     drop(daemon);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A connected daemon with automatic recovery on, whose servers all worked in their last test.
+async fn connected(tag: &str, servers: &[&Profile]) -> (Arc<Daemon>, std::path::PathBuf) {
+    let dir = std::env::temp_dir().join(format!("tunray-failover-{tag}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let cores = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../cores");
+    let daemon = Daemon::new(dir.clone(), vpn_core::xray::core::CoreStore::new(cores));
+    {
+        let mut inner = daemon.inner.lock().await;
+        inner.settings.vpn_mode = false;
+        inner.settings.auto_switch = true;
+        inner.settings.probe_url = "http://probe.test/generate_204".into();
+        (inner.settings.socks_port, inner.settings.http_port) = (free_port().await, free_port().await);
+        for (p, ms) in servers.iter().zip(10..) {
+            inner.results.entry(p.id.clone()).or_default().real = Some(LastResult::Ok { ms });
+            inner.profiles.push((*p).clone());
+        }
+    }
+    assert!(daemon.connect_wait(servers[0].id.clone(), true).await);
+    (daemon, dir)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_short_dropout_of_the_whole_group_stays_in_the_group() {
+    let (live, live_up) = server("live", "g", 20).await;
+    let (b, b_up) = server("b", "g", 40).await;
+    let (warp, _) = server("warp", "WARP", 5).await;
+    let (daemon, dir) = connected("dropout", &[&live, &b, &warp]).await;
+    live_up.store(false, SeqCst);
+    b_up.store(false, SeqCst);
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(6500)).await;
+        b_up.store(true, SeqCst);
+    });
+    let t = std::time::Instant::now();
+    daemon.after_miss("in the test", true).await;
+    eprintln!("a 6.5 s dropout of the group: {} ms", t.elapsed().as_millis());
+    assert_eq!(on(&daemon).await.as_deref(), Some("b"), "WARP answered all along, but the group came back");
+    drop(daemon);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_network_change_stays_in_the_group_too() {
+    let mut group = Vec::new();
+    for i in 0..5 {
+        group.push(server(&format!("g{i}"), "g", 30).await);
+    }
+    let (warp, _) = server("warp", "WARP", 5).await;
+    let mut all: Vec<&Profile> = group.iter().map(|(p, _)| p).collect();
+    all.push(&warp);
+    let (daemon, dir) = connected("network", &all).await;
+    for (_, up) in &group[..4] {
+        up.store(false, SeqCst);
+    }
+    daemon.recover_connection("after the network changed").await;
+    assert_eq!(on(&daemon).await.as_deref(), Some("g4"), "the last server of the group still works");
+    drop(daemon);
+    let _ = std::fs::remove_dir_all(&dir);
+}
