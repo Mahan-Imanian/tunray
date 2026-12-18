@@ -20,7 +20,15 @@ fn keys() -> (Keys, Keys) {
 #[tokio::test]
 async fn every_way_the_scan_tries_is_a_config_xray_accepts() {
     let cores = vpn_core::xray::core::CoreStore::new(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../cores"));
-    let Ok((_, bin)) = cores.active_binary() else { return };
+    let bin = match cores.active_binary() {
+        Ok((_, bin)) => bin,
+        // CI fetches the pinned cores first, so a missing Xray there is a failure.
+        Err(e) if std::env::var_os("CI").is_some() => panic!("no Xray to check the configs with: {e:#}"),
+        Err(e) => {
+            eprintln!("SKIPPED: no Xray in core/cores, so no config was checked: {e:#}");
+            return;
+        }
+    };
     let (wg, masque) = keys();
     let mut rng = rand::rng();
     let mut all = Vec::new();
