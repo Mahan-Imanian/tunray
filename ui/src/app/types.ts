@@ -119,7 +119,12 @@ export type Snapshot = {
   rule_count?: number
   subs?: SubView[]
   warp_scan?: WarpScan | null
+  /** The WARP scout on the network this PC is on. Missing while that network isn't known. */
+  scout?: ScoutView | null
 }
+
+/** `checked_at`: when WARP was last checked or looked for on this network. `lane`: the way in that works here, none when nothing has. */
+export type ScoutView = { checked_at: number | null; lane: WarpLaneId | null; address: string; port: number }
 
 export type WarpLaneId = 'wireguard' | 'http2' | 'http3'
 /** The automatic WARP setup. `tries`: every address tried on a lane, in order, and whether it answered. `found`: the
@@ -131,6 +136,8 @@ export type WarpScan = {
   found: { id: string; lane: WarpLaneId; ms: number; upload: number | null; repaired?: boolean }[]
   error: string | null
   started_at: number
+  /** The engine started it on its own, to keep WARP working on this network. */
+  background?: boolean
 }
 
 export type SubInfo = { upload: number | null; download: number | null; total: number | null; expire: number | null; title: string | null; update_hours: number | null; support_url: string | null; web_page_url: string | null }
@@ -189,6 +196,8 @@ export type Settings = {
   retest_minutes?: number
   /** After a background retest, move to a server that answered much faster. */
   switch_to_faster?: boolean
+  /** Look for WARP connections that work on each network on its own, and keep the WARP servers set to them. */
+  warp_scout?: boolean
   last_server?: string | null
   presets?: Preset[]
 }

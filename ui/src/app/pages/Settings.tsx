@@ -454,6 +454,13 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                   </span>
                   <Switch checked={settings?.auto_switch ?? true} disabled={disabled} onCheckedChange={(v) => settings && save({ ...settings, auto_switch: v }, v ? t('Automatic recovery is on') : t('Automatic recovery is off: the app only reconnects the same server'))} aria-label={t('Recover on its own')} className={SWITCH_CLS} />
                 </label>
+                <label className="srow">
+                  <span>
+                    <b>{t('Keep WARP working on every network')}</b>
+                    <small>{t('When WARP stops working, TunRay looks for a new way through on its own and keeps your WARP servers set to what works on each network. Each look uses up to 10 MB.')}</small>
+                  </span>
+                  <Switch checked={settings?.warp_scout ?? true} disabled={disabled} onCheckedChange={(v) => put({ warp_scout: v })} aria-label={t('Keep WARP working on every network')} className={SWITCH_CLS} />
+                </label>
                 <div className="srow">
                   <span>
                     <b>{t('When the app opens')}</b>

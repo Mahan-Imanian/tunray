@@ -310,6 +310,11 @@ export function WarpSetupToast({ servers, selected, onConnect, onPick, onOpen }:
     was.current = null
     if (!before || !scan) return
     const best = scan.found[0]
+    // One the engine started on its own only tells what it found, and moves nothing on screen.
+    if (scan.background) {
+      if (best && watching === 0) toast.success(t('TunRay found a WARP connection that works here'), { id: TOAST, duration: ERROR_MS, description: t('{name} is set to it.', { name: nameOf(best, servers) }), action: { label: t('Connect'), onClick: () => onConnect(best.id) } })
+      return
+    }
     if (best && selected === before.selected) onPick(best.id)
     if (watching > 0) return
     // It stays when nobody is looking, so it's there when they come back.

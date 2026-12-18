@@ -1556,6 +1556,7 @@ export default function VpnApp() {
         server={warpFor?.server ?? null}
         find={!!warpFor?.find}
         servers={servers}
+        scout={snap?.scout}
         onConnect={(id) => {
           setWarpFor(null)
           connect(id)

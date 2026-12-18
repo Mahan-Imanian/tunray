@@ -1207,6 +1207,13 @@ const dict: Record<string, string> = {
   "Sites can see another one on each new connection. WARP HTTP/2 keeps one until you change it.": "سایت‌ها در هر اتصال تازه ممکن است آدرس دیگری ببینند. WARP HTTP/2 یک آدرس را نگه می‌دارد تا خودتان عوضش کنید.",
   "TunRay is already getting a new IP": "TunRay همین حالا در حال گرفتن IP جدید است",
   "Connect to a WARP server first": "اول به یک سرور WARP وصل شوید",
+  "Keep WARP working on every network": "WARP را در هر شبکه‌ای سالم و وصل نگه دار",
+  "When WARP stops working, TunRay looks for a new way through on its own and keeps your WARP servers set to what works on each network. Each look uses up to 10 MB.": "وقتی WARP از کار بیفتد، TunRay خودش راه تازه‌ای پیدا می‌کند و سرورهای WARP شما را روی چیزی که در هر شبکه کار می‌کند تنظیم نگه می‌دارد. هر جست‌وجو تا 10 مگابایت مصرف دارد.",
+  "Not checked on this network yet": "هنوز در این شبکه بررسی نشده",
+  "Checked on this network {when}: {way} works": "در این شبکه {when} بررسی شد: {way} کار می‌کند",
+  "Checked on this network {when}: nothing worked": "در این شبکه {when} بررسی شد: هیچ راهی کار نکرد",
+  "TunRay found a WARP connection that works here": "TunRay یک اتصال WARP پیدا کرد که اینجا کار می‌کند",
+  "{name} is set to it.": "{name} روی آن تنظیم شد.",
 }
 
 export default dict

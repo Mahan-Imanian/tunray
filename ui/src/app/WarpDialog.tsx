@@ -6,8 +6,9 @@ import { ArrowLeft, Cloud, Loader2 } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
 import { Choice } from './controls'
-import { known, t } from './i18n'
-import type { Request, ServerView } from './types'
+import { getLang, known, t } from './i18n'
+import { ago } from './rows'
+import type { Request, ScoutView, ServerView, WarpLaneId } from './types'
 import { Picker } from './Picker'
 import { useDark } from './theme'
 import { useKeepFocus } from './useKeepFocus'
@@ -150,6 +151,18 @@ function WarpFields({ value, onChange, wrong, onWrong, disabled, saved }: { valu
 
 type Draft = { name: string; options: Options }
 
+const LANE_NAME: Record<WarpLaneId, string> = { wireguard: 'WireGuard', http2: 'HTTP/2', http3: 'HTTP/3' }
+
+/** When the scout last checked WARP on this network, and what works here. */
+function scoutLine(s: ScoutView) {
+  if (!s.checked_at) return t('Not checked on this network yet')
+  const when = ago(s.checked_at)
+  if (!s.lane) return t('Checked on this network {when}: nothing worked', { when })
+  const at = s.address.includes(':') ? `[${s.address}]:${s.port}` : `${s.address}:${s.port}`
+  const way = `${LANE_NAME[s.lane]} ${getLang() === 'fa' ? `\u2066${at}\u2069` : at}`
+  return t('Checked on this network {when}: {way} works', { when, way })
+}
+
 /** Puts the user on the field to fix, if there is one. */
 function stopAt(wrong: Field[], onWrong: (f: Field[]) => void) {
   onWrong(wrong)
@@ -255,6 +268,7 @@ export function WarpAdd({
 export function WarpSettingsDialog({
   server,
   servers,
+  scout,
   find,
   call,
   onClose,
@@ -263,6 +277,8 @@ export function WarpSettingsDialog({
 }: {
   server: Pick<ServerView, 'id' | 'name' | 'warp'> | null
   servers: Pick<ServerView, 'id' | 'name'>[]
+  /** What the WARP scout knows of this network, when it knows the network. */
+  scout?: ScoutView | null
   /** Open on the search and start it, for a button that asked for it. */
   find: boolean
   call: Call
@@ -274,12 +290,12 @@ export function WarpSettingsDialog({
   const popup = useRef<HTMLDivElement>(null)
   return (
     <Dialog open={server != null} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent ref={popup} initialFocus={() => popup.current?.querySelector<HTMLElement>('[data-main]') ?? true} className={`hy-dlg auth-dlg warp-dlg${dark}`}>{server && <WarpSettings key={server.id} {...{ server, servers, find, call, onClose, onSaved, onConnect }} />}</DialogContent>
+      <DialogContent ref={popup} initialFocus={() => popup.current?.querySelector<HTMLElement>('[data-main]') ?? true} className={`hy-dlg auth-dlg warp-dlg${dark}`}>{server && <WarpSettings key={server.id} {...{ server, servers, scout, find, call, onClose, onSaved, onConnect }} />}</DialogContent>
     </Dialog>
   )
 }
 
-function WarpSettings({ server, servers, find, call, onClose, onSaved, onConnect }: { server: Pick<ServerView, 'id' | 'name' | 'warp'> } & Omit<Parameters<typeof WarpSettingsDialog>[0], 'server'>) {
+function WarpSettings({ server, servers, scout, find, call, onClose, onSaved, onConnect }: { server: Pick<ServerView, 'id' | 'name' | 'warp'> } & Omit<Parameters<typeof WarpSettingsDialog>[0], 'server'>) {
   const [was] = useState(() => (server.warp ? optionsOf(server.warp) : NEW))
   const [options, setOptions] = useState(was)
   const [finding, setFinding] = useState(find)
@@ -342,6 +358,7 @@ function WarpSettings({ server, servers, find, call, onClose, onSaved, onConnect
               {t('Find it')}
             </button>
           </div>
+          {scout && <p className="warp-note">{scoutLine(scout)}</p>}
           <WarpFields saved value={options} onChange={setOptions} wrong={wrong} onWrong={setWrong} disabled={saving} />
           {error && (
             <p className="auth-err" role="alert">
