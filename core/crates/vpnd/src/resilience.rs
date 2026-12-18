@@ -46,18 +46,54 @@ pub fn closeness(current: &Profile, p: &Profile) -> u8 {
     }
 }
 
-/// How long a whole group gets, over more than one try, before a recovery leaves it for another group's server.
-pub const LEAVE_GROUP_AFTER: Duration = Duration::from_secs(8);
+/// How long a failover round waits after the first answer of a kind for faster ones still being tested.
+pub const SETTLE: Duration = Duration::from_millis(1500);
 
-/// How long a stand-in from the group that answered waits for a better one still being tried. The live server itself
-/// is the best: it keeps its place and the address sites see. `pending` is the closeness of the others.
-pub fn settle_wait(rank: u8, itself: bool, pending: &[u8]) -> Duration {
-    if itself {
-        Duration::from_millis(1000)
-    } else if pending.iter().any(|p| *p < rank) {
-        Duration::from_millis(300)
-    } else {
-        Duration::ZERO
+/// Within this of the fastest answer, a server with the live one's exit is taken instead, so sites see no change.
+pub const SAME_EXIT_MARGIN_MS: u32 = 100;
+
+/// The server a failover round moves to, from those that answered and their delay: the live server itself from a
+/// fresh connection, which keeps the exit; else the fastest, unless one with the live server's exit is nearly as fast.
+pub fn best_answer<'a>(current: &Profile, answers: &'a [(Profile, u32)]) -> Option<&'a (Profile, u32)> {
+    if let Some(a) = answers.iter().find(|(p, _)| p.id == current.id) {
+        return Some(a);
+    }
+    let fastest = answers.iter().min_by_key(|(_, ms)| *ms)?;
+    let same_exit = answers.iter().filter(|(p, _)| same_backend(current, p)).min_by_key(|(_, ms)| *ms);
+    Some(same_exit.filter(|(_, ms)| *ms <= fastest.1.saturating_add(SAME_EXIT_MARGIN_MS)).unwrap_or(fastest))
+}
+
+/// One kind of server in a failover round: how many are still being tested, and how long ago the first answered.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Round {
+    pub pending: usize,
+    pub first_answer: Option<Duration>,
+}
+
+/// What a failover round does next.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Step {
+    Wait,
+    /// Move to the best answer of the live server's group.
+    Group,
+    /// Move to the best answer of another group.
+    Away,
+    /// Nothing answered.
+    Down,
+}
+
+/// The group decides first: its best answer once all its tests are done, or [`SETTLE`] after its first answer.
+/// Another group's server is only taken when every test of the group failed, never while one is still running.
+pub fn step(group: Round, away: Round) -> Step {
+    let settled = |r: Round| r.pending == 0 || r.first_answer.is_some_and(|t| t >= SETTLE);
+    match (group.first_answer, away.first_answer) {
+        (Some(_), _) if settled(group) => Step::Group,
+        (Some(_), _) => Step::Wait,
+        (None, _) if group.pending > 0 => Step::Wait,
+        (None, Some(_)) if settled(away) => Step::Away,
+        (None, Some(_)) => Step::Wait,
+        (None, None) if away.pending > 0 => Step::Wait,
+        (None, None) => Step::Down,
     }
 }
 
@@ -86,22 +122,34 @@ pub fn failover_candidates(current: &Profile, all: &[Profile], last: &HashMap<St
     list.into_iter().take(max).map(|(.., p)| p.clone()).collect()
 }
 
-/// The servers one round races, at most `max`: the group first, with one place for another group's best. `tried` had
-/// their turn in earlier rounds and wait until the rest of their kind had theirs too.
-pub fn next_racers(current: &Profile, all: &[Profile], last: &HashMap<String, Option<u32>>, tried: &mut std::collections::HashSet<String>, max: usize) -> Vec<Profile> {
-    let (group, other): (Vec<Profile>, Vec<Profile>) = failover_candidates(current, all, last, usize::MAX).into_iter().partition(|p| p.group == current.group);
-    let mut turn = |list: Vec<Profile>, n: usize| {
-        if list.len() <= n || list.iter().all(|p| tried.contains(&p.id)) {
+/// The servers one failover round tests.
+#[derive(Debug, Default)]
+pub struct Racers {
+    /// The live server's group.
+    pub group: Vec<Profile>,
+    /// Other groups' working servers, for when no server of the group answers.
+    pub away: Vec<Profile>,
+    /// Servers of the group that wait for the next round.
+    pub left_out: usize,
+}
+
+/// The servers one round tests: every server of the live one's group and every working server of other groups, at
+/// most `max` of each. A longer list takes turns: `tried` had theirs in earlier rounds and wait until the rest of their
+/// kind had theirs too.
+pub fn next_racers(current: &Profile, all: &[Profile], last: &HashMap<String, Option<u32>>, tried: &mut std::collections::HashSet<String>, max: usize) -> Racers {
+    let (group, away): (Vec<Profile>, Vec<Profile>) = failover_candidates(current, all, last, usize::MAX).into_iter().partition(|p| p.group == current.group);
+    let left_out = group.len().saturating_sub(max);
+    let mut turn = |list: Vec<Profile>| {
+        if list.len() <= max || list.iter().all(|p| tried.contains(&p.id)) {
             tried.retain(|id| !list.iter().any(|p| p.id == *id));
         }
-        let next: Vec<Profile> = list.into_iter().filter(|p| !tried.contains(&p.id)).take(n).collect();
+        let next: Vec<Profile> = list.into_iter().filter(|p| !tried.contains(&p.id)).take(max).collect();
         tried.extend(next.iter().map(|p| p.id.clone()));
         next
     };
-    let mut racers = turn(group, max.saturating_sub(usize::from(!other.is_empty())));
-    let left = max.saturating_sub(racers.len());
-    racers.extend(turn(other, left));
-    racers
+    let group = turn(group);
+    let away = turn(away);
+    Racers { group, away, left_out }
 }
 
 /// How long after leaving a group the first look back is, longer each time the group was left again soon after.
@@ -260,30 +308,78 @@ mod tests {
         assert_eq!(fallback_order(&live, &all, &last, 4), ["live", "b", "c", "warp"]);
         let mut tried = Default::default();
         for _ in 0..3 {
-            let ids: Vec<String> = next_racers(&live, &all, &last, &mut tried, 5).into_iter().map(|p| p.id).collect();
-            assert_eq!(ids, ["b", "c", "warp"], "a small group is tried in full every round");
+            let r = next_racers(&live, &all, &last, &mut tried, 5);
+            assert_eq!((ids(&r.group), ids(&r.away), r.left_out), (vec!["b", "c"], vec!["warp"], 0), "a small group is tested in full every round");
         }
     }
 
+    fn ids(list: &[Profile]) -> Vec<&str> {
+        list.iter().map(|p| p.id.as_str()).collect()
+    }
+
     #[test]
-    fn a_big_group_takes_turns() {
+    fn the_whole_group_is_tested_with_the_working_servers_of_other_groups() {
+        let live = link("live", "cdn.example.com", "g");
+        let all = vec![
+            live.clone(),
+            link("slow", "a.example.com", "g"),
+            link("fast", "b.example.com", "g"),
+            link("dead", "c.example.com", "g"),
+            link("untested", "d.example.com", "g"),
+            link("w1", "w.example.com", "warp"),
+            link("w-dead", "x.example.com", "warp"),
+            link("h-untested", "y.example.com", "h"),
+            link("h1", "z.example.com", "h"),
+        ];
+        let last: HashMap<String, Option<u32>> =
+            [("slow", Some(900)), ("fast", Some(300)), ("dead", None), ("w1", Some(80)), ("w-dead", None), ("h1", Some(40))].into_iter().map(|(k, v)| (k.to_string(), v)).collect();
+        let r = next_racers(&live, &all, &last, &mut Default::default(), 64);
+        assert_eq!(ids(&r.group), ["fast", "slow", "untested", "dead"], "a failed last test doesn't leave a server of the group out");
+        assert_eq!(ids(&r.away), ["h1", "w1"]);
+        assert_eq!(r.left_out, 0);
+    }
+
+    #[test]
+    fn a_huge_group_takes_turns() {
         let live = link("live", "cdn.example.com", "g");
         let mut all = vec![live.clone(), link("w1", "w.example.com", "warp"), link("w2", "x.example.com", "warp")];
         all.extend((0..7).map(|i| link(&format!("s{i}"), &format!("s{i}.example.com"), "g")));
         let last: HashMap<String, Option<u32>> = (0..7).map(|i| (format!("s{i}"), Some(100 + i))).chain([("w1".to_string(), Some(50)), ("w2".to_string(), Some(60))]).collect();
         let mut tried = Default::default();
-        let mut round = || next_racers(&live, &all, &last, &mut tried, 5).into_iter().map(|p| p.id).collect::<Vec<_>>();
-        assert_eq!(round(), ["s0", "s1", "s2", "s3", "w1"]);
-        assert_eq!(round(), ["s4", "s5", "s6", "w1", "w2"], "places the group leaves go to other groups");
-        assert_eq!(round(), ["s0", "s1", "s2", "s3", "w1"], "then from the best again");
+        let mut round = || {
+            let r = next_racers(&live, &all, &last, &mut tried, 5);
+            (ids(&r.group).join(" "), ids(&r.away).join(" "), r.left_out)
+        };
+        assert_eq!(round(), ("s0 s1 s2 s3 s4".into(), "w1 w2".into(), 2));
+        assert_eq!(round(), ("s5 s6".into(), "w1 w2".into(), 2), "the rest of the group next");
+        assert_eq!(round(), ("s0 s1 s2 s3 s4".into(), "w1 w2".into(), 2), "then from the best again");
     }
 
     #[test]
-    fn a_stand_in_waits_for_better_ones() {
-        let (none, short) = (Duration::ZERO, Duration::from_millis(300));
-        assert_eq!(settle_wait(0, false, &[1, 3]), none, "nothing better is left");
-        assert_eq!(settle_wait(1, false, &[0]), short);
-        assert_eq!(settle_wait(1, true, &[]), Duration::from_secs(1), "the live server may only have been stuck");
+    fn the_fastest_answer_wins_but_the_live_server_keeps_its_place() {
+        let live = link("live", "cdn.example.com", "g");
+        let (sib, a, b) = (link("sib", "cdn.example.com", "g"), link("a", "a.example.com", "g"), link("b", "b.example.com", "g"));
+        let pick = |answers: &[(Profile, u32)]| best_answer(&live, answers).map(|(p, ms)| (p.id.clone(), *ms));
+        assert_eq!(pick(&[]), None);
+        assert_eq!(pick(&[(a.clone(), 400), (b.clone(), 120)]), Some(("b".into(), 120)), "not the first to answer, the fastest");
+        assert_eq!(pick(&[(b.clone(), 120), (live.clone(), 700)]), Some(("live".into(), 700)), "a fresh connection to the live server keeps the exit");
+        assert_eq!(pick(&[(b.clone(), 120), (sib.clone(), 220)]), Some(("sib".into(), 220)), "the same exit, nearly as fast");
+        assert_eq!(pick(&[(b.clone(), 120), (sib.clone(), 221)]), Some(("b".into(), 120)), "the same exit, but too slow");
+    }
+
+    #[test]
+    fn the_group_is_left_only_when_none_of_it_answered() {
+        let r = |pending: usize, first_ms: Option<u64>| Round { pending, first_answer: first_ms.map(Duration::from_millis) };
+        let (none, settled) = (Some(0), Some(SETTLE.as_millis() as u64));
+        assert_eq!(step(r(3, None), r(0, Some(4000))), Step::Wait, "another group answered, but the group is still being tested");
+        assert_eq!(step(r(0, None), r(0, Some(4000))), Step::Away, "every test of the group failed");
+        assert_eq!(step(r(0, None), r(2, none)), Step::Wait, "another group's first answer waits for faster ones");
+        assert_eq!(step(r(0, None), r(2, settled)), Step::Away);
+        assert_eq!(step(r(2, none), r(0, Some(4000))), Step::Wait, "the group's first answer waits for faster ones");
+        assert_eq!(step(r(2, settled), r(0, None)), Step::Group);
+        assert_eq!(step(r(0, none), r(5, None)), Step::Group, "all of the group is done");
+        assert_eq!(step(r(0, None), r(1, None)), Step::Wait);
+        assert_eq!(step(r(0, None), r(0, None)), Step::Down);
     }
 
     #[test]

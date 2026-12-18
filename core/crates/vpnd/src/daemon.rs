@@ -842,8 +842,8 @@ const MAX_HEALTH: usize = 60;
 const BLOCK_CONFIRM: std::time::Duration = std::time::Duration::from_millis(1500);
 const HEALTH_EVERY: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// Servers raced against the live one when it stops answering.
-const FAILOVER_RACERS: usize = 5;
+/// Most servers of the live one's group, and of other groups, one failover round tests when it stops answering.
+const FAILOVER_RACERS: usize = 64;
 
 /// What a check of a live server that seemed stuck found.
 enum Failover {
@@ -3029,8 +3029,9 @@ impl Daemon {
         false
     }
 
-    /// After a missed health check or a stall in the traffic: races the live server against its best stand-ins and
-    /// moves to the first that answers. `stall` says the traffic noticed it, which a pass then holds off for a while.
+    /// After a missed health check or a stall in the traffic: tests the live server's whole group and moves to its
+    /// fastest answer, or to another group's when none of the group answers. `stall` says the traffic noticed it, which
+    /// a pass then holds off for a while.
     async fn after_miss(self: &Arc<Self>, reason: &'static str, stall: bool) {
         use std::sync::atomic::Ordering::SeqCst;
         if !self.inner.lock().await.settings.auto_switch {
@@ -3093,13 +3094,13 @@ impl Daemon {
     async fn race(self: &Arc<Self>, reason: &'static str, stall: bool) -> Failover {
         use std::time::{Duration, Instant};
         let Some(current) = self.live_profile().await else { return Failover::Busy };
-        let (candidates, vpn, probe, shaped) = {
+        let (racers, vpn, probe, shaped) = {
             let inner = self.inner.lock().await;
-            let candidates = match self.tried.lock() {
+            let racers = match self.tried.lock() {
                 Ok(mut tried) => crate::resilience::next_racers(&current, &inner.profiles, &last_tests(&inner.results), &mut tried, FAILOVER_RACERS),
-                Err(_) => Vec::new(),
+                Err(_) => Default::default(),
             };
-            (candidates, inner.vpn.is_some(), inner.settings.probe_url.clone(), shaping(&inner.settings))
+            (racers, inner.vpn.is_some(), inner.settings.probe_url.clone(), shaping(&inner.settings))
         };
         let recent: Vec<u32> = self.health.lock().map(|h| h.iter().rev().filter_map(|p| p.ms).take(5).collect()).unwrap_or_default();
         // Apps already got nothing back for a while when the traffic shows a stall, so the live server gets less time.
@@ -3117,105 +3118,82 @@ impl Daemon {
             () = tokio::time::sleep(if stall { Duration::ZERO } else { grace / 2 }) => {}
         }
         let Ok((_, bin)) = self.cores.active_binary() else { return Failover::Down };
-        // The live server races too, from a fresh connection, unless that was already tried a moment ago.
+        if racers.left_out > 0 {
+            self.push_log("info", "app", format!("{} servers of {}'s group wait for the next try, as one try tests {FAILOVER_RACERS} at most", racers.left_out, current.name));
+        }
+        // The live server is tested too, from a fresh connection, unless that was already tried a moment ago.
         let healed_lately = self.healed_at.lock().ok().and_then(|g| *g).is_some_and(|t| t.elapsed() < Duration::from_secs(60));
-        let mut racers: Vec<Profile> = {
+        let mut group_ids: std::collections::HashSet<String> = racers.group.iter().map(|p| p.id.clone()).collect();
+        let mut by_id: HashMap<String, Profile> = racers.group.iter().chain(&racers.away).map(|p| (p.id.clone(), p.clone())).collect();
+        let mut tests: Vec<Profile> = {
             let inner = self.inner.lock().await;
-            candidates.iter().map(|p| inner.with_entry(&self.pinned(p))).collect()
+            racers.group.iter().chain(&racers.away).map(|p| inner.with_entry(&self.pinned(p))).collect()
         };
         if !healed_lately {
-            racers.push(self.pinned(&current));
+            tests.push(self.pinned(&current));
+            group_ids.insert(current.id.clone());
+            by_id.insert(current.id.clone(), current.clone());
         }
-        if racers.is_empty() {
+        if tests.is_empty() {
             return if live.await.is_some_and(|r| r.is_some()) { Failover::Healthy } else { Failover::Down };
         }
-        let rank: HashMap<String, u8> = candidates.iter().map(|p| (p.id.clone(), crate::resilience::closeness(&current, p))).collect();
         let interface = if vpn { self.outside_adapter().await } else { None };
-        let opts = TestOptions { concurrency: racers.len(), timeout: Duration::from_secs(5), probe_url: probe, interface, hold: None, shaping: shaped, lookups: vpn };
+        // Other groups' servers are tested at the same time, so a group that is down as a whole costs no second wait.
+        // Their answers are only used once every test of the group failed.
+        let opts = TestOptions { concurrency: tests.len(), timeout: Duration::from_secs(5), probe_url: probe, interface, hold: None, shaping: shaped, lookups: vpn };
         let cancel = CancellationToken::new();
         let _stop = cancel.clone().drop_guard();
-        let start = |racers: Vec<Profile>| {
-            let (tx, rx) = mpsc::unbounded_channel::<tester::TestResult>();
-            let (bin, opts, cancel) = (bin.clone(), opts.clone(), cancel.clone());
+        let (tx, mut rx) = mpsc::unbounded_channel::<tester::TestResult>();
+        {
+            let cancel = cancel.clone();
             tokio::spawn(async move {
-                let _ = tester::real_delay_all(&bin, &racers, &opts, &cancel, |r| drop(tx.send(r.clone()))).await;
+                let _ = tester::real_delay_all(&bin, &tests, &opts, &cancel, |r| drop(tx.send(r.clone()))).await;
             });
-            rx
-        };
-        let mut pending: std::collections::HashSet<String> = racers.iter().map(|p| p.id.clone()).collect();
-        // The group and the live server, which get more than one try before another group's server takes over.
-        let group: Vec<Profile> = racers.iter().filter(|p| rank.get(&p.id).is_none_or(|r| *r < 2)).cloned().collect();
-        let mut rx = start(racers);
-        let mut winner: Option<(String, u32, Instant)> = None;
-        let mut away: Option<(String, u32)> = None;
-        let mut current_ms: Option<u32> = None;
-        let (mut race_done, mut again_at): (bool, Option<Instant>) = (false, None);
+        }
+        let mut pending: std::collections::HashSet<String> = by_id.keys().cloned().collect();
+        let (mut in_group, mut elsewhere) = (Vec::<(Profile, u32)>::new(), Vec::<(Profile, u32)>::new());
+        let (mut group_first, mut away_first): (Option<Instant>, Option<Instant>) = (None, None);
         loop {
             tokio::select! {
                 r = &mut live, if !live_done => match r {
                     Some(None) => live_done = true,
                     _ => return Failover::Healthy,
                 },
-                r = rx.recv(), if !race_done => match r {
+                r = rx.recv(), if !pending.is_empty() => match r {
                     Some(t) => {
-                        pending.remove(&t.id);
-                        if let Outcome::Ok { ms } = t.outcome {
-                            let of = |id: &str| rank.get(id).copied().unwrap_or(u8::MAX);
-                            if t.id == current.id {
-                                current_ms = Some(ms);
-                            } else if of(&t.id) > 1 {
-                                if away.as_ref().is_none_or(|(a, _)| of(&t.id) < of(a)) {
-                                    away = Some((t.id, ms));
-                                }
-                            } else if winner.as_ref().is_none_or(|(w, ..)| of(&t.id) < of(w)) {
-                                winner = Some((t.id, ms, Instant::now()));
-                            }
+                        if pending.remove(&t.id)
+                            && let Outcome::Ok { ms } = t.outcome
+                            && let Some(p) = by_id.get(&t.id)
+                        {
+                            let (answers, first) = if group_ids.contains(&t.id) { (&mut in_group, &mut group_first) } else { (&mut elsewhere, &mut away_first) };
+                            answers.push((p.clone(), ms));
+                            first.get_or_insert_with(Instant::now);
                         }
                     },
-                    None => race_done = true,
+                    None => pending.clear(),
                 },
                 () = tokio::time::sleep(Duration::from_millis(100)) => {}
             }
             if !live_done && started.elapsed() < grace {
                 continue;
             }
-            // Its own server answers from a fresh connection: only the live one got stuck, and the exit stays the same.
-            if let Some(ms) = current_ms {
-                return self.move_to(&current, &current, ms, reason).await;
-            }
-            if let Some((id, ms, at)) = &winner {
-                let better: Vec<u8> = pending.iter().filter_map(|p| rank.get(p).copied()).collect();
-                if (race_done || at.elapsed() >= crate::resilience::settle_wait(rank.get(id).copied().unwrap_or(u8::MAX), pending.contains(&current.id), &better))
-                    && let Some(next) = candidates.iter().find(|p| p.id == *id)
-                {
-                    return self.move_to(&current, next, *ms, reason).await;
+            let round = |group: bool, first: Option<Instant>| crate::resilience::Round {
+                pending: pending.iter().filter(|id| group_ids.contains(*id) == group).count(),
+                first_answer: first.map(|t| t.elapsed()),
+            };
+            let answers = match crate::resilience::step(round(true, group_first), round(false, away_first)) {
+                crate::resilience::Step::Wait => continue,
+                crate::resilience::Step::Group => &in_group,
+                crate::resilience::Step::Away => {
+                    self.push_log("info", "app", format!("No server of {}'s group answered, so TunRay takes the best of another group", current.name));
+                    &elsewhere
                 }
-                continue;
-            }
-            // Only another group's server answered. The network works, so the group is tried again until its time is up.
-            if let Some((id, ms)) = &away {
-                if (group.is_empty() || started.elapsed() >= crate::resilience::LEAVE_GROUP_AFTER)
-                    && let Some(next) = candidates.iter().find(|p| p.id == *id)
-                {
-                    return self.move_to(&current, next, *ms, reason).await;
-                }
-                if pending.iter().any(|p| group.iter().any(|g| g.id == *p)) {
-                    continue;
-                }
-                match again_at {
-                    None => again_at = Some(Instant::now() + Duration::from_secs(1)),
-                    Some(t) if Instant::now() >= t => {
-                        again_at = None;
-                        pending = group.iter().map(|p| p.id.clone()).collect();
-                        rx = start(group.clone());
-                        race_done = false;
-                    }
-                    Some(_) => {}
-                }
-                continue;
-            }
-            if race_done && live_done {
-                return Failover::Down;
+                crate::resilience::Step::Down if live_done => return Failover::Down,
+                crate::resilience::Step::Down => continue,
+            };
+            // Its own server answering from a fresh connection wins: only the live one got stuck, and the exit stays.
+            if let Some((next, ms)) = crate::resilience::best_answer(&current, answers) {
+                return self.move_to(&current, next, *ms, reason).await;
             }
         }
     }
@@ -3267,14 +3245,24 @@ impl Daemon {
             *g = Some(std::time::Instant::now());
         }
         let Some(current) = self.live_profile().await else { return };
-        let candidates = {
+        let racers = {
             let inner = self.inner.lock().await;
             crate::resilience::next_racers(&current, &inner.profiles, &last_tests(&inner.results), &mut Default::default(), FAILOVER_RACERS)
         };
-        let mut names: Vec<String> = std::iter::once(&current).chain(&candidates).map(|p| p.address.clone()).filter(|a| a.parse::<std::net::IpAddr>().is_err()).collect();
-        names.sort();
-        names.dedup();
-        names.truncate(vpn_svc::proto::MAX_LOOKUP_NAMES);
+        // Half the names at most go to the group, so other groups' servers can still be reached when it's down as a whole.
+        let max = vpn_svc::proto::MAX_LOOKUP_NAMES;
+        let mut names: Vec<String> = Vec::new();
+        let mut add = |list: &[Profile], upto: usize| {
+            for p in list {
+                if names.len() < upto && p.address.parse::<std::net::IpAddr>().is_err() && !names.contains(&p.address) {
+                    names.push(p.address.clone());
+                }
+            }
+        };
+        add(std::slice::from_ref(&current), max);
+        add(&racers.group, max / 2);
+        add(&racers.away, max);
+        add(&racers.group, max);
         if names.is_empty() {
             return;
         }
