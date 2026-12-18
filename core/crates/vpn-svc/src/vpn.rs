@@ -404,7 +404,7 @@ impl Controller {
         // Dropping a half-done start ends its processes (they're killed on drop) and its adapter goes with them.
         self.made_adapter.store(false, std::sync::atomic::Ordering::Relaxed);
         let r = tokio::select! {
-            r = self.bring_up(&plan) => r,
+            r = self.bring_up(&plan, replacing) => r,
             _ = cancel.cancelled() => {
                 tracing::info!("the start was cancelled");
                 Err(anyhow::anyhow!(vpn_svc::proto::CANCELLED))
@@ -975,7 +975,8 @@ impl Controller {
         bail!("No pinned Xray core was found next to the service")
     }
 
-    async fn bring_up(&self, plan: &StartPlan) -> Result<(Engine, u32, Later, Vec<serde_json::Value>)> {
+    /// `replacing`: a session ran until this start, so the daemon has a server to go back to.
+    async fn bring_up(&self, plan: &StartPlan, replacing: bool) -> Result<(Engine, u32, Later, Vec<serde_json::Value>)> {
         if !self.elevated {
             bail!("VPN mode needs the TunRay service, which runs with administrator rights, and this copy of TunRay doesn't have it");
         }
@@ -993,7 +994,8 @@ impl Controller {
             (false, true) => Check::Full,
             (false, false) => Check::Server,
         };
-        let (supervisor, local, base_rules, ms, routes) = self.start_tun(plan, &data, None, &[], check).await?;
+        let retries = if replacing { AddRetries::Two } else { AddRetries::Patient };
+        let (supervisor, local, base_rules, ms, routes) = self.start_tun(plan, &data, None, &[], check, retries).await?;
         self.learn_ipv6(&plan.profile.id, &local);
         let later = match check {
             Check::Tunnel => Later::Full(local),
@@ -1008,7 +1010,7 @@ impl Controller {
     /// `Check::Tunnel` it returns once the adapter is up and addressed, without a traffic check, and the time is 0. The
     /// caller checks for another VPN first when `proxy_interface` is set. The host routes to a Hysteria2 server come
     /// back with Xray, and must outlive it.
-    async fn start_tun(&self, plan: &StartPlan, data: &Path, proxy_interface: Option<&str>, direct_ips: &[String], check: Check) -> Result<TunStart> {
+    async fn start_tun(&self, plan: &StartPlan, data: &Path, proxy_interface: Option<&str>, direct_ips: &[String], check: Check, retries: AddRetries) -> Result<TunStart> {
         let known = self.no_ipv6.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let proven = self.ipv6_servers.lock().unwrap_or_else(|e| e.into_inner()).contains(&plan.profile.id);
         let skip = match known {
@@ -1061,17 +1063,21 @@ impl Controller {
         }
 
         for n in 0.. {
-            let Some(delay) = failed_add_delay(n, failed_at.elapsed()) else { break };
+            let Some(delay) = failed_add_delay(n, failed_at.elapsed(), retries.budget()) else { break };
             tracing::warn!("Windows refused the VPN adapter (problem code 0x1F). The next retry starts after {} seconds and adapter cleanup", delay.as_secs());
             tokio::time::sleep(delay).await;
             wait_failed_adapter_gone().await;
-            if failed_at.elapsed() > FAILED_ADD_BUDGET {
+            if failed_at.elapsed() > retries.budget() {
                 break;
             }
             match self.start_tun_once(plan, data, proxy_interface, direct_ips, check, false, &AtomicBool::default()).await {
                 Err(e) if failed_add(&format!("{e:#}")) => (),
                 result => return result,
             }
+        }
+        if retries == AddRetries::Two {
+            tracing::warn!("Windows refused the VPN adapter twice, so this start ends instead of waiting for it");
+            bail!("{first}. Windows refused the VPN adapter twice. Try again in a minute.");
         }
         bail!(
             "{first}. Windows refused new VPN adapters for {} seconds, and other apps' tunnel adapters can fail the same way during that time. Try again in a minute.",
@@ -1146,7 +1152,7 @@ impl Controller {
                 }
             }
         };
-        xray_device_clear().await;
+        xray_device_clear().await?;
         let phys = physical(&adapters);
         let used: Vec<_> = adapters.iter().flat_map(|a| a.ipv4.clone()).collect();
         let subnet = netenv::pick_tun_subnet(&used).context("No free private subnet was found for the VPN adapter")?;
@@ -1339,7 +1345,7 @@ impl Controller {
                 // An OpenVPN that fails first (a refused password, a silent server) ends the wait for Xray's adapter.
                 // Dropping that half-done start stops its Xray, and its adapter goes with it.
                 let (ovpn, tun) = {
-                    let tun = self.start_tun(plan, data, Some(netenv::OVPN_ADAPTER), &direct, Check::Tunnel);
+                    let tun = self.start_tun(plan, data, Some(netenv::OVPN_ADAPTER), &direct, Check::Tunnel, AddRetries::Two);
                     tokio::pin!(tun);
                     tokio::select! {
                         o = set.join_next() => match joined(o) {
@@ -1385,7 +1391,7 @@ impl Controller {
                 tracing::info!("OpenVPN connected at {} ms", t0.elapsed().as_millis());
                 // The server's address leaves through the real adapter even if OpenVPN's host route goes missing on a reconnect.
                 let direct: Vec<String> = run.remote_ip().map(|ip| format!("{ip}/32")).into_iter().collect();
-                match self.start_tun(plan, data, Some(netenv::OVPN_ADAPTER), &direct, Check::Tunnel).await {
+                match self.start_tun(plan, data, Some(netenv::OVPN_ADAPTER), &direct, Check::Tunnel, AddRetries::Two).await {
                     Ok(xray) => (run, xray, direct),
                     Err(e) => {
                         run.stop().await;
@@ -1400,7 +1406,7 @@ impl Controller {
             tracing::warn!("OpenVPN's address overlaps Xray's adapter, so Xray starts again on another subnet");
             xray.0.stop().await;
             wait_gone(netenv::OWN_ADAPTER).await;
-            xray = match self.start_tun(plan, data, Some(netenv::OVPN_ADAPTER), &direct, Check::Tunnel).await {
+            xray = match self.start_tun(plan, data, Some(netenv::OVPN_ADAPTER), &direct, Check::Tunnel, AddRetries::Two).await {
                 Ok(x) => x,
                 Err(e) => {
                     run.stop().await;
@@ -1871,10 +1877,13 @@ async fn wait_failed_adapter_gone() {
 /// waits for that too. Xray makes the same device each time, so a new adapter made while the last one is still going
 /// away, or just as it's removed, hung for 15 s or failed with problem code 0x1F. The device outlives the adapter
 /// Windows lists by a few hundred milliseconds. OpenVPN's adapter is another device and isn't waited for.
-async fn xray_device_clear() {
+async fn xray_device_clear() -> Result<()> {
     // A start right after a disconnect waits for the clearing that disconnect began.
     let _one = CLEARING.lock().await;
-    device_clear().await;
+    if device_clear().await {
+        bail!("{}. Restart Windows, then connect again", vpn_svc::proto::ADAPTER_NEEDS_RESTART);
+    }
+    Ok(())
 }
 
 static CLEARING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -1890,7 +1899,8 @@ fn clear_device_ahead() {
     }
 }
 
-async fn device_clear() {
+/// True when Xray's device can't be made again before Windows restarts.
+async fn device_clear() -> bool {
     use crate::devnode::{DevState, XRAY_DEVICE, state};
     let t0 = std::time::Instant::now();
     let now = || async { tokio::task::spawn_blocking(|| state(XRAY_DEVICE)).await.unwrap_or(DevState::Absent) };
@@ -1901,7 +1911,9 @@ async fn device_clear() {
     }
     let was = s;
     let gone_at = t0.elapsed();
-    let _ = tokio::task::spawn_blocking(remove_stale_adapters).await;
+    if tokio::task::spawn_blocking(remove_stale_adapters).await.unwrap_or(false) {
+        return true;
+    }
     if was != DevState::Absent {
         // Removal finishes a moment after the call returns.
         let t1 = std::time::Instant::now();
@@ -1913,6 +1925,7 @@ async fn device_clear() {
     if t0.elapsed() > Duration::from_millis(100) {
         tracing::info!("Xray's adapter device was {was:?} after {} ms, ready for a new adapter after {} ms", gone_at.as_millis(), t0.elapsed().as_millis());
     }
+    false
 }
 
 /// How long a start waits for the last Xray's adapter device to go, and the pause after it's removed.
@@ -1922,25 +1935,47 @@ const XRAY_DEVICE_SETTLE: Duration = Duration::from_millis(200);
 /// A failure of the adapter itself, which a start without IPv6 on the adapter may get past: it didn't come up, or
 /// Xray's TUN setup failed or kept retrying. A server that doesn't answer is not one.
 fn adapter_failed(text: &str) -> bool {
-    ["VPN adapter did not come up", "Interface configuration failed", "proxy/tun: unable to", "failed to start proxy", "Failed to setup adapter", "waiting for device query"]
-        .iter()
-        .any(|m| text.contains(m))
+    !text.contains(vpn_svc::proto::ADAPTER_NEEDS_RESTART)
+        && ["VPN adapter did not come up", "Interface configuration failed", "proxy/tun: unable to", "failed to start proxy", "Failed to setup adapter", "waiting for device query"]
+            .iter()
+            .any(|m| text.contains(m))
 }
 
 fn failed_add(text: &str) -> bool {
     let text = text.to_ascii_lowercase();
-    text.contains("windows holds a broken tunray adapter device (problem code 0x1f)") || text.contains("failed to setup adapter (problem code: 0x1f, ntstatus: 0xc00002f0)")
+    !text.contains(&vpn_svc::proto::ADAPTER_NEEDS_RESTART.to_ascii_lowercase())
+        && (text.contains("windows holds a broken tunray adapter device (problem code 0x1f)") || text.contains("failed to setup adapter (problem code: 0x1f, ntstatus: 0xc00002f0)"))
 }
 
 const FAILED_ADD_BUDGET: Duration = Duration::from_secs(180);
 
-fn failed_add_delay(n: usize, elapsed: Duration) -> Option<Duration> {
+/// How long a start keeps trying while Windows refuses Xray's adapter (problem code 0x1F).
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum AddRetries {
+    /// A first connect, with nothing to go back to: until FAILED_ADD_BUDGET runs out.
+    Patient,
+    /// A switch, which has a server to go back to, or Xray in front of OpenVPN, which can run alone instead: the
+    /// second try is the last.
+    Two,
+}
+
+impl AddRetries {
+    fn budget(self) -> Duration {
+        match self {
+            AddRetries::Patient => FAILED_ADD_BUDGET,
+            AddRetries::Two => Duration::ZERO,
+        }
+    }
+}
+
+/// The pause before the next try after `n` retries, or None once it wouldn't fit in `budget`.
+fn failed_add_delay(n: usize, elapsed: Duration, budget: Duration) -> Option<Duration> {
     let delay = Duration::from_secs(match n {
         0 => 5,
         1 => 15,
         _ => 30,
     });
-    (elapsed <= FAILED_ADD_BUDGET - delay).then_some(delay)
+    budget.checked_sub(delay).is_some_and(|room| elapsed <= room).then_some(delay)
 }
 
 async fn wait_adapter() -> Result<()> {
@@ -2135,20 +2170,25 @@ async fn lookups_through_adapter(probe: &str) -> Result<()> {
 /// the adapter, and broken ones an Xray stopped while Wintun was still creating its adapter leaves. Reviving the first
 /// kind on Windows 10 can sit in an error state for about 15 s before Wintun gives up and creates a new one. With the
 /// second kind still there, a new adapter of the same name hangs for 15 s and then fails. A healthy device is left.
-fn remove_stale_adapters() {
+/// True when Xray's own device waits for Windows to restart.
+fn remove_stale_adapters() -> bool {
     let t0 = std::time::Instant::now();
     let found = crate::devnode::sweep(true);
     if found.removed > 0 {
         let broken = found.broken.map(|p| format!(", one of them broken (problem code {p:#x})")).unwrap_or_default();
         tracing::info!("removed {} leftover adapter device(s){broken} in {} ms", found.removed, t0.elapsed().as_millis());
-    } else if let Some(p) = found.broken {
-        tracing::warn!("a broken TunRay adapter device (problem code {p:#x}) couldn't be removed");
     }
+    for s in &found.stuck {
+        let problem = s.problem.map(|p| format!("problem code {p:#x}")).unwrap_or_else(|| "not present".into());
+        let restart = if s.needs_restart { ", and Windows holds it until it restarts" } else { "" };
+        tracing::warn!("the TunRay adapter device {} ({problem}) couldn't be removed{restart}", s.id);
+    }
+    found.xray_needs_restart()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{AFTER_LIVE_GRACE, AfterLive, adapter_failed, after_live_next, failed_add, failed_add_delay, idle_long_enough, same_subnet};
+    use super::{AFTER_LIVE_GRACE, AddRetries, AfterLive, adapter_failed, after_live_next, failed_add, failed_add_delay, idle_long_enough, same_subnet};
     use std::time::Duration;
 
     #[tokio::test]
@@ -2258,12 +2298,30 @@ mod tests {
 
     #[test]
     fn adapter_add_retries_back_off_within_three_minutes() {
+        let first = AddRetries::Patient.budget();
         for (n, secs) in [5, 15, 30, 30].into_iter().enumerate() {
-            assert_eq!(failed_add_delay(n, Duration::from_secs(40)), Some(Duration::from_secs(secs)));
+            assert_eq!(failed_add_delay(n, Duration::from_secs(40), first), Some(Duration::from_secs(secs)));
         }
-        assert_eq!(failed_add_delay(3, Duration::from_secs(150)), Some(Duration::from_secs(30)));
-        assert_eq!(failed_add_delay(3, Duration::from_millis(150_001)), None);
-        assert_eq!(failed_add_delay(0, Duration::from_secs(181)), None);
+        assert_eq!(failed_add_delay(3, Duration::from_secs(150), first), Some(Duration::from_secs(30)));
+        assert_eq!(failed_add_delay(3, Duration::from_millis(150_001), first), None);
+        assert_eq!(failed_add_delay(0, Duration::from_secs(181), first), None);
+    }
+
+    #[test]
+    fn a_switch_stops_after_the_second_adapter_try() {
+        let two = AddRetries::Two.budget();
+        for n in 0..4 {
+            assert_eq!(failed_add_delay(n, Duration::ZERO, two), None);
+        }
+        assert!(AddRetries::Patient.budget() > Duration::from_secs(150));
+    }
+
+    #[test]
+    fn an_adapter_that_waits_for_a_restart_is_not_retried() {
+        let text =
+            format!("{}. Xray's VPN adapter waits for it (problem code 0xe). Xray said: Failed to setup adapter (problem code: 0x1F, ntstatus: 0xC00002F0)", vpn_svc::proto::ADAPTER_NEEDS_RESTART);
+        assert!(!failed_add(&text));
+        assert!(!adapter_failed(&text));
     }
 
     #[test]

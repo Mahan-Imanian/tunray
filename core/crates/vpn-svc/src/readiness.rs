@@ -256,7 +256,17 @@ pub async fn wait_tunnel(subnet: (Ipv4Addr, u8), skip: &[String], ipv6: bool, xr
         if state == AdapterState::Missing && t0.elapsed() >= BROKEN_CHECK_AFTER && t0.elapsed() >= next_device_check {
             next_device_check = t0.elapsed() + Duration::from_secs(1);
             // Seen twice a second apart, so a device that's only part way through being set up isn't taken for one.
-            let problem = tokio::task::spawn_blocking(|| crate::devnode::sweep(false).broken).await.ok().flatten();
+            // Only Xray's own device: a broken one of OpenVPN's, under another name, isn't in its way.
+            let problem = tokio::task::spawn_blocking(|| match crate::devnode::state(crate::devnode::XRAY_DEVICE) {
+                crate::devnode::DevState::Present(p) => p,
+                _ => None,
+            })
+            .await
+            .ok()
+            .flatten();
+            if problem == Some(crate::devnode::NEEDS_RESTART) {
+                bail!("{}. Xray's VPN adapter waits for it (problem code {:#x})", vpn_svc::proto::ADAPTER_NEEDS_RESTART, crate::devnode::NEEDS_RESTART);
+            }
             if let Some(p) = problem
                 && broken_seen == Some(p)
             {

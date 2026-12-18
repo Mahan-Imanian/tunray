@@ -73,6 +73,8 @@ pub const KILL_SWITCH_OTHER_VPN: &str = "The kill switch can't be used while ano
 pub const KILL_SWITCH_FAILED: &str = "The kill switch couldn't be turned on";
 /// Starts a SwapServer error when the new server didn't answer. The session still runs on the one before.
 pub const SWAP_NO_ANSWER: &str = "The server didn't answer, so VPN mode stays on the one before";
+/// Starts a Start error when Windows holds Xray's adapter device until it restarts, so no retry can help.
+pub const ADAPTER_NEEDS_RESTART: &str = "Windows needs a restart before it can make TunRay's VPN adapter again";
 /// Most names one Lookup takes.
 pub const MAX_LOOKUP_NAMES: usize = 32;
 
