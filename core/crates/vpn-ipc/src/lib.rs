@@ -461,6 +461,21 @@ pub struct ConnView {
     /// What sites see through the live server. Missing until it's read, and when it couldn't be.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit: Option<ExitView>,
+    /// The step an OpenVPN start in VPN mode has reached, while connecting. Missing otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stage: Option<StartStage>,
+}
+
+/// A step of an OpenVPN start, shown under the server being connected to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "step", rename_all = "snake_case")]
+pub enum StartStage {
+    /// Trying server address `n` of `of`.
+    Address { n: u32, of: u32 },
+    /// The server answered, and the sign-in runs.
+    SigningIn,
+    /// The server refused the sign-in, and it's tried again: try `n` of `of`.
+    Refused { n: u32, of: u32 },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -816,11 +831,12 @@ mod tests {
     #[test]
     fn conn_view_from_an_older_engine_is_not_blocked() {
         let v: ConnView = serde_json::from_str(r#"{"phase":"off","live_id":null,"target_id":null,"verified_ms":null,"since":null,"socks":null,"http":null,"system_proxy":false}"#).unwrap();
-        assert!(!v.blocked && v.traffic.is_none());
+        assert!(!v.blocked && v.traffic.is_none() && v.stage.is_none());
         assert!(serde_json::to_value(&v).unwrap().get("traffic").is_none());
-        let counted = ConnView { blocked: true, traffic: Some(TrafficTotals { up_total: 5, down_total: 9 }), ..v };
+        let counted = ConnView { blocked: true, traffic: Some(TrafficTotals { up_total: 5, down_total: 9 }), stage: Some(StartStage::Refused { n: 2, of: 3 }), ..v };
         let j = serde_json::to_value(counted).unwrap();
         assert_eq!(j["blocked"], serde_json::json!(true));
         assert_eq!(j["traffic"], serde_json::json!({ "up_total": 5, "down_total": 9 }));
+        assert_eq!(j["stage"], serde_json::json!({ "step": "refused", "n": 2, "of": 3 }));
     }
 }

@@ -562,6 +562,16 @@ fn local_failure(detail: &str) -> bool {
     .any(|m| detail.contains(m))
 }
 
+/// The app's view of a step the service's start has reached.
+fn start_stage(s: vpn_svc::proto::StartStage) -> StartStage {
+    use vpn_svc::proto::StartStage as S;
+    match s {
+        S::Address { n, of } => StartStage::Address { n, of },
+        S::SigningIn => StartStage::SigningIn,
+        S::Refused { n, of } => StartStage::Refused { n, of },
+    }
+}
+
 /// Said when the kill switch is on but the installed service is from before it.
 const KILL_SWITCH_OLD_SERVICE: &str = "The kill switch needs a newer TunRay service";
 
@@ -1009,6 +1019,8 @@ pub struct Daemon {
     link_watch: std::sync::atomic::AtomicBool,
     /// The service's kill switch blocks traffic outside the tunnel and no session carries it, as its last status said.
     blocked: std::sync::atomic::AtomicBool,
+    /// The step the service's start has reached, as its last status said.
+    start_stage: std::sync::Mutex<Option<StartStage>>,
     /// Set while VPN mode is being started again under the kill switch's block, so only one loop does it.
     block_retry: std::sync::atomic::AtomicBool,
     /// VPN mode ran with the kill switch since the user last connected from off. Only then does a failed start under
@@ -1163,6 +1175,7 @@ impl Daemon {
             svc: Mutex::new(None),
             link_watch: Default::default(),
             blocked: Default::default(),
+            start_stage: Default::default(),
             block_retry: Default::default(),
             live_under_block: Default::default(),
             unsaved_failures: Default::default(),
@@ -1468,6 +1481,7 @@ impl Daemon {
                 blocked: self.blocked.load(std::sync::atomic::Ordering::SeqCst),
                 traffic: self.traffic.lock().ok().and_then(|t| t.1),
                 exit: (inner.phase == ConnPhase::On).then(|| self.exit_view(s.map(|s| s.profile.id.as_str()).or_else(|| inner.vpn.as_ref().map(|v| v.0.id.as_str())))).flatten(),
+                stage: (inner.phase == ConnPhase::Connecting).then(|| *self.start_stage.lock().unwrap_or_else(|e| e.into_inner())).flatten(),
             },
             warp_scan: self.warp_scan_view(),
             testing: inner.testing.as_ref().map(|t| TestingView { kind: t.kind.clone(), done: t.done, total: t.total, started_at: t.started_at, background: t.background.is_some() }),
@@ -4207,8 +4221,10 @@ impl Daemon {
         match ev {
             vpn_svc::proto::Event::Log { line } => self.on_core_line(line).await,
             vpn_svc::proto::Event::Status { status } => {
+                let stage = status.stage.filter(|_| status.phase == vpn_svc::proto::Phase::Starting).map(start_stage);
+                let changed = std::mem::replace(&mut *self.start_stage.lock().unwrap_or_else(|e| e.into_inner()), stage) != stage;
                 let blocked = status.blocking;
-                if self.set_blocked(blocked) {
+                if self.set_blocked(blocked) || changed {
                     self.broadcast_state().await;
                 }
                 if blocked {
