@@ -2475,6 +2475,7 @@ impl Daemon {
                 return Ok(());
             }
             inner.phase = ConnPhase::Connecting;
+            *self.start_stage.lock().unwrap_or_else(|e| e.into_inner()) = None;
             inner.target = Some(id.clone());
             inner.switching_from = inner.session.as_ref().map(|s| s.profile.id.clone());
             let _ = self.hold_tests.send(true);
@@ -4026,6 +4027,10 @@ impl Daemon {
     /// Boxed, since it reconnects through `svc_connect`, which spawns it.
     fn on_link_dropped(self: Arc<Self>) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
         Box::pin(async move {
+            // A step from the lost service's start no longer means anything.
+            if self.start_stage.lock().unwrap_or_else(|e| e.into_inner()).take().is_some() {
+                self.broadcast_state().await;
+            }
             self.recheck_block().await;
             self.watch_dropped_link().await
         })
