@@ -194,14 +194,15 @@ impl Memory {
         self.networks.get(key).and_then(|n| n.checked_at).is_none_or(|t| now.saturating_sub(t) >= CHECK_EVERY_MS)
     }
 
-    /// A new WARP device may be registered on the scout's own: fewer than `REGISTER_MAX` in the last day.
-    pub fn may_register(&self, now: u64) -> bool {
-        self.registered.iter().filter(|&&t| now.saturating_sub(t) < DAY_MS).count() < REGISTER_MAX
+    /// This many new WARP devices may be registered on the scout's own: no more than `REGISTER_MAX` in the last day.
+    pub fn may_register(&self, now: u64, devices: usize) -> bool {
+        self.registered.iter().filter(|&&t| now.saturating_sub(t) < DAY_MS).count() + devices <= REGISTER_MAX
     }
 
-    pub fn registering(&mut self, now: u64) {
+    /// Counts each device.
+    pub fn registering(&mut self, now: u64, devices: usize) {
         self.registered.retain(|&t| now.saturating_sub(t) < DAY_MS);
-        self.registered.push(now);
+        self.registered.extend(std::iter::repeat_n(now, devices));
     }
 }
 
@@ -252,7 +253,7 @@ mod tests {
         let h3 = Winner { opener: warp::OPENER_STUN.into(), ..way(Lane::Http3, "162.159.199.1", 8095) };
         let wg = Winner { opener: warp::OPENER_STUN.into(), ..way(Lane::Wireguard, "162.159.193.7", 7559) };
         m.found("home", vec![h3.clone(), wg.clone()], 1000);
-        m.registering(1000);
+        m.registering(1000, 1);
         let back: Memory = serde_json::from_slice(&serde_json::to_vec(&m).unwrap()).unwrap();
         assert_eq!(back, m);
         assert_eq!(serde_json::from_str::<Memory>("{}").unwrap(), Memory::default(), "an empty file is an empty memory");
@@ -307,13 +308,18 @@ mod tests {
     #[test]
     fn it_registers_at_most_two_devices_a_day() {
         let mut m = Memory::default();
-        m.registering(0);
-        assert!(m.may_register(HOUR));
-        m.registering(HOUR);
-        assert!(!m.may_register(2 * HOUR));
-        assert!(m.may_register(DAY_MS + 1));
-        m.registering(DAY_MS + 1);
+        m.registering(0, 1);
+        assert!(m.may_register(HOUR, 1));
+        assert!(!m.may_register(HOUR, 2), "both kinds at once would make three");
+        m.registering(HOUR, 1);
+        assert!(!m.may_register(2 * HOUR, 1));
+        assert!(m.may_register(DAY_MS + 1, 1));
+        m.registering(DAY_MS + 1, 1);
         assert_eq!(m.registered, [HOUR, DAY_MS + 1], "old ones are let go");
+        let mut both = Memory::default();
+        assert!(both.may_register(0, 2));
+        both.registering(0, 2);
+        assert!(!both.may_register(HOUR, 1), "one round with both kinds uses up the day");
     }
 
     #[test]

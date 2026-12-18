@@ -173,8 +173,9 @@ impl Daemon {
         };
         let mut found = self.warp_search(&bin, &keys, &probe, interface.clone(), ipv6, cancel).await?;
         // Cloudflare may have dropped the saved device, so nothing found means one more go with new keys. The scout
-        // does that at most twice a day, so a network where nothing works can't make it register device after device.
-        if found.is_empty() && reused && !cancel.is_cancelled() && (!background || self.scout_may_register()) {
+        // registers at most two devices a day, so a network where nothing works can't make it register device after device.
+        let kinds = usize::from(keys.wireguard.is_some()) + usize::from(keys.masque.is_some());
+        if found.is_empty() && reused && !cancel.is_cancelled() && (!background || self.scout_may_register(kinds)) {
             self.warp_step(|v| v.stage = WarpStage::Keys);
             let fresh = if background { self.new_keys(keys.wireguard.is_some(), keys.masque.is_some()).await } else { self.fill_keys(KeySet::default()).await };
             keys = fresh.map_err(|_| NOTHING.to_string())?;

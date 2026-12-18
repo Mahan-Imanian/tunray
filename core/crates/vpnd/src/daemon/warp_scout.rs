@@ -65,15 +65,15 @@ impl Daemon {
         self.scout_note(|m, key, now| m.found(key, servers.iter().filter_map(Winner::of).collect(), now));
     }
 
-    /// The scout may register new WARP devices now. Counted when it says yes.
-    pub(super) fn scout_may_register(&self) -> bool {
+    /// The scout may register this many new WARP devices now. Counted when it says yes.
+    pub(super) fn scout_may_register(&self, devices: usize) -> bool {
         let mut m = self.scout.lock().unwrap_or_else(|e| e.into_inner());
         let now = now_ms();
-        if !m.may_register(now) {
+        if !m.may_register(now, devices) {
             self.push_log("info", "app", "TunRay won't get new WARP keys on its own again today".into());
             return false;
         }
-        m.registering(now);
+        m.registering(now, devices);
         self.scout_save(&m);
         true
     }
