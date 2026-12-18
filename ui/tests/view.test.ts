@@ -3,7 +3,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readView } from '../src/app/view.ts'
+import { readView, workingForSpeed } from '../src/app/view.ts'
 
 const PAGES = ['overview', 'servers', 'settings'] as const
 const FILTERS = ['all', 'working', 'failed'] as const
@@ -24,4 +24,25 @@ test('values that are no longer valid fall back one by one', () => {
   const raw = JSON.stringify({ page: 'gone', group: 7, filter: 'working' })
   assert.deepEqual(readView(raw, PAGES, FILTERS, FALLBACK), { page: 'servers', group: null, filter: 'working' })
   assert.equal(readView(JSON.stringify({ group: '' }), PAGES, FILTERS, FALLBACK).group, null)
+})
+
+test('a speed test of working servers skips the untested and failed ones', () => {
+  const servers = [
+    { id: 'a', result: 'ok' },
+    { id: 'b', result: 'slow' },
+    { id: 'c', result: 'untested' },
+    { id: 'd', result: 'failed' },
+    { id: 'e', result: 'unsupported' },
+  ]
+  assert.deepEqual(workingForSpeed(servers, null), ['a', 'b'])
+  assert.deepEqual(workingForSpeed([], null), [])
+})
+
+test('an OpenVPN server counts only while it is the live connection', () => {
+  const servers = [
+    { id: 'ovpn', result: 'reachable', vpn_only: true },
+    { id: 'x', result: 'ok' },
+  ]
+  assert.deepEqual(workingForSpeed(servers, null), ['x'])
+  assert.deepEqual(workingForSpeed(servers, 'ovpn'), ['ovpn', 'x'])
 })

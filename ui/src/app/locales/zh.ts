@@ -1214,6 +1214,10 @@ const dict: Record<string, string> = {
   "Checked on this network {when}: nothing worked": "已在此网络上检查（{when}）：都不可用",
   "TunRay found a WARP connection that works here": "TunRay 找到了在这里可用的 WARP 连接",
   "{name} is set to it.": "{name} 已改用它。",
+  "Test speed of {n} working": "测试 {n} 个可用服务器的速度",
+  "Downloads through each working server, one at a time. It counts against your data plan.": "通过每个可用服务器下载，一次测一个。这会计入你的流量套餐。",
+  "Test download speed of working servers": "测试可用服务器的下载速度",
+  "Test speed of working": "测试可用服务器速度",
 }
 
 export default dict

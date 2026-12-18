@@ -26,6 +26,9 @@ type Props = {
   speedSelected: () => void
   speedCount: number
   speedCurrent?: () => void
+  /** Download speed of every working server in view, and how many that is. */
+  speedWorking: () => void
+  workingCount: number
   newIp?: () => void
   busy: boolean
   failedCount: number
@@ -124,6 +127,13 @@ export function Palette(p: Props) {
                   <CircleGauge size={15} />
                   {t('Test download speed of selected servers')}
                   {p.speedCount > 1 && <span className="cmd-meta">{t('{n} servers', { n: p.speedCount })}</span>}
+                </Command.Item>
+              )}
+              {p.workingCount > 0 && !p.busy && (
+                <Command.Item value="test download speed of working servers bandwidth" keywords={[t('Test download speed of working servers')]} onSelect={run(p.speedWorking)}>
+                  <CircleGauge size={15} />
+                  {t('Test download speed of working servers')}
+                  {p.workingCount > 1 && <span className="cmd-meta">{t('{n} servers', { n: p.workingCount })}</span>}
                 </Command.Item>
               )}
               {p.failedCount > 0 && (

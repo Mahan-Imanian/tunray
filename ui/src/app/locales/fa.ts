@@ -1214,6 +1214,10 @@ const dict: Record<string, string> = {
   "Checked on this network {when}: nothing worked": "در این شبکه {when} بررسی شد: هیچ راهی کار نکرد",
   "TunRay found a WARP connection that works here": "TunRay یک اتصال WARP پیدا کرد که اینجا کار می‌کند",
   "{name} is set to it.": "{name} روی آن تنظیم شد.",
+  "Test speed of {n} working": "تست سرعت {n} سرور سالم",
+  "Downloads through each working server, one at a time. It counts against your data plan.": "از طریق هر سرور سالم دانلود می‌کند، یکی پس از دیگری. این حجم از بستهٔ اینترنت شما کم می‌شود.",
+  "Test download speed of working servers": "تست سرعت دانلود سرورهای سالم",
+  "Test speed of working": "تست سرعت سرورهای سالم",
 }
 
 export default dict

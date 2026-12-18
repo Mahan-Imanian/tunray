@@ -1214,6 +1214,10 @@ const dict: Record<string, string> = {
   "Checked on this network {when}: nothing worked": "Проверено в этой сети {when}: ничего не работает",
   "TunRay found a WARP connection that works here": "TunRay нашёл подключение WARP, которое здесь работает",
   "{name} is set to it.": "{name} теперь использует его.",
+  "Test speed of {n} working": "Проверить скорость рабочих ({n})",
+  "Downloads through each working server, one at a time. It counts against your data plan.": "Загружает через каждый рабочий сервер по очереди. Этот объём входит в ваш тариф.",
+  "Test download speed of working servers": "Проверить скорость загрузки рабочих серверов",
+  "Test speed of working": "Скорость рабочих",
 }
 
 export default dict

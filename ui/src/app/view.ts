@@ -40,3 +40,10 @@ export function saveView(v: View<string, string>) {
     // not saved, the view still holds until the app closes
   }
 }
+
+type Speedable = { id: string; result: string; vpn_only?: boolean }
+
+/** Servers whose last delay test answered. An OpenVPN server is measured only while it's the live connection. */
+export function workingForSpeed(servers: readonly Speedable[], liveId: string | null): string[] {
+  return servers.filter((s) => (s.result === 'ok' || s.result === 'slow' || s.result === 'reachable') && (!s.vpn_only || s.id === liveId)).map((s) => s.id)
+}

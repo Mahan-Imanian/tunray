@@ -1271,6 +1271,13 @@ export const CSS = `
 .hy .clean-btn:hover, .hy .clean-btn[data-popup-open] { background:var(--err-10); color:var(--clean-t-hover); }
 .hy .clean-btn:focus-visible { outline:2px solid var(--accent-ink); outline-offset:2px; }
 .hy .clean-btn[aria-disabled=true] { opacity:.5; pointer-events:none; }
+.hy .speed-all { margin-inline-start:auto; min-width:0; flex:0 1 auto; display:inline-flex; align-items:center; gap:7px; height:30px; padding:0 12px; border:0; border-radius:8px; background:none; color:var(--t2); font:inherit; font-size:12.5px; font-weight:500; cursor:pointer; white-space:nowrap; transition:background-color .15s, color .15s; }
+.hy .speed-all svg, .hy .speed-all .n { flex:none; }
+.hy .speed-all .lbl { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.hy .speed-all .n { margin-inline-start:-1px; font-size:12px; color:var(--t3); font-variant-numeric:tabular-nums; }
+.hy .speed-all:hover { background:var(--fg-08); color:var(--t1); }
+.hy .speed-all[aria-disabled=true] { opacity:.5; pointer-events:none; }
+.hy .speed-all ~ .clean-btn { margin-inline-start:0; flex:none; white-space:nowrap; }
 .hy-dlg.clean-pop { width:340px !important; padding:16px !important; gap:10px !important; border-radius:14px !important; }
 .clean-pop .clean-pop-t { font-size:14px; line-height:19px; font-weight:600; }
 .clean-pop .clean-pop-list { list-style:none; margin:0; padding:4px 0; display:flex; flex-direction:column; border-radius:10px; background:var(--fg-04); box-shadow:inset 0 0 0 1px var(--line); }

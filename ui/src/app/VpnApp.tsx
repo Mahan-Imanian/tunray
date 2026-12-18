@@ -49,7 +49,7 @@ import type { ImportSource, ImportSummary, Mode, NewIp, ServerView, Settings, Sp
 import { Picker } from './Picker'
 import { useEdges } from './useEdges'
 import { useTheme } from './theme'
-import { loadView, saveView } from './view'
+import { loadView, saveView, workingForSpeed } from './view'
 
 type ServerViewLite = Pick<ServerView, 'id' | 'name' | 'needs_auth' | 'has_auth'>
 
@@ -509,8 +509,9 @@ export default function VpnApp() {
   }
 
   const stopTest = () => void call({ type: 'cancel_test' }).catch(() => {})
-  // Download speed costs traffic, so it only ever runs on servers the user picked.
+  // Download speed costs traffic, so it only runs when asked: on picked servers, or on every working one in view.
   const testSpeed = (ids: string[]) => testIds(ids, 'speed')
+  const speedWorkingIds = useMemo(() => workingForSpeed(inGroup, liveId), [inGroup, liveId])
 
   const [speedCurrent, setSpeedCurrent] = useState(false)
   const testConnectionSpeed = async () => {
@@ -1141,6 +1142,17 @@ export default function VpnApp() {
               {rail && groups.length > 0 && (
                 <Picker className="group-pick" aria-label={t('Group')} value={group ?? ''} onChange={(g) => setGroup(g || null)} items={[{ value: '', label: t('All groups'), meta: servers.length }, ...groups.map(([g, n]) => ({ value: g, label: g, meta: n }))]} />
               )}
+              {speedWorkingIds.length > 0 && !busy && (
+                <Tooltip>
+                  <TooltipTrigger render={<button className="speed-all" aria-label={t('Test speed of {n} working', { n: speedWorkingIds.length })} aria-disabled={engineDown} onClick={() => !engineDown && testSpeed(speedWorkingIds)} />}>
+                    <CircleGauge size={14} aria-hidden />
+                    {/* The count stays in view when a narrow window cuts the words short. */}
+                    <span className="lbl">{t('Test speed of working')}</span>
+                    <span className="n">{speedWorkingIds.length}</span>
+                  </TooltipTrigger>
+                  <TooltipContent>{t('Downloads through each working server, one at a time. It counts against your data plan.')}</TooltipContent>
+                </Tooltip>
+              )}
               {failedIds.length > 0 && !busy && (
                 <Popover open={failedConfirm} onOpenChange={setFailedConfirm}>
                   <PopoverTrigger
@@ -1518,6 +1530,8 @@ export default function VpnApp() {
         speedSelected={() => testSpeed(picks.length > 1 ? picks : sel ? [sel] : [])}
         speedCount={picks.length > 1 ? picks.length : sel ? 1 : 0}
         speedCurrent={on ? () => void testConnectionSpeed() : undefined}
+        speedWorking={() => testSpeed(speedWorkingIds)}
+        workingCount={speedWorkingIds.length}
         newIp={newIp && !changingIp ? newIp.run : undefined}
         busy={busy}
         failedCount={busy ? 0 : failedIds.length}
