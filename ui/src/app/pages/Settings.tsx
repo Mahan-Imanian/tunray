@@ -57,7 +57,8 @@ const shortcuts = (): [string[], string][] => [
 
 const CONCURRENCY = [1, 2, 4, 8, 12, 16, 24, 32, 48, 64]
 const SPEED_URL = 'https://speed.cloudflare.com/__down?bytes={bytes}'
-const SPEED_MB = ['5', '10', '25'] as const
+// A saved size outside these, such as the 25 MB offered before, stays shown in its place.
+const SPEED_MB = ['1', '2', '5', '10']
 const probeHost = (u: string) => {
   try {
     return new URL(u).host || u
@@ -712,7 +713,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     value={String(settings?.speed_mb ?? 10)}
                     disabled={disabled}
                     onChange={(v) => put({ speed_mb: Number(v) })}
-                    items={[...(SPEED_MB.includes(String(settings?.speed_mb ?? 10) as (typeof SPEED_MB)[number]) ? [] : [String(settings?.speed_mb)]), ...SPEED_MB].map((v) => ({ value: v, label: t('{mb} MB', { mb: v }) }))}
+                    items={[...new Set([...SPEED_MB, String(settings?.speed_mb ?? 10)])].sort((a, b) => Number(a) - Number(b)).map((v) => ({ value: v, label: t('{mb} MB', { mb: v }) }))}
                   />
                 </div>
                 <div className="srow">
