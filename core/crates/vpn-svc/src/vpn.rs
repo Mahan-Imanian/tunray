@@ -1350,7 +1350,7 @@ impl Controller {
                     tokio::select! {
                         o = set.join_next() => match joined(o) {
                             Err(e) => (Err(e), Err(anyhow::anyhow!("not started"))),
-                            Ok(run) => (Ok(run), tun.await),
+                            Ok(run) => (Ok(run), xray_in_time(tun).await),
                         },
                         t = &mut tun => match t {
                             Ok(x) => (joined(set.join_next().await), Ok(x)),
@@ -1391,7 +1391,7 @@ impl Controller {
                 tracing::info!("OpenVPN connected at {} ms", t0.elapsed().as_millis());
                 // The server's address leaves through the real adapter even if OpenVPN's host route goes missing on a reconnect.
                 let direct: Vec<String> = run.remote_ip().map(|ip| format!("{ip}/32")).into_iter().collect();
-                match self.start_tun(plan, data, Some(netenv::OVPN_ADAPTER), &direct, Check::Tunnel, AddRetries::Two).await {
+                match xray_in_time(self.start_tun(plan, data, Some(netenv::OVPN_ADAPTER), &direct, Check::Tunnel, AddRetries::Two)).await {
                     Ok(xray) => (run, xray, direct),
                     Err(e) => {
                         run.stop().await;
@@ -1406,7 +1406,7 @@ impl Controller {
             tracing::warn!("OpenVPN's address overlaps Xray's adapter, so Xray starts again on another subnet");
             xray.0.stop().await;
             wait_gone(netenv::OWN_ADAPTER).await;
-            xray = match self.start_tun(plan, data, Some(netenv::OVPN_ADAPTER), &direct, Check::Tunnel, AddRetries::Two).await {
+            xray = match xray_in_time(self.start_tun(plan, data, Some(netenv::OVPN_ADAPTER), &direct, Check::Tunnel, AddRetries::Two)).await {
                 Ok(x) => x,
                 Err(e) => {
                     run.stop().await;
@@ -1819,6 +1819,14 @@ async fn server_addresses(host: &str) -> Result<Vec<std::net::IpAddr>> {
 /// How long the next start waits for the adapter of a start that failed or was cancelled to go. Xray reuses an
 /// adapter of the same name if one is still there, and a new one made just after such a failure hung for 15 s.
 const FAILED_ADAPTER_LIMIT: Duration = Duration::from_secs(8);
+
+/// How long Xray may still take to come up in front of OpenVPN once OpenVPN is connected.
+const XRAY_BEHIND_OPENVPN: Duration = Duration::from_secs(15);
+
+/// Xray's start in front of a connected OpenVPN, cut off after XRAY_BEHIND_OPENVPN: OpenVPN can run on its own instead.
+async fn xray_in_time(start: impl std::future::Future<Output = Result<TunStart>>) -> Result<TunStart> {
+    tokio::time::timeout(XRAY_BEHIND_OPENVPN, start).await.unwrap_or_else(|_| Err(anyhow::anyhow!("Xray's VPN adapter wasn't ready {} s after OpenVPN connected", XRAY_BEHIND_OPENVPN.as_secs())))
+}
 
 /// How long the hello to a pinned config's server addresses may take before OpenVPN starts.
 const HELLO_LIMIT: Duration = Duration::from_millis(1500);
