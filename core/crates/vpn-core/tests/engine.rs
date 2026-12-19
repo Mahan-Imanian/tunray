@@ -137,7 +137,7 @@ async fn register_12_switch_to_dead_server_keeps_current_tunnel() {
             connect::verify_through(&current.socks_url(), &probe, Duration::from_secs(5)).await.expect("current tunnel stopped working");
             current.stop().await;
         }
-        SwitchOutcome::Switched(_) => panic!("switched to a dead server"),
+        SwitchOutcome::Switched(_) | SwitchOutcome::Lost { .. } => panic!("switched to a dead server"),
     }
 }
 

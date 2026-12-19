@@ -5,6 +5,11 @@
 
 pub mod proto;
 
+#[cfg(not(windows))]
+mod elsewhere;
+#[cfg(not(windows))]
+pub use elsewhere::{client, scm, secure};
+
 #[cfg(windows)]
 pub mod client;
 #[cfg(windows)]

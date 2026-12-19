@@ -275,6 +275,15 @@ pub fn scan(our_proxy: bool) -> Vec<Conflict> {
     conflicts(&adapters, foreign.as_deref())
 }
 
+/// On Android the app reports the network the phone is on.
+#[cfg(not(windows))]
+pub fn adapters() -> anyhow::Result<Vec<Adapter>> {
+    #[cfg(target_os = "android")]
+    return Ok(crate::android::adapters());
+    #[cfg(not(target_os = "android"))]
+    Ok(Vec::new())
+}
+
 #[cfg(not(windows))]
 pub fn scan(_our_proxy: bool) -> Vec<Conflict> {
     Vec::new()
@@ -357,7 +366,10 @@ pub fn network_id(salt: &[u8]) -> Option<NetworkId> {
     (id.network.is_some() || id.router.is_some()).then_some(id)
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "android")]
+pub use crate::android::{metered, network_id};
+
+#[cfg(not(any(windows, target_os = "android")))]
 pub fn network_id(_salt: &[u8]) -> Option<NetworkId> {
     None
 }
@@ -400,7 +412,7 @@ pub fn metered() -> bool {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "android")))]
 pub fn metered() -> bool {
     false
 }

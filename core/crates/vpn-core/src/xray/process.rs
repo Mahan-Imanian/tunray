@@ -75,7 +75,46 @@ pub fn contain(child: &tokio::process::Child) -> bool {
 
 /// Xray waits for its config on stdin and does nothing until it arrives.
 fn start_waiting(bin: &std::path::Path) -> Result<Child> {
+    #[cfg_attr(not(target_os = "android"), allow(unused_mut))]
     let mut cmd = Command::new(bin);
+    #[cfg(target_os = "android")]
+    // SAFETY: keep_files only calls fcntl, which is async-signal-safe.
+    unsafe {
+        cmd.pre_exec(|| {
+            keep_files();
+            Ok(())
+        });
+    }
+    start_with(bin, cmd)
+}
+
+/// Keeps the app's open files out of a new process. Android 9 hands out the VPN interface without close-on-exec.
+#[cfg(target_os = "android")]
+fn keep_files() {
+    for fd in 3..4096 {
+        // SAFETY: an unused number only makes fcntl fail.
+        unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) };
+    }
+}
+
+/// An Xray that inherits the interface VpnService opened. Only the live core gets it: any other process left holding a
+/// copy would keep the phone's VPN on after a disconnect.
+#[cfg(target_os = "android")]
+fn start_with_tun(bin: &std::path::Path) -> Result<Child> {
+    let tun = crate::android::tun().context("the VPN interface is closed")?;
+    let mut cmd = Command::new(bin);
+    cmd.env("XRAY_TUN_FD", tun.fd.to_string());
+    // SAFETY: fcntl is async-signal-safe, and the flag changes only in the new process.
+    unsafe {
+        cmd.pre_exec(move || {
+            keep_files();
+            if libc::fcntl(tun.fd, libc::F_SETFD, 0) == -1 { Err(std::io::Error::last_os_error()) } else { Ok(()) }
+        });
+    }
+    start_with(bin, cmd)
+}
+
+fn start_with(bin: &std::path::Path, mut cmd: Command) -> Result<Child> {
     cmd.args(["run", "-config", "stdin:"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     hide_window(&mut cmd);
     let child = cmd.spawn().with_context(|| format!("starting {}", bin.display()))?;
@@ -89,7 +128,8 @@ fn start_waiting(bin: &std::path::Path) -> Result<Child> {
 /// Xray processes already started and waiting for a config. From an engine without a console, as the installed one
 /// runs, Windows takes ~250 ms to create each process. Keeping two ready moves that wait off connects, switches and tests.
 static SPARES: std::sync::Mutex<Vec<(PathBuf, Child)>> = std::sync::Mutex::new(Vec::new());
-const SPARES_WANTED: usize = 2;
+/// A phone starts a process much faster, and each one waiting takes about 30 MB there.
+const SPARES_WANTED: usize = if cfg!(target_os = "android") { 0 } else { 2 };
 
 fn take_spare(bin: &std::path::Path) -> Option<Child> {
     let mut spares = SPARES.lock().unwrap_or_else(|e| e.into_inner());
@@ -118,7 +158,11 @@ pub fn prewarm(bin: &std::path::Path) {
 }
 
 pub async fn spawn(bin: &std::path::Path, config: &serde_json::Value) -> Result<Child> {
-    let mut child = match take_spare(bin) {
+    #[cfg(target_os = "android")]
+    let special = super::config::has_tun(config).then(|| start_with_tun(bin)).transpose()?;
+    #[cfg(not(target_os = "android"))]
+    let special = None;
+    let mut child = match special.or_else(|| take_spare(bin)) {
         Some(c) => c,
         None => start_waiting(bin)?,
     };

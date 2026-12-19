@@ -4,6 +4,7 @@
 //! read them back. Stored as `dpapi:` + base64.
 
 use anyhow::{Result, bail};
+#[cfg(windows)]
 use base64::Engine;
 
 const PREFIX: &str = "dpapi:";
