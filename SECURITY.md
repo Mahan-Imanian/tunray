@@ -47,6 +47,9 @@ These are the areas where a vulnerability would matter most:
   `%LOCALAPPDATA%\app.tunray.desktop\`. The service's copy of Xray and its
   config live in `%ProgramData%\TunRay\`, writable only by SYSTEM and
   Administrators.
+- **The Android app.** Servers and settings live in the app's private storage,
+  left out of Android's backups. Its VPN service can only be started by Android
+  and by TunRay, and only the running Xray gets the VPN interface.
 - **Bundled binaries.** Xray and Wintun are checked against pinned SHA-256
   hashes before every start.
 

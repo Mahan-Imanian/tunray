@@ -70,7 +70,9 @@ or in a fork used to improve TunRay.
 ## Layout
 
 - `core/`: the Rust engine (`vpn-core`, `vpn-ipc`, `vpn-svc`, `vpnd`,
-  `vpnctl`).
+  `vpnctl`, and `vpn-android`, which the Android app loads).
+- `android/`: the Android app in Kotlin and Compose. `docs/android.md` says how
+  to build it.
 - `ui/`: the Tauri 2 desktop app. `ui/src` is React and TypeScript,
   `ui/src-tauri` is the Rust shell.
 - `site/`: the website on GitHub Pages. `docs/`: user and design docs.
@@ -95,6 +97,13 @@ npx tsc -b
 node scripts/check-theme.cjs
 npx oxlint src
 npx vite build
+```
+
+For the Android app, after staging the engine as `docs/android.md` describes:
+
+```powershell
+cd android
+./gradlew testDebugUnitTest lintDebug
 ```
 
 ## Limits of this file
