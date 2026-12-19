@@ -64,10 +64,10 @@ private val light = lightColorScheme(
 
 /** Colours with a meaning, outside Material's roles: green is a working connection, amber needs attention. */
 @Immutable
-data class Signal(val go: Color, val goText: Color, val warn: Color, val fair: Color, val rest: Color)
+data class Signal(val go: Color, val goText: Color, val warn: Color, val warnText: Color, val fair: Color, val rest: Color, val bar: Color)
 
-private val darkSignal = Signal(Color(0xFF32D74B), Color(0xFF5FE07A), Color(0xFFFFB951), Color(0xFFD6DB4A), Color(0xFF48484E))
-private val lightSignal = Signal(Color(0xFF1E9A40), Color(0xFF166A2D), Color(0xFF8A5100), Color(0xFF727A00), Color(0xFFC7C7CC))
+private val darkSignal = Signal(Color(0xFF32D74B), Color(0xFF5FE07A), Color(0xFFFFB951), Color(0xFFFFB951), Color(0xFFD6DB4A), Color(0xFF7C7C82), Color(0xFF48484E))
+private val lightSignal = Signal(Color(0xFF1E9A40), Color(0xFF166A2D), Color(0xFFB86E00), Color(0xFF8A5100), Color(0xFF727A00), Color(0xFF8E8E93), Color(0xFFC7C7CC))
 val LocalSignal = staticCompositionLocalOf { darkSignal }
 
 /** TunRay's own Reduce motion switch. Android's animation settings are left alone on purpose. */
@@ -81,6 +81,10 @@ private fun variable(font: Int) = FontFamily(
 private val manrope by lazy { variable(R.font.manrope) }
 private val vazirmatn by lazy { variable(R.font.vazirmatn) }
 
+/** Titles and labels get lines of even length. Running text fills its lines, and tidy() keeps its last words together. */
+private val balanced = LineBreak(LineBreak.Strategy.Balanced, LineBreak.Strictness.Strict, LineBreak.WordBreak.Default)
+private val filled = LineBreak(LineBreak.Strategy.HighQuality, LineBreak.Strictness.Strict, LineBreak.WordBreak.Default)
+
 private fun type(lang: Lang): Typography {
     val body = if (lang == Lang.Fa) vazirmatn else FontFamily.Default
     val display = when (lang) {
@@ -90,10 +94,10 @@ private fun type(lang: Lang): Typography {
     }
     // Vazirmatn draws larger and sits taller than Roboto at the same size.
     val grow = if (lang == Lang.Fa) 1.12f else 1f
-    fun style(family: FontFamily, size: Int, line: Int, weight: Int, spacing: TextUnit = 0.sp) = TextStyle(
+    fun style(family: FontFamily, size: Int, line: Int, weight: Int, spacing: TextUnit = 0.sp, breaks: LineBreak = balanced) = TextStyle(
         fontFamily = family, fontSize = size.sp, lineHeight = (line * grow).sp, fontWeight = FontWeight(weight),
         letterSpacing = if (lang == Lang.Fa) 0.sp else spacing, textDirection = TextDirection.Content,
-        lineBreak = if (line >= 24) LineBreak.Heading else LineBreak.Simple,
+        lineBreak = breaks,
     )
     return Typography(
         displaySmall = style(display, 34, 40, 700, (-0.02).em),
@@ -102,9 +106,9 @@ private fun type(lang: Lang): Typography {
         titleLarge = style(display, 20, 26, 700, (-0.01).em),
         titleMedium = style(body, 16, 22, 600),
         titleSmall = style(body, 14, 20, 600),
-        bodyLarge = style(body, 16, 22, 400),
-        bodyMedium = style(body, 14, 20, 400),
-        bodySmall = style(body, 13, 18, 400),
+        bodyLarge = style(body, 16, 22, 400, breaks = filled),
+        bodyMedium = style(body, 14, 20, 400, breaks = filled),
+        bodySmall = style(body, 14, 20, 400, breaks = filled),
         labelLarge = style(body, 15, 20, 600),
         labelMedium = style(body, 13, 18, 500),
         labelSmall = style(body, 12, 16, 500),

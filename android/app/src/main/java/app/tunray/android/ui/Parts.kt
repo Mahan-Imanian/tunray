@@ -5,25 +5,32 @@ package app.tunray.android.ui
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -37,18 +44,27 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -59,20 +75,26 @@ import app.tunray.android.R
 import app.tunray.android.engine.Outcome
 import app.tunray.android.iso
 import app.tunray.android.t
+import kotlin.math.ceil
 
 @Composable
-fun Glyph(@DrawableRes icon: Int, modifier: Modifier = Modifier, size: Dp = 22.dp, tint: Color = LocalContentColor.current) =
-    Icon(painterResource(icon), null, modifier.size(size), tint)
+fun Glyph(@DrawableRes icon: Int, modifier: Modifier = Modifier, size: Dp = 24.dp, tint: Color = LocalContentColor.current) =
+    Icon(painterResource(icon), null, modifier.size(grown(size)), tint)
+
+/** Icons grow with the text beside them, up to half again. */
+@Composable
+fun grown(size: Dp, most: Float = 1.5f) = size * LocalDensity.current.fontScale.coerceIn(1f, most)
 
 @Composable
 fun IconAction(@DrawableRes icon: Int, label: String, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current, enabled: Boolean = true, onClick: () -> Unit) =
-    IconButton(onClick, modifier.size(48.dp), enabled) { Icon(painterResource(icon), label, Modifier.size(22.dp), if (enabled) tint else tint.copy(alpha = .38f)) }
+    IconButton(onClick, modifier.size(48.dp), enabled) { Icon(painterResource(icon), label, Modifier.size(grown(24.dp, 1.3f)), if (enabled) tint else tint.copy(alpha = .38f)) }
 
 /** The title row of a screen, with a way back on inner pages. */
 @Composable
 fun TopBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
+    // On a wide screen the title lines up with the column below it.
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = if (onBack == null) 20.dp else 4.dp, end = 8.dp),
+        Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = 720.dp).fillMaxWidth().heightIn(min = 64.dp).padding(start = if (onBack == null) 20.dp else 4.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) IconAction(R.drawable.ic_arrow_left, t("Back"), onClick = onBack)
@@ -87,8 +109,8 @@ fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
     Surface(modifier.fillMaxWidth(), MaterialTheme.shapes.large, MaterialTheme.colorScheme.surfaceContainerLow) { Column(content = content) }
 
 @Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier) = Text(
-    text, modifier.padding(start = 4.dp, top = 24.dp, bottom = 8.dp).semantics { heading() },
+fun SectionTitle(text: String, first: Boolean = false) = Text(
+    text, Modifier.padding(start = 4.dp, top = if (first) 8.dp else 24.dp, bottom = 8.dp).semantics { heading() },
     style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
 )
 
@@ -116,17 +138,19 @@ fun SettingRow(
             Text(title, style = MaterialTheme.typography.bodyLarge, color = color)
             if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (trailing != null) trailing() else if (onClick != null && !danger) Glyph(R.drawable.ic_chevron_right, size = 18.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (trailing != null) trailing() else if (onClick != null && !danger) Glyph(R.drawable.ic_chevron_right_mini, size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
-fun SwitchRow(title: String, checked: Boolean, note: String? = null, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+fun SwitchRow(title: String, checked: Boolean, note: String? = null, enabled: Boolean = true, @DrawableRes icon: Int? = null, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().toggleable(checked, enabled, Role.Switch, onValueChange = onChange).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+        val ink = if (enabled) 1f else .38f
+        if (icon != null) Glyph(icon, Modifier.alpha(ink), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f).alpha(ink), Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -134,21 +158,34 @@ fun SwitchRow(title: String, checked: Boolean, note: String? = null, enabled: Bo
     }
 }
 
-/** Two to four choices side by side. Long labels wrap instead of being cut. */
+/** Text set so large that things side by side no longer fit. */
+@Composable
+fun largeText() = LocalDensity.current.fontScale > 1.4f
+
+/** Two to four choices side by side, or stacked when a word would not fit. Long labels wrap between words. */
 @Composable
 fun <T> Choices(options: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, onPick: (T) -> Unit) {
     val shape = RoundedCornerShape(14.dp)
-    Row(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, shape).padding(4.dp).selectableGroup(), Arrangement.spacedBy(4.dp)) {
+    val track = modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, shape).padding(4.dp).selectableGroup()
+    val choices: @Composable (Modifier) -> Unit = { slot ->
         for ((value, label) in options) {
             val on = value == selected
             Box(
-                Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                slot.clip(RoundedCornerShape(10.dp)).background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent)
                     .selectable(on, role = Role.RadioButton) { onPick(value) }.heightIn(min = 44.dp).padding(horizontal = 6.dp, vertical = 8.dp),
                 Alignment.Center,
             ) {
-                Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface)
+                Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
             }
         }
+    }
+    val style = MaterialTheme.typography.labelMedium
+    val measurer = rememberTextMeasurer()
+    val longest = remember(options, style, measurer) { options.flatMap { it.second.split(' ') }.maxOf { measurer.measure(it, style).size.width } }
+    BoxWithConstraints {
+        val room = with(LocalDensity.current) { (maxWidth - 4.dp * (options.size + 1)).roundToPx() / options.size - 12.dp.roundToPx() }
+        if (largeText() || longest > room) Column(track, Arrangement.spacedBy(4.dp)) { choices(Modifier.fillMaxWidth()) }
+        else Row(track.height(IntrinsicSize.Min), Arrangement.spacedBy(4.dp)) { choices(Modifier.weight(1f).fillMaxHeight()) }
     }
 }
 
@@ -159,26 +196,40 @@ fun MainButton(text: String, modifier: Modifier = Modifier, @DrawableRes icon: I
 @Composable
 fun QuietButton(text: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) = Button(
     onClick, modifier.heightIn(min = 48.dp), enabled, RoundedCornerShape(14.dp),
-    ButtonDefaults.buttonColors(MaterialTheme.colorScheme.surfaceContainerHigh, if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface),
+    ButtonDefaults.buttonColors(MaterialTheme.colorScheme.surfaceContainerHighest, if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface),
     contentPadding = PaddingValues(16.dp, 10.dp),
 ) { ButtonLabel(text, icon) }
 
 @Composable
 private fun ButtonLabel(text: String, @DrawableRes icon: Int?) {
     if (icon != null) {
-        Glyph(icon, size = 20.dp)
-        Spacer(Modifier.width(10.dp))
+        Glyph(icon)
+        Spacer(Modifier.width(8.dp))
     }
-    Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+    val lines = remember { arrayOfNulls<TextLayoutResult>(1) }
+    Text(
+        text,
+        Modifier.layout { item, room ->
+            // A wrapped text takes the whole row, which would push the icon away from it. This keeps only the widest line.
+            val p = item.measure(room)
+            val shown = lines[0]
+            val width = if (shown == null || shown.lineCount < 2) p.width else (0 until shown.lineCount).maxOf { ceil(shown.getLineRight(it) - shown.getLineLeft(it)).toInt() }.coerceAtMost(p.width)
+            layout(width, p.height) { p.place((width - p.width) / 2, 0) }
+        },
+        style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, onTextLayout = { lines[0] = it },
+    )
 }
+
+/** Where lines start on this screen, for names whose own direction may differ from it. */
+@Composable
+fun readingSide() = if (LocalLayoutDirection.current == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left
 
 /** Text that is always left to right, such as an address, set at the reading side of the screen. */
 @Composable
-fun Ltr(text: String, modifier: Modifier = Modifier, style: TextStyle, color: Color = Color.Unspecified) {
-    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == LayoutDirection.Rtl
+fun Ltr(text: String, modifier: Modifier = Modifier, style: TextStyle, color: Color = Color.Unspecified, overflow: TextOverflow = TextOverflow.Ellipsis) {
     Text(
-        text, modifier, color, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        style = style.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr, textAlign = if (rtl) TextAlign.Right else TextAlign.Left),
+        text, modifier, color, maxLines = if (largeText()) 2 else 1, overflow = if (largeText()) TextOverflow.Ellipsis else overflow,
+        style = style.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr, textAlign = readingSide()),
     )
 }
 
@@ -192,14 +243,14 @@ fun delayColor(o: Outcome?): Color = when {
     !o.ok -> MaterialTheme.colorScheme.error
     (o.ms ?: 0) < 800 -> LocalSignal.current.goText
     (o.ms ?: 0) < 2000 -> LocalSignal.current.fair
-    else -> LocalSignal.current.warn
+    else -> LocalSignal.current.warnText
 }
 
 /** A test result as bars and a number, so it doesn't rest on colour alone. */
 @Composable
 fun Delay(o: Outcome?, modifier: Modifier = Modifier, signal: Boolean = true) {
     val color = delayColor(o)
-    val rest = LocalSignal.current.rest
+    val rest = LocalSignal.current.bar
     val bars = when {
         o?.ok != true -> 0
         (o.ms ?: 0) < 400 -> 4
@@ -215,13 +266,28 @@ fun Delay(o: Outcome?, modifier: Modifier = Modifier, signal: Boolean = true) {
     }
     Row(modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Text(text, color = color, style = MaterialTheme.typography.labelMedium.tabular, maxLines = 1)
-        if (signal) Canvas(Modifier.size(16.dp, 12.dp)) {
-            val w = 3.dp.toPx()
+        if (signal && o?.ok == true) Canvas(Modifier.size(grown(16.dp), grown(12.dp))) {
+            val w = size.width * 3 / 16
             val gap = (size.width - 4 * w) / 3
             repeat(4) { i ->
                 val h = size.height * (i + 1.6f) / 4.6f
                 drawRoundRect(if (i < bars) color else rest, Offset(i * (w + gap), size.height - h), Size(w, h), CornerRadius(w / 2))
             }
+        }
+    }
+}
+
+/** Fades the bottom of a scrolling column and draws a thin edge there while there is more below it. */
+@Composable
+fun Modifier.fadeEnd(scroll: ScrollState, color: Color = MaterialTheme.colorScheme.background): Modifier {
+    val edge = MaterialTheme.colorScheme.outlineVariant
+    return drawWithContent {
+        drawContent()
+        val h = 24.dp.toPx()
+        val left = (scroll.maxValue - scroll.value).coerceIn(0, h.toInt()) / h
+        if (left > 0) {
+            drawRect(Brush.verticalGradient(listOf(color.copy(alpha = 0f), color), size.height - h, size.height), Offset(0f, size.height - h), alpha = left)
+            drawLine(edge, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx(), alpha = left)
         }
     }
 }
@@ -232,13 +298,13 @@ fun Problem(m: Message, modifier: Modifier = Modifier, onClose: (() -> Unit)? = 
     modifier.fillMaxWidth(), MaterialTheme.shapes.large, MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer,
 ) {
     Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 14.dp, end = if (onClose == null) 16.dp else 4.dp), Arrangement.spacedBy(12.dp)) {
-        Glyph(R.drawable.ic_circle_alert, Modifier.padding(top = 2.dp), 20.dp)
+        Glyph(R.drawable.ic_exclamation_circle_mini, size = 20.dp)
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
             Text(m.title, style = MaterialTheme.typography.titleSmall)
             m.body?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             m.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
-        if (onClose != null) IconAction(R.drawable.ic_x, t("Dismiss"), onClick = onClose)
+        if (onClose != null) IconAction(R.drawable.ic_x_mark, t("Dismiss"), onClick = onClose)
     }
 }
 
@@ -246,7 +312,9 @@ fun Problem(m: Message, modifier: Modifier = Modifier, onClose: (() -> Unit)? = 
 @Composable
 fun Empty(@DrawableRes icon: Int, title: String, note: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
     Column(modifier.fillMaxWidth().padding(24.dp, 40.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-        Glyph(icon, Modifier.padding(bottom = 8.dp), 32.dp, MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(Modifier.padding(bottom = 8.dp).size(64.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape), Alignment.Center) {
+            Glyph(icon, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+        }
         Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         Text(note, Modifier.widthIn(max = 360.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
         if (action != null) Box(Modifier.padding(top = 12.dp)) { action() }

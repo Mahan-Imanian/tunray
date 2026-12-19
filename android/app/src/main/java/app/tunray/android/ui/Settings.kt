@@ -42,6 +42,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import app.tunray.android.BuildConfig
@@ -115,10 +117,12 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
     Column(Modifier.fillMaxSize()) {
         TopBar(t("Settings"))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).align(Alignment.CenterHorizontally).widthIn(max = 720.dp).padding(horizontal = 16.dp)) {
-            SectionTitle(t("Appearance"), Modifier.padding(top = 0.dp))
+            SectionTitle(t("Appearance"), first = true)
             Panel {
-                SettingRow(t("Language"), note = I18n.lang.label, icon = R.drawable.ic_languages) { languages = true }
-                Line()
+                SettingRow(t("Language"), note = I18n.lang.label, icon = R.drawable.ic_language) { languages = true }
+            }
+            Spacer(Modifier.height(12.dp))
+            Panel {
                 Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp)) {
                     Text(t("Theme"), style = MaterialTheme.typography.bodyLarge)
                     Choices(listOf(Theme.System to t("System"), Theme.Light to t("Light"), Theme.Dark to t("Dark")), own.theme) { Prefs.set(it) }
@@ -128,19 +132,21 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
             }
             SectionTitle(t("Connection"))
             Panel {
-                SwitchRow(t("Connect when the phone starts"), own.onBoot, t("Uses the server or group you picked last")) { Prefs.setOnBoot(it) }
+                SwitchRow(t("Connect when the device starts"), own.onBoot, t("Uses the server or group you picked last")) { Prefs.setOnBoot(it) }
                 Line()
                 SwitchRow(t("Block traffic if the connection ends"), own.hold, t("Apps get no internet until you connect again or disconnect yourself")) { Prefs.setHoldTraffic(it) }
-                Line()
+            }
+            Spacer(Modifier.height(12.dp))
+            Panel {
                 SettingRow(t("Always-on VPN"), note = t("Android's own setting: it starts TunRay and can block everything outside it"), icon = R.drawable.ic_shield_check) {
                     open(context, model, Settings.ACTION_VPN_SETTINGS)
                 }
                 Line()
-                SettingRow(t("Battery"), note = t("If your phone closes TunRay in the background, let it run without limits"), icon = R.drawable.ic_battery) {
+                SettingRow(t("Battery"), note = t("If your device closes TunRay in the background, let it run without limits"), icon = R.drawable.ic_battery_100) {
                     open(context, model, Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
                 }
             }
-            SectionTitle(t("On its own"))
+            SectionTitle(t("Automation"))
             Panel {
                 SwitchRow(t("Move to a working server"), s.flag("auto_switch", true), t("Tries the whole group when your server stops answering, then the other groups")) { on -> model.setting { put("auto_switch", on) } }
                 Line()
@@ -155,7 +161,7 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
                 Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp)) {
                     Text(t("Update automatically"), style = MaterialTheme.typography.bodyLarge)
                     val hours = s.number("sub_auto_hours", 12)
-                    val options = listOf(0 to t("Off"), 6 to t("6 h"), 12 to t("12 h"), 24 to t("Daily"))
+                    val options = listOf(0 to t("Off"), 6 to t("{n} h", "n" to 6), 12 to t("{n} h", "n" to 12), 24 to t("{n} h", "n" to 24))
                     Choices(if (options.any { it.first == hours }) options else options + (hours to t("{n} h", "n" to hours)), hours) { model.setting { put("sub_auto_hours", it) } }
                 }
                 Line()
@@ -171,27 +177,27 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
             }
             SectionTitle(t("Backup"))
             Panel {
-                SettingRow(t("Save a backup"), note = t("Servers, subscriptions and rules in one file. Anyone with the file can use your servers."), icon = R.drawable.ic_archive) {
+                SettingRow(t("Save a backup"), note = t("Servers, subscriptions and rules in one file. Anyone with the file can use your servers."), icon = R.drawable.ic_arrow_down_tray) {
                     saveBackup.launch("tunray-backup-${SimpleDateFormat("yyyyMMdd-HHmm", Locale.ROOT).format(Date())}.json")
                 }
                 Line()
-                SettingRow(t("Restore a backup"), note = t("Also takes a file from TunRay for Windows"), icon = R.drawable.ic_file_text) { pickBackup.launch(arrayOf("*/*")) }
+                SettingRow(t("Restore a backup"), note = t("Also takes a file from TunRay for Windows"), icon = R.drawable.ic_arrow_up_tray) { pickBackup.launch(arrayOf("*/*")) }
             }
             SectionTitle(t("Help"))
             Panel {
-                SettingRow(t("Activity"), note = t("Sites your apps reached this session. It stays on this phone."), icon = R.drawable.ic_activity) { model.pages += Page.Activity }
+                SettingRow(t("Activity"), note = t("Sites your apps reached this session. It stays on this device."), icon = R.drawable.ic_clock) { model.pages += Page.Activity }
                 Line()
-                SettingRow(t("Logs"), icon = R.drawable.ic_scroll_text) { model.pages += Page.Logs }
+                SettingRow(t("Logs"), icon = R.drawable.ic_command_line) { model.pages += Page.Logs }
                 Line()
-                SettingRow(t("Diagnostics report"), note = t("Addresses and server details are removed"), icon = R.drawable.ic_life_buoy) {
+                SettingRow(t("Diagnostics report"), note = t("Addresses and server details are removed"), icon = R.drawable.ic_document_magnifying_glass) {
                     model.run { shareFile(context, Engine.request("save_diagnostics").jsonObject) }
                 }
             }
             SectionTitle(t("About"))
             Panel {
-                SettingRow("TunRay " + BuildConfig.VERSION_NAME, note = iso("Xray $core"), icon = R.drawable.ic_info)
+                SettingRow("TunRay " + BuildConfig.VERSION_NAME, note = iso("Xray $core"), icon = R.drawable.ic_information_circle)
                 Line()
-                SettingRow(t("Licences"), icon = R.drawable.ic_file_text) { model.pages += Page.Licences }
+                SettingRow(t("Licences"), icon = R.drawable.ic_document_text) { model.pages += Page.Licences }
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -210,23 +216,27 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
             }
         }
     }
+    var replacing by remember { mutableStateOf<String?>(null) }
+    fun restore(data: String, mode: String) {
+        restoring = null
+        model.run {
+            val r = Engine.request("restore_backup") { put("base64", data); put("mode", mode) }.jsonObject
+            model.say(t("Added {n} servers", "n" to r.number("servers_added")))
+        }
+    }
+    replacing?.let { data ->
+        Confirm(t("Replace everything?"), t("Your current servers, subscriptions and rules are removed"), t("Replace"), { replacing = null }) { restore(data, "replace") }
+    }
     restoring?.let { data ->
         Sheet({ restoring = null }, t("Restore a backup")) {
-            fun restore(mode: String) {
-                restoring = null
-                model.run {
-                    val r = Engine.request("restore_backup") { put("base64", data); put("mode", mode) }.jsonObject
-                    model.say(t("Added {n} servers", "n" to r.number("servers_added")))
-                }
-            }
-            SettingRow(t("Add to what's here"), icon = R.drawable.ic_plus, trailing = {}, onClick = { restore("merge") })
-            SettingRow(t("Replace everything"), note = t("Your current servers, subscriptions and rules are removed"), icon = R.drawable.ic_refresh_cw, danger = true, onClick = { restore("replace") })
+            SettingRow(t("Add to what's here"), icon = R.drawable.ic_plus, trailing = {}, onClick = { restore(data, "merge") })
+            SettingRow(t("Replace everything"), note = t("Your current servers, subscriptions and rules are removed"), icon = R.drawable.ic_arrow_path, danger = true, onClick = { restoring = null; replacing = data })
         }
     }
 }
 
 private fun open(context: Context, model: AppModel, action: String) {
-    runCatching { context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { model.say(t("This phone doesn't have that settings page")) }
+    runCatching { context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { model.say(t("This device doesn't have that settings page")) }
 }
 
 /** Hands a report the engine wrote to another app, to keep or send. */
@@ -251,24 +261,26 @@ private val address = Regex("""\b\d{1,3}(\.\d{1,3}){3}\b|\b(?:[0-9a-fA-F]{1,4}:)
 fun LogsContent(model: AppModel, logs: List<LogLine>) {
     val context = LocalContext.current
     val time = remember { SimpleDateFormat("HH:mm:ss", Locale.ROOT) }
+    var clearing by remember { mutableStateOf(false) }
+    if (clearing) Confirm(t("Clear the logs?"), null, t("Clear"), { clearing = false }) { model.run { Engine.request("clear_logs"); Engine.logs.value = emptyList() } }
     Column(Modifier.fillMaxSize()) {
         TopBar(t("Logs"), { model.pages.removeAt(model.pages.lastIndex) }) {
             if (logs.isNotEmpty()) {
-                IconAction(R.drawable.ic_copy, t("Copy without addresses")) {
+                IconAction(R.drawable.ic_document_duplicate, t("Copy without addresses")) {
                     val text = logs.joinToString("\n") { "${time.format(Date(it.at))} ${it.level} ${it.source} ${address.replace(it.line, "x.x.x.x")}" }
                     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("TunRay", text))
                     model.say(t("Copied, with IP addresses hidden"))
                 }
-                IconAction(R.drawable.ic_trash_2, t("Clear")) { model.run { Engine.request("clear_logs"); Engine.logs.value = emptyList() } }
+                IconAction(R.drawable.ic_trash, t("Clear")) { clearing = true }
             }
         }
-        if (logs.isEmpty()) Empty(R.drawable.ic_scroll_text, t("Nothing logged yet"), t("Messages from TunRay and Xray show up here."))
+        if (logs.isEmpty()) Empty(R.drawable.ic_command_line, t("Nothing logged yet"), t("Messages from TunRay and Xray show up here."))
         else SelectionContainer(Modifier.weight(1f).align(Alignment.CenterHorizontally)) {
             LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxWidth(), contentPadding = PaddingValues(20.dp, 4.dp, 20.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(logs.asReversed()) { l ->
                     val color = when (l.level) {
                         "error" -> MaterialTheme.colorScheme.error
-                        "warning" -> LocalSignal.current.warn
+                        "warning" -> LocalSignal.current.warnText
                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                     }
                     Column {
@@ -290,22 +302,29 @@ fun ActivityScreen(model: AppModel) {
 
 @Composable
 fun ActivityContent(model: AppModel, list: List<Activity>) = Column(Modifier.fillMaxSize()) {
+    var clearing by remember { mutableStateOf(false) }
+    if (clearing) Confirm(t("Clear the list of sites?"), null, t("Clear"), { clearing = false }) { model.run { Engine.request("clear_activity"); Engine.activity.value = emptyList() } }
     TopBar(t("Activity"), { model.pages.removeAt(model.pages.lastIndex) }) {
-        if (list.isNotEmpty()) IconAction(R.drawable.ic_trash_2, t("Clear")) { model.run { Engine.request("clear_activity"); Engine.activity.value = emptyList() } }
+        if (list.isNotEmpty()) IconAction(R.drawable.ic_trash, t("Clear")) { clearing = true }
     }
-    if (list.isEmpty()) Empty(R.drawable.ic_activity, t("Nothing yet"), t("Connect, and the sites your apps open show up here."))
+    if (list.isEmpty()) Empty(R.drawable.ic_clock, t("Nothing yet"), t("Connect, and the sites your apps open show up here."))
     else LazyColumn(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 720.dp), contentPadding = PaddingValues(20.dp, 4.dp, 20.dp, 24.dp)) {
         items(list, { "${it.host}:${it.port} ${it.outbound}" }) { a ->
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                val tag = @Composable {
+                    when (a.outbound) {
+                        "direct" -> Tag(t("Direct"), MaterialTheme.colorScheme.onSurfaceVariant)
+                        "block" -> Tag(t("Blocked"), MaterialTheme.colorScheme.error)
+                        else -> Tag(t("Server"), MaterialTheme.colorScheme.primary)
+                    }
+                }
                 Column(Modifier.weight(1f)) {
-                    Ltr(a.host, Modifier.fillMaxWidth(), MaterialTheme.typography.bodyLarge)
+                    // A long address may only break after a dot.
+                    Ltr(a.host.replace(".", ".\u200B"), Modifier.fillMaxWidth(), MaterialTheme.typography.bodyLarge, overflow = TextOverflow.StartEllipsis)
                     Text(t("{n} requests", "n" to a.count), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (largeText()) tag()
                 }
-                when (a.outbound) {
-                    "direct" -> Tag(t("Direct"), MaterialTheme.colorScheme.onSurfaceVariant)
-                    "block" -> Tag(t("Blocked"), MaterialTheme.colorScheme.error)
-                    else -> Tag(t("Server"), MaterialTheme.colorScheme.primary)
-                }
+                if (!largeText()) tag()
             }
         }
     }
@@ -317,9 +336,9 @@ fun LicencesScreen(model: AppModel) {
     val text = remember { runCatching { context.assets.open("licences.txt").use { it.readBytes().decodeToString() } }.getOrDefault("") }
     Column(Modifier.fillMaxSize()) {
         TopBar(t("Licences"), { model.pages.removeAt(model.pages.lastIndex) })
-        LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxWidth(), contentPadding = PaddingValues(20.dp, 4.dp, 20.dp, 24.dp)) {
+        LazyColumn(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 720.dp).fillMaxWidth(), contentPadding = PaddingValues(20.dp, 4.dp, 20.dp, 24.dp)) {
             items(text.split("\n\n")) {
-                Text(it, Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, textDirection = androidx.compose.ui.text.style.TextDirection.Ltr))
+                Text(it, Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, textDirection = androidx.compose.ui.text.style.TextDirection.Ltr, lineBreak = LineBreak.Simple))
             }
         }
     }

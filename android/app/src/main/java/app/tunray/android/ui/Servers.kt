@@ -3,12 +3,17 @@
 
 package app.tunray.android.ui
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalWindowInfo
 import android.content.Intent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +53,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -72,6 +79,7 @@ import app.tunray.android.kind
 import app.tunray.android.matches
 import app.tunray.android.speed
 import app.tunray.android.t
+import app.tunray.android.unbroken
 import app.tunray.android.vpn.Tunnel
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -101,41 +109,42 @@ fun ServersContent(model: AppModel, s: Snapshot, status: Status, pick: Pick) {
     Column(Modifier.fillMaxSize()) {
         TopBar(t("Servers")) {
             if (s.servers.isNotEmpty()) {
-                IconAction(if (searching) R.drawable.ic_x else R.drawable.ic_search, if (searching) t("Close search") else t("Search servers")) {
+                IconAction(if (searching) R.drawable.ic_x_mark else R.drawable.ic_magnifying_glass, if (searching) t("Close search") else t("Search servers")) {
                     searching = !searching
                     query = ""
                 }
-                val testing = s.testing?.takeIf { !it.background }
-                if (testing == null) IconAction(R.drawable.ic_gauge, t("Test all")) { model.test(null) }
-                else IconAction(R.drawable.ic_x, t("Stop the test")) { model.run { Engine.request("cancel_test") } }
+                if (s.testing?.background != false) IconAction(R.drawable.ic_signal, t("Test all")) { model.test(null) }
             }
             IconAction(R.drawable.ic_plus, t("Add servers")) { model.adding = true }
         }
-        s.testing?.takeIf { !it.background && it.total > 0 }?.let { test ->
-            Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 720.dp).padding(horizontal = 20.dp).padding(bottom = 8.dp), Arrangement.spacedBy(6.dp)) {
-                Text(
-                    t("Testing {done} of {total}", "done" to test.done, "total" to test.total),
-                    style = MaterialTheme.typography.bodySmall.tabular, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                LinearProgressIndicator({ test.done.toFloat() / test.total }, Modifier.fillMaxWidth(), drawStopIndicator = {})
+        s.testing?.takeIf { !it.background }?.let { test ->
+            Row(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 720.dp).padding(start = 20.dp, end = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        if (test.total > 0) t("Testing {done} of {total}", "done" to test.done, "total" to test.total) else t("Testing…"),
+                        style = MaterialTheme.typography.bodySmall.tabular, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    LinearProgressIndicator({ if (test.total > 0) test.done.toFloat() / test.total else 0f }, Modifier.fillMaxWidth(), drawStopIndicator = {})
+                }
+                TextButton({ model.run { Engine.request("cancel_test") } }) { Text(t("Stop")) }
             }
         }
         if (searching) {
             OutlinedTextField(
                 query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp),
-                placeholder = { Text(t("Name, group or protocol")) }, leadingIcon = { Glyph(R.drawable.ic_search, size = 20.dp) },
+                placeholder = { Text(t("Name, group or protocol")) }, leadingIcon = { Glyph(R.drawable.ic_magnifying_glass) },
                 singleLine = true, shape = RoundedCornerShape(16.dp),
             )
         }
         if (groups.isEmpty()) {
-            Empty(R.drawable.ic_server, t("No servers yet"), t("Paste a subscription or links from your provider, or scan a QR code.")) {
+            Empty(R.drawable.ic_server_stack, t("No servers yet"), t("Paste a subscription or links from your provider, or scan a QR code.")) {
                 MainButton(t("Add servers"), icon = R.drawable.ic_plus) { model.adding = true }
             }
             return@Column
         }
         val found = groups.map { g -> g to g.servers.filter { it.matches(query) }.byDelay() }.filter { (g, list) -> query.isBlank() && (g.sub != null || list.isNotEmpty()) || list.isNotEmpty() }
         if (found.isEmpty()) {
-            Empty(R.drawable.ic_search, t("Nothing matches"), t("No server has “{query}” in its name, group or protocol.", "query" to query))
+            Empty(R.drawable.ic_magnifying_glass, t("Nothing matches"), t("No server has “{query}” in its name, group or protocol.", "query" to iso(query)))
             return@Column
         }
         LazyColumn(Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = 720.dp), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp)) {
@@ -171,7 +180,7 @@ fun ServersContent(model: AppModel, s: Snapshot, status: Status, pick: Pick) {
         }
     }
     menuServer?.let { ServerSheet(model, it, live == it.id) { menuServer = null } }
-    menuGroup?.let { GroupSheet(model, it) { menuGroup = null } }
+    menuGroup?.let { g -> GroupSheet(model, groups.firstOrNull { it.name == g.name } ?: g) { menuGroup = null } }
 }
 
 /** One row of a panel that is cut into list items, so long groups scroll well. */
@@ -195,47 +204,54 @@ private fun GroupHead(g: Group, open: Boolean, onToggle: () -> Unit, onMenu: () 
                 .heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 6.dp),
             Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
         ) {
-            Glyph(if (open) R.drawable.ic_chevron_down else R.drawable.ic_chevron_right, size = 18.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Glyph(if (open) R.drawable.ic_chevron_down_mini else R.drawable.ic_chevron_right_mini, size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
                 Text(
                     groupName(g.name), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                Text(groupNote(g), style = MaterialTheme.typography.bodySmall, color = if (g.sub?.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-                quota(g.sub)?.let { LinearProgressIndicator({ it }, Modifier.fillMaxWidth().padding(top = 4.dp, end = 8.dp), drawStopIndicator = {}) }
+                Text(groupNote(g, if (largeText()) "\n" else " · "), style = MaterialTheme.typography.bodySmall, color = if (g.sub?.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                quota(g.sub)?.let { (used, total) ->
+                    val words = t("{used} of {total} used", "used" to iso(bytes(used)), "total" to iso(bytes(total)))
+                    val bar: @Composable (Modifier) -> Unit = { LinearProgressIndicator({ (used.toFloat() / total).coerceIn(0f, 1f) }, it, drawStopIndicator = {}) }
+                    if (largeText()) bar(Modifier.fillMaxWidth().padding(top = 6.dp, end = 8.dp))
+                    Row(Modifier.padding(end = 8.dp).clearAndSetSemantics { contentDescription = words }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                        if (!largeText()) bar(Modifier.weight(1f))
+                        Text(iso("${bytes(used)} / ${bytes(total)}"), style = MaterialTheme.typography.labelSmall.tabular, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
         }
         IconAction(R.drawable.ic_ellipsis_vertical, t("More for {name}", "name" to iso(groupName(g.name))), onClick = onMenu)
     }
 }
 
-private fun quota(sub: Sub?): Float? {
+/** Bytes used and bytes allowed. */
+private fun quota(sub: Sub?): Pair<Long, Long>? {
     val total = sub?.info?.total?.takeIf { it > 0 } ?: return null
-    return (((sub.info.upload ?: 0) + (sub.info.download ?: 0)).toFloat() / total).coerceIn(0f, 1f)
+    return (sub.info.upload ?: 0) + (sub.info.download ?: 0) to total
 }
 
-private fun groupNote(g: Group): String {
+private fun groupNote(g: Group, join: String): String {
     val parts = mutableListOf(t("{n} servers", "n" to g.servers.size))
     val sub = g.sub ?: return parts[0]
     if (sub.updating) return t("Updating…")
     if (sub.error != null) return t("The last update failed")
     val info = sub.info
-    if (info?.total != null && info.total > 0) {
-        parts += t("{used} of {total} used", "used" to iso(bytes((info.upload ?: 0) + (info.download ?: 0))), "total" to iso(bytes(info.total)))
-    }
     if (info?.expire != null) {
         val days = (info.expire * 1000 - System.currentTimeMillis()) / 86_400_000
         parts += if (days < 0) t("expired") else t("{n} days left", "n" to days)
     }
-    return parts.joinToString(" · ")
+    return parts.joinToString(join)
 }
 
+/** A tick is the user's choice. A green dot is the server in use when TunRay chose it. */
 @Composable
 private fun Mark(on: Boolean, live: Boolean) {
     val scheme = MaterialTheme.colorScheme
-    val color = if (live) LocalSignal.current.go else scheme.primary
-    Box(Modifier.size(22.dp).clip(CircleShape).background(if (on || live) color else scheme.surfaceContainerHighest), Alignment.Center) {
-        if (on || live) Glyph(R.drawable.ic_check, size = 14.dp, tint = if (live) scheme.surfaceContainerLow else scheme.onPrimary)
+    Box(Modifier.size(grown(24.dp)).clip(CircleShape).then(if (on) Modifier.background(scheme.primary) else Modifier.border(2.dp, scheme.outline, CircleShape)), Alignment.Center) {
+        if (on) Glyph(R.drawable.ic_check_micro, size = 16.dp, tint = scheme.onPrimary)
+        else if (live) Box(Modifier.size(grown(10.dp)).background(LocalSignal.current.go, CircleShape))
     }
 }
 
@@ -249,7 +265,7 @@ private fun BestRow(title: String, note: String, on: Boolean, onClick: () -> Uni
         Text(title, style = MaterialTheme.typography.titleMedium)
         Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    Glyph(R.drawable.ic_zap, size = 20.dp, tint = MaterialTheme.colorScheme.primary)
+    if (!largeText()) Glyph(R.drawable.ic_bolt, tint = MaterialTheme.colorScheme.primary)
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -268,15 +284,18 @@ private fun ServerRow(server: Server, live: Boolean, status: Status, picked: Boo
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
         Mark(picked, live && status == Status.On)
+        // At large text the result goes under the name, which needs the whole width.
+        val large = largeText()
         Column(Modifier.weight(1f), Arrangement.spacedBy(1.dp)) {
-            Text(server.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(unbroken(server.name), textAlign = readingSide(), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
-                listOfNotNull(says, server.kind().takeIf { says == null || width >= 400.dp }, server.speed?.bytesPerSec?.let { iso(speed(it).replace(' ', '\u00a0').replace("/", "\u2060/\u2060")) }).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall, maxLines = if (server.speed == null) 1 else 2, overflow = TextOverflow.Ellipsis,
+                listOfNotNull(says, server.kind(if (width >= 400.dp) 3 else if (width >= 350.dp) 2 else 1).takeIf { says == null || width >= 400.dp }, server.speed?.bytesPerSec?.let { iso(speed(it).replace(' ', '\u00a0').replace("/", "\u2060/\u2060")) }).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall, maxLines = if (server.speed == null && !large) 1 else 2, overflow = TextOverflow.Ellipsis,
                 color = if (live) LocalSignal.current.goText else MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (!server.vpnOnly && large) Delay(server.real)
         }
-        if (!server.vpnOnly) Delay(server.real, signal = width >= 350.dp)
+        if (!server.vpnOnly && !large) Delay(server.real, signal = width >= 350.dp)
         IconAction(R.drawable.ic_ellipsis_vertical, t("More for {name}", "name" to iso(server.name)), tint = MaterialTheme.colorScheme.onSurfaceVariant, onClick = onMenu)
     }
 }
@@ -286,17 +305,21 @@ private fun ServerRow(server: Server, live: Boolean, status: Status, picked: Boo
 fun Sheet(onClose: () -> Unit, title: String, note: String? = null, content: @Composable ColumnScope.() -> Unit) = ModalBottomSheet(
     onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainerLow, contentColor = MaterialTheme.colorScheme.onSurface,
 ) {
-    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp), Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp), Arrangement.spacedBy(2.dp)) {
             Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        content()
+        val scroll = rememberScrollState()
+        Column(Modifier.fillMaxWidth().weight(1f, fill = false).fadeEnd(scroll, MaterialTheme.colorScheme.surfaceContainerLow).verticalScroll(scroll)) {
+            content()
+            Spacer(Modifier.height(12.dp))
+        }
     }
 }
 
 @Composable
-private fun ServerSheet(model: AppModel, server: Server, live: Boolean, onClose: () -> Unit) {
+internal fun ServerSheet(model: AppModel, server: Server, live: Boolean, onClose: () -> Unit) {
     var renaming by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -310,14 +333,14 @@ private fun ServerSheet(model: AppModel, server: Server, live: Boolean, onClose:
     }
     val tested = server.testedAt?.let { t("Tested {when}", "when" to ago(it, System.currentTimeMillis())) }
     val why = server.real?.reason?.takeIf { server.real.failed }?.let { t(it) }
-    Sheet(onClose, server.name, listOfNotNull(server.kind(), tested, why, if (server.vpnOnly) t("OpenVPN servers work in TunRay for Windows only") else null).joinToString(" · ")) {
+    Sheet(onClose, server.name, listOf(server.kind(), listOfNotNull(tested, why, if (server.vpnOnly) t("OpenVPN servers work in TunRay for Windows only") else null).joinToString(" · ")).filter { it.isNotEmpty() }.joinToString("\n")) {
         fun act(work: () -> Unit) = { onClose(); work() }
         if (!server.vpnOnly) {
             if (live) SettingRow(t("Disconnect"), icon = R.drawable.ic_power, trailing = {}, onClick = act { Tunnel.disconnect(context.applicationContext) })
             else SettingRow(t("Connect"), icon = R.drawable.ic_power, trailing = {}, onClick = act { model.pick(Pick(server.group, server.id)); model.open(Tab.Home); if (Tunnel.status.value == Status.Off) model.connect() })
-            SettingRow(t("Test delay"), icon = R.drawable.ic_gauge, trailing = {}, onClick = act { model.test(listOf(server.id)) })
-            SettingRow(t("Test download speed"), note = t("Downloads up to 10 MB"), icon = R.drawable.ic_arrow_down, trailing = {}, onClick = act { model.test(listOf(server.id), "speed") })
-            SettingRow(t("Share link"), icon = R.drawable.ic_share_2, trailing = {}, onClick = act {
+            SettingRow(t("Test delay"), icon = R.drawable.ic_signal, trailing = {}, onClick = act { model.test(listOf(server.id)) })
+            SettingRow(t("Test download speed"), note = t("Downloads up to 10 MB"), icon = R.drawable.ic_arrow_down_tray, trailing = {}, onClick = act { model.test(listOf(server.id), "speed") })
+            SettingRow(t("Share link"), icon = R.drawable.ic_share, trailing = {}, onClick = act {
                 model.run {
                     val links = Engine.request("export_links") { put("ids", JsonArray(listOf(JsonPrimitive(server.id)))) }.jsonObject["links"]?.jsonArray.orEmpty()
                     val link = links.firstOrNull()?.jsonPrimitive?.content
@@ -327,12 +350,12 @@ private fun ServerSheet(model: AppModel, server: Server, live: Boolean, onClose:
             })
         }
         SettingRow(t("Rename"), icon = R.drawable.ic_pencil, trailing = {}) { renaming = true }
-        SettingRow(t("Remove"), icon = R.drawable.ic_trash_2, danger = true) { removing = true }
+        SettingRow(t("Remove"), icon = R.drawable.ic_trash, danger = true) { removing = true }
     }
 }
 
 @Composable
-private fun GroupSheet(model: AppModel, g: Group, onClose: () -> Unit) {
+internal fun GroupSheet(model: AppModel, g: Group, onClose: () -> Unit) {
     var renaming by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
     val sub = g.sub
@@ -352,13 +375,13 @@ private fun GroupSheet(model: AppModel, g: Group, onClose: () -> Unit) {
     val updated = sub?.updatedAt?.let { t("Updated {when}", "when" to ago(it, System.currentTimeMillis())) }
     Sheet(onClose, groupName(g.name), listOfNotNull(t("{n} servers", "n" to g.servers.size), updated, sub?.error?.let { t(it) }).joinToString(" · ")) {
         fun act(work: () -> Unit) = { onClose(); work() }
-        if (g.servers.isNotEmpty()) SettingRow(t("Test this group"), icon = R.drawable.ic_gauge, trailing = {}, onClick = act { model.test(g.servers.map { it.id }) })
+        if (g.servers.isNotEmpty()) SettingRow(t("Test this group"), icon = R.drawable.ic_signal, trailing = {}, onClick = act { model.test(g.servers.map { it.id }) })
         if (sub != null) {
-            SettingRow(t("Update now"), icon = R.drawable.ic_refresh_cw, trailing = {}, onClick = act { model.updateSubs(sub.id) })
-            SwitchRow(t("Update automatically"), sub.auto) { on -> onClose(); model.run { Engine.request("edit_sub") { put("id", sub.id); put("auto", on) } } }
+            SettingRow(t("Update now"), icon = R.drawable.ic_arrow_path, trailing = {}, onClick = act { model.updateSubs(sub.id) })
+            SwitchRow(t("Update automatically"), sub.auto, icon = R.drawable.ic_clock) { on -> model.run { Engine.request("edit_sub") { put("id", sub.id); put("auto", on) } } }
             SettingRow(t("Rename"), icon = R.drawable.ic_pencil, trailing = {}) { renaming = true }
         }
-        SettingRow(t("Remove"), icon = R.drawable.ic_trash_2, danger = true) { removing = true }
+        SettingRow(t("Remove"), icon = R.drawable.ic_trash, danger = true) { removing = true }
     }
 }
 

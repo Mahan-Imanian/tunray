@@ -29,21 +29,30 @@ import app.tunray.android.engine.SubInfo
 import app.tunray.android.engine.Testing
 import app.tunray.android.engine.Totals
 import app.tunray.android.ui.ActivityContent
+import app.tunray.android.ui.AddSheet
 import app.tunray.android.ui.AppInfo
 import app.tunray.android.ui.AppModel
 import app.tunray.android.ui.AppsContent
+import app.tunray.android.ui.Confirm
+import app.tunray.android.ui.oneColumn
+import app.tunray.android.ui.ExplainVpn
 import app.tunray.android.ui.Frame
+import app.tunray.android.ui.GroupSheet
 import app.tunray.android.ui.HomeContent
 import app.tunray.android.ui.HomeState
 import app.tunray.android.ui.LogsContent
 import app.tunray.android.ui.OwnSettings
+import app.tunray.android.ui.RuleSheet
 import app.tunray.android.ui.RulesContent
+import app.tunray.android.ui.ServerSheet
 import app.tunray.android.ui.ServersContent
 import app.tunray.android.ui.SettingsContent
 import app.tunray.android.ui.Tab
 import app.tunray.android.ui.TunRayTheme
 import app.tunray.android.vpn.Link
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
@@ -69,6 +78,7 @@ class ScreensTest(private val name: String, private val size: String, private va
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         RuntimeEnvironment.setQualifiers(size)
+        RuntimeEnvironment.setFontScale(if ("large" in name) 2f else 1f)
         Prefs.load(context)
         I18n.use(context, lang)
         // A still picture has no moving line.
@@ -76,7 +86,7 @@ class ScreensTest(private val name: String, private val size: String, private va
     }
 
     private fun shot(screen: String, content: @Composable (Boolean) -> Unit) {
-        compose.setContent { TunRayTheme(dark) { Frame(model) { wide -> content(wide) } } }
+        compose.setContent { TunRayTheme(dark) { Frame(model) { wide -> androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.oneColumn(wide, screen.startsWith("home"))) { content(wide) } } } }
         compose.onRoot().captureRoboImage("build/screens/$name-$screen.png")
     }
 
@@ -113,6 +123,13 @@ class ScreensTest(private val name: String, private val size: String, private va
         shot("rules") { RulesContent(model, Routing(rules = listOf(Rule("1", "geosite:category-ir", "direct", preset = "iran"), Rule("2", "example.com", "proxy"), Rule("3", "ads.example.net", "block"))), presets, AppMode.Except, 4) }
     }
 
+    @Test fun rulesOff() {
+        model.open(Tab.Rules)
+        shot("rules-off") { RulesContent(model, Routing(mode = "global"), presets, AppMode.All, 0) }
+    }
+
+    @Test fun dialogRemove() = sheet("dialog-remove") { Confirm(t("Remove {name}?", "name" to "Alpha"), t("Its {n} servers go too.", "n" to 5), t("Remove"), {}) {} }
+
     @Test fun apps() {
         model.open(Tab.Rules)
         Prefs.set(AppMode.Except)
@@ -134,6 +151,24 @@ class ScreensTest(private val name: String, private val size: String, private va
         model.open(Tab.Settings)
         shot("activity") { ActivityContent(model, listOf(Activity("www.example.com", 443, "proxy", 18), Activity("bank.example.ir", 443, "direct", 3), Activity("ads.example.net", 443, "block", 41))) }
     }
+
+    /** Sheets and dialogs sit in their own window, so the whole screen is captured. */
+    @OptIn(ExperimentalRoborazziApi::class)
+    private fun sheet(screen: String, content: @Composable () -> Unit) {
+        compose.setContent { TunRayTheme(dark) { Frame(model) { content() } } }
+        compose.waitForIdle()
+        captureScreenRoboImage("build/screens/$name-$screen.png")
+    }
+
+    @Test fun sheetAdd() = sheet("sheet-add") { AddSheet(model) }
+
+    @Test fun sheetServer() = sheet("sheet-server") { ServerSheet(model, demo.servers[0], false) {} }
+
+    @Test fun sheetGroup() = sheet("sheet-group") { GroupSheet(model, groupsOf(demo)[0]) {} }
+
+    @Test fun sheetRule() = sheet("sheet-rule") { RuleSheet(Rule("2", "example.com", "proxy"), {}, {}) {} }
+
+    @Test fun dialogVpn() = sheet("dialog-vpn") { ExplainVpn({}) {} }
 
     @Test fun connectButtonConnects() {
         var connects = 0
@@ -158,6 +193,12 @@ class ScreensTest(private val name: String, private val size: String, private va
             arrayOf<Any>("phone-fa-light", PHONE, Lang.Fa, false),
             arrayOf<Any>("small-ru-light", SMALL, Lang.Ru, false),
             arrayOf<Any>("phone-zh-light", PHONE, Lang.Zh, false),
+            arrayOf<Any>("large-en-light", PHONE, Lang.En, false),
+            arrayOf<Any>("large-fa-dark", PHONE, Lang.Fa, true),
+            arrayOf<Any>("land-en-light", "w740dp-h360dp-land-xhdpi", Lang.En, false),
+            arrayOf<Any>("land-fa-dark", "w740dp-h360dp-land-xhdpi", Lang.Fa, true),
+            arrayOf<Any>("land-large-en-light", "w740dp-h360dp-land-xhdpi", Lang.En, false),
+            arrayOf<Any>("mid-en-light", "w800dp-h1280dp-port-xhdpi", Lang.En, false),
             arrayOf<Any>("tablet-en-light", TABLET, Lang.En, false),
             arrayOf<Any>("tablet-fa-dark", TABLET, Lang.Fa, true),
         )

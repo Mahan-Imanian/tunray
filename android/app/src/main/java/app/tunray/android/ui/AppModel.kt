@@ -4,7 +4,9 @@
 package app.tunray.android.ui
 
 import android.os.Bundle
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -88,6 +90,14 @@ class AppModel {
         App.scope.launch {
             snackbar.currentSnackbarData?.dismiss()
             snackbar.showSnackbar(text)
+        }
+    }
+
+    /** The same with a way back, for something that was just removed. */
+    fun undoable(text: String, undo: () -> Unit) {
+        App.scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            if (snackbar.showSnackbar(text, t("Undo"), duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) undo()
         }
     }
 

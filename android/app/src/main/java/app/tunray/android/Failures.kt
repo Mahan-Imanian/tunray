@@ -11,7 +11,7 @@ data class Message(val title: String, val body: String? = null, val detail: Stri
 fun explain(n: Notice): Message {
     val name = iso(n.server.orEmpty())
     val why = when (n.cause) {
-        "port_taken" -> t("Another app is using one of the local ports TunRay needs.") + " " + t("Restart the phone, or close the other VPN or proxy app.")
+        "port_taken" -> t("Another app is using one of the local ports TunRay needs.") + " " + t("Restart the device, or close the other VPN or proxy app.")
         "lookup_failed" -> t("The server's address couldn't be looked up.") + " " + t("Check that your internet works, then try again.")
         "core_missing" -> t("A part of TunRay is missing or was changed.") + " " + t("Install TunRay again to put it back.")
         "core_failed", "core_crashed" -> t("The engine behind the connection didn't start.") + " " + t("Try again, or restart TunRay if it keeps failing.")

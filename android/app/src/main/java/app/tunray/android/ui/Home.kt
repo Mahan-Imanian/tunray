@@ -3,6 +3,8 @@
 
 package app.tunray.android.ui
 
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.animation.AnimatedVisibility
@@ -62,9 +64,11 @@ import androidx.compose.ui.unit.dp
 import app.tunray.android.App
 import app.tunray.android.I18n
 import app.tunray.android.Message
+import app.tunray.android.Pick
 import app.tunray.android.Prefs
 import app.tunray.android.R
 import app.tunray.android.Status
+import app.tunray.android.byDelay
 import app.tunray.android.bytes
 import app.tunray.android.clock
 import app.tunray.android.engine.Engine
@@ -74,6 +78,8 @@ import app.tunray.android.engine.Speeds
 import app.tunray.android.iso
 import app.tunray.android.speed
 import app.tunray.android.t
+import app.tunray.android.unbroken
+import app.tunray.android.usable
 import app.tunray.android.vpn.Link
 import app.tunray.android.vpn.NetworkWatch
 import app.tunray.android.vpn.Tunnel
@@ -104,46 +110,53 @@ fun HomeScreen(model: AppModel, wide: Boolean) {
 @Composable
 fun HomeContent(model: AppModel, wide: Boolean, h: HomeState) {
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 20.dp, end = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        // On a phone or a narrow tablet the title lines up with the column below it.
+        Row(Modifier.fillMaxWidth().then(if (wide) Modifier else Modifier.wrapContentWidth().widthIn(max = 560.dp).fillMaxWidth()).heightIn(min = 64.dp).padding(start = if (wide) 32.dp else 20.dp, end = if (wide) 20.dp else 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             if (!wide) Mark()
-            Text("TunRay", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            Text("TunRay", Modifier.weight(1f), textAlign = readingSide(), style = MaterialTheme.typography.titleLarge)
             IconAction(R.drawable.ic_plus, t("Add servers")) { model.adding = true }
         }
         if (wide) {
             Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 32.dp), Arrangement.spacedBy(40.dp)) {
-                Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.Center) {
-                    Headline(h)
+                val left = rememberScrollState()
+                val right = rememberScrollState()
+                Column(Modifier.weight(1f).fillMaxHeight().fadeEnd(left).verticalScroll(left).padding(vertical = 16.dp)) {
+                    Headline(model, h)
                     Spacer(Modifier.height(28.dp))
-                    Controls(model, h)
+                    Controls(model, h, wide)
+                    if (h.s.servers.isNotEmpty()) TrafficWhenOn(h, Modifier.padding(top = 20.dp))
                 }
                 Column(
-                    Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
-                    Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-                ) { Details(model, h) }
+                    Modifier.weight(1f).fillMaxHeight().fadeEnd(right).verticalScroll(right).padding(vertical = 16.dp),
+                    Arrangement.spacedBy(12.dp),
+                ) {
+                    Details(model, h, wide)
+                    Quick(model, h)
+                }
             }
         } else {
             Column(Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = 560.dp).fillMaxWidth()) {
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
-                    Headline(h, Modifier.padding(horizontal = 4.dp, vertical = 12.dp))
-                    Details(model, h)
-                    Spacer(Modifier.height(4.dp))
+                val scroll = rememberScrollState()
+                Column(Modifier.weight(1f).fadeEnd(scroll).verticalScroll(scroll).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
+                    Headline(model, h, Modifier.padding(horizontal = 4.dp, vertical = if (short()) 4.dp else 12.dp))
+                    Details(model, h, wide)
                 }
-                Controls(model, h, Modifier.padding(16.dp, 12.dp))
+                Controls(model, h, wide, Modifier.padding(16.dp, if (short()) 8.dp else 12.dp))
             }
         }
     }
 }
 
 @Composable
-private fun Headline(h: HomeState, modifier: Modifier = Modifier) {
+private fun Headline(model: AppModel, h: HomeState, modifier: Modifier = Modifier) {
     val dot by animateColorAsState(nodeColor(h.status), tween(250, easing = Ease), label = "dot")
     Column(modifier, Arrangement.spacedBy(6.dp)) {
         Row(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Canvas(Modifier.size(12.dp)) { drawCircle(dot) }
+            Canvas(Modifier.size(grown(12.dp))) { drawCircle(dot) }
             val style = MaterialTheme.typography.displaySmall
             Text(
                 statusName(h.status), Modifier.weight(1f, fill = false).semantics { heading() }, style = style, maxLines = 1, softWrap = false,
-                autoSize = TextAutoSize.StepBased(20.sp, style.fontSize),
+                autoSize = TextAutoSize.StepBased(12.sp, style.fontSize),
             )
         }
         val group = h.s.servers.firstOrNull { it.id == h.s.conn.liveId }?.group.orEmpty()
@@ -159,6 +172,8 @@ private fun Headline(h: HomeState, modifier: Modifier = Modifier) {
             }
             Status.Blocked -> t("The connection ended, and apps are kept off the internet")
         }
+        // The card below says it in full.
+        if (note != null && model.problem != null) return@Column
         if (note != null) Text(note, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         else if (since != null) Clock(since)
     }
@@ -181,23 +196,58 @@ private fun Clock(since: Long) {
             delay(1000 - now % 1000)
         }
     }
-    Text(t("for {time}", "time" to clock(now - since)), style = MaterialTheme.typography.bodyLarge.tabular, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(t("for {time}", "time" to iso(clock(now - since))), style = MaterialTheme.typography.bodyLarge.tabular, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
-private fun Details(model: AppModel, h: HomeState) {
+private fun Details(model: AppModel, h: HomeState, wide: Boolean) {
     val problem = model.problem
     if (h.broken != null) {
         Problem(Message(t("The engine behind the connection didn't start."), t("Try again, or restart TunRay if it keeps failing."), h.broken))
     } else if (problem != null && h.status != Status.On) {
-        Problem(problem) { model.problem = null }
+        // Where room is short the card keeps its first sentence, so the route below still shows.
+        Problem(if (largeText() || short()) problem.copy(body = firstSentence(problem.body)) else problem) { model.problem = null }
     }
+    // At large text the way out follows the message, or it would sit far below it.
+    if (h.status == Status.Blocked && !wide && largeText()) LetOut(model)
     if (h.s.servers.isEmpty()) {
         Start(model, h.s)
         return
     }
     Route(model, h)
-    AnimatedVisibility(h.status == Status.On || h.status == Status.Reconnecting) { Traffic(h) }
+    if (!wide) TrafficWhenOn(h)
+}
+
+@Composable
+private fun firstSentence(text: String?): String? {
+    if (text == null) return null
+    val end = Regex("""[.!?。！？](?=\s|$)""").find(text) ?: return text
+    return text.substring(0, end.range.last + 1)
+}
+
+@Composable
+private fun TrafficWhenOn(h: HomeState, modifier: Modifier = Modifier) =
+    AnimatedVisibility(h.status == Status.On || h.status == Status.Reconnecting, modifier) { Traffic(h) }
+
+/** The quickest servers, on screens with room for them. */
+@Composable
+private fun Quick(model: AppModel, h: HomeState) {
+    val live = if (h.status == Status.Off) null else h.s.conn.liveId ?: h.s.conn.targetId
+    val best = h.s.servers.filter { it.id != live && it.real?.ok == true }.usable().byDelay().take(3)
+    if (best.isEmpty()) return
+    Panel {
+        Text(t("Fastest servers"), Modifier.padding(20.dp, 14.dp, 20.dp, 6.dp).semantics { heading() }, MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)
+        best.forEachIndexed { i, server ->
+            if (i > 0) Line(20.dp)
+            Row(
+                Modifier.fillMaxWidth().clickable(role = Role.Button) { model.pick(Pick(server.group, server.id)) }.heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 8.dp),
+                Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+            ) {
+                Text(unbroken(server.name), Modifier.weight(1f), textAlign = readingSide(), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Delay(server.real)
+            }
+        }
+    }
 }
 
 /** The first screen of a new install: the two ways to get servers. */
@@ -222,7 +272,7 @@ private fun Start(model: AppModel, s: Snapshot) = Panel {
     }
 }
 
-/** This phone, the server and the internet as stops on one line. The line fills as each part is proven to work. */
+/** This device, the server and the internet as stops on one line. The line fills as each part is proven to work. */
 @Composable
 private fun Route(model: AppModel, h: HomeState) = Panel {
     val pick by Prefs.pick.collectAsState()
@@ -236,17 +286,19 @@ private fun Route(model: AppModel, h: HomeState) = Panel {
     val second = if (up) Leg.Live else Leg.Rest
     Column(Modifier.padding(vertical = 6.dp)) {
         Stop(
-            t("This phone"), networkName(h.link), top = null, bottom = first,
-            node = if (h.link == Link.None) LocalSignal.current.warn else if (h.status == Status.Off) rest else nodeColor(h.status),
+            t("This device"), networkName(h.link), top = null, bottom = first,
+            node = if (h.link == Link.None) LocalSignal.current.warn else if (h.status == Status.Off || h.status == Status.Blocked) rest else nodeColor(h.status),
         )
         Stop(
             label = if (shown != null) groupName(shown.group) else if (pick.group.isEmpty()) t("All groups") else groupName(pick.group),
-            value = shown?.name ?: t("Fastest server"),
+            value = shown?.name?.let(::unbroken) ?: t("Fastest server"),
             top = first, bottom = second, node = if (up || busy) nodeColor(h.status) else rest,
-            strong = true, hint = t("Change server"), onClick = { model.open(Tab.Servers) },
+            strong = true, whole = shown != null, hint = t("Change server"), onClick = { model.open(Tab.Servers) },
         ) {
+            val window = LocalWindowInfo.current.containerDpSize
+            val roomy = window.width >= 350.dp && window.height >= 480.dp
             val ms = if (up) s.health.lastOrNull()?.ms ?: s.conn.verifiedMs else null
-            if (ms != null) Delay(Outcome("ok", ms)) else if (shown?.real != null && !busy) Delay(shown.real)
+            if (ms != null) Delay(Outcome("ok", ms), signal = roomy) else if (shown?.real != null && !busy) Delay(shown.real, signal = roomy)
         }
         val exit = s.conn.exit
         Stop(
@@ -254,13 +306,13 @@ private fun Route(model: AppModel, h: HomeState) = Panel {
             when {
                 up && exit != null -> listOfNotNull(
                     exit.country?.let { Locale.Builder().setRegion(it).build().getDisplayCountry(I18n.locale) }, iso(exit.ip),
-                ).joinToString(" · ")
-                up -> t("through your server")
-                h.status == Status.Blocked -> t("blocked")
-                h.status == Status.Off -> t("directly, without a server")
-                else -> t("waiting")
+                ).joinToString(if (largeText()) "\n" else " · ")
+                up -> t("Through your server")
+                h.status == Status.Blocked -> t("Blocked")
+                h.status == Status.Off -> t("Directly, without a server")
+                else -> t("Waiting")
             },
-            top = second, bottom = null, node = if (up) nodeColor(h.status) else rest,
+            top = second, bottom = null, node = if (up || h.status == Status.Blocked) nodeColor(h.status) else rest,
         )
     }
 }
@@ -291,25 +343,31 @@ private fun Stop(
     bottom: Leg?,
     node: Color,
     strong: Boolean = false,
+    // A server name: at large text it shrinks to fit one line rather than break inside a word.
+    whole: Boolean = false,
     hint: String? = null,
     onClick: (() -> Unit)? = null,
     trailing: @Composable () -> Unit = {},
 ) {
+    val large = largeText()
     Row(
         Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClickLabel = hint, role = Role.Button, onClick = onClick) else Modifier)
-            .height(IntrinsicSize.Min).heightIn(min = 64.dp).padding(start = 20.dp, end = 16.dp),
+            .height(IntrinsicSize.Min).heightIn(min = if (short()) 52.dp else 64.dp).padding(start = 20.dp, end = 16.dp),
         Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
     ) {
         Track(top, bottom, node)
-        Column(Modifier.weight(1f).padding(vertical = 10.dp), Arrangement.spacedBy(1.dp)) {
+        Column(Modifier.weight(1f).padding(vertical = if (short()) 5.dp else 10.dp), Arrangement.spacedBy(1.dp)) {
             Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 value, style = if (strong) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
-                maxLines = if (strong) 2 else 1, overflow = TextOverflow.Ellipsis,
+                // A word too long for the line ends in an ellipsis rather than breaking in the middle.
+                maxLines = if (large && whole) 1 else 2, overflow = TextOverflow.Ellipsis, textAlign = readingSide(),
+                autoSize = if (large && whole) TextAutoSize.StepBased(12.sp, (if (strong) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge).fontSize) else null,
             )
+            if (large) trailing()
         }
-        trailing()
-        if (onClick != null) Glyph(R.drawable.ic_chevron_right, size = 18.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!large) trailing()
+        if (onClick != null) Glyph(R.drawable.ic_chevron_right_mini, size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -326,10 +384,10 @@ private fun Track(top: Leg?, bottom: Leg?, node: Color) {
     } else {
         0f
     }
-    Canvas(Modifier.width(14.dp).fillMaxHeight()) {
+    Canvas(Modifier.width(grown(12.dp) + 2.dp).fillMaxHeight()) {
         val x = size.width / 2
         val mid = size.height / 2
-        val r = 6.dp.toPx()
+        val r = size.width / 2 - 1.dp.toPx()
         val gap = r + 4.dp.toPx()
         fun leg(kind: Leg, from: Float, to: Float) {
             val w = 3.dp.toPx()
@@ -355,10 +413,11 @@ private fun Track(top: Leg?, bottom: Leg?, node: Color) {
 @Composable
 private fun Traffic(h: HomeState) = Panel {
     Column(Modifier.padding(16.dp, 14.dp), Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) {
-            Rate(R.drawable.ic_arrow_down, t("Download@traffic"), h.speeds.down, h.s.conn.traffic?.down, Modifier.weight(1f))
-            Rate(R.drawable.ic_arrow_up, t("Upload"), h.speeds.up, h.s.conn.traffic?.up, Modifier.weight(1f))
+        val rates: @Composable (Modifier) -> Unit = {
+            Rate(R.drawable.ic_arrow_down_micro, t("Download@traffic"), h.speeds.down, h.s.conn.traffic?.down, it)
+            Rate(R.drawable.ic_arrow_up_micro, t("Upload"), h.speeds.up, h.s.conn.traffic?.up, it)
         }
+        if (largeText()) rates(Modifier.fillMaxWidth()) else Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) { rates(Modifier.weight(1f)) }
         if (h.history.size > 2) Spark(h.history)
     }
 }
@@ -402,7 +461,7 @@ private fun Spark(points: List<Long>) {
 
 /** The one big control, in reach of the thumb. */
 @Composable
-private fun Controls(model: AppModel, h: HomeState, modifier: Modifier = Modifier) {
+private fun Controls(model: AppModel, h: HomeState, wide: Boolean, modifier: Modifier = Modifier) {
     if (h.s.servers.isEmpty() && h.status == Status.Off) return
     Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         val go = h.status == Status.Off || h.status == Status.Blocked
@@ -411,10 +470,10 @@ private fun Controls(model: AppModel, h: HomeState, modifier: Modifier = Modifie
         val content by animateColorAsState(if (go) scheme.onPrimary else scheme.onSurface, tween(200, easing = Ease), label = "label")
         Button(
             { if (go) model.connect() else model.onDisconnect() },
-            Modifier.fillMaxWidth().heightIn(min = 68.dp),
+            Modifier.fillMaxWidth().heightIn(min = if (short()) 56.dp else 68.dp),
             shape = RoundedCornerShape(22.dp), colors = ButtonDefaults.buttonColors(container, content),
         ) {
-            Glyph(if (h.status == Status.Connecting) R.drawable.ic_x else R.drawable.ic_power, size = 24.dp)
+            Glyph(if (h.status == Status.Connecting) R.drawable.ic_x_mark_solid else R.drawable.ic_power_mini, size = 24.dp)
             Spacer(Modifier.width(12.dp))
             Text(
                 when (h.status) {
@@ -424,9 +483,16 @@ private fun Controls(model: AppModel, h: HomeState, modifier: Modifier = Modifie
                     Status.On, Status.Reconnecting -> t("Disconnect")
                 },
                 Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false,
-                autoSize = TextAutoSize.StepBased(16.sp, MaterialTheme.typography.titleLarge.fontSize),
+                autoSize = TextAutoSize.StepBased(10.sp, MaterialTheme.typography.titleLarge.fontSize),
             )
         }
-        if (h.status == Status.Blocked) QuietButton(t("Disconnect and let traffic out"), Modifier.fillMaxWidth()) { model.onDisconnect() }
+        if (h.status == Status.Blocked && (wide || !largeText())) LetOut(model)
     }
 }
+
+@Composable
+private fun LetOut(model: AppModel) = QuietButton(t("Disconnect and let traffic out"), Modifier.fillMaxWidth()) { model.onDisconnect() }
+
+/** A small phone, where every row has to give up some air. */
+@Composable
+private fun short() = LocalWindowInfo.current.containerDpSize.height < 600.dp

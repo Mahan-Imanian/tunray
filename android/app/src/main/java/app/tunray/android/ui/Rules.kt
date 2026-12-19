@@ -61,6 +61,7 @@ import app.tunray.android.engine.Rule
 import app.tunray.android.engine.json
 import app.tunray.android.iranianApps
 import app.tunray.android.iso
+import app.tunray.android.looksLikeSite
 import app.tunray.android.t
 import app.tunray.android.vpn.Tunnel
 import kotlinx.coroutines.Dispatchers
@@ -97,7 +98,7 @@ fun RulesContent(model: AppModel, routing: Routing, presets: List<Preset>, mode:
     Column(Modifier.fillMaxSize()) {
         TopBar(t("Rules"))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).align(Alignment.CenterHorizontally).widthIn(max = 720.dp).padding(horizontal = 16.dp)) {
-            SectionTitle(t("Apps@list"), Modifier.padding(top = 0.dp))
+            SectionTitle(t("Apps@list"), first = true)
             Panel {
                 SettingRow(
                     // With nothing ticked the choice has no effect yet.
@@ -106,16 +107,23 @@ fun RulesContent(model: AppModel, routing: Routing, presets: List<Preset>, mode:
                         AppMode.Only -> t("Only {n} apps use TunRay", "n" to apps)
                         AppMode.Except -> t("{n} apps stay outside", "n" to apps)
                     },
-                    note = t("Choose apps that use the VPN, or apps that go around it"), icon = R.drawable.ic_layout_grid,
+                    note = t("Choose apps that use the VPN, or apps that go around it"), icon = R.drawable.ic_squares_2x2,
                 ) { model.pages += Page.Apps }
             }
             SectionTitle(t("Sites"))
             Choices(listOf("rules" to t("Use the rules below"), "global" to t("Everything through the server")), routing.mode) { save(routing.copy(mode = it)) }
             Spacer(Modifier.height(12.dp))
+            if (routing.mode != "rules") {
+                Text(
+                    t("Every site goes through the server. Your rules are kept for when you turn them back on."), Modifier.padding(4.dp, 0.dp, 4.dp, 24.dp),
+                    MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+                )
+                return@Column
+            }
             Panel {
                 presets.forEachIndexed { i, p ->
                     if (i > 0) Line()
-                    SwitchRow(t(p.name), routing.rules.any { it.preset == p.id && it.enabled }, t(p.description), routing.mode == "rules") { on ->
+                    SwitchRow(t(p.name), routing.rules.any { it.preset == p.id && it.enabled }, if (p.id == "iran") t("Banks, shops and government sites keep working without the proxy") else t(p.description).trimEnd('.', '。')) { on ->
                         save(routing.copy(rules = withPreset(routing.rules, p, on)))
                     }
                 }
@@ -130,10 +138,10 @@ fun RulesContent(model: AppModel, routing: Routing, presets: List<Preset>, mode:
                 }
                 own.forEachIndexed { i, r ->
                     if (i > 0) Line()
-                    SettingRow(iso(r.match.substringAfter("domain:").substringAfter("full:")), note = actionName(r.action) + if (r.enabled) "" else " · " + t("off"), trailing = { Glyph(R.drawable.ic_pencil, size = 18.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant) }) { editing = r }
+                    SettingRow(iso(r.match.substringAfter("domain:").substringAfter("full:")), note = actionName(r.action) + if (r.enabled) "" else " · " + t("off"), trailing = { Glyph(R.drawable.ic_pencil, tint = MaterialTheme.colorScheme.onSurfaceVariant) }) { editing = r }
                 }
                 Line()
-                SettingRow(t("Add a rule"), icon = R.drawable.ic_plus, trailing = {}) { adding = true }
+                SettingRow(t("Add a rule"), trailing = { Glyph(R.drawable.ic_plus, tint = MaterialTheme.colorScheme.onSurfaceVariant) }) { adding = true }
             }
             Text(
                 t("Addresses on your own network, such as your router, always go direct."), Modifier.padding(4.dp, 12.dp, 4.dp, 24.dp),
@@ -143,7 +151,15 @@ fun RulesContent(model: AppModel, routing: Routing, presets: List<Preset>, mode:
     }
     if (adding) RuleSheet(null, { adding = false }, null) { r -> save(routing.copy(rules = listOf(r) + routing.rules)) }
     editing?.let { old ->
-        RuleSheet(old, { editing = null }, { save(routing.copy(rules = routing.rules - old)) }) { r -> save(routing.copy(rules = routing.rules.map { if (it === old) r else it })) }
+        RuleSheet(old, { editing = null }, {
+            val at = routing.rules.indexOf(old)
+            save(routing.copy(rules = routing.rules - old))
+            model.undoable(t("Rule removed")) {
+                // Other rules may have changed since, so only this one goes back.
+                val now = routingOf(Engine.settings.value)
+                if (old !in now.rules) save(now.copy(rules = now.rules.toMutableList().apply { add(at.coerceIn(0, size), old) }))
+            }
+        }) { r -> save(routing.copy(rules = routing.rules.map { if (it === old) r else it })) }
     }
 }
 
@@ -154,22 +170,28 @@ private fun actionName(action: String) = when (action) {
 }
 
 @Composable
-private fun RuleSheet(rule: Rule?, onClose: () -> Unit, onRemove: (() -> Unit)?, onSave: (Rule) -> Unit) {
+internal fun RuleSheet(rule: Rule?, onClose: () -> Unit, onRemove: (() -> Unit)?, onSave: (Rule) -> Unit) {
     var site by remember { mutableStateOf(rule?.match?.removePrefix("domain:").orEmpty()) }
     var action by remember { mutableStateOf(rule?.action ?: "direct") }
+    var wrong by remember { mutableStateOf(false) }
     Sheet(onClose, if (rule == null) t("Add a rule") else t("Edit rule")) {
-        Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(14.dp)) {
             OutlinedTextField(
-                site, { site = it }, Modifier.fillMaxWidth(), label = { Text(t("Site or address range")) }, placeholder = { Text("example.com") }, singleLine = true,
-                supportingText = { Text(t("A site covers its subdomains too. 10.0.0.0/8 works as well.")) },
+                site, { site = it; wrong = false }, Modifier.fillMaxWidth(), label = { Text(t("Site or address range")) }, placeholder = { Text("example.com") }, singleLine = true,
+                isError = wrong,
+                supportingText = { Text(if (wrong) t("Enter a site such as example.com, or a range such as 10.0.0.0/8") else t("A site covers its subdomains too. 10.0.0.0/8 works as well.")) },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr), shape = RoundedCornerShape(12.dp),
             )
             Choices(listOf("direct" to t("Direct"), "proxy" to t("Through the server"), "block" to t("Block")), action) { action = it }
             MainButton(t("Save"), Modifier.fillMaxWidth(), enabled = site.isNotBlank()) {
+                if (!looksLikeSite(site)) {
+                    wrong = true
+                    return@MainButton
+                }
                 onClose()
                 onSave((rule ?: Rule(match = "", action = action)).copy(match = site.trim().removePrefix("https://").removePrefix("http://").substringBefore("?").trimEnd('/'), action = action))
             }
-            if (onRemove != null) QuietButton(t("Remove"), Modifier.fillMaxWidth(), R.drawable.ic_trash_2, danger = true) { onClose(); onRemove() }
+            if (onRemove != null) QuietButton(t("Remove"), Modifier.fillMaxWidth(), R.drawable.ic_trash, danger = true) { onClose(); onRemove() }
         }
     }
 }
@@ -226,10 +248,10 @@ fun AppsContent(model: AppModel, list: List<AppInfo>?) {
             item("search") {
                 OutlinedTextField(
                     query, { query = it }, Modifier.fillMaxWidth().padding(bottom = 8.dp), placeholder = { Text(t("Search apps")) },
-                    leadingIcon = { Glyph(R.drawable.ic_search, size = 20.dp) }, singleLine = true, shape = RoundedCornerShape(16.dp),
+                    leadingIcon = { Glyph(R.drawable.ic_magnifying_glass) }, singleLine = true, shape = RoundedCornerShape(16.dp),
                 )
                 if (iranian.isNotEmpty() && mode == AppMode.Except && !picked.containsAll(iranian)) {
-                    QuietButton(t("Tick the {n} Iranian apps on this phone", "n" to iranian.size), Modifier.fillMaxWidth().padding(bottom = 8.dp), R.drawable.ic_map_pin) { Prefs.setApps(picked + iranian) }
+                    QuietButton(t("Tick the {n} Iranian apps on this device", "n" to iranian.size), Modifier.fillMaxWidth().padding(bottom = 8.dp), R.drawable.ic_map_pin) { Prefs.setApps(picked + iranian) }
                 }
                 SwitchRow(t("Show system apps"), system) { system = it }
             }
@@ -247,7 +269,7 @@ fun AppsContent(model: AppModel, list: List<AppInfo>?) {
                     Checkbox(app.id in picked, null, Modifier.size(48.dp))
                 }
             }
-            if (shown.isEmpty()) item("none") { Empty(R.drawable.ic_search, t("Nothing matches"), t("Turn on system apps to see more.")) }
+            if (shown.isEmpty()) item("none") { Empty(R.drawable.ic_magnifying_glass, t("Nothing matches"), t("Turn on system apps to see more.")) }
         }
     }
 }

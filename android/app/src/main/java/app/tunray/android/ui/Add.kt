@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -105,20 +106,20 @@ fun AddSheet(model: AppModel) {
                 return@Sheet
             }
             model.importProblem?.let { Problem(it, Modifier.padding(16.dp, 4.dp, 16.dp, 8.dp)) { model.importProblem = null } }
-            SettingRow(t("Paste from the clipboard"), note = t("A subscription address or one or more links"), icon = R.drawable.ic_clipboard_paste, trailing = {}, onClick = {
+            SettingRow(t("Paste from the clipboard"), note = t("A subscription address or one or more links"), icon = R.drawable.ic_clipboard_document, trailing = {}, onClick = {
                 val text = clipboard(context)
                 if (text.isNullOrBlank()) model.say(t("The clipboard is empty")) else if (!looksImportable(text)) way = Way.Type else model.import(text, close)
             })
             SettingRow(t("Scan a QR code"), icon = R.drawable.ic_qr_code, trailing = {}, onClick = { camera.launch(Manifest.permission.CAMERA) })
-            SettingRow(t("Open a picture of a QR code"), icon = R.drawable.ic_image, trailing = {}, onClick = {
+            SettingRow(t("Open a picture of a QR code"), icon = R.drawable.ic_photo, trailing = {}, onClick = {
                 photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             })
-            SettingRow(t("Open a file"), icon = R.drawable.ic_file_text, trailing = {}, onClick = { file.launch(arrayOf("*/*")) })
+            SettingRow(t("Open a file"), icon = R.drawable.ic_folder_open, trailing = {}, onClick = { file.launch(arrayOf("*/*")) })
             SettingRow(t("Type or edit it"), icon = R.drawable.ic_pencil, trailing = {}, onClick = { way = Way.Type })
         }
         Way.Type -> Sheet(close, t("Links or subscription address")) { TypeIn(model, remember { clipboard(context)?.takeIf(::looksImportable).orEmpty() }, close) }
         Way.Scan -> Sheet(close, t("Scan a QR code"), t("Hold the code inside the frame.")) {
-            Scanner(Modifier.padding(horizontal = 20.dp).widthIn(max = 420.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(20.dp)).align(Alignment.CenterHorizontally)) { text ->
+            Scanner(Modifier.padding(horizontal = 16.dp).widthIn(max = 420.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(20.dp)).align(Alignment.CenterHorizontally)) { text ->
                 way = Way.Pick
                 model.import(text, close)
             }
@@ -130,11 +131,11 @@ fun AddSheet(model: AppModel) {
 private fun TypeIn(model: AppModel, start: String, done: () -> Unit) {
     var text by remember { mutableStateOf(start) }
     val ready = looksImportable(text)
-    Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
             text, { text = it }, Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 240.dp),
             placeholder = { Text("vless://…", style = MaterialTheme.typography.bodyMedium) },
-            textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr), shape = RoundedCornerShape(16.dp),
+            textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr, lineBreak = LineBreak.Simple), shape = RoundedCornerShape(16.dp),
             supportingText = {
                 Text(if (text.isBlank()) t("One link per line, or a whole subscription.") else if (!ready) t("This doesn't look like server links yet.") else if (subscriptionUrl(text) != null) t("A subscription address. It updates by itself from now on.") else t("Ready to add"))
             },
@@ -180,7 +181,7 @@ fun WarpButton(model: AppModel, s: Snapshot, modifier: Modifier = Modifier) {
                     "search" -> t("Trying ways to reach WARP…")
                     else -> t("Checking the best ones…")
                 },
-                Modifier.fillMaxWidth(), R.drawable.ic_x,
+                Modifier.fillMaxWidth(), R.drawable.ic_x_mark,
             ) { model.run { Engine.request("cancel_warp_scan") } }
         } else {
             QuietButton(t("Find a WARP connection"), Modifier.fillMaxWidth(), R.drawable.ic_cloud) { model.run { Engine.request("scan_warp") } }

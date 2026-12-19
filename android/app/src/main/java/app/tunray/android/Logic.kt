@@ -11,6 +11,20 @@ import app.tunray.android.engine.Snapshot
 import app.tunray.android.engine.Sub
 import java.util.Locale
 
+/** An address range must not be wider than its address. Anything else after a slash is a page of a site. */
+private fun rangeFits(text: String): Boolean {
+    val address = text.substringBefore('/')
+    val bits = text.substringAfter('/', "").toIntOrNull() ?: return true
+    return when {
+        Regex("""^[\d.]+$""").matches(address) -> bits <= 32
+        Regex("""^[\da-f:]+$""", RegexOption.IGNORE_CASE).matches(address) && ':' in address -> bits <= 128
+        else -> true
+    }
+}
+
+/** Something a rule can match: a site, an address or a range. The engine has the last word. */
+fun looksLikeSite(text: String) = rangeFits(text.trim()) && Regex("""^(https?://|domain:|full:|keyword:)?[\p{L}\p{N}.*_:/?=&%\[\]-]*[\p{L}\p{N}][\p{L}\p{N}.*_:/?=&%\[\]-]*$""", RegexOption.IGNORE_CASE).matches(text.trim())
+
 /** A test result older than this says little about the server now. */
 const val FRESH_MS = 10 * 60_000L
 
@@ -73,7 +87,7 @@ fun Server.matches(query: String): Boolean {
 }
 
 /** "VLESS · REALITY · TCP", without the parts that say nothing. */
-fun Server.kind() = listOf(protocol, security, transport).filter { it.isNotBlank() && !it.equals("none", true) }.distinctBy { it.uppercase() }.joinToString(" · ")
+fun Server.kind(parts: Int = 3) = listOf(protocol, security, transport).filter { it.isNotBlank() && !it.equals("none", true) }.distinctBy { it.uppercase() }.take(parts).joinToString(" · ")
 
 /** Bytes with three digits at most. Latin digits in every language, as elsewhere in the app. */
 fun bytes(n: Long): String {

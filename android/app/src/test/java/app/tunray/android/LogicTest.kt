@@ -128,13 +128,25 @@ class LogicTest {
 
     @Test
     fun `one thing is not written as many`() {
-        assertEquals("1 server", t("{n} servers", "n" to 1))
-        assertEquals("21 servers", t("{n} servers", "n" to 21))
+        assertEquals("1\u00A0server", t("{n} servers", "n" to 1))
+        assertEquals("21\u00A0servers", t("{n} servers", "n" to 21))
+    }
+
+    @Test
+    fun `words that belong together stay on one line`() {
+        assertEquals("Tests the group every 15\u00A0minutes while\u00A0connected", t("Tests the group every 15 minutes while connected"))
+        assertEquals("No servers yet", t("No servers yet"))
+        assertEquals("🇩🇪\u00A0Frankfurt 1", unbroken("🇩🇪 Frankfurt 1"))
     }
 
     @Test
     fun `iranian apps are found by package`() {
         assertTrue(iranianApps("ir.example.bank"))
         assertFalse(iranianApps("org.mozilla.firefox"))
+    }
+
+    @Test fun `a rule takes a site or a range and refuses a sentence`() {
+        for (good in listOf("example.com", "*.example.org", "https://www.example.com/news?x=1", "10.0.0.0/8", "2001:db8::/32", "full:api.example.com", "пример.рф", "ir", "example.com/2024", "example.com/news/100")) assertTrue(good, looksLikeSite(good))
+        for (bad in listOf("", "not a site", "a,b", "...", "ex@mple", "10.0.0.0/99", "2001:db8::/200")) assertFalse(bad, looksLikeSite(bad))
     }
 }
