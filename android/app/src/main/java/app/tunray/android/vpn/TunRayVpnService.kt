@@ -11,10 +11,12 @@ import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
+import androidx.compose.runtime.snapshotFlow
 import androidx.core.app.ServiceCompat
 import app.tunray.android.AppMode
 import app.tunray.android.Choice
 import app.tunray.android.Pick
+import app.tunray.android.I18n
 import app.tunray.android.Prefs
 import app.tunray.android.choose
 import app.tunray.android.engine.Engine
@@ -54,7 +56,9 @@ class TunRayVpnService : VpnService() {
     override fun onCreate() {
         super.onCreate()
         scope.launch {
-            combine(Tunnel.status, Engine.state) { status, s -> Triple(status, s.conn.liveId ?: s.conn.targetId, s.conn.since) }
+            combine(Tunnel.status, Engine.state, snapshotFlow { I18n.lang }) { status, s, lang ->
+                listOf(status, s.conn.liveId ?: s.conn.targetId, s.conn.since, lang)
+            }
                 .distinctUntilChanged()
                 .collect { if (work != null) showNotification() }
         }
@@ -64,7 +68,10 @@ class TunRayVpnService : VpnService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        showNotification()
+        if (!showNotification()) {
+            scope.launch { finish() }
+            return START_NOT_STICKY
+        }
         when (intent?.action) {
             DISCONNECT -> {
                 scope.launch { finish() }
@@ -84,9 +91,12 @@ class TunRayVpnService : VpnService() {
         return START_STICKY
     }
 
-    private fun showNotification() {
+    /** From Android 14 this is refused once another VPN app has taken over. */
+    private fun showNotification(): Boolean {
         val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED else 0
-        ServiceCompat.startForeground(this, Notify.ID, Notify.connection(this, Tunnel.status.value, Engine.state.value), type)
+        return runCatching {
+            ServiceCompat.startForeground(this, Notify.ID, Notify.connection(this, Tunnel.status.value, Engine.state.value), type)
+        }.isSuccess
     }
 
     /** Connects, and connects again when the connection ends without the user asking for it. */

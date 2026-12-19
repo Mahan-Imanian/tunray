@@ -6,7 +6,9 @@ package app.tunray.android.vpn
 import android.content.Context
 import android.content.Intent
 import android.net.VpnService
+import androidx.compose.runtime.snapshotFlow
 import androidx.core.content.ContextCompat
+import app.tunray.android.I18n
 import app.tunray.android.Prefs
 import app.tunray.android.Status
 import app.tunray.android.engine.Engine
@@ -36,6 +38,12 @@ object Tunnel {
             }.collect { current.value = it }
         }
         scope.launch { status.drop(1).collect { QuickTile.refresh(context) } }
+        scope.launch {
+            snapshotFlow { I18n.lang }.drop(1).collect {
+                Notify.createChannels(context)
+                QuickTile.refresh(context)
+            }
+        }
     }
 
     /** Null when Android already lets TunRay run a VPN, otherwise the screen that asks. */
