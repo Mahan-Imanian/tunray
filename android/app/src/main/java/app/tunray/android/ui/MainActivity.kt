@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
+package app.tunray.android.ui
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.compositionContext
+import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import app.tunray.android.I18n
+import app.tunray.android.Prefs
+import app.tunray.android.Status
+import app.tunray.android.engine.Engine
+import app.tunray.android.engine.Notice
+import app.tunray.android.vpn.Notify
+import app.tunray.android.vpn.Tunnel
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.put
+
+class MainActivity : ComponentActivity() {
+    private val model = AppModel()
+
+    private val vpnAnswer = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (it.resultCode == Activity.RESULT_OK) start() else refused()
+    }
+    private val notifyAnswer = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        I18n.load(this)
+        model.restore(savedInstanceState)
+        model.onConnect = ::connect
+        model.onDisconnect = { Tunnel.disconnect(this) }
+        // Compose would follow Android's animation settings otherwise. TunRay has its own switch.
+        window.decorView.compositionContext = window.decorView.createLifecycleAwareWindowRecomposer(Motion, lifecycle)
+        setContent {
+            val theme by Prefs.theme.collectAsState()
+            val dark = isDark(theme)
+            LaunchedEffect(dark) {
+                val bars = if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0x66000000)
+                enableEdgeToEdge(bars, bars)
+            }
+            TunRayTheme(dark) { Root(model) }
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                Engine.ready.first { it }
+                // Speeds are only counted while someone can see them.
+                watchTraffic(true)
+                try {
+                    awaitCancellation()
+                } finally {
+                    withContext(NonCancellable) { watchTraffic(false) }
+                }
+            }
+        }
+        lifecycleScope.launch {
+            Tunnel.status.first { it == Status.On }
+            askForNotifications()
+        }
+        if (savedInstanceState == null) handle(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handle(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        model.save(outState)
+    }
+
+    private suspend fun watchTraffic(on: Boolean) {
+        runCatching { Engine.request("watch_traffic") { put("on", on) } }
+    }
+
+    private fun handle(intent: Intent) {
+        when (intent.action) {
+            CONNECT -> connect()
+            // Another app can send these, so the user confirms them first.
+            Intent.ACTION_VIEW -> intent.dataString?.let { model.offer = it }
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)?.let { model.offer = it }
+        }
+    }
+
+    private fun connect() {
+        when {
+            Tunnel.permission(this) == null -> start()
+            !Prefs.welcomed.value -> model.explainVpn = ::ask
+            else -> ask()
+        }
+    }
+
+    private fun ask() {
+        val question = Tunnel.permission(this) ?: return start()
+        runCatching { vpnAnswer.launch(question) }.onFailure { refused() }
+    }
+
+    private fun refused() {
+        Engine.notices.tryEmit(Notice(level = "error", kind = "vpn_permission"))
+    }
+
+    private fun start() = Tunnel.connect(this)
+
+    private fun askForNotifications() {
+        if (Build.VERSION.SDK_INT < 33) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        notifyAnswer.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        visible = true
+        Notify.clearFailed(this)
+    }
+
+    override fun onStop() {
+        visible = false
+        super.onStop()
+    }
+
+    companion object {
+        const val CONNECT = "app.tunray.android.ui.CONNECT"
+        /** Someone is looking at the app, so it shows problems itself. */
+        var visible = false
+            private set
+    }
+}

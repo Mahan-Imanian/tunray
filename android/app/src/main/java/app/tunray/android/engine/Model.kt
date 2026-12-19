@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
+package app.tunray.android.engine
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+
+/** What the engine sends, from core/crates/vpn-ipc. Fields the app doesn't use are left out. */
+val json = Json {
+    ignoreUnknownKeys = true
+    coerceInputValues = true
+    encodeDefaults = true
+}
+
+@Serializable
+data class Outcome(
+    val result: String,
+    val ms: Int? = null,
+    val reason: String? = null,
+    @SerialName("bytes_per_sec") val bytesPerSec: Long? = null,
+) {
+    val ok get() = result == "ok" || result == "reachable"
+    val failed get() = result == "failed" || result == "unsupported"
+}
+
+@Serializable
+data class Server(
+    val id: String,
+    val name: String,
+    val group: String = "",
+    val protocol: String = "",
+    val transport: String = "",
+    val security: String = "",
+    val real: Outcome? = null,
+    @SerialName("tested_at") val testedAt: Long? = null,
+    @SerialName("vpn_only") val vpnOnly: Boolean = false,
+    val speed: Outcome? = null,
+    val warp: JsonObject? = null,
+)
+
+@Serializable
+data class Totals(@SerialName("up_total") val up: Long = 0, @SerialName("down_total") val down: Long = 0)
+
+@Serializable
+data class Exit(val ip: String, val country: String? = null)
+
+@Serializable
+enum class Phase {
+    @SerialName("off") Off,
+    @SerialName("connecting") Connecting,
+    @SerialName("on") On,
+}
+
+@Serializable
+data class Conn(
+    val phase: Phase = Phase.Off,
+    @SerialName("live_id") val liveId: String? = null,
+    @SerialName("target_id") val targetId: String? = null,
+    @SerialName("verified_ms") val verifiedMs: Int? = null,
+    val since: Long? = null,
+    val traffic: Totals? = null,
+    val exit: Exit? = null,
+)
+
+@Serializable
+data class Testing(val kind: String, val done: Int = 0, val total: Int = 0, val background: Boolean = false)
+
+@Serializable
+data class Core(val version: String = "", val verified: Boolean = true, val error: String? = null)
+
+@Serializable
+data class Health(val at: Long, val ms: Int? = null)
+
+@Serializable
+data class SubInfo(
+    val upload: Long? = null,
+    val download: Long? = null,
+    val total: Long? = null,
+    val expire: Long? = null,
+)
+
+@Serializable
+data class Sub(
+    val id: String,
+    val name: String,
+    val url: String = "",
+    @SerialName("updated_at") val updatedAt: Long? = null,
+    val error: String? = null,
+    val auto: Boolean = true,
+    val count: Int = 0,
+    val updating: Boolean = false,
+    val info: SubInfo? = null,
+)
+
+@Serializable
+data class WarpScan(val stage: String, val error: String? = null, val background: Boolean = false, val found: List<WarpFound> = emptyList()) {
+    val running get() = stage in setOf("keys", "search", "confirm", "upload")
+}
+
+@Serializable
+data class WarpFound(val id: String, val lane: String, val ms: Int = 0)
+
+@Serializable
+data class Snapshot(
+    val servers: List<Server> = emptyList(),
+    val conn: Conn = Conn(),
+    val testing: Testing? = null,
+    val core: Core = Core(),
+    val health: List<Health> = emptyList(),
+    val subs: List<Sub> = emptyList(),
+    @SerialName("warp_scan") val warpScan: WarpScan? = null,
+)
+
+@Serializable
+data class Rule(
+    val id: String = "",
+    val match: String,
+    val action: String,
+    val enabled: Boolean = true,
+    val preset: String? = null,
+)
+
+@Serializable
+data class Preset(val id: String, val name: String, val description: String, val matchers: List<String>, val action: String)
+
+@Serializable
+data class Routing(val mode: String = "rules", val rules: List<Rule> = emptyList())
+
+@Serializable
+data class Activity(val host: String, val port: Int = 0, val outbound: String = "proxy", val count: Long = 0, val last: Long = 0)
+
+@Serializable
+data class LogLine(val at: Long, val level: String, val source: String, val line: String)
+
+@Serializable
+data class ImportSummary(
+    val added: Int = 0,
+    val duplicates: Int = 0,
+    val skipped: List<String> = emptyList(),
+    val ids: List<String> = emptyList(),
+    val group: String? = null,
+    val subscriptions: Int = 0,
+    val waiting: String? = null,
+)
+
+@Serializable
+data class SubUpdate(val name: String, val added: Int = 0, val removed: Int = 0, val total: Int = 0, val error: String? = null)
+
+@Serializable
+data class Notice(
+    val level: String = "info",
+    val title: String = "",
+    val detail: String? = null,
+    val kind: String? = null,
+    val server: String? = null,
+    val kept: String? = null,
+    val diagnosis: String? = null,
+    val amount: Long? = null,
+    val cause: String? = null,
+)
+
+data class Speeds(val up: Long = 0, val down: Long = 0)

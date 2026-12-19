@@ -1,0 +1,2 @@
+-keep class app.tunray.android.engine.Native { *; }
+-keep interface app.tunray.android.engine.Native$Sink { *; }

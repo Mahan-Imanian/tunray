@@ -1,0 +1,259 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
+package app.tunray.android.ui
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.graphics.drawable.Drawable
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.graphics.drawable.toBitmap
+import app.tunray.android.AppMode
+import app.tunray.android.Prefs
+import app.tunray.android.R
+import app.tunray.android.Status
+import app.tunray.android.engine.Engine
+import app.tunray.android.engine.Preset
+import app.tunray.android.engine.Routing
+import app.tunray.android.engine.Rule
+import app.tunray.android.engine.json
+import app.tunray.android.iranianApps
+import app.tunray.android.iso
+import app.tunray.android.t
+import app.tunray.android.vpn.Tunnel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
+
+fun routingOf(settings: JsonObject): Routing = settings["routing"]?.let { runCatching { json.decodeFromJsonElement<Routing>(it) }.getOrNull() } ?: Routing()
+
+fun presetsOf(settings: JsonObject): List<Preset> = settings["presets"]?.let { runCatching { json.decodeFromJsonElement<List<Preset>>(it) }.getOrNull() }.orEmpty()
+
+/** The rules with a preset switched on or off. */
+fun withPreset(rules: List<Rule>, p: Preset, on: Boolean): List<Rule> {
+    val others = rules.filter { it.preset != p.id }
+    return if (on) others + p.matchers.map { Rule(match = it, action = p.action, preset = p.id) } else others
+}
+
+@Composable
+fun RulesScreen(model: AppModel) {
+    val settings by Engine.settings.collectAsState()
+    val mode by Prefs.appMode.collectAsState()
+    val apps by Prefs.apps.collectAsState()
+    RulesContent(model, routingOf(settings), presetsOf(settings), mode, apps.size)
+}
+
+@Composable
+fun RulesContent(model: AppModel, routing: Routing, presets: List<Preset>, mode: AppMode, apps: Int) {
+    fun save(next: Routing) = model.setting { put("routing", json.encodeToJsonElement(next)) }
+    val own = routing.rules.filter { it.preset == null }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Rule?>(null) }
+
+    Column(Modifier.fillMaxSize()) {
+        TopBar(t("Rules"))
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).align(Alignment.CenterHorizontally).widthIn(max = 720.dp).padding(horizontal = 16.dp)) {
+            SectionTitle(t("Apps@list"), Modifier.padding(top = 0.dp))
+            Panel {
+                SettingRow(
+                    // With nothing ticked the choice has no effect yet.
+                    when (if (apps == 0) AppMode.All else mode) {
+                        AppMode.All -> t("Every app uses TunRay")
+                        AppMode.Only -> t("Only {n} apps use TunRay", "n" to apps)
+                        AppMode.Except -> t("{n} apps stay outside", "n" to apps)
+                    },
+                    note = t("Choose apps that use the VPN, or apps that go around it"), icon = R.drawable.ic_layout_grid,
+                ) { model.pages += Page.Apps }
+            }
+            SectionTitle(t("Sites"))
+            Choices(listOf("rules" to t("Use the rules below"), "global" to t("Everything through the server")), routing.mode) { save(routing.copy(mode = it)) }
+            Spacer(Modifier.height(12.dp))
+            Panel {
+                presets.forEachIndexed { i, p ->
+                    if (i > 0) Line()
+                    SwitchRow(t(p.name), routing.rules.any { it.preset == p.id && it.enabled }, t(p.description), routing.mode == "rules") { on ->
+                        save(routing.copy(rules = withPreset(routing.rules, p, on)))
+                    }
+                }
+            }
+            SectionTitle(t("Your own rules"))
+            Panel {
+                if (own.isEmpty()) {
+                    Text(
+                        t("Send one site straight to the internet, through the server, or nowhere. The first rule that matches wins."),
+                        Modifier.padding(16.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                own.forEachIndexed { i, r ->
+                    if (i > 0) Line()
+                    SettingRow(iso(r.match.substringAfter("domain:").substringAfter("full:")), note = actionName(r.action) + if (r.enabled) "" else " · " + t("off"), trailing = { Glyph(R.drawable.ic_pencil, size = 18.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant) }) { editing = r }
+                }
+                Line()
+                SettingRow(t("Add a rule"), icon = R.drawable.ic_plus, trailing = {}) { adding = true }
+            }
+            Text(
+                t("Addresses on your own network, such as your router, always go direct."), Modifier.padding(4.dp, 12.dp, 4.dp, 24.dp),
+                MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+    if (adding) RuleSheet(null, { adding = false }, null) { r -> save(routing.copy(rules = listOf(r) + routing.rules)) }
+    editing?.let { old ->
+        RuleSheet(old, { editing = null }, { save(routing.copy(rules = routing.rules - old)) }) { r -> save(routing.copy(rules = routing.rules.map { if (it === old) r else it })) }
+    }
+}
+
+private fun actionName(action: String) = when (action) {
+    "direct" -> t("Goes direct")
+    "block" -> t("Blocked")
+    else -> t("Through the server")
+}
+
+@Composable
+private fun RuleSheet(rule: Rule?, onClose: () -> Unit, onRemove: (() -> Unit)?, onSave: (Rule) -> Unit) {
+    var site by remember { mutableStateOf(rule?.match?.removePrefix("domain:").orEmpty()) }
+    var action by remember { mutableStateOf(rule?.action ?: "direct") }
+    Sheet(onClose, if (rule == null) t("Add a rule") else t("Edit rule")) {
+        Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(14.dp)) {
+            OutlinedTextField(
+                site, { site = it }, Modifier.fillMaxWidth(), label = { Text(t("Site or address range")) }, placeholder = { Text("example.com") }, singleLine = true,
+                supportingText = { Text(t("A site covers its subdomains too. 10.0.0.0/8 works as well.")) },
+                textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr), shape = RoundedCornerShape(12.dp),
+            )
+            Choices(listOf("direct" to t("Direct"), "proxy" to t("Through the server"), "block" to t("Block")), action) { action = it }
+            MainButton(t("Save"), Modifier.fillMaxWidth(), enabled = site.isNotBlank()) {
+                onClose()
+                onSave((rule ?: Rule(match = "", action = action)).copy(match = site.trim().removePrefix("https://").removePrefix("http://").substringBefore("?").trimEnd('/'), action = action))
+            }
+            if (onRemove != null) QuietButton(t("Remove"), Modifier.fillMaxWidth(), R.drawable.ic_trash_2, danger = true) { onClose(); onRemove() }
+        }
+    }
+}
+
+data class AppInfo(val id: String, val name: String, val system: Boolean, val icon: Drawable?)
+
+private fun installed(context: Context): List<AppInfo> {
+    val pm = context.packageManager
+    return pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).map { it.activityInfo.applicationInfo }
+        .distinctBy { it.packageName }.filter { it.packageName != context.packageName }
+        .map { AppInfo(it.packageName, pm.getApplicationLabel(it).toString(), it.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == ApplicationInfo.FLAG_SYSTEM, pm.getApplicationIcon(it)) }
+        .sortedBy { it.name.lowercase() }
+}
+
+@Composable
+fun AppsScreen(model: AppModel) {
+    val context = LocalContext.current
+    val list by produceState<List<AppInfo>?>(null) { value = withContext(Dispatchers.IO) { installed(context) } }
+    AppsContent(model, list)
+}
+
+@Composable
+fun AppsContent(model: AppModel, list: List<AppInfo>?) {
+    val mode by Prefs.appMode.collectAsState()
+    val picked by Prefs.apps.collectAsState()
+    val status by Tunnel.status.collectAsState()
+    var query by rememberSaveable { mutableStateOf("") }
+    var system by rememberSaveable { mutableStateOf(false) }
+    // Picked apps start on top and stay put while the user ticks others.
+    val first = remember(list) { picked }
+    val shown = list.orEmpty().filter { (system || !it.system || it.id in first) && (query.isBlank() || it.name.contains(query.trim(), true) || it.id.contains(query.trim(), true)) }
+        .sortedBy { it.id !in first }
+    val iranian = remember(list) { list.orEmpty().map { it.id }.filter(::iranianApps) }
+
+    Column(Modifier.fillMaxSize()) {
+        TopBar(t("Apps@list"), { model.pages.removeAt(model.pages.lastIndex) })
+        LazyColumn(Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = 720.dp), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp)) {
+            item("mode") {
+                Choices(listOf(AppMode.All to t("All apps"), AppMode.Only to t("Only these"), AppMode.Except to t("All but these")), mode) { Prefs.set(it) }
+                Text(
+                    when (mode) {
+                        AppMode.All -> t("Every app's traffic goes through TunRay.")
+                        AppMode.Only -> if (picked.isEmpty()) t("Pick at least one app. Until then, every app uses TunRay.") else t("The ticked apps use TunRay. Everything else goes direct.")
+                        AppMode.Except -> t("The ticked apps go around TunRay, as banking apps often need.")
+                    } + if (mode != AppMode.All && status != Status.Off) " " + t("A change reconnects for a moment.") else "",
+                    Modifier.padding(4.dp, 12.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            if (mode == AppMode.All) return@LazyColumn
+            if (list == null) {
+                item("wait") { Box(Modifier.fillMaxWidth().padding(40.dp), Alignment.Center) { CircularProgressIndicator() } }
+                return@LazyColumn
+            }
+            item("search") {
+                OutlinedTextField(
+                    query, { query = it }, Modifier.fillMaxWidth().padding(bottom = 8.dp), placeholder = { Text(t("Search apps")) },
+                    leadingIcon = { Glyph(R.drawable.ic_search, size = 20.dp) }, singleLine = true, shape = RoundedCornerShape(16.dp),
+                )
+                if (iranian.isNotEmpty() && mode == AppMode.Except && !picked.containsAll(iranian)) {
+                    QuietButton(t("Tick the {n} Iranian apps on this phone", "n" to iranian.size), Modifier.fillMaxWidth().padding(bottom = 8.dp), R.drawable.ic_map_pin) { Prefs.setApps(picked + iranian) }
+                }
+                SwitchRow(t("Show system apps"), system) { system = it }
+            }
+            items(shown, { it.id }) { app ->
+                Row(
+                    Modifier.fillMaxWidth().toggleable(app.id in picked, role = Role.Checkbox) { on -> Prefs.setApps(if (on) picked + app.id else picked - app.id) }
+                        .heightIn(min = 60.dp).padding(start = 12.dp, end = 4.dp),
+                    Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+                ) {
+                    AppIcon(app)
+                    Column(Modifier.weight(1f)) {
+                        Text(app.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Ltr(app.id, Modifier.fillMaxWidth(), MaterialTheme.typography.bodySmall, MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Checkbox(app.id in picked, null, Modifier.size(48.dp))
+                }
+            }
+            if (shown.isEmpty()) item("none") { Empty(R.drawable.ic_search, t("Nothing matches"), t("Turn on system apps to see more.")) }
+        }
+    }
+}
+
+@Composable
+private fun AppIcon(app: AppInfo) {
+    val image by produceState<ImageBitmap?>(null, app.id) { value = withContext(Dispatchers.Default) { app.icon?.toBitmap(96, 96)?.asImageBitmap() } }
+    Box(Modifier.size(40.dp)) { image?.let { Image(it, null, Modifier.fillMaxSize()) } }
+}

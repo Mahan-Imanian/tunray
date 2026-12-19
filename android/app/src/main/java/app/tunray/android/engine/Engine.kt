@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
+package app.tunray.android.engine
+
+import android.content.Context
+import android.system.Os
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import kotlinx.serialization.json.put
+
+class EngineError(message: String) : Exception(message)
+
+/** The one engine of the process: its state as flows, and its requests as suspending calls. */
+object Engine {
+    val state = MutableStateFlow(Snapshot())
+    val ready = MutableStateFlow(false)
+    /** The engine's settings as it sent them. Saved back whole, so fields this app doesn't know survive. */
+    val settings = MutableStateFlow(JsonObject(emptyMap()))
+    val speeds = MutableStateFlow(Speeds())
+    /** Download speeds of the last minute, oldest first. */
+    val downHistory = MutableStateFlow<List<Long>>(emptyList())
+    val activity = MutableStateFlow<List<Activity>>(emptyList())
+    val logs = MutableStateFlow<List<LogLine>>(emptyList())
+    val notices = MutableSharedFlow<Notice>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    /** A server got a new id: old to new. */
+    val moved = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    private val nextId = AtomicLong(1)
+    private val waiting = ConcurrentHashMap<Long, CompletableDeferred<JsonElement>>()
+    @Volatile private var started = false
+
+    @Synchronized
+    fun start(context: Context) {
+        if (started) return
+        val app = context.applicationContext
+        // Rust and Go both ask for a temp folder, and Android has no shared one.
+        Os.setenv("TMPDIR", app.cacheDir.path, true)
+        Os.setenv("HOME", app.filesDir.path, true)
+        Native.start(
+            File(app.filesDir, "engine").path,
+            app.applicationInfo.nativeLibraryDir,
+            File(app.cacheDir, "shared").path,
+            object : Native.Sink {
+                override fun onLine(line: String) = receive(line)
+            },
+        )
+        started = true
+    }
+
+    /** Asks for the first state, after [start]. */
+    suspend fun hello() {
+        state.value = json.decodeFromJsonElement(request("hello") { put("version", 1) })
+        ready.value = true
+        loadSettings()
+    }
+
+    suspend fun loadSettings() {
+        settings.value = request("get_settings").jsonObject
+    }
+
+    /** Changes some settings. A refused change throws, and the old ones stay. */
+    suspend fun setSettings(change: JsonObjectBuilder.() -> Unit) {
+        val next = JsonObject(settings.value + buildJsonObject(change))
+        val saved = request("set_settings") { put("settings", next) }
+        if (saved is JsonObject && "routing" in saved) settings.value = saved else loadSettings()
+    }
+
+    suspend fun request(type: String, fields: JsonObjectBuilder.() -> Unit = {}): JsonElement {
+        val id = nextId.getAndIncrement()
+        val reply = CompletableDeferred<JsonElement>()
+        waiting[id] = reply
+        val message = buildJsonObject {
+            put("id", id)
+            put("req", buildJsonObject {
+                put("type", type)
+                fields()
+            })
+        }
+        try {
+            Native.send(message.toString())
+            return reply.await()
+        } finally {
+            waiting.remove(id)
+        }
+    }
+
+    internal fun receive(line: String) {
+        val message = runCatching { json.parseToJsonElement(line).jsonObject }.getOrNull() ?: return
+        val id = message["id"]?.jsonPrimitive?.long
+        if (id != null) {
+            val reply = waiting.remove(id) ?: return
+            val data = message["data"] ?: JsonPrimitive(null as String?)
+            if (message["ok"]?.jsonPrimitive?.contentOrNull == "true") {
+                reply.complete(data)
+            } else {
+                val why = (data as? JsonPrimitive)?.contentOrNull ?: (data as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull
+                reply.completeExceptionally(EngineError(why ?: data.toString()))
+            }
+            return
+        }
+        // One event the app can't read is skipped. The next state brings everything up to date.
+        runCatching { event(message["event"]?.jsonObject ?: return) }
+    }
+
+    private fun event(e: JsonObject) {
+        when (e["type"]?.jsonPrimitive?.content) {
+            "state" -> {
+                val next: Snapshot = json.decodeFromJsonElement(e.getValue("snapshot"))
+                state.value = next
+                if (next.conn.phase != Phase.On) {
+                    speeds.value = Speeds()
+                    downHistory.value = emptyList()
+                }
+            }
+            "test_result" -> result(e) { s, r -> if (e["kind"]?.jsonPrimitive?.content == "real") s.copy(real = r, testedAt = System.currentTimeMillis()) else s }
+            "speed_result" -> result(e) { s, r -> s.copy(speed = r) }
+            "warp_scan" -> {
+                val scan: WarpScan = json.decodeFromJsonElement(e.getValue("scan"))
+                state.update { it.copy(warpScan = scan) }
+            }
+            "server_moved" -> moved.tryEmit(e.getValue("from").jsonPrimitive.content to e.getValue("to").jsonPrimitive.content)
+            "notice" -> notices.tryEmit(json.decodeFromJsonElement<Notice>(e))
+            "log" -> {
+                val entry: LogLine = json.decodeFromJsonElement(e.getValue("entry"))
+                logs.update { (it + entry).takeLast(500) }
+            }
+            "activity" -> {
+                // Only the entries that changed.
+                val changed: List<Activity> = json.decodeFromJsonElement(e.getValue("entries") as JsonArray)
+                activity.update { old -> mergeActivity(old, changed) }
+            }
+            "health" -> {
+                val point: Health = json.decodeFromJsonElement(e.getValue("point"))
+                state.update { it.copy(health = (it.health + point).takeLast(60)) }
+            }
+            "traffic" -> {
+                val now = Speeds(e.getValue("up_per_sec").jsonPrimitive.long, e.getValue("down_per_sec").jsonPrimitive.long)
+                speeds.value = now
+                downHistory.update { (it + now.down).takeLast(60) }
+                val totals: Totals = json.decodeFromJsonElement(e)
+                state.update { it.copy(conn = it.conn.copy(traffic = totals)) }
+            }
+        }
+    }
+
+    private fun result(e: JsonObject, apply: (Server, Outcome) -> Server) {
+        val id = e.getValue("id").jsonPrimitive.content
+        val outcome: Outcome = json.decodeFromJsonElement(e.getValue("result"))
+        val done = e["done"]?.jsonPrimitive?.int ?: 0
+        val total = e["total"]?.jsonPrimitive?.int ?: 0
+        state.update { s ->
+            s.copy(
+                servers = s.servers.map { if (it.id == id) apply(it, outcome) else it },
+                testing = s.testing?.copy(done = done, total = total),
+            )
+        }
+    }
+}
+
+internal fun mergeActivity(old: List<Activity>, changed: List<Activity>): List<Activity> {
+    val key = { a: Activity -> Triple(a.host, a.port, a.outbound) }
+    return (old.associateBy(key) + changed.associateBy(key)).values.sortedByDescending { it.last }.take(300)
+}

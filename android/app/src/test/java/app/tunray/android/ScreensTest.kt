@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
+package app.tunray.android
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import app.tunray.android.engine.Activity
+import app.tunray.android.engine.Conn
+import app.tunray.android.engine.Core
+import app.tunray.android.engine.Exit
+import app.tunray.android.engine.Health
+import app.tunray.android.engine.LogLine
+import app.tunray.android.engine.Outcome
+import app.tunray.android.engine.Phase
+import app.tunray.android.engine.Preset
+import app.tunray.android.engine.Routing
+import app.tunray.android.engine.Rule
+import app.tunray.android.engine.Server
+import app.tunray.android.engine.Snapshot
+import app.tunray.android.engine.Speeds
+import app.tunray.android.engine.Sub
+import app.tunray.android.engine.SubInfo
+import app.tunray.android.engine.Testing
+import app.tunray.android.engine.Totals
+import app.tunray.android.ui.ActivityContent
+import app.tunray.android.ui.AppInfo
+import app.tunray.android.ui.AppModel
+import app.tunray.android.ui.AppsContent
+import app.tunray.android.ui.Frame
+import app.tunray.android.ui.HomeContent
+import app.tunray.android.ui.HomeState
+import app.tunray.android.ui.LogsContent
+import app.tunray.android.ui.OwnSettings
+import app.tunray.android.ui.RulesContent
+import app.tunray.android.ui.ServersContent
+import app.tunray.android.ui.SettingsContent
+import app.tunray.android.ui.Tab
+import app.tunray.android.ui.TunRayTheme
+import app.tunray.android.vpn.Link
+import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Rule as TestRule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.ParameterizedRobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Renders every screen in four languages, two themes and three sizes, with made-up servers. */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = android.app.Application::class)
+class ScreensTest(private val name: String, private val size: String, private val lang: Lang, private val dark: Boolean) {
+    @get:TestRule
+    val compose = createComposeRule()
+    private val model = AppModel()
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        RuntimeEnvironment.setQualifiers(size)
+        Prefs.load(context)
+        I18n.use(context, lang)
+        // A still picture has no moving line.
+        Prefs.setReduceMotion(true)
+    }
+
+    private fun shot(screen: String, content: @Composable (Boolean) -> Unit) {
+        compose.setContent { TunRayTheme(dark) { Frame(model) { wide -> content(wide) } } }
+        compose.onRoot().captureRoboImage("build/screens/$name-$screen.png")
+    }
+
+    @Test fun homeEmpty() = shot("home-empty") { HomeContent(model, it, HomeState(Snapshot(), Status.Off, Link.Wifi)) }
+
+    @Test fun homeOff() = shot("home-off") { HomeContent(model, it, HomeState(demo, Status.Off, Link.Wifi)) }
+
+    @Test fun homeOn() = shot("home-on") {
+        val conn = Conn(Phase.On, "1", since = System.currentTimeMillis() - 4_325_000, verifiedMs = 143, traffic = Totals(48_200_000, 1_240_000_000), exit = Exit("203.0.113.24", "DE"))
+        HomeContent(model, it, HomeState(demo.copy(conn = conn, health = listOf(Health(1, 143))), Status.On, Link.Cellular, speeds = Speeds(182_000, 3_420_000), history = List(60) { i -> (1_500_000 + 1_400_000 * kotlin.math.sin(i / 4.0) + 300_000 * kotlin.math.sin(i * 1.7)).toLong().coerceAtLeast(0) }))
+    }
+
+    @Test fun homeReconnecting() = shot("home-reconnecting") {
+        HomeContent(model, it, HomeState(demo.copy(conn = Conn(Phase.On, "1", traffic = Totals(1, 1)), health = listOf(Health(1))), Status.Reconnecting, Link.Wifi))
+    }
+
+    @Test fun homeBlocked() = shot("home-blocked") {
+        model.problem = Message(t("No server answered"), t("Your servers may be blocked on this network. Update the subscription, or try another group or network."))
+        HomeContent(model, it, HomeState(demo, Status.Blocked, Link.Wifi))
+    }
+
+    @Test fun servers() {
+        model.open(Tab.Servers)
+        shot("servers") { ServersContent(model, demo.copy(conn = Conn(Phase.On, "1"), testing = Testing("real", 4, 9)), Status.On, Pick("Alpha")) }
+    }
+
+    @Test fun serversEmpty() {
+        model.open(Tab.Servers)
+        shot("servers-empty") { ServersContent(model, Snapshot(), Status.Off, Pick()) }
+    }
+
+    @Test fun rules() {
+        model.open(Tab.Rules)
+        shot("rules") { RulesContent(model, Routing(rules = listOf(Rule("1", "geosite:category-ir", "direct", preset = "iran"), Rule("2", "example.com", "proxy"), Rule("3", "ads.example.net", "block"))), presets, AppMode.Except, 4) }
+    }
+
+    @Test fun apps() {
+        model.open(Tab.Rules)
+        Prefs.set(AppMode.Except)
+        Prefs.setApps(setOf("ir.example.bank"))
+        shot("apps") { AppsContent(model, listOf(AppInfo("org.example.browser", "Browser", false, null), AppInfo("ir.example.bank", "همراه بانک نمونه", false, null), AppInfo("ir.example.taxi", "Taxi", false, null), AppInfo("org.example.chat", "Chat", false, null))) }
+    }
+
+    @Test fun settings() {
+        model.open(Tab.Settings)
+        shot("settings") { SettingsContent(model, JsonObject(mapOf("retest_minutes" to JsonPrimitive(15))), OwnSettings(onBoot = true), "26.11.9") }
+    }
+
+    @Test fun logs() {
+        model.open(Tab.Settings)
+        shot("logs") { LogsContent(model, listOf(LogLine(1_800_000_000_000, "info", "tunray", "Connected to the server"), LogLine(1_800_000_004_000, "warning", "xray", "a connection timed out"), LogLine(1_800_000_009_000, "error", "tunray", "The server didn't answer"))) }
+    }
+
+    @Test fun activity() {
+        model.open(Tab.Settings)
+        shot("activity") { ActivityContent(model, listOf(Activity("www.example.com", 443, "proxy", 18), Activity("bank.example.ir", 443, "direct", 3), Activity("ads.example.net", 443, "block", 41))) }
+    }
+
+    @Test fun connectButtonConnects() {
+        var connects = 0
+        model.onConnect = { connects++ }
+        app.tunray.android.engine.Engine.state.value = demo
+        compose.setContent { TunRayTheme(dark) { HomeContent(model, false, HomeState(demo, Status.Off, Link.Wifi)) } }
+        compose.onNodeWithText(t("Connect")).performClick()
+        assertEquals(1, connects)
+    }
+
+    companion object {
+        private const val PHONE = "w360dp-h740dp-port-xhdpi"
+        private const val SMALL = "w320dp-h568dp-port-xhdpi"
+        private const val TABLET = "w1024dp-h768dp-land-hdpi"
+
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
+        fun sets() = listOf<Array<Any>>(
+            arrayOf<Any>("phone-en-light", PHONE, Lang.En, false),
+            arrayOf<Any>("phone-en-dark", PHONE, Lang.En, true),
+            arrayOf<Any>("phone-fa-dark", PHONE, Lang.Fa, true),
+            arrayOf<Any>("phone-fa-light", PHONE, Lang.Fa, false),
+            arrayOf<Any>("small-ru-light", SMALL, Lang.Ru, false),
+            arrayOf<Any>("phone-zh-light", PHONE, Lang.Zh, false),
+            arrayOf<Any>("tablet-en-light", TABLET, Lang.En, false),
+            arrayOf<Any>("tablet-fa-dark", TABLET, Lang.Fa, true),
+        )
+
+        private fun server(id: String, name: String, group: String, ms: Int?, protocol: String = "VLESS", security: String = "REALITY", transport: String = "TCP") =
+            Server(id, name, group, protocol, transport, security, real = if (ms == null) null else if (ms < 0) Outcome("failed", reason = "timeout") else Outcome("ok", ms), testedAt = if (ms == null) null else System.currentTimeMillis())
+
+        private val demo = Snapshot(
+            servers = listOf(
+                server("1", "🇩🇪 Frankfurt 1", "Alpha", 143), server("2", "🇳🇱 Amsterdam", "Alpha", 212), server("3", "🇫🇮 Helsinki with a name that does not fit on one line", "Alpha", 980, "Trojan", "TLS", "WS"),
+                server("4", "🇹🇷 Istanbul", "Alpha", -1), server("5", "سرور تهران", "Alpha", null),
+                server("6", "WARP", "WARP", 96, "WireGuard", "", ""), server("7", "Home", "", 2400, "VMess", "", "gRPC"),
+            ),
+            subs = listOf(Sub("s", "Alpha", updatedAt = 1, count = 5, info = SubInfo(2_000_000_000, 38_000_000_000, 100_000_000_000, System.currentTimeMillis() / 1000 + 12 * 86_400 + 60))),
+            core = Core("26.11.9"),
+        )
+
+        private val presets = listOf(
+            Preset("iran", "Iranian sites go direct", "Sites ending in .ir, and large Iranian sites on other domains such as Digikala and Aparat, skip the proxy, so local banking, shopping and government sites work.", listOf("geosite:category-ir", "geoip:ir"), "direct"),
+            Preset("russia", "Russian sites go direct", "Sites ending in .ru and .рф skip the proxy.", listOf("domain:ru"), "direct"),
+            Preset("ads", "Block common ad and tracking hosts", "A short built-in list of the largest ad and tracking networks.", listOf("geosite:category-ads-all"), "block"),
+        )
+    }
+}

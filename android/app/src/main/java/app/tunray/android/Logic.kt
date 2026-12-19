@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
+package app.tunray.android
+
+import app.tunray.android.engine.Conn
+import app.tunray.android.engine.Health
+import app.tunray.android.engine.Phase
+import app.tunray.android.engine.Server
+import app.tunray.android.engine.Snapshot
+import app.tunray.android.engine.Sub
+import java.util.Locale
+
+/** A test result older than this says little about the server now. */
+const val FRESH_MS = 10 * 60_000L
+
+/** What the connection is doing, as the app names it. */
+enum class Status { Off, Connecting, On, Reconnecting, Blocked }
+
+/**
+ * The engine keeps its phase on "on" while it looks for a server that answers, and reports each missed check as a
+ * health point without a time.
+ */
+fun statusOf(conn: Conn, health: List<Health>, held: Boolean): Status = when (conn.phase) {
+    Phase.Off -> if (held) Status.Blocked else Status.Off
+    Phase.Connecting -> if (conn.liveId != null) Status.Reconnecting else Status.Connecting
+    Phase.On -> if (health.isNotEmpty() && health.last().ms == null) Status.Reconnecting else Status.On
+}
+
+fun List<Server>.inGroup(group: String) = if (group.isEmpty()) this else filter { it.group == group }
+
+/** Working servers first, the fastest on top, then the untested, then the failed. */
+fun List<Server>.byDelay() = sortedWith(compareBy({ if (it.real?.ok == true) 0 else if (it.real == null) 1 else 2 }, { it.real?.ms ?: Int.MAX_VALUE }))
+
+/** Servers this phone can use. OpenVPN needs the Windows service. */
+fun List<Server>.usable() = filter { !it.vpnOnly }
+
+sealed interface Choice {
+    data class Go(val id: String) : Choice
+    /** Nothing recent to go by: test these and take the fastest that answers. */
+    data class Test(val ids: List<String>) : Choice
+    data object None : Choice
+}
+
+/** The server a tap on Connect should use. */
+fun choose(servers: List<Server>, pick: Pick, now: Long): Choice {
+    val usable = servers.usable()
+    pick.server?.let { id -> if (usable.any { it.id == id }) return Choice.Go(id) }
+    val group = usable.inGroup(pick.group).ifEmpty { usable }
+    if (group.isEmpty()) return Choice.None
+    if (group.size == 1) return Choice.Go(group[0].id)
+    val fresh = group.filter { it.real?.ok == true && now - (it.testedAt ?: 0) < FRESH_MS }
+    val best = fresh.minByOrNull { it.real?.ms ?: Int.MAX_VALUE }
+    return if (best != null) Choice.Go(best.id) else Choice.Test(group.map { it.id })
+}
+
+/** The fastest of these that answered its last test. */
+fun fastest(servers: List<Server>, ids: Collection<String>): Server? =
+    servers.filter { it.id in ids && it.real?.ok == true }.minByOrNull { it.real?.ms ?: Int.MAX_VALUE }
+
+data class Group(val name: String, val servers: List<Server>, val sub: Sub?)
+
+/** Groups in the order their first server appears, with the subscription that fills them. */
+fun groupsOf(s: Snapshot): List<Group> {
+    val by = s.servers.groupBy { it.group }
+    val filled = by.map { (name, list) -> Group(name, list, s.subs.firstOrNull { it.name == name }) }
+    return filled + s.subs.filter { it.name !in by }.map { Group(it.name, emptyList(), it) }
+}
+
+fun Server.matches(query: String): Boolean {
+    val q = query.trim()
+    return q.isEmpty() || listOf(name, group, protocol, transport, security).any { it.contains(q, ignoreCase = true) }
+}
+
+/** "VLESS · REALITY · TCP", without the parts that say nothing. */
+fun Server.kind() = listOf(protocol, security, transport).filter { it.isNotBlank() && !it.equals("none", true) }.distinctBy { it.uppercase() }.joinToString(" · ")
+
+/** Bytes with three digits at most. Latin digits in every language, as elsewhere in the app. */
+fun bytes(n: Long): String {
+    val units = arrayOf("B", "KB", "MB", "GB", "TB")
+    var v = n.toDouble()
+    var i = 0
+    while (v >= 999.5 && i < units.lastIndex) {
+        v /= 1000
+        i++
+    }
+    return if (i == 0 || v >= 99.95) "%.0f %s".format(Locale.ROOT, v, units[i]) else "%.1f %s".format(Locale.ROOT, v, units[i])
+}
+
+fun speed(n: Long) = bytes(n) + "/s"
+
+fun clock(ms: Long): String {
+    val s = (ms / 1000).coerceAtLeast(0)
+    return "%02d:%02d:%02d".format(Locale.ROOT, s / 3600, s / 60 % 60, s % 60)
+}
+
+fun ago(at: Long, now: Long): String {
+    val m = (now - at) / 60_000
+    return when {
+        m < 1 -> t("just now")
+        m < 60 -> t("{n} min ago", "n" to m)
+        m < 48 * 60 -> t("{n} h ago", "n" to m / 60)
+        else -> t("{n} days ago", "n" to m / (60 * 24))
+    }
+}
+
+/** A share link, a subscription address or a config, as far as the app can tell before the engine reads it. */
+fun looksImportable(text: String): Boolean {
+    val s = text.trim()
+    if (s.isEmpty()) return false
+    val first = s.lineSequence().first().trim()
+    return Regex("""^(vless|vmess|trojan|ss|socks|http|https|hysteria2|hy2|wireguard)://\S+""", RegexOption.IGNORE_CASE).containsMatchIn(first) ||
+        (s.startsWith("{") && s.contains("outbounds")) || s.contains("proxies:") ||
+        (s.length > 60 && Regex("""^[A-Za-z0-9+/=_\-\s]+$""").matches(s))
+}
+
+/** One http(s) address on its own is a subscription. */
+fun subscriptionUrl(text: String) = text.trim().takeIf { Regex("""^https?://\S+$""", RegexOption.IGNORE_CASE).matches(it) && !it.contains('@') }
+
+private val iranian = setOf("com.farsitel.bazaar", "cab.snapp.passenger", "taxi.tapsi.passenger", "com.sheypoor.mobile")
+
+/** Apps made for Iran, which often refuse connections from abroad. Most use an `ir.` package name. */
+fun iranianApps(id: String) = id.startsWith("ir.") || id in iranian
