@@ -161,6 +161,15 @@ pub struct Settings {
 const SETTINGS_REV: u32 = 1;
 
 impl Settings {
+    /// The phone's VPN doesn't need the Windows service: the live core carries it in app-port mode.
+    fn fit_platform(&mut self) {
+        if cfg!(target_os = "android") {
+            self.vpn_mode = false;
+            self.system_proxy = false;
+            self.allow_lan = false;
+        }
+    }
+
     fn upgrade(&mut self) {
         if self.settings_rev < 1 && self.retest_minutes == 0 {
             self.retest_minutes = 15;
@@ -229,6 +238,7 @@ pub struct SubOptions {
 /// Checks and tidies settings from the window or a backup. Values out of range are clamped, and ones that can't
 /// work are refused with the reason.
 pub(crate) fn check_settings(next: &mut Settings) -> Result<()> {
+    next.fit_platform();
     for r in &mut next.routing.rules {
         r.matcher = vpn_core::routing::normalize(&r.matcher).map_err(|e| anyhow::anyhow!("{e}"))?;
         if r.id.is_empty() {
@@ -871,6 +881,17 @@ fn parse_access(line: &str) -> Option<(String, String, u16, String, String)> {
     Some((network.into(), host.trim_matches(['[', ']']).to_lowercase(), port.parse().ok()?, inbound.trim().into(), outbound.trim().into()))
 }
 
+/// Reads Xray's DNS log line: "... tcp:8.8.8.8:53 got answer: example.com. -> [192.0.2.1, 192.0.2.2] 40ms".
+fn parse_dns(line: &str) -> Option<(String, Vec<std::net::IpAddr>)> {
+    let (_, rest) = ["got answer: ", "cache HIT: ", "cache OPTIMISTE: "].iter().find_map(|m| line.split_once(m))?;
+    let (name, rest) = rest.split_once(" -> [")?;
+    let ips = rest.split(']').next()?.split(',').filter_map(|ip| ip.trim().parse().ok()).collect();
+    Some((name.trim_end_matches('.').to_lowercase(), ips))
+}
+
+/// Most addresses whose names are remembered for the Activity list.
+const MAX_NAMES: usize = 4096;
+
 /// Xray logs this for every connection an app rule checks when Windows won't say which app opened it, such as one of
 /// a protected system process ("Access is denied"). The reason is in Windows' language, so only the start is matched.
 fn process_unknown(line: &str) -> bool {
@@ -1008,6 +1029,8 @@ pub struct Daemon {
     pub shutdown: CancellationToken,
     // Plain mutexes: these are touched from sync code (notices) and never held across an await.
     logs: std::sync::Mutex<std::collections::VecDeque<LogLine>>,
+    /// The names behind the addresses apps connect to, from Xray's own DNS.
+    names: std::sync::Mutex<HashMap<std::net::IpAddr, String>>,
     activity: std::sync::Mutex<(HashMap<String, ActivityEntry>, std::collections::HashSet<String>)>,
     /// Proxy-mode connections by the app's local port, so a rule change resets only the ones it moves.
     flows: std::sync::Mutex<HashMap<u16, LocalFlow>>,
@@ -1126,6 +1149,7 @@ impl Daemon {
         let mut settings: Settings = store.load(SETTINGS, &mut unreadable).unwrap_or_default();
         settings.routing.refresh_presets();
         settings.upgrade();
+        settings.fit_platform();
         let subs: Vec<Subscription> = store.load(SUBSCRIPTIONS, &mut unreadable).unwrap_or_default();
         let scout = store.load(crate::scout::FILE, &mut unreadable).unwrap_or_default();
         let net_salt = store.load::<String>(crate::scout::SALT_FILE, &mut unreadable).unwrap_or_else(|| {
@@ -1179,7 +1203,7 @@ impl Daemon {
                 system_port: None,
                 vpn: None,
                 vpn_prev: None,
-                vpn_service: "unknown",
+                vpn_service: if cfg!(target_os = "android") { "missing" } else { "unknown" },
                 port_fallback: None,
             }),
             events,
@@ -1188,6 +1212,7 @@ impl Daemon {
             cores,
             shutdown: CancellationToken::new(),
             logs: Default::default(),
+            names: Default::default(),
             activity: Default::default(),
             flows: Default::default(),
             process_unknown_at: Default::default(),
@@ -2492,6 +2517,9 @@ impl Daemon {
             }
             let profile = inner.profiles.iter().find(|p| p.id == id).map(|p| inner.with_entry(p)).context("That server no longer exists")?;
             if let vpn_core::model::Protocol::OpenVpn { needs_auth, auth, .. } = &profile.protocol {
+                if cfg!(target_os = "android") {
+                    bail!("OpenVPN servers work in TunRay for Windows only");
+                }
                 if !inner.settings.vpn_mode || inner.vpn_service == "missing" {
                     bail!("OpenVPN servers work in VPN mode only. Turn on VPN mode to use this server.");
                 }
@@ -2697,9 +2725,25 @@ impl Daemon {
                 match outcome {
                     SwitchOutcome::Switched(s) => s.stop().await,
                     SwitchOutcome::KeptCurrent { current, .. } => current.stop().await,
+                    SwitchOutcome::Lost { trial, .. } => trial.stop().await,
                 }
                 return;
             }
+            // The old connection is gone and nothing took the phone's VPN over, so this counts as a failed connect.
+            let outcome = match outcome {
+                SwitchOutcome::Lost { trial, error } => {
+                    trial.stop().await;
+                    let mut inner = me.inner.lock().await;
+                    inner.phase = ConnPhase::Off;
+                    inner.target = None;
+                    inner.switching_from = None;
+                    drop(inner);
+                    me.failure("connect_failed", profile.name.clone(), None, format!("Couldn't connect to {}", profile.name), plain_error(&format!("{error:#}")), true);
+                    me.broadcast_state().await;
+                    return;
+                }
+                o => o,
+            };
             match outcome {
                 SwitchOutcome::Switched(s) => {
                     let events = s.supervisor.events.subscribe();
@@ -2750,6 +2794,7 @@ impl Daemon {
                         tokio::spawn(async move { me.check_unverified(profile, socks, probe, prev, generation).await });
                     }
                 }
+                SwitchOutcome::Lost { .. } => unreachable!("handled above"),
                 SwitchOutcome::KeptCurrent { current, error } => {
                     let back = current.profile.name.clone();
                     {
@@ -2860,6 +2905,14 @@ impl Daemon {
         self.queue_kick.notify_one();
     }
 
+    /// The phone's VPN interface was opened again, so the live server moves to a new core that carries it.
+    #[cfg(target_os = "android")]
+    pub async fn reopen(self: &Arc<Self>) -> Result<()> {
+        let Some(p) = self.live_profile().await else { return Ok(()) };
+        self.fresh_start.store(true, std::sync::atomic::Ordering::SeqCst);
+        self.connect(p.id, true).await
+    }
+
     pub async fn disconnect(self: &Arc<Self>) -> Result<()> {
         if let Ok(mut h) = self.health.lock() {
             h.clear();
@@ -2896,7 +2949,8 @@ impl Daemon {
             tracing::debug!("the service wasn't asked to stop: {e:#}");
         }
         if had_session {
-            self.notice("info", "Disconnected", Some("Traffic now goes out directly".into()));
+            // On the phone the VPN interface may still be up and holding traffic.
+            self.notice("info", "Disconnected", (!cfg!(target_os = "android")).then(|| "Traffic now goes out directly".into()));
         }
         Ok(())
     }
@@ -2917,7 +2971,20 @@ impl Daemon {
     }
 
     async fn on_core_line(self: &Arc<Self>, line: String) {
-        let Some((network, host, port, inbound, mut outbound)) = parse_access(&line) else {
+        // Every lookup on the phone passes through Xray's own DNS, which logs each one twice as traffic.
+        if cfg!(target_os = "android") && (line.contains("[dns-internal ") || line.contains(">> dns-out]") || line.contains("-> dns-out]")) {
+            return;
+        }
+        let Some((network, mut host, port, inbound, mut outbound)) = parse_access(&line) else {
+            if let Some((name, ips)) = parse_dns(&line) {
+                if let Ok(mut names) = self.names.lock() {
+                    if names.len() + ips.len() > MAX_NAMES {
+                        names.clear();
+                    }
+                    names.extend(ips.into_iter().map(|ip| (ip, name.clone())));
+                }
+                return;
+            }
             if process_unknown(&line) {
                 let mut last = self.process_unknown_at.lock().unwrap_or_else(|e| e.into_inner());
                 if !keep_repeated(&mut last, now_ms(), PROCESS_UNKNOWN_EVERY_MS) {
@@ -2930,6 +2997,11 @@ impl Daemon {
         // The engine's own requests to the core's API.
         if inbound == vpn_core::xray::config::CTL_TAG {
             return;
+        }
+        if let Ok(ip) = host.parse::<std::net::IpAddr>()
+            && let Some(name) = self.names.lock().ok().and_then(|n| n.get(&ip).cloned())
+        {
+            host = name;
         }
         // A core that moved to another server has it under "proxy~2" and so on.
         if let Some((tag, _)) = outbound.split_once('~') {
@@ -3415,8 +3487,12 @@ impl Daemon {
 
                 let now = Instant::now();
                 if crate::resilience::slept(now - last_tick) {
-                    me.push_log("info", "app", "Your PC woke up, so TunRay is checking the connection".into());
-                    trigger = Some("after the PC woke up");
+                    me.push_log(
+                        "info",
+                        "app",
+                        if cfg!(target_os = "android") { "The phone woke up, so TunRay is checking the connection" } else { "Your PC woke up, so TunRay is checking the connection" }.into(),
+                    );
+                    trigger = Some(if cfg!(target_os = "android") { "after the phone woke up" } else { "after the PC woke up" });
                     next_health = now + Duration::from_secs(3);
                     next_net = now + Duration::from_secs(5);
                 }
@@ -3571,7 +3647,7 @@ impl Daemon {
         let name = format!("tunray-diagnostics-{}.txt", now_ms() / 1000);
         let path = crate::diagnostics::downloads_dir().join(name);
         std::fs::write(&path, r).with_context(|| format!("saving {}", path.display()))?;
-        self.push_log("info", "app", "Saved a diagnostics report to the Downloads folder".into());
+        self.push_log("info", "app", if cfg!(target_os = "android") { "Saved a diagnostics report" } else { "Saved a diagnostics report to the Downloads folder" }.into());
         Ok(path.display().to_string())
     }
 
@@ -3598,7 +3674,7 @@ impl Daemon {
             n += 1;
         }
         std::fs::write(&path, bytes).with_context(|| format!("saving {}", path.display()))?;
-        self.push_log("info", "app", "Saved a backup to the Downloads folder".into());
+        self.push_log("info", "app", if cfg!(target_os = "android") { "Saved a backup" } else { "Saved a backup to the Downloads folder" }.into());
         Ok(path.display().to_string())
     }
 
@@ -3682,6 +3758,9 @@ impl Daemon {
         if let Ok(mut g) = self.activity.lock() {
             g.0.clear();
             g.1.clear();
+        }
+        if let Ok(mut n) = self.names.lock() {
+            n.clear();
         }
     }
 
@@ -3889,13 +3968,13 @@ impl Daemon {
             if inner.phase != ConnPhase::On {
                 return;
             }
-            (inner.settings.routing.clone(), inner.session.as_ref().map(|s| (s.profile.id.clone(), s.handle(), s.local.clone())), inner.vpn.as_ref().map(|(p, _)| p.id.clone()))
+            (inner.settings.routing.clone(), inner.session.as_ref().map(|s| (s.profile.id.clone(), s.handle(), s.local.clone(), s.tun)), inner.vpn.as_ref().map(|(p, _)| p.id.clone()))
         };
         let t = std::time::Instant::now();
         let mut moved = None;
-        let (id, r) = if let Some((id, handle, local)) = proxy {
+        let (id, r) = if let Some((id, handle, local, tun)) = proxy {
             let old = handle.rules();
-            let new = vpn_core::xray::config::proxy_rules(&routing);
+            let new = vpn_core::xray::config::live_rules_for(&routing, tun);
             let r = handle.set_rules(new.clone()).await;
             if r.is_ok() {
                 moved = Some((old, new, local));
@@ -3932,7 +4011,8 @@ impl Daemon {
             Err(_) => Vec::new(),
         };
         if self.inner.lock().await.vpn_service == "missing" {
-            self.push_log("info", "app", "Open connections keep their old route until they reconnect. Resetting them needs the installed version of TunRay.".into());
+            let why = if cfg!(target_os = "android") { "" } else { " Resetting them needs the installed version of TunRay." };
+            self.push_log("info", "app", format!("Open connections keep their old route until they reconnect.{why}"));
             return;
         }
         let r = match self.svc_link_running().await {
@@ -4778,7 +4858,13 @@ impl Daemon {
             if (busy(socks) || busy(http))
                 && let Ok(free) = vpn_core::xray::process::free_ports(2)
             {
-                self.notice(
+                // Nothing on a phone is set up with these ports by hand, so a new pair goes unnoticed there.
+                let notice = |level, title, detail| {
+                    if !cfg!(target_os = "android") {
+                        self.notice(level, title, detail)
+                    }
+                };
+                notice(
                     "warning",
                     "Local ports in use",
                     Some(format!("Port {socks} or {http} is taken by another app, so this connection uses {} and {}. Pick other ports in Settings to keep them fixed.", free[0], free[1])),
@@ -4795,7 +4881,13 @@ impl Daemon {
             None
         };
         let local = LocalInbound { socks_port: socks, http_port: http, creds: inner.creds.clone(), system_port, allow_lan: s.allow_lan, auth: s.local_auth };
-        (local, Tuning { mux: s.mux, log_level: s.log_level.clone(), shaping: shaping(&s), ..Default::default() })
+        #[allow(unused_mut)]
+        let mut tuning = Tuning { mux: s.mux, log_level: s.log_level.clone(), shaping: shaping(&s), ..Default::default() };
+        #[cfg(target_os = "android")]
+        {
+            tuning.tun = vpn_core::android::tun().map(|t| vpn_core::xray::config::PhoneTun { mtu: t.mtu, ipv6: t.ipv6 });
+        }
+        (local, tuning)
     }
 
     async fn connect_on_launch(self: &Arc<Self>, left: Option<String>) {
@@ -5504,6 +5596,10 @@ mod switch_and_reset_tests {
         let b = access_source("2026/12/04 10:00:00.1 from tcp:127.0.0.1:50002 accepted //example.com:443 [in-http -> proxy]").unwrap();
         assert_eq!(b.port(), 50002);
         assert_eq!(access_source("from [::1]:50003 accepted tcp:x.org:80 [in-socks >> direct]").unwrap().port(), 50003);
+        let (name, ips) = parse_dns("2026/12/04 10:00:00.1 tcp:8.8.8.8:53 got answer: Example.com. -> [192.0.2.1, 2001:db8::1] 40.1ms").unwrap();
+        assert_eq!((name.as_str(), ips.len()), ("example.com", 2));
+        assert_eq!(parse_dns("DNS cache HIT: example.org -> []").unwrap().1.len(), 0);
+        assert!(parse_dns("from 127.0.0.1:50001 accepted tcp:example.com:443 [in-socks >> proxy]").is_none());
         assert!(access_source("accepted tcp:example.com:443 [in-socks >> proxy]").is_none());
     }
 
