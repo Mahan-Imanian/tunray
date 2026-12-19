@@ -409,8 +409,8 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
 
 ## Known Limitations
 
-- The Android app has been run on an Android 9 virtual machine, not on a phone
-  yet. It has no OpenVPN and doesn't update itself. See
+- The Android app has been run on Android 9 and Android 13 virtual machines, not
+  on a phone yet. It has no OpenVPN and doesn't update itself. See
   [TunRay for Android](docs/android.md).
 - VPN mode has been run live on one Windows 10 PC and one Windows 11 PC so
   far. It's unavailable if TunRay is installed outside Program Files.
