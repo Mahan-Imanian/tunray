@@ -16,6 +16,11 @@ import app.tunray.android.t
 import app.tunray.android.ui.MainActivity
 
 class QuickTile : TileService() {
+    /** Android shows a new tile as off until it's asked to refresh. */
+    override fun onTileAdded() {
+        refresh(this)
+    }
+
     override fun onStartListening() {
         val status = Tunnel.status.value
         qsTile?.apply {
