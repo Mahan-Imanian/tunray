@@ -69,8 +69,8 @@ The Android app also contains:
 - Jetpack Compose, Material 3, CameraX and the other AndroidX libraries, Kotlin, kotlinx.coroutines and
   kotlinx.serialization, all under the Apache License 2.0.
 - [ZXing](https://github.com/zxing/zxing) core 3.5.4, for QR codes, under the Apache License 2.0.
-- Icons from [Lucide](https://lucide.dev) (ISC License), converted to Android drawables, and the Manrope and Vazirmatn
-  fonts (SIL Open Font License 1.1).
+- Icons from [Heroicons](https://heroicons.com) 2.2.0, copyright Tailwind Labs, Inc. (MIT), converted to Android
+  drawables, and the Manrope and Vazirmatn fonts (SIL Open Font License 1.1).
 
 The country flags are from [flag-icons](https://github.com/lipis/flag-icons) 7.9.0 by Panayiotis Lipiridis (MIT).
 
