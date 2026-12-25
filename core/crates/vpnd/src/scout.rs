@@ -154,6 +154,20 @@ impl Memory {
         n.winners.truncate(WINNERS_MAX);
     }
 
+    /// The user picked these ways in here, with a setup they started or by hand. Each goes first of its kind, so the
+    /// scout puts it back later instead of the one it replaced, however often that one worked.
+    pub fn chosen(&mut self, key: &str, ways: Vec<Winner>, now: u64) {
+        let n = self.net(key, now);
+        n.checked_at = Some(now);
+        for way in ways {
+            let top = n.winners.iter().filter(|w| w.wireguard() == way.wireguard() && !w.same(&way)).map(|w| w.ok.saturating_sub(w.fail)).max().unwrap_or(0);
+            n.winners.retain(|w| !w.same(&way));
+            n.winners.push(Winner { ok: top + 1, fail: 0, last_ok: now, ..way });
+        }
+        rank(&mut n.winners);
+        n.winners.truncate(WINNERS_MAX);
+    }
+
     /// A connection this way worked or didn't on this network.
     pub fn checked(&mut self, key: &str, way: &Winner, ok: bool, now: u64) {
         let n = self.net(key, now);
@@ -275,6 +289,23 @@ mod tests {
         assert!(m.best("mci", true).is_none());
         assert_eq!(m.best("irancell", true).unwrap().port, 2408);
         assert!(m.best("irancell", false).is_none() && !m.knows("cafe"));
+    }
+
+    #[test]
+    fn a_setup_the_user_ran_wins_over_what_kept_working() {
+        let mut m = Memory::default();
+        let (a, b) = (way(Lane::Http2, "162.159.198.40", 443), way(Lane::Http3, "162.159.199.1", 4500));
+        m.found("home", vec![a.clone()], 1000);
+        for t in [2000, 3000, 4000] {
+            m.checked("home", &a, true, t);
+        }
+        m.chosen("home", vec![b.clone()], 5000);
+        assert!(m.best("home", false).unwrap().same(&b), "the user's pick is put back, not the one it replaced");
+        m.checked("home", &b, true, 6000);
+        assert!(m.best("home", false).unwrap().same(&b));
+        m.chosen("home", vec![a.clone()], 7000);
+        assert!(m.best("home", false).unwrap().same(&a), "and the user can go back");
+        assert_eq!(m.networks["home"].winners.iter().filter(|w| w.same(&a)).count(), 1);
     }
 
     #[test]

@@ -184,7 +184,13 @@ impl Daemon {
         if cancel.is_cancelled() {
             return Ok(Vec::new());
         }
-        self.scout_found(found.iter().filter_map(|f| Some(warp::profile(if f.lane == Lane::Wireguard { keys.wireguard.as_ref()? } else { keys.masque.as_ref()? }, "WARP", &f.options))).collect());
+        let ways: Vec<Profile> =
+            found.iter().filter_map(|f| Some(warp::profile(if f.lane == Lane::Wireguard { keys.wireguard.as_ref()? } else { keys.masque.as_ref()? }, "WARP", &f.options))).collect();
+        if background {
+            self.scout_found(ways);
+        } else {
+            self.scout_chosen(&ways);
+        }
         if found.is_empty() {
             return Err(NOTHING.into());
         }

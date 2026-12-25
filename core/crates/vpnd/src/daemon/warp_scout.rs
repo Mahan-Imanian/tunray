@@ -65,6 +65,11 @@ impl Daemon {
         self.scout_note(|m, key, now| m.found(key, servers.iter().filter_map(Winner::of).collect(), now));
     }
 
+    /// The user set these WARP servers up here, so they win over what the scout remembers.
+    pub(super) fn scout_chosen(&self, servers: &[Profile]) {
+        self.scout_note(|m, key, now| m.chosen(key, servers.iter().filter_map(Winner::of).collect(), now));
+    }
+
     /// The scout may register this many new WARP devices now. Counted when it says yes.
     pub(super) fn scout_may_register(&self, devices: usize) -> bool {
         let mut m = self.scout.lock().unwrap_or_else(|e| e.into_inner());

@@ -5347,6 +5347,7 @@ impl Daemon {
         let keys = self.warp_keys(options.wireguard).await?;
         let p = vpn_core::warp::profile(&keys, name, &options);
         let id = p.id.clone();
+        self.scout_chosen(std::slice::from_ref(&p));
         let mut inner = self.inner.lock().await;
         if !inner.profiles.iter().any(|x| x.id == id) {
             inner.profiles.push(p);
@@ -5369,7 +5370,12 @@ impl Daemon {
         if !options.port_ok() {
             bail!("WARP doesn't answer on that port");
         }
-        self.put_in_place(&id, |old| vpn_core::warp::retuned(old, &options).context("That isn't a WARP server")).await
+        let id = self.put_in_place(&id, |old| vpn_core::warp::retuned(old, &options).context("That isn't a WARP server")).await?;
+        let p = self.inner.lock().await.profiles.iter().find(|p| p.id == id).cloned();
+        if let Some(p) = p {
+            self.scout_chosen(&[p]);
+        }
+        Ok(id)
     }
 
     /// Replaces a saved server with what `next` makes of it, keeping its name and group, and moves what pointed at
