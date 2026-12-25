@@ -213,6 +213,54 @@ pub fn shape(o: &mut Value, p: &Profile, s: &Shaping) {
     }
 }
 
+/// Another way past the filter, tried on a server that fails as it is and kept for it on that network.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Step {
+    /// The plain split of the TLS hello, with the usual ranges.
+    Split,
+    /// The F&F preset.
+    Ff,
+}
+
+impl Step {
+    /// The steps that would change how `p` is dialled under `s`, mildest first. None for a server with no TLS hello
+    /// over TCP, one whose link brings its own splits, and one behind an entry server, where only the entry is seen.
+    pub fn ladder(p: &Profile, s: &Shaping) -> Vec<Step> {
+        if !fragment_applies(p) || link_masks(p).is_some() || crate::chain::entry_of(p).is_some() {
+            return Vec::new();
+        }
+        let ff_on = s.ff && ff_applies(p);
+        let mut steps = Vec::new();
+        if s.fragment.is_none() || ff_on {
+            steps.push(Step::Split);
+        }
+        if ff_applies(p) && !ff_on {
+            steps.push(Step::Ff);
+        }
+        steps
+    }
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Step::Split => "split",
+            Step::Ff => "ff",
+        }
+    }
+
+    /// The server dialled this way, written into the copy the way a link carries splits, so it wins over the settings.
+    pub fn apply(self, p: &Profile) -> Profile {
+        match self {
+            Step::Split => {
+                let mut p = p.clone();
+                p.extra.insert("fm".into(), json!({ "tcp": [Fragment::default().mask()] }).to_string());
+                p
+            }
+            Step::Ff => with_shaping(p, &Shaping { ff: true, ..Default::default() }),
+        }
+    }
+}
+
 /// Most ranges a port list may hold.
 pub const MAX_PORT_RANGES: usize = 32;
 
@@ -371,6 +419,37 @@ mod tests {
         let mut svc = crate::xray::config::outbound(&wire, "proxy").unwrap();
         shape(&mut svc, &wire, &Shaping { fragment: Some(Fragment::default()), ..Default::default() });
         assert_eq!(svc["streamSettings"], o["streamSettings"]);
+    }
+
+    #[test]
+    fn the_ladder_offers_only_what_changes_the_dial() {
+        let tls = tls_ws(&[]);
+        assert_eq!(Step::ladder(&tls, &Shaping::default()), [Step::Split, Step::Ff]);
+        // The split is on already, so only F&F is new. With F&F on, the plain split is the other way.
+        assert_eq!(Step::ladder(&tls, &Shaping { fragment: Some(Fragment::default()), ..Default::default() }), [Step::Ff]);
+        assert_eq!(Step::ladder(&tls, &Shaping { ff: true, ..Default::default() }), [Step::Split]);
+        let reality = crate::parse::parse_link("vless://11111111-1111-1111-1111-111111111111@r.example.com:443?security=reality&pbk=k&sni=a.example.com#r").unwrap();
+        assert_eq!(Step::ladder(&reality, &Shaping::default()), [Step::Split]);
+        let own = json!({ "tcp": [{ "type": "fragment", "settings": { "packets": "tlshello", "length": "10-20", "delay": "1-2" } }] }).to_string();
+        assert!(Step::ladder(&tls_ws(&[("fm", &own)]), &Shaping::default()).is_empty());
+        let plain = crate::parse::parse_link("vless://11111111-1111-1111-1111-111111111111@p.example.com:80?type=ws#p").unwrap();
+        assert!(Step::ladder(&plain, &Shaping::default()).is_empty());
+    }
+
+    #[test]
+    fn a_step_wins_over_the_settings_in_the_config() {
+        let p = tls_ws(&[]);
+        let split = Step::Split.apply(&p);
+        assert_eq!(link_masks(&split).unwrap(), [Fragment::default().mask()]);
+        // F&F from the settings leaves a server with its own split alone.
+        let mut o = crate::xray::config::outbound(&split, "proxy").unwrap();
+        shape(&mut o, &split, &Shaping { ff: true, ..Default::default() });
+        assert_eq!(o["streamSettings"]["finalmask"]["tcp"], json!([Fragment::default().mask()]));
+        let ff = Step::Ff.apply(&p);
+        assert_eq!(link_masks(&ff).unwrap(), ff_masks());
+        assert_eq!(ff.extra.get("cs").map(String::as_str), Some(FF_CIPHERS));
+        // Applied to the copy only.
+        assert!(link_masks(&p).is_none());
     }
 
     #[test]

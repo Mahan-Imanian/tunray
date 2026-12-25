@@ -658,6 +658,13 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     className={SWITCH_CLS}
                   />
                 </label>
+                <label className="srow">
+                  <span>
+                    <b>{t('Check that data flows')}</b>
+                    <small>{t('A real test also downloads 64 KB and uploads 32 KB through each server that answers, so one whose data stops after the first few packets shows as failed. Uses about 100 KB per working server.')}</small>
+                  </span>
+                  <Switch checked={settings?.check_flow ?? true} disabled={disabled} onCheckedChange={(v) => put({ check_flow: v })} aria-label={t('Check that data flows')} className={SWITCH_CLS} />
+                </label>
                 <div className="srow">
                   <span>
                     <b>{t('Remove failed servers after a test')}</b>
@@ -776,6 +783,13 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     <small>{t("Try this when servers behind Cloudflare fail only on some mobile networks. It splits the start of each connection twice, in place of the split above, for TLS servers over TCP whose link sets no split of its own. Also known as F&F. A server that isn't behind Cloudflare may refuse it.")}</small>
                   </span>
                   <Switch checked={settings?.ff ?? false} disabled={disabled} onCheckedChange={(v) => put({ ff: v })} aria-label={t('Stronger split for Cloudflare servers')} className={SWITCH_CLS} />
+                </label>
+                <label className="srow">
+                  <span>
+                    <b>{t('Find a split that works on its own')}</b>
+                    <small>{t('When a TLS server fails a test, it is tried again with the split and with F&F. What works is kept for that server on this network and used when it connects. Servers whose link sets its own split are left as they are.')}</small>
+                  </span>
+                  <Switch checked={settings?.try_splits ?? true} disabled={disabled} onCheckedChange={(v) => put({ try_splits: v })} aria-label={t('Find a split that works on its own')} className={SWITCH_CLS} />
                 </label>
                 <div className="srow">
                   <span>

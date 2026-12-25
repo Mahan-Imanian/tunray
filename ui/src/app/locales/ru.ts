@@ -1218,6 +1218,13 @@ const dict: Record<string, string> = {
   "Downloads through each working server, one at a time. It counts against your data plan.": "Загружает через каждый рабочий сервер по очереди. Этот объём входит в ваш тариф.",
   "Test download speed of working servers": "Проверить скорость загрузки рабочих серверов",
   "Test speed of working": "Скорость",
+  "It failed on this network as it was, so it connects with its TLS hello split here": "В этой сети он не работал как есть, поэтому здесь подключается с разделением TLS hello",
+  "split": "разделение",
+  "Check that data flows": "Проверять, что данные проходят",
+  "A real test also downloads 64 KB and uploads 32 KB through each server that answers, so one whose data stops after the first few packets shows as failed. Uses about 100 KB per working server.": "Реальная проверка также скачивает 64 КБ и отправляет 32 КБ через каждый ответивший сервер, чтобы сервер, у которого данные останавливаются после первых пакетов, показывался как нерабочий. Около 100 КБ на каждый рабочий сервер.",
+  "Find a split that works on its own": "Самому подбирать рабочее разделение",
+  "When a TLS server fails a test, it is tried again with the split and with F&F. What works is kept for that server on this network and used when it connects. Servers whose link sets its own split are left as they are.": "Если TLS-сервер не прошёл проверку, его проверяют ещё раз с разделением и с F&F. Сработавший способ запоминается для этого сервера в этой сети и используется при подключении. Серверы, в ссылке которых уже задано своё разделение, не меняются.",
+  "It answers, but its data stops after the first few packets, which is how a network slows a server it filters.": "Отвечает, но данные останавливаются после первых пакетов: так сеть замедляет серверы, которые фильтрует.",
 }
 
 export default dict

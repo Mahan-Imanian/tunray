@@ -181,8 +181,9 @@ impl Daemon {
                 hold: None,
                 shaping: shaping(&inner.settings),
                 lookups: vpn,
+                flow: None,
             };
-            (group.iter().map(|p| inner.with_entry(&self.pinned(p))).collect::<Vec<_>>(), opts)
+            (group.iter().map(|p| inner.ready(&self.pinned(p))).collect::<Vec<_>>(), opts)
         };
         if group.is_empty() {
             return None;

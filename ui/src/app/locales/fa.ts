@@ -1218,6 +1218,13 @@ const dict: Record<string, string> = {
   "Downloads through each working server, one at a time. It counts against your data plan.": "از طریق هر سرور سالم دانلود می‌کند، یکی پس از دیگری. این حجم از بستهٔ اینترنت شما کم می‌شود.",
   "Test download speed of working servers": "تست سرعت دانلود سرورهای سالم",
   "Test speed of working": "تست سرعت سرورهای سالم",
+  "It failed on this network as it was, so it connects with its TLS hello split here": "در این شبکه بدون تغییر کار نکرد، پس اینجا با تکه‌کردن TLS hello وصل می‌شود",
+  "split": "تکه‌کردن",
+  "Check that data flows": "بررسی کن که داده واقعا جابه‌جا شود",
+  "A real test also downloads 64 KB and uploads 32 KB through each server that answers, so one whose data stops after the first few packets shows as failed. Uses about 100 KB per working server.": "تست واقعی از طریق هر سروری که جواب می‌دهد ۶۴ کیلوبایت دانلود و ۳۲ کیلوبایت آپلود هم می‌کند، تا سروری که داده‌اش بعد از چند بسته اول متوقف می‌شود ناموفق نشان داده شود. برای هر سرور سالم حدود ۱۰۰ کیلوبایت مصرف می‌کند.",
+  "Find a split that works on its own": "روش تکه‌کردنی که کار کند را خودکار پیدا کن",
+  "When a TLS server fails a test, it is tried again with the split and with F&F. What works is kept for that server on this network and used when it connects. Servers whose link sets its own split are left as they are.": "وقتی یک سرور TLS در تست ناموفق است، دوباره با تکه‌کردن و با F&F امتحان می‌شود. روشی که کار کند برای همان سرور در این شبکه نگه داشته می‌شود و هنگام اتصال به کار می‌رود. سرورهایی که لینکشان تکه‌کردن خودش را دارد دست نمی‌خورند.",
+  "It answers, but its data stops after the first few packets, which is how a network slows a server it filters.": "جواب می‌دهد، اما داده‌اش بعد از چند بسته اول متوقف می‌شود. شبکه سرورهایی را که فیلتر می‌کند این‌طور کند می‌کند.",
 }
 
 export default dict

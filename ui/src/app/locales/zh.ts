@@ -1218,6 +1218,13 @@ const dict: Record<string, string> = {
   "Downloads through each working server, one at a time. It counts against your data plan.": "通过每个可用服务器下载，一次测一个。这会计入你的流量套餐。",
   "Test download speed of working servers": "测试可用服务器的下载速度",
   "Test speed of working": "测试可用服务器速度",
+  "It failed on this network as it was, so it connects with its TLS hello split here": "它在这个网络上原样连接失败，所以在这里会拆分 TLS hello 后连接",
+  "split": "拆分",
+  "Check that data flows": "检查数据能否真正传输",
+  "A real test also downloads 64 KB and uploads 32 KB through each server that answers, so one whose data stops after the first few packets shows as failed. Uses about 100 KB per working server.": "真实测试还会通过每台有响应的服务器下载 64 KB、上传 32 KB，这样数据在最初几个包之后就停住的服务器会显示为失败。每台可用服务器大约消耗 100 KB。",
+  "Find a split that works on its own": "自动找到可用的拆分方式",
+  "When a TLS server fails a test, it is tried again with the split and with F&F. What works is kept for that server on this network and used when it connects. Servers whose link sets its own split are left as they are.": "TLS 服务器测试失败时，会再用拆分和 F&F 各试一次。可用的方式会为这台服务器在当前网络上保存下来，并在连接时使用。链接里自带拆分设置的服务器保持不变。",
+  "It answers, but its data stops after the first few packets, which is how a network slows a server it filters.": "它有响应，但数据在最初几个包之后就停了，网络就是这样限制被过滤的服务器的。",
 }
 
 export default dict

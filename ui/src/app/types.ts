@@ -29,6 +29,8 @@ export type ServerView = {
   speed_at?: number | null
   /** A Hysteria2 server that hops between the ports of a port list. */
   hops_ports?: boolean
+  /** How it gets past the filter on this network, found after it failed without it: the TLS split or F&F. */
+  split?: 'split' | 'ff' | null
   /** A TLS server whose link turns certificate checks off (insecure=1), so its certificate can be trusted instead. */
   can_pin?: boolean
   /** A Cloudflare WARP MASQUE server: HTTP/2 over TCP or HTTP/3 over QUIC, the TLS name the network sees, WARP's
@@ -198,6 +200,10 @@ export type Settings = {
   switch_to_faster?: boolean
   /** Look for WARP connections that work on each network on its own, and keep the WARP servers set to them. */
   warp_scout?: boolean
+  /** Real tests also move a little data each way, and fail servers whose data stalls. */
+  check_flow?: boolean
+  /** A server that fails a real test is tried again with the TLS split and F&F, and what works is kept for it on that network. */
+  try_splits?: boolean
   last_server?: string | null
   presets?: Preset[]
 }

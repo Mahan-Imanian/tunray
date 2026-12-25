@@ -817,6 +817,7 @@ export default function VpnApp() {
           {s.security !== 'none' && <i>{s.security}</i>}
           <i>{s.transport}</i>
           {s.hops_ports && <i title={t('Changes port every few seconds, which makes it harder to block')}>{t('port hopping')}</i>}
+          {s.split && <i title={t('It failed on this network as it was, so it connects with its TLS hello split here')}>{s.split === 'ff' ? 'F&F' : t('split')}</i>}
         </span>
         <span className="act">
           {isLive ? (

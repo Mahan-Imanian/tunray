@@ -36,6 +36,9 @@ struct Results {
     speed: Option<SpeedResult>,
     #[serde(default)]
     speed_at: Option<u64>,
+    /// The way past the filter that made it work on this network when it failed as it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    split: Option<vpn_core::antifilter::Step>,
 }
 
 struct Testing {
@@ -152,6 +155,11 @@ pub struct Settings {
     pub switch_to_faster: bool,
     /// Look for WARP connections that work on each network on its own, and keep the WARP servers set to them.
     pub warp_scout: bool,
+    /// Real tests also move a little data each way through servers that answer, and fail those whose data stalls.
+    pub check_flow: bool,
+    /// A server that fails a real test is tried again with the TLS split and with F&F, and what works is kept for it
+    /// on that network.
+    pub try_splits: bool,
     /// Which defaults the file has seen. Files from before 0.2.11 have none.
     #[serde(default)]
     pub settings_rev: u32,
@@ -207,6 +215,8 @@ impl Default for Settings {
             retest_minutes: 15,
             switch_to_faster: false,
             warp_scout: true,
+            check_flow: true,
+            try_splits: true,
             settings_rev: SETTINGS_REV,
         }
     }
@@ -925,6 +935,15 @@ impl Inner {
         }
     }
 
+    /// `p` as a core gets it: dialled the way a test found working on this network, if it needed one, then behind its
+    /// entry server.
+    fn ready(&self, p: &Profile) -> Profile {
+        match self.results.get(&p.id).and_then(|r| r.split).filter(|_| self.settings.try_splits) {
+            Some(step) => self.with_entry(&step.apply(p)),
+            None => self.with_entry(p),
+        }
+    }
+
     /// Clears entries whose server is gone, after a subscription update replaced its servers.
     fn prune_entries(&mut self) {
         let ids: std::collections::HashSet<&str> = self.profiles.iter().map(|p| p.id.as_str()).collect();
@@ -1472,6 +1491,7 @@ impl Daemon {
                     has_auth: matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { auth: Some(_), .. }),
                     speed: r.speed,
                     speed_at: r.speed_at,
+                    split: r.split.filter(|_| inner.settings.try_splits).map(|s| s.code().into()),
                     hops_ports: vpn_core::antifilter::hops_ports(p),
                     can_pin: vpn_core::certpin::can_pin(p),
                     warp: vpn_core::warp::Options::of(p).map(|o| vpn_ipc::WarpView {
@@ -1921,8 +1941,24 @@ impl Daemon {
             return self.speed_batch(profiles, concurrency, cancel).await;
         }
         let test_cfg = {
-            let inner = self.inner.lock().await;
-            (inner.settings.test_concurrency, inner.settings.test_timeout_secs, inner.settings.probe_url.clone(), shaping(&inner.settings), inner.settings.vpn_mode)
+            let mut inner = self.inner.lock().await;
+            // A test the user starts finds each server's way in again: one kept from before may no longer be needed.
+            if *kind == TestKind::Real && inner.testing.as_ref().is_some_and(|t| t.background.is_none()) {
+                for p in profiles {
+                    if let Some(r) = inner.results.get_mut(&p.id) {
+                        r.split = None;
+                    }
+                }
+            }
+            (
+                inner.settings.test_concurrency,
+                inner.settings.test_timeout_secs,
+                inner.settings.probe_url.clone(),
+                shaping(&inner.settings),
+                inner.settings.vpn_mode,
+                inner.settings.check_flow,
+                inner.settings.try_splits,
+            )
         };
         let bin = self.cores.active_binary().map(|(_, b)| b);
         // With another VPN on, test from the real adapter, so results hold once that VPN is off.
@@ -1940,6 +1976,7 @@ impl Daemon {
             shaping: test_cfg.3,
             // VPN mode looks names up through the server, which App ports and Whole PC leave to the server itself.
             lookups: test_cfg.4,
+            flow: test_cfg.5.then(tester::FlowCheck::default),
         };
         let (mut ok, retry, _, failed) = self.test_pass(profiles, kind, &opts, &bin, cancel, around, false).await;
         if retry.is_empty() {
@@ -1951,15 +1988,101 @@ impl Daemon {
         let calm = TestOptions { concurrency: opts.concurrency.min(4), ..opts.clone() };
         let mut tested = Vec::new();
         if !cancel.is_cancelled() {
-            let (n, _, seen, _) = self.test_pass(&again, kind, &calm, &bin, cancel, around, true).await;
-            ok += n;
-            tested = seen;
+            // Servers a split could change are tried as they are and every other way at once instead.
+            let (laddered, plain): (Vec<Profile>, Vec<Profile>) = match &bin {
+                Ok(_) if test_cfg.6 && *kind == TestKind::Real => {
+                    let inner = self.inner.lock().await;
+                    again.into_iter().partition(|p| !vpn_core::antifilter::Step::ladder(&inner.with_entry(p), &calm.shaping).is_empty())
+                }
+                _ => (Vec::new(), again),
+            };
+            if !plain.is_empty() {
+                let (n, _, seen, _) = self.test_pass(&plain, kind, &calm, &bin, cancel, around, true).await;
+                ok += n;
+                tested.extend(seen);
+            }
+            if let (false, Ok(bin)) = (laddered.is_empty(), &bin) {
+                let (n, seen) = self.ladder_pass(&laddered, &calm, bin, cancel, around).await;
+                ok += n;
+                tested.extend(seen);
+            }
         }
         // Cancelled during the second try: the first result stands.
         for r in retry.into_iter().filter(|r| !tested.contains(&r.id)) {
             self.record_test(r, kind, around).await;
         }
         (ok, failed)
+    }
+
+    /// The second try of servers a split could change: as they are and with each step that changes them, all at once.
+    /// The mildest way that works is kept for the server on this network, and none when it works as it is. Returns how
+    /// many worked and the servers it recorded.
+    async fn ladder_pass(self: &Arc<Self>, profiles: &[Profile], opts: &TestOptions, bin: &std::path::Path, cancel: &CancellationToken, around: bool) -> (usize, Vec<String>) {
+        use vpn_core::antifilter::Step;
+        let ways: Vec<(Option<Step>, Vec<Profile>)> = {
+            let inner = self.inner.lock().await;
+            let mut ways = vec![(None, profiles.iter().map(|p| inner.with_entry(p)).collect::<Vec<_>>())];
+            for step in [Step::Split, Step::Ff] {
+                let list: Vec<Profile> = profiles.iter().filter(|p| Step::ladder(&inner.with_entry(p), &opts.shaping).contains(&step)).map(|p| inner.with_entry(&step.apply(p))).collect();
+                if !list.is_empty() {
+                    ways.push((Some(step), list));
+                }
+            }
+            ways
+        };
+        let runs = futures::future::join_all(ways.iter().map(|(step, list)| async move {
+            let mut got = Vec::new();
+            if let Err(e) = tester::real_delay_all(bin, list, opts, cancel, |r| got.push(r.clone())).await {
+                tracing::info!("a second try with {step:?} could not run: {e:#}");
+            }
+            (*step, got)
+        }))
+        .await;
+        let (mut ok, mut seen) = (0usize, Vec::new());
+        for p in profiles {
+            let worked = runs.iter().find_map(|(step, got)| got.iter().find(|r| r.id == p.id && matches!(r.outcome, Outcome::Ok { .. })).map(|r| (*step, r.clone())));
+            let r = match worked {
+                Some((step, r)) => {
+                    self.set_split(p, step).await;
+                    ok += 1;
+                    r
+                }
+                // Not tested as it is (the run was cancelled or couldn't start): the first try's result stands.
+                None => match runs[0].1.iter().find(|r| r.id == p.id) {
+                    Some(r) => {
+                        let mut r = r.clone();
+                        if let (Outcome::Failed { reason }, Some(why)) = (&mut r.outcome, known_reason(p)) {
+                            *reason = why.to_string();
+                        }
+                        r
+                    }
+                    None => continue,
+                },
+            };
+            if !matches!(r.outcome, Outcome::Cancelled) {
+                seen.push(p.id.clone());
+            }
+            self.record_test(r, &TestKind::Real, around).await;
+        }
+        (ok, seen)
+    }
+
+    /// Keeps the way past the filter that made `p` work on this network, or none.
+    async fn set_split(&self, p: &Profile, step: Option<vpn_core::antifilter::Step>) {
+        use vpn_core::antifilter::Step;
+        let changed = {
+            let mut inner = self.inner.lock().await;
+            let e = inner.results.entry(p.id.clone()).or_default();
+            std::mem::replace(&mut e.split, step) != step
+        };
+        if changed {
+            let how = match step {
+                Some(Step::Split) => "with the TLS split",
+                Some(Step::Ff) => "with F&F",
+                None => "as it is again",
+            };
+            self.push_log("info", "app", format!("{} works {how} on this network, so it connects that way here", p.name));
+        }
     }
 
     /// One round of tests. Failures are held back and returned instead of recorded unless `last` is set. Also returns
@@ -1980,7 +2103,7 @@ impl Daemon {
         // subscription's entry server, as a connect would.
         let profiles: Vec<Profile> = {
             let inner = self.inner.lock().await;
-            profiles.iter().map(|p| inner.with_entry(p)).collect()
+            profiles.iter().map(|p| inner.ready(p)).collect()
         };
         // These say more than the probe's own error.
         let reasons: HashMap<String, &'static str> = profiles.iter().filter_map(|p| known_reason(p).map(|r| (p.id.clone(), r))).collect();
@@ -2087,7 +2210,7 @@ impl Daemon {
         };
         let profiles: Vec<Profile> = {
             let inner = self.inner.lock().await;
-            profiles.iter().map(|p| inner.with_entry(p)).collect()
+            profiles.iter().map(|p| inner.ready(p)).collect()
         };
         let (ovpn, xray): (Vec<Profile>, Vec<Profile>) = profiles.iter().cloned().partition(|p| matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }));
         let mut ok = 0usize;
@@ -2490,7 +2613,7 @@ impl Daemon {
                 }
                 return Ok(());
             }
-            let profile = inner.profiles.iter().find(|p| p.id == id).map(|p| inner.with_entry(p)).context("That server no longer exists")?;
+            let profile = inner.profiles.iter().find(|p| p.id == id).map(|p| inner.ready(p)).context("That server no longer exists")?;
             if let vpn_core::model::Protocol::OpenVpn { needs_auth, auth, .. } = &profile.protocol {
                 if !inner.settings.vpn_mode || inner.vpn_service == "missing" {
                     bail!("OpenVPN servers work in VPN mode only. Turn on VPN mode to use this server.");
@@ -3131,7 +3254,7 @@ impl Daemon {
         let mut by_id: HashMap<String, Profile> = racers.group.iter().chain(&racers.away).map(|p| (p.id.clone(), p.clone())).collect();
         let (mut group_tests, away_tests): (Vec<Profile>, Vec<Profile>) = {
             let inner = self.inner.lock().await;
-            let ready = |list: &[Profile]| list.iter().map(|p| inner.with_entry(&self.pinned(p))).collect();
+            let ready = |list: &[Profile]| list.iter().map(|p| inner.ready(&self.pinned(p))).collect();
             (ready(&racers.group), ready(&racers.away))
         };
         if !healed_lately {
@@ -3145,7 +3268,7 @@ impl Daemon {
         let interface = if vpn { self.outside_adapter().await } else { None };
         // Other groups' servers are tested at the same time, so a group that is down as a whole costs no second wait.
         // Their answers are only used once every try of the group failed.
-        let opts = TestOptions { concurrency: 1, timeout: crate::resilience::TRY_TIMEOUT, probe_url: probe, interface, hold: None, shaping: shaped, lookups: vpn };
+        let opts = TestOptions { concurrency: 1, timeout: crate::resilience::TRY_TIMEOUT, probe_url: probe, interface, hold: None, shaping: shaped, lookups: vpn, flow: None };
         let cancel = CancellationToken::new();
         let _stop = cancel.clone().drop_guard();
         // A result with the number of its try, or None once that try is over.
@@ -3732,6 +3855,10 @@ impl Daemon {
             // Same for VPN mode, which set_vpn_mode owns.
             next.vpn_mode = o.vpn_mode;
             inner.settings = next.clone();
+            // Ways in found with the old split settings say nothing about the new ones.
+            if shape_changed {
+                inner.results.values_mut().for_each(|r| r.split = None);
+            }
             self.persist(&inner);
             // Only a proxy session uses the local ports and core options. VPN mode doesn't pass them to the service,
             // so its server stays up. Rules reach both through apply_routing.

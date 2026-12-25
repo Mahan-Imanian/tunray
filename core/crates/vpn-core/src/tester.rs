@@ -64,11 +64,70 @@ pub struct TestOptions {
     pub shaping: Shaping,
     /// Also look the test address up through the server, as VPN mode does. On while VPN mode is on.
     pub lookups: bool,
+    /// After the delay, move a little data each way, so a server whose traffic stalls fails.
+    pub flow: Option<FlowCheck>,
 }
 
 impl Default for TestOptions {
     fn default() -> Self {
-        Self { concurrency: 16, timeout: Duration::from_secs(6), probe_url: DEFAULT_PROBE.to_string(), interface: None, hold: None, shaping: Shaping::default(), lookups: false }
+        Self { concurrency: 16, timeout: Duration::from_secs(6), probe_url: DEFAULT_PROBE.to_string(), interface: None, hold: None, shaping: Shaping::default(), lookups: false, flow: None }
+    }
+}
+
+/// The data check: a small download and upload through each server that answered. Filters in Iran let a connection's
+/// first few packets through and then stall it, so a server can answer the delay test and still carry nothing.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FlowCheck {
+    pub down_url: String,
+    pub down_bytes: u64,
+    pub up_url: String,
+    pub up_bytes: usize,
+    pub limit: Duration,
+}
+
+impl Default for FlowCheck {
+    fn default() -> Self {
+        Self { down_url: speed_url(DEFAULT_SPEED_URL, FLOW_DOWN_BYTES), down_bytes: FLOW_DOWN_BYTES, up_url: FLOW_UP_URL.into(), up_bytes: FLOW_UP_BYTES, limit: Duration::from_secs(6) }
+    }
+}
+
+/// About 45 full packets: far past the point where a stalled connection stops.
+pub const FLOW_DOWN_BYTES: u64 = 64 * 1024;
+pub const FLOW_UP_BYTES: usize = 32 * 1024;
+/// Cloudflare's speed test takes uploads here.
+pub const FLOW_UP_URL: &str = "https://speed.cloudflare.com/__up";
+
+/// What a test says about a server whose data stopped partway.
+pub const FLOW_STALLED: &str = "It answers, but its data stops after the first few packets, which is how a network slows a server it filters";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Flow {
+    Moved,
+    /// The data began and stopped, or an upload got nowhere after a download did.
+    Stalled,
+    /// The check's address didn't answer at all, as when a server refuses speed test sites. Says nothing about the server.
+    Unknown,
+}
+
+/// Downloads, then uploads, on one connection through `client`.
+pub async fn check_flow(client: &reqwest::Client, c: &FlowCheck) -> Flow {
+    let deadline = tokio::time::Instant::now() + c.limit;
+    let mut resp = match tokio::time::timeout_at(deadline, client.get(&c.down_url).send()).await {
+        Ok(Ok(r)) if r.status().is_success() => r,
+        _ => return Flow::Unknown,
+    };
+    let mut got = 0u64;
+    while got < c.down_bytes {
+        match tokio::time::timeout_at(deadline, resp.chunk()).await {
+            Ok(Ok(Some(chunk))) => got += chunk.len() as u64,
+            _ => return Flow::Stalled,
+        }
+    }
+    let body = vec![0u8; c.up_bytes];
+    match tokio::time::timeout_at(deadline, client.post(&c.up_url).body(body).send()).await {
+        // Any answer, even a refusal, means the bytes went through.
+        Ok(Ok(_)) => Flow::Moved,
+        _ => Flow::Stalled,
     }
 }
 
@@ -265,23 +324,35 @@ async fn probe(port: u16, creds: &Credentials, opts: &TestOptions) -> Outcome {
         Ok(p) => p,
         Err(e) => return Outcome::Failed { reason: e.to_string() },
     };
-    let client = match reqwest::Client::builder().proxy(proxy).timeout(opts.timeout).build() {
+    let client = match reqwest::Client::builder().proxy(proxy.clone()).timeout(opts.timeout).build() {
         Ok(c) => c,
         Err(e) => return Outcome::Failed { reason: e.to_string() },
     };
-    match measure_delay(&client, &opts.probe_url).await {
-        Ok(Ok(ms)) if opts.lookups => match lookups(port, creds, &client, opts).await {
-            Ok(()) => Outcome::Ok { ms },
-            // The app translates the reason only as an exact sentence, so the detail goes to the log.
-            Err(e) => {
-                tracing::info!("a test passed its probe, but its lookups failed: {e:#}");
-                Outcome::Failed { reason: format!("{LOOKUPS_FAILED}.") }
-            }
-        },
-        Ok(Ok(ms)) => Outcome::Ok { ms },
-        Ok(Err(code)) => Outcome::Failed { reason: format!("The probe returned HTTP {code}") },
-        Err(e) => Outcome::Failed { reason: classify(&e) },
+    let ms = match measure_delay(&client, &opts.probe_url).await {
+        Ok(Ok(ms)) => ms,
+        Ok(Err(code)) => return Outcome::Failed { reason: format!("The probe returned HTTP {code}") },
+        Err(e) => return Outcome::Failed { reason: classify(&e) },
+    };
+    if opts.lookups
+        && let Err(e) = lookups(port, creds, &client, opts).await
+    {
+        // The app translates the reason only as an exact sentence, so the detail goes to the log.
+        tracing::info!("a test passed its probe, but its lookups failed: {e:#}");
+        return Outcome::Failed { reason: format!("{LOOKUPS_FAILED}.") };
     }
+    if let Some(flow) = &opts.flow {
+        // Its own client: the delay test's time limit is shorter than the data check may need.
+        let flowing = match reqwest::Client::builder().proxy(proxy).build() {
+            Ok(c) => check_flow(&c, flow).await,
+            Err(_) => Flow::Unknown,
+        };
+        match flowing {
+            Flow::Stalled => return Outcome::Failed { reason: format!("{FLOW_STALLED}.") },
+            Flow::Unknown => tracing::info!("the data check's address didn't answer through a server, so only its delay counts"),
+            Flow::Moved => {}
+        }
+    }
+    Outcome::Ok { ms }
 }
 
 /// What a test says about a server that carries traffic but not VPN mode's name lookups.
@@ -743,6 +814,83 @@ mod speed_tests {
         let url = body_server(200, 0, Duration::ZERO).await;
         let e = super::download_speed(&client(), &url, 1_000_000, Duration::from_secs(5)).await.unwrap_err();
         assert!(e.contains("no data"), "{e}");
+    }
+
+    /// How the data check's local server behaves.
+    #[derive(Clone, Copy)]
+    enum Serve {
+        Fine,
+        /// Sends the headers and 10 KB of the body, then nothing.
+        StallDown,
+        /// Downloads work, uploads get no answer.
+        StallUp,
+        Refuse,
+    }
+
+    async fn flow_server(serve: Serve) -> super::FlowCheck {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", l.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((mut s, _)) = l.accept().await {
+                tokio::spawn(async move {
+                    let mut buf = Vec::new();
+                    let mut chunk = [0u8; 8192];
+                    loop {
+                        let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n") else {
+                            match s.read(&mut chunk).await {
+                                Ok(0) | Err(_) => return,
+                                Ok(k) => buf.extend_from_slice(&chunk[..k]),
+                            }
+                            continue;
+                        };
+                        let head = String::from_utf8_lossy(&buf[..end]).to_string();
+                        buf.drain(..end + 4);
+                        if head.starts_with("POST") {
+                            let len: usize = head.lines().find_map(|l| l.to_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse().unwrap_or(0))).unwrap_or(0);
+                            while buf.len() < len {
+                                match s.read(&mut chunk).await {
+                                    Ok(0) | Err(_) => return,
+                                    Ok(k) => buf.extend_from_slice(&chunk[..k]),
+                                }
+                            }
+                            buf.drain(..len);
+                            if matches!(serve, Serve::StallUp) {
+                                tokio::time::sleep(Duration::from_secs(30)).await;
+                                return;
+                            }
+                            let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n").await;
+                            continue;
+                        }
+                        match serve {
+                            Serve::Refuse => {
+                                let _ = s.write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n").await;
+                            }
+                            Serve::StallDown => {
+                                let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 65536\r\n\r\n").await;
+                                let _ = s.write_all(&[7u8; 10 * 1024]).await;
+                                tokio::time::sleep(Duration::from_secs(30)).await;
+                                return;
+                            }
+                            Serve::Fine | Serve::StallUp => {
+                                let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 65536\r\n\r\n").await;
+                                let _ = s.write_all(&[7u8; 65536]).await;
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        super::FlowCheck { down_url: format!("{base}/down"), down_bytes: 65536, up_url: format!("{base}/up"), up_bytes: 32 * 1024, limit: Duration::from_millis(1500) }
+    }
+
+    #[tokio::test]
+    async fn the_data_check_tells_a_stalled_server_from_a_working_one() {
+        use super::{Flow, check_flow};
+        assert_eq!(check_flow(&client(), &flow_server(Serve::Fine).await).await, Flow::Moved);
+        assert_eq!(check_flow(&client(), &flow_server(Serve::StallDown).await).await, Flow::Stalled);
+        assert_eq!(check_flow(&client(), &flow_server(Serve::StallUp).await).await, Flow::Stalled);
+        // A server that refuses the check's address isn't blamed for it.
+        assert_eq!(check_flow(&client(), &flow_server(Serve::Refuse).await).await, Flow::Unknown);
     }
 
     #[test]
