@@ -1,0 +1,144 @@
+name: Linux and Mac apps
+
+# Builds and tests what a Windows PC can't: the Linux packages for both kinds of processor and the Mac app.
+# Nothing is published. The files stay with the run for a few days.
+on:
+  push:
+    branches: [tw-unix, tw-ios]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  engine:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-22.04-arm, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+      - run: ../scripts/fetch-cores.sh
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+
+      # The kill switch's rules, checked by the system's own firewall without keeping them.
+      - name: Check the pf rules
+        if: runner.os == 'macOS'
+        run: sudo -E "$(which cargo)" test -p vpn-svc --bin tunray-svc -- --ignored firewall
+      - name: Check the nftables rules
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q nftables
+          sudo -E "$(which cargo)" test -p vpn-svc --bin tunray-svc -- --ignored firewall
+
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-22.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            core
+            ui/src-tauri
+      - run: sudo apt-get update -q && sudo apt-get install -y -q libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm file xdg-utils
+      - name: Build the packages
+        working-directory: ui
+        run: |
+          npm install -g npm@11.6.2
+          npm ci
+          npx tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
+      - name: Install the package and start the service
+        run: |
+          sudo apt-get install -y -q ./ui/src-tauri/target/release/bundle/deb/*.deb
+          systemctl is-active tunray-svc.socket
+          stat -c '%A %G %n' /usr/lib/tunray/tunrayd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.os }}
+          retention-days: 5
+          path: |
+            ui/src-tauri/target/release/bundle/deb/*.deb
+            ui/src-tauri/target/release/bundle/rpm/*.rpm
+            ui/src-tauri/target/release/bundle/appimage/*.AppImage
+
+  mac:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            core
+            ui/src-tauri
+      - name: Build OpenVPN from its pinned source
+        run: scripts/build-openvpn-macos.sh
+      - name: Build the app
+        working-directory: ui
+        run: |
+          npm install -g npm@11.6.2
+          npm ci
+          npx tauri build --target universal-apple-darwin --config '{"bundle":{"createUpdaterArtifacts":false}}'
+      - name: Check the app
+        run: |
+          app=$(ls -d ui/src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app)
+          codesign --verify --deep --strict --verbose=2 "$app"
+          lipo -info "$app/Contents/MacOS/TunRay" "$app/Contents/Resources/engine/tunrayd" "$app/Contents/Resources/engine/tunray-svc" "$app/Contents/Resources/engine/cores"/openvpn-*/openvpn
+          plutil -p "$app/Contents/Info.plist"
+      # The VPN mode service, set up the way the app does after the password prompt, then asked to greet the engine.
+      - name: Set up the service and take it away again
+        run: |
+          app=$(ls -d "$PWD"/ui/src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app)
+          sudo "$app/Contents/Resources/engine/tunray-svc" install
+          ls -la "/Library/Application Support/TunRay" /var/run/tunray.svc.sock
+          sudo launchctl print system/app.tunray.svc | head -20
+          scripts/mac-check.sh "/Library/Application Support/TunRay/tunrayd"
+          sudo "/Library/Application Support/TunRay/tunray-svc" uninstall
+          test ! -e "/Library/Application Support/TunRay"
+      - name: Take pictures of the window
+        continue-on-error: true
+        run: |
+          app=$(ls -d ui/src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app)
+          open "$app" && sleep 15
+          mkdir -p shots && screencapture -x shots/window.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          retention-days: 5
+          path: |
+            ui/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            core/target/openvpn-macos/src/*.tar.gz
+            shots
