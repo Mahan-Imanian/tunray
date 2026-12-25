@@ -490,12 +490,13 @@ export default function VpnApp() {
     }
   })
 
-  const testIds = (ids: string[] | null, kind: TestKind = 'real') => {
+  /** Says whether the test was asked for. */
+  const testIds = (ids: string[] | null, kind: TestKind = 'real'): boolean => {
     // busy turns true only when the engine reports the test, so a quick second click is held here. Picked servers
     // (just added, say) join a test of the same kind that's already running.
-    if (testRequested.current || (busy && !ids) || (busy && testingNow?.kind !== kind)) return
+    if (testRequested.current || (busy && !ids) || (busy && testingNow?.kind !== kind)) return false
     const list = ids ?? inGroup.map((s) => s.id)
-    if (!list.length) return
+    if (!list.length) return false
     setPending((p) => (busy ? new Set([...p, ...list]) : new Set(list)))
     // One server's test says nothing about the others, so the list stays in the order it has.
     if (list.length > 1) {
@@ -506,10 +507,14 @@ export default function VpnApp() {
     else setAnnounce(list.length === 1 ? t('Testing 1 server') : t('Testing {n} servers', { n: list.length }))
     testRequested.current = true
     call({ type: 'test', ids: group || ids ? list : null, kind, concurrency: null })
-      .catch(() => setPending(new Set()))
+      .catch(() => {
+        setPending(new Set())
+        setSingle(null)
+      })
       .finally(() => {
         testRequested.current = false
       })
+    return true
   }
 
   const stopTest = () => void call({ type: 'cancel_test' }).catch(() => {})
@@ -1436,8 +1441,7 @@ export default function VpnApp() {
                         aria-disabled={busy || engineDown}
                         onClick={() => {
                           if (busy || engineDown) return
-                          setSingle(cur.id)
-                          testIds([cur.id])
+                          if (testIds([cur.id])) setSingle(cur.id)
                         }}
                       >
                         {single === cur.id ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Play size={16} aria-hidden />}
@@ -1490,7 +1494,7 @@ export default function VpnApp() {
                           <div className="kv"><span>{t('Security')}</span><span>{cur.security === 'none' ? t('None') : cur.security}</span></div>
                           <div className="kv"><span>{t('Port')}</span><span>{cur.port}</span></div>
                           <div className="kv"><span>{t('Group')}</span><span>{cur.group}</span></div>
-                          {cur.needs_auth && !cur.has_auth && (
+                          {cur.needs_auth && (
                             <div className="kv">
                               <span>{t('Sign-in')}</span>
                               <button className="btn ghost small" onClick={() => setAuthFor({ id: cur.id, name: cur.name, then: false })}>

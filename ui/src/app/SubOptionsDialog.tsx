@@ -50,12 +50,17 @@ export function SubOptionsDialog({ sub, subs, servers, call, onClose }: { sub: S
   const changed = !!sub && !!cur && (cur.ua.trim() !== (sub.user_agent ?? '') || cur.filter.trim() !== (sub.filter ?? '') || cur.entry !== (sub.entry ?? ''))
   const choices = sub ? entryChoices(sub, subs, servers) : []
 
+  const close = () => {
+    setDraft(null)
+    onClose()
+  }
+
   const save = async () => {
     if (!sub || !cur || !changed || !uaOk || saving) return
     setSaving(true)
     try {
       await call({ type: 'edit_sub', id: sub.id, user_agent: cur.ua.trim(), filter: cur.filter.trim(), entry: cur.entry }, { quiet: true })
-      onClose()
+      close()
       // The new options apply to a fresh download.
       void updateSubs(call, [sub.id])
     } catch (e) {
@@ -66,7 +71,7 @@ export function SubOptionsDialog({ sub, subs, servers, call, onClose }: { sub: S
   }
 
   return (
-    <Dialog open={sub != null} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={sub != null} onOpenChange={(o) => !o && close()}>
       <DialogContent className={`hy-dlg auth-dlg${dark}`}>
         <div className="add-head">
           <DialogTitle>
@@ -123,7 +128,7 @@ export function SubOptionsDialog({ sub, subs, servers, call, onClose }: { sub: S
               </p>
             )}
             <div className="add-foot">
-              <button type="button" className="btn ghost" onClick={onClose}>
+              <button type="button" className="btn ghost" onClick={close}>
                 {t('Cancel')}
               </button>
               <button type="submit" className="btn primary" disabled={!changed || !uaOk || saving}>

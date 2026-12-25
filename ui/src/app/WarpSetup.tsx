@@ -165,7 +165,8 @@ export function WarpSetup({
   // A setup seen running here is followed to its end, wherever it was started.
   const [followed, setFollowed] = useState(0)
   if (all && scanRunning(all) && followed !== all.started_at) setFollowed(all.started_at)
-  const mine = !!all && scanIsFor(all, asked) && (all.stage === 'failed' || all.found.some((f) => servers.some((s) => s.id === f.id)))
+  // A look the scout took on its own shows here only when it gave servers, not as a failure the user never saw start.
+  const mine = !!all && scanIsFor(all, asked) && ((all.stage === 'failed' && !all.background) || all.found.some((f) => servers.some((s) => s.id === f.id)))
   const scan = all && all.stage !== 'cancelled' && (all.started_at === followed || mine) ? all : null
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState('')
@@ -260,7 +261,7 @@ export function WarpSetup({
       <footer>
         {running ? (
           <Elapsed scan={running} />
-        ) : done ? null : noKeys ? (
+        ) : noKeys ? (
           onOther && (
             <button type="button" className="btn link" onClick={onOther}>
               {t('Add a server another way')}
