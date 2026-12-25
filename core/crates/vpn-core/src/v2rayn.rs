@@ -13,6 +13,12 @@ use url::form_urlencoded;
 use crate::apps::{Entry, report_from};
 use crate::parse::ImportReport;
 
+#[cfg(not(windows))]
+pub fn default_db_paths() -> Vec<PathBuf> {
+    crate::apps::unix_data_dirs().into_iter().map(|d| d.join("v2rayN/guiConfigs/guiNDB.db")).collect()
+}
+
+#[cfg(windows)]
 pub fn default_db_paths() -> Vec<PathBuf> {
     let mut v = vec![PathBuf::from(r"D:\v2rayN\guiConfigs\guiNDB.db"), PathBuf::from(r"C:\v2rayN\guiConfigs\guiNDB.db")];
     if let Some(p) = std::env::var_os("USERPROFILE") {

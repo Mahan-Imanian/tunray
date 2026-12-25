@@ -10,6 +10,18 @@ const OLD_DIR: &str = "app.vpn-app.desktop";
 const OLDEST_DIR: &str = "vpn-app";
 const FILES: &[&str] = &["profiles.json", "results.json", "sysproxy.journal.json"];
 
+#[cfg(target_os = "linux")]
+fn local_app_data() -> PathBuf {
+    let home = || std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share"));
+    std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).or_else(home).unwrap_or_else(|| PathBuf::from("."))
+}
+
+#[cfg(target_os = "macos")]
+fn local_app_data() -> PathBuf {
+    std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Application Support")).unwrap_or_else(|| PathBuf::from("."))
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn local_app_data() -> PathBuf {
     std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
 }

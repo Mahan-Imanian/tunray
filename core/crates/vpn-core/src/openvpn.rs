@@ -15,6 +15,9 @@ pub const FILES: &[(&str, &str)] = &[
     ("vcruntime140.dll", "c51c64dfb7c445ecf0001f69c27e13299ddcfba0780efa72b866a7487b7491c7"),
 ];
 
+/// OpenVPN's program. On Linux it's the distribution's, on macOS one built from the pinned source.
+pub const PROGRAM: &str = if cfg!(windows) { "openvpn.exe" } else { "openvpn" };
+
 /// How long OpenVPN waits for the server's first reply on one address before it moves to the next. A server that
 /// never answers then fails in seconds instead of running into the service's whole connect timeout.
 pub const FIRST_REPLY_SECS: u32 = 8;
@@ -32,12 +35,20 @@ pub fn dir_name() -> String {
 pub fn runtime_config(clean: &str, adapter: &str, mgmt_port: u16, mgmt_file: &str, auth_file: Option<&str>, dns: &[String], block_outside_dns: bool) -> String {
     let mut c = clean.trim_end().to_string();
     c.push_str("\n\n# Added by TunRay\n");
-    c.push_str("dev tun\nwindows-driver wintun\n");
-    c.push_str(&format!("dev-node \"{adapter}\"\n"));
+    if cfg!(windows) {
+        c.push_str("dev tun\nwindows-driver wintun\n");
+        c.push_str(&format!("dev-node \"{adapter}\"\n"));
+    } else {
+        // The adapter stays through a reconnect, so traffic never falls back to the real one. With OpenVPN's kernel
+        // driver the firewall couldn't tell whose packets they are.
+        c.push_str(&format!("dev {adapter}\ndev-type tun\npersist-tun\nignore-unknown-option disable-dco\ndisable-dco\n"));
+    }
     // Set the address through IP Helper, not netsh. OpenVPN's netsh calls (address, DNS, WINS) stall for about 2.8 s
     // before the tunnel is ready. Lookups don't rely on the adapter's DNS list, a lookup rule sends them to the
     // tunnel's resolver.
-    c.push_str("ip-win32 ipapi\n");
+    if cfg!(windows) {
+        c.push_str("ip-win32 ipapi\n");
+    }
     c.push_str("verb 3\n");
     c.push_str(&format!("server-poll-timeout {FIRST_REPLY_SECS}\n"));
     // A reconnect reuses the server's address: the name can't be looked up while the tunnel that answers lookups is
@@ -60,7 +71,7 @@ pub fn runtime_config(clean: &str, adapter: &str, mgmt_port: u16, mgmt_file: &st
         c.push_str(&format!("dhcp-option DNS {d}\n"));
     }
     // DNS outside the tunnel is blocked.
-    if block_outside_dns {
+    if block_outside_dns && cfg!(windows) {
         c.push_str("block-outside-dns\n");
     }
     c
@@ -438,9 +449,11 @@ mod tests {
     fn runtime_lines_come_after_the_config() {
         let c = runtime_config("client\nremote a 1\n", "TunRay", 7505, "C:\\p\\m.txt", Some("C:\\p\\a.txt"), &["1.1.1.1".into()], true);
         assert!(c.starts_with("client\nremote a 1"));
-        for l in
-            ["windows-driver wintun", "dev-node \"TunRay\"", "management 127.0.0.1 7505", "auth-user-pass \"C:\\p\\a.txt\"", "redirect-gateway def1", "dhcp-option DNS 1.1.1.1", "block-outside-dns"]
-        {
+        let system: &[&str] = if cfg!(windows) { &["windows-driver wintun", "dev-node \"TunRay\"", "block-outside-dns"] } else { &["dev TunRay\n", "dev-type tun\n", "persist-tun\n"] };
+        for l in system {
+            assert!(c.contains(l), "{l}");
+        }
+        for l in ["management 127.0.0.1 7505", "auth-user-pass \"C:\\p\\a.txt\"", "redirect-gateway def1", "dhcp-option DNS 1.1.1.1"] {
             assert!(c.contains(l), "{l}");
         }
         assert!(!runtime_config("redirect-gateway def1 bypass-dhcp\n", "TunRay", 1, "m", None, &[], false).contains("auth-user-pass"));
@@ -468,7 +481,7 @@ mod tests {
             assert!(!c.contains(gone), "{gone} in {c}");
         }
         for kept in [
-            "dev-node \"TunRay OpenVPN\"",
+            if cfg!(windows) { "dev-node \"TunRay OpenVPN\"" } else { "dev TunRay OpenVPN\n" },
             "redirect-gateway def1\n",
             "pull-filter ignore \"ifconfig-ipv6\"",
             "pull-filter ignore \"route \"",

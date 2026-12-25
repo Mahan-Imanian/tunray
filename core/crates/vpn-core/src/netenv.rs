@@ -40,10 +40,17 @@ pub struct Conflict {
 
 const IF_TYPE_TUNNEL: u32 = 131;
 
-/// Our own adapter, once TUN exists, must not count as a conflict.
-pub const OWN_ADAPTER: &str = "TunRay";
+/// Our own adapter, once TUN exists, must not count as a conflict. macOS only takes utun names.
+pub const OWN_ADAPTER: &str = if cfg!(target_os = "macos") { "utun1989" } else { "TunRay" };
 /// OpenVPN's adapter in VPN mode. Xray's TUN on OWN_ADAPTER sits in front of it, so rules apply to OpenVPN too.
-pub const OVPN_ADAPTER: &str = "TunRay OpenVPN";
+/// Linux takes no spaces in the name.
+pub const OVPN_ADAPTER: &str = if cfg!(target_os = "macos") {
+    "utun1990"
+} else if cfg!(windows) {
+    "TunRay OpenVPN"
+} else {
+    "TunRay-OpenVPN"
+};
 
 pub fn is_own(name: &str) -> bool {
     name == OWN_ADAPTER || name == OVPN_ADAPTER
@@ -160,8 +167,8 @@ pub fn conflicts(adapters: &[Adapter], foreign_proxy: Option<&str>) -> Vec<Confl
     if let Some(server) = foreign_proxy {
         out.push(Conflict {
             kind: ConflictKind::SystemProxy,
-            name: "Windows proxy".into(),
-            detail: format!("Another app has set a Windows proxy ({server}). This app will put it back when you disconnect."),
+            name: if cfg!(windows) { "Windows proxy" } else { "System proxy" }.into(),
+            detail: format!("Another app has set a {} proxy ({server}). This app will put it back when you disconnect.", if cfg!(windows) { "Windows" } else { "system" }),
             blocks_tun: false,
         });
     }
@@ -275,8 +282,11 @@ pub fn scan(our_proxy: bool) -> Vec<Conflict> {
     conflicts(&adapters, foreign.as_deref())
 }
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub use crate::unixnet::{adapters, is_elevated, metered, network_id, running_apps, scan};
+
 /// On Android the app reports the network the phone is on.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub fn adapters() -> anyhow::Result<Vec<Adapter>> {
     #[cfg(target_os = "android")]
     return Ok(crate::android::adapters());
@@ -284,7 +294,7 @@ pub fn adapters() -> anyhow::Result<Vec<Adapter>> {
     Ok(Vec::new())
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub fn scan(_our_proxy: bool) -> Vec<Conflict> {
     Vec::new()
 }
@@ -369,7 +379,7 @@ pub fn network_id(salt: &[u8]) -> Option<NetworkId> {
 #[cfg(target_os = "android")]
 pub use crate::android::{metered, network_id};
 
-#[cfg(not(any(windows, target_os = "android")))]
+#[cfg(not(any(windows, target_os = "android", target_os = "linux", target_os = "macos")))]
 pub fn network_id(_salt: &[u8]) -> Option<NetworkId> {
     None
 }
@@ -412,7 +422,7 @@ pub fn metered() -> bool {
     }
 }
 
-#[cfg(not(any(windows, target_os = "android")))]
+#[cfg(not(any(windows, target_os = "android", target_os = "linux", target_os = "macos")))]
 pub fn metered() -> bool {
     false
 }
@@ -451,8 +461,12 @@ pub fn ipv6_unusable() -> Option<String> {
     {
         return Some(format!("the DisabledComponents setting ({v:#x}) turns IPv6 off on network adapters"));
     }
+    #[cfg(target_os = "linux")]
+    if ipv6_off_in_linux() {
+        return Some("IPv6 is switched off in Linux's settings (disable_ipv6)".into());
+    }
     if std::net::UdpSocket::bind((Ipv6Addr::LOCALHOST, 0)).is_err() {
-        return Some("Windows can't open an IPv6 socket on this PC".into());
+        return Some("the system can't open an IPv6 socket on this PC".into());
     }
     None
 }
@@ -508,6 +522,12 @@ fn ipv6_disabled_components() -> Option<u32> {
 #[cfg(not(windows))]
 fn ipv6_disabled_components() -> Option<u32> {
     None
+}
+
+/// Whether Linux has IPv6 switched off for new interfaces.
+#[cfg(target_os = "linux")]
+fn ipv6_off_in_linux() -> bool {
+    ["all", "default"].iter().any(|s| std::fs::read_to_string(format!("/proc/sys/net/ipv6/conf/{s}/disable_ipv6")).is_ok_and(|v| v.trim() == "1"))
 }
 
 /// Windows' own background processes, which nobody makes a rule for.
@@ -913,7 +933,7 @@ pub fn running_apps() -> Vec<RunningApp> {
     tidy_apps(apps)
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub fn running_apps() -> Vec<RunningApp> {
     Vec::new()
 }

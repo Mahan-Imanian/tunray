@@ -129,11 +129,11 @@ pub fn import(app: &str, path: Option<&Path>) -> Result<ImportReport> {
     match app {
         "v2rayn" => {
             let db = match path {
-                Some(p) if p.is_dir() => [p.join(r"guiConfigs\guiNDB.db"), p.join("guiNDB.db")].into_iter().find(|x| x.exists()).unwrap_or_else(|| p.to_path_buf()),
+                Some(p) if p.is_dir() => [p.join("guiConfigs").join("guiNDB.db"), p.join("guiNDB.db")].into_iter().find(|x| x.exists()).unwrap_or_else(|| p.to_path_buf()),
                 Some(p) => p.to_path_buf(),
                 None => match crate::v2rayn::find_db() {
                     Some(db) => db,
-                    None => bail!("v2rayN was not found. Choose its guiConfigs\\guiNDB.db file"),
+                    None => bail!("v2rayN was not found. Choose its guiConfigs{}guiNDB.db file", std::path::MAIN_SEPARATOR),
                 },
             };
             crate::v2rayn::import(&db)
@@ -160,7 +160,19 @@ fn first<I>(installs: Vec<I>, f: fn(&I) -> Result<ImportReport>, missing: &str) 
     }
 }
 
+/// Where desktop apps on Linux and macOS keep their data, the usual folder first.
+#[cfg(not(windows))]
+pub(crate) fn unix_data_dirs() -> Vec<PathBuf> {
+    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else { return Vec::new() };
+    if cfg!(target_os = "macos") {
+        return vec![home.join("Library/Application Support"), home.join("Library/Preferences")];
+    }
+    let set = |var: &str, usual: &str| std::env::var_os(var).map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home.join(usual));
+    vec![set("XDG_DATA_HOME", ".local/share"), set("XDG_CONFIG_HOME", ".config"), home]
+}
+
 /// Top-level folders on C:\ and D:\ whose names start with one of `prefixes`.
+#[cfg(windows)]
 pub(crate) fn top_level_dirs(prefixes: &[&str]) -> Vec<PathBuf> {
     let mut v = Vec::new();
     for drive in [r"C:\", r"D:\"] {
@@ -175,6 +187,7 @@ pub(crate) fn top_level_dirs(prefixes: &[&str]) -> Vec<PathBuf> {
     v
 }
 
+#[cfg(windows)]
 pub(crate) fn env_dir(var: &str, rel: &str) -> Option<PathBuf> {
     std::env::var_os(var).map(|p| PathBuf::from(p).join(rel))
 }

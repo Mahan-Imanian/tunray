@@ -84,8 +84,19 @@ impl Journal {
     }
 }
 
-#[cfg(windows)]
 pub struct WindowsOps;
+
+/// Only Windows has these settings, so elsewhere nothing is changed or remembered.
+#[cfg(not(windows))]
+impl SystemOps for WindowsOps {
+    fn weak_host_send(&self, _: u64, _: bool) -> Result<bool> {
+        anyhow::bail!("this system has no such setting")
+    }
+
+    fn set_weak_host_send(&self, _: u64, _: bool, _: bool) -> Result<()> {
+        Ok(())
+    }
+}
 
 #[cfg(windows)]
 impl WindowsOps {

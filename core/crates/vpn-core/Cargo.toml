@@ -36,7 +36,7 @@ yaml_serde.workspace = true
 winreg.workspace = true
 windows-sys = { workspace = true, features = ["Win32_Graphics_Gdi", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_UI_WindowsAndMessaging"] }
 
-[target.'cfg(target_os = "android")'.dependencies]
+[target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
 [dev-dependencies]

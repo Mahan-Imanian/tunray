@@ -108,6 +108,7 @@ impl Drop for JournalLock {
 }
 
 /// A RunOnce value that puts the proxy back at the next sign-in, in case Windows shuts down while TunRay holds it.
+/// On Linux and macOS `command` is the text of the sign-in entry.
 struct RunOnce {
     key: String,
     command: String,
@@ -117,6 +118,9 @@ struct RunOnce {
 pub fn read_system() -> Result<ProxySettings> {
     reg::read(SYSTEM_KEY)
 }
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub use crate::unixproxy::current as read_system;
 
 pub struct SystemProxy {
     key: String,
@@ -215,17 +219,70 @@ impl SystemProxy {
         Ok(restored)
     }
 
-    #[cfg(not(windows))]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    pub fn enable(&self, http_port: u16) -> Result<()> {
+        self.enable_with(http_port, BYPASS)
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    pub fn enable_with(&self, http_port: u16, bypass: &str) -> Result<()> {
+        let _lock = crate::unixproxy::Lock::take(&self.journal);
+        let before = match std::fs::read(&self.journal) {
+            Ok(b) => serde_json::from_slice(&b)?,
+            Err(_) => {
+                let before = crate::unixproxy::snapshot()?;
+                let tmp = self.journal.with_extension("tmp");
+                std::fs::write(&tmp, serde_json::to_vec_pretty(&before)?)?;
+                std::fs::File::open(&tmp)?.sync_all()?;
+                std::fs::rename(&tmp, &self.journal)?;
+                before
+            }
+        };
+        if let (Some(r), Some(entry)) = (&self.run_once, crate::unixproxy::sign_in_entry()) {
+            let put = entry.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&entry, &r.command));
+            if let Err(e) = put {
+                tracing::warn!("couldn't set the proxy to be restored at the next sign-in: {e:#}");
+            }
+        }
+        crate::unixproxy::set(&before, http_port, bypass)
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    pub fn restore(&self) -> Result<bool> {
+        let _lock = crate::unixproxy::Lock::take(&self.journal);
+        self.restore_locked()
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn restore_locked(&self) -> Result<bool> {
+        let restored = match std::fs::read(&self.journal) {
+            Ok(bytes) => {
+                let before: Vec<crate::unixproxy::Saved> = serde_json::from_slice(&bytes)?;
+                crate::unixproxy::put_back(&before)?;
+                std::fs::remove_file(&self.journal)?;
+                true
+            }
+            Err(_) => false,
+        };
+        if self.run_once.is_some()
+            && let Some(entry) = crate::unixproxy::sign_in_entry()
+        {
+            let _ = std::fs::remove_file(entry);
+        }
+        Ok(restored)
+    }
+
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     pub fn enable(&self, _http_port: u16) -> Result<()> {
         anyhow::bail!("system proxy is only implemented on Windows")
     }
 
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     pub fn enable_with(&self, _http_port: u16, _bypass: &str) -> Result<()> {
         anyhow::bail!("system proxy is only implemented on Windows")
     }
 
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     pub fn restore(&self) -> Result<bool> {
         Ok(false)
     }
@@ -238,9 +295,14 @@ impl SystemProxy {
 pub fn restore_at_sign_in(proxy: &SystemProxy, engine_running: impl FnOnce() -> bool) -> Result<bool> {
     #[cfg(windows)]
     let _lock = JournalLock::take();
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    let _lock = crate::unixproxy::Lock::take(&proxy.journal);
     if engine_running() {
         return Ok(false);
     }
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    return proxy.restore_locked();
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     // The mutex is recursive for this thread, so restore's own lock doesn't wait on this one.
     proxy.restore()
 }

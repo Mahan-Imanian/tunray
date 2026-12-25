@@ -22,26 +22,26 @@ fn nekoray_json_profiles_keep_groups_and_reality() {
     let cfg = root.join("config");
     std::fs::create_dir_all(cfg.join("profiles")).unwrap();
     std::fs::create_dir_all(cfg.join("groups")).unwrap();
-    std::fs::write(cfg.join(r"groups\0.json"), r#"{"id":0,"name":"Default"}"#).unwrap();
-    std::fs::write(cfg.join(r"groups\1.json"), r#"{"id":1,"name":"Provider A","url":"https://sub.example.com/x"}"#).unwrap();
-    std::fs::write(cfg.join(r"groups\nekobox.json"), r#"{"language":0}"#).unwrap();
+    std::fs::write(cfg.join("groups/0.json"), r#"{"id":0,"name":"Default"}"#).unwrap();
+    std::fs::write(cfg.join("groups/1.json"), r#"{"id":1,"name":"Provider A","url":"https://sub.example.com/x"}"#).unwrap();
+    std::fs::write(cfg.join("groups/nekobox.json"), r#"{"language":0}"#).unwrap();
     let reality = format!(
         r#"{{"type":"vless","gid":1,"id":0,"bean":{{"_v":0,"addr":"203.0.113.20","port":443,"name":"neko-reality","pass":"{UUID}","flow":"xtls-rprx-vision",
            "stream":{{"net":"tcp","sec":"tls","sni":"www.example.com","utls":"chrome","pbk":"{PBK}","sid":"a1b2","insecure":false}}}}}}"#
     );
-    std::fs::write(cfg.join(r"profiles\0.json"), reality).unwrap();
+    std::fs::write(cfg.join("profiles/0.json"), reality).unwrap();
     let ws = format!(
         r#"{{"type":"vmess","gid":0,"id":1,"bean":{{"addr":"203.0.113.21","port":8443,"name":"neko-ws","id":"{UUID}","aid":0,"sec":"auto",
            "stream":{{"net":"ws","sec":"tls","sni":"ws.example.com","host":"ws.example.com","path":"/ray","alpn":"h2,http/1.1"}}}}}}"#
     );
-    std::fs::write(cfg.join(r"profiles\1.json"), ws).unwrap();
-    std::fs::write(cfg.join(r"profiles\2.json"), r#"{"type":"shadowsocks","gid":9,"id":2,"bean":{"addr":"203.0.113.22","port":8388,"name":"neko-ss","method":"aes-128-gcm","pass":"pw"}}"#).unwrap();
+    std::fs::write(cfg.join("profiles/1.json"), ws).unwrap();
+    std::fs::write(cfg.join("profiles/2.json"), r#"{"type":"shadowsocks","gid":9,"id":2,"bean":{"addr":"203.0.113.22","port":8388,"name":"neko-ss","method":"aes-128-gcm","pass":"pw"}}"#).unwrap();
     std::fs::write(
-        cfg.join(r"profiles\3.json"),
+        cfg.join("profiles/3.json"),
         r#"{"type":"hysteria2","gid":1,"id":3,"bean":{"addr":"203.0.113.23","port":443,"name":"neko-hy2","password":"pw","sni":"hy.example.com","obfsPassword":"ob"}}"#,
     )
     .unwrap();
-    std::fs::write(cfg.join(r"profiles\4.json"), r#"{"type":"socks","gid":0,"id":4,"bean":{"addr":"203.0.113.24","port":1080}}"#).unwrap();
+    std::fs::write(cfg.join("profiles/4.json"), r#"{"type":"socks","gid":0,"id":4,"bean":{"addr":"203.0.113.24","port":1080}}"#).unwrap();
 
     let r = vpn_core::apps::import("nekoray", Some(&root)).unwrap();
     assert_eq!(r.profiles.len(), 4);
@@ -67,8 +67,8 @@ fn nekoray_json_profiles_keep_groups_and_reality() {
 #[test]
 fn nekobox_binary_records_are_skipped_with_a_reason() {
     let root = temp("nekobin");
-    std::fs::create_dir_all(root.join(r"config\profiles")).unwrap();
-    std::fs::write(root.join(r"config\profiles\0.json"), b"NekoBox\x00\x01\x02").unwrap();
+    std::fs::create_dir_all(root.join("config/profiles")).unwrap();
+    std::fs::write(root.join("config/profiles/0.json"), b"NekoBox\x00\x01\x02").unwrap();
     let r = vpn_core::apps::import("nekoray", Some(&root)).unwrap();
     assert!(r.profiles.is_empty());
     assert!(r.skipped[0].reason.contains("binary"));
@@ -79,7 +79,7 @@ fn nekobox_binary_records_are_skipped_with_a_reason() {
 fn throne_database_outbounds_are_imported() {
     let root = temp("throne");
     std::fs::create_dir_all(root.join("config")).unwrap();
-    let db = root.join(r"config\throne.db");
+    let db = root.join("config/throne.db");
     let conn = rusqlite::Connection::open(&db).unwrap();
     conn.execute_batch(
         "create table groups (id integer primary key, name text not null default ''); insert into groups values (1, 'Throne group');

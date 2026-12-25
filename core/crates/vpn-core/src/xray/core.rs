@@ -7,8 +7,19 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(unix))]
 pub const PINNED: &[(&str, &str)] = &[("26.11.9", "1ca7a2cf61ba2c5d20b21a80d405b57933939751081cb289f07bd8ddf7cc3185")];
+/// Xray's own Linux and macOS builds. `scripts/fetch-cores.sh` downloads them and checks these hashes.
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub const PINNED: &[(&str, &str)] = &[("26.11.9", "e87bce586acdb9136aa5b1f1d9c8db9f1ea1d145b6d86368c7f6f662f9f6a66d")];
+#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+pub const PINNED: &[(&str, &str)] = &[("26.11.9", "c2d1e66a130556d32089adcf38202fcb6f9027e41fb456cc2cda9a5fabdc093a")];
+#[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+pub const PINNED: &[(&str, &str)] = &[("26.11.9", "e0421c5877c4819f672b5bc56e553502a4e14efcc17ec88691240a5d7f52cc31")];
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+pub const PINNED: &[(&str, &str)] = &[("26.11.9", "1b2d5ebe3a4c332203db24b81a052c6d6688a7f80705090f031b7416013ee1b2")];
+#[cfg(target_os = "ios")]
+pub const PINNED: &[(&str, &str)] = &[("26.11.9", "")];
 /// Xray's own Android builds for the 64-bit phones. It publishes none for 32-bit ones, so those two are built from the
 /// same release with `scripts/build-xray-android.sh`.
 #[cfg(all(target_os = "android", target_arch = "aarch64"))]
@@ -22,6 +33,17 @@ pub const PINNED: &[(&str, &str)] = &[("26.11.9", "84caa07f0b58fc5ac76bbfcc9af66
 
 /// Wintun 0.14.1, signed by WireGuard LLC. Xray loads it from its own folder for VPN mode.
 pub const WINTUN_SHA256: &str = "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce";
+
+/// Xray's file name. The macOS app holds one for each kind of Mac, since joining them would change their hashes.
+pub const XRAY_FILE: &str = if cfg!(windows) {
+    "xray.exe"
+} else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+    "xray-arm64"
+} else if cfg!(target_os = "macos") {
+    "xray-x86_64"
+} else {
+    "xray"
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct CoreState {
@@ -70,7 +92,7 @@ impl CoreStore {
         if cfg!(target_os = "android") {
             return self.root.join("libxray.so");
         }
-        self.root.join(version).join(if cfg!(windows) { "xray.exe" } else { "xray" })
+        self.root.join(version).join(XRAY_FILE)
     }
 
     fn state_path(&self) -> PathBuf {

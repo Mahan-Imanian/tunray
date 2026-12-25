@@ -5,12 +5,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+mod listener;
+
 /// Open connections from the app. With none, and no connection to keep up, the engine exits.
 static CLIENTS: AtomicUsize = AtomicUsize::new(0);
 
 use anyhow::Result;
+use listener::{Conn, Listener, engine_running};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
 use tokio::sync::mpsc;
 use vpn_core::xray::core::CoreStore;
 use vpn_ipc::*;
@@ -28,7 +30,7 @@ fn cores_dir() -> PathBuf {
     [exe_dir.join("cores"), exe_dir.join("../../cores"), PathBuf::from("cores")].into_iter().find(|p| p.exists()).unwrap_or_else(|| exe_dir.join("cores"))
 }
 
-async fn serve_client(daemon: Arc<Daemon>, pipe: NamedPipeServer) {
+async fn serve_client(daemon: Arc<Daemon>, pipe: Conn) {
     CLIENTS.fetch_add(1, Ordering::SeqCst);
     let (read, mut write) = tokio::io::split(pipe);
     let (tx, mut rx) = mpsc::unbounded_channel::<String>();
@@ -49,51 +51,44 @@ async fn serve_client(daemon: Arc<Daemon>, pipe: NamedPipeServer) {
     CLIENTS.fetch_sub(1, Ordering::SeqCst);
 }
 
-/// Only this user and SYSTEM may open the pipe. The default would let other accounts read state, including the
-/// local proxy password. The SID is named rather than OW because an elevated engine's pipe is owned by Administrators.
-fn pipe_attrs() -> Option<vpn_svc::secure::SecurityAttributes> {
-    let sid = vpn_ipc::win::current_user_sid()?;
-    vpn_svc::secure::SecurityAttributes::from_sddl(&format!("D:P(A;;GA;;;SY)(A;;GA;;;{sid})")).ok()
-}
-
-fn create_pipe(name: &str, first: bool, attrs: Option<&vpn_svc::secure::SecurityAttributes>) -> std::io::Result<NamedPipeServer> {
-    let mut o = ServerOptions::new();
-    o.first_pipe_instance(first).reject_remote_clients(true);
-    match attrs {
-        // SAFETY: the attributes outlive the call, and CreateNamedPipeW copies the descriptor.
-        Some(a) => unsafe { o.create_with_security_attributes_raw(name, a.as_ptr() as *mut _) },
-        None => o.create(name),
+/// Files the engine makes hold servers and passwords, so only this user may read them. The installed engine belongs to
+/// the group the firewall knows TunRay's programs by, and here it joins for good, so the programs it starts are in it.
+#[cfg(unix)]
+fn settle_in() {
+    // SAFETY: plain calls at the start, before any other thread runs.
+    unsafe {
+        libc::umask(0o077);
+        let group = libc::getegid();
+        if group != libc::getgid() && libc::setregid(group, group) != 0 {
+            eprintln!("couldn't join TunRay's group: {}", std::io::Error::last_os_error());
+        }
     }
 }
 
-/// Whether an engine for this user already listens on the pipe.
-fn engine_running(name: &str) -> bool {
-    match tokio::net::windows::named_pipe::ClientOptions::new().open(name) {
-        Ok(_) => true,
-        // ERROR_PIPE_BUSY: it's there, with every instance taken.
-        Err(e) => e.raw_os_error() == Some(231),
-    }
+fn main() -> Result<()> {
+    #[cfg(unix)]
+    settle_in();
+    run()
 }
 
 #[tokio::main]
-async fn main() -> Result<()> {
+async fn run() -> Result<()> {
     let data = data_dir();
     std::fs::create_dir_all(&data)?;
     tracing_subscriber::fmt().with_env_filter(std::env::var("VPN_LOG").unwrap_or_else(|_| "info".into())).with_ansi(false).with_writer(std::io::stderr).init();
     let name = pipe_name();
-    // Run by Windows at sign-in after a shutdown that left the Windows proxy pointing at TunRay.
+    // Run by the system at sign-in after a shutdown that left its proxy pointing at TunRay.
     if std::env::args().any(|a| a == "--restore-proxy") {
         let proxy = daemon::proxy_with_sign_in_restore(vpn_core::sysproxy::SystemProxy::new(data.join("sysproxy.journal.json")));
         match vpn_core::sysproxy::restore_at_sign_in(&proxy, || engine_running(&name)) {
-            Ok(true) => tracing::info!("restored the Windows proxy settings TunRay had changed before the PC shut down"),
+            Ok(true) => tracing::info!("restored the system proxy settings TunRay had changed before the PC shut down"),
             Ok(false) => tracing::info!("nothing to restore, or the engine is running and restores it itself"),
-            Err(e) => tracing::warn!("could not restore the Windows proxy settings: {e:#}"),
+            Err(e) => tracing::warn!("could not restore the system proxy settings: {e:#}"),
         }
         return Ok(());
     }
-    let attrs = pipe_attrs();
-    let first = match create_pipe(&name, true, attrs.as_ref()) {
-        Ok(p) => p,
+    let mut listener = match Listener::bind(&name) {
+        Ok(l) => l,
         Err(e) => {
             tracing::info!("another vpnd already owns {name}: {e}");
             return Ok(());
@@ -105,15 +100,16 @@ async fn main() -> Result<()> {
         tracing::warn!("{msg}");
     }
     tracing::info!("vpnd listening on {name}");
-    let mut server = first;
     // An engine left without the app (its window closed or crashed) and with nothing connected
     // only holds memory, so it stops after a minute of that.
     let mut idle_check = tokio::time::interval(std::time::Duration::from_secs(15));
     let mut idle_for = 0u32;
+    let ending = listener::asked_to_end();
+    tokio::pin!(ending);
     loop {
         tokio::select! {
             _ = daemon.shutdown.cancelled() => break,
-            _ = tokio::signal::ctrl_c() => break,
+            () = &mut ending => break,
             _ = idle_check.tick() => {
                 idle_for = if CLIENTS.load(Ordering::SeqCst) == 0 && daemon.is_idle().await { idle_for + 1 } else { 0 };
                 if idle_for >= 4 {
@@ -121,13 +117,10 @@ async fn main() -> Result<()> {
                     break;
                 }
             }
-            r = server.connect() => {
-                if r.is_err() {
-                    continue;
+            c = listener.accept() => {
+                if let Some(c) = c? {
+                    tokio::spawn(serve_client(daemon.clone(), c));
                 }
-                let connected = server;
-                server = create_pipe(&name, false, attrs.as_ref())?;
-                tokio::spawn(serve_client(daemon.clone(), connected));
             }
         }
     }

@@ -1815,6 +1815,7 @@ dependencies = [
 name = "vpn-ipc"
 version = "0.2.11"
 dependencies = [
+ "libc",
  "serde",
  "serde_json",
  "windows-sys 0.60.2",
@@ -1825,6 +1826,7 @@ name = "vpn-svc"
 version = "0.2.11"
 dependencies = [
  "anyhow",
+ "libc",
  "reqwest",
  "serde",
  "serde_json",
@@ -1858,6 +1860,7 @@ dependencies = [
  "anyhow",
  "base64 0.22.1",
  "futures",
+ "libc",
  "regex",
  "reqwest",
  "serde",
