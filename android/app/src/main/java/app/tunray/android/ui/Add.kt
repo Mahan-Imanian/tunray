@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,12 +71,13 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-private enum class Way { Pick, Scan, Type }
+private enum class Way { Pick, Scan, Type, Warp }
 
 /** One place for every way to bring servers in. */
 @Composable
 fun AddSheet(model: AppModel) {
     val context = LocalContext.current
+    val s by Engine.state.collectAsState()
     var way by remember { mutableStateOf(Way.Pick) }
     val close = {
         model.adding = false
@@ -106,7 +108,7 @@ fun AddSheet(model: AppModel) {
                 return@Sheet
             }
             model.importProblem?.let { Problem(it, Modifier.padding(16.dp, 4.dp, 16.dp, 8.dp)) { model.importProblem = null } }
-            SettingRow(t("Paste from the clipboard"), note = t("A subscription address or one or more links"), icon = R.drawable.ic_clipboard_document, trailing = {}, onClick = {
+            SettingRow(t("Paste from the clipboard"), note = t("A subscription address or one or more links"), icon = R.drawable.ic_clipboard, trailing = {}, onClick = {
                 val text = clipboard(context)
                 if (text.isNullOrBlank()) model.say(t("The clipboard is empty")) else if (!looksImportable(text)) way = Way.Type else model.import(text, close)
             })
@@ -116,6 +118,16 @@ fun AddSheet(model: AppModel) {
             })
             SettingRow(t("Open a file"), icon = R.drawable.ic_folder_open, trailing = {}, onClick = { file.launch(arrayOf("*/*")) })
             SettingRow(t("Type or edit it"), icon = R.drawable.ic_pencil, trailing = {}, onClick = { way = Way.Type })
+            SettingRow(t("Free WARP from Cloudflare"), note = t("Finds a WARP connection that works on this network"), icon = R.drawable.ic_cloud, trailing = {}, onClick = {
+                way = Way.Warp
+                model.importProblem = null
+                // The engine's own background scan doesn't count: the user asked for one of their own.
+                if (s.warpScan?.let { it.running && !it.background } != true) model.run { Engine.request("scan_warp") }
+            })
+        }
+        Way.Warp -> Sheet(close, t("Free WARP from Cloudflare"), t("TunRay tries many ways in at once and keeps the fastest that carries data.")) {
+            model.importProblem?.let { Problem(it, Modifier.padding(16.dp, 0.dp, 16.dp, 12.dp)) { model.importProblem = null } }
+            WarpButton(model, s, Modifier.padding(horizontal = 16.dp), onDone = close)
         }
         Way.Type -> Sheet(close, t("Links or subscription address")) { TypeIn(model, remember { clipboard(context)?.takeIf(::looksImportable).orEmpty() }, close) }
         Way.Scan -> Sheet(close, t("Scan a QR code"), t("Hold the code inside the frame.")) {
@@ -167,28 +179,6 @@ fun Offer(model: AppModel, text: String) {
         dismissButton = { TextButton(close) { Text(t("Cancel")) } },
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     )
-}
-
-/** Looks for a WARP connection that works here, and adds what it finds. */
-@Composable
-fun WarpButton(model: AppModel, s: Snapshot, modifier: Modifier = Modifier) {
-    val scan = s.warpScan?.takeIf { !it.background }
-    Column(modifier, Arrangement.spacedBy(8.dp)) {
-        if (scan?.running == true) {
-            QuietButton(
-                when (scan.stage) {
-                    "keys" -> t("Getting keys from Cloudflare…")
-                    "search" -> t("Trying ways to reach WARP…")
-                    else -> t("Checking the best ones…")
-                },
-                Modifier.fillMaxWidth(), R.drawable.ic_x_mark,
-            ) { model.run { Engine.request("cancel_warp_scan") } }
-        } else {
-            QuietButton(t("Find a WARP connection"), Modifier.fillMaxWidth(), R.drawable.ic_cloud) { model.run { Engine.request("scan_warp") } }
-            if (scan?.stage == "failed") Text(t("Nothing got through on this network. Try again later, or on another network."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            if (scan?.stage == "done" && scan.found.isNotEmpty()) Text(t("Found {n} that work", "n" to scan.found.size), style = MaterialTheme.typography.bodySmall, color = LocalSignal.current.goText)
-        }
-    }
 }
 
 private fun clipboard(context: Context): String? =
