@@ -23,11 +23,17 @@ read -r version hash < <(grep -A1 "target_os = \"$system\", target_arch = \"$arc
   sed -nE 's/.*\("([0-9.]+)", "([0-9a-f]{64})"\).*/\1 \2/p')
 [ -n "$hash" ] || { echo "core.rs pins no Xray for $system $arch" >&2; exit 1; }
 
+sha() { (sha256sum "$1" 2>/dev/null || shasum -a 256 "$1") | cut -d' ' -f1; }
+if [ -f "$dest/$version/$file" ] && [ "$(sha "$dest/$version/$file")" = "$hash" ]; then
+  echo "Xray $version for $system $arch is already in $dest/$version."
+  exit 0
+fi
+
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 curl -fsSL --retry 3 -o "$tmp/xray.zip" "https://github.com/XTLS/Xray-core/releases/download/v$version/$zip.zip"
 unzip -q "$tmp/xray.zip" xray -d "$tmp"
-got=$( (sha256sum "$tmp/xray" 2>/dev/null || shasum -a 256 "$tmp/xray") | cut -d' ' -f1)
+got=$(sha "$tmp/xray")
 [ "$got" = "$hash" ] || { echo "The $zip hash $got does not match the pinned $hash" >&2; exit 1; }
 
 mkdir -p "$dest/$version"
