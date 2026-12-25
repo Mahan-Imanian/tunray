@@ -1506,7 +1506,7 @@ impl Daemon {
                     split: r.split.filter(|_| inner.settings.try_splits).map(|s| s.code().into()),
                     hops_ports: vpn_core::antifilter::hops_ports(p),
                     can_pin: vpn_core::certpin::can_pin(p),
-                    pinned: vpn_core::certpin::trustable(p) && !vpn_core::certpin::can_pin(p),
+                    pinned: vpn_core::certpin::user_pinned(p),
                     warp: vpn_core::warp::Options::of(p).map(|o| vpn_ipc::WarpView {
                         http2: o.http2,
                         sni: o.sni,
@@ -5268,7 +5268,7 @@ impl Daemon {
     /// server, the same address and name its link gives.
     pub async fn cert_fingerprint(self: &Arc<Self>, id: String) -> Result<serde_json::Value> {
         let p = self.inner.lock().await.profiles.iter().find(|p| p.id == id).cloned().context("That server no longer exists")?;
-        if !vpn_core::certpin::trustable(&p) {
+        if !vpn_core::certpin::can_pin(&p) && !vpn_core::certpin::user_pinned(&p) {
             bail!("Only TLS servers whose link turns certificate checks off can be trusted this way");
         }
         if self.blocked.load(std::sync::atomic::Ordering::SeqCst) {
@@ -5283,11 +5283,16 @@ impl Daemon {
     pub async fn pin_certificate(self: &Arc<Self>, id: String, sha256: String) -> Result<()> {
         let sha = vpn_core::certpin::normalize_sha256(&sha256).context("That isn't a SHA-256 fingerprint")?;
         let mut inner = self.inner.lock().await;
+        // A live connection keeps the old pin until it dials again, so a new one would only look applied.
+        if inner.session.as_ref().is_some_and(|s| s.profile.id == id) || inner.vpn.as_ref().is_some_and(|(v, _)| v.id == id) {
+            bail!("Disconnect from this server before you trust a new certificate");
+        }
         let p = inner.profiles.iter_mut().find(|p| p.id == id).context("That server no longer exists")?;
-        if !matches!(p.security, vpn_core::model::Security::Tls { .. }) {
-            bail!("This server doesn't use TLS");
+        if !vpn_core::certpin::can_pin(p) && !vpn_core::certpin::user_pinned(p) {
+            bail!("Only TLS servers whose link turns certificate checks off can be trusted this way");
         }
         p.extra.insert("pcs".into(), sha);
+        p.extra.insert(vpn_core::certpin::USER_PIN.into(), "1".into());
         let name = p.name.clone();
         // The failure came from the missing pin, so it no longer describes the server.
         if let Some(r) = inner.results.get_mut(&id)

@@ -50,6 +50,14 @@ pub fn trustable(p: &Profile) -> bool {
     tcp && !matches!(p.protocol, Protocol::Hysteria2 { .. } | Protocol::Wireguard { .. } | Protocol::OpenVpn { .. }) && matches!(p.security, Security::Tls { allow_insecure: true, .. })
 }
 
+/// Marks a pin the user set through TunRay, never one the provider's link brought. Kept out of share links.
+pub const USER_PIN: &str = "pcs-user";
+
+/// Such a server whose pin the user set, so they may trust a new certificate in its place.
+pub fn user_pinned(p: &Profile) -> bool {
+    trustable(p) && p.extra.get("pcs").is_some_and(|v| !v.trim().is_empty()) && p.extra.get(USER_PIN).is_some_and(|v| v == "1")
+}
+
 /// Such a server that pins nothing yet.
 pub fn can_pin(p: &Profile) -> bool {
     trustable(p) && !p.extra.get("pcs").is_some_and(|v| !v.trim().is_empty())

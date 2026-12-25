@@ -162,6 +162,7 @@ pub fn merge(profiles: &mut Vec<Profile>, group: &str, fresh: Vec<Profile>, keep
             && let Some(pin) = profiles.iter().find(|x| x.id == p.id && x.group == group).and_then(|x| x.extra.get("pcs")).filter(|v| !v.trim().is_empty())
         {
             p.extra.insert("pcs".into(), pin.clone());
+            p.extra.insert(vpn_core::certpin::USER_PIN.into(), "1".into());
         }
         incoming.push(p);
     }

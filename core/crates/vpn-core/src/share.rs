@@ -48,7 +48,7 @@ impl Query {
     fn extra(&mut self, extra: &BTreeMap<String, String>) {
         for (k, v) in extra {
             // An entry server is this PC's own setting, never part of the server.
-            if k != crate::chain::VIA && !self.0.iter().any(|(have, _)| have == k) {
+            if k != crate::chain::VIA && k != crate::certpin::USER_PIN && !self.0.iter().any(|(have, _)| have == k) {
                 self.set(k, v.clone());
             }
         }
@@ -304,7 +304,7 @@ fn vmess(p: &Profile, id: &str, alter_id: u32, cipher: &str) -> Result<String, S
         Security::Reality { .. } => return Err(ShareError::Unsupported("VMess with REALITY")),
     }
     for (k, v) in &p.extra {
-        if !o.contains_key(k) {
+        if !o.contains_key(k) && k != crate::certpin::USER_PIN {
             // Fields saved as JSON text (numbers, objects) go back as JSON, anything else as a string.
             let val = match serde_json::from_str::<Value>(v) {
                 Ok(Value::String(s)) => Value::String(s),
