@@ -63,8 +63,9 @@ const PER_ROUND: [(Lane, usize); 3] = [(Lane::Wireguard, 12), (Lane::Http2, 10),
 const MAX_ROUNDS: usize = 6;
 /// Working ones of a lane that are enough to stop looking there.
 const ENOUGH: usize = 3;
-/// Rounds without a single answer after which a lane no longer holds up the others.
-const HOPELESS: usize = 3;
+/// Once one lane has enough, the rounds the others get to catch up. Each round is a probe timeout long, so waiting
+/// longer mostly kept people looking at a progress bar for a kind they'd rarely pick.
+const SPARE: usize = 2;
 const PROBE_TIMEOUT: Duration = Duration::from_millis(4500);
 /// The best ones of a lane that are connected to afresh.
 const FINALISTS: usize = 3;
@@ -76,7 +77,7 @@ const UPLOAD_URL: &str = "https://speed.cloudflare.com/__up";
 const UPLOAD_CHUNK: usize = 256 * 1024;
 /// At most 4 MB, or as much as fits in the time.
 const UPLOAD_CHUNKS: usize = 16;
-const UPLOAD_TIME: Duration = Duration::from_secs(5);
+const UPLOAD_TIME: Duration = Duration::from_secs(3);
 /// A chunk that takes longer than this is stuck.
 const UPLOAD_STALL: Duration = Duration::from_secs(7);
 
@@ -244,7 +245,7 @@ pub struct Scan<'a> {
 /// Enough has been seen: every lane that can work has plenty, or has had its chance while another one works.
 fn settled(lanes: &[LaneCount; 3], rounds: usize, usable: impl Fn(Lane) -> bool) -> bool {
     let any = lanes.iter().any(|l| l.ok >= ENOUGH);
-    any && Lane::ALL.iter().zip(lanes).all(|(lane, l)| !usable(*lane) || l.ok >= ENOUGH || (rounds >= HOPELESS && l.ok == 0) || rounds > HOPELESS)
+    any && Lane::ALL.iter().zip(lanes).all(|(lane, l)| !usable(*lane) || l.ok >= ENOUGH || rounds >= SPARE)
 }
 
 /// Best first. Some networks slow one kind down a lot, so one that sends at least twice as fast wins, then the one that
@@ -364,15 +365,11 @@ impl Scan<'_> {
     /// Connects `CHECKS` times, each with its own Xray, as a connect would. Two misses rule it out.
     async fn confirm(&self, options: Options, seen: u32) -> Option<Found> {
         let server = self.server(&options)?;
-        let (mut times, mut missed) = (Vec::new(), 0);
-        while times.len() + missed < CHECKS && missed < 2 {
-            let check = self.open(&server, async |socks| crate::connect::verify_through(socks, self.probe, CHECK_TIMEOUT).await);
-            match tokio::select! { r = check => r, () = self.cancel.cancelled() => return None } {
-                Ok(ms) => times.push(ms),
-                Err(_) => missed += 1,
-            }
-        }
-        if missed >= 2 {
+        // All at once: each still has its own Xray and its own handshake, as a connect would, without waiting in turn.
+        let checks = futures::future::join_all((0..CHECKS).map(|_| self.open(&server, async |socks| crate::connect::verify_through(socks, self.probe, CHECK_TIMEOUT).await)));
+        let results = tokio::select! { r = checks => r, () = self.cancel.cancelled() => return None };
+        let mut times: Vec<u32> = results.into_iter().filter_map(Result::ok).collect();
+        if CHECKS - times.len() >= 2 {
             return None;
         }
         times.sort_unstable();
@@ -548,14 +545,12 @@ mod tests {
     fn looking_stops_once_each_lane_has_enough_or_had_its_chance() {
         let all = |_| true;
         assert!(!settled(&[count(3), count(4), count(0)], 1, all), "HTTP/3 gets its chance too");
-        assert!(settled(&[count(3), count(4), count(0)], HOPELESS, all));
+        assert!(settled(&[count(3), count(4), count(0)], SPARE, all));
         assert!(settled(&[count(0), count(0), count(3)], 1, |l| l == Lane::Http3), "an HTTP/3 hit counts");
         assert!(!settled(&[count(0), count(0), count(3)], 1, all));
-        assert!(!settled(&[count(3), count(0), count(0)], 1, all));
-        assert!(settled(&[count(3), count(0), count(0)], HOPELESS, all));
-        assert!(!settled(&[count(3), count(1), count(0)], HOPELESS, all));
-        assert!(settled(&[count(3), count(1), count(0)], HOPELESS + 1, all));
-        assert!(!settled(&[count(1), count(1), count(0)], HOPELESS + 1, all));
+        assert!(!settled(&[count(3), count(1), count(0)], 1, all));
+        assert!(settled(&[count(3), count(1), count(0)], SPARE, all));
+        assert!(!settled(&[count(1), count(1), count(0)], MAX_ROUNDS, all), "nothing has enough yet");
         assert!(settled(&[count(0), count(3), count(3)], 1, |l| l != Lane::Wireguard), "a lane without keys isn't waited for");
     }
 
