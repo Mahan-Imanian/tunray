@@ -923,6 +923,7 @@ const dict: Record<string, string> = {
   "Open Censorship settings": "باز کردن تنظیمات سانسور",
   "Changes port every few seconds, which makes it harder to block": "هر چند ثانیه پورت را عوض می‌کند و مسدودکردنش را سخت‌تر می‌کند",
   "port hopping": "پرش پورت",
+  "Trust a new certificate…": "اعتماد به گواهی تازه…",
   "Trust certificate…": "اعتماد به گواهی…",
   "Trust the certificate of {name}?": "به گواهی {name} اعتماد شود؟",
   "This server's link turns certificate checks off, which Xray no longer allows. TunRay can trust the certificate the server shows now, and refuse any other from then on.": "لینک این سرور بررسی گواهی را خاموش می‌کند، که Xray دیگر اجازه نمی‌دهد. TunRay می‌تواند به گواهی‌ای که سرور اکنون نشان می‌دهد اعتماد کند و از آن پس هر گواهی دیگری را رد کند.",

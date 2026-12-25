@@ -126,9 +126,9 @@ export function ServerMenu(p: Props) {
           <KeyRound /> {t('Change sign-in')}
         </ContextMenuItem>
       )}
-      {s.can_pin && p.onTrust && (
+      {(s.can_pin || s.pinned) && p.onTrust && (
         <ContextMenuItem onClick={() => p.onTrust?.(s)}>
-          <ShieldCheck /> {t('Trust certificate…')}
+          <ShieldCheck /> {s.pinned ? t('Trust a new certificate…') : t('Trust certificate…')}
         </ContextMenuItem>
       )}
       {p.live && p.onNewIp && (

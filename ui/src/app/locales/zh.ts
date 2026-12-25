@@ -923,6 +923,7 @@ const dict: Record<string, string> = {
   "Open Censorship settings": "打开审查设置",
   "Changes port every few seconds, which makes it harder to block": "每隔几秒更换端口，更难被封锁",
   "port hopping": "端口跳跃",
+  "Trust a new certificate…": "信任新证书…",
   "Trust certificate…": "信任证书…",
   "Trust the certificate of {name}?": "信任 {name} 的证书吗？",
   "This server's link turns certificate checks off, which Xray no longer allows. TunRay can trust the certificate the server shows now, and refuse any other from then on.": "这个服务器的链接关闭了证书检查，Xray 已不再允许这样做。TunRay 可以信任服务器现在出示的证书，之后拒绝其他任何证书。",

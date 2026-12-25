@@ -634,7 +634,7 @@ export function createDemoBackend(): Backend {
       }
       case 'cert_fingerprint': {
         const v = servers.find((x) => x.id === req.id)
-        if (!v?.can_pin) throw new Error('Only TLS servers whose link turns certificate checks off can be trusted this way')
+        if (!v?.can_pin && !v?.pinned) throw new Error('Only TLS servers whose link turns certificate checks off can be trusted this way')
         await sleep(600)
         return { sha256: [...v.id.repeat(8)].map((c) => c.charCodeAt(0).toString(16).slice(-1)).join('').padEnd(64, 'a').slice(0, 64) }
       }
@@ -642,6 +642,7 @@ export function createDemoBackend(): Backend {
         const v = servers.find((x) => x.id === req.id)
         if (!v) throw new Error('That server no longer exists')
         v.can_pin = false
+        v.pinned = true
         if (v.real?.result === 'failed') v.real = null
         log('info', 'app', `Trusted the certificate of ${v.name}`)
         pushState()

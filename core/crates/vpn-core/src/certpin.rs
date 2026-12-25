@@ -43,13 +43,16 @@ impl ServerCertVerifier for Recorder {
     }
 }
 
-/// A TLS server over TCP whose link turns certificate checks off and pins nothing. Hysteria2 shows its certificate
-/// over QUIC, which this can't read.
-pub fn can_pin(p: &Profile) -> bool {
+/// A TLS server over TCP whose link turns certificate checks off, so the certificate it shows can be trusted, again
+/// after it changed. Hysteria2 shows its certificate over QUIC, which this can't read.
+pub fn trustable(p: &Profile) -> bool {
     let tcp = matches!(p.transport, Transport::Tcp { .. } | Transport::Ws { .. } | Transport::Grpc { .. } | Transport::HttpUpgrade { .. } | Transport::Xhttp { .. });
-    tcp && !matches!(p.protocol, Protocol::Hysteria2 { .. } | Protocol::Wireguard { .. } | Protocol::OpenVpn { .. })
-        && matches!(p.security, Security::Tls { allow_insecure: true, .. })
-        && !p.extra.get("pcs").is_some_and(|v| !v.trim().is_empty())
+    tcp && !matches!(p.protocol, Protocol::Hysteria2 { .. } | Protocol::Wireguard { .. } | Protocol::OpenVpn { .. }) && matches!(p.security, Security::Tls { allow_insecure: true, .. })
+}
+
+/// Such a server that pins nothing yet.
+pub fn can_pin(p: &Profile) -> bool {
+    trustable(p) && !p.extra.get("pcs").is_some_and(|v| !v.trim().is_empty())
 }
 
 /// A link that turns certificate checks off, which Xray no longer does, with nothing pinned in their place.

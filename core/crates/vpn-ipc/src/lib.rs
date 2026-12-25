@@ -338,6 +338,9 @@ pub struct ServerView {
     /// A TLS server whose link turns certificate checks off and pins nothing, so its certificate can be trusted.
     #[serde(default)]
     pub can_pin: bool,
+    /// Such a server that pins a certificate already, which can be trusted anew after the server changed it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
     /// A Cloudflare WARP server: how it connects.
     #[serde(default)]
     pub warp: Option<WarpView>,

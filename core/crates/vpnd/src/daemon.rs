@@ -1499,6 +1499,7 @@ impl Daemon {
                     split: r.split.filter(|_| inner.settings.try_splits).map(|s| s.code().into()),
                     hops_ports: vpn_core::antifilter::hops_ports(p),
                     can_pin: vpn_core::certpin::can_pin(p),
+                    pinned: vpn_core::certpin::trustable(p) && !vpn_core::certpin::can_pin(p),
                     warp: vpn_core::warp::Options::of(p).map(|o| vpn_ipc::WarpView {
                         http2: o.http2,
                         sni: o.sni,
@@ -5242,7 +5243,7 @@ impl Daemon {
     /// server, the same address and name its link gives.
     pub async fn cert_fingerprint(self: &Arc<Self>, id: String) -> Result<serde_json::Value> {
         let p = self.inner.lock().await.profiles.iter().find(|p| p.id == id).cloned().context("That server no longer exists")?;
-        if !vpn_core::certpin::can_pin(&p) {
+        if !vpn_core::certpin::trustable(&p) {
             bail!("Only TLS servers whose link turns certificate checks off can be trusted this way");
         }
         if self.blocked.load(std::sync::atomic::Ordering::SeqCst) {

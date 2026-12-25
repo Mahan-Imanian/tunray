@@ -33,6 +33,7 @@ export type ServerView = {
   split?: 'split' | 'ff' | null
   /** A TLS server whose link turns certificate checks off (insecure=1), so its certificate can be trusted instead. */
   can_pin?: boolean
+  pinned?: boolean
   /** A Cloudflare WARP MASQUE server: HTTP/2 over TCP or HTTP/3 over QUIC, the TLS name the network sees, WARP's
    * IPv6 address instead of its IPv4 one, and a STUN request ahead of HTTP/3. */
   warp?: { http2: boolean; sni: string; ipv6?: boolean; opener?: boolean; stun?: boolean; wireguard?: boolean; second?: boolean; port?: number; address?: string } | null
