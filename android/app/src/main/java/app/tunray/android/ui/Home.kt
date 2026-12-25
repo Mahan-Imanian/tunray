@@ -8,6 +8,14 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -17,6 +25,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -37,6 +46,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -112,7 +123,9 @@ fun HomeContent(model: AppModel, wide: Boolean, h: HomeState) {
     Column(Modifier.fillMaxSize()) {
         // On a phone or a narrow tablet the title lines up with the column below it.
         Row(Modifier.fillMaxWidth().then(if (wide) Modifier else Modifier.wrapContentWidth().widthIn(max = 560.dp).fillMaxWidth()).heightIn(min = 64.dp).padding(start = if (wide) 32.dp else 20.dp, end = if (wide) 20.dp else 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            if (!wide) Mark()
+            // The rail shows the logo unless it's short on room.
+            val win = LocalWindowInfo.current.containerDpSize
+            if (win.width < 600.dp || win.height < 480.dp) Mark()
             Text("TunRay", Modifier.weight(1f), textAlign = readingSide(), style = MaterialTheme.typography.titleLarge)
             IconAction(R.drawable.ic_plus, t("Add servers")) { model.adding = true }
         }
@@ -120,11 +133,14 @@ fun HomeContent(model: AppModel, wide: Boolean, h: HomeState) {
             Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 32.dp), Arrangement.spacedBy(40.dp)) {
                 val left = rememberScrollState()
                 val right = rememberScrollState()
-                Column(Modifier.weight(1f).fillMaxHeight().fadeEnd(left).verticalScroll(left).padding(vertical = 16.dp)) {
-                    Headline(model, h)
-                    Spacer(Modifier.height(28.dp))
-                    Controls(model, h, wide)
-                    if (h.s.servers.isNotEmpty()) TrafficWhenOn(h, Modifier.padding(top = 20.dp))
+                // The button stays pinned under its column, so a landscape phone always shows it.
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    Column(Modifier.weight(1f).fadeEnd(left).verticalScroll(left).padding(vertical = 16.dp)) {
+                        Hero(model, h, if (LocalWindowInfo.current.containerDpSize.height < 480.dp) 124.dp else 220.dp)
+                        if (h.s.servers.isNotEmpty()) TrafficWhenOn(h, Modifier.padding(top = 20.dp))
+                        SpeedWhenOn(model, h, Modifier.padding(top = 12.dp))
+                    }
+                    Controls(model, h, wide, Modifier.padding(bottom = 12.dp))
                 }
                 Column(
                     Modifier.weight(1f).fillMaxHeight().fadeEnd(right).verticalScroll(right).padding(vertical = 16.dp),
@@ -138,7 +154,7 @@ fun HomeContent(model: AppModel, wide: Boolean, h: HomeState) {
             Column(Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = 560.dp).fillMaxWidth()) {
                 val scroll = rememberScrollState()
                 Column(Modifier.weight(1f).fadeEnd(scroll).verticalScroll(scroll).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
-                    Headline(model, h, Modifier.padding(horizontal = 4.dp, vertical = if (short()) 4.dp else 12.dp))
+                    Hero(model, h, orbSize(), Modifier.padding(horizontal = 4.dp, vertical = if (short()) 4.dp else 8.dp))
                     Details(model, h, wide)
                 }
                 Controls(model, h, wide, Modifier.padding(16.dp, if (short()) 8.dp else 12.dp))
@@ -147,17 +163,49 @@ fun HomeContent(model: AppModel, wide: Boolean, h: HomeState) {
     }
 }
 
+/** The orb with the status under it. Without servers there's nothing to connect, so the plain headline stays. */
 @Composable
-private fun Headline(model: AppModel, h: HomeState, modifier: Modifier = Modifier) {
+private fun Hero(model: AppModel, h: HomeState, size: Dp, modifier: Modifier = Modifier) {
+    // A new install has nothing to connect yet, so the way to add servers leads instead.
+    if (h.s.servers.isEmpty() && h.status == Status.Off) return
+    val go = h.status == Status.Off || h.status == Status.Blocked
+    // Only a connection made just now is celebrated, not one Home finds again on return.
+    val since = h.s.conn.since
+    val fresh = since?.takeIf { h.status == Status.On && it != model.celebrated && System.currentTimeMillis() - it < 5_000 }
+    // The glow and the bloom reach past the orb, so the scrolling column leaves them room above it.
+    val orb: @Composable (Dp, Modifier) -> Unit = { d, m -> Orb(h.status, d, actionName(h.status), { if (go) model.connect() else model.onDisconnect() }, m.padding(top = d * .28f), fresh) { model.celebrated = it } }
+    if (size < 130.dp) {
+        // Short screens put the orb beside the words, so the status isn't pushed under the button.
+        Row(modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
+            orb(96.dp, Modifier.padding(start = 8.dp, bottom = 8.dp))
+            Headline(model, h, Modifier.weight(1f))
+        }
+        return
+    }
+    Column(modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+        orb(size, Modifier)
+        Headline(model, h, center = true)
+    }
+}
+
+@Composable
+private fun Headline(model: AppModel, h: HomeState, modifier: Modifier = Modifier, center: Boolean = false) {
     val dot by animateColorAsState(nodeColor(h.status), tween(250, easing = Ease), label = "dot")
-    Column(modifier, Arrangement.spacedBy(6.dp)) {
+    val side = if (center) Alignment.CenterHorizontally else Alignment.Start
+    Column(modifier.then(if (center) Modifier.fillMaxWidth() else Modifier), Arrangement.spacedBy(6.dp), side) {
         Row(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Canvas(Modifier.size(grown(12.dp))) { drawCircle(dot) }
-            val style = MaterialTheme.typography.displaySmall
-            Text(
-                statusName(h.status), Modifier.weight(1f, fill = false).semantics { heading() }, style = style, maxLines = 1, softWrap = false,
-                autoSize = TextAutoSize.StepBased(12.sp, style.fontSize),
-            )
+            if (!center) Canvas(Modifier.size(grown(12.dp))) { drawCircle(dot) }
+            val style = if (center) MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.SemiBold) else MaterialTheme.typography.displaySmall
+            AnimatedContent(
+                statusName(h.status), Modifier.weight(1f, fill = false), label = "status",
+                transitionSpec = { (fadeIn(tween(220, 60)) + slideInVertically(tween(320, easing = Ease)) { it / 3 }) togetherWith fadeOut(tween(120)) },
+            ) { name ->
+                Text(
+                    name, Modifier.semantics { heading() }, style = style, maxLines = 1, softWrap = false,
+                    textAlign = if (center) TextAlign.Center else null,
+                    autoSize = TextAutoSize.StepBased(12.sp, style.fontSize),
+                )
+            }
         }
         val group = h.s.servers.firstOrNull { it.id == h.s.conn.liveId }?.group.orEmpty()
         val since = h.s.conn.since
@@ -174,8 +222,22 @@ private fun Headline(model: AppModel, h: HomeState, modifier: Modifier = Modifie
         }
         // The card below says it in full.
         if (note != null && model.problem != null) return@Column
-        if (note != null) Text(note, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (note != null) Text(note, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = if (center) TextAlign.Center else null)
         else if (since != null) Clock(since)
+        if (center && h.status == Status.On && !largeText() && LocalWindowInfo.current.containerDpSize.height <= 880.dp) Rates(h)
+        // Which server is in use stays on the first screen, and a tap leads to the others.
+        val server = h.s.servers.firstOrNull { it.id == h.s.conn.liveId }
+        if (h.status == Status.On && server != null) {
+            val press = remember { MutableInteractionSource() }
+            Row(
+                Modifier.padding(top = 6.dp).squish(press).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable(press, null, role = Role.Button, onClickLabel = t("Servers")) { model.open(Tab.Servers) }.heightIn(min = 40.dp).padding(start = 14.dp, end = 8.dp),
+                Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
+            ) {
+                Text(unbroken(server.name), Modifier.widthIn(max = 220.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Glyph(R.drawable.ic_chevron_right_mini, size = 18.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 
@@ -206,7 +268,7 @@ private fun Details(model: AppModel, h: HomeState, wide: Boolean) {
         Problem(Message(t("The engine behind the connection didn't start."), t("Try again, or restart TunRay if it keeps failing."), h.broken))
     } else if (problem != null && h.status != Status.On) {
         // Where room is short the card keeps its first sentence, so the route below still shows.
-        Problem(if (largeText() || short()) problem.copy(body = firstSentence(problem.body)) else problem) { model.problem = null }
+        Problem(if (largeText()) problem.copy(body = firstSentence(problem.body)) else problem) { model.problem = null }
     }
     // At large text the way out follows the message, or it would sit far below it.
     if (h.status == Status.Blocked && !wide && largeText()) LetOut(model)
@@ -214,8 +276,12 @@ private fun Details(model: AppModel, h: HomeState, wide: Boolean) {
         Start(model, h.s)
         return
     }
+    // The speed test is what people check most once connected, so it comes first.
+    if (!wide) SpeedWhenOn(model, h)
     Route(model, h)
     if (!wide) TrafficWhenOn(h)
+    // A tall portrait screen has room the speeds alone would leave empty.
+    if (!wide && LocalWindowInfo.current.containerDpSize.height > 880.dp) Quick(model, h)
 }
 
 @Composable
@@ -224,6 +290,18 @@ private fun firstSentence(text: String?): String? {
     val end = Regex("""[.!?。！？](?=\s|$)""").find(text) ?: return text
     return text.substring(0, end.range.last + 1)
 }
+
+@Composable
+private fun SpeedWhenOn(model: AppModel, h: HomeState, modifier: Modifier = Modifier) =
+    AnimatedVisibility(h.status == Status.On, modifier) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SpeedPanel(model, h)
+            // WARP users change their address often, so it sits with the speed test.
+            if (h.s.servers.firstOrNull { it.id == h.s.conn.liveId }?.warp != null) Panel {
+                SettingRow(t("New IP address"), note = t("Reconnects to WARP for another address"), icon = R.drawable.ic_arrow_path, trailing = {}) { model.newWarpIp() }
+            }
+        }
+    }
 
 @Composable
 private fun TrafficWhenOn(h: HomeState, modifier: Modifier = Modifier) =
@@ -254,7 +332,7 @@ private fun Quick(model: AppModel, h: HomeState) {
 @Composable
 private fun Start(model: AppModel, s: Snapshot) = Panel {
     Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp)) {
-        Text(t("Bring your servers"), style = MaterialTheme.typography.titleLarge)
+        Text(t("Bring your servers"), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold))
         Text(
             t("Paste a subscription or links from your provider, or scan a QR code."),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -319,7 +397,7 @@ private fun Route(model: AppModel, h: HomeState) = Panel {
 
 @Composable
 private fun nodeColor(status: Status) = when (status) {
-    Status.On -> LocalSignal.current.go
+    Status.On -> MaterialTheme.colorScheme.primary
     Status.Reconnecting, Status.Blocked -> LocalSignal.current.warn
     Status.Connecting -> MaterialTheme.colorScheme.primary
     Status.Off -> LocalSignal.current.rest
@@ -373,7 +451,7 @@ private fun Stop(
 
 @Composable
 private fun Track(top: Leg?, bottom: Leg?, node: Color) {
-    val go = LocalSignal.current.go
+    val go = MaterialTheme.colorScheme.primary
     val rest = LocalSignal.current.rest
     val busy = MaterialTheme.colorScheme.primary
     val moving = top == Leg.Moving || bottom == Leg.Moving
@@ -407,6 +485,17 @@ private fun Track(top: Leg?, bottom: Leg?, node: Color) {
         if (top != null) leg(top, 0f, mid - gap)
         if (bottom != null) leg(bottom, mid + gap, size.height)
         drawCircle(node, r, Offset(x, mid))
+    }
+}
+
+/** The speeds in one line, so they show above the fold. */
+@Composable
+private fun Rates(h: HomeState) = Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    for ((icon, value) in listOf(R.drawable.ic_arrow_down_micro to h.speeds.down, R.drawable.ic_arrow_up_micro to h.speeds.up)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Glyph(icon, size = 16.dp, tint = MaterialTheme.colorScheme.primary)
+            Text(iso(speed(value)), style = MaterialTheme.typography.titleSmall.tabular)
+        }
     }
 }
 
@@ -468,20 +557,16 @@ private fun Controls(model: AppModel, h: HomeState, wide: Boolean, modifier: Mod
         val scheme = MaterialTheme.colorScheme
         val container by animateColorAsState(if (go) scheme.primary else scheme.surfaceContainerHighest, tween(200, easing = Ease), label = "button")
         val content by animateColorAsState(if (go) scheme.onPrimary else scheme.onSurface, tween(200, easing = Ease), label = "label")
+        val press = remember { MutableInteractionSource() }
         Button(
             { if (go) model.connect() else model.onDisconnect() },
-            Modifier.fillMaxWidth().heightIn(min = if (short()) 56.dp else 68.dp),
-            shape = RoundedCornerShape(22.dp), colors = ButtonDefaults.buttonColors(container, content),
+            Modifier.fillMaxWidth().squish(press).heightIn(min = if (short()) 56.dp else 68.dp),
+            shape = RoundedCornerShape(22.dp), colors = ButtonDefaults.buttonColors(container, content), interactionSource = press,
         ) {
             Glyph(if (h.status == Status.Connecting) R.drawable.ic_x_mark_solid else R.drawable.ic_power_mini, size = 24.dp)
             Spacer(Modifier.width(12.dp))
             Text(
-                when (h.status) {
-                    Status.Off -> t("Connect")
-                    Status.Blocked -> t("Connect again")
-                    Status.Connecting -> t("Cancel")
-                    Status.On, Status.Reconnecting -> t("Disconnect")
-                },
+                actionName(h.status),
                 Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false,
                 autoSize = TextAutoSize.StepBased(10.sp, MaterialTheme.typography.titleLarge.fontSize),
             )
@@ -492,6 +577,24 @@ private fun Controls(model: AppModel, h: HomeState, wide: Boolean, modifier: Mod
 
 @Composable
 private fun LetOut(model: AppModel) = QuietButton(t("Disconnect and let traffic out"), Modifier.fillMaxWidth()) { model.onDisconnect() }
+
+fun actionName(status: Status) = when (status) {
+    Status.Off -> t("Connect")
+    Status.Blocked -> t("Connect again")
+    Status.Connecting -> t("Cancel")
+    Status.On, Status.Reconnecting -> t("Disconnect")
+}
+
+/** The orb gives up height first, so the route and speeds stay in view. */
+@Composable
+private fun orbSize(): Dp {
+    val tall = LocalWindowInfo.current.containerDpSize.height
+    return when {
+        tall < 600.dp -> 120.dp
+        tall < 760.dp -> 152.dp
+        else -> 184.dp
+    }
+}
 
 /** A small phone, where every row has to give up some air. */
 @Composable

@@ -8,8 +8,13 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,6 +69,8 @@ import androidx.compose.ui.unit.sp
 import app.tunray.android.I18n
 import app.tunray.android.Prefs
 import app.tunray.android.R
+import app.tunray.android.Status
+import app.tunray.android.vpn.Tunnel
 import app.tunray.android.engine.Engine
 import app.tunray.android.explain
 import app.tunray.android.t
@@ -81,6 +88,8 @@ private fun tabs() = listOf(
 
 @Composable
 fun Root(model: AppModel) {
+    // A connection that came up, from anywhere, answers the last problem, so it doesn't come back after a disconnect.
+    LaunchedEffect(model) { Tunnel.status.collect { if (it == Status.On) model.problem = null } }
     LaunchedEffect(model) {
         Engine.notices.collect { n ->
             // Home and the server list already show that a connection began, ended or came back.
@@ -97,10 +106,17 @@ fun Root(model: AppModel) {
     }
     // Going back to a screen finds it where it was left.
     val kept = rememberSaveableStateHolder()
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Frame(model) { wide ->
         AnimatedContent(
             model.pages.lastOrNull()?.name ?: model.tab.name,
-            transitionSpec = { fadeIn(tween(160, easing = Ease)) togetherWith fadeOut(tween(90)) },
+            // Tabs to the right and pages deeper in come from the end side; going back comes from the start.
+            transitionSpec = {
+                val forward = depth(targetState) >= depth(initialState)
+                val sign = (if (forward) 1 else -1) * (if (rtl) -1 else 1)
+                (fadeIn(tween(220, 40, Ease)) + slideInHorizontally(tween(340, easing = Ease)) { it * sign / 12 }) togetherWith
+                    (fadeOut(tween(110)) + slideOutHorizontally(tween(340, easing = Ease)) { -it * sign / 16 })
+            },
             label = "page",
         ) { where -> kept.SaveableStateProvider(where) { Box(Modifier.oneColumn(wide, where == Tab.Home.name)) { Screen(where, model, wide) } } }
     }
@@ -188,10 +204,13 @@ private fun Rail(model: AppModel, short: Boolean) = Surface(color = MaterialThem
     }
 }
 
+/** Where a screen sits: tabs in their order, any page past them all. */
+private fun depth(where: String) = Tab.entries.indexOfFirst { it.name == where }.takeIf { it >= 0 } ?: Tab.entries.size
+
+/** The same artwork as the Windows icon. */
 @Composable
-fun Mark(modifier: Modifier = Modifier) = Box(
-    modifier.size(36.dp).clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.primary), Alignment.Center,
-) { Icon(painterResource(R.drawable.ic_mark), null, Modifier.size(22.dp), MaterialTheme.colorScheme.onPrimary) }
+fun Mark(modifier: Modifier = Modifier, size: Dp = 36.dp) =
+    Image(painterResource(R.drawable.logo), null, modifier.size(size))
 
 @Composable
 private fun TabItem(info: TabInfo, on: Boolean, size: TextUnit, modifier: Modifier, onClick: () -> Unit) {

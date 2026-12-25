@@ -34,6 +34,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.jsonObject
 
 enum class Tab { Home, Servers, Rules, Settings }
 
@@ -51,6 +55,14 @@ class AppModel {
     var explainVpn by mutableStateOf<(() -> Unit)?>(null)
     /** The last thing that went wrong, shown on Home until the next try. */
     var problem by mutableStateOf<Message?>(null)
+
+    /** The last speed test of the live connection, for the server it ran through. */
+    var speedNow by mutableStateOf<SpeedNow?>(null)
+    var speedTesting by mutableStateOf(false)
+        private set
+
+    /** The start of the last connection the orb celebrated. */
+    var celebrated: Long? = null
     var busy by mutableStateOf(false)
         private set
     /** Why the last import failed, shown next to the button that started it. */
@@ -87,6 +99,11 @@ class AppModel {
     }
 
     fun say(text: String) {
+        // A snackbar would sit under the open sheet, so the sheet shows it instead.
+        if (adding) {
+            importProblem = Message(text)
+            return
+        }
         App.scope.launch {
             snackbar.currentSnackbarData?.dismiss()
             snackbar.showSnackbar(text)
@@ -130,6 +147,11 @@ class AppModel {
         run {
             try {
                 val s: ImportSummary = json.decodeFromJsonElement(Engine.request("import") { put("source", source) })
+                // Nothing new keeps the sheet open, with what was typed, so it can be fixed.
+                if (s.added == 0 && s.waiting == null) {
+                    importProblem = Message(if (s.duplicates > 0) t("These servers are already in your list") else t("No server links found there"))
+                    return@run
+                }
                 done()
                 say(
                     when {
@@ -158,6 +180,40 @@ class AppModel {
         }
     }
 
+    /** Downloads through the live connection and keeps the speed it reached. */
+    fun testConnection() {
+        if (speedTesting) return
+        val live = Engine.state.value.conn.liveId
+        speedTesting = true
+        App.scope.launch {
+            try {
+                val r = Engine.request("speed_test_current").jsonObject
+                val bps = r["bytes_per_sec"]?.jsonPrimitive?.longOrNull
+                if (r["result"]?.jsonPrimitive?.contentOrNull == "ok" && bps != null) speedNow = SpeedNow(live, bps, System.currentTimeMillis())
+                else say(t(r["reason"]?.jsonPrimitive?.contentOrNull ?: "The speed test didn't finish"))
+            } catch (e: EngineError) {
+                say(t(e.message ?: "The speed test didn't finish"))
+            } finally {
+                speedTesting = false
+            }
+        }
+    }
+
+    /** Reconnects a live WARP server for another IP address, and says what came of it. */
+    fun newWarpIp() = run {
+        val r = Engine.request("new_warp_ip").jsonObject
+        val ip = r["ip"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        say(
+            when (r["result"]?.jsonPrimitive?.contentOrNull) {
+                "changed" -> t("New IP address: {ip}", "ip" to ip)
+                "same" -> t("WARP gave the same IP address again")
+                "varies" -> t("WARP WireGuard changes your IP address by itself")
+                "unread" -> t("Reconnected, but the new IP address couldn't be checked")
+                else -> t("Something went wrong")
+            },
+        )
+    }
+
     fun updateSubs(id: String?) = run {
         val done: List<SubUpdate> = json.decodeFromJsonElement(
             Engine.request("update_subs") { if (id != null) put("ids", JsonArray(listOf(JsonPrimitive(id)))) },
@@ -171,3 +227,5 @@ class AppModel {
 
     fun setting(change: JsonObjectBuilder.() -> Unit) = run { Engine.setSettings(change) }
 }
+
+data class SpeedNow(val server: String?, val bytesPerSec: Long, val at: Long)

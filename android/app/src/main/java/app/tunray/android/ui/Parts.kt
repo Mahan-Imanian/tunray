@@ -3,6 +3,14 @@
 
 package app.tunray.android.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
@@ -133,7 +141,13 @@ fun SettingRow(
             .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
     ) {
-        if (icon != null) Glyph(icon, tint = if (danger) color else MaterialTheme.colorScheme.onSurfaceVariant)
+        // The icon sits beside the title, not halfway down a note that wraps.
+        if (icon != null) {
+            val line = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() }
+            Box(Modifier.align(Alignment.Top).heightIn(min = line), contentAlignment = Alignment.Center) {
+                Glyph(icon, tint = if (danger) color else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, color = color)
             if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -149,7 +163,12 @@ fun SwitchRow(title: String, checked: Boolean, note: String? = null, enabled: Bo
         Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
     ) {
         val ink = if (enabled) 1f else .38f
-        if (icon != null) Glyph(icon, Modifier.alpha(ink), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (icon != null) {
+            val line = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() }
+            Box(Modifier.align(Alignment.Top).heightIn(min = line), contentAlignment = Alignment.Center) {
+                Glyph(icon, Modifier.alpha(ink), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         Column(Modifier.weight(1f).alpha(ink), Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -190,15 +209,28 @@ fun <T> Choices(options: List<Pair<T, String>>, selected: T, modifier: Modifier 
 }
 
 @Composable
-fun MainButton(text: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, enabled: Boolean = true, onClick: () -> Unit) =
-    Button(onClick, modifier.heightIn(min = 52.dp), enabled, RoundedCornerShape(16.dp), contentPadding = PaddingValues(20.dp, 12.dp)) { ButtonLabel(text, icon) }
+fun MainButton(text: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, enabled: Boolean = true, onClick: () -> Unit) {
+    val press = remember { MutableInteractionSource() }
+    Button(onClick, modifier.squish(press).heightIn(min = 52.dp), enabled, RoundedCornerShape(16.dp), contentPadding = PaddingValues(20.dp, 12.dp), interactionSource = press) { ButtonLabel(text, icon) }
+}
+
+/** A button gives a little under the finger and springs back, and keeps no tint once it's let go. */
+@Composable
+fun Modifier.squish(source: InteractionSource): Modifier {
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) .965f else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium), label = "squish")
+    return graphicsLayer { scaleX = scale; scaleY = scale }
+}
 
 @Composable
-fun QuietButton(text: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) = Button(
-    onClick, modifier.heightIn(min = 48.dp), enabled, RoundedCornerShape(14.dp),
-    ButtonDefaults.buttonColors(MaterialTheme.colorScheme.surfaceContainerHighest, if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface),
-    contentPadding = PaddingValues(16.dp, 10.dp),
-) { ButtonLabel(text, icon) }
+fun QuietButton(text: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) {
+    val press = remember { MutableInteractionSource() }
+    Button(
+        onClick, modifier.squish(press).heightIn(min = 48.dp), enabled, RoundedCornerShape(14.dp),
+        ButtonDefaults.buttonColors(MaterialTheme.colorScheme.surfaceContainerHighest, if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface),
+        contentPadding = PaddingValues(16.dp, 10.dp), interactionSource = press,
+    ) { ButtonLabel(text, icon) }
+}
 
 @Composable
 private fun ButtonLabel(text: String, @DrawableRes icon: Int?) {
@@ -248,7 +280,7 @@ fun delayColor(o: Outcome?): Color = when {
 
 /** A test result as bars and a number, so it doesn't rest on colour alone. */
 @Composable
-fun Delay(o: Outcome?, modifier: Modifier = Modifier, signal: Boolean = true) {
+fun Delay(o: Outcome?, modifier: Modifier = Modifier, signal: Boolean = true, small: Boolean = false) {
     val color = delayColor(o)
     val rest = LocalSignal.current.bar
     val bars = when {
@@ -265,7 +297,7 @@ fun Delay(o: Outcome?, modifier: Modifier = Modifier, signal: Boolean = true) {
         else -> t("No answer")
     }
     Row(modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Text(text, color = color, style = MaterialTheme.typography.labelMedium.tabular, maxLines = 1)
+        Text(text, color = color, style = (if (small) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium).tabular, maxLines = 1)
         if (signal && o?.ok == true) Canvas(Modifier.size(grown(16.dp), grown(12.dp))) {
             val w = size.width * 3 / 16
             val gap = (size.width - 4 * w) / 3
