@@ -112,6 +112,9 @@ impl Daemon {
             }
             *k = key.clone();
         }
+        if let Some(key) = &key {
+            self.results_for_network(key).await;
+        }
         if let Some(key) = key
             && self.inner.lock().await.settings.warp_scout
         {

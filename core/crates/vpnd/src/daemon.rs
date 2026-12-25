@@ -969,6 +969,7 @@ mod exit;
 #[cfg(test)]
 mod failover_test;
 mod home;
+mod net_results;
 mod warp_ip;
 mod warp_scout;
 mod warp_setup;
@@ -1095,6 +1096,8 @@ pub struct Daemon {
     /// What worked with WARP on each network, and the key of the one this PC is on.
     scout: std::sync::Mutex<crate::scout::Memory>,
     net_key: std::sync::Mutex<Option<String>>,
+    /// Test results of the networks the PC isn't on.
+    net_results: std::sync::Mutex<net_results::NetResults>,
     /// Made once per install, so a network's key can't be worked back to its router's address without it.
     net_salt: String,
     /// A scan started because every server stopped answering runs, so recovery waits for what it finds.
@@ -1147,6 +1150,7 @@ impl Daemon {
         settings.upgrade();
         let subs: Vec<Subscription> = store.load(SUBSCRIPTIONS, &mut unreadable).unwrap_or_default();
         let scout = store.load(crate::scout::FILE, &mut unreadable).unwrap_or_default();
+        let net_results = store.load(net_results::FILE, &mut unreadable).unwrap_or_default();
         let net_salt = store.load::<String>(crate::scout::SALT_FILE, &mut unreadable).unwrap_or_else(|| {
             let s = vpn_core::netenv::new_salt();
             let _ = store.save(crate::scout::SALT_FILE, &serde_json::to_vec(&s).unwrap_or_default());
@@ -1167,6 +1171,7 @@ impl Daemon {
             exit: Default::default(),
             scout: std::sync::Mutex::new(scout),
             net_key: Default::default(),
+            net_results: std::sync::Mutex::new(net_results),
             net_salt,
             rescuing: Default::default(),
             scout_checking: Default::default(),
@@ -3858,6 +3863,7 @@ impl Daemon {
             // Ways in found with the old split settings say nothing about the new ones.
             if shape_changed {
                 inner.results.values_mut().for_each(|r| r.split = None);
+                self.net_results.lock().unwrap_or_else(|e| e.into_inner()).forget_splits();
             }
             self.persist(&inner);
             // Only a proxy session uses the local ports and core options. VPN mode doesn't pass them to the service,
