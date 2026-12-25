@@ -5,6 +5,7 @@ import { useSyncExternalStore } from 'react'
 import fa from './locales/fa'
 import ru from './locales/ru'
 import zh from './locales/zh'
+import { adapt, wording } from './system'
 
 export type Lang = 'en' | 'fa' | 'zh' | 'ru'
 
@@ -66,8 +67,9 @@ export function onLangChange(f: () => void) {
 }
 
 /** A key may end in @context (like "Working@status") when one English word needs two translations. */
-export function t(text: string, vars?: Record<string, string | number>) {
-  const out = (lang === 'en' ? text : (DICTS[lang][text] ?? text)).replace(/@\w+$/, '')
+export function t(source: string, vars?: Record<string, string | number>) {
+  const text = wording(source)
+  const out = adapt((lang === 'en' ? text : (DICTS[lang][text] ?? text)).replace(/@\w+$/, ''), lang)
   const filled = vars ? out.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : out
   // English needs the singular after a 1 that came in through a variable.
   if (lang === 'en' && vars) return filled.replace(/(^|[^\d.,])1 (server|subscription|link|site|rule|line|error)s\b/g, '$11 $2')

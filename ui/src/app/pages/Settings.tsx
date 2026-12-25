@@ -21,6 +21,8 @@ import { BackupRows } from './Backup'
 import logo from '../../assets/tunray.png'
 import type { Fragment, Settings as SettingsT } from '../types'
 import { LANGS, setLang, t, useLang } from '../i18n'
+import { SYSTEM } from '../system'
+import { vpnServiceReady } from '../vpnService'
 import { setReduceMotion, useReduceMotion } from '../motion'
 import { setThemePref, useThemePref } from '../theme'
 
@@ -347,7 +349,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
   const setMode = async (m: 'ports' | 'system' | 'vpn') => {
     if (blocked && m !== 'vpn') return
     try {
-      if (m === 'vpn') return void (await ctx.call({ type: 'set_vpn_mode', enabled: true }))
+      if (m === 'vpn') return void ((await vpnServiceReady()) && (await ctx.call({ type: 'set_vpn_mode', enabled: true })))
       if ((ctx.snap?.conn.system_proxy ?? false) !== (m === 'system')) await ctx.call({ type: 'set_system_proxy', enabled: m === 'system' })
       if (ctx.snap?.conn.vpn_mode) await ctx.call({ type: 'set_vpn_mode', enabled: false })
     } catch {
@@ -897,7 +899,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                   <div key={what}>
                     <dt>
                       {keys.map((k) => (
-                        <kbd key={k}>{k}</kbd>
+                        <kbd key={k}>{k === 'Ctrl' && SYSTEM === 'macos' ? '⌘' : k}</kbd>
                       ))}
                     </dt>
                     <dd>{what}</dd>

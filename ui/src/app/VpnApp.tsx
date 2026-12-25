@@ -19,6 +19,8 @@ import { Palette } from './Palette'
 import { Signal, Tabs } from './controls'
 import { FlagTile } from './Flag'
 import { countryName, getLang, known, mbps, ms, speedReason, t, useLang } from './i18n'
+import { keys } from './system'
+import { vpnServiceReady } from './vpnService'
 import { updateSubs } from './subsActions'
 import { Fit } from './Fit'
 import { useRail } from './useNarrow'
@@ -575,7 +577,10 @@ export default function VpnApp() {
     setHalt(null)
     setSel(id)
     setOptimistic(id)
-    void call({ type: 'connect', id }, { quiet }).catch(() => setOptimistic(null))
+    void (async () => {
+      if (modeOf(conn) === 'vpn' && !(await vpnServiceReady())) return setOptimistic(null)
+      await call({ type: 'connect', id }, { quiet })
+    })().catch(() => setOptimistic(null))
   }
 
   const connect = (id: string, opts: { fromList?: boolean } = {}) => {
@@ -860,7 +865,7 @@ export default function VpnApp() {
     // Leaving VPN mode would lift the kill switch's block, so that takes a Disconnect first.
     if (conn?.blocked && m !== 'vpn') return void toast.warning(t('Disconnect first to change the mode.'))
     try {
-      if (m === 'vpn') return void (await call({ type: 'set_vpn_mode', enabled: true }))
+      if (m === 'vpn') return void ((await vpnServiceReady()) && (await call({ type: 'set_vpn_mode', enabled: true })))
       if ((conn?.system_proxy ?? false) !== (m === 'system')) await call({ type: 'set_system_proxy', enabled: m === 'system' })
       if (conn?.vpn_mode) await call({ type: 'set_vpn_mode', enabled: false })
     } catch {
@@ -943,7 +948,7 @@ export default function VpnApp() {
         <button className="cmdk-btn" onClick={() => setPaletteOpen(true)}>
           <Search size={14} aria-hidden />
           <span>{t('Search or command')}</span>
-          <kbd>Ctrl K</kbd>
+          <kbd>{keys('Ctrl K')}</kbd>
         </button>
         <nav aria-label={t('Main')}>
           <button className="nav" aria-current={page === 'overview' ? 'page' : undefined} onClick={() => setPage('overview')}>
@@ -1060,7 +1065,7 @@ export default function VpnApp() {
                 </button>
               </>
             ) : (
-              <kbd aria-hidden>Ctrl F</kbd>
+              <kbd aria-hidden>{keys('Ctrl F')}</kbd>
             )}
           </label>
           <span id="hy-test-status" className="sr-only" aria-live="polite">
@@ -1121,7 +1126,7 @@ export default function VpnApp() {
             <TooltipTrigger render={<button className="btn ghost" onClick={() => !engineDown && setAddOpen(true)} aria-disabled={engineDown} />}>
               <Plus size={15} aria-hidden />
               {t('Add servers')}
-              <kbd>Ctrl V</kbd>
+              <kbd>{keys('Ctrl V')}</kbd>
             </TooltipTrigger>
             <TooltipContent>{t('Paste links, add a subscription or import from v2rayN')}</TooltipContent>
           </Tooltip>

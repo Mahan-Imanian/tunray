@@ -8,6 +8,7 @@ import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@/com
 import { Signal } from './controls'
 import { Fit } from './Fit'
 import { ms, t } from './i18n'
+import { keys } from './system'
 import type { Row } from './rows'
 import { canShare } from './share'
 import { useDark } from './theme'
@@ -72,7 +73,7 @@ export function ServerMenu(p: Props) {
         </ContextMenuItem>
         <ContextMenuItem onClick={p.onAdd}>
           <Plus /> {t('Add servers')}
-          <Key k="Ctrl V" />
+          <Key k={keys('Ctrl V')} />
         </ContextMenuItem>
         {p.failedCount > 0 && (
           <ContextMenuItem onClick={p.onRemoveFailed}>
@@ -111,7 +112,7 @@ export function ServerMenu(p: Props) {
       )}
       <ContextMenuItem disabled={p.busy || s.result === 'unsupported'} onClick={() => p.onTest(s.id)}>
         <Gauge /> {p.busy ? t('Testing…') : p.picked > 1 ? t('Test delay of {n} servers', { n: p.picked }) : t('Test delay')}
-        {!p.busy && <Key k="Ctrl T" />}
+        {!p.busy && <Key k={keys('Ctrl T')} />}
       </ContextMenuItem>
       <ContextMenuItem disabled={p.speedBusy || s.result === 'unsupported' || (!!s.vpn_only && !p.live)} onClick={() => p.onSpeed(s.id)}>
         <CircleGauge /> {p.picked > 1 ? t('Test download speed of {n} servers', { n: p.picked }) : t('Test download speed')}

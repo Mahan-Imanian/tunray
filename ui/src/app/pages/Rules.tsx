@@ -11,6 +11,7 @@ import { Choice } from '../controls'
 import { ACTION_LABEL, describeMatcher, matches, type PageCtx } from './common'
 import { PageHead, RoutePill } from './ui'
 import { t } from '../i18n'
+import { SYSTEM } from '../system'
 import { useDark } from '../theme'
 
 const ACTIONS: RuleAction[] = ['direct', 'proxy', 'block']
@@ -39,7 +40,7 @@ function Highlight({ text, q }: { text: string; q: string }) {
   )
 }
 
-/** Running apps to pick from, or any .exe on disk. Names are kept exactly, since the engine matches them as written. */
+/** Running apps to pick from, or any program on disk. Names are kept exactly, since the engine matches them as written. */
 function AppPicker({ ctx, onPick, disabled }: { ctx: PageCtx; onPick: (name: string) => void; disabled: boolean }) {
   const dark = useDark()
   const [open, setOpen] = useState(false)
@@ -204,7 +205,7 @@ function AppPicker({ ctx, onPick, disabled }: { ctx: PageCtx; onPick: (name: str
           <input
             ref={file}
             type="file"
-            accept=".exe"
+            accept={SYSTEM === 'windows' ? '.exe' : undefined}
             hidden
             onChange={(e) => {
               const f = e.target.files?.[0]
@@ -297,7 +298,7 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
         >
           <label className="field grow labeled">
             <span className="fl">{t('Site, address or app')}</span>
-            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="example.com, 10.0.0.0/8, Telegram.exe" disabled={!settings} />
+            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={`example.com, 10.0.0.0/8${SYSTEM === 'windows' ? ', Telegram.exe' : ''}`} disabled={!settings} />
           </label>
           <AppPicker ctx={ctx} disabled={!settings} onPick={setDraft} />
           <Choice label={t('What to do')} value={action} onChange={setAction} items={ACTIONS.map((a) => ({ value: a, label: ACTION_LABEL[a] }))} />

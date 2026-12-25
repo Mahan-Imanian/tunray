@@ -8,6 +8,7 @@ import type { Page } from './pages/common'
 import type { Row } from './rows'
 import type { Mode } from './types'
 import { ms, t } from './i18n'
+import { keys } from './system'
 import { setThemePref, useDark, useThemePref, type ThemePref } from './theme'
 
 type Props = {
@@ -40,12 +41,12 @@ type Props = {
 }
 
 const pages = (): [Page, string, typeof Server, string][] => [
-  ['overview', t('Overview'), LayoutDashboard, 'Ctrl 1'],
-  ['servers', t('Servers'), Server, 'Ctrl 2'],
-  ['rules', t('Rules'), Route, 'Ctrl 3'],
-  ['activity', t('Activity'), Activity, 'Ctrl 4'],
-  ['logs', t('Logs'), ScrollText, 'Ctrl 5'],
-  ['settings', t('Settings'), Settings2, 'Ctrl 6'],
+  ['overview', t('Overview'), LayoutDashboard, keys('Ctrl 1')],
+  ['servers', t('Servers'), Server, keys('Ctrl 2')],
+  ['rules', t('Rules'), Route, keys('Ctrl 3')],
+  ['activity', t('Activity'), Activity, keys('Ctrl 4')],
+  ['logs', t('Logs'), ScrollText, keys('Ctrl 5')],
+  ['settings', t('Settings'), Settings2, keys('Ctrl 6')],
 ]
 
 const themes = (): [ThemePref, string, typeof Server, string][] => [
@@ -145,13 +146,13 @@ export function Palette(p: Props) {
               <Command.Item value="add servers paste subscription import" keywords={[t('Add servers')]} onSelect={run(p.addServers)}>
                 <Plus size={15} />
                 {t('Add servers')}
-                <kbd className="cmd-key">Ctrl V</kbd>
+                <kbd className="cmd-key">{keys('Ctrl V')}</kbd>
               </Command.Item>
               {p.subCount > 0 && (
                 <Command.Item value="update subscriptions refresh" keywords={[t('Update subscriptions')]} onSelect={run(p.updateSubs)}>
                   <RefreshCw size={15} />
                   {t('Update subscriptions')}
-                  <kbd className="cmd-key">Ctrl U</kbd>
+                  <kbd className="cmd-key">{keys('Ctrl U')}</kbd>
                 </Command.Item>
               )}
               {working.map((s) => (

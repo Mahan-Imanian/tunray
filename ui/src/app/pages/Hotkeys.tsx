@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { getHotkeys, pauseHotkeys, setHotkey, type HotkeyAction, type Hotkeys } from '../backend'
 import { t } from '../i18n'
+import { keyName } from '../system'
 
 const MODIFIER_CODES = /^(Control|Alt|Shift|Meta|OS)(Left|Right)?$/
 
@@ -38,7 +39,7 @@ function Keys({ combo }: { combo: string }) {
   return (
     <span className="hk-keys">
       {combo.split('+').map((k) => (
-        <kbd key={k}>{k}</kbd>
+        <kbd key={k}>{keyName(k)}</kbd>
       ))}
     </span>
   )
@@ -96,7 +97,7 @@ function Row({ action, title, desc, hotkeys, onChange }: { action: HotkeyAction;
       setError(problemText('needs_modifier'))
       return
     }
-    // Saved once the shortcuts are held again, so Windows really checks the new keys.
+    // Saved once the shortcuts are held again, so the system really checks the new keys.
     void stop().then(() => save(combo))
   }
 
@@ -116,7 +117,7 @@ function Row({ action, title, desc, hotkeys, onChange }: { action: HotkeyAction;
         <button
           type="button"
           className={`hk-field${recording ? ' rec' : ''}`}
-          aria-label={recording ? t('Press the keys for {action}. Esc cancels.', { action: title }) : keys ? t('{action}: {keys}. Change', { action: title, keys }) : t('{action}: not set. Set', { action: title })}
+          aria-label={recording ? t('Press the keys for {action}. Esc cancels.', { action: title }) : keys ? t('{action}: {keys}. Change', { action: title, keys: keys.split('+').map((k) => keyName(k)).join('+') }) : t('{action}: not set. Set', { action: title })}
           aria-describedby={error || refused ? errId : undefined}
           onClick={() => {
             if (!recording) begin()
