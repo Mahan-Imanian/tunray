@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
-//! The service is a Windows program. Everywhere else the engine is told it isn't there, as in the portable build.
+//! The service runs on Windows, Linux and macOS. Elsewhere the engine is told it isn't there, as in the portable build.
 
 pub mod client {
     use crate::proto::{Request, ServerMessage};

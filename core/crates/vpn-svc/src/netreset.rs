@@ -85,7 +85,7 @@ pub fn pick_server(rows: &[Row], pid: u32, servers: &[std::net::IpAddr], port: u
 }
 
 #[cfg(windows)]
-mod win {
+mod system {
     use std::net::Ipv4Addr;
 
     use windows_sys::Win32::Foundation::{CloseHandle, ERROR_INSUFFICIENT_BUFFER};
@@ -165,12 +165,34 @@ mod win {
     }
 }
 
-#[cfg(windows)]
+#[cfg(target_os = "linux")]
+#[path = "tcpkill.rs"]
+mod system;
+
+/// macOS has no way to end another program's connection.
+#[cfg(target_os = "macos")]
+mod system {
+    use super::Row;
+
+    pub fn table() -> std::io::Result<Vec<Row>> {
+        Ok(Vec::new())
+    }
+
+    pub fn delete(_: &Row) -> u32 {
+        1
+    }
+
+    pub fn image_path(_: u32) -> Option<String> {
+        None
+    }
+}
+
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 fn delete_all(rows: &[Row], picked: &[usize], kept: usize) -> Summary {
     let mut s = Summary { kept, ..Default::default() };
     let mut first_error = None;
     for &i in picked {
-        match win::delete(&rows[i]) {
+        match system::delete(&rows[i]) {
             0 => s.reset += 1,
             e => {
                 s.failed += 1;
@@ -185,24 +207,24 @@ fn delete_all(rows: &[Row], picked: &[usize], kept: usize) -> Summary {
 }
 
 /// For App ports and Whole PC: connections apps made to the engine's local ports.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub fn reset_loopback(ports: &[u16], keep: &[u16]) -> std::io::Result<Summary> {
-    let rows = win::table()?;
+    let rows = system::table()?;
     let (picked, kept) = pick_loopback(&rows, ports, keep);
     Ok(delete_all(&rows, &picked, kept))
 }
 
 /// Connections one process has open to a server, read now and reset later: the ones made in between stay.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub struct ToServer {
     rows: Vec<Row>,
     picked: Vec<usize>,
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 impl ToServer {
     pub fn read(pid: u32, servers: &[std::net::IpAddr], port: u16) -> std::io::Result<Self> {
-        let rows = win::table()?;
+        let rows = system::table()?;
         let picked = pick_server(&rows, pid, servers, port);
         Ok(Self { rows, picked })
     }
@@ -214,7 +236,7 @@ impl ToServer {
 
 /// For VPN mode: connections through TunRay's adapter whose route differs between `old` and `new`. Xray never sees
 /// the site name here, so a change to a site rule resets every connection that the rules before it don't settle.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub fn reset_adapter(old: &[serde_json::Value], new: &[serde_json::Value]) -> std::io::Result<Summary> {
     use vpn_core::xray::reroute::{Fact, Flow, route_changed};
     let adapter = vpn_core::netenv::adapters()
@@ -223,10 +245,10 @@ pub fn reset_adapter(old: &[serde_json::Value], new: &[serde_json::Value]) -> st
         .find(|a| a.name == vpn_core::netenv::OWN_ADAPTER && a.up)
         .and_then(|a| a.ipv4.iter().map(|(ip, _)| *ip).find(|ip| !ip.is_link_local()))
         .ok_or_else(|| std::io::Error::other("the VPN adapter has no IPv4 address"))?;
-    let rows = win::table()?;
+    let rows = system::table()?;
     let mut paths: std::collections::HashMap<u32, Option<String>> = Default::default();
     let (picked, kept) = pick_adapter(&rows, adapter, |r| {
-        let path = paths.entry(r.pid).or_insert_with(|| win::image_path(r.pid));
+        let path = paths.entry(r.pid).or_insert_with(|| system::image_path(r.pid));
         let flow = Flow { inbound: Some("in-tun"), domain: Fact::Unknown, ip: Fact::Is(r.remote.into()), port: Some(r.remote_port), process: path.as_deref().map(Fact::Is).unwrap_or(Fact::Unknown) };
         route_changed(old, new, &flow)
     });

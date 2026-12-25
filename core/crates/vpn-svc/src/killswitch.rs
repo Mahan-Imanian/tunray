@@ -431,6 +431,7 @@ mod tests {
         }
     }
 
+    #[cfg(windows)]
     #[test]
     fn only_programs_in_admin_folders_are_trusted() {
         let roots = [PathBuf::from(r"C:\ProgramData\TunRay"), PathBuf::from(r"C:\Program Files")];

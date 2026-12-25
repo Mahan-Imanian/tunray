@@ -33,14 +33,21 @@ const REFUSALS: u32 = 3;
 /// Said when every server address went quiet or refused, so the start ends long before READY_TIMEOUT.
 const NO_ANSWER: &str = vpn_svc::proto::OVPN_NO_ANSWER;
 
-/// TunRay's adapter, held open for the whole session; closing it removes the adapter.
+/// TunRay's adapter, held open for the whole session; closing it removes the adapter. On Linux and macOS OpenVPN makes
+/// and removes it.
 struct Adapter {
+    #[cfg(windows)]
     handle: usize,
+    #[cfg(windows)]
     close: unsafe extern "system" fn(*mut core::ffi::c_void),
+    #[cfg(not(windows))]
+    name: &'static str,
     /// The adapter's network LUID, for setting its interface options directly.
+    #[cfg(windows)]
     luid: u64,
 }
 
+#[cfg(windows)]
 impl Drop for Adapter {
     fn drop(&mut self) {
         // SAFETY: the handle came from WintunCreateAdapter in the same library and is closed exactly once.
@@ -49,7 +56,7 @@ impl Drop for Adapter {
 }
 
 #[cfg(windows)]
-fn create_adapter(wintun: &Path, name: &str) -> Result<Adapter> {
+fn create_adapter(wintun: &Path, name: &'static str) -> Result<Adapter> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LOAD_WITH_ALTERED_SEARCH_PATH, LoadLibraryExW};
     type Create = unsafe extern "system" fn(*const u16, *const u16, *const u8) -> *mut core::ffi::c_void;
@@ -79,8 +86,8 @@ fn create_adapter(wintun: &Path, name: &str) -> Result<Adapter> {
 }
 
 #[cfg(not(windows))]
-fn create_adapter(_wintun: &Path, _name: &str) -> Result<Adapter> {
-    bail!("OpenVPN in VPN mode needs Windows")
+fn create_adapter(_wintun: &Path, name: &'static str) -> Result<Adapter> {
+    Ok(Adapter { name })
 }
 
 pub struct OvpnRun {
@@ -94,6 +101,9 @@ pub struct OvpnRun {
     /// The lookup rule this session set, removed on stop (or by its guard if the session is dropped).
     dns_rule: Option<DnsRule>,
     host_routes: Option<HostRoutes>,
+    /// Lookups and IPv6 held inside the tunnel, when OpenVPN runs alone.
+    #[cfg(not(windows))]
+    guard: Option<crate::hostnet::LeakGuard>,
     /// The config OpenVPN runs and the options the server pushed, to tell whether it carries all traffic.
     runtime: String,
     pushed: Arc<Mutex<Option<String>>>,
@@ -104,6 +114,14 @@ fn random_secret() -> String {
 }
 
 /// Removes a host route towards a server, when the run that added it couldn't remove it itself.
+#[cfg(not(windows))]
+fn remove_host_route(ip: &str) {
+    if let Ok(ip) = ip.parse() {
+        crate::hostnet::remove_host_route(ip);
+    }
+}
+
+#[cfg(windows)]
 fn remove_host_route(ip: &str) {
     let mut cmd = std::process::Command::new(std::env::var("SystemRoot").map(|r| format!("{r}\\System32\\route.exe")).unwrap_or_else(|_| "route.exe".into()));
     match ip.parse::<std::net::IpAddr>() {
@@ -111,11 +129,8 @@ fn remove_host_route(ip: &str) {
         Ok(std::net::IpAddr::V6(_)) => cmd.args(["delete", &format!("{ip}/128")]),
         Err(_) => return,
     };
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
+    use std::os::windows::process::CommandExt;
+    cmd.creation_flags(0x0800_0000);
     let _ = cmd.output();
 }
 
@@ -130,8 +145,10 @@ pub fn recover(work: &Path) {
     }
     // A lookup rule can be left without any file (the service ended while OpenVPN was still connecting). Only
     // TunRay's own rule is touched, and on a thread, since PowerShell takes about a second.
-    let epoch = rule_epoch();
-    std::thread::spawn(move || remove_rule_unless_newer(epoch));
+    if cfg!(windows) {
+        let epoch = rule_epoch();
+        std::thread::spawn(move || remove_rule_unless_newer(epoch));
+    }
     for f in FILES {
         let _ = std::fs::remove_file(work.join(f));
     }
@@ -325,8 +342,11 @@ impl HostRoutes {
     }
 
     #[cfg(not(windows))]
-    fn add_one(&mut self, _ip: std::net::IpAddr) -> Result<()> {
-        bail!("host routes need Windows")
+    fn add_one(&mut self, ip: std::net::IpAddr) -> Result<()> {
+        if crate::hostnet::add_host_route(ip)? {
+            self.owned.push(ip);
+        }
+        Ok(())
     }
 }
 
@@ -342,6 +362,8 @@ impl Drop for HostRoutes {
             // SAFETY: the row is one CreateIpForwardEntry2 accepted.
             unsafe { windows_sys::Win32::NetworkManagement::IpHelper::DeleteIpForwardEntry2(&row) };
         }
+        #[cfg(not(windows))]
+        self.owned.drain(..).for_each(crate::hostnet::remove_host_route);
         let _ = std::fs::remove_file(self.work.join(ROUTES));
     }
 }
@@ -369,15 +391,19 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
     std::fs::create_dir_all(work)?;
     // The lookup rule goes in while OpenVPN connects (PowerShell takes about a second, and Windows a moment more to
     // apply it), so lookups work as soon as the tunnel is up. Until then 1.1.1.1 answers over the normal route.
-    let mut dns_rule = (!fronted).then(|| {
+    let mut dns_rule = (!fronted && cfg!(windows)).then(|| {
         let dns = dns.to_vec();
         DnsRule { add: Some(std::thread::spawn(move || send_dns_to_tunnel(&dns))), epoch: rule_epoch() + 1 }
     });
     let name = if fronted { netenv::OVPN_ADAPTER } else { netenv::OWN_ADAPTER };
+    #[cfg(windows)]
     let t0 = std::time::Instant::now();
     let adapter = create_adapter(wintun, name)?;
-    prepare_adapter(adapter.luid, if fronted { 50 } else { 1 });
-    tracing::info!("OpenVPN's adapter is ready after {} ms", t0.elapsed().as_millis());
+    #[cfg(windows)]
+    {
+        prepare_adapter(adapter.luid, if fronted { 50 } else { 1 });
+        tracing::info!("OpenVPN's adapter is ready after {} ms", t0.elapsed().as_millis());
+    }
     let pass = random_secret();
     std::fs::write(work.join(MGMT), format!("{pass}\n"))?;
     let auth_path = match &auth {
@@ -396,9 +422,11 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
     };
     std::fs::write(work.join(CONFIG), &text)?;
 
-    let mut cmd = tokio::process::Command::new(bin_dir.join("openvpn.exe"));
+    let mut cmd = tokio::process::Command::new(bin_dir.join(openvpn::PROGRAM));
     // OpenSSL looks for legacy.dll (BF-CBC and other old ciphers) in a fixed build path unless told otherwise.
-    cmd.env("OPENSSL_MODULES", bin_dir);
+    if cfg!(windows) {
+        cmd.env("OPENSSL_MODULES", bin_dir);
+    }
     cmd.arg("--config").arg(work.join(CONFIG)).current_dir(work).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
     hide_window(&mut cmd);
     let mut child = cmd.spawn().context("OpenVPN couldn't be started")?;
@@ -474,7 +502,21 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
     }
 
     let signed_in = auth.is_some();
-    let run = OvpnRun { events, adapter: Some(adapter), kill: Some(kill_tx), exited, mgmt: (port, pass), work: work.to_path_buf(), remote, dns_rule: None, host_routes: None, runtime: text, pushed };
+    let run = OvpnRun {
+        events,
+        adapter: Some(adapter),
+        kill: Some(kill_tx),
+        exited,
+        mgmt: (port, pass),
+        work: work.to_path_buf(),
+        remote,
+        dns_rule: None,
+        host_routes: None,
+        #[cfg(not(windows))]
+        guard: None,
+        runtime: text,
+        pushed,
+    };
     let refused = std::sync::atomic::AtomicU32::new(0);
     let of = attempts.max(1);
     on_stage(StartStage::Address { n: 1, of: of as u32 });
@@ -541,6 +583,10 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
         })
         .await
         .ok();
+    }
+    #[cfg(not(windows))]
+    if let Some(ip) = dns.iter().find_map(|d| d.parse().ok()) {
+        run.guard = tokio::task::spawn_blocking(move || crate::hostnet::LeakGuard::hold(name, ip, true)).await.ok();
     }
     // The sign-in file is only read at connect and renegotiation, so it stays in the protected folder until stop.
     Ok(run)
@@ -744,9 +790,6 @@ fn prepare_adapter(luid: u64, metric: u32) {
     }
 }
 
-#[cfg(not(windows))]
-fn prepare_adapter(_luid: u64, _metric: u32) {}
-
 impl OvpnRun {
     /// The server's address as OpenVPN connected to it.
     pub fn remote_ip(&self) -> Option<String> {
@@ -760,7 +803,10 @@ impl OvpnRun {
 
     /// The network LUID of the session's adapter.
     pub fn luid(&self) -> Option<u64> {
-        self.adapter.as_ref().map(|a| a.luid)
+        #[cfg(windows)]
+        return self.adapter.as_ref().map(|a| a.luid);
+        #[cfg(not(windows))]
+        return netenv::adapters().ok()?.into_iter().find(|a| self.adapter.as_ref().is_some_and(|own| own.name == a.name)).map(|a| a.luid);
     }
 
     /// The session's own host routes, removed once OpenVPN has stopped.
@@ -789,7 +835,9 @@ impl OvpnRun {
         if let Some(r) = self.dns_rule.take() {
             let _ = tokio::task::spawn_blocking(move || r.remove()).await;
         }
-        drop(self.adapter.take());
+        self.adapter = None;
+        #[cfg(not(windows))]
+        drop(self.guard.take());
         drop(self.host_routes.take());
         for f in FILES {
             let _ = std::fs::remove_file(self.work.join(f));
@@ -806,10 +854,21 @@ impl OvpnRun {
     }
 }
 
+/// The distribution's own OpenVPN, which the Linux package depends on, or the one installed with the macOS app. Only a
+/// program that nobody but root can change is run.
+#[cfg(not(windows))]
+pub fn stage(source_cores: &Path, _: &Path, _: impl Fn(&Path, &Path) -> Result<()>) -> Result<PathBuf> {
+    let dirs = if cfg!(target_os = "macos") { vec![source_cores.join(openvpn::dir_name())] } else { vec!["/usr/sbin".into(), "/usr/bin".into()] };
+    let dir = dirs.into_iter().find(|d| d.join(openvpn::PROGRAM).exists()).context("OpenVPN isn't installed. Install the openvpn package, then connect again")?;
+    vpn_svc::secure::root_only(&dir.join(openvpn::PROGRAM))?;
+    Ok(dir)
+}
+
 /// Where the OpenVPN files are staged and checked, like Xray's core.
+#[cfg(windows)]
 pub fn stage(source_cores: &Path, data: &Path, copy_if_changed: impl Fn(&Path, &Path) -> Result<()>) -> Result<PathBuf> {
     let src = source_cores.join(openvpn::dir_name());
-    if !src.join("openvpn.exe").exists() {
+    if !src.join(openvpn::PROGRAM).exists() {
         bail!("OpenVPN isn't installed with this copy of TunRay");
     }
     let dst = data.join("bin").join(openvpn::dir_name());

@@ -8,6 +8,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
+use vpn_core::OS;
 use vpn_core::netenv::{self, Adapter};
 use vpn_core::xray::process::{CoreEvent, Supervisor};
 
@@ -164,14 +165,14 @@ pub fn judge_routes(verdicts: &[(Ipv4Addr, Route)], name: impl Fn(u64) -> String
         match r {
             Route::Tunnel => {}
             Route::Elsewhere(other) if through => notes.push(format!("traffic for {ip} alone would leave through {}, not the VPN adapter", name(*other))),
-            Route::Absent if through => notes.push(format!("Windows has no route to {ip} alone")),
+            Route::Absent if through => notes.push(format!("{OS} has no route to {ip} alone")),
             Route::Elsewhere(other) => {
                 return Err(format!(
-                    "Windows would send traffic for {ip} past the VPN adapter, through {}. Another app's routes are more specific than TunRay's, so VPN mode would not carry that traffic",
+                    "{OS} would send traffic for {ip} past the VPN adapter, through {}. Another app's routes are more specific than TunRay's, so VPN mode would not carry that traffic",
                     name(*other)
                 ));
             }
-            Route::Absent => return Err(format!("Windows has no route to {ip} through the VPN adapter, so VPN mode would not carry traffic")),
+            Route::Absent => return Err(format!("{OS} has no route to {ip} through the VPN adapter, so VPN mode would not carry traffic")),
             Route::Unknown(e) => notes.push(format!("couldn't confirm the route to {ip} goes through the VPN adapter: {e}")),
         }
     }
@@ -204,14 +205,19 @@ pub fn best_route(dest: IpAddr) -> Result<Option<u64>> {
         match GetBestRoute2(std::ptr::null(), 0, std::ptr::null(), &d, 0, &mut best, &mut source) {
             0 => Ok(Some(best.InterfaceLuid.Value)),
             ERROR_NOT_FOUND | ERROR_NETWORK_UNREACHABLE | ERROR_HOST_UNREACHABLE => Ok(None),
-            rc => bail!("Windows couldn't look up the route to {dest}: error {rc}"),
+            rc => bail!("{OS} couldn't look up the route to {dest}: error {rc}"),
         }
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub fn best_route(dest: IpAddr) -> Result<Option<u64>> {
+    vpn_core::unixnet::route_index(dest)
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub fn best_route(_dest: IpAddr) -> Result<Option<u64>> {
-    bail!("routes can only be read on Windows")
+    bail!("routes can't be read on this system")
 }
 
 fn adapter_name(list: &[Adapter], luid: u64) -> String {
@@ -270,7 +276,7 @@ pub async fn wait_tunnel(subnet: (Ipv4Addr, u8), skip: &[String], ipv6: bool, xr
             if let Some(p) = problem
                 && broken_seen == Some(p)
             {
-                bail!("{}", xray.with_said(format!("Xray's VPN adapter did not come up: Windows holds a broken TunRay adapter device (problem code {p:#x})")));
+                bail!("{}", xray.with_said(format!("Xray's VPN adapter did not come up: {OS} holds a broken TunRay adapter device (problem code {p:#x})")));
             }
             broken_seen = problem;
         }
@@ -283,7 +289,7 @@ pub async fn wait_tunnel(subnet: (Ipv4Addr, u8), skip: &[String], ipv6: bool, xr
                 ),
                 AdapterState::Unaddressed => format!("Xray's VPN adapter did not come up: it never got its address{at}"),
                 AdapterState::Down => format!("Xray's VPN adapter did not come up: it stayed down for {secs} s{at}"),
-                _ => format!("Xray's VPN adapter did not come up: Windows didn't list it within {secs} s"),
+                _ => format!("Xray's VPN adapter did not come up: {OS} didn't list it within {secs} s"),
             };
             bail!("{}", xray.with_said(text));
         }

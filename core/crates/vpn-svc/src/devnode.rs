@@ -8,6 +8,7 @@ pub const XRAY_DEVICE: &str = r"SWD\WINTUN\{63961341-C4E6-DA28-DFCF-834403CDD1E4
 
 /// Where a device stands with Windows.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(not(windows), allow(dead_code))]
 pub enum DevState {
     /// Windows has no such device.
     Absent,
@@ -64,12 +65,15 @@ pub fn waits_for_restart(_instance: &str) -> bool {
 /// Windows' problem code for a device that waits for a restart (CM_PROB_NEED_RESTART).
 pub const NEEDS_RESTART: u32 = 0x0E;
 /// Windows' problem code for a device its driver failed to add (CM_PROB_FAILED_ADD).
+#[cfg(any(windows, test))]
 pub const FAILED_ADD: u32 = 0x1F;
 /// The status bit of a device that needs a restart (DN_NEED_RESTART).
+#[cfg(any(windows, test))]
 const RESTART_BIT: u32 = 0x100;
 
 /// Whether a present device's status and problem code mean it waits for a restart. A 0x1F device is a failed add even
 /// with the restart bit, and a later start can get past it.
+#[cfg(any(windows, test))]
 fn restart_status(status: u32, problem: Option<u32>) -> bool {
     match problem {
         Some(NEEDS_RESTART) => true,
