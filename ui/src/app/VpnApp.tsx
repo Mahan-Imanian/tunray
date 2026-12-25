@@ -31,6 +31,8 @@ import { TrustDialog } from './TrustDialog'
 import { EditLinkDialog } from './EditLinkDialog'
 import { WarpSettingsDialog } from './WarpDialog'
 import { WarpSetupToast } from './WarpSetup'
+import { ServicesCheck } from './ServicesCheck'
+import { CleanIpDialog } from './CleanIpDialog'
 import { canShare, copyLinks } from './share'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -163,6 +165,7 @@ export default function VpnApp() {
   const rail = useRail()
   const [authFor, setAuthFor] = useState<{ id: string; name: string; then: boolean } | null>(null)
   const [trustFor, setTrustFor] = useState<{ id: string; name: string } | null>(null)
+  const [cleanFor, setCleanFor] = useState<{ id: string; name: string } | null>(null)
   const [qrFor, setQrFor] = useState<string[] | null>(null)
   const [editFor, setEditFor] = useState<{ id: string; name: string; group: string } | null>(null)
   const [warpFor, setWarpFor] = useState<{ server: Row; find: boolean } | null>(null)
@@ -1320,6 +1323,7 @@ export default function VpnApp() {
                       }}
                       onSignIn={(s) => setAuthFor({ id: s.id, name: s.name, then: false })}
                       onTrust={(s) => setTrustFor({ id: s.id, name: s.name })}
+                      onCleanIp={(s) => setCleanFor({ id: s.id, name: s.name })}
                       onCopyLink={(id) => void copyLinks(call, sharePicks(id)).catch(() => {})}
                       onShowQr={(id) => setQrFor(sharePicks(id))}
                       shareCount={picks.length > 1 && picks.includes(menuFor ?? '') ? picks.filter((id) => servers.some((x) => x.id === id && canShare(x))).length : 1}
@@ -1486,6 +1490,7 @@ export default function VpnApp() {
                           {isSpeedTesting(cur.id) ? t('Measuring…') : t('Test download speed')}
                         </button>
                       </div>
+                      {!cur.vpn_only && <ServicesCheck key={cur.id} id={cur.id} call={call} disabled={engineDown} />}
                       <div>
                         <div className="gh">{t('Configuration')}</div>
                         <div className="grp">
@@ -1559,6 +1564,15 @@ export default function VpnApp() {
           setAuthFor(null)
           toast.success(t('Sign-in details saved'))
           if (then) startConnect(id)
+        }}
+      />
+      <CleanIpDialog
+        server={cleanFor}
+        call={call}
+        onClose={() => setCleanFor(null)}
+        onMoved={(id) => {
+          setCleanFor(null)
+          toast.success(testIds([id]) ? t('Server moved to the new address. Testing it again.') : t('Server moved to the new address.'))
         }}
       />
       <TrustDialog

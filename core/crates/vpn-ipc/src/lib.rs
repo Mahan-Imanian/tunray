@@ -218,6 +218,23 @@ pub enum Request {
     CertFingerprint {
         id: String,
     },
+    /// Tests a server behind Cloudflare at other Cloudflare addresses. Replies with up to 5 `{ "ip", "ms" }` that
+    /// worked, fastest first.
+    ScanCleanIps {
+        id: String,
+    },
+    /// Stops a running ScanCleanIps, which then replies with what it found so far.
+    CancelCleanScan,
+    /// Moves a server behind Cloudflare to one of those addresses, keeping its domain. Replies with `{ "id" }`.
+    UseCleanIp {
+        id: String,
+        ip: String,
+    },
+    /// Opens Telegram, YouTube, Instagram and ChatGPT through one server. Replies with a list of
+    /// `{ "service", "reach": "opens" | "refused" | "fails", "ms"? }`.
+    CheckServices {
+        id: String,
+    },
     /// Trusts that certificate from now on: saved as the server's `pcs`, which Xray checks on every connection.
     PinCertificate {
         id: String,
@@ -344,6 +361,9 @@ pub struct ServerView {
     /// Such a server that pins a certificate already, which can be trusted anew after the server changed it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pinned: bool,
+    /// Reached through a CDN by its domain, so it can be moved to a clean Cloudflare address.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cdn: bool,
     /// A Cloudflare WARP server: how it connects.
     #[serde(default)]
     pub warp: Option<WarpView>,

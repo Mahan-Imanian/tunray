@@ -29,6 +29,7 @@ type Props = {
   onSignIn?: (s: Row) => void
   /** Reads the certificate of a server whose link has insecure=1, for the user to trust. */
   onTrust?: (s: Row) => void
+  onCleanIp?: (s: Row) => void
   /** Share links and QR codes, for this server or for the whole selection when it's part of one. */
   onCopyLink: (id: string) => void
   onShowQr: (id: string) => void
@@ -126,9 +127,14 @@ export function ServerMenu(p: Props) {
           <KeyRound /> {t('Change sign-in')}
         </ContextMenuItem>
       )}
-      {(s.can_pin || s.pinned) && p.onTrust && (
+      {(s.can_pin || (s.pinned && !p.live)) && p.onTrust && (
         <ContextMenuItem onClick={() => p.onTrust?.(s)}>
           <ShieldCheck /> {s.pinned ? t('Trust a new certificate…') : t('Trust certificate…')}
+        </ContextMenuItem>
+      )}
+      {s.cdn && !p.live && p.onCleanIp && (
+        <ContextMenuItem onClick={() => p.onCleanIp?.(s)}>
+          <Radar /> {t('Find a clean Cloudflare address…')}
         </ContextMenuItem>
       )}
       {p.live && p.onNewIp && (

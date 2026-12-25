@@ -1023,6 +1023,8 @@ pub struct Daemon {
     connecting: std::sync::Mutex<CancellationToken>,
     /// True while a connect runs, so a test running at the same time holds new probes back.
     hold_tests: tokio::sync::watch::Sender<bool>,
+    /// The running clean Cloudflare address scan, one at a time.
+    clean_scan: std::sync::Mutex<Option<CancellationToken>>,
     pub events: broadcast::Sender<Event>,
     data: PathBuf,
     cores: CoreStore,
@@ -1183,6 +1185,7 @@ impl Daemon {
             conn_gen: std::sync::atomic::AtomicU64::new(0),
             connecting: std::sync::Mutex::new(CancellationToken::new()),
             hold_tests: tokio::sync::watch::channel(false).0,
+            clean_scan: std::sync::Mutex::new(None),
             inner: Mutex::new(Inner {
                 queued: None,
                 queued_reopen: false,
@@ -1507,6 +1510,7 @@ impl Daemon {
                     hops_ports: vpn_core::antifilter::hops_ports(p),
                     can_pin: vpn_core::certpin::can_pin(p),
                     pinned: vpn_core::certpin::user_pinned(p),
+                    cdn: vpn_core::cfscan::fronted(p).is_some() && vpn_core::chain::entry_of(&inner.with_entry(p)).is_none(),
                     warp: vpn_core::warp::Options::of(p).map(|o| vpn_ipc::WarpView {
                         http2: o.http2,
                         sni: o.sni,
@@ -5074,6 +5078,10 @@ impl Daemon {
                     Err("None of its servers match the name filter".to_string())
                 } else {
                     let live = inner.session.as_ref().map(|s| s.profile.id.clone()).or_else(|| inner.vpn.as_ref().map(|(p, _)| p.id.clone()));
+                    let mut fresh = fresh;
+                    if let Some(s) = inner.subs.iter_mut().find(|s| s.id == id) {
+                        subs::apply_clean(&mut fresh, &mut s.clean);
+                    }
                     let m = subs::merge(&mut inner.profiles, &sub.name, fresh, live.as_deref());
                     let ids: std::collections::HashSet<String> = inner.profiles.iter().map(|p| p.id.clone()).collect();
                     inner.results.retain(|k, _| ids.contains(k));
@@ -5279,6 +5287,139 @@ impl Daemon {
         Ok(serde_json::json!({ "sha256": sha256 }))
     }
 
+    /// Tests the server at random Cloudflare addresses and returns the ones it worked at, fastest first.
+    pub async fn scan_clean_ips(self: &Arc<Self>, id: String) -> Result<Vec<serde_json::Value>> {
+        use vpn_core::cfscan;
+        let (tries, opts) = {
+            let inner = self.inner.lock().await;
+            if inner.testing.as_ref().is_some_and(|t| t.background.is_none()) {
+                bail!("Wait for the test to finish, then try again");
+            }
+            let p = inner.profiles.iter().find(|p| p.id == id).context("That server no longer exists")?;
+            let live = inner.session.as_ref().is_some_and(|s| s.profile.id == id) || inner.vpn.as_ref().is_some_and(|(v, _)| v.id == id) || inner.target.as_deref() == Some(id.as_str());
+            if live {
+                bail!("Disconnect from this server before you change its link");
+            }
+            let domain = cfscan::fronted(p).context("Only TLS servers over WebSocket, gRPC, XHTTP or HTTPUpgrade, on a port Cloudflare serves, can move to another Cloudflare address")?;
+            // Behind an entry server, the scan would test from the entry's exit, not from this network.
+            if vpn_core::chain::entry_of(&inner.with_entry(p)).is_some() {
+                bail!("This server is reached through an entry server, so this network never dials its address");
+            }
+            let base = inner.ready(p);
+            let tries: Vec<(std::net::Ipv4Addr, Profile)> = cfscan::candidates(cfscan::CANDIDATES)
+                .into_iter()
+                .map(|ip| {
+                    let mut q = cfscan::at(&base, ip, &domain);
+                    q.id = format!("{}@{ip}", p.id);
+                    (ip, q)
+                })
+                .collect();
+            let opts = TestOptions {
+                concurrency: inner.settings.test_concurrency.max(16),
+                timeout: std::time::Duration::from_secs(inner.settings.test_timeout_secs),
+                probe_url: inner.settings.probe_url.clone(),
+                shaping: shaping(&inner.settings),
+                hold: Some(self.hold_tests.subscribe()),
+                // A throttled address answers but stalls, the same as a throttled server.
+                flow: inner.settings.check_flow.then(tester::FlowCheck::default),
+                ..TestOptions::default()
+            };
+            (tries, opts)
+        };
+        let cancel = CancellationToken::new();
+        {
+            let mut running = self.clean_scan.lock().unwrap_or_else(|e| e.into_inner());
+            if running.is_some() {
+                bail!("A scan for clean addresses is already running");
+            }
+            *running = Some(cancel.clone());
+        }
+        struct Done<'a>(&'a std::sync::Mutex<Option<CancellationToken>>);
+        impl Drop for Done<'_> {
+            fn drop(&mut self) {
+                *self.0.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            }
+        }
+        let _done = Done(&self.clean_scan);
+        if self.blocked.load(std::sync::atomic::Ordering::SeqCst) {
+            bail!("The kill switch blocks traffic right now, so the server can't be reached");
+        }
+        let (_, bin) = self.cores.active_binary()?;
+        let interface = tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().ok().and_then(|a| vpn_core::netenv::physical_adapter(&a))).await.ok().flatten();
+        let opts = TestOptions { interface, ..opts };
+        let profiles: Vec<Profile> = tries.iter().map(|(_, q)| q.clone()).collect();
+        let mut got: Vec<(String, u32)> = Vec::new();
+        tester::real_delay_all(&bin, &profiles, &opts, &cancel, |r| {
+            // One that only worked through another VPN says nothing about this network.
+            if let Outcome::Ok { ms } = r.outcome
+                && !r.via_vpn
+                && let Some((ip, _)) = tries.iter().find(|(_, q)| q.id == r.id)
+            {
+                got.push((ip.to_string(), ms));
+            }
+        })
+        .await?;
+        got.sort_by_key(|(_, ms)| *ms);
+        self.push_log("info", "app", format!("Tried {} Cloudflare addresses: {} worked", tries.len(), got.len()));
+        Ok(got.into_iter().take(5).map(|(ip, ms)| serde_json::json!({ "ip": ip, "ms": ms })).collect())
+    }
+
+    pub fn cancel_clean_scan(&self) {
+        if let Some(c) = self.clean_scan.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            c.cancel();
+        }
+    }
+
+    /// Moves a server behind Cloudflare to this address, keeping its domain as SNI and Host.
+    pub async fn use_clean_ip(self: &Arc<Self>, id: String, ip: String) -> Result<String> {
+        let ip: std::net::Ipv4Addr = ip.parse().context("That isn't an IPv4 address")?;
+        if !vpn_core::cfscan::in_ranges(ip) {
+            bail!("That address isn't one of Cloudflare's");
+        }
+        self.put_in_place_then(
+            &id,
+            |old| {
+                let domain = vpn_core::cfscan::fronted(old).context("This server isn't reached through a CDN")?;
+                Ok(vpn_core::cfscan::at(old, ip, &domain))
+            },
+            |inner, old, was, new_id| {
+                // The scan tested with the server's kept split, so the move keeps it.
+                if let Some(split) = was.and_then(|r| r.split) {
+                    inner.results.entry(new_id.to_string()).or_default().split = Some(split);
+                }
+                // Remembered under the provider's id, so the subscription's next update keeps the move.
+                if let Some(s) = inner.subs.iter_mut().find(|s| s.name == old.group) {
+                    let key = s.clean.iter().find(|(_, c)| c.id == old.id).map(|(k, _)| k.clone()).unwrap_or_else(|| old.id.clone());
+                    s.clean.insert(key, subs::CleanIp { ip, id: new_id.to_string() });
+                }
+            },
+        )
+        .await
+    }
+
+    /// Which services open through this server, from the real adapter when another VPN is on, as tests do.
+    pub async fn check_services(self: &Arc<Self>, id: String) -> Result<Vec<tester::ServiceCheck>> {
+        let (p, opts) = {
+            let inner = self.inner.lock().await;
+            let p = inner.profiles.iter().find(|p| p.id == id).context("That server no longer exists")?;
+            if matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }) {
+                bail!("OpenVPN servers can only be checked once connected");
+            }
+            let opts = TestOptions { timeout: std::time::Duration::from_secs(inner.settings.test_timeout_secs.max(8)), shaping: shaping(&inner.settings), ..TestOptions::default() };
+            (inner.ready(p), opts)
+        };
+        if self.blocked.load(std::sync::atomic::Ordering::SeqCst) {
+            bail!("The kill switch blocks traffic right now, so the server can't be reached");
+        }
+        let (_, bin) = self.cores.active_binary()?;
+        let interface = tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().ok().and_then(|a| vpn_core::netenv::physical_adapter(&a))).await.ok().flatten();
+        let opts = TestOptions { interface, ..opts };
+        let out = tester::services_of(&bin, &p, &opts, &CancellationToken::new()).await?;
+        let opened = out.iter().filter(|c| matches!(c.reach, tester::Reach::Opens { .. })).count();
+        self.push_log("info", "app", format!("Checked services through {}: {opened} of {} open", p.name, out.len()));
+        Ok(out)
+    }
+
     /// Saves the certificate's SHA-256 as the server's pin. Xray then accepts that certificate and no other.
     pub async fn pin_certificate(self: &Arc<Self>, id: String, sha256: String) -> Result<()> {
         let sha = vpn_core::certpin::normalize_sha256(&sha256).context("That isn't a SHA-256 fingerprint")?;
@@ -5412,6 +5553,11 @@ impl Daemon {
     /// Replaces a saved server with what `next` makes of it, keeping its name and group, and moves what pointed at
     /// its old id to the new one. Refused while the server is in use.
     async fn put_in_place(self: &Arc<Self>, id: &str, next: impl FnOnce(&Profile) -> Result<Profile>) -> Result<String> {
+        self.put_in_place_then(id, next, |_, _, _, _| {}).await
+    }
+
+    /// The same, then `then` gets the old server, its results and the new id, under the same lock.
+    async fn put_in_place_then(self: &Arc<Self>, id: &str, next: impl FnOnce(&Profile) -> Result<Profile>, then: impl FnOnce(&mut Inner, &Profile, Option<Results>, &str)) -> Result<String> {
         let id = id.to_string();
         let mut inner = self.inner.lock().await;
         let i = inner.profiles.iter().position(|p| p.id == id).context("That server no longer exists")?;
@@ -5438,7 +5584,8 @@ impl Daemon {
         }
         let new_id = next.id.clone();
         inner.profiles[i] = next;
-        inner.results.remove(&id);
+        let was = inner.results.remove(&id);
+        then(&mut inner, &old, was, &new_id);
         if new_id != id {
             if inner.settings.last_server.as_deref() == Some(id.as_str()) {
                 inner.settings.last_server = Some(new_id.clone());

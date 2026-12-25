@@ -680,8 +680,91 @@ pub async fn speed_all<F: FnMut(&SpeedResult) + Send>(bin: &std::path::Path, pro
     Ok(results)
 }
 
+/// Services people on filtered networks check a server against, and an address that shows each one opens. OpenAI's API
+/// answers 401 to a request without a key, and 403 where it refuses the server's country.
+pub const SERVICES: [(&str, &str); 4] =
+    [("telegram", "https://web.telegram.org/"), ("youtube", "https://www.youtube.com/generate_204"), ("instagram", "https://www.instagram.com/"), ("chatgpt", "https://api.openai.com/v1/models")];
+
+/// How a service did through a server.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "reach", rename_all = "lowercase")]
+pub enum Reach {
+    Opens {
+        ms: u32,
+    },
+    /// It answered, but refuses the country the server is in.
+    Refused,
+    Fails,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ServiceCheck {
+    pub service: String,
+    #[serde(flatten)]
+    pub reach: Reach,
+}
+
+/// Opens each service through `client` at once.
+pub async fn check_services(client: &reqwest::Client, services: &[(&str, &str)], timeout: Duration) -> Vec<ServiceCheck> {
+    futures::future::join_all(services.iter().map(|(name, url)| async move {
+        let start = Instant::now();
+        let reach = match tokio::time::timeout(timeout, client.get(*url).send()).await {
+            Ok(Ok(r)) if matches!(r.status().as_u16(), 403 | 451) => Reach::Refused,
+            Ok(Ok(_)) => Reach::Opens { ms: start.elapsed().as_millis().min(u32::MAX as u128) as u32 },
+            _ => Reach::Fails,
+        };
+        ServiceCheck { service: (*name).to_string(), reach }
+    }))
+    .await
+}
+
+/// Which of `SERVICES` open through one server.
+pub async fn services_of(bin: &std::path::Path, p: &Profile, opts: &TestOptions, cancel: &CancellationToken) -> Result<Vec<ServiceCheck>> {
+    let creds = Credentials::random();
+    let mut why = None;
+    let mut early = |_: String, o: Outcome| {
+        if let Outcome::Failed { reason } | Outcome::Unsupported { reason } = o {
+            why = Some(reason);
+        }
+    };
+    let launched = launch(bin, std::slice::from_ref(p), &creds, opts.interface.as_deref(), &opts.shaping, cancel, &mut early).await?;
+    let Some((mut child, runnable)) = launched else { anyhow::bail!("{}", why.unwrap_or_else(|| "The engine couldn't start for this server".into())) };
+    let Some((_, port)) = runnable.first() else {
+        let _ = child.start_kill();
+        anyhow::bail!("{}", why.unwrap_or_else(|| "This protocol is not supported by the engine yet".into()));
+    };
+    let proxy = format!("socks5h://{}:{}@127.0.0.1:{port}", creds.user, creds.pass);
+    let client = reqwest::Client::builder().proxy(reqwest::Proxy::all(&proxy)?).redirect(reqwest::redirect::Policy::none()).build()?;
+    let out = tokio::select! { r = check_services(&client, &SERVICES, opts.timeout) => r, () = cancel.cancelled() => Vec::new() };
+    let _ = child.start_kill();
+    Ok(out)
+}
+
 #[cfg(test)]
 mod delay_tests {
+    #[tokio::test]
+    async fn a_service_that_refuses_the_country_is_told_apart() {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", l.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((mut s, _)) = l.accept().await {
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 1024];
+                    let n = s.read(&mut buf).await.unwrap_or(0);
+                    let line = String::from_utf8_lossy(&buf[..n]).to_string();
+                    let reply: &[u8] = if line.starts_with("GET /refuse") { b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n" } else { b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n" };
+                    let _ = s.write_all(reply).await;
+                });
+            }
+        });
+        let (ok, no) = (format!("{base}/ok"), format!("{base}/refuse"));
+        let services = [("a", ok.as_str()), ("b", no.as_str()), ("c", "http://127.0.0.1:1/")];
+        let got = super::check_services(&reqwest::Client::new(), &services, std::time::Duration::from_secs(3)).await;
+        assert!(matches!(got[0].reach, super::Reach::Opens { .. }), "a 401 still shows it opens");
+        assert_eq!(got[1].reach, super::Reach::Refused);
+        assert_eq!(got[2].reach, super::Reach::Fails);
+    }
+
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};

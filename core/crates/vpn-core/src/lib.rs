@@ -4,6 +4,7 @@
 pub mod antifilter;
 pub mod apps;
 pub mod certpin;
+pub mod cfscan;
 pub mod chain;
 pub mod connect;
 pub mod dnscheck;

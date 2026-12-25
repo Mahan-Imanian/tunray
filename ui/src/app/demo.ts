@@ -101,6 +101,7 @@ export function createDemoBackend(): Backend {
     ...(protocol === 'OpenVPN' ? { vpn_only: true, needs_auth: true, has_auth: false } : {}),
     ...(name === 'Tehran hopping' ? { hops_ports: true } : {}),
     ...(name === 'Home server' ? { can_pin: true } : {}),
+    ...(name === 'Helsinki CDN' || name === 'Dubai CDN' ? { cdn: true } : {}),
   }))
   if (want > seed.length) servers.forEach((s, i) => (s.name = `${s.name} ${i + 1}`))
   const conn: Snapshot['conn'] = { phase: 'off', live_id: null, target_id: null, verified_ms: null, since: null, socks: null, http: null, system_proxy: false, ...(BLOCKED ? { vpn_mode: true, vpn_service: 'ready' as const, blocked: true } : {}) }
@@ -631,6 +632,37 @@ export function createDemoBackend(): Backend {
         v.has_auth = true
         pushState()
         return null
+      }
+      case 'scan_clean_ips': {
+        const v = servers.find((x) => x.id === req.id)
+        if (!v?.cdn) throw new Error('Only TLS servers over WebSocket, gRPC, XHTTP or HTTPUpgrade can move to another Cloudflare address')
+        await sleep(2500)
+        return [
+          { ip: '104.18.41.7', ms: 182 },
+          { ip: '172.67.143.20', ms: 207 },
+          { ip: '188.114.98.161', ms: 264 },
+        ]
+      }
+      case 'cancel_clean_scan':
+        return null
+      case 'use_clean_ip': {
+        const v = servers.find((x) => x.id === req.id)
+        if (!v) throw new Error('That server no longer exists')
+        log('info', 'app', `Moved ${v.name} to ${req.ip}`)
+        pushState()
+        return { id: v.id }
+      }
+      case 'check_services': {
+        const v = servers.find((x) => x.id === req.id)
+        if (!v) throw new Error('That server no longer exists')
+        await sleep(900)
+        const down = v.real?.result === 'failed'
+        return [
+          { service: 'telegram', reach: down ? 'fails' : 'opens', ms: 410 },
+          { service: 'youtube', reach: down ? 'fails' : 'opens', ms: 230 },
+          { service: 'instagram', reach: down ? 'fails' : 'opens', ms: 380 },
+          { service: 'chatgpt', reach: down ? 'fails' : v.name.includes('Tehran') ? 'refused' : 'opens', ms: 520 },
+        ]
       }
       case 'cert_fingerprint': {
         const v = servers.find((x) => x.id === req.id)

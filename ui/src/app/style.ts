@@ -1421,6 +1421,11 @@ export const CSS = `
 .trust-label { font-size:12px; color:var(--t2); }
 .trust-sha { display:flex; flex-direction:column; gap:2px; padding:10px 12px; border-radius:8px; background:var(--fg-06); box-shadow:inset 0 0 0 1px var(--line); color:var(--t1); font:12px/1.5 "Cascadia Mono",Consolas,monospace; direction:ltr; text-align:left; overflow-wrap:anywhere; user-select:all; }
 .trust-note { display:flex; align-items:center; gap:8px; font-size:12px; line-height:1.5; color:var(--t2); margin:0; }
+.clean-list { display:flex; flex-direction:column; border-radius:8px; box-shadow:inset 0 0 0 1px var(--line); overflow:hidden; }
+.clean-row { display:flex; align-items:center; gap:12px; min-height:40px; padding-block:4px; padding-inline:12px 6px; font-size:13px; color:var(--t1); }
+.clean-row + .clean-row { border-top:1px solid var(--line); }
+.clean-ip { flex:1; font:12.5px/1.4 "Cascadia Mono",Consolas,monospace; text-align:start; }
+.clean-ms { color:var(--t2); font-variant-numeric:tabular-nums; }
 .qr-box { display:flex; flex-direction:column; align-items:center; gap:10px; }
 .qr-name { max-width:100%; font-size:13px; font-weight:600; color:var(--t1); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; unicode-bidi:isolate; }
 .qr-img { width:min(260px, 100%); height:auto; aspect-ratio:1; image-rendering:pixelated; border-radius:8px; }

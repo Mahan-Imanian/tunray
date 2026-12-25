@@ -34,6 +34,7 @@ export type ServerView = {
   /** A TLS server whose link turns certificate checks off (insecure=1), so its certificate can be trusted instead. */
   can_pin?: boolean
   pinned?: boolean
+  cdn?: boolean
   /** A Cloudflare WARP MASQUE server: HTTP/2 over TCP or HTTP/3 over QUIC, the TLS name the network sees, WARP's
    * IPv6 address instead of its IPv4 one, and a STUN request ahead of HTTP/3. */
   warp?: { http2: boolean; sni: string; ipv6?: boolean; opener?: boolean; stun?: boolean; wireguard?: boolean; second?: boolean; port?: number; address?: string } | null
@@ -149,6 +150,9 @@ export type SubInfo = { upload: number | null; download: number | null; total: n
 export type SubView = { id: string; name: string; url: string; updated_at: number | null; error: string | null; auto: boolean; count: number; updating: boolean; info?: SubInfo | null; user_agent?: string | null; filter?: string | null; entry?: string | null }
 /** `filtered`: servers in the download that the name filter left out. */
 export type SubUpdate = { id: string; name: string; added: number; removed: number; total: number; error: string | null; filtered?: number }
+/** How a service did through a server: `refused` answered but refuses the server's country. */
+export type ServiceCheck = { service: string; reach: 'opens'; ms: number } | { service: string; reach: 'refused' | 'fails'; ms?: undefined }
+
 export type RestoreMode = 'merge' | 'replace'
 /** What a restore did. `notes` are plain engine sentences, such as a file that couldn't be saved. */
 export type RestoreReport = { servers_added: number; subs_added: number; rules_added: number; duplicates: number; skipped: number; need_sign_in: number; settings: boolean; notes: string[]; kept?: string }
@@ -273,6 +277,10 @@ export type Request =
   | { type: 'replace_server'; id: string; link: string }
   | { type: 'set_server_auth'; id: string; username: string; password: string }
   | { type: 'cert_fingerprint'; id: string }
+  | { type: 'check_services'; id: string }
+  | { type: 'scan_clean_ips'; id: string }
+  | { type: 'use_clean_ip'; id: string; ip: string }
+  | { type: 'cancel_clean_scan' }
   | { type: 'pin_certificate'; id: string; sha256: string }
   | { type: 'watch_traffic'; on: boolean }
 

@@ -133,6 +133,13 @@ async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Value) 
                 serde_json::Value::Null
             }
             Request::CertFingerprint { id } => daemon.cert_fingerprint(id).await?,
+            Request::ScanCleanIps { id } => serde_json::to_value(daemon.scan_clean_ips(id).await?)?,
+            Request::CancelCleanScan => {
+                daemon.cancel_clean_scan();
+                serde_json::Value::Null
+            }
+            Request::UseCleanIp { id, ip } => serde_json::json!({ "id": daemon.use_clean_ip(id, ip).await? }),
+            Request::CheckServices { id } => serde_json::to_value(daemon.check_services(id).await?)?,
             Request::PinCertificate { id, sha256 } => {
                 daemon.pin_certificate(id, sha256).await?;
                 serde_json::Value::Null
