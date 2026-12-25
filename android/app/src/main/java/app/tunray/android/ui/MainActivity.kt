@@ -7,6 +7,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -87,6 +88,12 @@ class MainActivity : ComponentActivity() {
         handle(intent)
     }
 
+    // The language can change in Android's settings while TunRay is open, and the activity isn't recreated for it.
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        I18n.load(this)
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         model.save(outState)
@@ -99,6 +106,7 @@ class MainActivity : ComponentActivity() {
     private fun handle(intent: Intent) {
         when (intent.action) {
             CONNECT -> connect()
+            SERVERS -> model.open(Tab.Servers)
             // Another app can send these, so the user confirms them first.
             Intent.ACTION_VIEW -> intent.dataString?.let { model.offer = it }
             Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)?.let { model.offer = it }
@@ -143,6 +151,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val CONNECT = "app.tunray.android.ui.CONNECT"
+        const val SERVERS = "app.tunray.android.ui.SERVERS"
         /** Someone is looking at the app, so it shows problems itself. */
         var visible = false
             private set

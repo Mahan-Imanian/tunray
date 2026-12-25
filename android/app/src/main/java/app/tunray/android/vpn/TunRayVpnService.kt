@@ -26,6 +26,7 @@ import app.tunray.android.engine.Notice
 import app.tunray.android.engine.Phase
 import app.tunray.android.engine.Snapshot
 import app.tunray.android.fastest
+import app.tunray.android.t
 import app.tunray.android.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -57,7 +58,7 @@ class TunRayVpnService : VpnService() {
         super.onCreate()
         scope.launch {
             combine(Tunnel.status, Engine.state, snapshotFlow { I18n.lang }) { status, s, lang ->
-                listOf(status, s.conn.liveId ?: s.conn.targetId, s.conn.since, lang)
+                listOf(status, s.conn.liveId ?: s.conn.targetId, s.conn.since, s.conn.exit, lang)
             }
                 .distinctUntilChanged()
                 .collect { if (work != null) showNotification() }
@@ -104,6 +105,7 @@ class TunRayVpnService : VpnService() {
         Engine.ready.first { it }
         if (tun == null && !openInterface()) {
             Engine.notices.tryEmit(Notice(level = "error", kind = "vpn_permission"))
+            unseen(t("Android didn't let TunRay start the VPN. Open TunRay and connect there."))
             finish()
             return
         }
@@ -112,6 +114,7 @@ class TunRayVpnService : VpnService() {
             waitForNetwork()
             val started = connectOnce(retry = failures > 0)
             if (started == null) {
+                unseen(t("Add your servers to start"))
                 finish()
                 return
             }
@@ -180,9 +183,23 @@ class TunRayVpnService : VpnService() {
         Tunnel.choosing.value = true
         try {
             val since = System.currentTimeMillis()
-            Engine.request("test") {
-                putJsonArray("ids") { ids.forEach { add(it) } }
-                put("kind", "real")
+            val ask: suspend () -> Unit = {
+                Engine.request("test") {
+                    putJsonArray("ids") { ids.forEach { add(it) } }
+                    put("kind", "real")
+                }
+            }
+            try {
+                ask()
+            } catch (_: EngineError) {
+                // Another test, such as a speed test, holds the line. Connecting matters more, so it gives way.
+                runCatching { Engine.request("cancel_test") }
+                withTimeoutOrNull(3_000) { Engine.state.first { it.testing == null } }
+                try {
+                    ask()
+                } catch (_: EngineError) {
+                    return ids.firstOrNull()
+                }
             }
             fun answered(s: Snapshot) = s.servers.filter { (it.testedAt ?: 0) >= since }
             withTimeoutOrNull(TEST_LIMIT_MS) {
@@ -209,6 +226,9 @@ class TunRayVpnService : VpnService() {
             .addDnsServer("172.19.0.2")
             .setConfigureIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
         if (Build.VERSION.SDK_INT >= 29) b.setMetered(false)
+        // An app uninstalled since it was picked can't be unticked in the list, so it leaves the list here.
+        val gone = Prefs.apps.value.filter { runCatching { packageManager.getApplicationInfo(it, 0) }.isFailure }.toSet()
+        if (gone.isNotEmpty()) Prefs.setApps(Prefs.apps.value - gone)
         val apps = Prefs.apps.value - packageName
         if (Prefs.appMode.value == AppMode.Only && apps.any { runCatching { b.addAllowedApplication(it) }.isSuccess }) {
             apps.forEach { runCatching { b.addAllowedApplication(it) } }
@@ -257,7 +277,15 @@ class TunRayVpnService : VpnService() {
 
     /** Another VPN took over, or the user turned TunRay off in Android's settings. */
     override fun onRevoke() {
+        val why = t("Another VPN app took over, so TunRay disconnected")
+        Engine.notices.tryEmit(Notice(level = "error", title = why))
+        unseen(why)
         scope.launch { finish() }
+    }
+
+    /** The tile and a restart connect with the app closed, so a reason they failed goes where it can be seen. */
+    private fun unseen(why: String) {
+        if (!MainActivity.visible) Notify.failed(this, why)
     }
 
     override fun onDestroy() {

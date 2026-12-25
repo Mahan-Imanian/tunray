@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 import app.tunray.android.I18n
 import app.tunray.android.Prefs
 import app.tunray.android.Status
+import app.tunray.android.Pick
 import app.tunray.android.engine.Engine
 import app.tunray.android.statusOf
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +39,16 @@ object Tunnel {
             }.collect { current.value = it }
         }
         scope.launch { status.drop(1).collect { QuickTile.refresh(context) } }
+        // A pick whose server or group was removed would point at nothing, and Connect would quietly use another.
+        scope.launch {
+            Engine.state.collect { s ->
+                if (s.servers.isEmpty()) return@collect
+                val pick = Prefs.pick.value
+                val serverGone = pick.server != null && s.servers.none { it.id == pick.server }
+                val groupGone = pick.group.isNotEmpty() && s.servers.none { it.group == pick.group }
+                if (groupGone) Prefs.set(Pick()) else if (serverGone) Prefs.set(Pick(pick.group))
+            }
+        }
         scope.launch {
             snapshotFlow { I18n.lang }.drop(1).collect {
                 Notify.createChannels(context)
