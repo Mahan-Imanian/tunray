@@ -938,7 +938,9 @@ impl Inner {
     /// `p` as a core gets it: dialled the way a test found working on this network, if it needed one, then behind its
     /// entry server.
     fn ready(&self, p: &Profile) -> Profile {
-        match self.results.get(&p.id).and_then(|r| r.split).filter(|_| self.settings.try_splits) {
+        let step = self.results.get(&p.id).and_then(|r| r.split).filter(|_| self.settings.try_splits);
+        // A link that changed since, say one that now brings its own splits, no longer takes the kept step.
+        match step.filter(|s| vpn_core::antifilter::Step::ladder(&self.with_entry(p), &shaping(&self.settings)).contains(s)) {
             Some(step) => self.with_entry(&step.apply(p)),
             None => self.with_entry(p),
         }
@@ -1946,24 +1948,22 @@ impl Daemon {
         if *kind == TestKind::Speed {
             return self.speed_batch(profiles, concurrency, cancel).await;
         }
-        let test_cfg = {
-            let mut inner = self.inner.lock().await;
-            // A test the user starts finds each server's way in again: one kept from before may no longer be needed.
-            if *kind == TestKind::Real && inner.testing.as_ref().is_some_and(|t| t.background.is_none()) {
-                for p in profiles {
-                    if let Some(r) = inner.results.get_mut(&p.id) {
-                        r.split = None;
-                    }
-                }
-            }
+        let (test_cfg, fresh) = {
+            let inner = self.inner.lock().await;
+            // A test the user starts tries each server as it is first: a kept way in may no longer be needed. The kept
+            // one is replaced only by what this test finds, so a cancelled test leaves it.
+            let fresh = *kind == TestKind::Real && inner.testing.as_ref().is_some_and(|t| t.background.is_none());
             (
-                inner.settings.test_concurrency,
-                inner.settings.test_timeout_secs,
-                inner.settings.probe_url.clone(),
-                shaping(&inner.settings),
-                inner.settings.vpn_mode,
-                inner.settings.check_flow,
-                inner.settings.try_splits,
+                (
+                    inner.settings.test_concurrency,
+                    inner.settings.test_timeout_secs,
+                    inner.settings.probe_url.clone(),
+                    shaping(&inner.settings),
+                    inner.settings.vpn_mode,
+                    inner.settings.check_flow,
+                    inner.settings.try_splits,
+                ),
+                fresh,
             )
         };
         let bin = self.cores.active_binary().map(|(_, b)| b);
@@ -1984,7 +1984,7 @@ impl Daemon {
             lookups: test_cfg.4,
             flow: test_cfg.5.then(tester::FlowCheck::default),
         };
-        let (mut ok, retry, _, failed) = self.test_pass(profiles, kind, &opts, &bin, cancel, around, false).await;
+        let (mut ok, retry, _, failed) = self.test_pass(profiles, kind, &opts, &bin, cancel, around, false, fresh).await;
         if retry.is_empty() {
             return (ok, failed);
         }
@@ -2003,7 +2003,7 @@ impl Daemon {
                 _ => (Vec::new(), again),
             };
             if !plain.is_empty() {
-                let (n, _, seen, _) = self.test_pass(&plain, kind, &calm, &bin, cancel, around, true).await;
+                let (n, _, seen, _) = self.test_pass(&plain, kind, &calm, &bin, cancel, around, true, fresh).await;
                 ok += n;
                 tested.extend(seen);
             }
@@ -2103,13 +2103,16 @@ impl Daemon {
         cancel: &CancellationToken,
         around: bool,
         last: bool,
+        fresh: bool,
     ) -> (usize, Vec<tester::TestResult>, Vec<String>, Option<anyhow::Error>) {
         let (tx, mut rx) = mpsc::unbounded_channel::<tester::TestResult>();
         // OpenVPN servers get their own reachability check since Xray can't run them. The others go through their
         // subscription's entry server, as a connect would.
+        // `fresh` tries servers as they are and drops a kept split for each that works so.
+        let as_is: HashMap<String, Profile> = if fresh { profiles.iter().map(|p| (p.id.clone(), p.clone())).collect() } else { HashMap::new() };
         let profiles: Vec<Profile> = {
             let inner = self.inner.lock().await;
-            profiles.iter().map(|p| inner.ready(p)).collect()
+            profiles.iter().map(|p| if fresh { inner.with_entry(p) } else { inner.ready(p) }).collect()
         };
         // These say more than the probe's own error.
         let reasons: HashMap<String, &'static str> = profiles.iter().filter_map(|p| known_reason(p).map(|r| (p.id.clone(), r))).collect();
@@ -2128,6 +2131,9 @@ impl Daemon {
                     }
                     if matches!(r.outcome, Outcome::Ok { .. }) {
                         ok += 1;
+                        if let Some(p) = as_is.get(&r.id) {
+                            me.set_split(p, None).await;
+                        }
                     }
                     if !matches!(r.outcome, Outcome::Cancelled) {
                         seen.push(r.id.clone());
@@ -3915,7 +3921,9 @@ impl Daemon {
         let (id, core, profile, held, sys, probe) = {
             let inner = self.inner.lock().await;
             let Some(s) = inner.session.as_ref().filter(|_| inner.phase == ConnPhase::On) else { return };
-            (s.profile.id.clone(), s.handle(), s.profile.clone(), s.local.system_port, inner.want_system_proxy, inner.settings.probe_url.clone())
+            // Built again, so split settings that changed (and the kept splits they cleared) reach the redial.
+            let profile = if redial { inner.profiles.iter().find(|p| p.id == s.profile.id).map(|p| inner.ready(p)).unwrap_or_else(|| s.profile.clone()) } else { s.profile.clone() };
+            (s.profile.id.clone(), s.handle(), profile, s.local.system_port, inner.want_system_proxy, inner.settings.probe_url.clone())
         };
         let (local, mut tuning) = self.local_for(sys, true, held).await;
         if self.inner.lock().await.results.get(&id).is_some_and(|r| r.direct_around_vpn) {
@@ -3949,6 +3957,9 @@ impl Daemon {
                 let mut inner = self.inner.lock().await;
                 if let Some(s) = inner.session.as_mut().filter(|s| s.handle().same(&core)) {
                     s.local = local;
+                    if redial {
+                        s.profile = profile;
+                    }
                 }
                 drop(inner);
                 self.push_log("info", "app", format!("Settings applied to the live connection in {} ms", t0.elapsed().as_millis()));
