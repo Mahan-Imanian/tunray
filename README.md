@@ -64,8 +64,9 @@
   like. The list ranks itself fastest first, and Ctrl K finds any server or
   command. The app comes in English, Persian, Chinese and Russian.
 - **Shows which servers really work.** Each one is checked with a real
-  request, so a server that's blocked where you are shows up as failed before
-  you pick it.
+  request and a little data each way, so a server that's blocked or stalled
+  where you are shows up as failed before you pick it. Results are kept for
+  each network you use.
 - **Rules that apply right away.** Send a site or a whole app direct, through
   the server, or block it. The change takes effect while you're connected,
   even in tabs you already have open.
@@ -165,6 +166,10 @@ The [user guide](docs/user-guide.md) covers every setting.
   through it are tagged **via VPN**.
 - **Clean up** removes servers that failed, by hand or after every test.
 - A server is only marked failed if a second, calmer try fails too.
+- Each server that answers also downloads 64 KB and uploads 32 KB, so one
+  whose data stops after the first few packets fails the test. On by default.
+- Results are kept per network: on another network the list shows what was
+  last measured there.
 - OpenVPN servers are tested with a ping: the time the server takes to answer
   an OpenVPN hello, shown as **Online** with that ping. The ping stays after
   you connect.
@@ -234,6 +239,10 @@ The [user guide](docs/user-guide.md) covers every setting.
   Irancell-type networks in Iran. Used for TLS servers over TCP whose link
   brings no splits of its own. A server that runs Xray's TLS itself may refuse
   it.
+- **Finds a split that works on its own.** A TLS or REALITY server that fails
+  a test is tried again as it is, with the split and with F&F. What works is
+  kept for that server on that network and used when it connects, shown as a
+  **split** or **F&F** tag. On by default.
 - Links and Xray configs from PattN and Free-Configs keep their own splits
   (`fm`), cipher suites (`cs`), curves (`cp`) and the `unsafe` fingerprint.
 - A default TLS fingerprint (Chrome, Firefox, Safari, Edge, random or Go's own

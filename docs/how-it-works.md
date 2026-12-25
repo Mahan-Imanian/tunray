@@ -35,6 +35,36 @@ While a test runs, the list ranks servers fastest first as results arrive.
 A server is only marked failed if a second, calmer try fails too. Outside a
 test, servers keep their place, also when you connect or switch, until you
 change the sort.
+
+After the delay, a real test moves a little data through each server that
+answered (`tester::check_flow`): it downloads 64 KB from
+`speed.cloudflare.com/__down` and uploads 32 KB to `speed.cloudflare.com/__up`
+on one connection, within 6 seconds. Filters in Iran often let a connection's
+first packets through and then stall it, and a delay test of two tiny
+requests fits inside that. A download that starts and stops, or an upload that
+gets no answer after the download worked, fails the server. When the download
+gets no answer at all, as with a server that refuses speed test sites, the
+check says nothing and the delay stands. Failover races and the look back at a
+group that was left skip the check, since they need the fastest answer.
+
+A TLS or REALITY server over TCP that fails the first try gets its second
+try three ways at once, each in its own Xray: as it is, with the plain split
+of the TLS hello, and with F&F for TLS servers (`antifilter::Step`). Only
+ways that change how it's dialled under the current settings run. The first
+that works in that order is saved with the server's result, and from then on
+every core gets the server that way (`Inner::ready`): tests, connects,
+races and the service. A later second try that works as it is clears it, and
+so do a test you start, which finds each server's way in again, and a change
+to the split settings.
+Servers whose link carries its own splits, and servers behind an entry server,
+whose connection the network never sees, get the usual second try.
+
+Results are kept per network (`daemon/net_results.rs`). Each minute the engine
+works out a salted hash of the network, the same key the WARP search uses.
+When it changes, the results in use are put away under the network that was
+left, and the new network's results, or none, come back. Up to 8 networks are
+kept besides the current one, and the one left longest ago goes first. The
+first network known after an update keeps the results already there.
 Settings › Testing can remove servers that failed once a full test finishes;
 that step is skipped when no server worked, so a dropped connection never
 empties the list.
@@ -659,8 +689,9 @@ file go through the same checks as a change made in the window.
   so an empty file or one from a newer TunRay can't empty your list.
 
 The new state is built in memory, then saved file by file, subscriptions
-first and the server list last. Each save keeps the previous file as `.bak`,
-as every save does. If a file can't be saved, the restore says which one.
+first and the server list last. Before a Replace, the current list is saved
+as a backup in Downloads (`RestoreReport.kept`), so restoring that file undoes
+it. Each save also keeps the previous file as `.bak`, as every save does. If a file can't be saved, the restore says which one.
 
 ## Share links
 
@@ -716,7 +747,7 @@ reinstall TunRay or use App ports or Whole PC.
 
 | Where | What |
 |---|---|
-| `%LOCALAPPDATA%\app.tunray.desktop\` | Servers, subscriptions, settings, test results, the local-port password and a small rotating log. `window.json` holds the window's place and size, the tray menu's text in your language, the ids of the servers you used lately and the global shortcuts. The app registers those shortcuts with Windows itself, so they work while the window is unloaded in the tray. |
+| `%LOCALAPPDATA%\app.tunray.desktop\` | Servers, subscriptions, settings, test results (`network-results.json` holds those of other networks), the local-port password and a small rotating log. `window.json` holds the window's place and size, the tray menu's text in your language, the ids of the servers you used lately and the global shortcuts. The app registers those shortcuts with Windows itself, so they work while the window is unloaded in the tray. |
 | `%ProgramData%\TunRay\` | The service's copy of Xray and its VPN-mode config, writable only by SYSTEM and Administrators. |
 
 ## Network requests
@@ -732,7 +763,9 @@ opened after more than an hour, and every 6 hours, it asks GitHub for
 in the background and installed only if its signature matches the key built
 into the app, when you choose Restart to update. While the kill switch is on,
 the service looks up server names over HTTPS from Cloudflare (`1.1.1.1`) and
-Google (`8.8.8.8`), outside the tunnel. When you run a speed test, it
+Google (`8.8.8.8`), outside the tunnel. Real tests download 64 KB from and
+upload 32 KB to Cloudflare's speed test through each server that answers,
+unless Settings › Testing › Check that data flows is off. When you run a speed test, it
 downloads from Cloudflare's speed test (`speed.cloudflare.com`) or the address
 set in Settings › Testing, through the servers being tested. The WARP setup
 gets keys from Cloudflare and sends it test data. After each connect or

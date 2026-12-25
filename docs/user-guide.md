@@ -139,6 +139,18 @@ is blocked shows as failed, not as working.
   servers only move when you change the sort. Connecting or switching leaves
   them where they are.
 - A server is only marked failed if a second, calmer try fails too.
+- Through each server that answers, a real test also downloads 64 KB and
+  uploads 32 KB from Cloudflare's speed test. A server whose data stops after
+  the first few packets shows as failed: filters in Iran often let a
+  connection start and then stall it, so a server can answer quickly and still
+  carry nothing. If Cloudflare's speed test can't be reached through a server
+  at all, as with servers that refuse speed test sites, only its delay counts.
+  This uses about 100 KB per working server. **Check that data flows** in
+  **Settings › Testing** turns it off.
+- Results are kept for each network. When this PC joins another network, the
+  list shows what was last measured there, and servers not tested there yet
+  show no result. TunRay keeps the results of up to 8 other networks, told
+  apart by a salted hash made on this PC that never leaves it.
 - Delay is the faster of two requests over one open connection, the way v2rayN
   measures it, so numbers compare across apps.
 - While another VPN is connected, tests go out through your real network
@@ -395,6 +407,15 @@ filter them. Leave them off unless servers fail only on such a network.
   (`unsafe`), is the easiest to spot and lets a link's cipher suites apply. Hysteria2 servers don't use
   it.
 
+- **Find a split that works on its own** (on by default): when a TLS or
+  REALITY server fails a test, its second try runs as it is, with **Split the
+  TLS hello** and, for TLS servers, with F&F, all at once. The first of those
+  that works, in that order, is kept for that server on this network and used
+  whenever it connects there, and the server shows a **split** or **F&F** tag.
+  A later test that finds it working as it is clears it. Servers whose link
+  brings its own splits, and servers behind an entry server, are left as they
+  are.
+
 Links from PattN, PattNG and Free-Configs keep the splits (`fm`), cipher
 suites (`cs`), curves (`cp`) and `unsafe` fingerprint they carry, and so do
 Xray configs with a `finalmask` fragment or `cipherSuites`. A link's own
@@ -422,7 +443,8 @@ asks before trusting it. Trust it only if you expect this server to use its
 own certificate. If someone on the network was in the way just then, the
 certificate is theirs, so compare it with the fingerprint your provider gives
 if you can. Once trusted, TunRay accepts that certificate and no other, and
-tests the server again. Updating the subscription keeps the trusted
+tests the server again. When the server gets a new certificate, pick **Trust a
+new certificate…** in its menu. Updating the subscription keeps the trusted
 certificate as long as the provider's link still says `insecure=1`. This works for servers over TCP. A Hysteria2 link
 with `insecure=1` needs a new link with `pcs` from your provider.
 
@@ -464,7 +486,9 @@ On metered connections it only looks after WARP fails. **Settings › Keep WARP
 working on every network** turns this off. **WARP settings…** shows when the
 current network was last checked and what works there. You can still press
 **Find what works** in the message, or **Find what works here…** in the
-server's menu, to look right away.
+server's menu, to look right away. What a setup you run or a change you make
+by hand finds becomes the network's first choice, so TunRay never puts back an
+older one over it.
 
 **Set it up by hand** adds one the way you want it. Pick:
 
@@ -709,7 +733,9 @@ changed) when OpenVPN runs on its own. The plain lookups can be read by the
 server and the networks after it. While the [kill switch](#kill-switch) is on, the
 TunRay service looks up server names over HTTPS from Cloudflare and Google
 outside the tunnel, so those two see the names of the servers you connect to.
-When you run a [speed test](#download-speed), it downloads from Cloudflare's
+Real tests download 64 KB from and upload 32 KB to Cloudflare's speed test
+(`speed.cloudflare.com`) through each server that answers, unless **Check
+that data flows** is off. When you run a [speed test](#download-speed), it downloads from Cloudflare's
 speed test (`speed.cloudflare.com`) or the address you set, through the
 servers being tested. When you set up [WARP](#censored-networks), it gets keys
 from Cloudflare and sends it up to about 10 MB of test data, outside any VPN.
@@ -744,8 +770,9 @@ a reset or a reinstall.
   such as ports, tests and censorship. The connection mode stays as it is.
 - A backup from a newer TunRay is refused, and so is any file that isn't a
   TunRay backup. Nothing changes then.
-- After a Replace, the previous files stay in the data folder as `.bak` files
-  until the next change.
+- Before a Replace, your current list is saved as a backup in your Downloads
+  folder, and the message after the restore names the file. Restore that file
+  with Replace to undo it.
 
 ## Uninstall
 

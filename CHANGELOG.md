@@ -14,6 +14,9 @@ versions may change behaviour and settings.
 - WARP over HTTP/3 can use any of those ports when set up by hand.
 - **Test speed of working** above the server list measures every working server of the group you're viewing with one click, and Ctrl+K has it too (#21). Speed results are saved as each one lands.
 - The server list keeps the group and tab you picked when you switch pages or restart the app, also after Windows shuts down while TunRay is open (#20).
+- Real tests check that data flows. Through each server that answers, TunRay downloads 64 KB and uploads 32 KB, so a server whose data stops after the first few packets, the way filters in Iran slow servers they target, shows as failed instead of fast. When the check's address can't be reached through a server, only its delay counts. **Settings › Testing › Check that data flows** turns it off.
+- A TLS or REALITY server that fails a test is tried again as it is, with the TLS split and with F&F, all at once. The first that works is kept for that server on that network, used when it connects there, and shown as a **split** or **F&F** tag. Servers whose link sets its own split, and servers behind an entry server, stay as they are. **Settings › Censorship › Find a split that works on its own** turns it off.
+- Test results are kept for each network. After this PC joins another network, the list shows what was last measured there, and the results of up to 8 other networks wait until it's back. Networks are told apart by the salted hash the WARP search uses, which never leaves the PC.
 - While an OpenVPN server connects, the line under it shows the step: trying address 2 of 3, signing in, or trying again after a refusal.
 
 ### Changed
@@ -24,6 +27,16 @@ versions may change behaviour and settings.
 
 - OpenVPN servers start faster. A refused sign-in is tried again after 2 seconds instead of 10. Three refusals used to take about 28 seconds. A connection the network resets counts as no answer. All addresses of a server are checked at once and the first to answer goes first.
 - Moving from OpenVPN to another server in VPN mode no longer hangs for 2 to 3 minutes when Windows holds a broken adapter. A switch gives up after the second try and goes back, and only Xray's own adapter is checked. When the adapter waits for a Windows restart, TunRay says so at once.
+
+### Fixed
+
+- A WARP setup you run again, or a WARP server you change by hand, stays as you left it. Before, TunRay could put back the connection it remembered for that network after the next restart or network change.
+- A trusted certificate can be replaced when the server changes it: the server's menu shows **Trust a new certificate…**.
+- **Replace** in Settings › Backup saves your current list as a backup in Downloads first, so restoring that file undoes it. The `.bak` files it kept before were overwritten by the next change.
+- Subscription options open on the saved values each time, not on edits you cancelled.
+- Add servers › WARP no longer shows a failed look TunRay took on its own as if you had run it.
+- **Test this server** no longer stays on "Testing…" when the test couldn't start.
+- The server panel keeps its sign-in row once a password is saved, so it can be changed there.
 
 ## [0.2.11] - 2026-12-17
 
