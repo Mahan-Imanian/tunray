@@ -1034,7 +1034,6 @@ const dict: Record<string, string> = {
   "Restore from a file…": "بازگردانی از فایل…",
   "Replace your list with {file}?": "فهرست شما با {file} جایگزین شود؟",
   "Your servers, subscriptions and rules are swapped for the ones in the file. Your current list is saved as a backup in Downloads first, so you can restore it.": "سرورها، اشتراک‌ها و قانون‌های شما با موارد داخل فایل جایگزین می‌شوند. فهرست فعلی شما اول به‌صورت پشتیبان در Downloads ذخیره می‌شود تا بتوانید آن را برگردانید.",
-  "Your old list is in {file} in Downloads": "فهرست قبلی شما در {file} در Downloads است",
   "Backup": "پشتیبان",
   "Move your setup to another PC, or bring it back after a reset.": "تنظیمات خود را به رایانهٔ دیگری ببرید، یا بعد از بازنشانی برگردانید.",
   "A backup file holds your servers' passwords in plain text. TunRay only writes it when you ask, and never sends it anywhere.": "فایل پشتیبان رمز سرورها را بدون رمزنگاری در خود دارد. TunRay فقط وقتی شما بخواهید آن را می‌سازد و هرگز جایی نمی‌فرستد.",
@@ -1227,6 +1226,8 @@ const dict: Record<string, string> = {
   "Find a split that works on its own": "روش تکه‌کردنی که کار کند را خودکار پیدا کن",
   "When a TLS server fails a test, it is tried again with the split and with F&F. What works is kept for that server on this network and used when it connects. Servers whose link sets its own split are left as they are.": "وقتی یک سرور TLS در تست ناموفق است، دوباره با تکه‌کردن و با F&F امتحان می‌شود. روشی که کار کند برای همان سرور در این شبکه نگه داشته می‌شود و هنگام اتصال به کار می‌رود. سرورهایی که لینکشان تکه‌کردن خودش را دارد دست نمی‌خورند.",
   "It answers, but its data stops after the first few packets, which is how a network slows a server it filters.": "جواب می‌دهد، اما داده‌اش بعد از چند بسته اول متوقف می‌شود. شبکه سرورهایی را که فیلتر می‌کند این‌طور کند می‌کند.",
+  "Your old list is saved as {file}": "فهرست قبلی شما در {file} ذخیره شد",
+  "Your current list couldn't be saved first, so nothing was replaced: {reason}": "اول نشد فهرست فعلی شما ذخیره شود، پس چیزی جایگزین نشد: {reason}",
 }
 
 export default dict

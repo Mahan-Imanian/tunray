@@ -1034,7 +1034,6 @@ const dict: Record<string, string> = {
   "Restore from a file…": "从文件恢复…",
   "Replace your list with {file}?": "用 {file} 替换你的列表？",
   "Your servers, subscriptions and rules are swapped for the ones in the file. Your current list is saved as a backup in Downloads first, so you can restore it.": "你的服务器、订阅和规则会被换成文件里的。你当前的列表会先作为备份保存到“下载”文件夹，之后可以再恢复。",
-  "Your old list is in {file} in Downloads": "你之前的列表在“下载”文件夹的 {file} 中",
   "Backup": "备份",
   "Move your setup to another PC, or bring it back after a reset.": "把你的配置搬到另一台电脑，或在重置后找回来。",
   "A backup file holds your servers' passwords in plain text. TunRay only writes it when you ask, and never sends it anywhere.": "备份文件以明文保存服务器的密码。TunRay 只在你要求时写入它，也从不把它发送到任何地方。",
@@ -1227,6 +1226,8 @@ const dict: Record<string, string> = {
   "Find a split that works on its own": "自动找到可用的拆分方式",
   "When a TLS server fails a test, it is tried again with the split and with F&F. What works is kept for that server on this network and used when it connects. Servers whose link sets its own split are left as they are.": "TLS 服务器测试失败时，会再用拆分和 F&F 各试一次。可用的方式会为这台服务器在当前网络上保存下来，并在连接时使用。链接里自带拆分设置的服务器保持不变。",
   "It answers, but its data stops after the first few packets, which is how a network slows a server it filters.": "它有响应，但数据在最初几个包之后就停了，网络就是这样限制被过滤的服务器的。",
+  "Your old list is saved as {file}": "你之前的列表已保存为 {file}",
+  "Your current list couldn't be saved first, so nothing was replaced: {reason}": "无法先保存当前列表，因此没有替换任何内容：{reason}",
 }
 
 export default dict

@@ -23,6 +23,7 @@ const SHAPES: [RegExp, string][] = [
   [/^(?<name>.+): its name filter couldn't be read, so all its servers are kept\.$/s, "{name}: its name filter couldn't be read, so all its servers are kept."],
   [/^(?<file>\S+) couldn't be saved, so what was restored into it lasts only until TunRay closes\.$/, "{file} couldn't be saved, so what was restored into it lasts only until TunRay closes."],
   [/^(?<file>\S+) couldn't be read when TunRay started, so a backup now would miss what's in it\. Fix or remove the file and restart TunRay first$/, "{file} couldn't be read when TunRay started, so a backup now would miss what's in it. Fix or remove the file and restart TunRay first"],
+  [/^Your current list couldn't be saved first, so nothing was replaced: (?<reason>.+)$/s, "Your current list couldn't be saved first, so nothing was replaced: {reason}"],
   [/^The restored settings couldn't be applied: (?<reason>.+)$/s, "The restored settings couldn't be applied: {reason}"],
   [/^The settings in this backup can't be used: (?<reason>.+)$/s, "The settings in this backup can't be used: {reason}"],
 ]
@@ -47,7 +48,7 @@ function summary(r: RestoreReport) {
   if (r.skipped) parts.push(t("{n} couldn't be read", { n: r.skipped }))
   if (r.settings) parts.push(t('Settings restored'))
   if (r.need_sign_in) parts.push(t('{n} OpenVPN servers need their username and password again', { n: r.need_sign_in }))
-  if (r.kept) parts.push(t('Your old list is in {file} in Downloads', { file: r.kept.split(/[\\/]/).pop() ?? '' }))
+  if (r.kept) parts.push(t('Your old list is saved as {file}', { file: r.kept }))
   return [...parts, ...r.notes.map((n) => backupText(n) ?? n)].join(' · ')
 }
 

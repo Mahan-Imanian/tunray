@@ -1034,7 +1034,6 @@ const dict: Record<string, string> = {
   "Restore from a file…": "Восстановить из файла…",
   "Replace your list with {file}?": "Заменить ваш список содержимым {file}?",
   "Your servers, subscriptions and rules are swapped for the ones in the file. Your current list is saved as a backup in Downloads first, so you can restore it.": "Ваши серверы, подписки и правила заменятся теми, что в файле. Текущий список сначала сохраняется как резервная копия в «Загрузках», и его можно восстановить.",
-  "Your old list is in {file} in Downloads": "Прежний список сохранён в файле {file} в «Загрузках»",
   "Backup": "Резервная копия",
   "Move your setup to another PC, or bring it back after a reset.": "Перенесите настройку на другой компьютер или верните её после сброса.",
   "A backup file holds your servers' passwords in plain text. TunRay only writes it when you ask, and never sends it anywhere.": "Файл резервной копии хранит пароли серверов открытым текстом. TunRay создаёт его только по вашей просьбе и никуда не отправляет.",
@@ -1227,6 +1226,8 @@ const dict: Record<string, string> = {
   "Find a split that works on its own": "Самому подбирать рабочее разделение",
   "When a TLS server fails a test, it is tried again with the split and with F&F. What works is kept for that server on this network and used when it connects. Servers whose link sets its own split are left as they are.": "Если TLS-сервер не прошёл проверку, его проверяют ещё раз с разделением и с F&F. Сработавший способ запоминается для этого сервера в этой сети и используется при подключении. Серверы, в ссылке которых уже задано своё разделение, не меняются.",
   "It answers, but its data stops after the first few packets, which is how a network slows a server it filters.": "Отвечает, но данные останавливаются после первых пакетов: так сеть замедляет серверы, которые фильтрует.",
+  "Your old list is saved as {file}": "Прежний список сохранён в {file}",
+  "Your current list couldn't be saved first, so nothing was replaced: {reason}": "Не удалось сначала сохранить текущий список, поэтому ничего не заменено: {reason}",
 }
 
 export default dict
