@@ -60,6 +60,18 @@ impl NetResults {
         }
     }
 
+    /// Drops the other networks' results of servers that are gone, so one added again starts fresh there too. Says
+    /// whether anything went.
+    pub fn prune(&mut self, ids: &std::collections::HashSet<&str>) -> bool {
+        let mut gone = false;
+        for k in self.saved.values_mut() {
+            let before = k.results.len();
+            k.results.retain(|id, _| ids.contains(id.as_str()));
+            gone |= k.results.len() != before;
+        }
+        gone
+    }
+
     /// Forgets the ways in found on every network, after the split settings changed.
     pub fn forget_splits(&mut self) {
         self.saved.values_mut().flat_map(|k| k.results.values_mut()).for_each(|r| r.split = None);
@@ -67,6 +79,14 @@ impl NetResults {
 }
 
 impl Daemon {
+    pub(super) fn save_net_results(&self, nr: &NetResults) {
+        if let Ok(bytes) = serde_json::to_vec(nr)
+            && let Err(e) = self.store.save(FILE, &bytes)
+        {
+            tracing::warn!("{FILE} not saved: {e:?}");
+        }
+    }
+
     /// Swaps in the results measured on this network, keeping the ones of the network the PC left.
     pub(super) async fn results_for_network(self: &Arc<Self>, key: &str) {
         let (bytes, moved) = {

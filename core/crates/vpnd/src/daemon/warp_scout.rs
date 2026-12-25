@@ -110,6 +110,10 @@ impl Daemon {
 
     /// The PC is on another network now, or on none. Puts back what worked there before.
     pub(super) async fn scout_network(self: &Arc<Self>, key: Option<String>) {
+        // Results still coming in were measured on the network the PC left. The next tick tries again.
+        if self.inner.lock().await.testing.is_some() {
+            return;
+        }
         {
             let mut k = self.net_key.lock().unwrap_or_else(|e| e.into_inner());
             if *k == key {

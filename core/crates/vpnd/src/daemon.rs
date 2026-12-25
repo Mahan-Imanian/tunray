@@ -1391,6 +1391,11 @@ impl Daemon {
 
     fn persist(&self, inner: &Inner) {
         self.persist_in(inner, &[PROFILES, RESULTS, SETTINGS, SUBSCRIPTIONS]);
+        let ids: std::collections::HashSet<&str> = inner.profiles.iter().map(|p| p.id.as_str()).collect();
+        let mut nr = self.net_results.lock().unwrap_or_else(|e| e.into_inner());
+        if nr.prune(&ids) {
+            self.save_net_results(&nr);
+        }
     }
 
     fn bytes_of(inner: &Inner, name: &str) -> Option<Vec<u8>> {
@@ -3877,7 +3882,9 @@ impl Daemon {
             // Ways in found with the old split settings say nothing about the new ones.
             if shape_changed {
                 inner.results.values_mut().for_each(|r| r.split = None);
-                self.net_results.lock().unwrap_or_else(|e| e.into_inner()).forget_splits();
+                let mut nr = self.net_results.lock().unwrap_or_else(|e| e.into_inner());
+                nr.forget_splits();
+                self.save_net_results(&nr);
             }
             self.persist(&inner);
             // Only a proxy session uses the local ports and core options. VPN mode doesn't pass them to the service,
