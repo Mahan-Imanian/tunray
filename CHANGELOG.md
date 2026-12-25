@@ -15,8 +15,11 @@ versions may change behaviour and settings.
 - **Test speed of working** above the server list measures every working server of the group you're viewing with one click, and Ctrl+K has it too (#21). Speed results are saved as each one lands.
 - The server list keeps the group and tab you picked when you switch pages or restart the app, also after Windows shuts down while TunRay is open (#20).
 - Real tests check that data flows. Through each server that answers, TunRay downloads 64 KB and uploads 32 KB, so a server whose data stops after the first few packets, the way filters in Iran slow servers they target, shows as failed instead of fast. When the check's address can't be reached through a server, only its delay counts. **Settings › Testing › Check that data flows** turns it off.
-- A TLS or REALITY server that fails a test is tried again as it is, with the TLS split and with F&F, all at once. The first that works is kept for that server on that network, used when it connects there, and shown as a **split** or **F&F** tag. Servers whose link sets its own split, and servers behind an entry server, stay as they are. **Settings › Censorship › Find a split that works on its own** turns it off.
+- A TLS or REALITY server that fails a test is tried again as it is and with the TLS split, and TLS servers also with F&F, all at once. The first that works is kept for that server on that network, used when it connects there, and shown as a **split** or **F&F** tag. Servers whose link sets its own split, and servers behind an entry server, stay as they are. **Settings › Censorship › Find a split that works on its own** turns it off.
 - Test results are kept for each network. After this PC joins another network, the list shows what was last measured there, and the results of up to 8 other networks wait until it's back. Networks are told apart by the salted hash the WARP search uses, which never leaves the PC.
+- **Check services** in the details panel opens Telegram, YouTube, Instagram and ChatGPT through one server and says which open, which refuse the server's country, and which don't open. It runs only when you click it.
+- **Find a clean Cloudflare address…** in a server's menu helps servers reached through Cloudflare by their domain (TLS over WebSocket, gRPC, XHTTP or HTTPUpgrade). It tests the server at 96 random addresses from Cloudflare's published ranges, keeping its domain as SNI and Host, lists the 5 fastest that worked, and moves the server to the one you pick. A subscription's server keeps the address when the subscription updates. Servers behind an entry server, on ports Cloudflare doesn't serve, or at an address outside Cloudflare's ranges don't get the item.
+- When Cloudflare doesn't answer a direct request for WARP keys, TunRay asks again with the TLS hello split before trying through the live connection. Some networks in Iran block WARP's sign-up by reading that hello.
 - While an OpenVPN server connects, the line under it shows the step: trying address 2 of 3, signing in, or trying again after a refusal.
 
 ### Changed
@@ -31,7 +34,7 @@ versions may change behaviour and settings.
 ### Fixed
 
 - A WARP setup you run again, or a WARP server you change by hand, stays as you left it. Before, TunRay could put back the connection it remembered for that network after the next restart or network change.
-- A trusted certificate can be replaced when the server changes it: the server's menu shows **Trust a new certificate…**.
+- A trusted certificate can be replaced when the server changes it: the server's menu shows **Trust a new certificate…** while you're not connected to it. Only pins you set through TunRay can be replaced, never one the provider's link brings.
 - **Replace** in Settings › Backup saves your current list as a backup in Downloads first, so restoring that file undoes it. The `.bak` files it kept before were overwritten by the next change.
 - Subscription options open on the saved values each time, not on edits you cancelled.
 - Add servers › WARP no longer shows a failed look TunRay took on its own as if you had run it.

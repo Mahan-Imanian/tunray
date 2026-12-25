@@ -457,10 +457,12 @@ the kill switch blocks traffic, the certificate can't be read.
 and registers it with Cloudflare's WARP API (`api.cloudflareclient.com`) in
 two requests: one makes a device, the next sets its MASQUE key. The answer
 gives the endpoint's public key and the tunnel's IPv4 and IPv6 addresses.
-The engine first asks directly, and if that fails while a session runs, once
-more through the session's SOCKS port. A direct request that fails is tried at two
+The engine first asks directly. A direct request that fails is tried at two
 other Cloudflare addresses with the same host name, since some networks block
-the usual ones. The server becomes an Xray `masque`
+the usual ones, and then through a throwaway Xray whose `freedom` outbound
+splits the TLS hello (`warp::split_relay`), since some networks in Iran block
+the sign-up by reading it. If that fails too while a session runs, it asks once
+more through the session's SOCKS port. The server becomes an Xray `masque`
 outbound with `masqueSettings.warp` holding the keys and addresses, at
 `162.159.198.2:443` for HTTP/2 (TLS with ALPN `h2`) or `162.159.198.1:443`
 for HTTP/3. Over IPv6 those are `[2606:4700:103::2]:443` and
@@ -773,7 +775,13 @@ switch, and for **New IP**, the engine reads the address and country sites see
 from Cloudflare (`https://1.1.1.1/cdn-cgi/trace`) through the connection
 (`daemon/exit.rs`), unless a rule sends that address out directly or blocks it. **Trust
 certificate** opens one direct TLS connection to that server to read its
-certificate. It makes no other
+certificate. **Check services** opens `web.telegram.org`, `www.youtube.com/generate_204`,
+`www.instagram.com` and `api.openai.com/v1/models` through one server, without
+following redirects; 403 and 451 count as refusing the country
+(`tester::check_services`). **Find a clean Cloudflare address** starts one
+Xray with the server at 96 addresses from Cloudflare's published IPv4 ranges
+(`cfscan::RANGES`), keeping its domain as SNI and Host, and runs the normal
+real test through each. It makes no other
 requests: no telemetry, accounts or other IP lookups.
 
 ## When a connection fails

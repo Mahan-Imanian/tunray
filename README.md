@@ -178,6 +178,9 @@ The [user guide](docs/user-guide.md) covers every setting.
   is throttled stands out (#16, #21). It downloads 1 to 10 MB from Cloudflare's speed test, or an address
   you set, one server at a time, and only when you run it. Results show in a
   **Speed** column you can sort.
+- **Check services** in the details panel opens Telegram, YouTube, Instagram
+  and ChatGPT through one server and says which open, which refuse the
+  server's country, and which don't open. Only when you click it.
 - A retest in the background every 15, 30 or 60 minutes while you're
   connected, on by default every 15 minutes. It tests the live server's group, at most 200 servers and
   4 at a time. If you also turn on **Move to a much faster server**, TunRay
@@ -240,9 +243,14 @@ The [user guide](docs/user-guide.md) covers every setting.
   brings no splits of its own. A server that runs Xray's TLS itself may refuse
   it.
 - **Finds a split that works on its own.** A TLS or REALITY server that fails
-  a test is tried again as it is, with the split and with F&F. What works is
+  a test is tried again as it is and with the split, TLS ones also with F&F. What works is
   kept for that server on that network and used when it connects, shown as a
   **split** or **F&F** tag. On by default.
+- **Find a clean Cloudflare address…** for servers reached through Cloudflare
+  by their domain. TunRay tests the server at 96 random Cloudflare addresses,
+  keeping its domain, and moves it to the one you pick from those that worked.
+- WARP keys are asked for again with the TLS hello split when a direct
+  request gets no answer, the way some networks in Iran block WARP's sign-up.
 - Links and Xray configs from PattN and Free-Configs keep their own splits
   (`fm`), cipher suites (`cs`), curves (`cp`) and the `unsafe` fingerprint.
 - A default TLS fingerprint (Chrome, Firefox, Safari, Edge, random or Go's own
@@ -525,7 +533,10 @@ once there is one.
   [Your data](docs/user-guide.md#your-data), server name lookups over HTTPS
   from Cloudflare or Google while the kill switch is on, a download from
   Cloudflare's speed test (`speed.cloudflare.com`, or the address you set in
-  Settings › Testing) only when you run a speed test, WARP keys and up to
+  Settings › Testing) when you run a speed test, 64 KB down and 32 KB up there through each server a real
+  test reaches unless **Check that data flows** is off, Cloudflare addresses
+  through a server when you run **Find a clean Cloudflare address**, Telegram, YouTube,
+  Instagram and OpenAI through a server only when you click **Check services**, WARP keys and up to
   about 10 MB of test data to Cloudflare only when you set up WARP, a look through your server at the IP address
   sites see, on Cloudflare's `1.1.1.1` after each connect, and a check for new versions on
   GitHub when it opens and every 6 hours, which you can turn off. It has no accounts or telemetry.

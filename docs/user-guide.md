@@ -240,6 +240,20 @@ that serves a file. `{bytes}` in the address is replaced with the size, and
 an address without it is downloaded until the size or the time limit is
 reached. **Use Cloudflare** puts the default back.
 
+### Services
+
+**Check services** in the details panel opens Telegram, YouTube, Instagram and
+ChatGPT through the selected server and shows each one as:
+
+- **Opens**, with the time it took.
+- **Refuses this country**: the service answered with 403 or 451, which is
+  how it turns away the country the server's traffic leaves from. ChatGPT
+  does this for some countries.
+- **Doesn't open**: no answer within the test time limit (at least 8 seconds).
+
+It runs only when you click it, and needs no connection. OpenVPN servers
+can't be checked this way, since they run in VPN mode only.
+
 ## Connect
 
 Double-click a server, press <kbd>Enter</kbd>, or press **Connect** in the
@@ -443,8 +457,9 @@ asks before trusting it. Trust it only if you expect this server to use its
 own certificate. If someone on the network was in the way just then, the
 certificate is theirs, so compare it with the fingerprint your provider gives
 if you can. Once trusted, TunRay accepts that certificate and no other, and
-tests the server again. When the server gets a new certificate, pick **Trust a
-new certificate…** in its menu. Updating the subscription keeps the trusted
+tests the server again. When the server gets a new certificate, disconnect from it and pick **Trust a
+new certificate…** in its menu. A pin the provider's link brings can't be
+replaced this way. Updating the subscription keeps the trusted
 certificate as long as the provider's link still says `insecure=1`. This works for servers over TCP. A Hysteria2 link
 with `insecure=1` needs a new link with `pcs` from your provider.
 
@@ -520,6 +535,23 @@ use its keys on one device at a time. Use a WARP server on its own, or as a
 subscription's **Entry server** so the subscription's servers are reached
 through WARP (see
 [Subscriptions](#subscriptions)).
+
+### Clean Cloudflare address
+
+Many servers sit behind Cloudflare and are reached by their domain: TLS over
+WebSocket, gRPC, XHTTP or HTTPUpgrade. Networks slow or block some of
+Cloudflare's addresses and not others, so such a server can work again at
+another address of the same network. Right-click it and pick **Find a clean
+Cloudflare address…**. TunRay tests the server at 96 random addresses from
+Cloudflare's published ranges, one per /24, keeping its domain as SNI and
+Host, and lists the 5 fastest that worked. **Use** moves the server to that
+address and tests it again. The menu item shows only for servers this can
+work for: not for a server behind an entry server, on a port Cloudflare
+doesn't serve (it serves 443, 2053, 2083, 2087, 2096 and 8443), at an address
+outside Cloudflare's ranges, or while you're connected to it. A server whose
+address is a domain may still be behind another CDN; then none of the
+addresses work. A subscription's server keeps the new address when the subscription
+updates, as long as the provider still lists it.
 
 ## Subscriptions
 
@@ -733,6 +765,10 @@ changed) when OpenVPN runs on its own. The plain lookups can be read by the
 server and the networks after it. While the [kill switch](#kill-switch) is on, the
 TunRay service looks up server names over HTTPS from Cloudflare and Google
 outside the tunnel, so those two see the names of the servers you connect to.
+**Check services** opens `web.telegram.org`, `www.youtube.com`,
+`www.instagram.com` and `api.openai.com` through that server, only when you
+click it. **Find a clean Cloudflare address** connects to the server through
+about 100 Cloudflare addresses, with your server's own domain.
 Real tests download 64 KB from and upload 32 KB to Cloudflare's speed test
 (`speed.cloudflare.com`) through each server that answers, unless **Check
 that data flows** is off. When you run a [speed test](#download-speed), it downloads from Cloudflare's
