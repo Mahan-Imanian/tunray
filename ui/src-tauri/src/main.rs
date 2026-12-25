@@ -382,6 +382,12 @@ async fn stop_engine(app: &AppHandle) {
 
 fn main() {
     START.get_or_init(std::time::Instant::now);
+    // WebKitGTK draws a blank window without working 3D drivers (VMs, some GPUs) unless this renderer is off.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+        // SAFETY: nothing else runs yet.
+        unsafe { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1") };
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))
         .plugin(tauri_plugin_notification::init())
