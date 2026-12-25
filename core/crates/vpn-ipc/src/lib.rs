@@ -265,6 +265,9 @@ pub struct RestoreReport {
     pub settings: bool,
     /// Plain sentences for anything else, such as a file that couldn't be saved.
     pub notes: Vec<String>,
+    /// Where the list from before a Replace was saved, so it can be restored again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

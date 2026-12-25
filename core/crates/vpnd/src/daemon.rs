@@ -3741,6 +3741,7 @@ impl Daemon {
         let bytes = base64::engine::general_purpose::STANDARD.decode(base64.trim()).map_err(|_| anyhow::anyhow!("This file isn't a TunRay backup"))?;
         let parsed = crate::backup::read(&bytes).map_err(anyhow::Error::msg)?;
         let replace = mode == RestoreMode::Replace;
+        let mut kept = None;
         if replace {
             let busy = {
                 let inner = self.inner.lock().await;
@@ -3755,6 +3756,11 @@ impl Daemon {
                 crate::backup::restore(&cur, parsed.clone(), mode, take_settings, String::new).map_err(anyhow::Error::msg)?;
                 inner.phase != ConnPhase::Off || inner.queued.is_some()
             };
+            // The list a Replace drops is saved first, so restoring that file undoes it.
+            // Tests keep the copy out of the real Downloads folder.
+            let into = if cfg!(test) { std::env::temp_dir().join("tunray-test-backups") } else { crate::diagnostics::downloads_dir() };
+            let _ = std::fs::create_dir_all(&into);
+            kept = Some(self.save_backup_to(&into).await.map_err(|e| anyhow::anyhow!("Your current list couldn't be saved first, so nothing was replaced: {e:#}"))?);
             if busy || self.blocked.load(std::sync::atomic::Ordering::SeqCst) {
                 self.disconnect().await?;
             }
@@ -3772,6 +3778,7 @@ impl Daemon {
                 format!("{base:x}{n}")
             })
             .map_err(anyhow::Error::msg)?;
+            report.kept = kept;
             inner.profiles = next.profiles;
             inner.subs = next.subs;
             let ids: std::collections::HashSet<String> = inner.profiles.iter().map(|p| p.id.clone()).collect();
@@ -6315,6 +6322,10 @@ mod backup_tests {
         let report = daemon.restore_backup(b64(&file), RestoreMode::Replace, false).await.unwrap();
         assert_eq!((report.servers_added, report.subs_added, report.rules_added), (1, 1, 1));
         assert!(report.notes.is_empty(), "{:?}", report.notes);
+        let kept = report.kept.expect("the old list is saved first");
+        let back = crate::backup::read(&std::fs::read(&kept).unwrap()).unwrap();
+        assert_eq!(back.profiles.len(), 1, "restoring that file brings the old list back");
+        let _ = std::fs::remove_file(&kept);
         let saved: Vec<Profile> = serde_json::from_slice(&std::fs::read(d.join(PROFILES)).unwrap()).unwrap();
         assert_eq!(saved, new);
         assert_eq!(std::fs::read(d.join("profiles.bak")).unwrap(), old_profiles);

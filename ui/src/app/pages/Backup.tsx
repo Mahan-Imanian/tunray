@@ -47,6 +47,7 @@ function summary(r: RestoreReport) {
   if (r.skipped) parts.push(t("{n} couldn't be read", { n: r.skipped }))
   if (r.settings) parts.push(t('Settings restored'))
   if (r.need_sign_in) parts.push(t('{n} OpenVPN servers need their username and password again', { n: r.need_sign_in }))
+  if (r.kept) parts.push(t('Your old list is in {file} in Downloads', { file: r.kept.split(/[\\/]/).pop() ?? '' }))
   return [...parts, ...r.notes.map((n) => backupText(n) ?? n)].join(' · ')
 }
 
@@ -158,7 +159,7 @@ export function BackupRows({ ctx, onRestored }: { ctx: PageCtx; onRestored: () =
         <div className="srow col backup-confirm" role="alertdialog" aria-labelledby="backup-confirm-q">
           <span>
             <b id="backup-confirm-q">{t('Replace your list with {file}?', { file: pending.name })}</b>
-            <small>{t('Your servers, subscriptions and rules are swapped for the ones in the file. TunRay keeps the old files as .bak files until the next change.')}</small>
+            <small>{t('Your servers, subscriptions and rules are swapped for the ones in the file. Your current list is saved as a backup in Downloads first, so you can restore it.')}</small>
           </span>
           <div className="backup-confirm-btns">
             <button className="btn ghost" autoFocus onClick={() => setPending(null)}>

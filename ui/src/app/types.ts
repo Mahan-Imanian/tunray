@@ -151,7 +151,7 @@ export type SubView = { id: string; name: string; url: string; updated_at: numbe
 export type SubUpdate = { id: string; name: string; added: number; removed: number; total: number; error: string | null; filtered?: number }
 export type RestoreMode = 'merge' | 'replace'
 /** What a restore did. `notes` are plain engine sentences, such as a file that couldn't be saved. */
-export type RestoreReport = { servers_added: number; subs_added: number; rules_added: number; duplicates: number; skipped: number; need_sign_in: number; settings: boolean; notes: string[] }
+export type RestoreReport = { servers_added: number; subs_added: number; rules_added: number; duplicates: number; skipped: number; need_sign_in: number; settings: boolean; notes: string[]; kept?: string }
 
 export type HealthPoint = { at: number; ms: number | null }
 export type ActivityEntry = { host: string; port: number; network: string; inbound: string; outbound: string; count: number; first: number; last: number; rule: string | null }
