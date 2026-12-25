@@ -1,0 +1,19 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": ["app", "dmg"],
+    "icon": ["icons/icon.icns", "icons/icon.png"],
+    "category": "Utility",
+    "shortDescription": "VPN client for Xray and OpenVPN servers",
+    "externalBin": null,
+    "resources": null,
+    "macOS": {
+      "minimumSystemVersion": "12.0",
+      "signingIdentity": "-",
+      "files": {
+        "Resources/engine": "binaries/macos",
+        "Resources/THIRD-PARTY-NOTICES.md": "../../THIRD-PARTY-NOTICES.md"
+      }
+    }
+  }
+}
