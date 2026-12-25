@@ -132,6 +132,32 @@ pub async fn register_direct(wireguard: bool) -> Result<Keys> {
     result
 }
 
+/// An Xray config with one SOCKS inbound that sends traffic out directly with the TLS hello split. Some networks in Iran
+/// block WARP's sign-up by reading that hello, and let it through split.
+pub fn split_relay(port: u16, creds: &crate::xray::config::Credentials) -> Value {
+    json!({
+        "log": { "loglevel": "warning" },
+        "inbounds": [{ "listen": "127.0.0.1", "port": port, "protocol": "socks", "settings": { "auth": "password", "accounts": [{ "user": creds.user, "pass": creds.pass }], "udp": false } }],
+        "outbounds": [{ "protocol": "freedom", "settings": { "domainStrategy": "UseIPv4" }, "streamSettings": { "finalmask": { "tcp": [crate::antifilter::Fragment::default().mask()] } } }],
+    })
+}
+
+/// New keys straight from this PC, with the TLS hello split by a throwaway Xray.
+pub async fn register_split(bin: &std::path::Path, wireguard: bool) -> Result<Keys> {
+    use crate::xray::process::{free_ports, spawn, wait_port_or_exit};
+    let creds = crate::xray::config::Credentials::random();
+    let port = free_ports(1)?[0];
+    let mut child = spawn(bin, &split_relay(port, &creds)).await?;
+    let r = async {
+        wait_port_or_exit(&mut child, port, Duration::from_secs(5)).await?;
+        let proxy = reqwest::Proxy::all(format!("socks5h://{}:{}@127.0.0.1:{port}", creds.user, creds.pass))?;
+        register(&reqwest::Client::builder().proxy(proxy).connect_timeout(API_CONNECT).build()?, wireguard).await
+    }
+    .await;
+    let _ = child.start_kill();
+    r
+}
+
 /// Registers a new WARP device through `client`, with a WireGuard key or with a MASQUE one.
 pub async fn register(client: &reqwest::Client, wireguard: bool) -> Result<Keys> {
     use rand::RngCore;

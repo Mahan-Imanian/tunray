@@ -119,12 +119,21 @@ impl Daemon {
         })))
     }
 
-    /// New WARP keys, straight from this PC or else through the live connection.
+    /// New WARP keys: straight from this PC, then with the TLS hello split, then through the live connection.
     pub(super) async fn warp_keys(&self, wireguard: bool) -> Result<Keys> {
         let direct = match warp::register_direct(wireguard).await {
             Ok(k) => return Ok(k),
             Err(e) => e,
         };
+        if let Ok((_, bin)) = self.cores.active_binary() {
+            match warp::register_split(&bin, wireguard).await {
+                Ok(k) => {
+                    self.push_log("info", "app", "Cloudflare gave WARP keys once the TLS hello was split".into());
+                    return Ok(k);
+                }
+                Err(e) => tracing::info!("WARP keys with the TLS hello split failed too: {e:#}"),
+            }
+        }
         let Some(url) = self.inner.lock().await.session.as_ref().map(|s| s.socks_url()) else { bail!("{}", warp_failure(&direct)) };
         self.push_log("info", "app", format!("Getting WARP keys directly failed, so they come through the connection: {direct:#}"));
         warp::register(&reqwest::Client::builder().proxy(reqwest::Proxy::all(&url)?).build()?, wireguard).await.map_err(|e| anyhow::anyhow!("{}", warp_failure(&e)))
