@@ -1,0 +1,19 @@
+[Unit]
+Description=TunRay VPN mode service
+Requires=tunray-svc.socket
+After=network.target nftables.service
+
+[Service]
+ExecStart=/usr/lib/tunray/tunray-svc
+ExecStopPost=/usr/lib/tunray/tunray-svc clean-up
+Group=tunray
+UMask=0077
+KillMode=mixed
+TimeoutStopSec=10
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=full
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictRealtime=yes

@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name={{name}}
+GenericName=VPN client
+GenericName[fa]=کلاینت VPN
+GenericName[ru]=VPN-клиент
+GenericName[zh_CN]=VPN 客户端
+Comment={{comment}}
+Exec={{exec}}
+Icon={{icon}}
+Terminal=false
+Categories=Network;Security;
+Keywords=vpn;proxy;xray;v2ray;openvpn;
+StartupWMClass=tunray
+X-GNOME-UsesNotifications=true
