@@ -278,6 +278,13 @@ fn menu_text(s: &str) -> String {
     short.replace('&', "&&")
 }
 
+fn set_tip(tray: &tauri::tray::TrayIcon, tip: &str) {
+    let _ = tray.set_tooltip(Some(tip));
+    // Linux trays have no tooltip, so the speed goes beside the icon.
+    #[cfg(target_os = "linux")]
+    let _ = tray.set_title(Some(tip.split_once('\n').map_or("", |(_, speed)| speed)));
+}
+
 /// The most UTF-16 units a Windows tray tooltip shows.
 const TIP_MAX: usize = 127;
 
@@ -394,7 +401,7 @@ pub fn refresh(app: &AppHandle, force: bool) {
     };
     if tip_only {
         if let Some(tray) = app.tray_by_id("main") {
-            let _ = tray.set_tooltip(Some(&v.tip));
+            set_tip(&tray, &v.tip);
         }
         return;
     }
@@ -413,7 +420,7 @@ pub fn refresh(app: &AppHandle, force: bool) {
     }
     let Some(tray) = app.tray_by_id("main") else { return forget(&v) };
     let _ = tray.set_menu(Some(menu.clone()));
-    let _ = tray.set_tooltip(Some(&v.tip));
+    set_tip(&tray, &v.tip);
     let icon = if v.on { app.default_window_icon().cloned() } else { tauri::image::Image::from_bytes(include_bytes!("../icons/tray-off.png")).ok() };
     if let Some(icon) = icon {
         let _ = tray.set_icon(Some(icon));

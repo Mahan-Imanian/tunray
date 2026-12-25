@@ -69,11 +69,11 @@ impl Hotkeys {
 pub enum Problem {
     /// Not keys this app understands.
     Invalid,
-    /// It needs Ctrl, Alt or Win, or it would take a key away from every other app.
+    /// It needs Ctrl, Alt or Win (Super on Linux, Command on a Mac), or it would take a key away from every other app.
     NeedsModifier,
     /// The other action already has it.
     SameAsOther,
-    /// Windows refused it, usually because another app has it.
+    /// The system refused it, usually because another app has it.
     InUse,
 }
 

@@ -3,7 +3,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
@@ -13,10 +12,10 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::window::Color;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, Theme, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::net::windows::named_pipe::ClientOptions;
 use tokio::sync::{Mutex, mpsc, oneshot};
 
 mod hotkeys;
+mod platform;
 mod tray;
 mod update;
 mod view;
@@ -103,52 +102,10 @@ struct Engine {
     connected: AtomicBool,
 }
 
-fn vpnd_path() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("VPND_PATH") {
-        return Some(PathBuf::from(p));
-    }
-    let exe_dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
-    let candidates = [
-        exe_dir.join("tunrayd.exe"),
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../core/target/release/tunrayd.exe"),
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../core/target/debug/tunrayd.exe"),
-    ];
-    candidates.into_iter().find(|p| p.exists())
-}
-
-fn spawn_vpnd() -> Result<(), String> {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    const DETACHED_PROCESS: u32 = 0x0000_0008;
-    let bin = vpnd_path().ok_or("The engine (tunrayd.exe) is missing from the install folder")?;
-    std::process::Command::new(bin).creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS).spawn().map_err(|e| format!("Couldn't start the engine: {e}"))?;
-    Ok(())
-}
-
-async fn open_pipe(spawn: bool) -> Result<tokio::net::windows::named_pipe::NamedPipeClient, String> {
-    let name = vpn_ipc::pipe_name();
-    let mut spawned = !spawn;
-    for _ in 0..240 {
-        match ClientOptions::new().open(&name) {
-            // Another account could create this pipe name first. Only trust an engine running as this user.
-            Ok(c) if !vpn_ipc::win::pipe_server_is_same_user(&c) => return Err("Another account on this PC is holding TunRay's engine connection".into()),
-            Ok(c) => return Ok(c),
-            Err(e) if e.raw_os_error() == Some(231) => {}
-            Err(_) if !spawned => {
-                spawn_vpnd()?;
-                spawned = true;
-            }
-            Err(_) => {}
-        }
-        tokio::time::sleep(Duration::from_millis(25)).await;
-    }
-    Err("The engine didn't start in time".into())
-}
-
 async fn run(app: AppHandle) {
     let mut first = true;
     loop {
-        let client = match open_pipe(true).await {
+        let client = match platform::open_engine().await {
             Ok(c) => c,
             Err(e) => {
                 let _ = app.emit("vpnd-status", json!({ "connected": false, "error": e }));
@@ -228,7 +185,7 @@ fn open_link(url: String) -> Result<(), String> {
     if !ok {
         return Err("Not a web link".into());
     }
-    std::process::Command::new("explorer").arg(&url).spawn().map(|_| ()).map_err(|e| e.to_string())
+    platform::open_url(&url)
 }
 
 /// The page's theme, kept so a window built again after the tray unload opens in it.
@@ -270,40 +227,7 @@ fn reveal_report(path: String) -> Result<(), String> {
     if !(ours && p.is_file()) {
         return Err("Not a diagnostics report or backup".into());
     }
-    // Explorer wants /select,"path" as one raw argument. Normal quoting breaks paths with spaces.
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        std::process::Command::new("explorer").raw_arg(format!("/select,\"{}\"", p.display())).spawn().map(|_| ()).map_err(|e| e.to_string())
-    }
-    #[cfg(not(windows))]
-    {
-        Err("Only on Windows".into())
-    }
-}
-
-const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-const RUN_NAME: &str = "TunRay";
-const OLD_RUN_NAME: &str = "vpn-app";
-
-#[tauri::command]
-fn get_autostart() -> bool {
-    winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).open_subkey(RUN_KEY).and_then(|k| k.get_value::<String, _>(RUN_NAME)).is_ok()
-}
-
-#[tauri::command]
-fn set_autostart(enabled: bool) -> Result<(), String> {
-    let (key, _) = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).create_subkey(RUN_KEY).map_err(|e| e.to_string())?;
-    let _ = key.delete_value(OLD_RUN_NAME);
-    if enabled {
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        key.set_value(RUN_NAME, &format!("\"{}\" --tray", exe.display())).map_err(|e| e.to_string())
-    } else {
-        match key.delete_value(RUN_NAME) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
-            _ => Ok(()),
-        }
-    }
+    platform::reveal(p)
 }
 
 #[tauri::command]
@@ -334,24 +258,6 @@ async fn call(engine: &Engine, req: Value, wait: Duration) -> Result<Value, Stri
         let msg = data.and_then(|d| d.get("message")).and_then(Value::as_str).or_else(|| data.and_then(Value::as_str));
         Err(msg.unwrap_or("The engine refused the request").to_string())
     }
-}
-
-/// Asks WebView2 to free memory and suspend the page while the window is hidden in the tray.
-fn set_background(w: &WebviewWindow, background: bool) {
-    let _ = w.with_webview(move |wv| unsafe {
-        use webview2_com::Microsoft::Web::WebView2::Win32::*;
-        use windows::core::Interface;
-        let controller = wv.controller();
-        let _ = controller.SetIsVisible(!background);
-        let Ok(core) = controller.CoreWebView2() else { return };
-        if let Ok(c) = core.cast::<ICoreWebView2_19>() {
-            let level = if background { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
-            let _ = c.SetMemoryUsageTargetLevel(level);
-        }
-        if background && let Ok(c) = core.cast::<ICoreWebView2_3>() {
-            let _ = c.TrySuspend(None);
-        }
-    });
 }
 
 /// 1280 x 800 centred above the taskbar where that fits, smaller on small or scaled screens.
@@ -443,7 +349,7 @@ fn show_main(app: &AppHandle) {
             _ => return,
         },
     };
-    set_background(&w, false);
+    platform::set_background(&w, false);
     let _ = w.unminimize();
     if MAXIMIZE_ON_SHOW.swap(false, Ordering::Relaxed) {
         let _ = w.maximize();
@@ -459,6 +365,11 @@ async fn quit(app: AppHandle) {
         capture(&w);
         let _ = w.hide();
     }
+    stop_engine(&app).await;
+    app.exit(0);
+}
+
+async fn stop_engine(app: &AppHandle) {
     let engine = app.state::<Engine>();
     let (tx, rx) = oneshot::channel();
     let id = engine.next.fetch_add(1, Ordering::Relaxed);
@@ -467,7 +378,6 @@ async fn quit(app: AppHandle) {
     if engine.tx.lock().await.as_ref().is_some_and(|t| t.send(line).is_ok()) {
         let _ = tokio::time::timeout(Duration::from_secs(3), rx).await;
     }
-    app.exit(0);
 }
 
 fn main() {
@@ -506,8 +416,10 @@ fn main() {
             app_ready,
             reveal_report,
             open_link,
-            get_autostart,
-            set_autostart,
+            platform::get_autostart,
+            platform::set_autostart,
+            platform::service_needs_setup,
+            platform::set_up_service,
             set_window_theme,
             tray::set_tray_labels,
             tray::take_tray_request,
@@ -554,13 +466,15 @@ fn main() {
                     });
                 }
             }
-            let mut tray = TrayIconBuilder::with_id("main").tooltip(tray::labels().get("tip_off")).show_menu_on_left_click(false);
+            let mut tray = TrayIconBuilder::with_id("main").tooltip(tray::labels().get("tip_off")).show_menu_on_left_click(cfg!(target_os = "macos"));
             if let Ok(icon) = tauri::image::Image::from_bytes(include_bytes!("../icons/tray-off.png")) {
                 tray = tray.icon(icon);
             }
             tray.on_menu_event(|app, e| tray::on_menu(app, e.id.as_ref()))
                 .on_tray_icon_event(|tray, e| {
-                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
+                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e
+                        && !cfg!(target_os = "macos")
+                    {
                         show_main(tray.app_handle());
                     }
                 })
