@@ -39,6 +39,9 @@ data class Server(
     @SerialName("vpn_only") val vpnOnly: Boolean = false,
     val speed: Outcome? = null,
     val warp: JsonObject? = null,
+    val port: Int = 0,
+    @SerialName("speed_at") val speedAt: Long? = null,
+    @SerialName("can_pin") val canPin: Boolean = false,
 )
 
 @Serializable
@@ -80,6 +83,8 @@ data class SubInfo(
     val download: Long? = null,
     val total: Long? = null,
     val expire: Long? = null,
+    @SerialName("support_url") val supportUrl: String? = null,
+    @SerialName("web_page_url") val webPageUrl: String? = null,
 )
 
 @Serializable
@@ -93,12 +98,25 @@ data class Sub(
     val count: Int = 0,
     val updating: Boolean = false,
     val info: SubInfo? = null,
+    @SerialName("user_agent") val userAgent: String? = null,
+    val filter: String? = null,
 )
 
 @Serializable
-data class WarpScan(val stage: String, val error: String? = null, val background: Boolean = false, val found: List<WarpFound> = emptyList()) {
+data class WarpScan(
+    val stage: String,
+    val error: String? = null,
+    val background: Boolean = false,
+    val found: List<WarpFound> = emptyList(),
+    val lanes: List<WarpLane> = emptyList(),
+    @SerialName("started_at") val startedAt: Long = 0,
+) {
     val running get() = stage in setOf("keys", "search", "confirm", "upload")
 }
+
+/** One kind of WARP connection the scan tries: every address so far, and whether it answered. */
+@Serializable
+data class WarpLane(val lane: String, val tries: List<Boolean> = emptyList(), @SerialName("best_ms") val bestMs: Int? = null)
 
 @Serializable
 data class WarpFound(val id: String, val lane: String, val ms: Int = 0)

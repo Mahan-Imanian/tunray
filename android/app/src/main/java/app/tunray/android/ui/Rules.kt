@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -173,6 +174,7 @@ private fun actionName(action: String) = when (action) {
 internal fun RuleSheet(rule: Rule?, onClose: () -> Unit, onRemove: (() -> Unit)?, onSave: (Rule) -> Unit) {
     var site by remember { mutableStateOf(rule?.match?.removePrefix("domain:").orEmpty()) }
     var action by remember { mutableStateOf(rule?.action ?: "direct") }
+    var enabled by remember { mutableStateOf(rule?.enabled ?: true) }
     var wrong by remember { mutableStateOf(false) }
     Sheet(onClose, if (rule == null) t("Add a rule") else t("Edit rule")) {
         Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(14.dp)) {
@@ -183,13 +185,20 @@ internal fun RuleSheet(rule: Rule?, onClose: () -> Unit, onRemove: (() -> Unit)?
                 textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr), shape = RoundedCornerShape(12.dp),
             )
             Choices(listOf("direct" to t("Direct"), "proxy" to t("Through the server"), "block" to t("Block")), action) { action = it }
+            // A rule that's off, such as one from a Windows backup, can be turned on again here.
+            if (rule != null) {
+                Row(Modifier.fillMaxWidth().toggleable(enabled, role = Role.Switch) { enabled = it }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(t("Use this rule"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    Switch(enabled, null)
+                }
+            }
             MainButton(t("Save"), Modifier.fillMaxWidth(), enabled = site.isNotBlank()) {
                 if (!looksLikeSite(site)) {
                     wrong = true
                     return@MainButton
                 }
                 onClose()
-                onSave((rule ?: Rule(match = "", action = action)).copy(match = site.trim().removePrefix("https://").removePrefix("http://").substringBefore("?").trimEnd('/'), action = action))
+                onSave((rule ?: Rule(match = "", action = action)).copy(match = site.trim().removePrefix("https://").removePrefix("http://").substringBefore("?").trimEnd('/'), action = action, enabled = enabled))
             }
             if (onRemove != null) QuietButton(t("Remove"), Modifier.fillMaxWidth(), R.drawable.ic_trash, danger = true) { onClose(); onRemove() }
         }
@@ -209,7 +218,13 @@ private fun installed(context: Context): List<AppInfo> {
 @Composable
 fun AppsScreen(model: AppModel) {
     val context = LocalContext.current
-    val list by produceState<List<AppInfo>?>(null) { value = withContext(Dispatchers.IO) { installed(context) } }
+    val list by produceState<List<AppInfo>?>(null) {
+        value = withContext(Dispatchers.IO) {
+            val gone = Prefs.apps.value.filter { runCatching { context.packageManager.getApplicationInfo(it, 0) }.isFailure }.toSet()
+            if (gone.isNotEmpty()) Prefs.setApps(Prefs.apps.value - gone)
+            installed(context)
+        }
+    }
     AppsContent(model, list)
 }
 

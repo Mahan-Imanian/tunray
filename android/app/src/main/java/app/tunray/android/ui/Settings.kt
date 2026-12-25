@@ -28,6 +28,14 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import kotlinx.serialization.json.encodeToJsonElement
+import app.tunray.android.engine.Rule
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,6 +82,18 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
+/** A setting with a few choices, its title and what it does above them. */
+@Composable
+private fun <T> Pick(title: String, note: String, value: T, options: List<Pair<T, String>>, onPick: (T) -> Unit) =
+    Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        // A value set elsewhere, such as on Windows, stays shown in its place.
+        Choices(if (options.any { it.first == value }) options else options + (value to value.toString()), value, onPick = onPick)
+    }
+
 private fun JsonObject.flag(key: String, or: Boolean = false) = (this[key] as? JsonPrimitive)?.booleanOrNull ?: or
 private fun JsonObject.number(key: String, or: Int = 0) = (this[key] as? JsonPrimitive)?.intOrNull ?: or
 private fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
@@ -96,6 +116,7 @@ fun SettingsScreen(model: AppModel) {
 fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: String) {
     val context = LocalContext.current
     var languages by remember { mutableStateOf(false) }
+    var customProbe by remember { mutableStateOf(false) }
     var restoring by remember { mutableStateOf<String?>(null) }
     val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.run {
@@ -117,20 +138,7 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
     Column(Modifier.fillMaxSize()) {
         TopBar(t("Settings"))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).align(Alignment.CenterHorizontally).widthIn(max = 720.dp).padding(horizontal = 16.dp)) {
-            SectionTitle(t("Appearance"), first = true)
-            Panel {
-                SettingRow(t("Language"), note = I18n.lang.label, icon = R.drawable.ic_language) { languages = true }
-            }
-            Spacer(Modifier.height(12.dp))
-            Panel {
-                Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp)) {
-                    Text(t("Theme"), style = MaterialTheme.typography.bodyLarge)
-                    Choices(listOf(Theme.System to t("System"), Theme.Light to t("Light"), Theme.Dark to t("Dark")), own.theme) { Prefs.set(it) }
-                }
-                Line()
-                SwitchRow(t("Reduce motion"), own.reduceMotion, t("Turns off the animations in the app. Android's own setting is not used.")) { Prefs.setReduceMotion(it) }
-            }
-            SectionTitle(t("Connection"))
+            SectionTitle(t("Connection"), first = true)
             Panel {
                 SwitchRow(t("Connect when the device starts"), own.onBoot, t("Uses the server or group you picked last")) { Prefs.setOnBoot(it) }
                 Line()
@@ -146,13 +154,33 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
                     open(context, model, Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
                 }
             }
+            SectionTitle(t("Testing"))
+            Panel {
+                Pick(t("Retest in the background"), t("While connected, the live server's group is tested again so the list stays current. It uses a little data each time."), s.number("retest_minutes"), listOf(0 to t("Off"), 15 to t("{n} min", "n" to 15), 30 to t("{n} min", "n" to 30), 60 to t("{n} min", "n" to 60))) { model.setting { put("retest_minutes", it) } }
+                Line()
+                Pick(t("Servers at once"), t("Lower it if your network struggles during a big test."), s.number("test_concurrency", 16), listOf(4 to "4", 8 to "8", 16 to "16", 32 to "32")) { model.setting { put("test_concurrency", it) } }
+                Line()
+                Pick(t("Speed test size"), t("The most a speed test downloads through each server. It counts against your data plan."), s.number("speed_mb", 10), listOf(1, 2, 5, 10).map { it to t("{mb} MB", "mb" to it) }) { model.setting { put("speed_mb", it) } }
+                Line()
+                val probes = listOf("https://www.gstatic.com/generate_204" to t("Google"), "https://cp.cloudflare.com/generate_204" to t("Cloudflare"), "http://www.msftconnecttest.com/connecttest.txt" to t("Microsoft"))
+                val probe = s.text("probe_url")
+                Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp)) {
+                    Text(t("Test address"), style = MaterialTheme.typography.bodyLarge)
+                    Text(t("A tiny page fetched through each server to see if it answers. If one is blocked where you are, pick another."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val custom = probe.isNotEmpty() && probes.none { it.first == probe }
+                    Choices(probes + ("" to t("Custom")), if (custom) "" else probe) { url -> if (url.isEmpty()) customProbe = true else model.setting { put("probe_url", url) } }
+                    if (custom) Text(iso(probe), style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Line()
+                SwitchRow(t("Test servers when they are added"), s.flag("test_after_import", true), t("So the working ones rise to the top")) { on -> model.setting { put("test_after_import", on) } }
+                Line()
+                SwitchRow(t("Remove failed servers after a test"), s.flag("remove_failed_after_test"), t("Skipped when none worked")) { on -> model.setting { put("remove_failed_after_test", on) } }
+            }
             SectionTitle(t("Automation"))
             Panel {
                 SwitchRow(t("Move to a working server"), s.flag("auto_switch", true), t("Tries the whole group when your server stops answering, then the other groups")) { on -> model.setting { put("auto_switch", on) } }
                 Line()
                 SwitchRow(t("Keep WARP working on every network"), s.flag("warp_scout", true), t("Looks for a way to Cloudflare WARP on each network and remembers it")) { on -> model.setting { put("warp_scout", on) } }
-                Line()
-                SwitchRow(t("Retest in the background"), s.number("retest_minutes") > 0, t("Tests the group every 15 minutes while connected")) { on -> model.setting { put("retest_minutes", if (on) 15 else 0) } }
                 Line()
                 SwitchRow(t("Move to a much faster server"), s.flag("switch_to_faster"), t("After a background test"), s.number("retest_minutes") > 0) { on -> model.setting { put("switch_to_faster", on) } }
             }
@@ -166,8 +194,19 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
                 }
                 Line()
                 SwitchRow(t("Also update through your server"), s.flag("sub_via_proxy", true), t("For providers that are blocked where you are")) { on -> model.setting { put("sub_via_proxy", on) } }
+            }
+            SectionTitle(t("Appearance"))
+            Panel {
+                SettingRow(t("Language"), note = I18n.lang.label, icon = R.drawable.ic_language) { languages = true }
+            }
+            Spacer(Modifier.height(12.dp))
+            Panel {
+                Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp)) {
+                    Text(t("Theme"), style = MaterialTheme.typography.bodyLarge)
+                    Choices(listOf(Theme.System to t("System"), Theme.Light to t("Light"), Theme.Dark to t("Dark")), own.theme) { Prefs.set(it) }
+                }
                 Line()
-                SwitchRow(t("Remove failed servers after a test"), s.flag("remove_failed_after_test"), t("Skipped when none worked")) { on -> model.setting { put("remove_failed_after_test", on) } }
+                SwitchRow(t("Reduce motion"), own.reduceMotion, t("Turns off the animations in the app. Android's own setting is not used.")) { Prefs.setReduceMotion(it) }
             }
             SectionTitle(t("Censorship"))
             Panel {
@@ -201,6 +240,9 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
             }
             Spacer(Modifier.height(24.dp))
         }
+    }
+    if (customProbe) {
+        AskText(t("Custom test address"), s.text("probe_url").ifEmpty { "https://" }, { customProbe = false }) { url -> model.setting { put("probe_url", url.trim()) } }
     }
     if (languages) {
         Sheet({ languages = false }, t("Language")) {
@@ -303,14 +345,45 @@ fun ActivityScreen(model: AppModel) {
 @Composable
 fun ActivityContent(model: AppModel, list: List<Activity>) = Column(Modifier.fillMaxSize()) {
     var clearing by remember { mutableStateOf(false) }
+    var site by remember { mutableStateOf<Activity?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val context = LocalContext.current
+    site?.let { a ->
+        // A site seen here can get its own rule straight away, the way Windows offers it.
+        val host = a.host.removePrefix("www.")
+        Sheet({ site = null }, a.host, t("{n} requests", "n" to a.count)) {
+            fun rule(action: String) {
+                site = null
+                val routing = routingOf(Engine.settings.value)
+                val rest = routing.rules.filterNot { it.preset == null && it.match.removePrefix("domain:") == host }
+                model.setting { put("routing", json.encodeToJsonElement(routing.copy(rules = listOf(Rule(match = host, action = action)) + rest))) }
+                model.say(t("Rule added for {site}", "site" to iso(host)))
+            }
+            SettingRow(t("Always direct"), note = t("Skips the server for {site}", "site" to iso(host)), icon = R.drawable.ic_arrow_path, trailing = {}) { rule("direct") }
+            SettingRow(t("Always through the server"), icon = R.drawable.ic_shield_check, trailing = {}) { rule("proxy") }
+            SettingRow(t("Block"), icon = R.drawable.ic_x_mark, danger = true, trailing = {}) { rule("block") }
+            Line()
+            SettingRow(t("Copy the address"), icon = R.drawable.ic_document_duplicate, trailing = {}) {
+                site = null
+                context.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("TunRay", a.host))
+            }
+        }
+    }
     if (clearing) Confirm(t("Clear the list of sites?"), null, t("Clear"), { clearing = false }) { model.run { Engine.request("clear_activity"); Engine.activity.value = emptyList() } }
     TopBar(t("Activity"), { model.pages.removeAt(model.pages.lastIndex) }) {
         if (list.isNotEmpty()) IconAction(R.drawable.ic_trash, t("Clear")) { clearing = true }
     }
     if (list.isEmpty()) Empty(R.drawable.ic_clock, t("Nothing yet"), t("Connect, and the sites your apps open show up here."))
-    else LazyColumn(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 720.dp), contentPadding = PaddingValues(20.dp, 4.dp, 20.dp, 24.dp)) {
-        items(list, { "${it.host}:${it.port} ${it.outbound}" }) { a ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    else {
+        if (list.size > 8) OutlinedTextField(
+            query, { query = it }, Modifier.align(Alignment.CenterHorizontally).widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 4.dp),
+            placeholder = { Text(t("Search sites")) }, leadingIcon = { Glyph(R.drawable.ic_magnifying_glass) }, singleLine = true, shape = RoundedCornerShape(16.dp),
+        )
+        val shown = if (query.isBlank()) list else list.filter { it.host.contains(query.trim(), ignoreCase = true) }
+        Text(t("Tap a site to make a rule for it."), Modifier.align(Alignment.CenterHorizontally).widthIn(max = 720.dp).fillMaxWidth().padding(20.dp, 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LazyColumn(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 720.dp), contentPadding = PaddingValues(8.dp, 4.dp, 8.dp, 24.dp)) {
+        items(shown, { "${it.host}:${it.port} ${it.outbound}" }) { a ->
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = t("Make a rule")) { site = a }.padding(12.dp, 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 val tag = @Composable {
                     when (a.outbound) {
                         "direct" -> Tag(t("Direct"), MaterialTheme.colorScheme.onSurfaceVariant)
@@ -325,7 +398,9 @@ fun ActivityContent(model: AppModel, list: List<Activity>) = Column(Modifier.fil
                     if (largeText()) tag()
                 }
                 if (!largeText()) tag()
+                Glyph(R.drawable.ic_chevron_right_mini, size = 18.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        }
         }
     }
 }

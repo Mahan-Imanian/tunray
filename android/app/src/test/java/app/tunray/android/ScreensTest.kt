@@ -27,7 +27,11 @@ import app.tunray.android.engine.Speeds
 import app.tunray.android.engine.Sub
 import app.tunray.android.engine.SubInfo
 import app.tunray.android.engine.Testing
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import app.tunray.android.engine.Totals
+import app.tunray.android.engine.WarpLane
+import app.tunray.android.engine.WarpScan
 import app.tunray.android.ui.ActivityContent
 import app.tunray.android.ui.AddSheet
 import app.tunray.android.ui.AppInfo
@@ -36,6 +40,8 @@ import app.tunray.android.ui.AppsContent
 import app.tunray.android.ui.Confirm
 import app.tunray.android.ui.oneColumn
 import app.tunray.android.ui.ExplainVpn
+import app.tunray.android.ui.Sheet
+import app.tunray.android.ui.WarpButton
 import app.tunray.android.ui.Frame
 import app.tunray.android.ui.GroupSheet
 import app.tunray.android.ui.HomeContent
@@ -99,6 +105,12 @@ class ScreensTest(private val name: String, private val size: String, private va
         HomeContent(model, it, HomeState(demo.copy(conn = conn, health = listOf(Health(1, 143))), Status.On, Link.Cellular, speeds = Speeds(182_000, 3_420_000), history = List(60) { i -> (1_500_000 + 1_400_000 * kotlin.math.sin(i / 4.0) + 300_000 * kotlin.math.sin(i * 1.7)).toLong().coerceAtLeast(0) }))
     }
 
+    @Test fun homeSpeed() = shot("home-speed") {
+        model.speedNow = app.tunray.android.ui.SpeedNow("1", 5_550_000, System.currentTimeMillis() - 60_000)
+        val conn = Conn(Phase.On, "1", since = System.currentTimeMillis() - 600_000, exit = Exit("203.0.113.24", "DE"))
+        HomeContent(model, it, HomeState(demo.copy(conn = conn), Status.On, Link.Wifi, speeds = Speeds(40_000, 900_000)))
+    }
+
     @Test fun homeReconnecting() = shot("home-reconnecting") {
         HomeContent(model, it, HomeState(demo.copy(conn = Conn(Phase.On, "1", traffic = Totals(1, 1)), health = listOf(Health(1))), Status.Reconnecting, Link.Wifi))
     }
@@ -126,6 +138,17 @@ class ScreensTest(private val name: String, private val size: String, private va
     @Test fun rulesOff() {
         model.open(Tab.Rules)
         shot("rules-off") { RulesContent(model, Routing(mode = "global"), presets, AppMode.All, 0) }
+    }
+
+    @Test fun warpScan() = sheet("warp-scan") {
+        val lanes = listOf(
+            WarpLane("wireguard", List(19) { it % 4 == 1 || it == 9 }, 96),
+            WarpLane("http2", List(12) { it == 7 }, 188),
+            WarpLane("http3", List(8) { false }),
+        )
+        Sheet({}, t("Free WARP from Cloudflare"), t("TunRay tries many ways in at once and keeps the fastest that carries data.")) {
+            WarpButton(model, Snapshot(warpScan = WarpScan("search", lanes = lanes, startedAt = System.currentTimeMillis() - 14_000)), androidx.compose.ui.Modifier.padding(horizontal = 16.dp))
+        }
     }
 
     @Test fun dialogRemove() = sheet("dialog-remove") { Confirm(t("Remove {name}?", "name" to "Alpha"), t("Its {n} servers go too.", "n" to 5), t("Remove"), {}) {} }
@@ -208,11 +231,11 @@ class ScreensTest(private val name: String, private val size: String, private va
 
         private val demo = Snapshot(
             servers = listOf(
-                server("1", "🇩🇪 Frankfurt 1", "Alpha", 143), server("2", "🇳🇱 Amsterdam", "Alpha", 212), server("3", "🇫🇮 Helsinki with a name that does not fit on one line", "Alpha", 980, "Trojan", "TLS", "WS"),
+                server("1", "🇩🇪 Frankfurt 1", "Alpha", 143).copy(speed = Outcome("ok", bytesPerSec = 5_300_000), speedAt = System.currentTimeMillis() - 600_000, port = 443), server("2", "🇳🇱 Amsterdam", "Alpha", 212).copy(speed = Outcome("ok", bytesPerSec = 2_100_000)), server("3", "🇫🇮 Helsinki with a name that does not fit on one line", "Alpha", 980, "Trojan", "TLS", "WS"),
                 server("4", "🇹🇷 Istanbul", "Alpha", -1), server("5", "سرور تهران", "Alpha", null),
                 server("6", "WARP", "WARP", 96, "WireGuard", "", ""), server("7", "Home", "", 2400, "VMess", "", "gRPC"),
             ),
-            subs = listOf(Sub("s", "Alpha", updatedAt = 1, count = 5, info = SubInfo(2_000_000_000, 38_000_000_000, 100_000_000_000, System.currentTimeMillis() / 1000 + 12 * 86_400 + 60))),
+            subs = listOf(Sub("s", "Alpha", updatedAt = System.currentTimeMillis() - 2 * 3_600_000, count = 5, info = SubInfo(2_000_000_000, 38_000_000_000, 100_000_000_000, System.currentTimeMillis() / 1000 + 12 * 86_400 + 60))),
             core = Core("26.11.9"),
         )
 

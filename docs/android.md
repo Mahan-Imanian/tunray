@@ -19,11 +19,34 @@ Android asks you to allow installs from the app you open the APK with.
    work too, and TunRay asks before it adds them.
 2. Pick a server or a whole group under **Servers**. A group connects to its
    fastest server.
-3. Press **Connect**. The first time, Android asks whether TunRay may set up a
-   VPN.
+3. Press **Connect**, or tap the ring at the top of Home. The first time,
+   Android asks whether TunRay may set up a VPN.
 
-Without servers, the first screen can look for a way to Cloudflare WARP on your
-network.
+For Cloudflare WARP, open **Add servers** and pick **Free WARP from
+Cloudflare**. The first screen offers the same when you have no servers yet.
+While it looks, TunRay shows every address it tries and how many answered.
+
+## Testing and managing servers
+
+- **Speed test:** once connected, Home has a speed test of the connection in
+  use. Its dial follows the download and keeps the result in Mbps.
+- On **Servers**, the bar under the title tests the delay of every server,
+  tests the download speed of the ones that answered, sorts by delay, speed or
+  name, shows all, working, untested or failed servers, and removes the
+  servers that didn't answer.
+- Long-press a server to select several. You can then test their delay or
+  speed, copy their links, or remove them together.
+- A server's menu shows its last delay and speed, and lets you copy its link,
+  show it as a QR code for another phone, share it, edit it, or trust its
+  certificate when its link turns certificate checks off. WARP servers can
+  get a new IP address or look again for a way in on this network.
+- A subscription's menu changes its address, User-Agent and name filter, copies
+  its address, opens the provider's support or website links when it has them,
+  and can remove it while keeping its servers.
+- **Settings › Testing** sets the background retest interval, how many servers
+  are tested at once, how much a speed test downloads, and the test address.
+- **Settings › Activity** lists the sites your apps reached. Tap one to send it
+  direct, through the server, or block it.
 
 ## Staying connected
 
@@ -64,9 +87,13 @@ connection that couldn't come back.
 ## Quick settings, restarts and notifications
 
 - Add the TunRay tile to Quick Settings to connect and disconnect from there.
+  It changes as soon as you tap it and follows the connection while the panel
+  is open.
 - **Connect when the phone starts** uses the server or group you picked last.
-- While connected, a notification shows the server and has a **Disconnect**
-  button.
+- While connected, a notification in TunRay's colour shows the server, where
+  your traffic leaves the internet and how long you've been connected. It has
+  **Disconnect** and **Servers** buttons, and **Connect again** when traffic is
+  blocked.
 
 ## Your data
 

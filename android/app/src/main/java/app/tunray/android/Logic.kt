@@ -44,6 +44,23 @@ fun statusOf(conn: Conn, health: List<Health>, held: Boolean): Status = when (co
 fun List<Server>.inGroup(group: String) = if (group.isEmpty()) this else filter { it.group == group }
 
 /** Working servers first, the fastest on top, then the untested, then the failed. */
+enum class Order { Delay, Speed, Name }
+
+enum class Show { All, Working, Untested, Failed }
+
+fun Server.shows(show: Show) = when (show) {
+    Show.All -> true
+    Show.Working -> real?.ok == true
+    Show.Untested -> real == null
+    Show.Failed -> real?.result == "failed"
+}
+
+fun List<Server>.ordered(by: Order) = when (by) {
+    Order.Delay -> byDelay()
+    Order.Speed -> sortedWith(compareBy({ if (it.speed?.bytesPerSec != null) 0 else 1 }, { -(it.speed?.bytesPerSec ?: 0) })).let { list -> list.filter { it.speed?.bytesPerSec != null } + list.filter { it.speed?.bytesPerSec == null }.byDelay() }
+    Order.Name -> sortedBy { it.name.lowercase() }
+}
+
 fun List<Server>.byDelay() = sortedWith(compareBy({ if (it.real?.ok == true) 0 else if (it.real == null) 1 else 2 }, { it.real?.ms ?: Int.MAX_VALUE }))
 
 /** Servers this phone can use. OpenVPN needs the Windows service. */
@@ -101,7 +118,20 @@ fun bytes(n: Long): String {
     return if (i == 0 || v >= 99.95) "%.0f %s".format(Locale.ROOT, v, units[i]) else "%.1f %s".format(Locale.ROOT, v, units[i])
 }
 
-fun speed(n: Long) = bytes(n) + "/s"
+/** Earlier times are missing data, not real dates (the start of 2020). */
+const val SANE_TIME = 1_577_836_800_000L
+
+/** Live throughput in the same unit as speed tests. */
+fun speed(n: Long): String {
+    val bits = n * 8
+    return if (bits < 1_000_000) "${bits / 1000} Kbps" else "${mbps(n)} Mbps"
+}
+
+/** Megabits a second, the unit speed tests use. */
+fun mbps(bytesPerSec: Long): String {
+    val m = bytesPerSec * 8 / 1_000_000.0
+    return if (m >= 100) "%.0f".format(Locale.ROOT, m) else "%.1f".format(Locale.ROOT, m)
+}
 
 fun clock(ms: Long): String {
     val s = (ms / 1000).coerceAtLeast(0)
