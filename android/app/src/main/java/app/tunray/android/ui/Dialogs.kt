@@ -3,6 +3,17 @@
 
 package app.tunray.android.ui
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,14 +78,28 @@ fun Sheet(onClose: () -> Unit, title: String, note: String? = null, footer: (@Co
     }
 }
 
+/** For links, addresses and patterns, which a keyboard must neither correct nor capitalise. */
+val exact = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, KeyboardType.Uri, ImeAction.Done)
+
+/** [link] is for an address or a server link: left to right, over several lines, and typed as it is. */
 @Composable
-fun AskText(title: String, start: String, onClose: () -> Unit, onSave: (String) -> Unit) {
+fun AskText(title: String, start: String, onClose: () -> Unit, link: Boolean = false, onSave: (String) -> Unit) {
     var text by remember { mutableStateOf(start) }
+    val focus = remember { FocusRequester() }
+    val save = { onClose(); onSave(text.trim()) }
+    LaunchedEffect(Unit) { focus.requestFocus() }
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(title, style = MaterialTheme.typography.titleLarge) },
-        text = { OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(12.dp)) },
-        confirmButton = { TextButton({ onClose(); onSave(text.trim()) }, enabled = text.isNotBlank()) { Text(t("Save")) } },
+        text = {
+            OutlinedTextField(
+                // A link is one line however it's pasted.
+                text, { text = if (link) it.replace("\n", "") else it }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = !link, maxLines = if (link) 6 else 1, shape = RoundedCornerShape(12.dp),
+                textStyle = if (link) MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr, lineBreak = LineBreak.Simple) else LocalTextStyle.current,
+                keyboardOptions = if (link) exact else KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions { if (text.isNotBlank()) save() },
+            )
+        },
+        confirmButton = { TextButton({ save() }, enabled = text.isNotBlank()) { Text(t("Save")) } },
         dismissButton = { TextButton(onClose) { Text(t("Cancel")) } },
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     )

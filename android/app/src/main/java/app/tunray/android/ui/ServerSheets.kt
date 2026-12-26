@@ -3,6 +3,7 @@
 
 package app.tunray.android.ui
 
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.Role
@@ -113,7 +114,7 @@ private fun details(server: Server) =
 @Composable
 private fun StepDialog(model: AppModel, server: Server, step: Step, onClose: () -> Unit) = when (step) {
     Step.Rename -> AskText(t("Rename"), server.name, onClose) { name -> model.run { Engine.request("rename_server") { put("id", server.id); put("name", name) } } }
-    is Step.Edit -> AskText(t("Edit link"), step.link, onClose) { new ->
+    is Step.Edit -> AskText(t("Edit link"), step.link, onClose, link = true) { new ->
         model.run {
             val id = Engine.request("replace_server") { put("id", server.id); put("link", new.trim()) }.jsonPrimitiveOrNull()
             // The server gets a new id, and the pick follows it.
@@ -188,7 +189,7 @@ internal fun GroupSheet(model: AppModel, g: Group, onClose: () -> Unit) {
         return
     }
     if (moving && sub != null) {
-        AskText(t("Change address"), sub.url, onClose) { url -> model.run { Engine.request("edit_sub") { put("id", sub.id); put("url", url.trim()) }; model.updateSubs(sub.id) } }
+        AskText(t("Change address"), sub.url, onClose, link = true) { url -> model.run { Engine.request("edit_sub") { put("id", sub.id); put("url", url.trim()) }; model.updateSubs(sub.id) } }
         return
     }
     if (removing && sub != null && g.servers.isNotEmpty()) {
@@ -291,12 +292,12 @@ internal fun SubOptions(model: AppModel, sub: Sub, onClose: () -> Unit) {
     Sheet(onClose, t("Options for {name}", "name" to iso(sub.name)), t("How TunRay downloads this subscription and which of its servers it keeps. Saving updates it once."), save) {
         Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(
-                agent, { agent = it }, Modifier.fillMaxWidth(), label = { Text(t("User-Agent")) }, placeholder = { Text(t("Default")) }, singleLine = true, isError = badAgent,
+                agent, { agent = it }, Modifier.fillMaxWidth(), keyboardOptions = exact.copy(keyboardType = KeyboardType.Ascii), label = { Text(t("User-Agent")) }, placeholder = { Text(t("Default")) }, singleLine = true, isError = badAgent,
                 supportingText = { if (badAgent) Text(t("A User-Agent can have up to 200 plain characters: English letters, digits, spaces and punctuation")) },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr), shape = RoundedCornerShape(12.dp),
             )
             OutlinedTextField(
-                filter, { filter = it }, Modifier.fillMaxWidth(), label = { Text(t("Only keep servers whose name matches")) }, placeholder = { Text("Germany|NL") }, singleLine = true, isError = badFilter,
+                filter, { filter = it }, Modifier.fillMaxWidth(), keyboardOptions = exact.copy(keyboardType = KeyboardType.Text), label = { Text(t("Only keep servers whose name matches")) }, placeholder = { Text("Germany|NL") }, singleLine = true, isError = badFilter,
                 supportingText = { Text(if (badFilter) t("That name filter isn't a pattern TunRay can read") else t("A regular expression, case ignored. Start it with ! to drop the servers that match instead. Leave it empty to keep them all.")) },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr), shape = RoundedCornerShape(12.dp),
             )

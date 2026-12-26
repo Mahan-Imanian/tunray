@@ -124,7 +124,7 @@ fun RulesContent(model: AppModel, routing: Routing, presets: List<Preset>, mode:
             Panel {
                 presets.forEachIndexed { i, p ->
                     if (i > 0) Line()
-                    SwitchRow(t(p.name), routing.rules.any { it.preset == p.id && it.enabled }, if (p.id == "iran") t("Banks, shops and government sites keep working without the proxy") else t(p.description).trimEnd('.', '。')) { on ->
+                    SwitchRow(t(p.name), routing.rules.any { it.preset == p.id && it.enabled }, if (p.id == "iran") t("Banks, shops and government sites open directly") else t(p.description).trimEnd('.', '。')) { on ->
                         model.routing { it.copy(rules = withPreset(it.rules, p, on)) }
                     }
                 }
@@ -197,7 +197,7 @@ internal fun RuleSheet(rule: Rule?, onClose: () -> Unit, onRemove: (() -> Unit)?
     Sheet(onClose, if (rule == null) t("Add a rule") else t("Edit rule"), footer = save) {
         Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(14.dp)) {
             OutlinedTextField(
-                site, { site = it; wrong = false }, Modifier.fillMaxWidth(), label = { Text(t("Site or address range")) }, placeholder = { Text("example.com") }, singleLine = true,
+                site, { site = it; wrong = false }, Modifier.fillMaxWidth(), keyboardOptions = exact, label = { Text(t("Site or address range")) }, placeholder = { Text("example.com") }, singleLine = true,
                 isError = wrong,
                 supportingText = { Text(if (wrong) t("Enter a site such as example.com, or a range such as 10.0.0.0/8") else t("A site covers its subdomains too. 10.0.0.0/8 works as well.")) },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr), shape = RoundedCornerShape(12.dp),
