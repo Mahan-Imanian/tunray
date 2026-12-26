@@ -1573,9 +1573,12 @@ export const CSS = `
   .hy [data-slot=switch] [data-slot=switch-thumb], .hy-dlg [data-slot=switch] [data-slot=switch-thumb] { background:ButtonText !important; }
   .hy [data-slot=switch][data-checked], .hy-dlg [data-slot=switch][data-checked] { background:Highlight !important; }
   .hy [data-slot=switch][data-checked] [data-slot=switch-thumb], .hy-dlg [data-slot=switch][data-checked] [data-slot=switch-thumb] { background:HighlightText !important; }
-  .hy .row { border:2px solid transparent; }
-  .hy .row:is(.active, .picked) { border-color:Highlight; }
-  .hy .list:focus-visible .row.active { outline:2px solid ButtonText; outline-offset:-4px; }
+  .hy .row:is(.active, .picked) { outline:2px solid Highlight; outline-offset:-2px; }
+  .hy .list:focus-visible .row.active { outline:4px double ButtonText; outline-offset:-4px; }
+  .hy-cmd [cmdk-item][data-selected=true] { forced-color-adjust:none; background:Highlight !important; }
+  .hy-cmd [cmdk-item][data-selected=true], .hy-cmd [cmdk-item][data-selected=true] * { color:HighlightText !important; }
+  .hy-dlg { border:1px solid CanvasText; }
+  .hy :is(.swatch, .meter, .sub-meter), .hy :is(.meter, .sub-meter) i, .hy :is(.route, .hroute) li::before, .hy :is(.route, .hroute) li::after { forced-color-adjust:none; }
   .hy .btn:disabled, .hy .cm-btn:disabled { color:GrayText; border-color:GrayText; }
 }
 `
