@@ -39,11 +39,12 @@ change the sort.
 After the delay, a real test moves a little data through each server that
 answered (`tester::check_flow`): it downloads 64 KB from
 `speed.cloudflare.com/__down` and uploads 32 KB to `speed.cloudflare.com/__up`
-on one connection, within 6 seconds. Filters in Iran often let a connection's
-first packets through and then stall it, and a delay test of two tiny
-requests fits inside that. A download that starts and stops, or an upload that
-gets no answer after the download worked, fails the server. When the download
-gets no answer at all, as with a server that refuses speed test sites, the
+on one connection. Filters in Iran often let a connection's first packets
+through and then stall it, and a delay test of two tiny requests fits inside
+that. A download that starts and then gets nothing new for 5 seconds, or an
+upload that gets no answer within 6 seconds after the download worked, fails
+the server. A download that is still arriving after 15 seconds is only slow, so
+the delay stands. When the download gets no answer at all, as with a server that refuses speed test sites, the
 check says nothing and the delay stands. Failover races and the look back at a
 group that was left skip the check, since they need the fastest answer.
 

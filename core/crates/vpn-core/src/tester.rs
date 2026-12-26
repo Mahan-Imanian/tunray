@@ -82,12 +82,25 @@ pub struct FlowCheck {
     pub down_bytes: u64,
     pub up_url: String,
     pub up_bytes: usize,
+    /// For the download to start, and for the upload.
     pub limit: Duration,
+    /// How long a download can go without new data before it counts as stalled.
+    pub quiet: Duration,
+    /// For the whole download.
+    pub cap: Duration,
 }
 
 impl Default for FlowCheck {
     fn default() -> Self {
-        Self { down_url: speed_url(DEFAULT_SPEED_URL, FLOW_DOWN_BYTES), down_bytes: FLOW_DOWN_BYTES, up_url: FLOW_UP_URL.into(), up_bytes: FLOW_UP_BYTES, limit: Duration::from_secs(6) }
+        Self {
+            down_url: speed_url(DEFAULT_SPEED_URL, FLOW_DOWN_BYTES),
+            down_bytes: FLOW_DOWN_BYTES,
+            up_url: FLOW_UP_URL.into(),
+            up_bytes: FLOW_UP_BYTES,
+            limit: Duration::from_secs(6),
+            quiet: Duration::from_secs(5),
+            cap: Duration::from_secs(15),
+        }
     }
 }
 
@@ -111,20 +124,23 @@ pub enum Flow {
 
 /// Downloads, then uploads, on one connection through `client`.
 pub async fn check_flow(client: &reqwest::Client, c: &FlowCheck) -> Flow {
-    let deadline = tokio::time::Instant::now() + c.limit;
-    let mut resp = match tokio::time::timeout_at(deadline, client.get(&c.down_url).send()).await {
+    let cap = tokio::time::Instant::now() + c.cap;
+    let mut resp = match tokio::time::timeout(c.limit, client.get(&c.down_url).send()).await {
         Ok(Ok(r)) if r.status().is_success() => r,
         _ => return Flow::Unknown,
     };
     let mut got = 0u64;
     while got < c.down_bytes {
-        match tokio::time::timeout_at(deadline, resp.chunk()).await {
+        let quiet = tokio::time::Instant::now() + c.quiet;
+        match tokio::time::timeout_at(quiet.min(cap), resp.chunk()).await {
             Ok(Ok(Some(chunk))) => got += chunk.len() as u64,
+            // Still arriving when the time ran out: the line is slow, which the delay already shows.
+            Err(_) if cap < quiet => return Flow::Unknown,
             _ => return Flow::Stalled,
         }
     }
     let body = vec![0u8; c.up_bytes];
-    match tokio::time::timeout_at(deadline, client.post(&c.up_url).body(body).send()).await {
+    match tokio::time::timeout(c.limit, client.post(&c.up_url).body(body).send()).await {
         // Any answer, even a refusal, means the bytes went through.
         Ok(Ok(_)) => Flow::Moved,
         _ => Flow::Stalled,
@@ -905,6 +921,8 @@ mod speed_tests {
         Fine,
         /// Sends the headers and 10 KB of the body, then nothing.
         StallDown,
+        /// Keeps sending at this many milliseconds a KB.
+        Slow(u64),
         /// Downloads work, uploads get no answer.
         StallUp,
         Refuse,
@@ -954,6 +972,15 @@ mod speed_tests {
                                 tokio::time::sleep(Duration::from_secs(30)).await;
                                 return;
                             }
+                            Serve::Slow(ms) => {
+                                let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 65536\r\n\r\n").await;
+                                for _ in 0..64 {
+                                    if s.write_all(&[7u8; 1024]).await.is_err() {
+                                        return;
+                                    }
+                                    tokio::time::sleep(Duration::from_millis(ms)).await;
+                                }
+                            }
                             Serve::Fine | Serve::StallUp => {
                                 let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 65536\r\n\r\n").await;
                                 let _ = s.write_all(&[7u8; 65536]).await;
@@ -963,7 +990,15 @@ mod speed_tests {
                 });
             }
         });
-        super::FlowCheck { down_url: format!("{base}/down"), down_bytes: 65536, up_url: format!("{base}/up"), up_bytes: 32 * 1024, limit: Duration::from_millis(1500) }
+        super::FlowCheck {
+            down_url: format!("{base}/down"),
+            down_bytes: 65536,
+            up_url: format!("{base}/up"),
+            up_bytes: 32 * 1024,
+            limit: Duration::from_millis(1500),
+            quiet: Duration::from_millis(1000),
+            cap: Duration::from_millis(2500),
+        }
     }
 
     #[tokio::test]
@@ -972,6 +1007,9 @@ mod speed_tests {
         assert_eq!(check_flow(&client(), &flow_server(Serve::Fine).await).await, Flow::Moved);
         assert_eq!(check_flow(&client(), &flow_server(Serve::StallDown).await).await, Flow::Stalled);
         assert_eq!(check_flow(&client(), &flow_server(Serve::StallUp).await).await, Flow::Stalled);
+        // Slow but steady data isn't a stall, whether or not it finishes in time.
+        assert_eq!(check_flow(&client(), &flow_server(Serve::Slow(25)).await).await, Flow::Moved);
+        assert_eq!(check_flow(&client(), &flow_server(Serve::Slow(100)).await).await, Flow::Unknown);
         // A server that refuses the check's address isn't blamed for it.
         assert_eq!(check_flow(&client(), &flow_server(Serve::Refuse).await).await, Flow::Unknown);
     }
