@@ -35,7 +35,7 @@ export function Tabs<T extends string>({ items, value, onChange, label }: { item
         >
           {it.label}
           {it.count != null && <span className={`n${it.tone === 'error' && it.count > 0 ? ' err' : ''}`}>{it.count}</span>}
-          {value === it.value && <motion.span layoutId={`ul${id}`} className="ul" transition={SPRING} />}
+          {value === it.value && <motion.span layoutId={`ul${id}`} layoutDependency={value} className="ul" transition={SPRING} />}
         </button>
       ))}
     </div>
@@ -58,7 +58,7 @@ export function Choice<T extends string>({ items, value, onChange, label, disabl
           onClick={() => value !== it.value && onChange(it.value)}
           onKeyDown={(e) => arrows(e, items, value, onChange)}
         >
-          {value === it.value && <motion.span layoutId={`th${id}`} className="th" transition={SPRING} />}
+          {value === it.value && <motion.span layoutId={`th${id}`} layoutDependency={value} className="th" transition={SPRING} />}
           <span className="lab">{it.label}</span>
         </button>
       ))}

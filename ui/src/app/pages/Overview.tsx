@@ -4,7 +4,7 @@
 import { useMemo } from 'react'
 import { toast } from 'sonner'
 import { ArrowRight, Copy, CircleGauge, Loader2, Play, Power, RefreshCw, ShieldAlert, Zap } from 'lucide-react'
-import { RES, SLOW_MS } from '../rows'
+import { RES, SLOW_MS, fastestOf } from '../rows'
 import { MODE_LABEL, fmtTime, modeOf, stageLine, type PageCtx } from './common'
 import { PageHead, RoutePill } from './ui'
 import { SessionClock } from '../SessionClock'
@@ -22,8 +22,7 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
   const live = servers.find((s) => s.id === conn?.live_id)
   const target = servers.find((s) => s.id === conn?.target_id)
 
-  const working = servers.filter((s) => s.result === 'ok' || s.result === 'slow')
-  const fastest = [...working].sort((a, b) => (a.delay ?? 1e9) - (b.delay ?? 1e9))[0]
+  const fastest = useMemo(() => fastestOf(servers), [servers])
   // With nothing tested yet, the server used last still connects.
   const next = fastest ?? ctx.chosen
   const counts = {

@@ -21,7 +21,25 @@ export const RES: Record<Result | 'testing', { t: string; bg: string; fg: string
   testing: { get t() { return t('Testing…') }, bg: 'var(--ink-14)', fg: 'var(--ink-t)' },
 }
 
+const rowOf = new WeakMap<ServerView, Row>()
+
+/** The same row for the same server object, so a server that didn't change isn't drawn again. */
 export function toRow(s: ServerView): Row {
+  const had = rowOf.get(s)
+  if (had) return had
+  const row = makeRow(s)
+  rowOf.set(s, row)
+  return row
+}
+
+/** The working server with the lowest delay, other than `not`. */
+export function fastestOf(rows: Row[], not?: string): Row | undefined {
+  let best: Row | undefined
+  for (const r of rows) if ((r.result === 'ok' || r.result === 'slow') && r.name !== not && (!best || (r.delay ?? 1e9) < (best.delay ?? 1e9))) best = r
+  return best
+}
+
+function makeRow(s: ServerView): Row {
   const r = s.real
   // An OpenVPN server's test is a ping to the server, shown like any delay.
   const delay = r?.result === 'ok' || r?.result === 'reachable' ? r.ms : null
@@ -45,5 +63,5 @@ export function ago(at: number | null) {
   if (s < 60) return t('just now')
   if (s < 3600) return t('{n} min ago', { n: Math.round(s / 60) })
   if (s < 86400) return t('{n} h ago', { n: Math.round(s / 3600) })
-  return new Date(at).toLocaleDateString(getLang())
+  return new Date(at).toLocaleDateString(getLang(), { numberingSystem: 'latn' })
 }

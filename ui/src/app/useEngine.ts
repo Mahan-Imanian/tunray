@@ -6,6 +6,7 @@ import { backend } from './backend'
 import { explainFailure } from './failures'
 import { known } from './i18n'
 import { dismiss, engineText, notify } from './notify'
+import { addResult, applyBatch, emptyBatch, keepSame } from './results'
 import { setWarpScan } from './warpScan'
 import type { ActivityEntry, EngineEvent, LinkStatus, LogLine, Request, Snapshot, Traffic } from './types'
 
@@ -17,6 +18,8 @@ const GAP_MS = 5000
 
 /** The latest live traffic and the speeds of the last minute. Empty while disconnected. */
 export type TrafficState = { now: Traffic | null; history: { at: number; down: number; up: number }[] }
+/** Results that arrive within this time are drawn together. */
+const BATCH_MS = 100
 const NO_TRAFFIC: TrafficState = { now: null, history: [] }
 const QUIET = new Set(['Disconnected', 'Settings applied'])
 const SETTLED_BY_CONNECT = ['connect_failed', 'switch_failed', 'vpn_failed', 'vpn_blocked', 'server_down', 'kill_switch_blocking']
@@ -34,10 +37,27 @@ export function useEngine() {
   const onMovedRef = useRef<((from: string, to: string) => void) | null>(null)
 
   useEffect(() => {
+    let batch = emptyBatch()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const flush = () => {
+      clearTimeout(timer)
+      timer = undefined
+      if (!batch.changes.size && !batch.progress) return
+      const b = batch
+      batch = emptyBatch()
+      setSnap((s) => s && applyBatch(s, b))
+    }
+    const later = () => {
+      timer ??= setTimeout(flush, BATCH_MS)
+    }
+    const replace = (next: Snapshot) => {
+      flush()
+      setSnap((s) => (s ? { ...next, servers: keepSame(s.servers, next.servers) } : next))
+    }
     const offEv = backend.onEvent((e) => {
       switch (e.type) {
         case 'state':
-          setSnap(e.snapshot)
+          replace(e.snapshot)
           setWarpScan(e.snapshot.warp_scan ?? null)
           // A new connection counts from zero.
           if (e.snapshot.conn?.phase !== 'on') setTraffic(NO_TRAFFIC)
@@ -47,11 +67,8 @@ export function useEngine() {
           if (!e.snapshot.conn?.blocked) dismiss('notice-kill_switch_blocking')
           break
         case 'test_result':
-          setSnap((s) => {
-            if (!s) return s
-            const servers = s.servers.map((x) => (x.id === e.id ? { ...x, [e.kind]: e.result, tested_at: Date.now() } : x))
-            return { ...s, servers, testing: s.testing && { ...s.testing, done: e.done, total: e.total } }
-          })
+          addResult(batch, e.id, { [e.kind]: e.result, tested_at: Date.now() }, { done: e.done, total: e.total })
+          later()
           break
         case 'warp_scan':
           setWarpScan(e.scan)
@@ -60,15 +77,12 @@ export function useEngine() {
           onMovedRef.current?.(e.from, e.to)
           break
         case 'speed_result':
-          setSnap((s) => {
-            if (!s) return s
-            const servers = s.servers.map((x) => (x.id === e.id ? { ...x, speed: e.result, speed_at: Date.now() } : x))
-            // A connection's own test isn't part of a run, and comes with no progress.
-            const testing = s.testing && e.total ? { ...s.testing, done: e.done, total: e.total } : s.testing
-            return { ...s, servers, testing }
-          })
+          // A connection's own test isn't part of a run, and comes with no progress.
+          addResult(batch, e.id, { speed: e.result, speed_at: Date.now() }, e.total ? { done: e.done, total: e.total } : null)
+          later()
           break
         case 'test_finished':
+          flush()
           onFinishRef.current?.(e)
           break
         case 'notice': {
@@ -119,7 +133,7 @@ export function useEngine() {
       backend
         .rpc<Snapshot>({ type: 'hello', version: PROTOCOL_VERSION })
         .then((x) => {
-          setSnap(x)
+          replace(x)
           setWarpScan(x.warp_scan ?? null)
           setError(null)
           return Promise.all([backend.rpc<ActivityEntry[]>({ type: 'get_activity' }), backend.rpc<LogLine[]>({ type: 'get_logs' })])
@@ -133,10 +147,11 @@ export function useEngine() {
     // The page is suspended while the window sits in the tray, so catch up when it comes back.
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return
-      backend.rpc<Snapshot>({ type: 'get_state' }).then(setSnap).catch(() => {})
+      backend.rpc<Snapshot>({ type: 'get_state' }).then(replace).catch(() => {})
     }
     document.addEventListener('visibilitychange', onVisible)
     return () => {
+      clearTimeout(timer)
       offEv()
       offSt()
       document.removeEventListener('visibilitychange', onVisible)
