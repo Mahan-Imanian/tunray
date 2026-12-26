@@ -184,14 +184,7 @@ internal fun GroupSheet(model: AppModel, g: Group, onClose: () -> Unit) {
         return
     }
     if (renaming && sub != null) {
-        AskText(t("Rename"), sub.name, onClose) { name ->
-            model.run {
-                Engine.request("edit_sub") { put("id", sub.id); put("name", name) }
-                // The pick names the group, so it follows the new name.
-                val pick = Prefs.pick.value
-                if (pick.group == g.name) Prefs.set(pick.copy(group = name))
-            }
-        }
+        AskText(t("Rename"), sub.name, onClose) { name -> model.run { Engine.request("edit_sub") { put("id", sub.id); put("name", name) } } }
         return
     }
     if (moving && sub != null) {

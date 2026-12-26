@@ -3,6 +3,7 @@
 
 package app.tunray.android.vpn
 
+import app.tunray.android.engine.Sub
 import android.content.Context
 import android.content.Intent
 import android.net.VpnService
@@ -48,12 +49,17 @@ object Tunnel {
         scope.launch { status.drop(1).collect { QuickTile.refresh(context) } }
         // A pick whose server or group was removed would point at nothing, and Connect would quietly use another.
         scope.launch {
+            var before = emptyList<Sub>()
             Engine.state.collect { s ->
+                val old = before
+                before = s.subs
                 if (s.servers.isEmpty()) return@collect
                 val pick = Prefs.pick.value
                 val serverGone = pick.server != null && s.servers.none { it.id == pick.server }
                 val groupGone = pick.group.isNotEmpty() && s.servers.none { it.group == pick.group }
-                if (groupGone) Prefs.set(Pick()) else if (serverGone) Prefs.set(Pick(pick.group))
+                // A renamed subscription is still the same one.
+                val renamed = if (groupGone) old.firstOrNull { it.name == pick.group }?.let { was -> s.subs.firstOrNull { it.id == was.id }?.name }?.takeIf { name -> s.servers.any { it.group == name } } else null
+                if (renamed != null) Prefs.set(pick.copy(group = renamed)) else if (groupGone) Prefs.set(Pick()) else if (serverGone) Prefs.set(Pick(pick.group))
             }
         }
         scope.launch {
