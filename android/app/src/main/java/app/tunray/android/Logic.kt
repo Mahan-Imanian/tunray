@@ -41,6 +41,15 @@ fun statusOf(conn: Conn, health: List<Health>, held: Boolean): Status = when (co
     Phase.On -> if (health.isNotEmpty() && health.last().ms == null) Status.Reconnecting else Status.On
 }
 
+private val flag = Regex("""^\s*([\x{1F1E6}-\x{1F1FF}]{2})\s*""")
+
+/** The flag a provider put before a server's name, and the name without it. */
+fun flagged(name: String): Pair<String?, String> {
+    val m = flag.find(name) ?: return null to name
+    val rest = name.substring(m.range.last + 1).trim()
+    return if (rest.isEmpty()) null to name else m.groupValues[1] to rest
+}
+
 fun List<Server>.inGroup(group: String) = if (group.isEmpty()) this else filter { it.group == group }
 
 /** Working servers first, the fastest on top, then the untested, then the failed. */

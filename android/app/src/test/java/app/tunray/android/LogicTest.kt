@@ -149,4 +149,13 @@ class LogicTest {
         for (good in listOf("example.com", "*.example.org", "https://www.example.com/news?x=1", "10.0.0.0/8", "2001:db8::/32", "full:api.example.com", "пример.рф", "ir", "example.com/2024", "example.com/news/100")) assertTrue(good, looksLikeSite(good))
         for (bad in listOf("", "not a site", "a,b", "...", "ex@mple", "10.0.0.0/99", "2001:db8::/200")) assertFalse(bad, looksLikeSite(bad))
     }
+
+    @Test fun flagsLeaveNames() {
+        assertEquals("🇩🇪" to "Frankfurt 1", flagged("🇩🇪 Frankfurt 1"))
+        assertEquals("🇳🇱" to "Amsterdam", flagged(" 🇳🇱Amsterdam"))
+        assertEquals(null to "Home 🇫🇮", flagged("Home 🇫🇮"))
+        // A name that is only a flag stays whole, so the server keeps a name.
+        assertEquals(null to "🇹🇷", flagged("🇹🇷"))
+        assertEquals(null to "سرور تهران", flagged("سرور تهران"))
+    }
 }
