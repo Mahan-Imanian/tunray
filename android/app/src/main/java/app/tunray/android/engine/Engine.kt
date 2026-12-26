@@ -3,6 +3,11 @@
 
 package app.tunray.android.engine
 
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
+import app.tunray.android.App
 import android.content.Context
 import android.system.Os
 import java.io.File
@@ -95,6 +100,9 @@ object Engine {
         waiting[id] = reply
         val message = buildJsonObject {
             put("id", id)
+        if (type != "hello" && !ready.value) {
+            if (!combine(ready, App.broken) { up, broken -> up to broken }.first { (up, broken) -> up || broken != null }.first) throw EngineError("The engine behind the connection didn't start.")
+        }
             put("req", buildJsonObject {
                 put("type", type)
                 fields()
