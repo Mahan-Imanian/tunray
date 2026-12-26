@@ -3,6 +3,9 @@
 
 import { useLayoutEffect, useRef } from 'react'
 
+/** Text never goes below this, in pixels. */
+const SMALLEST = 12
+
 const mins = new WeakMap<Element, number>()
 
 /** Clears every size, then measures all, then sets the new ones, so a screen of labels costs one layout. */
@@ -10,8 +13,9 @@ function fitAll(els: HTMLElement[]) {
   for (const el of els) el.style.fontSize = ''
   const sizes = els.map((el) => {
     if (el.scrollWidth <= el.clientWidth + 0.5) return null
+    const full = parseFloat(getComputedStyle(el).fontSize)
     const scale = Math.max(mins.get(el) ?? 1, el.clientWidth / el.scrollWidth)
-    return `${Math.floor(parseFloat(getComputedStyle(el).fontSize) * scale * 10) / 10}px`
+    return `${Math.max(Math.min(SMALLEST, full), Math.floor(full * scale * 10) / 10)}px`
   })
   els.forEach((el, i) => {
     const size = sizes[i]

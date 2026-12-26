@@ -9,7 +9,6 @@ import { MotionConfig } from 'motion/react'
 import { useReduceMotion } from './app/motion.ts'
 import VpnApp from './app/VpnApp.tsx'
 import { mark, restoreView } from './app/backend.ts'
-import { startAutofit } from './app/autofit.ts'
 import { startTrayLabels } from './app/tray.ts'
 
 // The design comparison pages are a development aid and stay out of the shipped app.
@@ -47,7 +46,6 @@ function start() {
 }
 
 void restoreView().then(start)
-if (!showComponents && !showDirections) startAutofit()
 startTrayLabels()
 // The app has its own menus. The browser's (Back, Reload, Inspect) only shows in text fields.
 document.addEventListener('contextmenu', (e) => {
