@@ -6,7 +6,6 @@ package app.tunray.android.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -165,14 +164,14 @@ private fun StepBar(step: Int) {
 private fun Lane(lane: WarpLane) {
     if (lane.tries.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 when (lane.lane) {
                     "wireguard" -> "WireGuard"
                     "http2" -> iso("MASQUE · HTTP/2")
                     else -> iso("MASQUE · HTTP/3")
                 },
-                Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                Modifier.weight(1f), textAlign = readingSide(), style = MaterialTheme.typography.bodyMedium,
             )
             val ok = lane.tries.count { it }
             Text(
