@@ -3,6 +3,7 @@
 
 package app.tunray.android.ui
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.Manifest
 import android.content.ClipboardManager
 import android.content.Context
@@ -79,7 +80,7 @@ private enum class Way { Pick, Scan, Type, Warp }
 fun AddSheet(model: AppModel) {
     val context = LocalContext.current
     val s by Engine.state.collectAsState()
-    var way by remember { mutableStateOf(Way.Pick) }
+    var way by rememberSaveable { mutableStateOf(Way.Pick) }
     val close = {
         model.adding = false
         model.importProblem = null
@@ -152,7 +153,7 @@ fun AddSheet(model: AppModel) {
 
 @Composable
 private fun TypeIn(model: AppModel, start: String, done: () -> Unit) {
-    var text by remember { mutableStateOf(start) }
+    var text by rememberSaveable { mutableStateOf(start) }
     val ready = looksImportable(text)
     Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(

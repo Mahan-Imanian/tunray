@@ -97,8 +97,10 @@ fun RulesContent(model: AppModel, routing: Routing, presets: List<Preset>, mode:
     var editing by remember { mutableStateOf<Rule?>(null) }
 
     Column(Modifier.fillMaxSize()) {
-        TopBar(t("Rules"))
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).align(Alignment.CenterHorizontally).widthIn(max = 720.dp).padding(horizontal = 16.dp)) {
+        val max = if (roomy()) 1200.dp else 720.dp
+        TopBar(t("Rules"), max = max)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).align(Alignment.CenterHorizontally).widthIn(max = max).padding(horizontal = 16.dp)) {
+            TwoColumns({
             SectionTitle(t("Apps@list"), first = true)
             Panel {
                 SettingRow(
@@ -119,7 +121,7 @@ fun RulesContent(model: AppModel, routing: Routing, presets: List<Preset>, mode:
                     t("Every site goes through the server. Your rules are kept for when you turn them back on."), Modifier.padding(4.dp, 0.dp, 4.dp, 24.dp),
                     MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
                 )
-                return@Column
+                return@TwoColumns
             }
             Panel {
                 presets.forEachIndexed { i, p ->
@@ -129,7 +131,9 @@ fun RulesContent(model: AppModel, routing: Routing, presets: List<Preset>, mode:
                     }
                 }
             }
-            SectionTitle(t("Your own rules"))
+            }) { alone ->
+            if (routing.mode != "rules") return@TwoColumns
+            SectionTitle(t("Your own rules"), first = alone)
             Panel {
                 if (own.isEmpty()) {
                     Text(
@@ -148,6 +152,8 @@ fun RulesContent(model: AppModel, routing: Routing, presets: List<Preset>, mode:
                 t("Addresses on your own network, such as your router, always go direct."), Modifier.padding(4.dp, 12.dp, 4.dp, 24.dp),
                 MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
             )
+            }
+            Spacer(Modifier.height(roomBelow()))
         }
     }
     if (adding) RuleSheet(null, { adding = false }, null) { r -> save(routing.copy(rules = listOf(r) + routing.rules)) }
@@ -242,8 +248,8 @@ fun AppsContent(model: AppModel, list: List<AppInfo>?) {
     val iranian = remember(list) { list.orEmpty().map { it.id }.filter(::iranianApps) }
 
     Column(Modifier.fillMaxSize()) {
-        TopBar(t("Apps@list"), { model.pages.removeAt(model.pages.lastIndex) })
-        LazyColumn(Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = 720.dp), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp)) {
+        TopBar(t("Apps@list"), model::back)
+        LazyColumn(Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = 720.dp), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, roomBelow() + 24.dp)) {
             item("mode") {
                 Choices(listOf(AppMode.All to t("All apps"), AppMode.Only to t("Only these"), AppMode.Except to t("All but these")), mode) { Prefs.set(it) }
                 Text(
