@@ -71,8 +71,8 @@ The Linux packages don't carry OpenVPN. They use the distribution's own `openvpn
 
 ### Fonts
 
-- Manrope and Vazirmatn, bundled through Fontsource, are under the SIL Open Font License 1.1. Geist, Geist Mono and
-  Roboto Flex (also OFL 1.1) are used only on development comparison screens.
+- Manrope, Vazirmatn and Geist (the text on Linux), bundled through Fontsource, are under the SIL Open Font License 1.1.
+  Geist Mono and Roboto Flex (also OFL 1.1) are used only on development comparison screens.
 
 ### Libraries
 

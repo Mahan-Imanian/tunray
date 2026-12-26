@@ -50,7 +50,10 @@ export const CSS = `
   --upd-hover:#e2e2e7; --warnbox-t:#8c1d18; --wm:#1d1d1f;
 }
 /* theme:end */
-.hy { font-family:"TunRay Flags","Segoe UI Variable Text","Segoe UI",-apple-system,system-ui,sans-serif; font-size:13px; line-height:18px; color:var(--t1); background:var(--bg); height:100%; display:flex; gap:8px; padding:8px; }
+:root { --ui:"TunRay Flags","Segoe UI Variable Text","Segoe UI",-apple-system,system-ui,sans-serif; }
+/* A Linux desktop without its own font falls back to one too wide for the controls. */
+:root[data-system=linux] { --ui:"TunRay Flags","Geist Variable",system-ui,sans-serif; }
+.hy { font-family:var(--ui); font-size:13px; line-height:18px; color:var(--t1); background:var(--bg); height:100%; display:flex; gap:8px; padding:8px; }
 .hy * { box-sizing:border-box; }
 .hy button { font:inherit; color:inherit; }
 .hy :focus-visible { outline:2px solid var(--accent-ink); outline-offset:2px; }
@@ -155,7 +158,7 @@ export const CSS = `
 .hy .onb-card .t { font-weight:600; }
 .hy .onb-card .d { font-size:12px; color:var(--t2); }
 .hy [data-sonner-toaster][data-sonner-theme] { --normal-bg:var(--md-surface-container); --normal-border:var(--fg-12); --normal-text:var(--t1); }
-.hy-dlg { background:var(--panel) !important; color:var(--t1) !important; font-family:"TunRay Flags","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; font-size:13px; padding:20px !important; gap:12px !important; box-shadow:0 24px 60px var(--sh-50), inset 0 0 0 1px var(--fg-10); }
+.hy-dlg { background:var(--panel) !important; color:var(--t1) !important; font-family:var(--ui); font-size:13px; padding:20px !important; gap:12px !important; box-shadow:0 24px 60px var(--sh-50), inset 0 0 0 1px var(--fg-10); }
 .hy-dlg [data-slot=dialog-title] { font-size:17px; font-weight:600; }
 .hy-dlg [data-slot=dialog-description] { color:var(--t2); }
 .hy-dlg textarea { width:100%; resize:vertical; min-height:120px; border-radius:10px; border:0; padding:10px 12px; background:var(--fg-06); box-shadow:inset 0 0 0 1px var(--line); color:var(--t1); font:12px/18px "Cascadia Mono",Consolas,monospace; outline:none; }
@@ -334,7 +337,7 @@ export const CSS = `
 .hy .rule-act { color:var(--t1); font-weight:500; margin-right:6px; }
 .hy .rule-act::after { content:"·"; margin-left:6px; color:var(--t3); }
 .hy .pg .gh { font-size:12px; font-weight:500; color:var(--t2); margin:0 2px 6px; }
-.hy-menu { background:var(--md-surface-container) !important; color:var(--t1) !important; border:0; box-shadow:0 12px 32px var(--sh-50), inset 0 0 0 1px var(--fg-10) !important; font-family:"TunRay Flags","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; font-size:13px; min-width:200px; }
+.hy-menu { background:var(--md-surface-container) !important; color:var(--t1) !important; border:0; box-shadow:0 12px 32px var(--sh-50), inset 0 0 0 1px var(--fg-10) !important; font-family:var(--ui); font-size:13px; min-width:200px; }
 .hy-menu [data-slot=dropdown-menu-item] { gap:8px; border-radius:8px; }
 .hy-menu [data-slot=dropdown-menu-item][data-highlighted] { background:var(--fg-10); color:var(--t-strong); }
 .hy-menu [data-slot=dropdown-menu-separator] { background:var(--fg-10); }
@@ -855,7 +858,7 @@ export const CSS = `
 :is(.hy, .hy-menu) .sigtile svg { transform:scale(1.35); }
 
 /* Right-to-left: flex and grid mirror on their own. These are the physical offsets. */
-:root[dir=rtl] .hy, :root[dir=rtl] .hy-dlg, :root[dir=rtl] .hy-menu, :root[dir=rtl] .hy-cmd { font-family:"TunRay Flags","Vazirmatn Variable","TunRay Flags","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; }
+:root[dir=rtl] .hy, :root[dir=rtl] .hy-dlg, :root[dir=rtl] .hy-menu, :root[dir=rtl] .hy-cmd { font-family:"TunRay Flags","Vazirmatn Variable",var(--ui); }
 :root[dir=rtl] .hy .route { margin:0 4px 0 0; padding:0 18px 0 0; }
 :root[dir=rtl] .hy .route li::before { left:auto; right:-19px; }
 :root[dir=rtl] .hy .route li:not(:last-child)::after { left:auto; right:-16px; }
@@ -1062,7 +1065,7 @@ export const CSS = `
 .hy-menu .mi-primary svg { color:var(--accent-ink) !important; }
 .hy-menu .mi-danger, .hy-menu .mi-danger svg { color:var(--md-error) !important; }
 .hy-menu .mi-danger[data-highlighted] { background:var(--err2-14) !important; }
-.hy-menu .mi-key { margin-inline-start:auto; padding-inline-start:16px; font-size:11px; color:var(--menu-t2); font-family:"TunRay Flags","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; letter-spacing:.02em; }
+.hy-menu .mi-key { margin-inline-start:auto; padding-inline-start:16px; font-size:11px; color:var(--menu-t2); font-family:var(--ui); letter-spacing:.02em; }
 .hy-menu .mi-head { display:flex; align-items:center; gap:10px; padding:8px 10px 9px; }
 .hy-menu .mi-head .sigtile { width:30px; height:30px; border-radius:8px; display:grid; place-items:center; background:var(--fg-06); flex:none; }
 .hy-menu .mi-head b { display:block; font-weight:600; font-size:13px; color:var(--t-strong); max-width:200px; }
@@ -1204,7 +1207,7 @@ export const CSS = `
 .hy [data-slot=switch][data-checked]:focus-visible { box-shadow:none !important; }
 
 .hy [data-sonner-toaster] { --width:380px; }
-.hy .tt { display:flex; align-items:center; gap:12px; width:var(--width); min-height:48px; padding:12px 16px; border-radius:8px; color:var(--md-inverse-on-surface); font:14px/20px "TunRay Flags","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; background:var(--md-inverse-surface); box-shadow:0 3px 6px var(--sh-30), 0 6px 18px var(--sh-25); }
+.hy .tt { display:flex; align-items:center; gap:12px; width:var(--width); min-height:48px; padding:12px 16px; border-radius:8px; color:var(--md-inverse-on-surface); font:14px/20px "TunRay Flags",var(--ui); background:var(--md-inverse-surface); box-shadow:0 3px 6px var(--sh-30), 0 6px 18px var(--sh-25); }
 .hy .tt-icon { flex:none; width:20px; height:20px; margin:0; display:grid; place-items:center; color:var(--md-inverse-on-surface); }
 .hy .tt[data-type=error] .tt-icon { color:var(--tt-err); }
 .hy .tt[data-type=success] .tt-icon, .hy .tt[data-type=info] .tt-icon, .hy .tt[data-type=loading] .tt-icon { color:var(--md-inverse-primary); }
@@ -1328,8 +1331,8 @@ export const CSS = `
 .auth-dlg [data-slot=dialog-header] { gap:6px; }
 .auth-form { display:flex; flex-direction:column; gap:12px; }
 .auth-form label, .auth-field { display:flex; flex-direction:column; gap:6px; font-size:12px; color:var(--t2); }
-.auth-form input { height:34px; border-radius:8px; border:0; padding:0 10px; background:var(--fg-06); box-shadow:inset 0 0 0 1px var(--line); color:var(--t1); font:13px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; outline:none; }
-.picker { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; height:34px !important; padding:0 10px; border:0; border-radius:8px; background:var(--fg-06); box-shadow:inset 0 0 0 1px var(--line); color:var(--t1); font:13px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; cursor:pointer; text-align:start; transition:background-color .12s var(--md-ease); }
+.auth-form input { height:34px; border-radius:8px; border:0; padding:0 10px; background:var(--fg-06); box-shadow:inset 0 0 0 1px var(--line); color:var(--t1); font:13px var(--ui); outline:none; }
+.picker { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; height:34px !important; padding:0 10px; border:0; border-radius:8px; background:var(--fg-06); box-shadow:inset 0 0 0 1px var(--line); color:var(--t1); font:13px var(--ui); cursor:pointer; text-align:start; transition:background-color .12s var(--md-ease); }
 .picker:hover { background:var(--fg-09); }
 .picker:focus-visible { outline:2px solid var(--t2); outline-offset:1px; }
 .picker[data-popup-open] { background:var(--fg-09); }
