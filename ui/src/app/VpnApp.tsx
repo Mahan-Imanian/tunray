@@ -11,9 +11,9 @@ import { CSS } from './style'
 import { RES, ago, fastestOf, toRow, type Row } from './rows'
 import { useEngine } from './useEngine'
 import { DECIDE_MS, ERROR_MS, engineText, notify, setLogsOpener } from './notify'
-import { setNextBest, setSettingsOpener, setWarpFinder } from './failures'
+import { setNextBest, setPlanOver, setSettingsOpener, setWarpFinder } from './failures'
 import { ServerList, type ServerListHandle } from './ServerList'
-import { keepView, mark, onTrayRequest, takeTrayRequest, watchTraffic } from './backend'
+import { keepView, mark, onTrayRequest, openLink, takeTrayRequest, watchTraffic } from './backend'
 import { ConnModule } from './ConnModule'
 import { Palette } from './Palette'
 import { Signal, Tabs } from './controls'
@@ -191,6 +191,7 @@ export default function VpnApp() {
   useEdges(groupsRef, groups)
 
   const group = groupPick && groups.some(([g]) => g === groupPick) ? groupPick : null
+  const plan = (group && subs.find((s) => s.name === group)?.info) || null
   const inGroup = useMemo(() => (group ? servers.filter((s) => s.group === group) : servers), [servers, group])
 
   const sorted = useMemo(() => {
@@ -859,6 +860,16 @@ export default function VpnApp() {
     })
     return () => setNextBest(null)
   }, [])
+  const planNow = useRef<(name: string) => string | undefined>(() => undefined)
+  planNow.current = (name) => {
+    const info = subs.find((s) => s.name === servers.find((x) => x.name === name)?.group)?.info
+    if (info?.expire && info.expire * 1000 < Date.now()) return t('This plan ended on {date}. Renew it with your provider.', { date: new Date(info.expire * 1000).toLocaleDateString(getLang(), { numberingSystem: 'latn' }) })
+    if (info?.total && (info.upload ?? 0) + (info.download ?? 0) >= info.total) return t('This plan has used all its traffic. Renew it with your provider.')
+  }
+  useEffect(() => {
+    setPlanOver((name) => planNow.current(name))
+    return () => setPlanOver(null)
+  }, [])
   // VPN mode picked in the tray opens the window and turns it on here, so its prompts and messages show.
   const setModeRef = useRef(setMode)
   setModeRef.current = setMode
@@ -1128,6 +1139,16 @@ export default function VpnApp() {
           />
         ) : (
           <>
+            {plan && (
+              <div className="plan">
+                <Usage info={plan} />
+                {plan.support_url && planEnds(plan) && (
+                  <button className="btn link inline" onClick={() => openLink(plan.support_url!)}>
+                    {t('Provider support')}
+                  </button>
+                )}
+              </div>
+            )}
             <div className="row2">
               <Tabs
                 label={t('Show servers')}

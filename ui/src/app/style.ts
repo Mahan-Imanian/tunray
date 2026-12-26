@@ -1435,7 +1435,9 @@ export const CSS = `
 :root[dir=rtl] .qr-pager svg { transform:scaleX(-1); }
 .qr-dlg .add-foot { flex-wrap:wrap; }
 .link-edit { width:100%; min-height:96px; resize:vertical; border-radius:8px; border:0; padding:8px 10px; background:var(--fg-06); box-shadow:inset 0 0 0 1px var(--line); color:var(--t1); font:12px/1.5 "Cascadia Mono",Consolas,monospace; direction:ltr; text-align:left; overflow-wrap:anywhere; outline:none; }
-.link-edit:focus { box-shadow:inset 0 0 0 2px var(--accent-ink); }
+.link-edit:focus { box-shadow:inset 0 0 0 1.5px var(--t2); }
+.hy .plan { display:flex; align-items:center; gap:10px; padding:0 20px 6px; }
+.hy-dlg .auth-form label.sub-device { display:flex; flex-direction:row; align-items:center; justify-content:space-between; }
 .link-seen { font-size:12px; line-height:16px; color:var(--t3); margin:0; }
 .link-seen.no { color:var(--md-warning); }
 .hy .only-note { margin:6px 0 0; font-size:12px; line-height:17px; color:var(--t2); }

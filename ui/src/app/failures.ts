@@ -104,6 +104,12 @@ export function setNextBest(f: typeof nextBest) {
   nextBest = f
 }
 
+/** Says when the plan behind a server by this name has ended or run out, from what its provider last reported. */
+let planOver: ((name: string) => string | undefined) | null = null
+export function setPlanOver(f: typeof planOver) {
+  planOver = f
+}
+
 export type Failure = { title: string; lead?: string; detail?: string; action?: { label: string; run: () => void } }
 
 /** A cause's explanation and next step, and a button to the setting that fixes it. */
@@ -135,6 +141,8 @@ export function explainFailure(e: Notice): Failure {
   }
   const lines: string[] = []
   if (e.kept) lines.push(t('Still connected through {name}', { name: e.kept }) + '.')
+  const over = e.server && e.diagnosis === 'server' ? planOver?.(e.server) : undefined
+  if (over) lines.push(over)
   // Codes from an older or newer engine that this app doesn't know fall back to the text matching below.
   const cause = e.cause && Object.hasOwn(CAUSES, e.cause) ? e.cause : undefined
   const { lines: why, action: fix } = explainCause(cause, !!e.diagnosis, e.other_vpn)
@@ -144,7 +152,7 @@ export function explainFailure(e: Notice): Failure {
   const action = fix ?? (find ? { label: t('Find what works'), run: find } : other && { label: t('Connect to the fastest'), run: other })
   lines.push(...why)
   if (find && (!e.diagnosis || e.diagnosis === 'server')) lines.push(t('What gets through to WARP changes with the network. TunRay can look for a way that works now.'))
-  else if (e.diagnosis) lines.push(WHY[e.diagnosis]())
+  else if (e.diagnosis && !over) lines.push(WHY[e.diagnosis]())
   else if (!cause && LOCAL.has(e.kind)) lines.push(t('The problem is on this PC, not the server.'), t('Try again, or restart TunRay if it keeps failing.'))
   let detail = e.detail?.trim() || undefined
   // The engine repeats the kept server at the start of the detail. The line above already says it.
