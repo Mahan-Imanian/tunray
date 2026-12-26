@@ -295,7 +295,7 @@ internal fun SubOptions(model: AppModel, sub: Sub, onClose: () -> Unit) {
         Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(
                 agent, { agent = it }, Modifier.fillMaxWidth(), keyboardOptions = exact.copy(keyboardType = KeyboardType.Ascii), label = { Text(t("User-Agent")) }, placeholder = { Text(t("Default")) }, singleLine = true, isError = badAgent,
-                supportingText = { if (badAgent) Text(t("A User-Agent can have up to 200 plain characters: English letters, digits, spaces and punctuation")) },
+                supportingText = if (badAgent) ({ Text(t("A User-Agent can have up to 200 plain characters: English letters, digits, spaces and punctuation")) }) else null,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr), shape = RoundedCornerShape(12.dp),
             )
             OutlinedTextField(

@@ -279,7 +279,7 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
                         val selecting = picked.isNotEmpty()
                         ServerRow(
                             server, if (live == server.id) status else null, pick.server == server.id, order == Order.Speed, Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
-                            selected = if (selecting) server.id in picked else null, shown = shown == server.id,
+                            selected = if (selecting) server.id in picked else null, shown = shown == server.id, pane = onShow != null,
                             onPick = {
                                 if (selecting) picked = picked.toggle(server.id)
                                 // Beside the list a tap only shows the details, and connecting is the button there.
@@ -432,19 +432,19 @@ private const val FEW = 5
 @Composable
 private fun TestProgress(test: Testing, modifier: Modifier, onStop: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val press = remember { MutableInteractionSource() }
     val part by animateFloatAsState(if (test.total == 0) 0f else test.done.toFloat() / test.total, tween(300, easing = Ease), label = "part")
     Row(
-        modifier.squish(press).clip(RoundedCornerShape(50)).background(scheme.surfaceContainerHighest)
+        modifier.clip(RoundedCornerShape(50)).background(scheme.surfaceContainerHighest)
             .drawBehind {
                 val w = size.width * part
                 drawRect(scheme.primary.copy(alpha = .28f), Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - w else 0f, 0f), Size(w, size.height))
             }
-            .clickable(press, null, role = Role.Button, onClickLabel = t("Stop"), onClick = onStop).heightIn(min = 48.dp).padding(horizontal = 18.dp),
-        Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
+            .heightIn(min = 48.dp).padding(start = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Glyph(R.drawable.ic_x_mark, size = 20.dp)
-        Text(if (test.total > 0) t("Testing {done} of {total}", "done" to test.done, "total" to test.total) else t("Testing…"), style = MaterialTheme.typography.labelLarge.tabular, maxLines = 1, softWrap = false)
+        Text(if (test.total > 0) t("Testing {done} of {total}", "done" to test.done, "total" to test.total) else t("Testing…"), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge.tabular, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // Only this stops a long test, so a stray tap on the bar doesn't.
+        IconAction(R.drawable.ic_x_mark, t("Stop"), onClick = onStop)
     }
 }
 
@@ -466,7 +466,14 @@ private fun GroupHead(g: Group, open: Boolean, best: Boolean?, onBest: () -> Uni
             Text(groupNote(g, if (largeText()) "\n" else " · "), style = MaterialTheme.typography.bodySmall, color = if (g.sub?.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             quota(g.sub)?.let { (used, total) ->
                 val words = t("{used} of {total} used", "used" to iso(bytes(used)), "total" to iso(bytes(total)))
-                LinearProgressIndicator({ (used.toFloat() / total).coerceIn(0f, 1f) }, Modifier.fillMaxWidth().height(3.dp).clearAndSetSemantics { contentDescription = words }, trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = .14f), gapSize = 0.dp, drawStopIndicator = {})
+                val figures = @Composable { Text(iso("${bytes(used)} / ${bytes(total)}"), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall.tabular, maxLines = 1) }
+                Column(Modifier.clearAndSetSemantics { contentDescription = words }) {
+                if (largeText()) figures()
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LinearProgressIndicator({ (used.toFloat() / total).coerceIn(0f, 1f) }, Modifier.weight(1f).height(3.dp), color = if (used >= total * .8) LocalSignal.current.warnText else MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = .14f), gapSize = 0.dp, drawStopIndicator = {})
+                if (!largeText()) figures()
+                }
+                }
             }
         }
         if (best != null) {
@@ -488,7 +495,9 @@ private fun FastPill(label: String, on: Boolean, named: Boolean, onClick: () -> 
             Modifier.clip(RoundedCornerShape(50)).background(if (on) scheme.primary.copy(alpha = .14f) else glass.fill).border(1.dp, if (on) Color.Transparent else glass.edge, RoundedCornerShape(50)).heightIn(min = 36.dp).padding(horizontal = if (named) 12.dp else 9.dp),
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
         ) {
-            Glyph(if (on) R.drawable.ic_check_micro else R.drawable.ic_rocket_launch, size = 18.dp, tint = if (on) ink else scheme.primary)
+            // Without its name the button keeps its own icon, so the tick doesn't stand alone.
+            if (!on || !named) Glyph(R.drawable.ic_rocket_launch, size = 18.dp, tint = if (on) ink else scheme.primary)
+            if (on) Glyph(R.drawable.ic_check_micro, size = 16.dp, tint = ink)
             if (named) Text(t("Fastest"), color = ink, style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
     }
@@ -542,7 +551,7 @@ private fun BestRow(title: String, on: Boolean, onClick: () -> Unit) {
 /** [state] is set for the server in use. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ServerRow(server: Server, state: Status?, picked: Boolean, bySpeed: Boolean, modifier: Modifier = Modifier, selected: Boolean?, shown: Boolean, onPick: () -> Unit, onSelect: () -> Unit, onMenu: () -> Unit) {
+private fun ServerRow(server: Server, state: Status?, picked: Boolean, bySpeed: Boolean, modifier: Modifier = Modifier, selected: Boolean?, shown: Boolean, pane: Boolean, onPick: () -> Unit, onSelect: () -> Unit, onMenu: () -> Unit) {
     val says = if (state != null) statusName(state) else if (server.vpnOnly) t("Windows only") else null
     val press = remember { MutableInteractionSource() }
     val scheme = MaterialTheme.colorScheme
@@ -555,7 +564,7 @@ private fun ServerRow(server: Server, state: Status?, picked: Boolean, bySpeed: 
                 this.selected = selected ?: picked
                 if (says != null) stateDescription = says
             }
-            .combinedClickable(press, null, role = if (selected != null) Role.Checkbox else Role.RadioButton, onLongClickLabel = t("Select"), onLongClick = onSelect) { if (server.vpnOnly && selected == null) onMenu() else onPick() }
+            .combinedClickable(press, null, onClickLabel = if (selected != null) t("Select") else if (server.vpnOnly || pane) t("Details") else t("Connect"), role = if (selected != null) Role.Checkbox else Role.Button, onLongClickLabel = t("Select"), onLongClick = onSelect) { if (server.vpnOnly && selected == null) onMenu() else onPick() }
             .heightIn(min = 66.dp).padding(start = 12.dp, top = 9.dp, bottom = 9.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {

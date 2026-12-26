@@ -130,7 +130,8 @@ class ServersTest {
         model.problem = explain(app.tunray.android.engine.Notice(kind = "connect_failed", server = "one", diagnosis = "filtered"))
         val s = Snapshot(listOf(server("one", 100)))
         compose.setContent { TunRayTheme(false) { app.tunray.android.ui.HomeContent(model, false, app.tunray.android.ui.HomeState(s, Status.Off, app.tunray.android.vpn.Link.Wifi)) } }
-        compose.onNode(androidx.compose.ui.test.hasText(t("Try to get past the filter")) or androidx.compose.ui.test.hasContentDescription(t("Try to get past the filter"))).assertExists()
+        compose.onNodeWithText(t("Get past the filter")).assertExists()
+        compose.onNode(androidx.compose.ui.test.hasText(t("Connect again")) or androidx.compose.ui.test.hasContentDescription(t("Connect again"))).assertExists()
     }
 
     @Test fun `filters count and show their servers`() {
