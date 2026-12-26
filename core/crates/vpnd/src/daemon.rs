@@ -1966,7 +1966,8 @@ impl Daemon {
             }
             let auto = self.inner.lock().await.settings.remove_failed_after_test;
             // Servers are never removed after a run the user didn't start.
-            let removed = if auto && ran && kind == TestKind::Real && ok > 0 && !cancel.is_cancelled() && background.is_none() { self.remove_failed_where(Some(&failures)).await.unwrap_or(0) } else { 0 };
+            let removed =
+                if auto && ran && kind == TestKind::Real && ok > 0 && !cancel.is_cancelled() && background.is_none() { self.remove_failed_where(Some(&failures)).await.unwrap_or(0) } else { 0 };
             let _ = self.events.send(Event::TestFinished { kind: kind.clone(), ok, total, cancelled: cancel.is_cancelled(), removed, background: background.is_some() });
             self.broadcast_state().await;
             if let Some((live, tested)) = background.filter(|_| ran && !cancel.is_cancelled()) {
@@ -5047,11 +5048,10 @@ impl Daemon {
 
     /// Tries through the live connection first when allowed, then directly, so a blocked provider and a dead server both work.
     pub async fn update_sub(self: &Arc<Self>, id: &str) -> SubUpdate {
-        let (sub, proxy) = {
+        let gone = |name: &str| SubUpdate { id: id.into(), name: name.into(), added: 0, removed: 0, total: 0, error: Some("That subscription no longer exists".into()), filtered: 0 };
+        let (mut asked, proxy) = {
             let mut inner = self.inner.lock().await;
-            let Some(sub) = inner.subs.iter().find(|s| s.id == id).cloned() else {
-                return SubUpdate { id: id.into(), name: String::new(), added: 0, removed: 0, total: 0, error: Some("That subscription no longer exists".into()), filtered: 0 };
-            };
+            let Some(sub) = inner.subs.iter().find(|s| s.id == id).cloned() else { return gone("") };
             if !inner.updating.insert(id.to_string()) {
                 return SubUpdate { id: id.into(), name: sub.name, added: 0, removed: 0, total: 0, error: Some("Already updating".into()), filtered: 0 };
             }
@@ -5069,18 +5069,33 @@ impl Daemon {
         let mut routes: Vec<Option<String>> = vec![None];
         routes.extend(bound.as_ref().map(|b| Some(b.url.clone())));
         routes.extend(proxy.map(Some));
-        let url = sub.url.clone();
-        let tries = routes.into_iter().map(|p| {
-            let url = url.clone();
-            let ua = sub.user_agent.clone();
-            Box::pin(async move { fetch_subscription_meta(&url, p.as_deref(), ua.as_deref()).await })
-        });
-        let text = first_answer(tries).await;
+        let mut again = false;
+        let (text, mut inner, sub) = loop {
+            let tries = routes.iter().cloned().map(|p| {
+                let (url, ua) = (asked.url.clone(), asked.user_agent.clone());
+                Box::pin(async move { fetch_subscription_meta(&url, p.as_deref(), ua.as_deref()).await })
+            });
+            let text = first_answer(tries).await;
+            let mut inner = self.inner.lock().await;
+            // The user can rename, edit or remove a subscription while it downloads, so what it's called now counts.
+            let Some(now) = inner.subs.iter().find(|s| s.id == id).cloned() else {
+                inner.updating.remove(id);
+                inner.waiting_subs.remove(id);
+                drop(inner);
+                self.broadcast_state().await;
+                return gone(&asked.name);
+            };
+            if !again && (&now.url, &now.user_agent) != (&asked.url, &asked.user_agent) {
+                again = true;
+                asked = now;
+                continue;
+            }
+            inner.updating.remove(id);
+            break (text, inner, now);
+        };
         drop(bound);
         let meta = text.as_ref().ok().map(|(_, m)| m.clone());
         let text = text.map(|(t, _)| t);
-        let mut inner = self.inner.lock().await;
-        inner.updating.remove(id);
         // Checked when it was set, so a pattern that fails here can only come from a hand-edited file.
         let filter = subs::NameFilter::parse(sub.filter.as_deref().unwrap_or_default());
         let mut filtered = 0;
@@ -5127,7 +5142,7 @@ impl Daemon {
             Ok(m) => {
                 let meta = meta.unwrap_or_default();
                 // A new subscription takes the provider's own title, when it sends one and no other has it.
-                let rename = (sub.updated_at.is_none()).then(|| meta.title.clone()).flatten().filter(|t| *t != sub.name && !inner.subs.iter().any(|s| &s.name == t));
+                let rename = (sub.updated_at.is_none() && sub.name == asked.name).then(|| meta.title.clone()).flatten().filter(|t| *t != sub.name && !inner.subs.iter().any(|s| &s.name == t));
                 if let Some(title) = &rename {
                     inner.profiles.iter_mut().filter(|p| p.group == sub.name).for_each(|p| p.group = title.clone());
                 }
@@ -6778,6 +6793,64 @@ mod sub_option_tests {
         assert!(daemon.import(url("secret")).await.unwrap().waiting.is_some());
         assert!(daemon.import(url("gone")).await.is_err());
         assert_eq!(daemon.inner.lock().await.subs.len(), 2);
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn changes_made_during_a_download_count() {
+        use std::io::{Read, Write};
+        let d = dir("midway");
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = server.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for mut c in server.incoming().flatten() {
+                std::thread::spawn(move || {
+                    let mut buf = [0u8; 4096];
+                    let n = c.read(&mut buf).unwrap_or(0);
+                    let host = if buf[..n].starts_with(b"GET /new") { 2 } else { 1 };
+                    std::thread::sleep(std::time::Duration::from_millis(600));
+                    let body = format!("ss://YWVzLTI1Ni1nY206cGFzcw@192.0.2.{host}:8388#One\n");
+                    let _ = write!(c, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                });
+            }
+        });
+        let daemon = Daemon::new(d.clone(), CoreStore::new(d.join("cores")));
+        let url = |path: &str| format!("http://127.0.0.1:{port}/{path}");
+        for id in ["gone", "renamed", "moved"] {
+            daemon.inner.lock().await.subs.push(Subscription::new(id.into(), id.into(), url("old")));
+        }
+        let start = |id: &'static str| {
+            let daemon = daemon.clone();
+            tokio::spawn(async move { daemon.update_sub(id).await })
+        };
+        let downloading = async |id: &str| {
+            while !daemon.inner.lock().await.updating.contains(id) {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        };
+        let groups = async || daemon.inner.lock().await.profiles.iter().map(|p| (p.group.clone(), p.address.clone())).collect::<Vec<_>>();
+
+        let run = start("gone");
+        downloading("gone").await;
+        daemon.remove_sub("gone".into(), true).await.unwrap();
+        assert_eq!(run.await.unwrap().error.as_deref(), Some("That subscription no longer exists"));
+        assert!(groups().await.is_empty(), "a removed subscription's servers don't come back");
+        assert!(daemon.inner.lock().await.updating.is_empty());
+
+        let run = start("renamed");
+        downloading("renamed").await;
+        daemon.edit_sub("renamed".into(), Some("New name".into()), None, None, SubOptions::default()).await.unwrap();
+        assert_eq!(run.await.unwrap().name, "New name");
+        assert_eq!(groups().await, [("New name".to_string(), "192.0.2.1".to_string())]);
+
+        let run = start("moved");
+        downloading("moved").await;
+        daemon.edit_sub("moved".into(), None, Some(url("new")), None, SubOptions::default()).await.unwrap();
+        assert_eq!(run.await.unwrap().error, None);
+        assert_eq!(groups().await[1], ("moved".to_string(), "192.0.2.2".to_string()), "the list comes from the new address");
         drop(daemon);
         let _ = std::fs::remove_dir_all(&d);
     }
