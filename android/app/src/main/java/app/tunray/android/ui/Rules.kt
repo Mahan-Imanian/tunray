@@ -69,7 +69,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
-import kotlinx.serialization.json.encodeToJsonElement
 
 fun routingOf(settings: JsonObject): Routing = settings["routing"]?.let { runCatching { json.decodeFromJsonElement<Routing>(it) }.getOrNull() } ?: Routing()
 
@@ -185,7 +184,17 @@ internal fun RuleSheet(rule: Rule?, onClose: () -> Unit, onRemove: (() -> Unit)?
     var action by remember { mutableStateOf(rule?.action ?: "direct") }
     var enabled by remember { mutableStateOf(rule?.enabled ?: true) }
     var wrong by remember { mutableStateOf(false) }
-    Sheet(onClose, if (rule == null) t("Add a rule") else t("Edit rule")) {
+    val save = @Composable {
+        MainButton(t("Save"), Modifier.fillMaxWidth(), enabled = site.isNotBlank()) {
+            if (!looksLikeSite(site)) {
+                wrong = true
+                return@MainButton
+            }
+            onClose()
+            onSave((rule ?: Rule(match = "", action = action)).copy(match = site.trim().removePrefix("https://").removePrefix("http://").substringBefore("?").trimEnd('/'), action = action, enabled = enabled))
+        }
+    }
+    Sheet(onClose, if (rule == null) t("Add a rule") else t("Edit rule"), footer = save) {
         Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(14.dp)) {
             OutlinedTextField(
                 site, { site = it; wrong = false }, Modifier.fillMaxWidth(), label = { Text(t("Site or address range")) }, placeholder = { Text("example.com") }, singleLine = true,
@@ -200,14 +209,6 @@ internal fun RuleSheet(rule: Rule?, onClose: () -> Unit, onRemove: (() -> Unit)?
                     Text(t("Use this rule"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                     Switch(enabled, null)
                 }
-            }
-            MainButton(t("Save"), Modifier.fillMaxWidth(), enabled = site.isNotBlank()) {
-                if (!looksLikeSite(site)) {
-                    wrong = true
-                    return@MainButton
-                }
-                onClose()
-                onSave((rule ?: Rule(match = "", action = action)).copy(match = site.trim().removePrefix("https://").removePrefix("http://").substringBefore("?").trimEnd('/'), action = action, enabled = enabled))
             }
             if (onRemove != null) QuietButton(t("Remove"), Modifier.fillMaxWidth(), R.drawable.ic_trash, danger = true) { onClose(); onRemove() }
         }

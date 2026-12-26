@@ -45,7 +45,7 @@ val LocalMessages = staticCompositionLocalOf<SnackbarHostState?> { null }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Sheet(onClose: () -> Unit, title: String, note: String? = null, content: @Composable ColumnScope.() -> Unit) = ModalBottomSheet(
+fun Sheet(onClose: () -> Unit, title: String, note: String? = null, footer: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) = ModalBottomSheet(
     onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainerLow, contentColor = MaterialTheme.colorScheme.onSurface,
 ) {
     // A message sent while the sheet is open shows on it, since the one below can't be seen.
@@ -60,6 +60,8 @@ fun Sheet(onClose: () -> Unit, title: String, note: String? = null, content: @Co
             content()
             Spacer(Modifier.height(12.dp))
         }
+        // The action that keeps the change stays in sight, however long the rest is.
+        if (footer != null) Box(Modifier.fillMaxWidth().padding(16.dp, 8.dp, 16.dp, 12.dp)) { footer() }
     }
     LocalMessages.current?.let { SnackbarHost(it, Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) }
     }

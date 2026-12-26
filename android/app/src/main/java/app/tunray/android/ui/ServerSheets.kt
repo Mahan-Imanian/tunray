@@ -279,7 +279,16 @@ internal fun SubOptions(model: AppModel, sub: Sub, onClose: () -> Unit) {
     }
     val badAgent = agent.length > 200 || agent.any { it.code !in 32..126 }
     val badFilter = filter.isNotBlank() && runCatching { Regex(filter.removePrefix("!")) }.isFailure
-    Sheet(onClose, t("Options for {name}", "name" to iso(sub.name)), t("How TunRay downloads this subscription and which of its servers it keeps. Saving updates it once.")) {
+    val save = @Composable {
+        MainButton(t("Save and update"), Modifier.fillMaxWidth(), enabled = !badAgent && !badFilter) {
+            onClose()
+            model.run {
+                Engine.request("edit_sub") { put("id", sub.id); put("user_agent", agent.trim()); put("filter", filter.trim()); put("entry", entry) }
+                model.updateSubs(sub.id)
+            }
+        }
+    }
+    Sheet(onClose, t("Options for {name}", "name" to iso(sub.name)), t("How TunRay downloads this subscription and which of its servers it keeps. Saving updates it once."), save) {
         Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(
                 agent, { agent = it }, Modifier.fillMaxWidth(), label = { Text(t("User-Agent")) }, placeholder = { Text(t("Default")) }, singleLine = true, isError = badAgent,
@@ -294,13 +303,6 @@ internal fun SubOptions(model: AppModel, sub: Sub, onClose: () -> Unit) {
             val chosen = state.servers.firstOrNull { it.id == entry }
             Column(Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
                 SettingRow(t("Entry server"), note = if (entry.isEmpty()) t("None") else chosen?.let { flagged(it.name).second } ?: t("A server that is no longer in your list")) { choosing = true }
-            }
-            MainButton(t("Save and update"), Modifier.fillMaxWidth(), enabled = !badAgent && !badFilter) {
-                onClose()
-                model.run {
-                    Engine.request("edit_sub") { put("id", sub.id); put("user_agent", agent.trim()); put("filter", filter.trim()); put("entry", entry) }
-                    model.updateSubs(sub.id)
-                }
             }
         }
     }
