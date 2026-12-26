@@ -106,7 +106,7 @@ export default function Activity({ ctx }: { ctx: PageCtx }) {
                 const rule = a.rule ? describeMatcher(a.rule) : null
                 const ruleAction = a.rule ? settings?.routing.rules.find((r) => r.match === a.rule)?.action : undefined
                 return (
-                  <div key={a.host} role="listitem" className="trow acols" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: ROW, transform: `translateY(${v.start}px)` }}>
+                  <div key={a.host} role="listitem" aria-setsize={rows.length} aria-posinset={v.index + 1} className="trow acols" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: ROW, transform: `translateY(${v.start}px)` }}>
                     <span className="th" title={a.host}>
                       {a.host}
                       <small>:{a.port}</small>
