@@ -145,9 +145,8 @@ fun Scene(status: Status, dark: Boolean, exit: Dp, modifier: Modifier = Modifier
             val f = front.value
             val c = closed.value
             val tone = if (amber > 0f) ColorFilter.colorMatrix(toAmber(amber)) else null
-            val offTone = if (dark) null else deepOff
             if (c < 1f) {
-                if (f < WHOLE) picture(Art[off], at, wide, tone = offTone)
+                if (f < WHOLE) picture(Art[off], at, wide)
                 if (f >= WHOLE) picture(Art[on], at, wide, tone = tone)
                 else if (f > 0f) {
                     val lit = Art[on]
@@ -158,7 +157,7 @@ fun Scene(status: Status, dark: Boolean, exit: Dp, modifier: Modifier = Modifier
                     if (f > WHOLE - 1.5f) picture(lit, at, wide, (f - WHOLE + 1.5f) / 1.5f, tone)
                 }
             }
-            if (c > 0f) picture(Art[shut], at, wide, c, if (dark) null else deepShut)
+            if (c > 0f) picture(Art[shut], at, wide, c)
         }
         if (veil > 0f) drawRect(ground, alpha = veil)
         // The picture ends above the foot of a tall screen, so its floor runs into the background.
@@ -177,17 +176,6 @@ private fun toAmber(by: Float): ColorMatrix {
     val rest = 1 - by
     return ColorMatrix(floatArrayOf(rest, by, 0f, 0f, 0f, .30f * by, rest + .45f * by, .25f * by, 0f, 0f, by, 0f, rest, 0f, 0f, 0f, 0f, 0f, 1f, 0f))
 }
-
-/** Pulls the light theme's pictures away from the white around them: more contrast, and more colour. */
-private fun deeper(contrast: Float, colour: Float): ColorFilter {
-    val base = 243f * (1 - contrast)
-    val (r, g, b) = listOf(.213f, .715f, .072f).map { it * (1 - colour) * contrast }
-    val own = colour * contrast
-    return ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(r + own, g, b, 0f, base, r, g + own, b, 0f, base, r, g, b + own, 0f, base, 0f, 0f, 0f, 1f, 0f)))
-}
-
-private val deepOff = deeper(1.7f, 1.2f)
-private val deepShut = deeper(1.6f, 1.5f)
 
 /** The outline of the tunnel this many stretches in, from the same camera and bend the pictures were drawn with. */
 private fun ring(n: Float, at: Offset, wide: Float): Path {
