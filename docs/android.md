@@ -61,7 +61,8 @@ While it looks, TunRay shows every address it tries and how many answered.
   are tested at once, how much a speed test downloads, and the test address.
 - **Settings › Get past site filters** splits the first TLS message, which can
   help where a network filters by site name. When a connection fails on such a
-  network, Home offers to turn it on.
+  network, the main button on Home becomes **Get past the filter**, which turns
+  it on and connects.
 - **Default TLS fingerprint**, also there, sets which browser your TLS servers see,
   for links that name none.
 - On a tablet, a server's details stay open next to the list.
