@@ -1629,8 +1629,19 @@ impl Daemon {
 
     /// Read-only, about 15 ms. True when the list changed.
     pub async fn refresh_conflicts(&self) -> bool {
+        self.look_at_network().await.0
+    }
+
+    /// Whether the other VPNs and proxies in the way changed, and the signature of the network this PC is on.
+    async fn look_at_network(&self) -> (bool, String) {
         let ours = self.sysproxy.is_ours();
-        let found = tokio::task::spawn_blocking(move || vpn_core::netenv::scan(ours)).await.unwrap_or_default();
+        let (found, signature) = tokio::task::spawn_blocking(move || {
+            let adapters = vpn_core::netenv::adapters().ok();
+            let signature = adapters.as_deref().map(crate::resilience::network_signature).unwrap_or_default();
+            (vpn_core::netenv::scan_with(&adapters.unwrap_or_default(), ours), signature)
+        })
+        .await
+        .unwrap_or_default();
         let views = found
             .into_iter()
             .map(|c| ConflictView { kind: serde_json::to_value(c.kind).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default(), name: c.name, detail: c.detail, blocks_tun: c.blocks_tun })
@@ -1638,7 +1649,7 @@ impl Daemon {
         let mut inner = self.inner.lock().await;
         let changed = inner.conflicts != views;
         inner.conflicts = views;
-        changed
+        (changed, signature)
     }
 
     pub async fn is_idle(&self) -> bool {
@@ -3608,10 +3619,10 @@ impl Daemon {
 
                 if now >= next_net {
                     next_net = now + Duration::from_secs(3);
-                    if me.refresh_conflicts().await {
+                    let (changed, sig) = me.look_at_network().await;
+                    if changed {
                         me.broadcast_state().await;
                     }
-                    let sig = tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().map(|a| crate::resilience::network_signature(&a)).unwrap_or_default()).await.unwrap_or_default();
                     if let Some(old) = &net_sig
                         && *old != sig
                     {
