@@ -36,21 +36,27 @@ While it looks, TunRay shows every address it tries and how many answered.
 - **Speed test:** once connected, the lightning button on Home tests the
   connection in use. The speed fills the tunnel while it runs, and the button
   keeps the last result in Mbps.
-- On **Servers**, the bar under the title tests the delay of every server,
-  tests the download speed of the ones that answered, sorts by delay, speed or
-  name, shows all, working, untested or failed servers, and removes the
-  servers that didn't answer.
+- On **Servers**, **Test all** tests the delay of every server, and **Test
+  speed** next to it tests the download speed of the ones that answered. The row under the title shows all, working, untested or failed
+  servers and sorts them by delay, speed or name. **Failed** can also remove
+  the servers that didn't answer. The magnifying glass searches names, groups
+  and protocols.
+- Tap a server to connect to it. While connected, TunRay moves to it. On a wide
+  tablet a tap shows its details, with **Connect** below them.
 - Long-press a server to select several. You can then test their delay or
   speed, copy their links, or remove them together.
 - A server's menu shows its last delay and speed, and lets you copy its link,
   show it as a QR code for another phone, share it, edit it, or trust its
   certificate when its link turns certificate checks off. WARP servers can
   get a new IP address or look again for a way in on this network.
-- A subscription's menu changes its address, User-Agent and name filter, copies
-  its address, opens the provider's support or website links when it has them,
+- A subscription's menu changes its address, User-Agent, name filter and entry
+  server (another server its connections go through first), copies its address, opens the provider's support or website links when it has them,
   and can remove it while keeping its servers.
 - **Settings › Testing** sets the background retest interval, how many servers
   are tested at once, how much a speed test downloads, and the test address.
+- **Settings › Default TLS fingerprint** sets which browser your TLS servers see,
+  for links that name none.
+- On a tablet, a server's details stay open next to the list.
 - **Settings › Activity** lists the sites your apps reached. Tap one to send it
   direct, through the server, or block it.
 
@@ -72,30 +78,35 @@ Some phones close apps in the background to save power. If that happens, open
 ## Rules
 
 - **Apps:** every app uses the VPN, only the apps you pick, or all except those.
-  **Tick the Iranian apps on this phone** marks the installed banking, payment and government apps
+  **Tick the Iranian apps on this device** marks the installed banking, payment and government apps
   TunRay knows, so they can see your real connection.
 - **Sites:** presets for Iranian, Chinese and Russian sites, a short ad block
   list, and your own rules: direct, through the server, or blocked.
 
 ## If the connection ends
 
-By default traffic goes out directly again after you disconnect, or after a
-connection that couldn't come back.
+TunRay tries again a few times, and at once when the phone changes networks. If
+that doesn't work, traffic goes out directly again, as it does after you
+disconnect.
 
-- **Block traffic if the connection ends** keeps the VPN open without a server,
-  so apps get no internet until you connect again or disconnect.
+- **Block traffic if the connection ends** keeps the VPN open without a server.
+  TunRay goes on trying, and apps get no internet until it's back or you
+  disconnect.
 - Android's own **Always-on VPN** with **Block connections without VPN** is
   stronger, because Android enforces it even when TunRay isn't running. The row
-  in Settings opens that page. While it's on and TunRay is disconnected, apps have no
-  internet, even though TunRay says they use it directly: Android doesn't tell
-  apps about this setting.
+  in Settings opens that page, and from Android 10 it shows whether the setting
+  is on while TunRay is running. While it's on and TunRay is disconnected, apps
+  have no internet.
 
 ## Quick settings, restarts and notifications
 
 - Add the TunRay tile to Quick Settings to connect and disconnect from there.
+  From Android 13, **Settings › Add the Quick Settings tile** does it for you.
+  On a locked phone, disconnecting asks for the unlock first (for the
+  notification's button, from Android 12).
   It changes as soon as you tap it and follows the connection while the panel
   is open.
-- **Connect when the phone starts** uses the server or group you picked last.
+- **Connect when the device starts** uses the server or group you picked last.
 - While connected, a notification in TunRay's colour shows the server, where
   your traffic leaves the internet and how long you've been connected. It has
   **Disconnect** and **Servers** buttons, and **Connect again** when traffic is
