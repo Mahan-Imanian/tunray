@@ -24,6 +24,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import app.tunray.android.App
+import app.tunray.android.Theme
+import kotlinx.coroutines.Dispatchers
 import app.tunray.android.I18n
 import app.tunray.android.Prefs
 import app.tunray.android.Status
@@ -52,6 +55,12 @@ class MainActivity : ComponentActivity() {
         model.restore(savedInstanceState)
         model.onConnect = ::connect
         model.onDisconnect = { Tunnel.disconnect(this) }
+        // Read while the first screen is put together, so the tunnel is there with it or just after.
+        val night = when (Prefs.theme.value) {
+            Theme.System -> resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+            else -> Prefs.theme.value == Theme.Dark
+        }
+        App.scope.launch(Dispatchers.Default) { Art.load(resources, Art.first(Tunnel.status.value, night)) }
         // Compose would follow Android's animation settings otherwise. TunRay has its own switch.
         window.decorView.compositionContext = window.decorView.createLifecycleAwareWindowRecomposer(Motion, lifecycle)
         setContent {

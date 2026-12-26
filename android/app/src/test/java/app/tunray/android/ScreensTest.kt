@@ -89,6 +89,7 @@ class ScreensTest(private val name: String, private val size: String, private va
         I18n.use(context, lang)
         // A still picture has no moving line.
         Prefs.setReduceMotion(true)
+        app.tunray.android.ui.Art.set(dark).forEach { app.tunray.android.ui.Art.load(context.resources, it) }
     }
 
     private fun shot(screen: String, content: @Composable (Boolean) -> Unit) {
@@ -102,13 +103,17 @@ class ScreensTest(private val name: String, private val size: String, private va
 
     @Test fun homeOn() = shot("home-on") {
         val conn = Conn(Phase.On, "1", since = System.currentTimeMillis() - 4_325_000, verifiedMs = 143, traffic = Totals(48_200_000, 1_240_000_000), exit = Exit("203.0.113.24", "DE"))
-        HomeContent(model, it, HomeState(demo.copy(conn = conn, health = listOf(Health(1, 143))), Status.On, Link.Cellular, speeds = Speeds(182_000, 3_420_000), history = List(60) { i -> (1_500_000 + 1_400_000 * kotlin.math.sin(i / 4.0) + 300_000 * kotlin.math.sin(i * 1.7)).toLong().coerceAtLeast(0) }))
+        HomeContent(model, it, HomeState(demo.copy(conn = conn, health = listOf(Health(1, 143))), Status.On, Link.Cellular, speeds = Speeds(182_000, 3_420_000)))
     }
 
     @Test fun homeSpeed() = shot("home-speed") {
-        model.speedNow = app.tunray.android.ui.SpeedNow("1", 5_550_000, System.currentTimeMillis() - 60_000)
+        model.showSpeed(app.tunray.android.ui.SpeedNow("1", 5_550_000, System.currentTimeMillis() - 60_000))
         val conn = Conn(Phase.On, "1", since = System.currentTimeMillis() - 600_000, exit = Exit("203.0.113.24", "DE"))
         HomeContent(model, it, HomeState(demo.copy(conn = conn), Status.On, Link.Wifi, speeds = Speeds(40_000, 900_000)))
+    }
+
+    @Test fun homeConnecting() = shot("home-connecting") {
+        HomeContent(model, it, HomeState(demo.copy(conn = Conn(Phase.Connecting, targetId = "2"), testing = Testing("real", 3, 5)), Status.Connecting, Link.Wifi))
     }
 
     @Test fun homeReconnecting() = shot("home-reconnecting") {
@@ -200,6 +205,25 @@ class ScreensTest(private val name: String, private val size: String, private va
         compose.setContent { TunRayTheme(dark) { HomeContent(model, false, HomeState(demo, Status.Off, Link.Wifi)) } }
         compose.onNodeWithText(t("Connect")).performClick()
         assertEquals(1, connects)
+    }
+
+    @Test fun waitingNamesTheChosenServer() {
+        Prefs.set(Pick("Alpha", "2"))
+        compose.setContent { TunRayTheme(dark) { HomeContent(model, false, HomeState(demo.copy(conn = Conn(Phase.Connecting)), Status.Connecting, Link.None)) } }
+        compose.onNodeWithText("Amsterdam").assertExists()
+        compose.onNodeWithText(t("Fastest server")).assertDoesNotExist()
+        Prefs.set(Pick())
+    }
+
+    @Test fun chipConnectsThroughItsServer() {
+        var connects = 0
+        model.onConnect = { connects++ }
+        app.tunray.android.engine.Engine.state.value = demo
+        compose.setContent { TunRayTheme(dark) { HomeContent(model, false, HomeState(demo, Status.Off, Link.Wifi)) } }
+        compose.onNodeWithText("Frankfurt 1").performClick()
+        assertEquals(1, connects)
+        assertEquals(Pick("Alpha", "1"), Prefs.pick.value)
+        Prefs.set(Pick())
     }
 
     companion object {

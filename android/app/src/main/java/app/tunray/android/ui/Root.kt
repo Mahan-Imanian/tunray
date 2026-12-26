@@ -5,64 +5,72 @@ package app.tunray.android.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -70,10 +78,10 @@ import app.tunray.android.I18n
 import app.tunray.android.Prefs
 import app.tunray.android.R
 import app.tunray.android.Status
-import app.tunray.android.vpn.Tunnel
 import app.tunray.android.engine.Engine
 import app.tunray.android.explain
 import app.tunray.android.t
+import app.tunray.android.vpn.Tunnel
 
 val Ease = CubicBezierEasing(.2f, 0f, 0f, 1f)
 
@@ -131,29 +139,58 @@ fun Root(model: AppModel) {
     }
 }
 
-/** Home fills a wide screen with two columns. The other screens keep one, starting at the same edge. */
-fun Modifier.oneColumn(wide: Boolean, home: Boolean) = if (wide && !home) widthIn(max = 732.dp).padding(start = 12.dp) else this
+/** Home fills a wide screen with two parts. The other screens keep one, starting at the same edge. */
+@Composable
+fun Modifier.oneColumn(wide: Boolean, home: Boolean): Modifier {
+    // Home draws to the edges of the screen and keeps its own distance from them.
+    if (home) return this
+    return background(MaterialTheme.colorScheme.background).padding(LocalRoom.current).then(if (wide) Modifier.widthIn(max = 732.dp).padding(start = 12.dp) else Modifier)
+}
 
-/** The navigation around a screen: a bar at the bottom of a phone, a rail at the side of anything wider. */
+/** What the system bars and the menu cover at each side of a screen. */
+val LocalRoom = staticCompositionLocalOf { PaddingValues(0.dp) }
+
+/** The navigation around a screen: a pill that floats at the bottom of a phone, or at the side of anything wider. */
 @Composable
 fun Frame(model: AppModel, content: @Composable (wide: Boolean) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val rail = maxWidth >= 600.dp
         val low = maxHeight < 480.dp
         val wide = maxWidth >= 840.dp || rail && low
-        val sides = if (rail) WindowInsetsSides.Vertical + WindowInsetsSides.End else WindowInsetsSides.Horizontal + WindowInsetsSides.Top
-        Row(Modifier.fillMaxSize()) {
-            if (rail) Rail(model, low)
-            Column(Modifier.weight(1f).fillMaxHeight()) {
-                Box(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(sides))) {
-                    Surface(color = MaterialTheme.colorScheme.background) { content(wide) }
-                    SnackbarHost(model.snackbar, Modifier.align(Alignment.BottomCenter))
-                }
-                if (!rail) BottomBar(model)
-            }
+        val safe = WindowInsets.safeDrawing.asPaddingValues()
+        val side = LocalLayoutDirection.current
+        val size = labelSize(if (rail) RAIL - 20.dp else ((maxWidth - 34.dp) / 4).coerceAtMost(84.dp) - 8.dp)
+        val bar = grown(66.dp, 1.25f)
+        val room = if (rail) {
+            PaddingValues(safe.calculateStartPadding(side) + RAIL + 20.dp, safe.calculateTopPadding(), safe.calculateEndPadding(side), safe.calculateBottomPadding())
+        } else {
+            // With the keyboard up the menu is behind it, so nothing has to stay clear of it.
+            val keys = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+            PaddingValues(safe.calculateStartPadding(side), safe.calculateTopPadding(), safe.calculateEndPadding(side), if (keys > 0.dp) keys else safe.calculateBottomPadding() + bar + 16.dp)
+        }
+        CompositionLocalProvider(LocalRoom provides room, LocalContentColor provides MaterialTheme.colorScheme.onBackground) { content(wide) }
+        SnackbarHost(model.snackbar, Modifier.align(Alignment.BottomCenter).padding(room).widthIn(max = 600.dp))
+        val navigation = WindowInsets.navigationBars.asPaddingValues()
+        if (rail) {
+            Column(
+                Modifier.align(Alignment.CenterStart).padding(start = safe.calculateStartPadding(side) + 12.dp, top = safe.calculateTopPadding() + 8.dp, bottom = navigation.calculateBottomPadding() + 8.dp)
+                    .width(RAIL).glass(RoundedCornerShape(33.dp)).verticalScroll(rememberScrollState()).padding(5.dp).selectableGroup(),
+                Arrangement.spacedBy(if (low) 0.dp else 6.dp),
+            ) { for (i in tabs()) TabItem(i, model.tab == i.tab, size, Modifier.fillMaxWidth().heightIn(min = if (low) 56.dp else 68.dp)) { model.open(i.tab) } }
+        } else {
+            Row(
+                Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = navigation.calculateBottomPadding() + 10.dp)
+                    .height(bar).widthIn(max = 346.dp).glass(RoundedCornerShape(50)).padding(5.dp).selectableGroup(),
+            ) { for (i in tabs()) TabItem(i, model.tab == i.tab, size, Modifier.weight(1f).fillMaxHeight()) { model.open(i.tab) } }
         }
     }
 }
+
+private val RAIL = 88.dp
+
+/** A panel over the tunnel. */
+@Composable
+fun Modifier.glass(shape: Shape): Modifier = LocalGlass.current.let { clip(shape).background(it.fill).border(1.dp, it.edge, shape) }
 
 @Composable
 private fun Screen(where: String, model: AppModel, wide: Boolean) = when (where) {
@@ -165,16 +202,6 @@ private fun Screen(where: String, model: AppModel, wide: Boolean) = when (where)
     Page.Logs.name -> LogsScreen(model)
     Page.Activity.name -> ActivityScreen(model)
     else -> LicencesScreen(model)
-}
-
-@Composable
-private fun BottomBar(model: AppModel) = Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-    BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)).padding(horizontal = 4.dp)) {
-        val size = labelSize((maxWidth - 8.dp) / 4)
-        Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
-            for (i in tabs()) TabItem(i, model.tab == i.tab, size, Modifier.weight(1f)) { model.open(i.tab) }
-        }
-    }
 }
 
 /** The largest size at which the longest tab label still fits, so all four match. */
@@ -191,19 +218,6 @@ private fun labelSize(room: Dp): TextUnit {
     }
 }
 
-@Composable
-private fun Rail(model: AppModel, short: Boolean) = Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-    Column(
-        Modifier.fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
-            .width(96.dp).verticalScroll(rememberScrollState()).padding(vertical = if (short) 4.dp else 12.dp).selectableGroup(),
-        Arrangement.spacedBy(if (short) 0.dp else 8.dp), Alignment.CenterHorizontally,
-    ) {
-        if (!short) Mark(Modifier.padding(top = 8.dp, bottom = 16.dp))
-        val size = labelSize(88.dp)
-        for (i in tabs()) TabItem(i, model.tab == i.tab, size, Modifier.fillMaxWidth()) { model.open(i.tab) }
-    }
-}
-
 /** Where a screen sits: tabs in their order, any page past them all. */
 private fun depth(where: String) = Tab.entries.indexOfFirst { it.name == where }.takeIf { it >= 0 } ?: Tab.entries.size
 
@@ -215,14 +229,12 @@ fun Mark(modifier: Modifier = Modifier, size: Dp = 36.dp) =
 @Composable
 private fun TabItem(info: TabInfo, on: Boolean, size: TextUnit, modifier: Modifier, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val back by animateColorAsState(scheme.onSurface.copy(alpha = if (on) .11f else 0f), tween(200, easing = Ease), label = "tab")
     Column(
-        modifier.clip(RoundedCornerShape(16.dp)).selectable(on, role = Role.Tab, onClick = onClick).padding(vertical = 8.dp),
-        Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally,
+        modifier.clip(RoundedCornerShape(28.dp)).drawBehind { drawRect(back) }.selectable(on, remember { MutableInteractionSource() }, null, role = Role.Tab, onClick = onClick).padding(vertical = if (largeText()) 7.dp else 0.dp),
+        Arrangement.spacedBy(3.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
     ) {
-        Box(
-            Modifier.size(56.dp, grown(30.dp, 1.25f)).clip(CircleShape).background(if (on) scheme.secondaryContainer else Color.Transparent),
-            Alignment.Center,
-        ) { Icon(painterResource(if (on) info.picked else info.icon), null, Modifier.size(grown(24.dp, 1.25f)), tint = if (on) scheme.onSecondaryContainer else scheme.onSurfaceVariant) }
+        Icon(painterResource(if (on) info.picked else info.icon), null, Modifier.size(grown(22.dp, 1.25f)), tint = if (on) scheme.onSurface else scheme.onSurfaceVariant)
         Text(
             info.label, style = MaterialTheme.typography.labelSmall, fontSize = size, textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
             color = if (on) scheme.onSurface else scheme.onSurfaceVariant,

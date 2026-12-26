@@ -247,5 +247,16 @@
   "Speed test": "Тест скорости",
   "Downloading through this connection…": "Загрузка через это подключение…",
   "How fast this connection downloads": "С какой скоростью загружает это подключение",
-  "Tap a site to make a rule for it.": "Нажмите на сайт, чтобы создать для него правило."
+  "Tap a site to make a rule for it.": "Нажмите на сайт, чтобы создать для него правило.",
+  "The connection ended": "Соединение прервано",
+  "Your apps are kept off the internet until you connect again.": "Приложения не выйдут в интернет, пока вы не подключитесь снова.",
+  "Testing {name}": "Проверка {name}",
+  "Uses up to {mb} MB": "Потратит до {mb} МБ",
+  "Download speed, tested just now": "Скорость загрузки, проверена только что",
+  "Update {name}": "Обновить {name}",
+  "Update your subscriptions": "Обновить подписки",
+  "Get new servers from your provider, then connect": "Получить новые серверы у провайдера и подключиться",
+  "Free, works without your servers": "Бесплатно, работает без ваших серверов",
+  "Other ways to add servers": "Другие способы добавить серверы",
+  "QR code, picture, file or typing": "QR-код, снимок, файл или ввод"
 }

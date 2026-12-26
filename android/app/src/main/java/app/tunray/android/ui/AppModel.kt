@@ -24,8 +24,10 @@ import app.tunray.android.engine.json
 import app.tunray.android.importFailed
 import app.tunray.android.iso
 import app.tunray.android.subscriptionUrl
+import app.tunray.android.looksImportable
 import app.tunray.android.t
 import app.tunray.android.vpn.Tunnel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -61,7 +63,11 @@ class AppModel {
     var speedTesting by mutableStateOf(false)
         private set
 
-    /** The start of the last connection the orb celebrated. */
+    /** Set while the last result still fills the tunnel on Home. */
+    var speedShown by mutableStateOf(false)
+        private set
+
+    /** The start of the last connection the phone answered with a tap of its own. */
     var celebrated: Long? = null
     var busy by mutableStateOf(false)
         private set
@@ -97,6 +103,28 @@ class AppModel {
         Prefs.set(pick)
         if (Tunnel.status.value != Status.Off) connect()
     }
+
+    /** Uses this server now, connected or not. */
+    fun use(pick: Pick) {
+        Prefs.set(pick)
+        connect()
+    }
+
+    /** Adds what was copied, or opens the sheet where it can be fixed. */
+    fun paste(text: String?) {
+        if (!text.isNullOrBlank() && looksImportable(text)) return import(text)
+        adding = true
+        importProblem = Message(if (text.isNullOrBlank()) t("The clipboard is empty") else t("No server links found there"))
+    }
+
+    /** Opens the search for a WARP connection and starts it, unless one is running. */
+    fun findWarp() {
+        wantsWarp = true
+        adding = true
+    }
+
+    /** Set when the add sheet should open on the WARP search. */
+    var wantsWarp = false
 
     fun say(text: String) {
         // A snackbar would sit under the open sheet, so the sheet shows it instead.
@@ -142,6 +170,7 @@ class AppModel {
 
     fun import(source: JsonObject, done: () -> Unit = {}) {
         if (busy) return
+        val first = Engine.state.value.servers.isEmpty()
         busy = true
         importProblem = null
         run {
@@ -163,12 +192,15 @@ class AppModel {
                 )
                 if (s.added > 0) {
                     s.group?.let { Prefs.set(Pick(it)) }
-                    open(Tab.Servers)
+                    // The first servers lead to the button that uses them.
+                    open(if (first) Tab.Home else Tab.Servers)
                 }
             } catch (e: EngineError) {
                 importProblem = importFailed(e.message.orEmpty())
             } finally {
                 busy = false
+                // A paste from Home has no sheet open to say why it failed.
+                if (importProblem != null) adding = true
             }
         }
     }
@@ -180,22 +212,35 @@ class AppModel {
         }
     }
 
+    /** Puts a result in the tunnel on Home. */
+    fun showSpeed(now: SpeedNow) {
+        speedNow = now
+        speedShown = true
+    }
+
     /** Downloads through the live connection and keeps the speed it reached. */
     fun testConnection() {
         if (speedTesting) return
         val live = Engine.state.value.conn.liveId
         speedTesting = true
+        speedShown = true
         App.scope.launch {
+            var held = false
             try {
                 val r = Engine.request("speed_test_current").jsonObject
                 val bps = r["bytes_per_sec"]?.jsonPrimitive?.longOrNull
-                if (r["result"]?.jsonPrimitive?.contentOrNull == "ok" && bps != null) speedNow = SpeedNow(live, bps, System.currentTimeMillis())
+                if (r["result"]?.jsonPrimitive?.contentOrNull == "ok" && bps != null) {
+                    speedNow = SpeedNow(live, bps, System.currentTimeMillis())
+                    held = true
+                }
                 else say(t(r["reason"]?.jsonPrimitive?.contentOrNull ?: "The speed test didn't finish"))
             } catch (e: EngineError) {
                 say(t(e.message ?: "The speed test didn't finish"))
             } finally {
                 speedTesting = false
             }
+            if (held) delay(8_000)
+            if (!speedTesting) speedShown = false
         }
     }
 
@@ -213,6 +258,26 @@ class AppModel {
             },
         )
     }
+
+    /** Gets new servers from the provider, then tries again with them. */
+    fun updateAndConnect(id: String?) {
+        if (updating) return
+        updating = true
+        run {
+            try {
+                val done: List<SubUpdate> = json.decodeFromJsonElement(
+                    Engine.request("update_subs") { if (id != null) put("ids", JsonArray(listOf(JsonPrimitive(id)))) },
+                )
+                val failed = done.firstOrNull { it.error != null }
+                if (failed != null && done.all { it.error != null }) problem = importFailed(failed.error.orEmpty()) else connect()
+            } finally {
+                updating = false
+            }
+        }
+    }
+
+    var updating by mutableStateOf(false)
+        private set
 
     fun updateSubs(id: String?) = run {
         val done: List<SubUpdate> = json.decodeFromJsonElement(

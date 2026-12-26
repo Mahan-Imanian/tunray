@@ -243,5 +243,16 @@
   "Speed test": "تست سرعت",
   "Downloading through this connection…": "در حال دانلود از راه این اتصال…",
   "How fast this connection downloads": "این اتصال با چه سرعتی دانلود می‌کند",
-  "Tap a site to make a rule for it.": "روی یک سایت بزنید تا برایش قانون بسازید."
+  "Tap a site to make a rule for it.": "روی یک سایت بزنید تا برایش قانون بسازید.",
+  "The connection ended": "اتصال قطع شد",
+  "Your apps are kept off the internet until you connect again.": "تا وقتی دوباره وصل شوید، برنامه‌ها به اینترنت دسترسی ندارند.",
+  "Testing {name}": "در حال تست {name}",
+  "Uses up to {mb} MB": "حداکثر {mb} مگابایت مصرف می‌کند",
+  "Download speed, tested just now": "سرعت دانلود، همین حالا تست شد",
+  "Update {name}": "به‌روزرسانی {name}",
+  "Update your subscriptions": "به‌روزرسانی اشتراک‌ها",
+  "Get new servers from your provider, then connect": "گرفتن سرورهای تازه از ارائه‌دهنده و بعد اتصال",
+  "Free, works without your servers": "رایگان، بدون نیاز به سرورهای شما",
+  "Other ways to add servers": "راه‌های دیگر افزودن سرور",
+  "QR code, picture, file or typing": "کد QR، عکس، فایل یا تایپ"
 }

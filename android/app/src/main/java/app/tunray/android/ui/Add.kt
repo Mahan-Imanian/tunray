@@ -36,6 +36,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,6 +85,19 @@ fun AddSheet(model: AppModel) {
         model.importProblem = null
     }
 
+    val warp = {
+        way = Way.Warp
+        model.importProblem = null
+        // The engine's own background scan doesn't count: the user asked for one of their own.
+        if (s.warpScan?.let { it.running && !it.background } != true) model.run { Engine.request("scan_warp") }
+    }
+    LaunchedEffect(model.wantsWarp) {
+        if (model.wantsWarp) {
+            model.wantsWarp = false
+            warp()
+        }
+    }
+
     val photo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) model.run {
             val text = withContext(Dispatchers.Default) { readPhoto(context, uri) }
@@ -119,10 +133,7 @@ fun AddSheet(model: AppModel) {
             SettingRow(t("Open a file"), icon = R.drawable.ic_folder_open, trailing = {}, onClick = { file.launch(arrayOf("*/*")) })
             SettingRow(t("Type or edit it"), icon = R.drawable.ic_pencil, trailing = {}, onClick = { way = Way.Type })
             SettingRow(t("Free WARP from Cloudflare"), note = t("Finds a WARP connection that works on this network"), icon = R.drawable.ic_cloud, trailing = {}, onClick = {
-                way = Way.Warp
-                model.importProblem = null
-                // The engine's own background scan doesn't count: the user asked for one of their own.
-                if (s.warpScan?.let { it.running && !it.background } != true) model.run { Engine.request("scan_warp") }
+                warp()
             })
         }
         Way.Warp -> Sheet(close, t("Free WARP from Cloudflare"), t("TunRay tries many ways in at once and keeps the fastest that carries data.")) {
@@ -181,7 +192,7 @@ fun Offer(model: AppModel, text: String) {
     )
 }
 
-private fun clipboard(context: Context): String? =
+fun clipboard(context: Context): String? =
     context.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
 
 private const val MAX_FILE = 8 * 1024 * 1024

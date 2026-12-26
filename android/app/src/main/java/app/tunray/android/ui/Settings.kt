@@ -95,7 +95,7 @@ private fun <T> Pick(title: String, note: String, value: T, options: List<Pair<T
     }
 
 private fun JsonObject.flag(key: String, or: Boolean = false) = (this[key] as? JsonPrimitive)?.booleanOrNull ?: or
-private fun JsonObject.number(key: String, or: Int = 0) = (this[key] as? JsonPrimitive)?.intOrNull ?: or
+fun JsonObject.number(key: String, or: Int = 0) = (this[key] as? JsonPrimitive)?.intOrNull ?: or
 private fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
 
 /** Choices the phone keeps itself, gathered so tests can render the screen. */

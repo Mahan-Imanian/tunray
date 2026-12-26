@@ -243,5 +243,16 @@
   "Speed test": "测速",
   "Downloading through this connection…": "正在通过此连接下载…",
   "How fast this connection downloads": "此连接的下载速度",
-  "Tap a site to make a rule for it.": "点按网站即可为它创建规则。"
+  "Tap a site to make a rule for it.": "点按网站即可为它创建规则。",
+  "The connection ended": "连接已断开",
+  "Your apps are kept off the internet until you connect again.": "重新连接之前，应用无法访问互联网。",
+  "Testing {name}": "正在测试 {name}",
+  "Uses up to {mb} MB": "最多使用 {mb} MB",
+  "Download speed, tested just now": "下载速度，刚刚测试",
+  "Update {name}": "更新 {name}",
+  "Update your subscriptions": "更新订阅",
+  "Get new servers from your provider, then connect": "从服务商获取新服务器，然后连接",
+  "Free, works without your servers": "免费，无需您的服务器",
+  "Other ways to add servers": "其他添加服务器的方式",
+  "QR code, picture, file or typing": "二维码、图片、文件或手动输入"
 }
