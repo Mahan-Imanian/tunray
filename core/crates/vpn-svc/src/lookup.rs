@@ -14,13 +14,12 @@ use std::net::IpAddr;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use vpn_core::doh::{doh, unique};
 use vpn_core::model::{Profile, Protocol};
 
 const KEEP: Duration = Duration::from_secs(30 * 60);
 /// How long an answer stays as a last resort while the kill switch blocks lookups.
 const KEEP_STALE: Duration = Duration::from_secs(24 * 60 * 60);
-/// DNS over HTTPS with JSON answers, reached by address so no lookup is needed first.
-const DOH: &[&str] = &["https://1.1.1.1/dns-query", "https://8.8.8.8/resolve"];
 
 /// Set while the kill switch is on.
 static PRIVATE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -72,79 +71,6 @@ pub fn forget(hosts: &[String]) {
 fn stale(host: &str) -> Option<Vec<IpAddr>> {
     let g = FOUND.lock().unwrap_or_else(|e| e.into_inner());
     g.as_ref()?.get(host).filter(|(at, _)| at.elapsed() < KEEP_STALE).map(|(_, ips)| ips.clone())
-}
-
-fn unique(found: impl IntoIterator<Item = IpAddr>) -> Vec<IpAddr> {
-    let mut ips: Vec<IpAddr> = Vec::new();
-    for ip in found {
-        if !ips.contains(&ip) {
-            ips.push(ip);
-        }
-    }
-    ips
-}
-
-/// The addresses in a JSON DNS answer (A and AAAA records), skipping CNAMEs and anything else.
-fn parse_doh(body: &[u8]) -> Vec<IpAddr> {
-    let Ok(v) = serde_json::from_slice::<serde_json::Value>(body) else { return Vec::new() };
-    v["Answer"].as_array().into_iter().flatten().filter(|a| matches!(a["type"].as_u64(), Some(1 | 28))).filter_map(|a| a["data"].as_str()?.parse().ok()).collect()
-}
-
-/// How long the first resolver has before the next is asked too. Callers allow 3 to 5 s in all, and a resolver
-/// that is silently blocked would otherwise use all of it.
-const DOH_STAGGER: Duration = Duration::from_secs(1);
-
-/// A and AAAA over HTTPS from one resolver.
-async fn doh_one(client: reqwest::Client, base: &'static str, host: String) -> Result<Vec<IpAddr>, String> {
-    let ask = |kind: &'static str| {
-        let client = client.clone();
-        let url = reqwest::Url::parse_with_params(base, &[("name", host.as_str()), ("type", kind)]);
-        async move {
-            let r = client.get(url.map_err(|e| e.to_string())?).header("accept", "application/dns-json").send().await.map_err(|e| e.to_string())?;
-            if !r.status().is_success() {
-                return Err(format!("HTTP {}", r.status().as_u16()));
-            }
-            Ok(parse_doh(&r.bytes().await.map_err(|e| e.to_string())?))
-        }
-    };
-    let (a, aaaa) = tokio::join!(ask("A"), ask("AAAA"));
-    let mut found = Vec::new();
-    let mut last = String::from("no addresses");
-    for r in [a, aaaa] {
-        match r {
-            Ok(ips) => found.extend(ips),
-            Err(e) => last = e,
-        }
-    }
-    let found = unique(found);
-    if found.is_empty() { Err(last) } else { Ok(found) }
-}
-
-/// A and AAAA over HTTPS. The next resolver is asked when the one before fails, or hasn't answered within
-/// DOH_STAGGER. The first with addresses wins.
-async fn doh(host: &str) -> Result<Vec<IpAddr>, String> {
-    let client = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(4)).build().map_err(|e| e.to_string())?;
-    let mut asking = tokio::task::JoinSet::new();
-    let mut next = DOH.iter();
-    let mut last = String::from("no addresses");
-    loop {
-        if let Some(&base) = next.next() {
-            asking.spawn(doh_one(client.clone(), base, host.to_string()));
-        }
-        if asking.is_empty() {
-            return Err(last);
-        }
-        let more = next.len() > 0;
-        tokio::select! {
-            r = asking.join_next() => match r {
-                Some(Ok(Ok(ips))) => return Ok(ips),
-                Some(Ok(Err(e))) => last = e,
-                Some(Err(e)) => last = e.to_string(),
-                None => return Err(last),
-            },
-            () = tokio::time::sleep(DOH_STAGGER), if more => {}
-        }
-    }
 }
 
 /// One lookup, each address once. Remembered when it finds any. With Windows, or over HTTPS while the kill switch
@@ -252,19 +178,5 @@ mod tests {
         }
         assert_eq!(remembered("old.example.invalid"), None);
         assert_eq!(stale("old.example.invalid"), Some(vec![ip]));
-    }
-
-    #[test]
-    fn doh_answers_keep_only_addresses() {
-        let body = br#"{"Status":0,"Answer":[{"name":"a.example.","type":5,"TTL":60,"data":"b.example."},{"name":"b.example.","type":1,"TTL":60,"data":"192.0.2.1"},{"name":"b.example.","type":28,"TTL":60,"data":"2001:db8::1"},{"type":1,"data":"not an ip"}]}"#;
-        assert_eq!(parse_doh(body), vec!["192.0.2.1".parse::<IpAddr>().unwrap(), "2001:db8::1".parse().unwrap()]);
-        assert!(parse_doh(br#"{"Status":3}"#).is_empty());
-        assert!(parse_doh(b"<html>").is_empty());
-    }
-
-    #[test]
-    fn doh_urls_carry_the_name_as_a_parameter() {
-        let u = reqwest::Url::parse_with_params(DOH[0], &[("name", "srv.example.com"), ("type", "A")]).unwrap();
-        assert_eq!(u.as_str(), "https://1.1.1.1/dns-query?name=srv.example.com&type=A");
     }
 }

@@ -797,7 +797,8 @@ Real tests download 64 KB from and upload 32 KB to Cloudflare's speed test
 (`speed.cloudflare.com`) through each server that answers, unless **Check
 that data flows** is off. When you run a [speed test](#download-speed), it downloads from Cloudflare's
 speed test (`speed.cloudflare.com`) or the address you set, through the
-servers being tested. When you set up [WARP](#censored-networks), it gets keys
+servers being tested. When Windows can't find a subscription's address, TunRay
+looks that name up at Cloudflare (`1.1.1.1`) and Google (`8.8.8.8`). When you set up [WARP](#censored-networks), it gets keys
 from Cloudflare and sends it up to about 10 MB of test data, outside any VPN.
 **New IP** asks Cloudflare (`1.1.1.1`) for your WARP address, through WARP.
 It also checks GitHub for new versions, as described in [Updates](#updates).

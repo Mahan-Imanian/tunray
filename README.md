@@ -539,7 +539,8 @@ once there is one.
 - Privacy: TunRay doesn't send information to any system you didn't add,
   apart from the connection checks and VPN-mode DNS described in
   [Your data](docs/user-guide.md#your-data), server name lookups over HTTPS
-  from Cloudflare or Google while the kill switch is on, a download from
+  from Cloudflare or Google while the kill switch is on, a lookup of a
+  subscription's name there when Windows can't find it, a download from
   Cloudflare's speed test (`speed.cloudflare.com`, or the address you set in
   Settings › Testing) when you run a speed test, 64 KB down and 32 KB up there through each server a real
   test reaches unless **Check that data flows** is off, Cloudflare addresses

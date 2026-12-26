@@ -465,11 +465,12 @@ the kill switch blocks traffic, the certificate can't be read.
 and registers it with Cloudflare's WARP API (`api.cloudflareclient.com`) in
 two requests: one makes a device, the next sets its MASQUE key. The answer
 gives the endpoint's public key and the tunnel's IPv4 and IPv6 addresses.
-The engine first asks directly. A direct request that fails is tried at two
-other Cloudflare addresses with the same host name, since some networks block
-the usual ones, and then through a throwaway Xray whose `freedom` outbound
-splits the TLS hello (`warp::split_relay`), since some networks in Iran block
-the sign-up by reading it. If that fails too while a session runs, it asks once
+The engine first asks directly. When that fails or takes longer than 2 seconds,
+it also asks two other Cloudflare addresses with the same host name, 2 seconds
+apart, since some networks block the usual ones. After 4 seconds it asks
+through a throwaway Xray too, whose `freedom` outbound splits the TLS hello
+(`warp::split_relay`), since some networks in Iran block the sign-up by reading
+it. The first answer is used. If they all fail while a session runs, it asks once
 more through the session's SOCKS port. The server becomes an Xray `masque`
 outbound with `masqueSettings.warp` holding the keys and addresses, at
 `162.159.198.2:443` for HTTP/2 (TLS with ALPN `h2`) or `162.159.198.1:443`
@@ -497,16 +498,20 @@ the internet line itself, so its Xray processes are bound to the network adapter
 and go past a connected VPN. Saved WARP keys are used again, and new ones are
 registered only when there are none or nothing got through with the old ones.
 
-1. Search: up to 6 rounds of 28 tries at once, 4.5 seconds each. A round has 14
+1. Search: up to 8 rounds of 30 tries, one every 1.2 seconds, without waiting
+   for the round before. The first round starts with what worked on this network
+   before. A round has 12
    WireGuard tries (random addresses in WARP's 7 ranges, each on another port,
-   with the random-packet opener), 12 HTTP/2 tries (the usual address and random
+   with the random-packet opener), 10 HTTP/2 tries (the usual address and random
    ones in `162.159.198.0/24` and `162.159.199.0/24`, half with `chatgpt.com` as
-   the SNI and half with other names) and 2 HTTP/3 tries. A try counts when the
-   test address answers through it. It stops early once enough of each kind
-   work, or a kind has failed for 3 rounds.
+   the SNI and half with other names) and 8 HTTP/3 tries. A try has 4.5 seconds
+   and counts when the test address answers through it. The search ends when 3
+   of each kind work, 2 seconds after one kind has 3, or 4 seconds after the
+   first answer.
 2. Confirm: up to 3 candidates of each kind connect 3 more times from fresh
-   Xray processes.
-3. Upload: each kind's best sends up to 4 MB, for at most about 5 seconds, to
+   Xray processes: MASQUE all at once, WireGuard one after another, since
+   connections with the same key cut each other off. Two misses rule one out.
+3. Upload: each kind's best sends up to 4 MB, for a few seconds, to
    `speed.cloudflare.com/__up`, because some networks let a connection start and
    then slow or cut it.
 
@@ -797,7 +802,10 @@ opened after more than an hour, and every 6 hours, it asks GitHub for
 in the background and installed only if its signature matches the key built
 into the app, when you choose Restart to update. While the kill switch is on,
 the service looks up server names over HTTPS from Cloudflare (`1.1.1.1`) and
-Google (`8.8.8.8`), outside the tunnel. Real tests download 64 KB from and
+Google (`8.8.8.8`), outside the tunnel. When Windows can't find a
+subscription's address, or takes longer than 4 seconds, the engine looks that
+name up at the same two (`vpn-core/src/doh.rs`), over HTTPS first and with
+plain DNS when that gets no answer. Real tests download 64 KB from and
 upload 32 KB to Cloudflare's speed test through each server that answers,
 unless Settings › Testing › Check that data flows is off. When you run a speed test, it
 downloads from Cloudflare's speed test (`speed.cloudflare.com`) or the address

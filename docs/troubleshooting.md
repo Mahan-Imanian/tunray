@@ -365,7 +365,8 @@ it can't be used in TunRay.
 **"Couldn't download it".**
 TunRay tries every route at once: directly, around another VPN that's on, and
 through your live connection when **Download through the connection** is on in
-**Settings › Subscriptions**. If all fail, the provider may be down or the
+**Settings › Subscriptions**. When Windows can't find the address, TunRay asks
+Cloudflare's and Google's DNS too. If all fail, the provider may be down or the
 address may have changed. Copy the address from your provider again.
 
 **"None of its servers match the name filter".**

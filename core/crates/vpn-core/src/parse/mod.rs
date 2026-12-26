@@ -255,7 +255,7 @@ fn said_by_provider(body: &[u8]) -> Option<String> {
 }
 
 pub async fn fetch_subscription_meta(url: &str, proxy: Option<&str>, user_agent: Option<&str>, device_id: Option<&str>) -> anyhow::Result<(String, SubMeta)> {
-    let mut b = reqwest::Client::builder().timeout(Duration::from_secs(20)).user_agent(user_agent.unwrap_or(SUB_USER_AGENT));
+    let mut b = reqwest::Client::builder().timeout(Duration::from_secs(20)).user_agent(user_agent.unwrap_or(SUB_USER_AGENT)).dns_resolver(std::sync::Arc::new(crate::doh::WithBackup));
     if let Some(p) = proxy {
         b = b.proxy(reqwest::Proxy::all(p)?);
     }

@@ -60,6 +60,13 @@ impl Daemon {
         self.scout_save(&m);
     }
 
+    /// The ways in that worked on this network before, best first.
+    pub(super) fn scout_known(&self) -> Vec<Options> {
+        let key = self.net_key.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let m = self.scout.lock().unwrap_or_else(|e| e.into_inner());
+        key.and_then(|k| m.networks.get(&k)).map(|n| n.winners.iter().map(Winner::options).collect()).unwrap_or_default()
+    }
+
     /// A scan on this network ended with these servers, best first. None when nothing worked.
     pub(super) fn scout_found(&self, servers: Vec<Profile>) {
         self.scout_note(|m, key, now| m.found(key, servers.iter().filter_map(Winner::of).collect(), now));

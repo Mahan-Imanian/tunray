@@ -13,6 +13,7 @@ use base64::engine::general_purpose::STANDARD as B64;
 use serde_json::{Value, json};
 
 use crate::model::{Profile, Protocol, Security, Transport};
+use crate::race::with_backup;
 
 /// The address of WARP's registration API, and the API version Cloudflare's Android app uses.
 pub const API: &str = "https://api.cloudflareclient.com/v0a4471";
@@ -57,6 +58,8 @@ const API_HOST: &str = "api.cloudflareclient.com";
 const API_ADDRESSES: [[u8; 4]; 2] = [[188, 114, 98, 7], [162, 159, 135, 1]];
 /// How long one of those gets to connect.
 const API_CONNECT: Duration = Duration::from_secs(6);
+/// How long one way of registering has before the next is tried beside it.
+pub const API_SLOW: Duration = Duration::from_secs(2);
 
 /// The keys and addresses of one registered WARP device.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -117,19 +120,16 @@ async fn answer(resp: reqwest::Response) -> Result<Value> {
     Ok(body)
 }
 
-/// Registers a new WARP device straight from this PC: at the address DNS gives, then at other Cloudflare addresses.
-/// The TLS certificate is checked as usual at each.
+/// Registers a new WARP device straight from this PC: at the address DNS gives, and at other Cloudflare addresses when
+/// that fails or is slow. The TLS certificate is checked as usual at each.
 pub async fn register_direct(wireguard: bool) -> Result<Keys> {
-    let builder = || reqwest::Client::builder().no_proxy().connect_timeout(API_CONNECT);
-    let mut result = register(&builder().build()?, wireguard).await;
-    for ip in API_ADDRESSES {
-        if result.is_ok() {
-            break;
-        }
-        let client = builder().resolve(API_HOST, (ip, 443).into()).build()?;
-        result = register(&client, wireguard).await.or(result);
-    }
-    result
+    let at = |ip: Option<[u8; 4]>| async move {
+        let builder = reqwest::Client::builder().no_proxy().connect_timeout(API_CONNECT);
+        let builder = if let Some(ip) = ip { builder.resolve(API_HOST, (ip, 443).into()) } else { builder };
+        register(&builder.build()?, wireguard).await
+    };
+    let [second, third] = API_ADDRESSES.map(Some);
+    with_backup(API_SLOW, at(None), with_backup(API_SLOW, at(second), at(third))).await
 }
 
 /// An Xray config with one SOCKS inbound that sends traffic out directly with the TLS hello split. Some networks in Iran
