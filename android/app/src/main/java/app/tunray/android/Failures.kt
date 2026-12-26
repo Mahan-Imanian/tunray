@@ -21,7 +21,7 @@ fun explain(n: Notice): Message {
     }
     val network = when (n.diagnosis) {
         "offline" -> t("Your internet is down. Check Wi-Fi or mobile data, then try again.")
-        "filtered" -> t("Your network only lets some sites through, which usually means whitelisting. Try a server behind a CDN, or another network.")
+        "filtered" -> t("This network only lets some sites through.") + " " + t("Use another server or network.")
         "server" -> t("Your internet works, so this server is blocked or offline. Try another server.")
         else -> null
     }
