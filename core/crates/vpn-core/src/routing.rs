@@ -235,8 +235,7 @@ impl Routing {
     pub fn refresh_presets(&mut self) {
         for p in PRESETS {
             let ours = |r: &Rule| r.preset.as_deref() == Some(p.id);
-            let Some(last) = self.rules.iter().rposition(ours) else { continue };
-            let on = self.rules[last].enabled;
+            let Some(on) = self.rules.iter().rfind(|r| ours(r)).map(|r| r.enabled) else { continue };
             let have: std::collections::HashSet<&str> = self.rules.iter().filter(|r| ours(r)).map(|r| r.matcher.as_str()).collect();
             let new: Vec<Rule> = p
                 .matchers
@@ -244,8 +243,8 @@ impl Routing {
                 .filter(|m| !have.contains(**m))
                 .map(|m| Rule { id: format!("{}-{m}", p.id), matcher: (*m).to_string(), action: p.action, enabled: on, preset: Some(p.id.to_string()) })
                 .collect();
-            // Next to the preset's other rules, so rules after it keep their place.
-            self.rules.splice(last + 1..last + 1, new);
+            // At the end, so a rule the user made for one of these sites still comes first.
+            self.rules.extend(new);
         }
     }
 

@@ -119,12 +119,13 @@ fn every_preset_site_is_a_valid_matcher() {
 }
 
 #[test]
-fn new_preset_sites_stay_ahead_of_later_rules() {
-    let old = Rule { id: "a".into(), matcher: "domain:ir".into(), action: Action::Direct, enabled: true, preset: Some("iran".into()) };
-    let mut r = Routing { mode: Mode::Rules, rules: vec![old, rule("domain:mine.example", Action::Block)] };
+fn new_preset_sites_never_outrank_the_users_rules() {
+    let old = Rule { id: "a".into(), matcher: "domain:cn".into(), action: Action::Direct, enabled: true, preset: Some("china".into()) };
+    let mut r = Routing { mode: Mode::Rules, rules: vec![old, rule("domain:alibaba.com", Action::Proxy)] };
     r.refresh_presets();
-    assert_eq!(r.rules.last().unwrap().matcher, "domain:mine.example");
-    assert_eq!(r.xray_rules().len(), 2);
+    assert_eq!(r.matching("www.alibaba.com").unwrap().action, Action::Proxy);
+    assert_eq!(r.matching("www.bilibili.com").unwrap().action, Action::Direct);
+    assert_eq!(r.xray_rules().len(), 3);
 }
 
 #[test]
