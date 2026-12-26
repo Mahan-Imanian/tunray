@@ -11,7 +11,7 @@ import { CSS } from './style'
 import { RES, ago, toRow, type Row } from './rows'
 import { useEngine } from './useEngine'
 import { ERROR_MS, engineText, notify, setLogsOpener } from './notify'
-import { setSettingsOpener, setWarpFinder } from './failures'
+import { setNextBest, setSettingsOpener, setWarpFinder } from './failures'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { keepView, mark, onTrayRequest, takeTrayRequest, watchTraffic } from './backend'
 import { ConnModule } from './ConnModule'
@@ -578,15 +578,16 @@ export default function VpnApp() {
     return () => clearTimeout(t)
   }, [halt, enginePhase])
 
-  const startConnect = (id: string, quiet = false) => {
+  const startConnect = (id: string, quiet = false, auto = false) => {
     connectedAt.current = Date.now()
     setHalt(null)
-    setSel(id)
+    // The app's own choice isn't a pick, so the highlight can move on if it fails.
+    if (!auto) setSel(id)
     setOptimistic(id)
-    void call({ type: 'connect', id }, { quiet }).catch(() => setOptimistic(null))
+    void call({ type: 'connect', id, auto }, { quiet }).catch(() => setOptimistic(null))
   }
 
-  const connect = (id: string, opts: { fromList?: boolean } = {}) => {
+  const connect = (id: string, opts: { fromList?: boolean; auto?: boolean } = {}) => {
     const s = servers.find((x) => x.id === id)
     if (!s) return
     // A pick made during a switch is queued in the engine, and the latest pick wins.
@@ -616,7 +617,7 @@ export default function VpnApp() {
       setAuthFor({ id, name: s.name, then: true })
       return
     }
-    startConnect(id)
+    startConnect(id, false, opts.auto)
   }
 
   // The engine has taken over (or finished) once it reports this server; a stuck pick clears itself.
@@ -876,6 +877,20 @@ export default function VpnApp() {
       // the call already explained it
     }
   }
+  const connectNow = useRef(connect)
+  connectNow.current = connect
+  const bestOther = useRef<(name: string) => Row | undefined>(() => undefined)
+  bestOther.current = (name) => servers.filter((s) => (s.result === 'ok' || s.result === 'slow') && s.name !== name).sort((x, y) => (x.delay ?? 1e9) - (y.delay ?? 1e9))[0]
+  useEffect(() => {
+    setNextBest((name) => {
+      if (!bestOther.current(name)) return
+      return () => {
+        const s = bestOther.current(name)
+        if (s) connectNow.current(s.id, { auto: true })
+      }
+    })
+    return () => setNextBest(null)
+  }, [])
   // VPN mode picked in the tray opens the window and turns it on here, so its prompts and messages show.
   const setModeRef = useRef(setMode)
   setModeRef.current = setMode
@@ -897,7 +912,7 @@ export default function VpnApp() {
     logs,
     call,
     go: setPage,
-    connect: (id) => connect(id),
+    connect: (id, opts) => connect(id, opts),
     disconnect: stop,
     testAll: () => testIds(null),
     speed: { running: speedCurrent, run: () => void testConnectionSpeed() },
@@ -1024,7 +1039,7 @@ export default function VpnApp() {
           newIp={newIp}
           onConnect={() => {
             const target = chosen
-            if (target) connect(target.id)
+            if (target) connect(target.id, { auto: target.id !== selPick })
           }}
           onDisconnect={stop}
           onMode={setMode}
@@ -1538,7 +1553,7 @@ export default function VpnApp() {
         mode={modeOf(conn)}
         fastest={fastestWorking}
         go={setPage}
-        connect={(id) => connect(id)}
+        connect={(id, opts) => connect(id, opts)}
         disconnect={stop}
         testAll={() => testIds(null)}
         speedSelected={() => testSpeed(picks.length > 1 ? picks : sel ? [sel] : [])}

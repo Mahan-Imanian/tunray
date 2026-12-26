@@ -233,7 +233,7 @@ export type EngineEvent =
   | { type: 'server_moved'; from: string; to: string }
   | { type: 'speed_result'; id: string; result: SpeedResult; done: number; total: number }
   | { type: 'test_finished'; kind: TestKind; ok: number; total: number; cancelled: boolean; removed?: number; background?: boolean }
-  | { type: 'notice'; level: string; title: string; detail: string | null; kind?: 'connect_failed' | 'switch_failed' | 'vpn_failed' | 'vpn_blocked' | 'server_down' | 'sub_expiring' | 'sub_quota' | 'kill_switch_blocking' | 'tests_blocked' | 'moved_faster'; server?: string; kept?: string; diagnosis?: 'offline' | 'filtered' | 'server'; amount?: number; cause?: FailureCause; other_vpn?: string }
+  | { type: 'notice'; level: string; title: string; detail: string | null; kind?: 'connect_failed' | 'switch_failed' | 'vpn_failed' | 'vpn_blocked' | 'server_down' | 'sub_expiring' | 'sub_quota' | 'kill_switch_blocking' | 'tests_blocked' | 'moved_faster' | 'trying_next'; server?: string; kept?: string; diagnosis?: 'offline' | 'filtered' | 'server'; amount?: number; cause?: FailureCause; other_vpn?: string }
   | { type: 'log'; entry: LogLine }
   | { type: 'activity'; entries: ActivityEntry[] }
   | { type: 'health'; point: HealthPoint }
@@ -248,7 +248,8 @@ export type Request =
   | { type: 'cancel_test' }
   | { type: 'speed_test_current' }
   | { type: 'remove_failed' }
-  | { type: 'connect'; id: string }
+  /** `auto`: the app chose the server, so the engine may take another when it doesn't answer. */
+  | { type: 'connect'; id: string; auto?: boolean }
   | { type: 'disconnect' }
   | { type: 'set_system_proxy'; enabled: boolean }
   | { type: 'set_vpn_mode'; enabled: boolean }

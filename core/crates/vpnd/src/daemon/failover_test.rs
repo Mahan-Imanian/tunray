@@ -182,3 +182,36 @@ async fn a_network_change_stays_in_the_group_too() {
     drop(daemon);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_first_connect_moves_on_only_when_tunray_chose_the_server() {
+    use crate::diagnose::Diagnosis;
+    let (dead, dead_up) = server("dead", "g", 5).await;
+    let (fast, _) = server("fast", "g", 20).await;
+    let (slow, _) = server("slow", "g", 600).await;
+    dead_up.store(false, SeqCst);
+    let (daemon, dir) = connected("first", &[&fast, &dead, &slow]).await;
+    daemon.disconnect().await.unwrap();
+    let asked = || daemon.conn_gen.load(SeqCst);
+    let failed = async || matches!(daemon.inner.lock().await.results[&dead.id].real, Some(LastResult::Failed { .. }));
+    let why = || "It didn't answer in time".to_string();
+
+    daemon.settle_failed_connect(&dead, why(), Diagnosis::Offline, true, asked()).await;
+    assert!(!failed().await, "without internet the server isn't to blame");
+    assert_eq!(on(&daemon).await, None);
+    daemon.settle_failed_connect(&dead, why(), Diagnosis::Server, false, asked()).await;
+    assert!(failed().await);
+    assert_eq!(on(&daemon).await, None, "a server the user picked isn't replaced");
+    daemon.settle_failed_connect(&dead, why(), Diagnosis::Filtered, true, asked() - 1).await;
+    assert_eq!(on(&daemon).await, None, "the user did something else meanwhile");
+    daemon.settle_failed_connect(&dead, why(), Diagnosis::Filtered, true, asked()).await;
+    for _ in 0..100 {
+        if on(&daemon).await.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(on(&daemon).await.as_deref(), Some("fast"));
+    daemon.disconnect().await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}

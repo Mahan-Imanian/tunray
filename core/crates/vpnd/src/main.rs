@@ -68,9 +68,13 @@ async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Value) 
             }
             Request::SpeedTestCurrent => serde_json::to_value(daemon.speed_test_current().await?)?,
             Request::RemoveFailed => serde_json::to_value(daemon.remove_failed().await?)?,
-            Request::Connect { id } => {
+            Request::Connect { id, auto } => {
                 daemon.forget_home();
-                daemon.connect(id, false).await?;
+                if auto {
+                    daemon.connect_auto(id).await?
+                } else {
+                    daemon.connect(id, false).await?
+                }
                 serde_json::Value::Null
             }
             Request::Disconnect => {

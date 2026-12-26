@@ -20,7 +20,8 @@ export type PageCtx = {
   logs: LogLine[]
   call: <T = unknown>(req: Request, opts?: { quiet?: boolean }) => Promise<T>
   go: (p: Page) => void
-  connect: (id: string) => void
+  /** `auto` when the server is TunRay's own choice. */
+  connect: (id: string, opts?: { auto?: boolean }) => void
   disconnect: () => void
   testAll: () => void
   /** Download speed through the live connection: the size it downloads, whether it runs now, and a way to start it. */

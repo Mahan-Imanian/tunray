@@ -17,6 +17,7 @@ const TITLES = {
   kill_switch_blocking: () => 'VPN mode dropped, so traffic is blocked',
   tests_blocked: () => "Failed tests weren't saved",
   moved_faster: () => 'Moved to {name}',
+  trying_next: () => 'Connecting to {name}',
 } as const
 
 const WHY = {
@@ -71,7 +72,7 @@ const CAUSES: Record<Cause, { why: (vpn?: string) => string; next?: (vpn?: strin
   masque_old_service: { why: () => t('WARP servers and entry servers in VPN mode need a newer TunRay service.'), next: () => t('Reinstall TunRay to update it, or use App ports or Whole PC with this server.') },
   no_ipv6: { why: () => t("The server's address is IPv6, and this internet connection has none."), next: () => t('Pick IPv4 in WARP settings if it is a WARP server, or use another server.') },
   fragment_old_service: { why: () => t('Splitting the TLS hello in VPN mode needs a newer TunRay service.'), next: () => t('Reinstall TunRay to update it, or turn the split off in Settings, under Censorship.'), settings: 'censorship' },
-  finalmask_old_service: { why: () => t('F&F and the splits or cipher suites a link carries need a newer TunRay service in VPN mode.'), next: () => t('Reinstall TunRay to update it, or turn F&F off in Settings, under Censorship.'), settings: 'censorship' },
+  finalmask_old_service: { why: () => t("This server's TLS split, F&F or cipher suites need a newer TunRay service in VPN mode."), next: () => t('Reinstall TunRay to update it.') },
   insecure_link: { why: () => t('This link turns certificate checks off (insecure=1), which Xray no longer allows.'), next: () => t("If the server uses its own certificate, pick Trust certificate in the server's menu. Otherwise ask your provider for a link with pcs.") },
 }
 
@@ -97,6 +98,12 @@ export function setWarpFinder(f: typeof findWarp) {
   findWarp = f
 }
 
+/** Connects to the fastest working server other than this one. Gives nothing when there is none. */
+let nextBest: ((name: string) => (() => void) | undefined) | null = null
+export function setNextBest(f: typeof nextBest) {
+  nextBest = f
+}
+
 export type Failure = { title: string; lead?: string; detail?: string; action?: { label: string; run: () => void } }
 
 /** A cause's explanation and next step, and a button to the setting that fixes it. */
@@ -119,6 +126,7 @@ export function explainFailure(e: Notice): Failure {
   const title = e.kind ? t(TITLES[e.kind](), { name: e.server ?? '', n: e.amount ?? 0 }) : known(e.title)
   if (e.kind === 'sub_expiring' || e.kind === 'sub_quota') return { title, lead: t('Renew it with your provider to keep using its servers.') }
   if (e.kind === 'moved_faster') return { title, lead: t('A background retest found it answers in {ms} ms, much faster than {name}.', { ms: e.amount ?? 0, name: e.kept ?? '' }) }
+  if (e.kind === 'trying_next') return { title, lead: t("{name} didn't answer, so TunRay tested your other servers.", { name: e.kept ?? '' }) }
   if (e.kind === 'tests_blocked') return { title, lead: t('The kill switch blocked traffic during the test, so a failed result may not mean the server is down. Results left out: {n}.', { n: e.amount ?? 0 }) }
   if (e.kind === 'kill_switch_blocking') {
     // Why VPN mode dropped, then what happens now. The usual next step would be to connect again, which TunRay already does.
@@ -132,7 +140,8 @@ export function explainFailure(e: Notice): Failure {
   const { lines: why, action: fix } = explainCause(cause, !!e.diagnosis, e.other_vpn)
   // What gets through to WARP changes with the network, so a dead WARP server is looked for again.
   const find = !fix && e.server && (!cause || SERVER_CAUSES.has(cause)) ? findWarp?.(e.server) : undefined
-  const action = fix ?? (find && { label: t('Find what works'), run: find })
+  const other = !fix && !find && e.kind === 'connect_failed' && e.server && e.diagnosis !== 'offline' ? nextBest?.(e.server) : undefined
+  const action = fix ?? (find ? { label: t('Find what works'), run: find } : other && { label: t('Connect to the fastest'), run: other })
   lines.push(...why)
   if (find && (!e.diagnosis || e.diagnosis === 'server')) lines.push(t('What gets through to WARP changes with the network. TunRay can look for a way that works now.'))
   else if (e.diagnosis) lines.push(WHY[e.diagnosis]())

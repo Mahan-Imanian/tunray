@@ -63,7 +63,7 @@ const nameFilter = (f: string) => {
 // The engine's protocol names by the kind a backup stores.
 const KIND: Record<string, string> = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', shadowsocks: 'Shadowsocks', hysteria2: 'Hysteria2', wireguard: 'WireGuard', socks: 'SOCKS', http: 'HTTP', openvpn: 'OpenVPN' }
 
-// ?fail=local or ?fail=server makes every connect fail, to check the failure toasts.
+// ?fail=local or ?fail=server makes every connect fail, to check the failure toasts. ?fail=once fails only the first.
 const FAIL = new URLSearchParams(location.search).get('fail')
 const LOCAL_FAIL = "Xray did not open port 7754 within 8000 ms.\nXray's last lines:\nFailed to start: main: failed to load config files\n> infra/conf: failed to listen on 127.0.0.1:10880\n> bind: Only one usage of each socket address is normally permitted."
 const INSECURE = "This link turns certificate checks off (insecure=1), which Xray no longer allows. Trust the server's certificate from its menu, or ask your provider for a link with pcs."
@@ -321,6 +321,14 @@ export function createDemoBackend(): Backend {
   }
 
   let connGen = 0
+  // Like the engine: a server the app chose itself is replaced by the best of the others.
+  async function tryNext(failed: ServerView, gen: number) {
+    await sleep(1200)
+    const next = servers.flatMap((s) => (s !== failed && s.real?.result === 'ok' ? [{ s, ms: s.real.ms }] : [])).sort((a, b) => a.ms - b.ms)[0]
+    if (!next || gen !== connGen) return
+    emit({ type: 'notice', level: 'info', title: `Connecting to ${next.s.name}`, detail: `${failed.name} didn't answer`, kind: 'trying_next', server: next.s.name, kept: failed.name })
+    void connect({ type: 'connect', id: next.s.id })
+  }
   async function connect(r: Req<'connect'>) {
     const s = servers.find((x) => x.id === r.id)
     if (!s) throw new Error('That server is gone')
@@ -331,7 +339,7 @@ export function createDemoBackend(): Backend {
     const gen = ++connGen
     await sleep(900)
     if (gen !== connGen) return null
-    const res = outcome(s)
+    const res: LastResult = FAIL === 'once' && gen === 1 ? { result: 'failed', reason: 'Timed out after 6 s' } : outcome(s)
     conn.target_id = null
     if (CAUSE) {
       Object.assign(conn, { phase: 'off', live_id: null, since: null, verified_ms: null })
@@ -347,7 +355,13 @@ export function createDemoBackend(): Backend {
         log('error', 'app', `Couldn't reach ${s.name}: still connected through ${prev.name}`)
       } else {
         Object.assign(conn, { phase: 'off', live_id: null, since: null, verified_ms: null })
-        emit({ type: 'notice', level: 'error', title: `Couldn't connect to ${s.name}`, detail: 'reason' in res ? res.reason : null, kind: 'connect_failed', server: s.name, ...diagnosis(res) })
+        const d = diagnosis(res)
+        emit({ type: 'notice', level: 'error', title: `Couldn't connect to ${s.name}`, detail: 'reason' in res ? res.reason : null, kind: 'connect_failed', server: s.name, ...d })
+        if ('diagnosis' in d) {
+          s.real = res
+          s.tested_at = Date.now()
+          if (r.auto && settings.auto_switch) void tryNext(s, gen)
+        }
         log('error', 'app', `Couldn't connect to ${s.name}: ${'reason' in res ? res.reason : ''}`)
       }
     } else {

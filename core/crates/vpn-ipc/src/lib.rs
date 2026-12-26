@@ -84,6 +84,9 @@ pub enum Request {
     RemoveFailed,
     Connect {
         id: String,
+        /// The app chose this server, not the user, so another may take its place when it doesn't answer.
+        #[serde(default)]
+        auto: bool,
     },
     Disconnect,
     SetSystemProxy {

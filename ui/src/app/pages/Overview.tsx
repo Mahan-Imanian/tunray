@@ -82,7 +82,7 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
                 {t('Cancel')}
               </button>
             ) : (
-              <button className="btn primary" disabled={!next || ctx.engineDown} onClick={() => next && ctx.connect(next.id)}>
+              <button className="btn primary" disabled={!next || ctx.engineDown} onClick={() => next && ctx.connect(next.id, { auto: next === fastest })}>
                 <Zap size={15} aria-hidden />
                 {fastest ? t('Connect · fastest, {ms} ms', { ms: fastest.delay ?? '' }) : t('Connect')}
               </button>

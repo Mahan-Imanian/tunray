@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+//! What follows a connect that failed: the server is marked as failed, and when TunRay chose it, the next one is tried.
+
+use std::sync::Arc;
+use std::sync::atomic::Ordering::SeqCst;
+
+use anyhow::Result;
+use tokio::task::JoinHandle;
+use vpn_core::Profile;
+use vpn_core::tester::{self, CancellationToken, Outcome, TestOptions};
+
+use super::{ConnPhase, Daemon, FAILOVER_RACERS, LastResult, RESULTS, cause_of, last_tests, now_ms, plain_error, shaping};
+use crate::diagnose::Diagnosis;
+
+impl Daemon {
+    /// Connects to a server TunRay chose, so another may take its place when it doesn't answer.
+    pub async fn connect_auto(self: &Arc<Self>, id: String) -> Result<()> {
+        self.connect(id, false).await?;
+        self.auto_pick.store(self.conn_gen.load(SeqCst), SeqCst);
+        Ok(())
+    }
+
+    /// Whether TunRay chose the server of this connect itself.
+    pub(super) fn picked_itself(&self, generation: u64) -> bool {
+        self.auto_pick.load(SeqCst) == generation
+    }
+
+    /// `check` is the failure's own direct check of the network. It decides whether the server is to blame.
+    pub(super) fn after_failed_connect(self: &Arc<Self>, server: &Profile, why: &str, check: Option<JoinHandle<Diagnosis>>, auto: bool) {
+        let (me, server, why) = (self.clone(), server.clone(), plain_error(why));
+        let asked = self.conn_gen.load(SeqCst);
+        tokio::spawn(async move {
+            let network = match check {
+                Some(c) => c.await.unwrap_or(Diagnosis::Offline),
+                None if cause_of(&why) == Some("insecure_link") => Diagnosis::Server,
+                None => return,
+            };
+            me.settle_failed_connect(&server, why, network, auto, asked).await;
+        });
+    }
+
+    pub(super) async fn settle_failed_connect(self: &Arc<Self>, server: &Profile, why: String, network: Diagnosis, auto: bool, asked: u64) {
+        if network == Diagnosis::Server {
+            let mut inner = self.inner.lock().await;
+            if inner.profiles.iter().any(|p| p.id == server.id) {
+                let e = inner.results.entry(server.id.clone()).or_default();
+                e.real = Some(LastResult::Failed { reason: why });
+                e.tested_at = Some(now_ms());
+                self.persist_later(&inner, &[RESULTS]);
+            }
+            drop(inner);
+            self.broadcast_state().await;
+        }
+        // On a filtered network another server may still get through. Without internet none does.
+        if auto && network != Diagnosis::Offline {
+            self.try_next_server(server, asked).await;
+        }
+    }
+
+    /// Tests the likely stand-ins once and connects to the best, unless the user did something else meanwhile.
+    async fn try_next_server(self: &Arc<Self>, failed: &Profile, asked: u64) {
+        let idle = async || {
+            let inner = self.inner.lock().await;
+            inner.phase == ConnPhase::Off && inner.queued.is_none() && self.conn_gen.load(SeqCst) == asked && !self.blocked.load(SeqCst)
+        };
+        let (tests, opts) = {
+            let inner = self.inner.lock().await;
+            // A failed WARP server starts a search for a way that works, which ends in a connect of its own.
+            if !inner.settings.auto_switch || (inner.settings.warp_scout && vpn_core::warp::Options::of(failed).is_some()) {
+                return;
+            }
+            let tests: Vec<Profile> = crate::resilience::failover_candidates(failed, &inner.profiles, &last_tests(&inner.results), FAILOVER_RACERS).iter().map(|p| inner.ready(p)).collect();
+            let opts = TestOptions {
+                concurrency: 16,
+                timeout: crate::resilience::TRY_TIMEOUT,
+                probe_url: inner.settings.probe_url.clone(),
+                interface: None,
+                hold: None,
+                shaping: shaping(&inner.settings),
+                lookups: inner.settings.vpn_mode,
+                flow: None,
+            };
+            (tests, opts)
+        };
+        let Ok((_, bin)) = self.cores.active_binary() else { return };
+        if tests.is_empty() || !idle().await {
+            return;
+        }
+        self.push_log("info", "app", format!("{} didn't answer, so TunRay is testing {} other server(s)", failed.name, tests.len()));
+        let results = tester::real_delay_all(&bin, &tests, &opts, &CancellationToken::new(), |_| {}).await.unwrap_or_default();
+        let answers: Vec<(Profile, u32)> = results
+            .iter()
+            .filter_map(|r| match r.outcome {
+                Outcome::Ok { ms } => Some((tests.iter().find(|p| p.id == r.id)?.clone(), ms)),
+                _ => None,
+            })
+            .collect();
+        let Some((next, _)) = crate::resilience::best_answer(failed, &answers) else {
+            self.push_log("warning", "app", "No other server answered either".into());
+            return;
+        };
+        if !idle().await {
+            return;
+        }
+        let _ = self.events.send(vpn_ipc::Event::Notice {
+            level: "info".into(),
+            title: format!("Connecting to {}", next.name),
+            detail: Some(format!("{} didn't answer", failed.name)),
+            kind: Some("trying_next".into()),
+            server: Some(next.name.clone()),
+            kept: Some(failed.name.clone()),
+            diagnosis: None,
+            amount: None,
+            cause: None,
+            other_vpn: None,
+        });
+        let _ = self.connect(next.id.clone(), false).await;
+    }
+}

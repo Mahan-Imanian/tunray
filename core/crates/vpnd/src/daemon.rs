@@ -305,7 +305,7 @@ fn shaping(s: &Settings) -> vpn_core::antifilter::Shaping {
 }
 
 /// Said when a server's splits or cipher suites would go to a service from before them, which would drop them.
-const FINALMASK_OLD_SERVICE: &str = "F&F and the splits or cipher suites a link carries need a newer TunRay service in VPN mode";
+const FINALMASK_OLD_SERVICE: &str = "This server's TLS split, F&F or cipher suites need a newer TunRay service in VPN mode";
 
 /// Whether the copy sent to the service carries fields only a newer service passes to Xray.
 fn needs_finalmask(wire: &Profile) -> bool {
@@ -972,6 +972,7 @@ impl Inner {
 mod exit;
 #[cfg(test)]
 mod failover_test;
+mod fallback;
 mod home;
 mod net_results;
 mod warp_ip;
@@ -1071,6 +1072,8 @@ pub struct Daemon {
     svc_version: std::sync::Mutex<Option<(std::sync::Weak<crate::vpnsvc::SvcLink>, u32)>>,
     /// When a connection last went live on a server, in Unix ms. A background move waits 10 minutes after it.
     last_switch: std::sync::atomic::AtomicU64,
+    /// The generation of the last connect to a server TunRay chose itself.
+    auto_pick: std::sync::atomic::AtomicU64,
     /// When the last background retest started, in Unix ms.
     retest_last: std::sync::atomic::AtomicU64,
     /// A server that just answered a race, with its time, so the switch to it needn't check it again.
@@ -1268,6 +1271,7 @@ impl Daemon {
             traffic: Default::default(),
             svc_version: Default::default(),
             last_switch: Default::default(),
+            auto_pick: Default::default(),
             retest_last: Default::default(),
             proven: Default::default(),
             heal: Default::default(),
@@ -1321,7 +1325,7 @@ impl Daemon {
 
     /// While recovering on its own this only logs, unless `always` is set.
     /// Returns the task checking the network directly, when one runs.
-    fn failure(self: &Arc<Self>, kind: &'static str, server: String, kept: Option<String>, title: String, detail: String, always: bool) -> Option<tokio::task::JoinHandle<()>> {
+    fn failure(self: &Arc<Self>, kind: &'static str, server: String, kept: Option<String>, title: String, detail: String, always: bool) -> Option<tokio::task::JoinHandle<crate::diagnose::Diagnosis>> {
         if !always && self.recovering.load(std::sync::atomic::Ordering::SeqCst) {
             self.push_log("warning", "app", format!("{title}: {detail}"));
             return None;
@@ -1363,6 +1367,7 @@ impl Daemon {
                 cause,
                 other_vpn: None,
             });
+            d
         }))
     }
 
@@ -2853,14 +2858,9 @@ impl Daemon {
                             inner.switching_from = None;
                             drop(inner);
                             me.push_log("error", "app", format!("Couldn't connect to {}: {error:#}", profile.name));
-                            me.failure(
-                                "connect_failed",
-                                profile.name.clone(),
-                                None,
-                                format!("Couldn't connect to {}", profile.name),
-                                with_known_reason(&profile, plain_error(&format!("{error:#}"))),
-                                false,
-                            );
+                            let why = with_known_reason(&profile, plain_error(&format!("{error:#}")));
+                            let check = me.failure("connect_failed", profile.name.clone(), None, format!("Couldn't connect to {}", profile.name), why.clone(), false);
+                            me.after_failed_connect(&profile, &why, check, me.picked_itself(generation));
                             me.scout_after_failed_connect(&profile, &format!("{error:#}"));
                             me.broadcast_state().await;
                             return;
@@ -3004,9 +3004,11 @@ impl Daemon {
                         self.queue(id).await;
                     }
                     None => {
+                        let auto = self.picked_itself(generation);
                         let _ = self.disconnect().await;
                         self.scout_after_failed_connect(&profile, &why);
-                        self.failure("connect_failed", profile.name.clone(), None, format!("Couldn't connect to {}", profile.name), why, false);
+                        let check = self.failure("connect_failed", profile.name.clone(), None, format!("Couldn't connect to {}", profile.name), why.clone(), false);
+                        self.after_failed_connect(&profile, &why, check, auto);
                     }
                 }
             }
@@ -3015,7 +3017,7 @@ impl Daemon {
 
     /// Queues `id` once `check` (a direct check of the network) has finished, so the check doesn't run through the
     /// tunnel that connect brings up. Dropped if another connect or a disconnect came first.
-    async fn queue_after(self: &Arc<Self>, check: Option<tokio::task::JoinHandle<()>>, id: String) {
+    async fn queue_after(self: &Arc<Self>, check: Option<tokio::task::JoinHandle<crate::diagnose::Diagnosis>>, id: String) {
         let Some(check) = check else { return self.queue(id).await };
         let me = self.clone();
         let asked = self.conn_gen.load(std::sync::atomic::Ordering::SeqCst);
@@ -4527,7 +4529,8 @@ impl Daemon {
                                 self.retry_blocked(blocked, p.id.clone());
                             }
                             None => {
-                                self.failure("connect_failed", p.name.clone(), None, format!("Couldn't connect to {}", p.name), why, false);
+                                let check = self.failure("connect_failed", p.name.clone(), None, format!("Couldn't connect to {}", p.name), why.clone(), false);
+                                self.after_failed_connect(p, &why, check, self.picked_itself(self.conn_gen.load(std::sync::atomic::Ordering::SeqCst)));
                                 self.retry_blocked(blocked, p.id.clone());
                                 self.scout_after_failed_connect(p, status.error.as_deref().unwrap_or_default());
                             }
@@ -4628,7 +4631,7 @@ impl Daemon {
         };
         let (kill, fragment) = match version {
             Ok(v) if shaped && v < vpn_svc::proto::FINALMASK_VERSION => {
-                let e = format!("{FINALMASK_OLD_SERVICE}. Reinstall TunRay to update it, or turn F&F off in Settings, under Censorship.");
+                let e = format!("{FINALMASK_OLD_SERVICE}. Reinstall TunRay to update it.");
                 (Err(e.clone()), Err(e))
             }
             Ok(v) => (proxy_server_check(&profile, v).and_then(|_| kill_options(&settings, v)), fragment_for_start(&settings, &profile, v)),
@@ -4864,7 +4867,7 @@ impl Daemon {
                 // Only a refusal Windows reported as a firewall (WSAEACCES) is called one. Other failures on this PC next to
                 // another VPN only say that VPN may be the reason, since a slow or failing resolver looks the same.
                 let other = !text.contains(vpn_svc::proto::FIREWALL_BLOCKED) && other_label.is_some() && other_vpn_may_block(&text);
-                let check = if other && let Some(vpn) = other_label.as_ref() {
+                let mut check = if other && let Some(vpn) = other_label.as_ref() {
                     self.other_vpn_failure("vpn_failed", profile.name.clone(), None, format!("Couldn't start VPN mode through {}", profile.name), plain_error(&text), vpn);
                     None
                 } else if text.contains(vpn_svc::proto::FIREWALL_BLOCKED) {
@@ -4928,6 +4931,9 @@ impl Daemon {
                 // when another VPN is the likely reason.
                 if kept.is_none() && back.is_none() && !other && !text.contains(vpn_svc::proto::FIREWALL_BLOCKED) {
                     self.scout_after_failed_connect(&profile, &text);
+                    if let Some(check) = check.take() {
+                        self.after_failed_connect(&profile, &text, Some(check), self.picked_itself(generation));
+                    }
                 }
                 // The previous server starts again only after the direct check, which would otherwise run through
                 // its tunnel while that comes up, and only if nothing else was asked for meanwhile.
@@ -5004,7 +5010,7 @@ impl Daemon {
                 return;
             }
             match inner.settings.connect_on_launch.as_str() {
-                "last" => inner.settings.last_server.clone().filter(|id| inner.profiles.iter().any(|p| &p.id == id)),
+                "last" => inner.settings.last_server.clone().filter(|id| inner.profiles.iter().any(|p| &p.id == id)).map(|id| (id, false)),
                 "fastest" => inner
                     .profiles
                     .iter()
@@ -5013,13 +5019,12 @@ impl Daemon {
                         _ => None,
                     })
                     .min()
-                    .map(|(_, id)| id),
+                    .map(|(_, id)| (id, true)),
                 _ => None,
             }
         };
-        if let Some(id) = target {
-            let _ = self.connect(id, false).await;
-        }
+        let Some((id, fastest)) = target else { return };
+        let _ = if fastest { self.connect_auto(id).await } else { self.connect(id, false).await };
     }
 
     /// An engine that crashed leaves its VPN-mode session running in the service, with the tunnel and any block it

@@ -19,7 +19,7 @@ type Props = {
   mode: Mode
   fastest: Row | undefined
   go: (p: Page) => void
-  connect: (id: string) => void
+  connect: (id: string, opts?: { auto?: boolean }) => void
   disconnect: () => void
   testAll: () => void
   /** Download speed of the selected servers, how many that is, and of the live connection when there is one. */
@@ -73,7 +73,7 @@ export function Palette(p: Props) {
             <Command.Group heading={t('Connection')}>
               {p.phase !== 'on' &&
                 p.fastest && (
-                  <Command.Item value={`connect fastest ${p.fastest.name}`} keywords={[t('Connect to the fastest')]} onSelect={run(() => p.connect(p.fastest!.id))}>
+                  <Command.Item value={`connect fastest ${p.fastest.name}`} keywords={[t('Connect to the fastest')]} onSelect={run(() => p.connect(p.fastest!.id, { auto: true }))}>
                     <Zap size={15} />
                     {t('Connect to the fastest')}
                     <span className="cmd-meta">
