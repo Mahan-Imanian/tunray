@@ -742,7 +742,8 @@ export const CSS = `
 .hy-cmd [cmdk-item][data-disabled=true] { color:var(--t3); cursor:default; }
 .hy-cmd [cmdk-empty] { padding:24px; text-align:center; color:var(--t3); }
 .hy-cmd .cmd-meta { margin-left:auto; font-size:12px; color:var(--t3); white-space:nowrap; }
-.hy-cmd .cmd-key { margin-left:auto; font-size:12px; color:var(--t2); padding:1px 6px; border-radius:4px; box-shadow:inset 0 0 0 1px var(--fg-18); white-space:nowrap; }
+.hy-cmd .cmd-key { margin-left:auto; font:inherit; font-size:12px; color:var(--t2); padding:0; box-shadow:none; opacity:1; white-space:nowrap; }
+.tip-key { opacity:.7; white-space:nowrap; margin-inline-start:6px; }
 .hy-cmd ::-webkit-scrollbar { width:12px; } .hy-cmd ::-webkit-scrollbar-thumb { border-radius:8px; border:3px solid transparent; background-clip:padding-box; background-color:var(--fg-14); }
 
 /* The tags give way first, so a name keeps at least 150px. */
@@ -946,7 +947,6 @@ export const CSS = `
 .hy .bar > div:first-child { min-width:0; flex:0 1 auto; }
 .hy .set-nav button { white-space:nowrap; }
 .hy .set-nav { width:auto; min-width:184px; max-width:220px; }
-@media (max-width:1100px) { .hy .bar .btn kbd { display:none; } }
 
 .hy .fit { display:block; min-width:0; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; unicode-bidi:plaintext; }
 .hy .who b { display:flex; align-items:center; gap:6px; min-width:0; }
@@ -1317,7 +1317,6 @@ export const CSS = `
 .hy .list.has-bulk { padding-bottom:72px; }
 .hy .bulk b { white-space:nowrap; font-size:12.5px; margin-inline-end:6px; font-variant-numeric:tabular-nums; }
 .hy .bulk .btn { height:30px; }
-.hy .bulk kbd { color:var(--t1); }
 .hy .bulk .btn.danger { color:var(--md-error); }
 .hy .bulk .btn.danger.armed { background:var(--danger); color:var(--on-accent); }
 @keyframes hy-rise { from { opacity:0; transform:translate(-50%, 8px); } to { opacity:1; transform:translate(-50%, 0); } }
@@ -1465,7 +1464,7 @@ export const CSS = `
   .hy .side.rail .cm.rail .cm-btn { height:44px; }
   .hy .side.rail .cm-where { display:none; }
 }
-.hy .side.rail .cmdk-btn span, .hy .side.rail .cmdk-btn kbd { display:none; }
+.hy .side.rail .cmdk-btn span { display:none; }
 .hy .side.rail .nav-sub-wrap { display:none; }
 .hy .side.rail .nav { position:relative; flex-direction:column; justify-content:center; gap:4px; height:56px; padding:4px 2px; font-size:12px; line-height:16px; text-align:center; border-radius:16px; }
 .hy .side.rail .nav svg { width:20px; height:20px; }
@@ -1511,7 +1510,6 @@ export const CSS = `
 .hy { font-size:14px; line-height:20px; }
 .hy .srow small, .hy .set-sec header p { font-size:14px; line-height:20px; }
 .hy .bar > div:first-child .sub { white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
-@media (max-width:1100px) { .hy .search kbd { display:none; } }
 .hy .skip { position:fixed; top:8px; inset-inline-start:8px; z-index:100; height:36px; padding:0 14px; border:0; border-radius:8px; background:var(--md-primary); color:var(--md-on-primary); font-weight:600; cursor:pointer; transform:translateY(-200%); }
 .hy .skip:focus-visible { transform:none; outline:2px solid var(--md-on-surface); outline-offset:2px; }
 

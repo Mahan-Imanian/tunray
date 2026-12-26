@@ -199,7 +199,7 @@ export function AddDialog({
       >
         <div className="add-head">
           <DialogTitle>{t('Add servers')}</DialogTitle>
-          <DialogDescription>{t('Links, a subscription, a QR code or another app. Ctrl V works anywhere here.')}</DialogDescription>
+          <DialogDescription>{t('Free WARP, links, a subscription, a QR code or another app.')}</DialogDescription>
         </div>
         <div className="add-body">
           <div className="add-rail" role="tablist" aria-orientation="vertical" aria-label={t('Where your servers are')}>

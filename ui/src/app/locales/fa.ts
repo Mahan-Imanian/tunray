@@ -270,7 +270,6 @@ const dict: Record<string, string> = {
   'Changes save as you make them': 'تغییرات بلافاصله ذخیره می‌شوند',
   'Settings sections': 'بخش‌های تنظیمات',
   'The language of the app. Server names and engine messages stay as they are.': 'زبان برنامه. نام سرورها و پیام‌های هسته تغییر نمی‌کنند.',
-  'Who uses the connection once you connect. You can also switch this from Ctrl K.': 'پس از اتصال، چه برنامه‌هایی از آن استفاده کنند. این را با Ctrl K هم می‌توانید عوض کنید.',
   'Only apps you point at the local ports. Windows settings stay as they are.': 'فقط برنامه‌هایی که روی پورت‌های محلی تنظیمشان می‌کنید. تنظیمات ویندوز دست نمی‌خورد.',
   'Sets the Windows proxy, so browsers and most apps use it. Your old setting comes back when you disconnect, even after a crash.': 'پروکسی ویندوز را تنظیم می‌کند تا مرورگرها و بیشتر برنامه‌ها از آن استفاده کنند. با قطع اتصال، حتی اگر برنامه از کار افتاده باشد، تنظیم قبلی‌تان برمی‌گردد.',
   'VPN mode': 'حالت VPN',
@@ -533,7 +532,6 @@ const dict: Record<string, string> = {
   "This app does not support its protocol yet.": "این برنامه هنوز از پروتکل آن پشتیبانی نمی‌کند.",
   "Paste your subscription address here once, and it updates from then on.": "آدرس اشتراکتان را یک بار اینجا بچسبانید؛ از آن به بعد خودش به‌روز می‌شود.",
   "Update": "به‌روزرسانی",
-  "Download your subscriptions again (Ctrl U)": "دانلود دوبارهٔ اشتراک‌ها (Ctrl U)",
   "Add a subscription to keep servers up to date": "یک اشتراک اضافه کنید تا سرورها به‌روز بمانند",
   "Version {v}": "نسخهٔ {v}",
   "No servers to bring over from v2rayN or NekoRay on this PC.": "روی این رایانه سروری برای آوردن از v2rayN یا NekoRay نیست.",
@@ -634,7 +632,6 @@ const dict: Record<string, string> = {
   "Add {n} servers": "افزودن {n} سرور",
   "There is no text on the clipboard. For a QR code screenshot, press Ctrl V.": "در کلیپ‌بورد متنی نیست. برای اسکرین‌شات کد QR، Ctrl V را بزنید.",
   "Press Ctrl V to paste.": "برای چسباندن Ctrl V را بزنید.",
-  "Links, a subscription, a QR code or another app. Ctrl V works anywhere here.": "لینک، اشتراک، کد QR یا برنامهٔ دیگر. Ctrl V همه‌جای این پنجره کار می‌کند.",
   "Paste links or a subscription address": "لینک‌ها یا آدرس اشتراک را بچسبانید",
   "Supported formats": "قالب‌های پشتیبانی‌شده",
   "Paste from clipboard": "چسباندن از کلیپ‌بورد",
@@ -1185,7 +1182,6 @@ const dict: Record<string, string> = {
   "It usually takes 20 to 45 seconds and up to 10 MB. You can close this panel and keep using TunRay. The result will be waiting here.": "معمولاً 20 تا 45 ثانیه زمان می‌برد و تا 10 مگابایت مصرف دارد. می‌توانید این کادر را ببندید و با TunRay کار کنید؛ نتیجه همین‌جا منتظر می‌ماند.",
   "It usually takes 20 to 45 seconds and up to 10 MB, and needs no account. Cloudflare gets a device key and the test traffic.": "معمولاً 20 تا 45 ثانیه زمان می‌برد، تا 10 مگابایت مصرف دارد و حساب نمی‌خواهد. Cloudflare یک کلید دستگاه و ترافیک تست را دریافت می‌کند.",
   "Add a server another way": "افزودن سرور به روش دیگر",
-  "Or press Ctrl V anywhere.": "یا هر جا Ctrl V بزنید.",
   "TunRay connects through servers. Paste share links or a subscription URL, bring over what you already use in another app, or let TunRay set up WARP for you.": "TunRay از راه سرورها وصل می‌شود. لینک‌های اشتراک‌گذاری یا آدرس اشتراک را بچسبانید، سرورهایی را که در برنامهٔ دیگری دارید بیاورید، یا بگذارید TunRay برایتان WARP را راه بیندازد.",
   "What gets through to WARP changes with the network. TunRay can look for a way that works now.": "راه رسیدن به WARP با شبکه تغییر می‌کند. TunRay می‌تواند راهی پیدا کند که الان کار کند.",
   "{name} is updated, and it passed a test with real data.": "{name} به‌روز شد و با دادهٔ واقعی تست شد.",
@@ -1270,6 +1266,10 @@ const dict: Record<string, string> = {
   "Press Delete again": "دوباره Delete را بزنید",
   "Selection cleared": "انتخاب پاک شد",
   "1 server selected": "1 سرور انتخاب شد",
+  "Find a server, a page or an action": "یافتن سرور، صفحه یا دستور",
+  "Download your subscriptions again": "دانلود دوبارهٔ اشتراک‌ها",
+  "Free WARP, links, a subscription, a QR code or another app.": "WARP رایگان، لینک، اشتراک، کد QR یا برنامهٔ دیگر.",
+  "Who uses the connection once you connect.": "پس از اتصال، چه برنامه‌هایی از آن استفاده کنند.",
 }
 
 export default dict

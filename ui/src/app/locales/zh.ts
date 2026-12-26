@@ -270,7 +270,6 @@ const dict: Record<string, string> = {
   'Changes save as you make them': '更改会自动保存',
   'Settings sections': '设置分区',
   'The language of the app. Server names and engine messages stay as they are.': '应用界面的语言。服务器名称和内核消息保持原样。',
-  'Who uses the connection once you connect. You can also switch this from Ctrl K.': '连接后哪些应用使用此连接。也可以通过 Ctrl K 切换。',
   'Only apps you point at the local ports. Windows settings stay as they are.': '仅限指向本地端口的应用。不改动 Windows 设置。',
   'Sets the Windows proxy, so browsers and most apps use it. Your old setting comes back when you disconnect, even after a crash.': '设置 Windows 系统代理，浏览器和大多数应用都会使用。断开后会恢复原有设置，即使程序崩溃也一样。',
   'VPN mode': 'VPN 模式',
@@ -533,7 +532,6 @@ const dict: Record<string, string> = {
   "This app does not support its protocol yet.": "本应用暂不支持它的协议。",
   "Paste your subscription address here once, and it updates from then on.": "在这里粘贴一次订阅地址，之后会自动更新。",
   "Update": "更新",
-  "Download your subscriptions again (Ctrl U)": "重新下载订阅（Ctrl U）",
   "Add a subscription to keep servers up to date": "添加订阅，让服务器保持最新",
   "Version {v}": "版本 {v}",
   "No servers to bring over from v2rayN or NekoRay on this PC.": "本机的 v2rayN 或 NekoRay 中没有可导入的服务器。",
@@ -634,7 +632,6 @@ const dict: Record<string, string> = {
   "Add {n} servers": "添加 {n} 个服务器",
   "There is no text on the clipboard. For a QR code screenshot, press Ctrl V.": "剪贴板中没有文本。如果是二维码截图，请按 Ctrl V。",
   "Press Ctrl V to paste.": "按 Ctrl V 粘贴。",
-  "Links, a subscription, a QR code or another app. Ctrl V works anywhere here.": "链接、订阅、二维码或其他应用。在这里任意位置都可以按 Ctrl V。",
   "Paste links or a subscription address": "粘贴链接或订阅地址",
   "Supported formats": "支持的格式",
   "Paste from clipboard": "从剪贴板粘贴",
@@ -1185,7 +1182,6 @@ const dict: Record<string, string> = {
   "It usually takes 20 to 45 seconds and up to 10 MB. You can close this panel and keep using TunRay. The result will be waiting here.": "通常需要 20 到 45 秒，最多使用 10 MB。可以关闭此面板并继续使用 TunRay，结果会留在这里。",
   "It usually takes 20 to 45 seconds and up to 10 MB, and needs no account. Cloudflare gets a device key and the test traffic.": "通常需要 20 到 45 秒，最多使用 10 MB，无需账号。Cloudflare 会收到设备密钥和测试流量。",
   "Add a server another way": "用其他方式添加服务器",
-  "Or press Ctrl V anywhere.": "或在任意位置按 Ctrl V。",
   "TunRay connects through servers. Paste share links or a subscription URL, bring over what you already use in another app, or let TunRay set up WARP for you.": "TunRay 通过服务器连接。粘贴分享链接或订阅地址，导入你在其他应用中使用的服务器，或让 TunRay 为你设置 WARP。",
   "What gets through to WARP changes with the network. TunRay can look for a way that works now.": "能连上 WARP 的方式会随网络变化。TunRay 可以查找现在可用的方式。",
   "{name} is updated, and it passed a test with real data.": "{name} 已更新，并通过了真实数据测试。",
@@ -1270,6 +1266,10 @@ const dict: Record<string, string> = {
   "Press Delete again": "再按一次 Delete",
   "Selection cleared": "已取消选择",
   "1 server selected": "已选择 1 个服务器",
+  "Find a server, a page or an action": "查找服务器、页面或操作",
+  "Download your subscriptions again": "重新下载订阅",
+  "Free WARP, links, a subscription, a QR code or another app.": "免费 WARP、链接、订阅、二维码或其他应用。",
+  "Who uses the connection once you connect.": "连接后由谁使用该连接。",
 }
 
 export default dict

@@ -399,7 +399,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
               </div>
             </Section>
 
-            <Section id="connection" title={t('Connection')} desc={t('Who uses the connection once you connect. You can also switch this from Ctrl K.')}>
+            <Section id="connection" title={t('Connection')} desc={t('Who uses the connection once you connect.')}>
               <div className="tiles" role="radiogroup" aria-label={t('Who uses the connection')} onKeyDown={tileKeys}>
                 <button className="tile" role="radio" tabIndex={mode === 'ports' ? 0 : -1} aria-checked={mode === 'ports'} disabled={ctx.engineDown || (blocked && mode !== 'ports')} onClick={() => mode !== 'ports' && void setMode('ports')}>
                   <span className="tile-ic">

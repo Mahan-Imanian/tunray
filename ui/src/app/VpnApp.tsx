@@ -976,11 +976,15 @@ export default function VpnApp() {
           {kind === 'demo' && <span className="demo">{t('Demo data')}</span>}
           <UpdatePill />
         </div>
-        <button className="cmdk-btn" onClick={() => setPaletteOpen(true)}>
-          <Search size={14} aria-hidden />
-          <span>{t('Search or command')}</span>
-          <kbd>Ctrl K</kbd>
-        </button>
+        <Tooltip>
+          <TooltipTrigger render={<button className="cmdk-btn" aria-keyshortcuts="Control+K" onClick={() => setPaletteOpen(true)} />}>
+            <Search size={14} aria-hidden />
+            <span>{t('Search or command')}</span>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">
+            {t('Find a server, a page or an action')} <bdi className="tip-key">Ctrl K</bdi>
+          </TooltipContent>
+        </Tooltip>
         <nav aria-label={t('Main')}>
           <button className="nav" aria-current={page === 'overview' ? 'page' : undefined} onClick={() => setPage('overview')}>
             <LayoutDashboard />
@@ -1085,8 +1089,8 @@ export default function VpnApp() {
           <div style={{ flex: 1 }} />
           <label className="search">
             <Search size={15} aria-hidden />
-            <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQ('')} placeholder={t('Search servers')} aria-label={t('Search servers')} />
-            {q ? (
+            <input ref={searchRef} aria-keyshortcuts="Control+F" title={q ? undefined : 'Ctrl F'} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQ('')} placeholder={t('Search servers')} aria-label={t('Search servers')} />
+            {q && (
               <>
                 <span className="search-n" aria-hidden>
                   {rows.length}
@@ -1095,8 +1099,6 @@ export default function VpnApp() {
                   <X size={12} />
                 </button>
               </>
-            ) : (
-              <kbd aria-hidden>Ctrl F</kbd>
             )}
           </label>
           <span id="hy-test-status" className="sr-only" aria-live="polite">
@@ -1149,17 +1151,26 @@ export default function VpnApp() {
               <RefreshCw size={14} className={subs.some((x) => x.updating) ? 'animate-spin' : undefined} aria-hidden />
               <span className="lbl">{t('Update')}</span>
             </TooltipTrigger>
-            <TooltipContent>{subs.length ? t('Download your subscriptions again (Ctrl U)') : t('Add a subscription to keep servers up to date')}</TooltipContent>
+            <TooltipContent>
+              {subs.length ? (
+                <>
+                  {t('Download your subscriptions again')} <bdi className="tip-key">Ctrl U</bdi>
+                </>
+              ) : (
+                t('Add a subscription to keep servers up to date')
+              )}
+            </TooltipContent>
           </Tooltip>
             </>
           )}
           <Tooltip>
-            <TooltipTrigger render={<button className="btn ghost" onClick={() => !engineDown && setAddOpen(true)} aria-disabled={engineDown} />}>
+            <TooltipTrigger render={<button className="btn ghost" aria-keyshortcuts="Control+V" onClick={() => !engineDown && setAddOpen(true)} aria-disabled={engineDown} />}>
               <Plus size={15} aria-hidden />
               {t('Add servers')}
-              <kbd>Ctrl V</kbd>
             </TooltipTrigger>
-            <TooltipContent>{t('Paste links, add a subscription or import from v2rayN')}</TooltipContent>
+            <TooltipContent>
+              {t('Paste links, add a subscription or import from v2rayN')} <bdi className="tip-key">Ctrl V</bdi>
+            </TooltipContent>
           </Tooltip>
         </header>
 
@@ -1378,9 +1389,8 @@ export default function VpnApp() {
                       <Trash2 size={14} aria-hidden />
                       {bulkConfirm ? t('Click again to remove {n}', { n: picks.length }) : <span className="bl">{t('Remove')}</span>}
                     </button>
-                    <button className="btn ghost" onClick={clearPicks} aria-label={t('Clear selection')}>
+                    <button className="btn ghost icon" onClick={clearPicks} aria-label={t('Clear selection')} title={`${t('Clear selection')} (Esc)`}>
                       <X size={14} aria-hidden />
-                      <kbd>Esc</kbd>
                     </button>
                   </div>
                 )}
@@ -1669,7 +1679,7 @@ function Onboarding({ onPick }: { onPick: (source: Source) => void }) {
           <ClipboardPaste size={20} aria-hidden />
           <span className="t">{t('Paste links')}</span>
           <span className="d">
-            <bdi dir="ltr">vless://, vmess://, trojan://, ss://</bdi>. {t('Or press Ctrl V anywhere.')}
+            <bdi dir="ltr">vless://, vmess://, trojan://, ss://</bdi>
           </span>
         </button>
         <button className="onb-card" onClick={() => onPick('paste')}>

@@ -270,7 +270,6 @@ const dict: Record<string, string> = {
   'Changes save as you make them': 'Изменения сохраняются сразу',
   'Settings sections': 'Разделы настроек',
   'The language of the app. Server names and engine messages stay as they are.': 'Язык интерфейса. Названия серверов и сообщения ядра не переводятся.',
-  'Who uses the connection once you connect. You can also switch this from Ctrl K.': 'Кто пользуется подключением после его установки. Это можно переключить и через Ctrl K.',
   'Only apps you point at the local ports. Windows settings stay as they are.': 'Только приложения, которые вы направили на локальные порты. Настройки Windows не меняются.',
   'Sets the Windows proxy, so browsers and most apps use it. Your old setting comes back when you disconnect, even after a crash.': 'Задаёт прокси Windows, чтобы им пользовались браузеры и большинство приложений. После отключения прежняя настройка вернётся, даже после сбоя.',
   'VPN mode': 'Режим VPN',
@@ -533,7 +532,6 @@ const dict: Record<string, string> = {
   "This app does not support its protocol yet.": "Приложение пока не поддерживает его протокол.",
   "Paste your subscription address here once, and it updates from then on.": "Вставьте адрес подписки сюда один раз — дальше она будет обновляться сама.",
   "Update": "Обновить",
-  "Download your subscriptions again (Ctrl U)": "Загрузить подписки заново (Ctrl U)",
   "Add a subscription to keep servers up to date": "Добавьте подписку, чтобы серверы оставались актуальными",
   "Version {v}": "Версия {v}",
   "No servers to bring over from v2rayN or NekoRay on this PC.": "На этом ПК нет серверов для переноса из v2rayN или NekoRay.",
@@ -634,7 +632,6 @@ const dict: Record<string, string> = {
   "Add {n} servers": "Добавить серверы: {n}",
   "There is no text on the clipboard. For a QR code screenshot, press Ctrl V.": "В буфере обмена нет текста. Для снимка QR-кода нажмите Ctrl V.",
   "Press Ctrl V to paste.": "Нажмите Ctrl V, чтобы вставить.",
-  "Links, a subscription, a QR code or another app. Ctrl V works anywhere here.": "Ссылки, подписка, QR-код или другое приложение. Ctrl V работает в любом месте окна.",
   "Paste links or a subscription address": "Вставьте ссылки или адрес подписки",
   "Supported formats": "Поддерживаемые форматы",
   "Paste from clipboard": "Вставить из буфера",
@@ -1185,7 +1182,6 @@ const dict: Record<string, string> = {
   "It usually takes 20 to 45 seconds and up to 10 MB. You can close this panel and keep using TunRay. The result will be waiting here.": "Обычно это 20–45 секунд и до 10 МБ. Эту панель можно закрыть и пользоваться TunRay дальше, результат будет ждать здесь.",
   "It usually takes 20 to 45 seconds and up to 10 MB, and needs no account. Cloudflare gets a device key and the test traffic.": "Обычно это 20–45 секунд и до 10 МБ, учётная запись не нужна. Cloudflare получит ключ устройства и тестовый трафик.",
   "Add a server another way": "Добавить сервер иначе",
-  "Or press Ctrl V anywhere.": "Или нажмите Ctrl V где угодно.",
   "TunRay connects through servers. Paste share links or a subscription URL, bring over what you already use in another app, or let TunRay set up WARP for you.": "TunRay подключается через серверы. Вставьте ссылки или адрес подписки, перенесите то, чем уже пользуетесь в другом приложении, или пусть TunRay настроит для вас WARP.",
   "What gets through to WARP changes with the network. TunRay can look for a way that works now.": "Путь к WARP меняется вместе с сетью. TunRay может найти тот, что работает сейчас.",
   "{name} is updated, and it passed a test with real data.": "{name} обновлён и прошёл проверку реальными данными.",
@@ -1270,6 +1266,10 @@ const dict: Record<string, string> = {
   "Press Delete again": "Ещё раз Delete",
   "Selection cleared": "Выбор снят",
   "1 server selected": "Выбран 1 сервер",
+  "Find a server, a page or an action": "Найти сервер, страницу или действие",
+  "Download your subscriptions again": "Загрузить подписки заново",
+  "Free WARP, links, a subscription, a QR code or another app.": "Бесплатный WARP, ссылки, подписка, QR-код или другое приложение.",
+  "Who uses the connection once you connect.": "Кто использует подключение после его установки.",
 }
 
 export default dict
