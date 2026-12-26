@@ -3,18 +3,14 @@
 
 package app.tunray.android.ui
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
+import app.tunray.android.digits
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -142,8 +138,9 @@ fun ServersScreen(model: AppModel, wide: Boolean) {
 fun ServersContent(model: AppModel, s: Snapshot, status: Status, pick: Pick, wide: Boolean = false) {
     var shownId by rememberSaveable { mutableStateOf<String?>(null) }
     val live = if (status == Status.Off) null else s.conn.liveId ?: s.conn.targetId
+    val empty = s.servers.isEmpty() && s.subs.isEmpty()
     val beside = wide && LocalWindowInfo.current.containerDpSize.width >= 960.dp && s.servers.isNotEmpty()
-    if (!beside) return ServerList(model, s, status, pick, live, Modifier.fillMaxSize().wrapContentWidth().widthIn(max = 720.dp), null)
+    if (!beside) return ServerList(model, s, status, pick, live, if (empty) Modifier.fillMaxSize() else Modifier.fillMaxSize().wrapContentWidth().widthIn(max = 720.dp), null)
     Row(Modifier.fillMaxSize().padding(end = 16.dp), Arrangement.spacedBy(16.dp)) {
         ServerList(model, s, status, pick, live, Modifier.weight(1f).fillMaxHeight()) { shownId = it }
         val shown = remember(s.servers, shownId, live, pick) { listOf(shownId, live, pick.server).firstNotNullOfOrNull { id -> s.servers.firstOrNull { it.id == id } } ?: s.servers.first() }
@@ -213,7 +210,7 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
                 searching = false
                 query = ""
             }
-        } else TopBar(t("Servers")) {
+        } else TopBar(t("Servers"), max = if (groups.isEmpty()) 1200.dp else 720.dp) {
             if (s.servers.isNotEmpty()) RoundAction(R.drawable.ic_magnifying_glass, t("Search servers")) { searching = true }
             RoundAction(R.drawable.ic_plus, t("Add servers")) { model.adding = true }
         }
@@ -229,15 +226,23 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
             else Empty(R.drawable.ic_magnifying_glass, t("Nothing matches"), t("No server has “{query}” in its name, group or protocol.", "query" to iso(query)), Modifier.padding(bottom = room))
             return@Column
         }
+        // A tap connects, as it does on Home, and Home shows how it goes.
+        val use = { to: Pick ->
+            model.open(Tab.Home)
+            model.use(to)
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             // Read through derivedStateOf, so scrolling only recomposes when the answer flips.
             val atTop by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
-            LazyColumn(Modifier.fillMaxSize(), listState, PaddingValues(8.dp, 0.dp, 8.dp, room + 88.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), listState, PaddingValues(8.dp, 0.dp, 8.dp, room + 24.dp)) {
+                if (query.isBlank()) item("tests", "tests") {
+                    Tests(s.testing?.takeIf { !it.background }, { model.run { Engine.request("cancel_test") } }, ::speedTest) { model.test(null) }
+                }
                 if (show == Show.Failed && failed > 0) item("clear", "clear") {
                     QuietButton(t("Remove {n} not answering", "n" to failed), Modifier.fillMaxWidth().padding(8.dp, 8.dp, 8.dp, 0.dp), R.drawable.ic_trash, danger = true) { removingFailed = true }
                 }
                 if (query.isBlank() && show == Show.All && groups.size > 1) {
-                    item("any", "best") { BestRow(t("Fastest of all groups"), t("TunRay tests and picks for you"), pick.server == null && pick.group.isEmpty()) { model.pick(Pick(), t("Fastest server")) } }
+                    item("any", "best") { BestRow(t("Fastest of all groups"), null, pick.server == null && pick.group.isEmpty()) { use(Pick()) } }
                 }
                 for ((g, list) in found) {
                     val open = query.isNotBlank() || g.name !in closed
@@ -247,7 +252,8 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
                     if (!open) continue
                     if (query.isBlank() && show == Show.All && list.size > 1) {
                         item("best ${g.name}", "best") {
-                            BestRow(t("Fastest in this group"), t("Moves to another server when one stops answering"), pick.server == null && pick.group == g.name) { model.pick(Pick(g.name), t("Fastest server")) }
+                            val on = pick.server == null && pick.group == g.name
+                            BestRow(t("Fastest in this group"), if (on && !largeText()) t("Moves to another server when one stops answering") else null, on) { use(Pick(g.name)) }
                         }
                     }
                     items(list, { it.id }, { "server" }) { server ->
@@ -257,20 +263,16 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
                             selected = if (selecting) server.id in picked else null,
                             onPick = {
                                 if (selecting) picked = picked.toggle(server.id)
-                                else {
-                                    onShow?.invoke(server.id)
-                                    model.pick(Pick(server.group, server.id), flagged(server.name).second)
-                                }
+                                else if (onShow != null) onShow(server.id)
+                                else use(Pick(server.group, server.id))
                             },
                             onSelect = { picked = picked.toggle(server.id) },
                         ) { if (onShow != null) onShow(server.id) else menuServer = server }
                     }
                 }
             }
-            if (picked.isEmpty()) TestBar(
-                s.testing?.takeIf { !it.background }, atTop, Modifier.align(Alignment.BottomEnd).padding(16.dp, 0.dp, 16.dp, room + 12.dp),
-                onStop = { model.run { Engine.request("cancel_test") } }, onSpeed = ::speedTest,
-            ) { model.test(null) }
+            // Only a test that runs on while the list is read stays in sight.
+            s.testing?.takeIf { !it.background && (!atTop || query.isNotBlank()) }?.let { TestProgress(it, Modifier.align(Alignment.BottomEnd).padding(16.dp, 0.dp, 16.dp, room + 12.dp)) { model.run { Engine.request("cancel_test") } } }
         }
     }
     if (removingPicked) {
@@ -369,50 +371,57 @@ private fun FilterPill(name: String, count: Int, on: Boolean, onClick: () -> Uni
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
         ) {
             Text(name, color = ink, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-            Text(iso(count.toString()), color = ink.copy(alpha = .7f), style = MaterialTheme.typography.labelMedium.tabular, maxLines = 1)
+            Text(digits(count), color = ink.copy(alpha = .7f), style = MaterialTheme.typography.labelMedium.tabular, maxLines = 1)
         }
     }
 }
 
-/** The list's most used action, where the thumb is. While a test runs it fills up and stops it. */
+/** Tests for the whole list. They sit at its top and scroll away with it, so they never cover a server. */
 @Composable
-private fun TestBar(test: Testing?, open: Boolean, modifier: Modifier, onStop: () -> Unit, onSpeed: () -> Unit, onTest: () -> Unit) = Row(modifier, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-    val scheme = MaterialTheme.colorScheme
-    AnimatedVisibility(test == null, enter = fadeIn(tween(160)) + scaleIn(tween(220, easing = Ease), .8f), exit = fadeOut(tween(100)) + scaleOut(tween(140), .8f)) {
-        Round(R.drawable.ic_bolt, t("Test speed"), grown(56.dp, 1.25f), scheme.surfaceContainerHighest, onSpeed)
-    }
+private fun Tests(test: Testing?, onStop: () -> Unit, onSpeed: () -> Unit, onTest: () -> Unit) = Row(Modifier.fillMaxWidth().padding(8.dp, 4.dp, 8.dp, 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    if (test != null) return@Row TestProgress(test, Modifier.fillMaxWidth(), onStop)
+    TestPill(t("Test all"), R.drawable.ic_signal, Modifier.weight(1f), onTest)
+    if (largeText()) Round(R.drawable.ic_bolt, t("Test speed"), 56.dp, onClick = onSpeed) else TestPill(t("Speed"), R.drawable.ic_bolt, Modifier.weight(.8f), onSpeed, t("Test speed"))
+}
+
+@Composable
+private fun TestPill(text: String, icon: Int, modifier: Modifier, onClick: () -> Unit, label: String = text) {
     val press = remember { MutableInteractionSource() }
-    val part by animateFloatAsState(if (test == null || test.total == 0) 0f else test.done.toFloat() / test.total, tween(300, easing = Ease), label = "part")
-    val name = if (test != null) t("Stop") else t("Test all")
-    val ink = if (test != null) scheme.onSurface else scheme.surface
     Row(
-        Modifier.squish(press).clip(RoundedCornerShape(50)).background(if (test != null) scheme.surfaceContainerHighest else scheme.onSurface)
+        modifier.squish(press).glass(RoundedCornerShape(50)).clickable(press, null, role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 12.dp).clearAndSetSemantics { contentDescription = label },
+        Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
+    ) {
+        Glyph(icon, size = 20.dp)
+        Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(11.sp, MaterialTheme.typography.labelLarge.fontSize))
+    }
+}
+
+/** How far a test is. It fills up as servers answer, and a tap stops it. */
+@Composable
+private fun TestProgress(test: Testing, modifier: Modifier, onStop: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val press = remember { MutableInteractionSource() }
+    val part by animateFloatAsState(if (test.total == 0) 0f else test.done.toFloat() / test.total, tween(300, easing = Ease), label = "part")
+    Row(
+        modifier.squish(press).clip(RoundedCornerShape(50)).background(scheme.surfaceContainerHighest)
             .drawBehind {
-                if (test == null) return@drawBehind
                 val w = size.width * part
                 drawRect(scheme.primary.copy(alpha = .28f), Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - w else 0f, 0f), Size(w, size.height))
             }
-            .clickable(press, null, role = Role.Button) { if (test != null) onStop() else onTest() }
-            .heightIn(min = grown(56.dp, 1.25f)).widthIn(min = grown(56.dp, 1.25f)).padding(horizontal = 18.dp)
-            .semantics(mergeDescendants = true) { contentDescription = name },
-        Arrangement.Center, Alignment.CenterVertically,
+            .clickable(press, null, role = Role.Button, onClickLabel = t("Stop"), onClick = onStop).heightIn(min = 48.dp).padding(horizontal = 18.dp),
+        Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
     ) {
-        Glyph(if (test != null) R.drawable.ic_x_mark else R.drawable.ic_signal, size = 20.dp, tint = ink)
-        // Once the list moves it shrinks to its icon, so it doesn't sit on the results.
-        AnimatedVisibility(open || test != null, enter = fadeIn(tween(160, 60)) + expandHorizontally(tween(240, easing = Ease)), exit = fadeOut(tween(80)) + shrinkHorizontally(tween(200, easing = Ease))) {
-            Text(
-                if (test == null) name else if (test.total > 0) t("Testing {done} of {total}", "done" to test.done, "total" to test.total) else t("Testing…"),
-                Modifier.padding(start = 9.dp), ink, style = MaterialTheme.typography.labelLarge.tabular, maxLines = 1, softWrap = false,
-            )
-        }
+        Glyph(R.drawable.ic_x_mark, size = 20.dp)
+        Text(if (test.total > 0) t("Testing {done} of {total}", "done" to test.done, "total" to test.total) else t("Testing…"), style = MaterialTheme.typography.labelLarge.tabular, maxLines = 1, softWrap = false)
     }
 }
 
 @Composable
 private fun GroupHead(g: Group, open: Boolean, onToggle: () -> Unit, onMenu: () -> Unit) {
+    val press = remember { MutableInteractionSource() }
     Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(
-            Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(remember { MutableInteractionSource() }, null, onClickLabel = if (open) t("Collapse") else t("Expand"), role = Role.Button, onClick = onToggle)
+            Modifier.weight(1f).squish(press).clip(RoundedCornerShape(16.dp)).clickable(press, null, onClickLabel = if (open) t("Collapse") else t("Expand"), role = Role.Button, onClick = onToggle)
                 .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
             Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
         ) {
@@ -468,16 +477,16 @@ internal fun Face(flag: String?, size: Dp, icon: Int = R.drawable.ic_server_stac
 }
 
 @Composable
-private fun BestRow(title: String, note: String, on: Boolean, onClick: () -> Unit) {
+private fun BestRow(title: String, note: String?, on: Boolean, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
     Row(
-        Modifier.fillMaxWidth().squish(press).semantics { selected = on }.clickable(press, null, role = Role.RadioButton, onClick = onClick).heightIn(min = 64.dp).padding(12.dp, 9.dp),
+        Modifier.fillMaxWidth().squish(press).semantics { selected = on }.clickable(press, null, role = Role.RadioButton, onClick = onClick).heightIn(min = 56.dp).padding(12.dp, 8.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
         Face(null, grown(36.dp, 1.25f), R.drawable.ic_bolt, MaterialTheme.colorScheme.primary, on)
         Column(Modifier.weight(1f), Arrangement.spacedBy(1.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -509,7 +518,7 @@ private fun ServerRow(server: Server, state: Status?, picked: Boolean, bySpeed: 
             Text(
                 says ?: server.kind(if (LocalWindowInfo.current.containerDpSize.width >= 350.dp) 2 else 1),
                 style = MaterialTheme.typography.bodySmall, maxLines = if (large) 2 else 1, overflow = TextOverflow.Ellipsis,
-                color = if (state != null) scheme.primary else scheme.onSurfaceVariant,
+                color = if (state != null) onTint(scheme.primary) else scheme.onSurfaceVariant,
             )
             if (!server.vpnOnly && large) Value(server, bySpeed, Alignment.Start)
         }

@@ -115,5 +115,8 @@ private val flag = Regex("""([\x{1F1E6}-\x{1F1FF}]) """)
 /** A server's name with its flag kept on the same line. */
 fun unbroken(name: String) = name.replace(flag, "$1\u00A0")
 
+/** A count that stands alone, in the digits of the language. */
+fun digits(n: Int) = if (I18n.lang == Lang.Fa) n.toString().map { '۰' + (it - '0') }.joinToString("") else n.toString()
+
 /** Keeps an address, a server name or a number with its unit in its own direction inside a Persian sentence. */
 fun iso(text: String) = if (I18n.rtl) "\u2068$text\u2069" else text

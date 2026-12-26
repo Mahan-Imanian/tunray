@@ -75,7 +75,7 @@ class ServersTest {
         assertTrue("not sorted after it", top("two") < top("one"))
     }
 
-    @Test fun `a pick while off offers to connect`() {
+    @Test fun `a tap on a server connects and shows it on Home`() {
         var connects = 0
         model.onConnect = { connects++ }
         val s = Snapshot(listOf(server("one", 100), server("two", 200)))
@@ -83,10 +83,8 @@ class ServersTest {
         compose.setContent { TunRayTheme(false) { Column { SnackbarHost(model.snackbar); ServersContent(model, s, Status.Off, Pick()) } } }
         compose.onNodeWithText("two").performClick()
         assertEquals(Pick("A", "two"), Prefs.pick.value)
-        assertEquals(0, connects)
-        compose.onNodeWithText("Connect").performClick()
-        compose.waitForIdle()
         assertEquals(1, connects)
+        assertEquals(Tab.Home, model.tab)
     }
 
     @Test fun `filters count and show their servers`() {

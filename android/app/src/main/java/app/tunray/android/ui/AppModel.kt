@@ -119,17 +119,6 @@ class AppModel : ViewModel() {
         if (Engine.state.value.servers.isEmpty()) adding = true else onConnect()
     }
 
-    /** Uses this server or group from now on. While connected, the connection moves to it. Otherwise it's one tap away. */
-    fun pick(pick: Pick, name: String) {
-        Prefs.set(pick)
-        if (Tunnel.status.value != Status.Off) return connect()
-        scope.launch {
-            snackbar.currentSnackbarData?.dismiss()
-            val answer = snackbar.showSnackbar(t("{name} is selected", "name" to iso(name)), t("Connect"), duration = SnackbarDuration.Long)
-            if (answer == SnackbarResult.ActionPerformed) connect()
-        }
-    }
-
     /** Uses this server now, connected or not. */
     fun use(pick: Pick) {
         Prefs.set(pick)
