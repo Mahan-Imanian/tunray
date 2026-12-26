@@ -25,7 +25,7 @@ impl Client {
         let send: Arc<Send> = Arc::new(send);
         let watching = Arc::new(AtomicBool::new(false));
         let mut events = daemon.events.subscribe();
-        let (out, wants_traffic) = (send.clone(), watching.clone());
+        let (out, wants_traffic, engine) = (send.clone(), watching.clone(), daemon.clone());
         let forward = tokio::spawn(async move {
             loop {
                 match events.recv().await {
@@ -37,7 +37,8 @@ impl Client {
                             break;
                         }
                     }
-                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                    // Some events are gone, maybe a state among them, so a whole new one makes up for it.
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => engine.broadcast_state().await,
                     Err(_) => break,
                 }
             }
