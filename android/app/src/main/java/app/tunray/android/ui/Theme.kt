@@ -36,28 +36,28 @@ import app.tunray.android.Prefs
 import app.tunray.android.R
 import app.tunray.android.Theme
 
-/** The colours of the Windows app, from ui/src/app/style.ts. */
+/** TunRay's teal on the near black, or the pale grey, of the tunnel on Home. */
 private val dark = darkColorScheme(
-    primary = Color(0xFF4FD8CC), onPrimary = Color(0xFF003733),
+    primary = Color(0xFF35D9C4), onPrimary = Color(0xFF00201C),
     primaryContainer = Color(0xFF00504B), onPrimaryContainer = Color(0xFFB5ECE6),
     secondaryContainer = Color(0xFF2B4644), onSecondaryContainer = Color(0xFFCCE8E3),
-    background = Color(0xFF141416), onBackground = Color(0xFFF2F2F7),
-    surface = Color(0xFF141416), onSurface = Color(0xFFF2F2F7), onSurfaceVariant = Color(0xFFA9A9B1),
-    surfaceContainerLowest = Color(0xFF111113), surfaceContainerLow = Color(0xFF1C1C1E), surfaceContainer = Color(0xFF1C1C1E),
-    surfaceContainerHigh = Color(0xFF28282B), surfaceContainerHighest = Color(0xFF333337),
-    outline = Color(0xFF8A8F98), outlineVariant = Color(0xFF38383C),
+    background = Color(0xFF04090A), onBackground = Color(0xFFF4FBFA),
+    surface = Color(0xFF04090A), onSurface = Color(0xFFF4FBFA), onSurfaceVariant = Color(0xFFA6BCBA),
+    surfaceContainerLowest = Color(0xFF020505), surfaceContainerLow = Color(0xFF0D1719), surfaceContainer = Color(0xFF0D1719),
+    surfaceContainerHigh = Color(0xFF162427), surfaceContainerHighest = Color(0xFF203236),
+    outline = Color(0xFF82989A), outlineVariant = Color(0xFF223235),
     error = Color(0xFFFFB4AB), onError = Color(0xFF690005), errorContainer = Color(0xFF4A2320), onErrorContainer = Color(0xFFFFDAD6),
     inverseSurface = Color(0xFFE1E3E2), inverseOnSurface = Color(0xFF2D3130), inversePrimary = Color(0xFF006A63),
 )
 private val light = lightColorScheme(
-    primary = Color(0xFF006A63), onPrimary = Color.White,
+    primary = Color(0xFF00776B), onPrimary = Color.White,
     primaryContainer = Color(0xFF9EF2E7), onPrimaryContainer = Color(0xFF00201D),
     secondaryContainer = Color(0xFFCCE8E3), onSecondaryContainer = Color(0xFF051F1C),
-    background = Color(0xFFF5F5F7), onBackground = Color(0xFF1D1D1F),
-    surface = Color(0xFFF5F5F7), onSurface = Color(0xFF1D1D1F), onSurfaceVariant = Color(0xFF55555C),
+    background = Color(0xFFEEF2F2), onBackground = Color(0xFF0B1A1B),
+    surface = Color(0xFFEEF2F2), onSurface = Color(0xFF0B1A1B), onSurfaceVariant = Color(0xFF4C6060),
     surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White, surfaceContainer = Color.White,
-    surfaceContainerHigh = Color(0xFFEBEBEF), surfaceContainerHighest = Color(0xFFDFDFE4),
-    outline = Color(0xFF6F7977), outlineVariant = Color(0xFFDADADF),
+    surfaceContainerHigh = Color(0xFFE3E9E9), surfaceContainerHighest = Color(0xFFD5DEDE),
+    outline = Color(0xFF6F7977), outlineVariant = Color(0xFFD0DADA),
     error = Color(0xFFBA1A1A), onError = Color.White, errorContainer = Color(0xFFFFDAD6), onErrorContainer = Color(0xFF410002),
     inverseSurface = Color(0xFF2D3130), inverseOnSurface = Color(0xFFEFF1F0), inversePrimary = Color(0xFF4FD8CC),
 )
@@ -67,7 +67,15 @@ private val light = lightColorScheme(
 data class Signal(val go: Color, val goText: Color, val warn: Color, val warnText: Color, val fair: Color, val rest: Color, val bar: Color)
 
 private val darkSignal = Signal(Color(0xFF32D74B), Color(0xFF5FE07A), Color(0xFFFFB951), Color(0xFFFFB951), Color(0xFFD6DB4A), Color(0xFF7C7C82), Color(0xFF48484E))
-private val lightSignal = Signal(Color(0xFF1E9A40), Color(0xFF166A2D), Color(0xFFB86E00), Color(0xFF8A5100), Color(0xFF727A00), Color(0xFF8E8E93), Color(0xFFC7C7CC))
+private val lightSignal = Signal(Color(0xFF1E9A40), Color(0xFF166A2D), Color(0xFFB86E00), Color(0xFF8A5100), Color(0xFF646B00), Color(0xFF8E8E93), Color(0xFFC7C7CC))
+
+/** Panels over the tunnel: a tint that lets it through, and a hairline of light at the edge. */
+@Immutable
+data class Glass(val fill: Color, val edge: Color, val alarm: Color, val dark: Boolean)
+
+private val darkGlass = Glass(Color(0xB30F1C1E), Color(0x1FFFFFFF), Color(0xFFFF8F80), true)
+private val lightGlass = Glass(Color(0xC7FFFFFF), Color(0xE6FFFFFF), Color(0xFFB3261E), false)
+val LocalGlass = staticCompositionLocalOf { darkGlass }
 val LocalSignal = staticCompositionLocalOf { darkSignal }
 
 /** TunRay's own Reduce motion switch. Android's animation settings are left alone on purpose. */
@@ -100,7 +108,10 @@ private fun type(lang: Lang): Typography {
         lineBreak = breaks,
     )
     return Typography(
-        displaySmall = style(display, 34, 40, 700, (-0.02).em),
+        displayLarge = style(display, 52, 56, 600, (-0.045).em),
+        displayMedium = style(display, 44, 48, 600, (-0.04).em),
+        displaySmall = style(display, 34, 40, 600, (-0.035).em),
+        headlineLarge = style(display, 30, 36, 600, (-0.025).em),
         headlineMedium = style(display, 26, 32, 700, (-0.015).em),
         headlineSmall = style(display, 22, 28, 700, (-0.01).em),
         titleLarge = style(display, 20, 26, 700, (-0.01).em),
@@ -134,6 +145,7 @@ fun TunRayTheme(dark: Boolean, content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = if (dark) app.tunray.android.ui.dark else light, typography = type, shapes = shapes) {
         CompositionLocalProvider(
             LocalSignal provides if (dark) darkSignal else lightSignal,
+            LocalGlass provides if (dark) darkGlass else lightGlass,
             LocalLayoutDirection provides if (lang == Lang.Fa) LayoutDirection.Rtl else LayoutDirection.Ltr,
             content = content,
         )
