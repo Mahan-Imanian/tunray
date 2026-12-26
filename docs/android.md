@@ -14,13 +14,18 @@ Android asks you to allow installs from the app you open the APK with.
 
 ## First steps
 
-1. Open TunRay and press **Add servers**. Paste a subscription or links, scan a
-   QR code, or open a picture or a file. Links shared to TunRay from another app
+1. Copy a subscription address or links from your provider, open TunRay and
+   press **Paste from the clipboard**. **Other ways to add servers** scans a QR
+   code or opens a picture or a file. Links shared to TunRay from another app
    work too, and TunRay asks before it adds them.
-2. Pick a server or a whole group under **Servers**. A group connects to its
-   fastest server.
-3. Press **Connect**, or tap the ring at the top of Home. The first time,
-   Android asks whether TunRay may set up a VPN.
+2. Press **Connect** to use the fastest server, or tap one of the servers above
+   the button. **Servers** has the whole list, where you can pick a group too.
+   A group connects to its fastest server.
+3. The first time, Android asks whether TunRay may set up a VPN. The tunnel on
+   Home lights up as the connection is made.
+
+If no server answers, Home offers to update your subscriptions and connect
+again, or to look for a WARP connection.
 
 For Cloudflare WARP, open **Add servers** and pick **Free WARP from
 Cloudflare**. The first screen offers the same when you have no servers yet.
@@ -28,8 +33,9 @@ While it looks, TunRay shows every address it tries and how many answered.
 
 ## Testing and managing servers
 
-- **Speed test:** once connected, Home has a speed test of the connection in
-  use. Its dial follows the download and keeps the result in Mbps.
+- **Speed test:** once connected, the lightning button on Home tests the
+  connection in use. The speed fills the tunnel while it runs, and the button
+  keeps the last result in Mbps.
 - On **Servers**, the bar under the title tests the delay of every server,
   tests the download speed of the ones that answered, sorts by delay, speed or
   name, shows all, working, untested or failed servers, and removes the
