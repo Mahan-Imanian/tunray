@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use vpn_core::model::{Profile, Protocol, Security};
+#[cfg(any(not(target_os = "android"), test))]
 use vpn_core::netenv::Adapter;
 use vpn_core::xray::stats::Counters;
 
@@ -234,6 +235,7 @@ pub fn grace(recent_ms: &[u32]) -> Duration {
 /// adapters that are down are ignored, so an idle virtual adapter can't trigger a reconnect.
 /// TunRay's own adapter is left out. VPN mode recreating it isn't a network change, and counting it would make every
 /// reconnect trigger another.
+#[cfg(any(not(target_os = "android"), test))]
 pub fn network_signature(adapters: &[Adapter]) -> String {
     let mut parts: Vec<String> = adapters
         .iter()
