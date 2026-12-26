@@ -48,6 +48,8 @@ versions may change behaviour and settings.
 
 ### Fixed
 
+- VPN mode waits up to 12 seconds while Windows still checks the adapter's new address. Before, it could stop with "Windows has no route to 1.1.1.1 through the VPN adapter", as seen on a Windows 7 PC.
+- A subscription downloads even when Windows can't find its address. TunRay then looks the name up at Cloudflare and Google.
 - A WARP setup you run again, or a WARP server you change by hand, stays as you left it. Before, TunRay could put back the connection it remembered for that network after the next restart or network change.
 - A trusted certificate can be replaced when the server changes it: the server's menu shows **Trust a new certificate…** while you're not connected to it. Only pins you set through TunRay can be replaced, never one the provider's link brings.
 - **Replace** in Settings › Backup saves your current list as a backup in Downloads first, so restoring that file undoes it. The `.bak` files it kept before were overwritten by the next change.
