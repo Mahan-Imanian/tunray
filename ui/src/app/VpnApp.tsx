@@ -891,9 +891,13 @@ export default function VpnApp() {
   }, [])
   const planNow = useRef<(name: string) => string | undefined>(() => undefined)
   planNow.current = (name) => {
-    const info = subs.find((s) => s.name === servers.find((x) => x.name === name)?.group)?.info
-    if (info?.expire && info.expire * 1000 < Date.now()) return t('This plan ended on {date}. Renew it with your provider.', { date: new Date(info.expire * 1000).toLocaleDateString(getLang(), { numberingSystem: 'latn' }) })
-    if (info?.total && (info.upload ?? 0) + (info.download ?? 0) >= info.total) return t('This plan has used all its traffic. Renew it with your provider.')
+    // Two providers can use the same server name, so every group that has it must be over.
+    const infos = [...new Set(servers.filter((x) => x.name === name).map((x) => x.group))].map((g) => subs.find((s) => s.name === g)?.info)
+    const ended = (i: (typeof infos)[number]) => !!i?.expire && i.expire * 1000 < Date.now()
+    const used = (i: (typeof infos)[number]) => !!i?.total && (i.upload ?? 0) + (i.download ?? 0) >= i.total
+    const info = infos.length && infos.every((i) => ended(i) || used(i)) ? infos[0] : undefined
+    if (info?.expire && ended(info)) return t('This plan ended on {date}. Renew it with your provider.', { date: new Date(info.expire * 1000).toLocaleDateString(getLang(), { numberingSystem: 'latn' }) })
+    if (used(info)) return t('This plan has used all its traffic. Renew it with your provider.')
   }
   useEffect(() => {
     setPlanOver((name) => planNow.current(name))
