@@ -135,3 +135,6 @@ fun digits(n: Int) = if (I18n.lang == Lang.Fa) n.toString().map { '۰' + (it - '
 
 /** Keeps an address, a server name or a number with its unit in its own direction inside a Persian sentence. */
 fun iso(text: String) = if (I18n.rtl) "\u2068$text\u2069" else text
+
+/** Sentences one after another. Chinese puts no space between them. */
+fun joined(vararg sentences: String) = sentences.filter { it.isNotEmpty() }.joinToString(if (I18n.lang == Lang.Zh) "" else " ")

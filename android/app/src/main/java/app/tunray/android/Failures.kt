@@ -11,17 +11,17 @@ data class Message(val title: String, val body: String? = null, val detail: Stri
 fun explain(n: Notice): Message {
     val name = iso(n.server.orEmpty())
     val why = when (n.cause) {
-        "port_taken" -> t("Another app is using one of the local ports TunRay needs.") + " " + t("Restart the device, or close the other VPN or proxy app.")
-        "lookup_failed" -> t("The server's address couldn't be looked up.") + " " + t("Check that your internet works, then try again.")
-        "core_missing" -> t("A part of TunRay is missing or was changed.") + " " + t("Install TunRay again to put it back.")
-        "core_failed", "core_crashed" -> t("The engine behind the connection didn't start.") + " " + t("Try again, or restart TunRay if it keeps failing.")
-        "no_ipv6" -> t("The server's address is IPv6, and this internet connection has none.") + " " + t("Try another server.")
-        "insecure_link" -> t("This link turns certificate checks off (insecure=1), which Xray no longer allows.") + " " + t("Ask your provider for a newer link.")
+        "port_taken" -> joined(t("Another app is using one of the local ports TunRay needs."), t("Restart the device, or close the other VPN or proxy app."))
+        "lookup_failed" -> joined(t("The server's address couldn't be looked up."), t("Check that your internet works, then try again."))
+        "core_missing" -> joined(t("A part of TunRay is missing or was changed."), t("Install TunRay again to put it back."))
+        "core_failed", "core_crashed" -> joined(t("The engine behind the connection didn't start."), t("Try again, or restart TunRay if it keeps failing."))
+        "no_ipv6" -> joined(t("The server's address is IPv6, and this internet connection has none."), t("Try another server."))
+        "insecure_link" -> joined(t("This link turns certificate checks off (insecure=1), which Xray no longer allows."), t("Ask your provider for a newer link."))
         else -> null
     }
     val network = when (n.diagnosis) {
         "offline" -> t("Your internet is down. Check Wi-Fi or mobile data, then try again.")
-        "filtered" -> t("This network only lets some sites through.") + " " + t("Use another server or network.")
+        "filtered" -> joined(t("This network only lets some sites through."), t("Use another server or network."))
         "server" -> t("Your internet works, so this server is blocked or offline. Try another server.")
         else -> null
     }

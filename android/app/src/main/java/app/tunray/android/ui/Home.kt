@@ -3,6 +3,7 @@
 
 package app.tunray.android.ui
 
+import app.tunray.android.joined
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.PlatformTextStyle
@@ -283,7 +284,7 @@ private fun Words(model: AppModel, h: HomeState, low: Boolean, list: Boolean) {
         Title(said.title, trouble = true, failed = true)
         // The buttons below say what to do, so a short screen keeps only what happened.
         val brief = brief()
-        val body = if (brief) firstSentence(said.body) else if (canPass(model)) firstSentence(said.body) + " " + t("TunRay can turn on “Get past site filters” and try again. If that fails, use another server or network.") else said.body
+        val body = if (brief) (if (canPass(model)) joined(firstSentence(said.body).orEmpty(), t("The button below turns on “Get past site filters”.")) else firstSentence(said.body)) else if (canPass(model)) joined(firstSentence(said.body).orEmpty(), t("TunRay can turn on “Get past site filters” and try again. If that fails, use another server or network.")) else said.body
         val why = if (low && largeText()) emptyList() else listOfNotNull(body, said.detail)
         for (text in why) Text(text, Modifier.padding(top = 6.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
         if (h.broken == null && s.servers.isNotEmpty() && !brief) WaysOut(model, s, pick)
@@ -326,7 +327,7 @@ private fun brief() = LocalWindowInfo.current.containerDpSize.height < 700.dp ||
 
 private fun firstSentence(text: String?): String? {
     if (text == null) return null
-    val end = Regex("""[.!?。！？](?=\s|$)""").find(text) ?: return text
+    val end = Regex("""[.!?](?=\s|$)|[。！？]""").find(text) ?: return text
     return text.substring(0, end.range.last + 1)
 }
 

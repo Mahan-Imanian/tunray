@@ -290,5 +290,8 @@
   "Get past the filter": "Обойти фильтр",
   "Without changing the setting": "Не меняя настройку",
   "TunRay can turn on “Get past site filters” and try again. If that fails, use another server or network.": "TunRay может включить «Обход фильтров по сайтам» и попробовать снова. Если не получится, используйте другой сервер или другую сеть.",
-  "Helps when a network blocks servers by name. Turn it on if servers won't connect.": "Помогает, если сеть блокирует серверы по имени. Включите, если серверы не подключаются."
+  "Helps when a network blocks servers by name. Turn it on if servers won't connect.": "Помогает, если сеть блокирует серверы по имени. Включите, если серверы не подключаются.",
+  "The first rule that matches wins.": "Срабатывает первое подходящее правило.",
+  "The button below turns on “Get past site filters”.": "Кнопка ниже включает «Обход фильтров по сайтам».",
+  "The camera didn't start. Open a picture of the code instead.": "Камера не запустилась. Откройте картинку с кодом."
 }

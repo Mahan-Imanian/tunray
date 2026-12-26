@@ -286,5 +286,8 @@
   "Get past the filter": "عبور از فیلتر",
   "Without changing the setting": "بدون تغییر تنظیمات",
   "TunRay can turn on “Get past site filters” and try again. If that fails, use another server or network.": "TunRay می‌تواند «عبور از فیلتر سایت‌ها» را روشن کند و دوباره امتحان کند. اگر نشد، از سرور یا شبکهٔ دیگری استفاده کنید.",
-  "Helps when a network blocks servers by name. Turn it on if servers won't connect.": "وقتی شبکه سرورها را از روی نامشان می‌بندد کمک می‌کند. اگر سرورها وصل نمی‌شوند، روشنش کنید."
+  "Helps when a network blocks servers by name. Turn it on if servers won't connect.": "وقتی شبکه سرورها را از روی نامشان می‌بندد کمک می‌کند. اگر سرورها وصل نمی‌شوند، روشنش کنید.",
+  "The first rule that matches wins.": "اولین قانون منطبق اعمال می‌شود.",
+  "The button below turns on “Get past site filters”.": "دکمهٔ پایین «عبور از فیلتر سایت‌ها» را روشن می‌کند.",
+  "The camera didn't start. Open a picture of the code instead.": "دوربین روشن نشد. به‌جای آن، تصویر کد را باز کنید."
 }
