@@ -65,6 +65,14 @@ class ServersTest {
     private fun server(id: String, ms: Int?, group: String = "A") =
         Server(id, id, group, "VLESS", real = if (ms == null) null else if (ms < 0) Outcome("failed") else Outcome("ok", ms), testedAt = 1)
 
+    @Test
+    fun `a message on Home leaves the main button free`() {
+        compose.setContent { TunRayTheme(false) { app.tunray.android.ui.Frame(model) { wide -> app.tunray.android.ui.HomeContent(model, wide, app.tunray.android.ui.HomeState(Snapshot(servers = listOf(Server(id = "one", name = "One"))), Status.Off, app.tunray.android.vpn.Link.Wifi)) } } }
+        model.say("Added 1 server")
+        compose.waitForIdle()
+        assertTrue(compose.onNodeWithText("Added 1 server").getUnclippedBoundsInRoot().bottom < compose.onNodeWithText(t("Connect")).getUnclippedBoundsInRoot().top)
+    }
+
     private fun top(name: String) = compose.onNodeWithText(name).getUnclippedBoundsInRoot().top
 
     @Test fun `rows stay where they are until the test is over`() {

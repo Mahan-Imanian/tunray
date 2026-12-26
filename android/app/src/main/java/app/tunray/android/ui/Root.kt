@@ -206,7 +206,8 @@ fun Frame(model: AppModel, content: @Composable (wide: Boolean) -> Unit) {
             val ground = MaterialTheme.colorScheme.background
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(safe.calculateBottomPadding() + bar + 34.dp).background(Brush.verticalGradient(0f to ground.copy(alpha = 0f), .35f to ground.copy(alpha = .86f), .6f to ground, 1f to ground)))
         }
-        SnackbarHost(model.snackbar, Modifier.align(Alignment.BottomCenter).padding(room).widthIn(max = 600.dp))
+        // Home has its main button at the bottom, so messages come in under the top bar there.
+        SnackbarHost(model.snackbar, (if (home) Modifier.align(Alignment.TopCenter).padding(room).padding(top = 64.dp) else Modifier.align(Alignment.BottomCenter).padding(room)).widthIn(max = 600.dp))
         val navigation = WindowInsets.navigationBars.asPaddingValues()
         val fill = if (home) LocalGlass.current.fill else MaterialTheme.colorScheme.surfaceContainerLow
         if (rail) {
