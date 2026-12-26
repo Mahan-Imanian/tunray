@@ -579,7 +579,8 @@ async fn hysteria2_hops_between_ports_and_keeps_working() {
     let server = json!({
         "log": { "loglevel": "error" },
         "inbounds": [{ "listen": "127.0.0.1", "port": server_port, "protocol": "hysteria", "settings": { "version": 2, "clients": [{ "auth": "pw" }] },
-                       "streamSettings": { "network": "hysteria", "hysteriaSettings": { "version": 2 }, "security": "tls", "tlsSettings": { "alpn": ["h3"], "certificates": [cert] } } }],
+                       "streamSettings": { "network": "hysteria", "hysteriaSettings": { "version": 2 }, "security": "tls", "tlsSettings": { "alpn": ["h3"], "certificates": [cert] },
+                                       "finalmask": { "udp": [{ "type": "salamander", "settings": { "password": "mask1234" } }] } } }],
         "outbounds": [{ "protocol": "freedom", "settings": { "finalRules": [{ "action": "allow", "ip": ["127.0.0.0/8", "::1/128"] }] } }]
     });
     let _server = spawn(&bin, &server).await.unwrap();
@@ -589,13 +590,13 @@ async fn hysteria2_hops_between_ports_and_keeps_working() {
     hop_forwarder(&fronts, server_port, used.clone()).await;
     tokio::time::sleep(Duration::from_millis(800)).await;
     let list = fronts.iter().map(u16::to_string).collect::<Vec<_>>().join(",");
-    let p = parse_link(&format!("hy2://pw@127.0.0.1:{list}?sni=tunray.test&pcs={sha}&hop-interval=5#hop")).unwrap();
+    let p = parse_link(&format!("hy2://pw@127.0.0.1:{list}?sni=tunray.test&pcs={sha}&obfs=salamander&obfs-password=mask1234&hop-interval=5#hop")).unwrap();
     assert_eq!(p.port, fronts[0]);
     let probe = format!("http://localhost:{}/", probe_server().await);
     let creds = Credentials::random();
     let port = free_ports(1).unwrap()[0];
     let plan = test_config(std::slice::from_ref(&p), &[port], &creds);
-    assert_eq!(plan.config["outbounds"][0]["streamSettings"]["finalmask"]["udp"][0]["type"], "udphop");
+    assert_eq!(plan.config["outbounds"][0]["streamSettings"]["finalmask"]["udp"][1]["type"], "udphop");
     let mut client = spawn(&bin, &plan.config).await.unwrap();
     wait_port(port, Duration::from_secs(8)).await.unwrap();
     let proxy = reqwest::Proxy::all(format!("socks5h://{}:{}@127.0.0.1:{port}", creds.user, creds.pass)).unwrap();

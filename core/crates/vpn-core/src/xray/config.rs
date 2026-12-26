@@ -227,13 +227,14 @@ pub fn outbound(p: &Profile, tag: &str) -> Result<Value, ConfigError> {
             let mut st = stream(p);
             st["network"] = json!("hysteria");
             st["hysteriaSettings"] = json!({ "version": 2, "auth": password });
-            // Port hopping opens the sockets itself, so Xray takes it only as the first mask.
-            let mut masks: Vec<Value> = udphop_mask(p).into_iter().collect();
+            let mut masks: Vec<Value> = Vec::new();
             match (obfs.as_deref(), obfs_password) {
                 (None | Some("") | Some("none"), _) => {}
                 (Some("salamander"), Some(pw)) => masks.push(json!({ "type": "salamander", "settings": { "password": pw } })),
                 _ => return Err(ConfigError::Unsupported("This Hysteria2 obfuscation")),
             }
+            // Port hopping opens the sockets itself, so Xray takes it only as the last mask.
+            masks.extend(udphop_mask(p));
             if !masks.is_empty() {
                 st["finalmask"] = json!({ "udp": masks });
             }
@@ -834,11 +835,11 @@ mod tests {
     }
 
     #[test]
-    fn port_hopping_comes_first_among_the_udp_masks() {
+    fn port_hopping_comes_last_among_the_udp_masks() {
         let hop = proxy_of("hy2://pw@203.0.113.1:443,20000-30000?sni=a.example&obfs=salamander&obfs-password=m&hop-interval=15#hy", &Tuning::default());
         let udp = &hop["streamSettings"]["finalmask"]["udp"];
-        assert_eq!(udp[0], json!({ "type": "udphop", "settings": { "mode": "intervalLocal,intervalRemote", "interval": "15-15", "remotePorts": "443,20000-30000" } }));
-        assert_eq!(udp[1]["type"], "salamander");
+        assert_eq!(udp[1], json!({ "type": "udphop", "settings": { "mode": "intervalLocal,intervalRemote", "interval": "15-15", "remotePorts": "443,20000-30000" } }));
+        assert_eq!(udp[0]["type"], "salamander");
         assert_eq!(hop["settings"]["port"], 443);
         let bare = proxy_of("hy2://pw@203.0.113.1:20000-20010?sni=a.example#hy", &Tuning::default());
         assert_eq!(bare["streamSettings"]["finalmask"]["udp"].as_array().unwrap().len(), 1);

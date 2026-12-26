@@ -299,7 +299,7 @@ pub fn parse_hop_interval(v: &str) -> Option<(u16, u16)> {
 /// The hop interval Hysteria2 uses when a link gives none.
 pub const DEFAULT_HOP_INTERVAL: (u16, u16) = (30, 30);
 
-/// The port hopping mask of a Hysteria2 server with a port list, or None. Xray needs it first among the UDP masks,
+/// The port hopping mask of a Hysteria2 server with a port list, or None. Xray needs it last among the UDP masks,
 /// since it opens the sockets itself. A list that doesn't pass the check (saved by a version that didn't read it)
 /// is left out, and the server keeps its single port as before.
 pub fn udphop_mask(p: &Profile) -> Option<Value> {
