@@ -104,7 +104,11 @@ object Notify {
                     setWhen(s.conn.since)
                 }
                 if (status == Status.Blocked) addAction(R.drawable.ic_power_mini, t("Connect again"), service(2, TunRayVpnService.CONNECT))
-                addAction(R.drawable.ic_x_mark, if (status == Status.Blocked) t("Let traffic out") else t("Disconnect"), service(1, TunRayVpnService.DISCONNECT))
+                // On a locked phone this asks for the unlock first.
+                addAction(
+                    NotificationCompat.Action.Builder(R.drawable.ic_x_mark, if (status == Status.Blocked) t("Let traffic out") else t("Disconnect"), service(1, TunRayVpnService.DISCONNECT))
+                        .setAuthenticationRequired(true).build(),
+                )
                 if (status != Status.Blocked) addAction(R.drawable.ic_server_stack, t("Servers"), servers)
             }
             .build()

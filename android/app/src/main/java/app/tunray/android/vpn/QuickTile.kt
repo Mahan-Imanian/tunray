@@ -47,8 +47,12 @@ class QuickTile : TileService() {
     override fun onClick() {
         when {
             Tunnel.status.value != Status.Off -> {
-                show(Status.Off)
-                Tunnel.disconnect(this)
+                val off = {
+                    show(Status.Off)
+                    Tunnel.disconnect(this)
+                }
+                // Whoever holds a locked phone can't take the protection away.
+                if (isLocked) unlockAndRun(off) else off()
             }
             Tunnel.permission(this) == null -> {
                 // Shown at once, so the tap is answered before the engine is.
