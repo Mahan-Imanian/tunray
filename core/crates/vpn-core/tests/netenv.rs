@@ -58,7 +58,9 @@ async fn registers_1_to_3_vpn_mode_config_is_valid_xray() {
     use vpn_core::xray::config::{Credentials, LocalInbound, TunOptions, tun_config};
     let cores = vpn_core::xray::core::CoreStore::new(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../cores"));
     let (version, bin) = cores.active_binary().unwrap();
-    cores.verify_wintun(&version).unwrap();
+    if cfg!(windows) {
+        cores.verify_wintun(&version).unwrap();
+    }
     let link = "vless://1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10@203.0.113.10:443?security=reality&type=xhttp&path=%2Fapi&mode=packet-up&sni=cdn.example.net&pbk=q3Jt0JcVbH5mSx2b8tQe3n1ZgKp7rLw9yUa6dFh4XcM&sid=ab12&fp=chrome#t";
     let p = vpn_core::parse::parse_link(link).unwrap();
     let local = LocalInbound { socks_port: 20900, http_port: 20901, creds: Credentials::random(), system_port: None, allow_lan: false, auth: true };
