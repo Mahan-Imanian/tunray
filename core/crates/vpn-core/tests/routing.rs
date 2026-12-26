@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
-use vpn_core::routing::{Action, Mode, Routing, Rule, RuleError, matches, normalize};
+use vpn_core::routing::{Action, Mode, PRESETS, Routing, Rule, RuleError, matches, normalize};
 
 fn rule(m: &str, action: Action) -> Rule {
     Rule { id: m.into(), matcher: m.into(), action, enabled: true, preset: None }
@@ -91,4 +91,48 @@ async fn app_rules_are_valid_xray_and_steer_one_app() {
     let routing = Routing { mode: Mode::Rules, rules: vec![rule("process:Telegram.exe", Action::Direct), rule("process:C:\\Apps\\game.exe", Action::Block)] };
     let cfg = connect_config_routed(&p, &LocalInbound { socks_port: 20930, http_port: 20931, creds: Credentials::random(), system_port: None, allow_lan: false, auth: true }, &routing).unwrap();
     vpn_core::xray::core::config_check(&bin, &cfg).await.expect("Xray rejected the app rules");
+}
+
+#[test]
+fn a_preset_is_one_rule_for_xray_and_one_in_the_count() {
+    let mut r = Routing { mode: Mode::Rules, rules: vec![rule("domain:mine.example", Action::Proxy)] };
+    let of = |id: &str| PRESETS.iter().find(|p| p.id == id).unwrap();
+    for id in ["iran", "ads"] {
+        let p = of(id);
+        r.rules.extend(p.matchers.iter().map(|m| Rule { id: String::new(), matcher: (*m).into(), action: p.action, enabled: true, preset: Some(id.into()) }));
+    }
+    let x = r.xray_rules();
+    assert_eq!((x.len(), r.count()), (3, 3));
+    assert_eq!(x[1]["domain"].as_array().unwrap().len(), of("iran").matchers.len());
+    assert_eq!((x[1]["outboundTag"].as_str(), x[2]["outboundTag"].as_str()), (Some("direct"), Some("block")));
+}
+
+#[test]
+fn every_preset_site_is_a_valid_matcher() {
+    for p in PRESETS {
+        let mut seen = std::collections::HashSet::new();
+        for m in p.matchers {
+            assert_eq!(normalize(m).as_deref(), Ok(*m), "{}", p.id);
+            assert!(seen.insert(m), "{m} is twice in {}", p.id);
+        }
+    }
+}
+
+#[test]
+fn new_preset_sites_stay_ahead_of_later_rules() {
+    let old = Rule { id: "a".into(), matcher: "domain:ir".into(), action: Action::Direct, enabled: true, preset: Some("iran".into()) };
+    let mut r = Routing { mode: Mode::Rules, rules: vec![old, rule("domain:mine.example", Action::Block)] };
+    r.refresh_presets();
+    assert_eq!(r.rules.last().unwrap().matcher, "domain:mine.example");
+    assert_eq!(r.xray_rules().len(), 2);
+}
+
+#[test]
+fn site_names_in_other_scripts_match_what_the_connection_carries() {
+    let m = normalize("пример.рф").unwrap();
+    assert_eq!(m, "domain:пример.рф");
+    assert!(matches(&m, "www.xn--e1afmkfd.xn--p1ai") && matches(&m, "пример.рф"));
+    let r = Routing { mode: Mode::Rules, rules: vec![rule(&m, Action::Direct)] };
+    assert_eq!(r.xray_rules()[0]["domain"][0], "domain:xn--e1afmkfd.xn--p1ai");
+    assert!(matches("domain:xn--mgba3a4f16a", "سایت.ایران"));
 }

@@ -1590,7 +1590,7 @@ impl Daemon {
                 vpn_core::routing::Mode::Rules => "rules".into(),
                 vpn_core::routing::Mode::Global => "global".into(),
             },
-            rule_count: inner.settings.routing.rules.iter().filter(|r| r.enabled).count(),
+            rule_count: inner.settings.routing.count(),
             subs: inner
                 .subs
                 .iter()

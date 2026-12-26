@@ -564,7 +564,6 @@ const dict: Record<string, string> = {
   "Traffic used": "حجم مصرف‌شده",
   "A desktop client for your own Xray servers.": "یک برنامهٔ دسکتاپ برای سرورهای Xray خودتان.",
   "Iranian sites go direct": "سایت‌های ایرانی مستقیم",
-  "Sites ending in .ir, and large Iranian sites on other domains such as Digikala and Aparat, skip the proxy, so local banking, shopping and government sites work.": "سایت‌های ‎.ir و سایت‌های بزرگ ایرانی روی دامنه‌های دیگر، مثل دیجی‌کالا و آپارات، از پروکسی عبور نمی‌کنند تا بانک، فروشگاه و سایت‌های دولتی داخلی کار کنند.",
   "Block common ad and tracking hosts": "مسدود کردن میزبان‌های رایج تبلیغات و ردیابی",
   "A short built-in list of the largest ad and tracking networks.": "فهرستی کوتاه و داخلی از بزرگ‌ترین شبکه‌های تبلیغات و ردیابی.",
   "Installing TunRay {v}": "در حال نصب TunRay {v}",
@@ -690,9 +689,7 @@ const dict: Record<string, string> = {
   "1 file couldn't be added": "1 فایل اضافه نشد",
   "{n} files couldn't be added": "{n} فایل اضافه نشد",
   "Chinese sites go direct": "سایت‌های چینی مستقیم",
-  "Sites ending in .cn skip the proxy.": "سایت‌هایی که به ‎.cn ختم می‌شوند از پروکسی رد نمی‌شوند.",
   "Russian sites go direct": "سایت‌های روسی مستقیم",
-  "Sites ending in .ru and .рф skip the proxy.": "سایت‌هایی که به ‎.ru و ‎.рф ختم می‌شوند از پروکسی رد نمی‌شوند.",
   'Site, address or app': 'سایت، آدرس یا برنامه',
   'Pick an app': 'انتخاب برنامه',
   'Search running apps': 'جست‌وجو در برنامه‌های باز',
@@ -1258,6 +1255,9 @@ const dict: Record<string, string> = {
   "This server isn't reached through a CDN": "این سرور از طریق CDN وصل نمی‌شود",
   "Disconnect from this server before you trust a new certificate": "پیش از اعتماد به گواهی تازه، اتصال این سرور را قطع کنید",
   "OpenVPN servers can only be checked once connected": "سرورهای OpenVPN فقط وقتی وصل هستند بررسی می‌شوند",
+  "Sites ending in .ir and .ایران, and Iranian sites on other domains such as Digikala, Aparat and Snapp, skip the proxy, so local banking, shopping and government sites work.": "سایت‌های ‎.ir و ‎.ایران و سایت‌های ایرانی روی دامنه‌های دیگر، مثل دیجی‌کالا، آپارات و اسنپ، از پروکسی عبور نمی‌کنند تا بانک، فروشگاه و سایت‌های دولتی داخلی کار کنند.",
+  "Sites ending in .cn, and large Chinese services on other domains such as WeChat, Taobao and Bilibili, skip the proxy.": "سایت‌های ‎.cn و سرویس‌های بزرگ چینی روی دامنه‌های دیگر، مثل WeChat، Taobao و Bilibili، از پروکسی عبور نمی‌کنند.",
+  "Sites ending in .ru, .su and .рф, and large Russian services on other domains such as VK, Yandex and Ozon, skip the proxy.": "سایت‌های ‎.ru، ‎.su و ‎.рф و سرویس‌های بزرگ روسی روی دامنه‌های دیگر، مثل VK، Yandex و Ozon، از پروکسی عبور نمی‌کنند.",
 }
 
 export default dict

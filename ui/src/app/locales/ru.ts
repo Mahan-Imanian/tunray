@@ -564,7 +564,6 @@ const dict: Record<string, string> = {
   "Traffic used": "Израсходованный трафик",
   "A desktop client for your own Xray servers.": "Настольный клиент для ваших собственных серверов Xray.",
   "Iranian sites go direct": "Иранские сайты напрямую",
-  "Sites ending in .ir, and large Iranian sites on other domains such as Digikala and Aparat, skip the proxy, so local banking, shopping and government sites work.": "Сайты на .ir и крупные иранские сайты на других доменах, например Digikala и Aparat, открываются в обход прокси, чтобы работали местные банки, магазины и госсайты.",
   "Block common ad and tracking hosts": "Блокировать основные рекламные и трекинговые хосты",
   "A short built-in list of the largest ad and tracking networks.": "Короткий встроенный список крупнейших рекламных и трекинговых сетей.",
   "Installing TunRay {v}": "Установка TunRay {v}",
@@ -690,9 +689,7 @@ const dict: Record<string, string> = {
   "1 file couldn't be added": "1 файл не удалось добавить",
   "{n} files couldn't be added": "{n} файлов не удалось добавить",
   "Chinese sites go direct": "Китайские сайты напрямую",
-  "Sites ending in .cn skip the proxy.": "Сайты на .cn открываются в обход прокси.",
   "Russian sites go direct": "Российские сайты напрямую",
-  "Sites ending in .ru and .рф skip the proxy.": "Сайты на .ru и .рф открываются в обход прокси.",
   'Site, address or app': 'Сайт, адрес или приложение',
   'Pick an app': 'Выбрать приложение',
   'Search running apps': 'Поиск среди запущенных приложений',
@@ -1258,6 +1255,9 @@ const dict: Record<string, string> = {
   "This server isn't reached through a CDN": "К этому серверу подключаются не через CDN",
   "Disconnect from this server before you trust a new certificate": "Отключитесь от этого сервера, прежде чем доверять новому сертификату",
   "OpenVPN servers can only be checked once connected": "Серверы OpenVPN можно проверить только после подключения",
+  "Sites ending in .ir and .ایران, and Iranian sites on other domains such as Digikala, Aparat and Snapp, skip the proxy, so local banking, shopping and government sites work.": "Сайты на .ir и .ایران, а также иранские сайты на других доменах, например Digikala, Aparat и Snapp, открываются в обход прокси, чтобы работали местные банки, магазины и госсайты.",
+  "Sites ending in .cn, and large Chinese services on other domains such as WeChat, Taobao and Bilibili, skip the proxy.": "Сайты на .cn и крупные китайские сервисы на других доменах, например WeChat, Taobao и Bilibili, открываются в обход прокси.",
+  "Sites ending in .ru, .su and .рф, and large Russian services on other domains such as VK, Yandex and Ozon, skip the proxy.": "Сайты на .ru, .su и .рф, а также крупные российские сервисы на других доменах, например VK, Яндекс и Ozon, открываются в обход прокси.",
 }
 
 export default dict

@@ -2,6 +2,7 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 // In-browser stand-in for vpnd so the UI can be developed without the desktop shell.
 import { canShare } from './share'
+import { activeRules } from './match'
 import type { ActivityEntry, Backend, EngineEvent, ExportedLinks, FailureCause, HealthPoint, ImportSummary, LastResult, LinkStatus, LogLine, Request, RestoreReport, RunningApp, Rule, ServerView, Settings, Snapshot, SpeedResult, SubUpdate, SubView, WarpScan } from './types'
 import { scanRunning } from './warpScan'
 
@@ -31,9 +32,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const CITY: Record<string, string> = { Frankfurt: 'DE', Amsterdam: 'NL', Helsinki: 'FI', Stockholm: 'SE', Paris: 'FR', London: 'GB', Warsaw: 'PL', Tokyo: 'JP', Istanbul: 'TR', Dubai: 'AE', Tehran: 'IR', WARP: 'DE' }
 const SITES = ['www.google.com', 'github.com', 'api.github.com', 'www.youtube.com', 'i.ytimg.com', 'www.wikipedia.org', 'web.whatsapp.com', 'www.digikala.com', 'shaparak.ir', 'www.bbc.com', 'doubleclick.net', 'cdn.jsdelivr.net']
 const PRESETS = [
-  { id: 'iran', name: 'Iranian sites go direct', description: 'Sites ending in .ir skip the proxy, so local banking and government sites work.', matchers: ['domain:ir'], action: 'direct' as const },
-  { id: 'china', name: 'Chinese sites go direct', description: 'Sites ending in .cn skip the proxy.', matchers: ['domain:cn'], action: 'direct' as const },
-  { id: 'russia', name: 'Russian sites go direct', description: 'Sites ending in .ru and .рф skip the proxy.', matchers: ['domain:ru', 'domain:xn--p1ai'], action: 'direct' as const },
+  { id: 'iran', name: 'Iranian sites go direct', description: 'Sites ending in .ir and .ایران, and Iranian sites on other domains such as Digikala, Aparat and Snapp, skip the proxy, so local banking, shopping and government sites work.', matchers: ['domain:ir', 'domain:xn--mgba3a4f16a', 'domain:digikala.com', 'domain:aparat.com', 'domain:snapp.cab'], action: 'direct' as const },
+  { id: 'china', name: 'Chinese sites go direct', description: 'Sites ending in .cn, and large Chinese services on other domains such as WeChat, Taobao and Bilibili, skip the proxy.', matchers: ['domain:cn', 'domain:taobao.com', 'domain:bilibili.com'], action: 'direct' as const },
+  { id: 'russia', name: 'Russian sites go direct', description: 'Sites ending in .ru, .su and .рф, and large Russian services on other domains such as VK, Yandex and Ozon, skip the proxy.', matchers: ['domain:ru', 'domain:xn--p1ai', 'domain:su', 'domain:vk.com', 'domain:yandex.com'], action: 'direct' as const },
   { id: 'ads', name: 'Block common ad and tracking hosts', description: 'A short built-in list of the largest ad and tracking networks.', matchers: ['domain:doubleclick.net', 'domain:googlesyndication.com'], action: 'block' as const },
 ]
 const normalize = (m: string) => {
@@ -173,7 +174,7 @@ export function createDemoBackend(): Backend {
     core: { version: '26.11.9', verified: true, error: null },
     health: [...health],
     routing_mode: settings.routing.mode,
-    rule_count: settings.routing.rules.filter((r) => r.enabled).length,
+    rule_count: activeRules(settings.routing.rules),
     conflicts: CONFLICT ? [{ kind: 'vpn_adapter', name: 'Proton VPN', detail: '', blocks_tun: false }] : [],
     warp_scan: warpScan,
     subs: subs.map((x) => ({ ...x, count: servers.filter((v) => v.group === x.name).length })),

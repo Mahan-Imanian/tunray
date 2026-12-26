@@ -564,7 +564,6 @@ const dict: Record<string, string> = {
   "Traffic used": "已用流量",
   "A desktop client for your own Xray servers.": "用于你自己的 Xray 服务器的桌面客户端。",
   "Iranian sites go direct": "伊朗网站直连",
-  "Sites ending in .ir, and large Iranian sites on other domains such as Digikala and Aparat, skip the proxy, so local banking, shopping and government sites work.": "以 .ir 结尾的网站，以及 Digikala、Aparat 等其他域名上的大型伊朗网站不走代理，让本地银行、购物和政府网站正常使用。",
   "Block common ad and tracking hosts": "拦截常见广告和跟踪主机",
   "A short built-in list of the largest ad and tracking networks.": "内置的简短列表，包含最大的广告和跟踪网络。",
   "Installing TunRay {v}": "正在安装 TunRay {v}",
@@ -690,9 +689,7 @@ const dict: Record<string, string> = {
   "1 file couldn't be added": "有 1 个文件没能添加",
   "{n} files couldn't be added": "有 {n} 个文件没能添加",
   "Chinese sites go direct": "中国网站直连",
-  "Sites ending in .cn skip the proxy.": "以 .cn 结尾的网站不走代理。",
   "Russian sites go direct": "俄罗斯网站直连",
-  "Sites ending in .ru and .рф skip the proxy.": "以 .ru 和 .рф 结尾的网站不走代理。",
   'Site, address or app': '站点、地址或应用',
   'Pick an app': '选择应用',
   'Search running apps': '搜索正在运行的应用',
@@ -1258,6 +1255,9 @@ const dict: Record<string, string> = {
   "This server isn't reached through a CDN": "这台服务器不是通过 CDN 连接的",
   "Disconnect from this server before you trust a new certificate": "信任新证书前，请先断开与这台服务器的连接",
   "OpenVPN servers can only be checked once connected": "OpenVPN 服务器只能在连接后检查",
+  "Sites ending in .ir and .ایران, and Iranian sites on other domains such as Digikala, Aparat and Snapp, skip the proxy, so local banking, shopping and government sites work.": "以 .ir 和 .ایران 结尾的网站，以及 Digikala、Aparat、Snapp 等其他域名上的伊朗网站不走代理，让本地银行、购物和政府网站正常使用。",
+  "Sites ending in .cn, and large Chinese services on other domains such as WeChat, Taobao and Bilibili, skip the proxy.": "以 .cn 结尾的网站，以及微信、淘宝、哔哩哔哩等其他域名上的大型中国服务不走代理。",
+  "Sites ending in .ru, .su and .рф, and large Russian services on other domains such as VK, Yandex and Ozon, skip the proxy.": "以 .ru、.su 和 .рф 结尾的网站，以及 VK、Yandex、Ozon 等其他域名上的大型俄罗斯服务不走代理。",
 }
 
 export default dict
