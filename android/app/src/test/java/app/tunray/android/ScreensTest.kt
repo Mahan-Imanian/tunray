@@ -165,6 +165,11 @@ class ScreensTest(private val name: String, private val size: String, private va
         HomeContent(model, it, HomeState(demo, Status.Off, Link.Wifi))
     }
 
+    @Test fun advanced() {
+        model.open(Tab.Settings)
+        shot("advanced") { app.tunray.android.ui.AdvancedContent(model, JsonObject(mapOf("retest_minutes" to JsonPrimitive(15)))) }
+    }
+
     @Test fun sheetSpeed() = sheet("sheet-speed") { app.tunray.android.ui.SpeedSheet((1..42).map { "$it" }, true, {}) {} }
 
     @Test fun servers() {

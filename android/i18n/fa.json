@@ -278,5 +278,14 @@
   "Each test downloads through the server, and it counts against your data plan.": "هر تست از راه سرور دانلود می‌کند و از حجم اینترنت شما کم می‌شود.",
   "Fastest {n}, up to {mb} MB": "{n} سرور سریع‌تر، تا {mb} مگابایت",
   "All {n}, up to {mb} MB": "هر {n} سرور، تا {mb} مگابایت",
-  "Fastest in {name}": "سریع‌ترین در {name}"
+  "Fastest in {name}": "سریع‌ترین در {name}",
+  "This network only lets some sites through.": "این شبکه فقط به برخی سایت‌ها اجازهٔ عبور می‌دهد.",
+  "Use another server or network.": "از سرور یا شبکهٔ دیگری استفاده کنید.",
+  "Try getting past the filter first. If that fails, use another server or network.": "اول گذشتن از فیلتر را امتحان کنید. اگر نشد، از سرور یا شبکهٔ دیگری استفاده کنید.",
+  "Fastest": "سریع‌ترین",
+  "Advanced": "پیشرفته",
+  "Testing and TLS options": "گزینه‌های تست و TLS",
+  "Leave it off unless servers fail only on this network": "خاموش بگذارید، مگر سرورها فقط در این شبکه کار نکنند",
+  "Select all": "انتخاب همه",
+  "To test, copy or remove several at once": "برای تست، کپی یا حذف چند سرور با هم"
 }

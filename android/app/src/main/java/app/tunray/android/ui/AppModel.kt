@@ -48,7 +48,7 @@ import kotlinx.serialization.json.jsonObject
 
 enum class Tab { Home, Servers, Rules, Settings }
 
-enum class Page { Apps, Logs, Activity, Licences }
+enum class Page { Apps, Logs, Activity, Licences, Advanced }
 
 /** Where the user is in the app, and what its buttons do. */
 class AppModel : ViewModel() {

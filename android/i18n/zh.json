@@ -278,5 +278,14 @@
   "Each test downloads through the server, and it counts against your data plan.": "每次测试都会通过服务器下载数据，并计入您的流量。",
   "Fastest {n}, up to {mb} MB": "最快的 {n} 个，最多 {mb} MB",
   "All {n}, up to {mb} MB": "全部 {n} 个，最多 {mb} MB",
-  "Fastest in {name}": "{name} 中最快的"
+  "Fastest in {name}": "{name} 中最快的",
+  "This network only lets some sites through.": "此网络只允许访问部分网站。",
+  "Use another server or network.": "请换一个服务器或网络。",
+  "Try getting past the filter first. If that fails, use another server or network.": "请先尝试绕过过滤。如果不行，请换一个服务器或网络。",
+  "Fastest": "最快",
+  "Advanced": "高级",
+  "Testing and TLS options": "测试和 TLS 选项",
+  "Leave it off unless servers fail only on this network": "除非服务器仅在此网络上失败，否则请保持关闭",
+  "Select all": "全选",
+  "To test, copy or remove several at once": "一次测试、复制或移除多个"
 }

@@ -133,8 +133,6 @@ fun SettingsScreen(model: AppModel) {
 fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: String) {
     val context = LocalContext.current
     var languages by remember { mutableStateOf(false) }
-    var prints by remember { mutableStateOf(false) }
-    var customProbe by remember { mutableStateOf(false) }
     var restoring by remember { mutableStateOf<String?>(null) }
     val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.run {
@@ -163,6 +161,8 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
                 SwitchRow(t("Connect when the device starts"), own.onBoot, t("Uses the server or group you picked last")) { Prefs.setOnBoot(it) }
                 Line()
                 SwitchRow(t("Block traffic if the connection ends"), own.hold, t("Apps get no internet while TunRay tries again, until you disconnect")) { Prefs.setHoldTraffic(it) }
+                Line()
+                SwitchRow(t("Get past site filters"), s.flag("fragment"), t("Splits the TLS hello, so a filter can't easily read the name of the site")) { on -> model.setting { put("fragment", on) } }
             }
             Spacer(Modifier.height(12.dp))
             Panel {
@@ -182,57 +182,6 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
                     SettingRow(t("Add the Quick Settings tile"), note = t("Connect and disconnect by swiping down from the top of the screen"), icon = R.drawable.ic_squares_2x2, trailing = {}) { addTile(context, model) }
                 }
             }
-            SectionTitle(t("Censorship"))
-            Panel {
-                SwitchRow(t("Get past site filters"), s.flag("fragment"), t("Splits the TLS hello, so a filter can't easily read the name of the site")) { on -> model.setting { put("fragment", on) } }
-                Line()
-                SwitchRow(t("Stronger split for Cloudflare servers"), s.flag("ff"), t("Leave both off unless servers fail only on this network")) { on -> model.setting { put("ff", on) } }
-                Line()
-                val print = s.text("default_fingerprint")
-                SettingRow(t("Default TLS fingerprint"), note = fingerprints().firstOrNull { it.first == print }?.second ?: print) { prints = true }
-            }
-            SectionTitle(t("Testing"))
-            Panel {
-                Pick(t("Retest in the background"), t("While connected, the live server's group is tested again so the list stays current. It uses a little data each time."), s.number("retest_minutes"), listOf(0 to t("Off"), 15 to t("{n} min", "n" to 15), 30 to t("{n} min", "n" to 30), 60 to t("{n} min", "n" to 60))) { model.setting { put("retest_minutes", it) } }
-                Line()
-                Pick(t("Servers at once"), t("Lower it if your network struggles during a big test."), s.number("test_concurrency", 16), listOf(4 to "4", 8 to "8", 16 to "16", 32 to "32")) { model.setting { put("test_concurrency", it) } }
-                Line()
-                Pick(t("Speed test size"), t("The most a speed test downloads through each server. It counts against your data plan."), s.number("speed_mb", 10), listOf(1, 2, 5, 10).map { it to t("{mb} MB", "mb" to it) }) { model.setting { put("speed_mb", it) } }
-                Line()
-                val probes = listOf("https://www.gstatic.com/generate_204" to t("Google"), "https://cp.cloudflare.com/generate_204" to t("Cloudflare"), "http://www.msftconnecttest.com/connecttest.txt" to t("Microsoft"))
-                val probe = s.text("probe_url")
-                Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp)) {
-                    Text(t("Test address"), style = MaterialTheme.typography.bodyLarge)
-                    Text(t("A tiny page fetched through each server to see if it answers. If one is blocked where you are, pick another."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    val custom = probe.isNotEmpty() && probes.none { it.first == probe }
-                    Choices(probes + ("" to t("Custom")), if (custom) "" else probe) { url -> if (url.isEmpty()) customProbe = true else model.setting { put("probe_url", url) } }
-                    if (custom) Text(iso(probe), style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Line()
-                SwitchRow(t("Test servers when they are added"), s.flag("test_after_import", true), t("So the working ones rise to the top")) { on -> model.setting { put("test_after_import", on) } }
-                Line()
-                SwitchRow(t("Remove failed servers after a test"), s.flag("remove_failed_after_test"), t("Skipped when none worked")) { on -> model.setting { put("remove_failed_after_test", on) } }
-            }
-            }) { alone ->
-            SectionTitle(t("Automation"), first = alone)
-            Panel {
-                SwitchRow(t("Move to a working server"), s.flag("auto_switch", true), t("Tries the whole group when your server stops answering, then the other groups")) { on -> model.setting { put("auto_switch", on) } }
-                Line()
-                SwitchRow(t("Keep WARP working on every network"), s.flag("warp_scout", true), t("Looks for a way to Cloudflare WARP on each network and remembers it")) { on -> model.setting { put("warp_scout", on) } }
-                Line()
-                SwitchRow(t("Move to a much faster server"), s.flag("switch_to_faster"), t("After a background test"), s.number("retest_minutes") > 0) { on -> model.setting { put("switch_to_faster", on) } }
-            }
-            SectionTitle(t("Subscriptions"))
-            Panel {
-                Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp)) {
-                    Text(t("Update automatically"), style = MaterialTheme.typography.bodyLarge)
-                    val hours = s.number("sub_auto_hours", 12)
-                    val options = listOf(0 to t("Off"), 6 to t("{n} h", "n" to 6), 12 to t("{n} h", "n" to 12), 24 to t("{n} h", "n" to 24))
-                    Choices(if (options.any { it.first == hours }) options else options + (hours to t("{n} h", "n" to hours)), hours) { model.setting { put("sub_auto_hours", it) } }
-                }
-                Line()
-                SwitchRow(t("Also update through your server"), s.flag("sub_via_proxy", true), t("For providers that are blocked where you are")) { on -> model.setting { put("sub_via_proxy", on) } }
-            }
             SectionTitle(t("Appearance"))
             Panel {
                 SettingRow(t("Language"), note = I18n.lang.label, icon = R.drawable.ic_language) { languages = true }
@@ -245,6 +194,30 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
                 }
                 Line()
                 SwitchRow(t("Reduce motion"), own.reduceMotion, t("Turns off the animations in the app. Android's own setting is not used.")) { Prefs.setReduceMotion(it) }
+            }
+            SectionTitle(t("Subscriptions"))
+            Panel {
+                Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp)) {
+                    Text(t("Update automatically"), style = MaterialTheme.typography.bodyLarge)
+                    val hours = s.number("sub_auto_hours", 12)
+                    val options = listOf(0 to t("Off"), 6 to t("{n} h", "n" to 6), 12 to t("{n} h", "n" to 12), 24 to t("{n} h", "n" to 24))
+                    Choices(if (options.any { it.first == hours }) options else options + (hours to t("{n} h", "n" to hours)), hours) { model.setting { put("sub_auto_hours", it) } }
+                }
+                Line()
+                SwitchRow(t("Also update through your server"), s.flag("sub_via_proxy", true), t("For providers that are blocked where you are")) { on -> model.setting { put("sub_via_proxy", on) } }
+            }
+            }) { alone ->
+            SectionTitle(t("Automation"), first = alone)
+            Panel {
+                SwitchRow(t("Move to a working server"), s.flag("auto_switch", true), t("Tries the whole group when your server stops answering, then the other groups")) { on -> model.setting { put("auto_switch", on) } }
+                Line()
+                SwitchRow(t("Keep WARP working on every network"), s.flag("warp_scout", true), t("Looks for a way to Cloudflare WARP on each network and remembers it")) { on -> model.setting { put("warp_scout", on) } }
+                Line()
+                SwitchRow(t("Move to a much faster server"), s.flag("switch_to_faster"), t("After a background test"), s.number("retest_minutes") > 0) { on -> model.setting { put("switch_to_faster", on) } }
+            }
+            Spacer(Modifier.height(12.dp))
+            Panel {
+                SettingRow(t("Advanced"), note = t("Testing and TLS options"), icon = R.drawable.ic_adjustments_horizontal) { model.pages += Page.Advanced }
             }
             SectionTitle(t("Backup"))
             Panel {
@@ -274,17 +247,8 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
             Spacer(Modifier.height(24.dp + roomBelow()))
         }
     }
-    if (customProbe) {
-        AskText(t("Custom test address"), s.text("probe_url").ifEmpty { "https://" }, { customProbe = false }, link = true) { url -> model.setting { put("probe_url", url.trim()) } }
-    }
     if (languages) {
         PickSheet(t("Language"), null, Lang.entries.map { it to it.label }, I18n.lang, { languages = false }) { I18n.pick(context.applicationContext, it) }
-    }
-    if (prints) {
-        PickSheet(
-            t("Default TLS fingerprint"), t("Which browser TunRay looks like to TLS servers. Used only when a link doesn't say. No disguise is the easiest to spot."),
-            fingerprints(), s.text("default_fingerprint"), { prints = false },
-        ) { model.setting { put("default_fingerprint", it) } }
     }
     var replacing by remember { mutableStateOf<String?>(null) }
     fun restore(data: String, mode: String) {
@@ -467,5 +431,62 @@ fun LicencesScreen(model: AppModel) {
                 Text(it, Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, textDirection = androidx.compose.ui.text.style.TextDirection.Ltr, lineBreak = LineBreak.Simple))
             }
         }
+    }
+}
+
+@Composable
+fun AdvancedScreen(model: AppModel) {
+    val settings by Engine.settings.collectAsState()
+    AdvancedContent(model, settings)
+}
+
+/** What few people need to change: how servers are tested, and how TLS looks from outside. */
+@Composable
+fun AdvancedContent(model: AppModel, s: JsonObject) {
+    var prints by remember { mutableStateOf(false) }
+    var customProbe by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        TopBar(t("Advanced"), { model.back() })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).align(Alignment.CenterHorizontally).widthIn(max = 720.dp).padding(horizontal = 16.dp)) {
+            SectionTitle(t("Testing"), first = true)
+            Panel {
+                Pick(t("Retest in the background"), t("While connected, the live server's group is tested again so the list stays current. It uses a little data each time."), s.number("retest_minutes"), listOf(0 to t("Off"), 15 to t("{n} min", "n" to 15), 30 to t("{n} min", "n" to 30), 60 to t("{n} min", "n" to 60))) { model.setting { put("retest_minutes", it) } }
+                Line()
+                Pick(t("Servers at once"), t("Lower it if your network struggles during a big test."), s.number("test_concurrency", 16), listOf(4 to "4", 8 to "8", 16 to "16", 32 to "32")) { model.setting { put("test_concurrency", it) } }
+                Line()
+                Pick(t("Speed test size"), t("The most a speed test downloads through each server. It counts against your data plan."), s.number("speed_mb", 10), listOf(1, 2, 5, 10).map { it to t("{mb} MB", "mb" to it) }) { model.setting { put("speed_mb", it) } }
+                Line()
+                val probes = listOf("https://www.gstatic.com/generate_204" to t("Google"), "https://cp.cloudflare.com/generate_204" to t("Cloudflare"), "http://www.msftconnecttest.com/connecttest.txt" to t("Microsoft"))
+                val probe = s.text("probe_url")
+                Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp)) {
+                    Text(t("Test address"), style = MaterialTheme.typography.bodyLarge)
+                    Text(t("A tiny page fetched through each server to see if it answers. If one is blocked where you are, pick another."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val custom = probe.isNotEmpty() && probes.none { it.first == probe }
+                    Choices(probes + ("" to t("Custom")), if (custom) "" else probe) { url -> if (url.isEmpty()) customProbe = true else model.setting { put("probe_url", url) } }
+                    if (custom) Text(iso(probe), style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Line()
+                SwitchRow(t("Test servers when they are added"), s.flag("test_after_import", true), t("So the working ones rise to the top")) { on -> model.setting { put("test_after_import", on) } }
+                Line()
+                SwitchRow(t("Remove failed servers after a test"), s.flag("remove_failed_after_test"), t("Skipped when none worked")) { on -> model.setting { put("remove_failed_after_test", on) } }
+            }
+            SectionTitle("TLS")
+            Panel {
+                SwitchRow(t("Stronger split for Cloudflare servers"), s.flag("ff"), t("Leave it off unless servers fail only on this network")) { on -> model.setting { put("ff", on) } }
+                Line()
+                val print = s.text("default_fingerprint")
+                SettingRow(t("Default TLS fingerprint"), note = fingerprints().firstOrNull { it.first == print }?.second ?: print, icon = R.drawable.ic_finger_print) { prints = true }
+            }
+            Spacer(Modifier.height(24.dp + roomBelow()))
+        }
+    }
+    if (customProbe) {
+        AskText(t("Custom test address"), s.text("probe_url").ifEmpty { "https://" }, { customProbe = false }, link = true) { url -> model.setting { put("probe_url", url.trim()) } }
+    }
+    if (prints) {
+        PickSheet(
+            t("Default TLS fingerprint"), t("Which browser TunRay looks like to TLS servers. Used only when a link doesn't say. No disguise is the easiest to spot."),
+            fingerprints(), s.text("default_fingerprint"), { prints = false },
+        ) { model.setting { put("default_fingerprint", it) } }
     }
 }

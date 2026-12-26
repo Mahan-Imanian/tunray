@@ -204,8 +204,7 @@ fun Frame(model: AppModel, content: @Composable (wide: Boolean) -> Unit) {
         }
         SnackbarHost(model.snackbar, Modifier.align(Alignment.BottomCenter).padding(room).widthIn(max = 600.dp))
         val navigation = WindowInsets.navigationBars.asPaddingValues()
-        // Over a list the menu lets only a hint of it through, so its labels stay readable.
-        val fill = if (home) LocalGlass.current.fill else MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = .96f)
+        val fill = if (home) LocalGlass.current.fill else MaterialTheme.colorScheme.surfaceContainerLow
         if (rail) {
             Column(
                 Modifier.align(Alignment.CenterStart).padding(start = safe.calculateStartPadding(side) + 12.dp, top = safe.calculateTopPadding() + 8.dp, bottom = navigation.calculateBottomPadding() + 8.dp)
@@ -236,6 +235,7 @@ private fun Screen(where: String, model: AppModel, wide: Boolean) = when (where)
     Page.Apps.name -> AppsScreen(model)
     Page.Logs.name -> LogsScreen(model)
     Page.Activity.name -> ActivityScreen(model)
+    Page.Advanced.name -> AdvancedScreen(model)
     else -> LicencesScreen(model)
 }
 
@@ -248,8 +248,8 @@ private fun labelSize(room: Dp): TextUnit {
     return remember(room, style, density, I18n.lang) {
         val px = with(density) { room.toPx() }
         val full = style.fontSize.value
-        generateSequence(full) { it - .25f }.takeWhile { it > 7f }
-            .firstOrNull { size -> tabs().all { measurer.measure(it.label, style.copy(fontSize = size.sp), maxLines = 1, softWrap = false).size.width <= px - 4 } }?.sp ?: 7.sp
+        generateSequence(full) { it - .25f }.takeWhile { it > 10f }
+            .firstOrNull { size -> tabs().all { measurer.measure(it.label, style.copy(fontSize = size.sp), maxLines = 1, softWrap = false).size.width <= px - 4 } }?.sp ?: 10.sp
     }
 }
 

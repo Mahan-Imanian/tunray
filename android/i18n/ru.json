@@ -282,5 +282,14 @@
   "Each test downloads through the server, and it counts against your data plan.": "Каждая проверка загружает данные через сервер и расходует ваш трафик.",
   "Fastest {n}, up to {mb} MB": "Самые быстрые {n}, до {mb} МБ",
   "All {n}, up to {mb} MB": "Все {n}, до {mb} МБ",
-  "Fastest in {name}": "Самый быстрый в {name}"
+  "Fastest in {name}": "Самый быстрый в {name}",
+  "This network only lets some sites through.": "Эта сеть пропускает только некоторые сайты.",
+  "Use another server or network.": "Используйте другой сервер или другую сеть.",
+  "Try getting past the filter first. If that fails, use another server or network.": "Сначала попробуйте обойти фильтр. Если не получится, используйте другой сервер или другую сеть.",
+  "Fastest": "Быстрый",
+  "Advanced": "Дополнительно",
+  "Testing and TLS options": "Параметры проверки и TLS",
+  "Leave it off unless servers fail only on this network": "Включайте, только если серверы не работают именно в этой сети",
+  "Select all": "Выбрать все",
+  "To test, copy or remove several at once": "Чтобы проверить, скопировать или удалить сразу несколько"
 }
