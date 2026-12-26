@@ -1138,6 +1138,31 @@ fn system_port_for(current: Option<u16>, recheck: bool, taken: impl Fn(u16) -> b
     }
 }
 
+/// Adds the subscriptions an app import brought and returns how many are new. One TunRay already has keeps its name,
+/// and a name another subscription uses gets a number. The import's servers follow the name.
+fn add_subs(subs: &mut Vec<Subscription>, report: &mut ImportReport) -> usize {
+    let mut names: HashMap<String, String> = HashMap::new();
+    let mut new = 0;
+    for (name, url) in &report.subscriptions {
+        let kept = match subs.iter().find(|s| s.url == *url) {
+            Some(s) => s.name.clone(),
+            None => {
+                let kept = vpn_core::apps::free_name(name, |n| subs.iter().any(|s| s.name == n) || (n != name && report.subscriptions.iter().any(|(other, _)| other == n)));
+                subs.push(Subscription::new(format!("s{:x}{new}", now_ms()), kept.clone(), url.clone()));
+                new += 1;
+                kept
+            }
+        };
+        names.insert(name.clone(), kept);
+    }
+    for p in &mut report.profiles {
+        if let Some(name) = names.get(&p.group) {
+            p.group = name.clone();
+        }
+    }
+    new
+}
+
 impl Daemon {
     pub fn new(data: PathBuf, cores: CoreStore) -> Arc<Self> {
         let store = crate::store::Store::new(data.clone());
@@ -1154,7 +1179,8 @@ impl Daemon {
         let mut settings: Settings = store.load(SETTINGS, &mut unreadable).unwrap_or_default();
         settings.routing.refresh_presets();
         settings.upgrade();
-        let subs: Vec<Subscription> = store.load(SUBSCRIPTIONS, &mut unreadable).unwrap_or_default();
+        let mut subs: Vec<Subscription> = store.load(SUBSCRIPTIONS, &mut unreadable).unwrap_or_default();
+        subs::split_same_names(&mut subs);
         let scout = store.load(crate::scout::FILE, &mut unreadable).unwrap_or_default();
         let net_results = store.load(net_results::FILE, &mut unreadable).unwrap_or_default();
         let net_salt = store.load::<String>(crate::scout::SALT_FILE, &mut unreadable).unwrap_or_else(|| {
@@ -1700,19 +1726,12 @@ impl Daemon {
             }
         }
         let mut inner = self.inner.lock().await;
+        let new_subs = add_subs(&mut inner.subs, &mut report);
         let mut added = 0;
         let ids: Vec<String> = report.profiles.iter().map(|p| p.id.clone()).collect();
         let mut counts: HashMap<String, usize> = HashMap::new();
         for p in &report.profiles {
             *counts.entry(p.group.clone()).or_default() += 1;
-        }
-        let mut new_subs = 0;
-        for (name, url) in &report.subscriptions {
-            if !inner.subs.iter().any(|s| s.url == *url) {
-                let id = format!("s{:x}{new_subs}", now_ms());
-                inner.subs.push(Subscription::new(id, name.clone(), url.clone()));
-                new_subs += 1;
-            }
         }
         for p in report.profiles {
             if let Some(existing) = inner.profiles.iter_mut().find(|x| x.id == p.id) {
@@ -6661,6 +6680,25 @@ mod sub_option_tests {
         daemon.edit_sub("s1".into(), None, None, None, entry("")).await.unwrap();
         drop(daemon);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn imported_subscriptions_keep_their_servers_apart() {
+        let server = |n: u8, group: &str| {
+            let mut p = vpn_core::parse::parse_link(&format!("trojan://pw@203.0.113.{n}:443#{n}")).unwrap();
+            p.group = group.into();
+            p
+        };
+        let sub = |name: &str, url: &str| Subscription::new(name.into(), name.into(), url.into());
+        let mut subs = vec![sub("import_sub", "https://a.example/1"), sub("Mine", "https://b.example/2")];
+        let mut report = ImportReport {
+            profiles: vec![server(1, "import_sub"), server(2, "import_sub 2"), server(3, "From v2rayN")],
+            subscriptions: vec![("import_sub".into(), "https://c.example/3".into()), ("import_sub 2".into(), "https://b.example/2".into())],
+            ..Default::default()
+        };
+        assert_eq!(add_subs(&mut subs, &mut report), 1);
+        assert_eq!(subs.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["import_sub", "Mine", "import_sub 3"]);
+        assert_eq!(report.profiles.iter().map(|p| p.group.as_str()).collect::<Vec<_>>(), ["import_sub 3", "Mine", "From v2rayN"]);
     }
 
     #[tokio::test]

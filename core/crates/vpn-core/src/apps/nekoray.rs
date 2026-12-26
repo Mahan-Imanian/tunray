@@ -12,7 +12,7 @@ use rusqlite::{Connection, OpenFlags};
 use serde_json::Value;
 
 use super::spec::{Spec, b, list, port, s};
-use super::{Entry, env_dir, report_from, singbox, top_level_dirs};
+use super::{Entry, Group, env_dir, name_groups, report_from, singbox, top_level_dirs};
 use crate::parse::ImportReport;
 
 #[derive(Debug, Clone)]
@@ -118,17 +118,18 @@ pub fn import_path(p: &Path) -> Result<ImportReport> {
 
 pub fn import_install(inst: &Install) -> Result<ImportReport> {
     let fallback = format!("From {}", inst.name);
+    let (names, subscriptions) = name_groups(match &inst.layout {
+        Layout::Json { groups, .. } => json_groups(groups),
+        Layout::ThroneDb(db) => throne_groups(db),
+        Layout::LevelDb => Vec::new(),
+    });
     let entries = match &inst.layout {
-        Layout::Json { profiles, groups } => json_entries(profiles, groups, &fallback)?,
-        Layout::ThroneDb(db) => throne_entries(db, &fallback)?,
+        Layout::Json { profiles, .. } => json_entries(profiles, &names, &fallback)?,
+        Layout::ThroneDb(db) => throne_entries(db, &names, &fallback)?,
         Layout::LevelDb => bail!("{}", inst.note.clone().unwrap_or_default()),
     };
     let mut report = report_from(entries, &inst.name);
-    report.subscriptions = match &inst.layout {
-        Layout::Json { groups, .. } => group_subscriptions(groups),
-        Layout::ThroneDb(db) => throne_subscriptions(db),
-        Layout::LevelDb => Vec::new(),
-    };
+    report.subscriptions = subscriptions;
     Ok(report)
 }
 
@@ -141,48 +142,31 @@ fn read_json(p: &Path) -> std::result::Result<Value, String> {
     serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| format!("not valid JSON: {e}"))
 }
 
-fn group_names(dir: &Path) -> HashMap<i64, String> {
-    let mut m = HashMap::new();
-    let Ok(rd) = std::fs::read_dir(dir) else { return m };
-    for e in rd.flatten() {
-        let p = e.path();
-        if !is_profile_file(&p) {
-            continue;
-        }
-        if let Ok(v) = read_json(&p)
-            && let Some(id) = v.get("id").and_then(Value::as_i64)
+/// In id order, so a repeated name gets the same number at every import.
+fn json_groups(dir: &Path) -> Vec<Group> {
+    let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
+    let mut groups: Vec<(i64, Value)> =
+        rd.flatten().filter(|e| is_profile_file(&e.path())).filter_map(|e| read_json(&e.path()).ok()).filter_map(|v| Some((v.get("id")?.as_i64()?, v))).collect();
+    groups.sort_by_key(|(id, _)| *id);
+    groups.into_iter().map(|(id, v)| Group { id: id.to_string(), name: s(&v, "name"), url: s(&v, "url") }).collect()
+}
+
+fn throne_groups(db: &Path) -> Vec<Group> {
+    let Ok(conn) = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX) else { return Vec::new() };
+    // The url column is missing in some versions.
+    for sql in ["select id, name, url from groups order by id", "select id, name, null from groups order by id"] {
+        if let Ok(mut st) = conn.prepare(sql)
+            && let Ok(rows) = st.query_map([], |r| {
+                Ok(Group { id: r.get::<_, i64>(0)?.to_string(), name: r.get::<_, Option<String>>(1)?.unwrap_or_default(), url: r.get::<_, Option<String>>(2)?.unwrap_or_default() })
+            })
         {
-            let name = s(&v, "name");
-            if !name.is_empty() {
-                m.insert(id, name);
-            }
+            return rows.flatten().collect();
         }
     }
-    m
+    Vec::new()
 }
 
-/// Groups that are subscriptions carry their address in `url`.
-fn group_subscriptions(dir: &Path) -> Vec<(String, String)> {
-    let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
-    rd.flatten()
-        .filter(|e| is_profile_file(&e.path()))
-        .filter_map(|e| read_json(&e.path()).ok())
-        .filter_map(|v| {
-            let url = s(&v, "url");
-            url.starts_with("http").then(|| (s(&v, "name"), url))
-        })
-        .collect()
-}
-
-fn throne_subscriptions(db: &Path) -> Vec<(String, String)> {
-    let Ok(conn) = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX) else { return Vec::new() };
-    let Ok(mut st) = conn.prepare("select name, url from groups") else { return Vec::new() };
-    let Ok(rows) = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))) else { return Vec::new() };
-    rows.flatten().filter(|(_, u)| u.starts_with("http")).collect()
-}
-
-fn json_entries(profiles: &Path, groups: &Path, fallback: &str) -> Result<Vec<Entry>> {
-    let names = group_names(groups);
+fn json_entries(profiles: &Path, names: &HashMap<String, String>, fallback: &str) -> Result<Vec<Entry>> {
     let mut files: Vec<(i64, PathBuf)> = std::fs::read_dir(profiles)
         .with_context(|| format!("reading {}", profiles.display()))?
         .flatten()
@@ -195,7 +179,7 @@ fn json_entries(profiles: &Path, groups: &Path, fallback: &str) -> Result<Vec<En
         .into_iter()
         .map(|(_, p)| match read_json(&p) {
             Ok(v) => {
-                let group = v.get("gid").and_then(Value::as_i64).and_then(|g| names.get(&g).cloned()).unwrap_or_else(|| fallback.to_string());
+                let group = v.get("gid").and_then(Value::as_i64).and_then(|g| names.get(&g.to_string()).cloned()).unwrap_or_else(|| fallback.to_string());
                 Entry::new(spec_of(&v).and_then(|sp| sp.to_link()), group)
             }
             Err(e) => Entry::new(Err(e), fallback),
@@ -265,23 +249,14 @@ pub fn spec_of(v: &Value) -> std::result::Result<Spec, String> {
     Ok(sp)
 }
 
-fn throne_entries(db: &Path, fallback: &str) -> Result<Vec<Entry>> {
+fn throne_entries(db: &Path, names: &HashMap<String, String>, fallback: &str) -> Result<Vec<Entry>> {
     let conn = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX).with_context(|| format!("opening {}", db.display()))?;
-    let mut groups = HashMap::new();
-    if let Ok(mut st) = conn.prepare("select id, name from groups") {
-        let rows = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
-        for (id, name) in rows.flatten() {
-            if !name.is_empty() {
-                groups.insert(id, name);
-            }
-        }
-    }
     let mut st = conn.prepare("select type, name, gid, outbound_json from profiles order by id")?;
     let rows = st.query_map([], |r| Ok((r.get::<_, Option<String>>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, Option<i64>>(2)?, r.get::<_, Option<String>>(3)?)))?;
     let mut out = Vec::new();
     for row in rows {
         let (kind, name, gid, outbound) = row?;
-        let group = gid.and_then(|g| groups.get(&g).cloned()).unwrap_or_else(|| fallback.to_string());
+        let group = gid.and_then(|g| names.get(&g.to_string()).cloned()).unwrap_or_else(|| fallback.to_string());
         let link = match outbound.as_deref().map(serde_json::from_str::<Value>) {
             Some(Ok(mut v)) => {
                 if s(&v, "type").is_empty()

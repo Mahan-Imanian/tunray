@@ -155,13 +155,21 @@ fn yes() -> bool {
 /// A group name for a new subscription: the URL's host, made unique among the existing ones.
 pub fn name_for(url: &str, taken: &[Subscription]) -> String {
     let base = url::Url::parse(url).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_else(|| "Subscription".into());
-    let mut name = base.clone();
-    let mut n = 2;
-    while taken.iter().any(|s| s.name == name) {
-        name = format!("{base} {n}");
-        n += 1;
+    vpn_core::apps::free_name(&base, |n| taken.iter().any(|s| s.name == n))
+}
+
+/// Two subscriptions with one name would replace each other's servers at every update, so a later one gets a number.
+/// Lists saved before imports kept names apart can hold such pairs. The renamed one downloads its servers again.
+pub fn split_same_names(subs: &mut [Subscription]) -> usize {
+    let mut renamed = 0;
+    for i in 1..subs.len() {
+        if subs[..i].iter().any(|s| s.name == subs[i].name) {
+            subs[i].name = vpn_core::apps::free_name(&subs[i].name, |n| subs.iter().any(|s| s.name == n));
+            subs[i].updated_at = None;
+            renamed += 1;
+        }
     }
-    name
+    renamed
 }
 
 pub struct Merge {
@@ -231,6 +239,16 @@ mod tests {
         assert_eq!(clean.keys().collect::<Vec<_>>(), [&orig], "a server the provider dropped is forgotten");
         assert_eq!(clean[&orig].id, list[0].id);
         assert_ne!(list[0].id, orig);
+    }
+
+    #[test]
+    fn a_repeated_name_gets_a_number() {
+        let sub = |id: &str, name: &str| Subscription { updated_at: Some(1), ..Subscription::new(id.into(), name.into(), format!("https://example.com/{id}")) };
+        let mut subs = vec![sub("a", "import_sub"), sub("b", "import_sub"), sub("c", "import_sub 2"), sub("d", "Other")];
+        assert_eq!(split_same_names(&mut subs), 1);
+        assert_eq!(subs.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["import_sub", "import_sub 3", "import_sub 2", "Other"]);
+        assert_eq!(subs.iter().map(|s| s.updated_at.is_none()).collect::<Vec<_>>(), [false, true, false, false], "it downloads again");
+        assert_eq!(split_same_names(&mut subs), 0);
     }
 
     #[test]

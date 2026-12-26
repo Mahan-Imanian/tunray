@@ -10,7 +10,7 @@ use rusqlite::types::Value as SqlValue;
 use rusqlite::{Connection, OpenFlags};
 use url::form_urlencoded;
 
-use crate::apps::{Entry, report_from};
+use crate::apps::{Entry, Group, name_groups, report_from};
 use crate::parse::ImportReport;
 
 pub fn default_db_paths() -> Vec<PathBuf> {
@@ -168,18 +168,16 @@ fn to_link(r: &Row) -> std::result::Result<String, String> {
 
 pub fn import(db: &Path) -> Result<ImportReport> {
     let conn = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX).with_context(|| format!("opening {}", db.display()))?;
-    let subs: HashMap<String, String> =
-        rows(&conn, "select * from SubItem").unwrap_or_default().into_iter().filter_map(|r| Some((r.get("Id")?.clone(), r.get("Remarks").cloned().unwrap_or_else(|| "Subscription".into())))).collect();
-    let entries = rows(&conn, "select * from ProfileItem")?.iter().map(|r| Entry::new(to_link(r), r.get("Subid").and_then(|s| subs.get(s)).cloned().unwrap_or_else(|| "From v2rayN".into()))).collect();
+    let subs = rows(&conn, "select * from SubItem").unwrap_or_default();
+    let off: Vec<&str> = subs.iter().filter(|r| get(r, "Enabled") == Some("0")).filter_map(|r| get(r, "Url")).map(str::trim).collect();
+    let (names, mut subscriptions) = name_groups(
+        subs.iter()
+            .filter_map(|r| Some(Group { id: r.get("Id")?.clone(), name: get(r, "Remarks").unwrap_or("Subscription").into(), url: get(r, "Url").unwrap_or_default().into() }))
+            .collect(),
+    );
+    subscriptions.retain(|(_, url)| !off.contains(&url.as_str()));
+    let entries = rows(&conn, "select * from ProfileItem")?.iter().map(|r| Entry::new(to_link(r), r.get("Subid").and_then(|s| names.get(s)).cloned().unwrap_or_else(|| "From v2rayN".into()))).collect();
     let mut report = report_from(entries, "v2rayN");
-    report.subscriptions = rows(&conn, "select * from SubItem")
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|r| r.get("Enabled").is_none_or(|e| e != "0"))
-        .filter_map(|r| {
-            let url = r.get("Url")?.trim().to_string();
-            url.starts_with("http").then(|| (r.get("Remarks").cloned().unwrap_or_else(|| "Subscription".into()), url))
-        })
-        .collect();
+    report.subscriptions = subscriptions;
     Ok(report)
 }

@@ -85,14 +85,16 @@ fn v2rayn_import_reads_password_column_and_groups() {
     let db = dir.join("guiNDB.db");
     let conn = rusqlite::Connection::open(&db).unwrap();
     conn.execute_batch(
-        "create table SubItem (Id text, Remarks text);
-         insert into SubItem values ('s1', 'My provider');
+        "create table SubItem (Id text, Remarks text, Url text, Enabled integer);
+         insert into SubItem values ('s1', 'My provider', 'https://a.example/sub', 1);
+         insert into SubItem values ('s2', 'My provider', 'https://b.example/sub', 1);
+         insert into SubItem values ('s3', 'Off', 'https://c.example/sub', 0);
          create table ProfileItem (IndexId text, ConfigType integer, Subid text, Remarks text, Address text, Port integer, Password text, Id text,
            Network text, StreamSecurity text, Sni text, Fingerprint text, PublicKey text, ShortId text, TransportExtra text, ProtoExtra text, Security text);
          insert into ProfileItem values ('a', 5, 's1', 'reality-xhttp', '203.0.113.10', 443, '1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10', null,
            'xhttp', 'reality', 'cdn.example.net', 'chrome', 'q3Jt0JcVbH5mSx2b8tQe3n1ZgKp7rLw9yUa6dFh4XcM', 'ab12',
            '{\"Host\":\"cdn.example.net\",\"Path\":\"/api\",\"XhttpMode\":\"packet-up\"}', '{\"Flow\":\"\",\"VlessEncryption\":\"none\"}', null);
-         insert into ProfileItem values ('b', 6, null, 'trojan-ws', '203.0.113.11', 443, 'secret', null,
+         insert into ProfileItem values ('b', 6, 's2', 'trojan-ws', '203.0.113.11', 443, 'secret', null,
            'ws', 'tls', 't.example.com', 'chrome', null, null, '{\"Host\":\"t.example.com\",\"Path\":\"/ws\"}', null, null);
          insert into ProfileItem values ('c', 4, null, 'socks', '203.0.113.12', 1080, null, null, 'tcp', null, null, null, null, null, null, null, null);",
     )
@@ -103,6 +105,9 @@ fn v2rayn_import_reads_password_column_and_groups() {
     assert_eq!(r.skipped.len(), 1, "unsupported profile types are reported, not fatal");
     let x = r.profiles.iter().find(|p| p.name == "reality-xhttp").unwrap();
     assert_eq!(x.group, "My provider");
+    // v2rayN lets two subscriptions share a name. Each keeps its own servers.
+    assert_eq!(r.profiles.iter().find(|p| p.name == "trojan-ws").unwrap().group, "My provider 2");
+    assert_eq!(r.subscriptions, [("My provider".to_string(), "https://a.example/sub".to_string()), ("My provider 2".into(), "https://b.example/sub".into())]);
     assert!(matches!(&x.protocol, vpn_core::model::Protocol::Vless { id, .. } if id == "1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10"));
     assert!(matches!(&x.transport, vpn_core::model::Transport::Xhttp { path, mode, .. } if path == "/api" && mode.as_deref() == Some("packet-up")));
     let _ = std::fs::remove_dir_all(dir);
