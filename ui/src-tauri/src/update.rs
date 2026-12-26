@@ -217,6 +217,8 @@ async fn check_once(app: &AppHandle, proxy: Option<Url>) -> Result<Option<Update
     match tokio::time::timeout(CHECK_TIMEOUT, updater(app, proxy)?.check()).await {
         // The latest release has no update file (older releases), so there is nothing to offer.
         Ok(Err(tauri_plugin_updater::Error::ReleaseNotFound)) => Ok(None),
+        // Nor does it have one for this system, such as a release with only the Windows files.
+        Ok(Err(tauri_plugin_updater::Error::TargetNotFound(_) | tauri_plugin_updater::Error::TargetsNotFound(_))) => Ok(None),
         Ok(r) => r.map_err(|e| e.to_string()),
         Err(_) => Err("timed out".into()),
     }
