@@ -36,13 +36,15 @@ While it looks, TunRay shows every address it tries and how many answered.
 - **Speed test:** once connected, the lightning button on Home tests the
   connection in use. The speed fills the tunnel while it runs, and the button
   keeps the last result in Mbps.
-- On **Servers**, **Test all** tests the delay of every server, and **Test
-  speed** next to it tests the download speed of the ones that answered. The row under the title shows all, working, untested or failed
-  servers and sorts them by delay, speed or name. **Failed** can also remove
-  the servers that didn't answer. The magnifying glass searches names, groups
-  and protocols.
-- Tap a server to connect to it. While connected, TunRay moves to it. On a wide
-  tablet a tap shows its details, with **Connect** below them.
+- On **Servers**, the signal button tests the delay of every server, or the
+  download speed of the ones that answered. Before it tests the speed of several
+  servers it says how much data that can use.
+- The row under the title shows all, working or untested servers, or the ones
+  that gave no answer, and sorts them by delay, speed or name. **No answer** can
+  also remove those servers. The magnifying glass searches names, groups and
+  protocols.
+- Tap a server to connect to it. While connected, TunRay moves to it. The
+  lightning button beside a group uses the fastest server in it.
 - Long-press a server to select several. You can then test their delay or
   speed, copy their links, or remove them together.
 - A server's menu shows its last delay and speed, and lets you copy its link,
@@ -50,10 +52,14 @@ While it looks, TunRay shows every address it tries and how many answered.
   certificate when its link turns certificate checks off. WARP servers can
   get a new IP address or look again for a way in on this network.
 - A subscription's menu changes its address, User-Agent, name filter and entry
-  server (another server its connections go through first), copies its address, opens the provider's support or website links when it has them,
-  and can remove it while keeping its servers.
+  server (another server its connections go through first), copies its address,
+  opens the provider's support or website links when it has them, and can remove
+  it while keeping its servers.
 - **Settings › Testing** sets the background retest interval, how many servers
   are tested at once, how much a speed test downloads, and the test address.
+- **Settings › Get past site filters** splits the first TLS message, which can
+  help where a network filters by site name. When a connection fails on such a
+  network, Home offers to turn it on.
 - **Settings › Default TLS fingerprint** sets which browser your TLS servers see,
   for links that name none.
 - On a tablet, a server's details stay open next to the list.
