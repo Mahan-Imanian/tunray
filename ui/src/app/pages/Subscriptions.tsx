@@ -36,6 +36,9 @@ function RemoveAll({ onRemove }: { onRemove: () => void }) {
   )
 }
 
+/** Keeps an address or a name from reordering the Persian text around it. */
+const apart = (s: string) => `\u2068${s}\u2069`
+
 export function Subscriptions({ subs, servers, call, disabled, onAdd }: { subs: SubView[]; servers: ServerView[]; call: Call; disabled: boolean; onAdd: () => void }) {
   const dark = useDark()
   const [renaming, setRenaming] = useState<string | null>(null)
@@ -109,7 +112,7 @@ export function Subscriptions({ subs, servers, call, disabled, onAdd }: { subs: 
                 <b><Fit text={s.name} /></b>
               )}
               <small className={s.error ? 'warn' : undefined} title={s.error ? known(s.error) : s.url}>
-                {s.error ? known(s.error) : `${host(s.url)} · ${t('{n} servers', { n: s.count })}${s.filter ? ` · ${t('filtered')}` : ''}${s.entry ? ` · ${t('through {name}', { name: servers.find((v) => v.id === s.entry)?.name ?? '?' })}` : ''} · ${s.updated_at ? t('updated {when}', { when: ago(s.updated_at) }) : t('never updated')}`}
+                {s.error ? known(s.error) : `${apart(host(s.url))} · ${t('{n} servers', { n: s.count })}${s.filter ? ` · ${t('filtered')}` : ''}${s.entry ? ` · ${t('through {name}', { name: apart(servers.find((v) => v.id === s.entry)?.name ?? '?') })}` : ''} · ${s.updated_at ? t('updated {when}', { when: ago(s.updated_at) }) : t('never updated')}`}
               </small>
               {s.info && <Usage info={s.info} />}
             </span>

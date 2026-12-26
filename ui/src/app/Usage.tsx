@@ -7,8 +7,10 @@ import { planEnds } from './subsActions'
 import type { SubInfo } from './types'
 
 const GB = 1024 ** 3
+/** An amount of data, kept left-to-right inside Persian text. */
 function size(bytes: number) {
-  return bytes >= GB ? `${(bytes / GB).toFixed(bytes >= 100 * GB ? 0 : 1)} GB` : `${Math.max(0, Math.round(bytes / 1024 ** 2))} MB`
+  const s = bytes >= GB ? `${(bytes / GB).toFixed(bytes >= 100 * GB ? 0 : 1)} GB` : `${Math.max(0, Math.round(bytes / 1024 ** 2))} MB`
+  return `\u2066${s}\u2069`
 }
 
 /** What a plan has used and when it ends, as the provider last said. */
