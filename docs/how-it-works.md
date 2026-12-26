@@ -437,8 +437,8 @@ the engine fills it into the copy of the server it sends to the service.
 (`host:443,20000-30000`) or from `mport`, keeps it tidied in the server's
 extras with `hop-interval`, and puts the first port in the server's port. The
 list is part of the server's id, so the same server with another port list is
-another server. The outbound gets Xray's `udphop` mask first in
-`finalmask.udp`, ahead of the obfuscation, with the ports and an interval (30
+another server. The outbound gets Xray's `udphop` mask last in
+`finalmask.udp`, after the obfuscation, with the ports and an interval (30
 seconds by default, 5 seconds at least). Xray then dials a new port from the
 list at each interval. Salamander with a packet size range is gecko, as in
 Xray's own config.
@@ -458,7 +458,7 @@ On yes, the engine saves it as the server's `pcs` pin, which Xray checks as
 self-signed, and any other is refused. A subscription update carries the pin
 over to the fresh copy of the server while its link still has `insecure=1`
 and no `pcs` of its own. Hysteria2 shows its certificate over
-QUIC, which this doesn't read, so those servers need a link with `pcs`. While
+QUIC, which this doesn't read, so those servers need a link with `pinSHA256` or `pcs`. While
 the kill switch blocks traffic, the certificate can't be read.
 
 **WARP over MASQUE.** Adding a WARP server makes a new P-256 key on this PC

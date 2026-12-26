@@ -46,7 +46,7 @@ certificate…**, compare the fingerprint with the one your provider gives if
 you can, and click **Trust certificate**. TunRay then accepts only that
 certificate. If the server later gets a new certificate, it fails again:
 ask your provider for the new fingerprint or a link with `pcs`. Hysteria2
-servers can't be trusted this way and need a link with `pcs`.
+servers can't be trusted this way and need a link with `pinSHA256` or `pcs`.
 
 **"Trust certificate" says the server didn't answer.**
 *"The server didn't accept the connection"* or *"didn't answer in time"*: the
@@ -247,7 +247,7 @@ mode doesn't start rather than connect without it. Run the installer again to
 update the service, or turn **Split the TLS hello** off in **Settings ›
 Censorship**.
 
-**"F&F and the splits or cipher suites a link carries need a newer TunRay service in VPN mode".**
+**"This server's TLS split, F&F or cipher suites need a newer TunRay service in VPN mode".**
 The installed service is older than the app and would drop them. Run the
 installer again to update the service, or turn **Stronger split for Cloudflare servers** (F&F)
 off in **Settings › Censorship**. A link that carries its own splits needs the

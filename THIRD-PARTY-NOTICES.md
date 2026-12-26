@@ -40,7 +40,8 @@ The installer and the portable zip carry these programs, unchanged, as separate 
 - `ui/src/components/ui/` and `ui/src/hooks/use-mobile.ts` come from [shadcn/ui](https://github.com/shadcn-ui/ui),
   MIT License, Copyright (c) 2023 shadcn.
 - `ui/src/components/ui/globe.tsx` is based on the Globe component from [Magic UI](https://github.com/magicuidesign/magicui),
-  MIT License, and draws with [cobe](https://github.com/shuding/cobe) (MIT).
+  MIT License, Copyright (c) Magic UI, and draws with [cobe](https://github.com/shuding/cobe), MIT License,
+  Copyright (c) 2021 Shu Ding.
 
 ### Site lists
 
@@ -62,7 +63,8 @@ with these exceptions:
   `lightningcss` (build time only). They are used unchanged. Their source is on crates.io and npm.
 - `r-efi` offers MIT, Apache-2.0 or LGPL-2.1-or-later. TunRay uses it under MIT or Apache-2.0.
 
-The country flags are from [flag-icons](https://github.com/lipis/flag-icons) 7.9.0 by Panayiotis Lipiridis (MIT).
+The country flags are from [flag-icons](https://github.com/lipis/flag-icons) 7.9.0, MIT License, Copyright (c) 2013
+Panayiotis Lipiridis.
 
 `core/Cargo.lock`, `ui/src-tauri/Cargo.lock` and `ui/package-lock.json` list every package and version.
 

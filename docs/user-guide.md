@@ -280,12 +280,13 @@ firewall or a stopped service, the message says what happened and what to do
 next. A taken port comes with a button to **Settings › Local ports**.
 
 When TunRay picked the server itself (**Connect** to the fastest, in the
-window, with <kbd>Ctrl</kbd> <kbd>K</kbd> or in the tray) and it doesn't
+window or with <kbd>Ctrl</kbd> <kbd>K</kbd>, or when TunRay opens) and it doesn't
 answer, TunRay tests your other servers and connects to the next one that
 works. A message says so. A server you pick yourself is never replaced: the
 message then offers **Connect to the fastest**. This needs **Settings ›
 Connection › Recover on its own**, and it doesn't run while your internet is
-down.
+down. It tests up to 64 servers: the ones in the same group first, then servers
+of other groups that worked in their last test. OpenVPN servers are left out.
 
 **OpenVPN servers** connect in VPN mode only; in App ports or Whole PC, TunRay
 says so instead of trying. If the server asks for a username and password,
@@ -474,7 +475,7 @@ tests the server again. When the server gets a new certificate, disconnect from 
 new certificate…** in its menu. A pin the provider's link brings can't be
 replaced this way. Updating the subscription keeps the trusted
 certificate as long as the provider's link still says `insecure=1`. This works for servers over TCP. A Hysteria2 link
-with `insecure=1` needs a new link with `pcs` from your provider.
+with `insecure=1` needs a new link with `pinSHA256` or `pcs` from your provider.
 
 **Cloudflare WARP.** Open **Add servers › WARP** and press **Set up WARP**.
 TunRay asks Cloudflare for a set of WARP keys for this PC, tries many ways to

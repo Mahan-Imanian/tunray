@@ -443,7 +443,7 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
   Xray and local test servers, not against a real filter yet. Port hopping
   only works if the server accepts every port in the link's range.
 - **Trust certificate** works for servers over TCP. Hysteria2 links with
-  `insecure=1` need a new link with `pcs` from your provider.
+  `insecure=1` need a new link with `pinSHA256` or `pcs` from your provider.
 - OpenVPN servers can only have their download speed tested while you're
   connected to them, since they run in VPN mode only.
 - Live speed isn't counted for OpenVPN servers, and in VPN mode it needs the
