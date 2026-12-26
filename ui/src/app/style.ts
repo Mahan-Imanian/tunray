@@ -960,6 +960,7 @@ export const CSS = `
 .hy .row.active::before { content:""; position:absolute; inset-block:0; inset-inline-start:0; width:3px; background:var(--accent-ink); box-shadow:0 0 12px var(--ink-55); }
 .hy .row.active .who b .nm-t { color:var(--t-strong); font-weight:600; }
 .hy .row.active .who small { color:var(--ink-t-soft); }
+.hy .row .who small.ask { color:var(--md-error); font-weight:600; }
 .hy .row.is-live[aria-selected="true"]::before { background:var(--go); box-shadow:0 0 12px var(--gr-50); }
 .hy .row.is-live:not([aria-selected="true"])::before { content:""; position:absolute; inset-block:14px; inset-inline-start:0; width:3px; border-radius:0 3px 3px 0; background:var(--go); }
 :root[dir=rtl] .hy .row.is-live:not([aria-selected="true"])::before { border-radius:3px 0 0 3px; }
@@ -1306,6 +1307,10 @@ export const CSS = `
 @container (max-width: 600px) {
   .hy .bulk .bl { display:none; }
   .hy .bulk .btn:not(.armed) { padding:0 9px; }
+}
+.hy .bulk:has(.armed) .bl { display:none; }
+@container (max-width: 480px) {
+  .hy .bulk { width:calc(100% - 16px); flex-wrap:wrap; justify-content:center; }
 }
 .hy .bulk .btn.icon { padding:0 9px; }
 .hy .bulk { position:absolute; left:50%; bottom:14px; transform:translateX(-50%); display:flex; align-items:center; gap:6px; padding:6px 6px 6px 14px; border-radius:16px; background:var(--md-surface-high); box-shadow:0 4px 12px var(--sh-35), inset 0 0 0 1px var(--fg-08); z-index:5; white-space:nowrap; animation:hy-rise .2s ease-out; }

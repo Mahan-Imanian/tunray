@@ -29,6 +29,8 @@ type RowProps = {
   active: boolean
   selected: boolean
   picked: boolean
+  /** Delete was pressed once on this row. */
+  asking: boolean
   testing: boolean
   measuring: boolean
   live: boolean
@@ -52,7 +54,7 @@ function Speed({ s, measuring }: { s: Row; measuring: boolean }) {
   return <span className="spd none">—</span>
 }
 
-const ServerRow = memo(function ServerRow({ s, index, count, top, active, selected, picked, testing, measuring, live, target, connected, showSpeed, acts }: RowProps) {
+const ServerRow = memo(function ServerRow({ s, index, count, top, active, selected, picked, asking, testing, measuring, live, target, connected, showSpeed, acts }: RowProps) {
   const label = [
     s.name,
     `${s.protocol} ${s.transport}`,
@@ -90,7 +92,7 @@ const ServerRow = memo(function ServerRow({ s, index, count, top, active, select
         <b>
           <Fit className="nm-t" text={s.name} />
         </b>
-        <small>{s.group}</small>
+        {asking ? <small className="ask">{t('Press Delete again')}</small> : <small>{s.group}</small>}
       </span>
       <span className="tags" aria-hidden>
         {s.via_vpn && (s.result === 'ok' || s.result === 'slow') && <i className="via">{t('via VPN')}</i>}
@@ -141,6 +143,7 @@ type Props = Acts & {
   sel: string | null
   multi: Set<string>
   /** The bar for a selection covers the end of the list. */
+  asking: string | null
   bulk: boolean
   /** The server in use, while protected. */
   liveId: string | null
@@ -156,7 +159,7 @@ type Props = Acts & {
 }
 
 /** The server list. Only the rows in view exist, and scrolling draws nothing outside it. */
-export function ServerList({ ref, rows, sel, multi, bulk, liveId, target, connected, showSpeed, isTesting, isMeasuring, onKeyDown, onMenu, pick, connect, stop }: Props) {
+export function ServerList({ ref, rows, sel, multi, asking, bulk, liveId, target, connected, showSpeed, isTesting, isMeasuring, onKeyDown, onMenu, pick, connect, stop }: Props) {
   const box = useRef<HTMLDivElement>(null)
   // TanStack Virtual is fine without the React Compiler, which this app does not use.
   // oxlint-disable-next-line react/incompatible-library
@@ -229,6 +232,7 @@ export function ServerList({ ref, rows, sel, multi, bulk, liveId, target, connec
               active={s.id === sel}
               selected={multi.size ? multi.has(s.id) : s.id === sel}
               picked={multi.has(s.id)}
+              asking={s.id === asking}
               testing={isTesting(s)}
               measuring={isMeasuring(s)}
               live={s.id === liveId}

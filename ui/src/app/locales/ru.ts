@@ -17,7 +17,7 @@ const dict: Record<string, string> = {
   "{n} servers selected": "Выбрано серверов: {n}",
   "{n} selected": "Выбрано: {n}",
   "Test": "Проверить",
-  "Click again to remove {n}": "Нажмите ещё раз, чтобы удалить ({n})",
+  "Click again to remove {n}": "Удалить ({n})?",
   "Remove": "Удалить",
   "Clear selection": "Снять выделение",
   "A subscription address. It updates by itself from now on.": "Адрес подписки. Теперь она будет обновляться сама.",
@@ -1267,6 +1267,9 @@ const dict: Record<string, string> = {
   "Send an id and try again": "Отправить и повторить",
   "This plan ended on {date}. Renew it with your provider.": "Срок тарифа закончился {date}. Продлите его у провайдера.",
   "This plan has used all its traffic. Renew it with your provider.": "Весь трафик тарифа израсходован. Продлите его у провайдера.",
+  "Press Delete again": "Ещё раз Delete",
+  "Selection cleared": "Выбор снят",
+  "1 server selected": "Выбран 1 сервер",
 }
 
 export default dict

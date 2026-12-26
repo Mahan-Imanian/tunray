@@ -1267,6 +1267,9 @@ const dict: Record<string, string> = {
   "Send an id and try again": "发送 ID 并重试",
   "This plan ended on {date}. Renew it with your provider.": "此套餐已于 {date} 到期。请向服务商续费。",
   "This plan has used all its traffic. Renew it with your provider.": "此套餐的流量已用完。请向服务商续费。",
+  "Press Delete again": "再按一次 Delete",
+  "Selection cleared": "已取消选择",
+  "1 server selected": "已选择 1 个服务器",
 }
 
 export default dict

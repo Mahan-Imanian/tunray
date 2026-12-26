@@ -1267,6 +1267,9 @@ const dict: Record<string, string> = {
   "Send an id and try again": "ارسال شناسه و تلاش دوباره",
   "This plan ended on {date}. Renew it with your provider.": "این طرح در {date} تمام شده است. آن را نزد ارائه‌دهنده تمدید کنید.",
   "This plan has used all its traffic. Renew it with your provider.": "ترافیک این طرح تمام شده است. آن را نزد ارائه‌دهنده تمدید کنید.",
+  "Press Delete again": "دوباره Delete را بزنید",
+  "Selection cleared": "انتخاب پاک شد",
+  "1 server selected": "1 سرور انتخاب شد",
 }
 
 export default dict

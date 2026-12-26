@@ -75,6 +75,8 @@ const LABEL: Record<Filter, string> = {
 }
 
 
+const selectedText = (n: number) => (n === 1 ? t('1 server selected') : t('{n} servers selected', { n }))
+
 export default function VpnApp() {
   useLang()
   const theme = useTheme()
@@ -169,6 +171,17 @@ export default function VpnApp() {
   const [editFor, setEditFor] = useState<{ id: string; name: string; group: string } | null>(null)
   const [warpFor, setWarpFor] = useState<{ server: Row; find: boolean } | null>(null)
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
+  // The same question asked with the Delete key shows in the row, where the person is looking.
+  const [askedByKey, setAskedByKey] = useState(false)
+  useEffect(() => {
+    if (!confirmRemove && !bulkConfirm) return
+    const timer = setTimeout(() => {
+      setConfirmRemove(null)
+      setBulkConfirm(false)
+      setAnnounce('')
+    }, 4000)
+    return () => clearTimeout(timer)
+  }, [confirmRemove, bulkConfirm])
   const [menuFor, setMenuFor] = useState<string | null>(null)
   const subs = snap?.subs ?? []
   const [renaming, setRenaming] = useState<string | null>(null)
@@ -447,12 +460,13 @@ export default function VpnApp() {
         searchRef.current?.focus()
       } else if (letter === 't' && page === 'servers' && !busy) {
         e.preventDefault()
-        if (picks.length > 1) testIds(picks)
+        if (picks.length) testIds(picks)
         else if (sel) testIds([sel])
       } else if (letter === 'a' && page === 'servers' && !(e.target instanceof Element && e.target.closest('input, textarea, [contenteditable="true"]'))) {
         e.preventDefault()
         setMulti(new Set(rows.map((r) => r.id)))
         setBulkConfirm(false)
+        setAnnounce(selectedText(rows.length))
       }
     }
     const paste = (e: ClipboardEvent) => {
@@ -644,7 +658,6 @@ export default function VpnApp() {
   const removePicked = () => {
     if (!bulkConfirm) {
       setBulkConfirm(true)
-      setTimeout(() => setBulkConfirm(false), 4000)
       return
     }
     removeAllPicked()
@@ -677,9 +690,11 @@ export default function VpnApp() {
     })
   }
 
-  const remove = (id: string) => {
+  const remove = (id: string, byKey = false) => {
     // The live server's own question comes at once.
     if (id !== liveId && confirmRemove !== id) {
+      setBulkConfirm(false)
+      setAskedByKey(byKey)
       setConfirmRemove(id)
       setTimeout(() => setConfirmRemove((c) => (c === id ? null : c)), 4000)
       return
@@ -692,17 +707,30 @@ export default function VpnApp() {
   const typedAt = useRef(0)
   // Where a Shift selection started.
   const anchor = useRef<string | null>(null)
+  const clearPicks = () => {
+    setMulti(new Set())
+    setBulkConfirm(false)
+    anchor.current = null
+    setAnnounce(t('Selection cleared'))
+  }
   const pickRange = (from: string, to: string) => {
     const [a, b] = [from, to].map((id) => rows.findIndex((r) => r.id === id)).sort((x, y) => x - y)
     if (a < 0) return
     const next = new Set(rows.slice(a, b + 1).map((r) => r.id))
     setMulti(next)
-    setAnnounce(t('{n} servers selected', { n: next.size }))
+    setAnnounce(selectedText(next.size))
+  }
+  const rangeStart = (from: string) => {
+    if (!anchor.current || !rows.some((r) => r.id === anchor.current)) anchor.current = from
+    return anchor.current
   }
   const pickRow = (id: string, mods: { toggle: boolean; range: boolean }) => {
-    if (mods.toggle) togglePick(id)
-    else if (mods.range && sel) pickRange(sel, id)
-    else if (multi.size) setMulti(new Set())
+    if (mods.range && sel) pickRange(rangeStart(sel), id)
+    else {
+      if (mods.toggle) togglePick(id)
+      else if (multi.size) setMulti(new Set())
+      anchor.current = id
+    }
     setBulkConfirm(false)
     setSel(id)
   }
@@ -710,7 +738,7 @@ export default function VpnApp() {
     const next = new Set(multi.size ? multi : sel && sel !== id ? [sel] : [])
     if (!next.delete(id)) next.add(id)
     setMulti(next)
-    setAnnounce(t('{n} servers selected', { n: next.size }))
+    setAnnounce(selectedText(next.size))
   }
   const onKey = (e: React.KeyboardEvent) => {
     const ids = rows.map((r) => r.id)
@@ -726,14 +754,16 @@ export default function VpnApp() {
       e.preventDefault()
       togglePick(sel)
       setBulkConfirm(false)
+      anchor.current = sel
     }
-    else if (e.key === 'Escape' && multi.size) setMulti(new Set())
+    else if (e.key === 'Escape' && multi.size) clearPicks()
     else if (e.key === 'Delete') {
       // A held key repeats, and must not count as the second press that confirms.
       if (e.repeat) return
       if (i >= 0) listRef.current?.reveal(i)
-      if (picks.length > 1) {
-        if (!bulkConfirm) setAnnounce(t('Press Delete again to remove {n} servers', { n: picks.filter((id) => id !== liveId).length }))
+      if (picks.length) {
+        const going = picks.filter((id) => id !== liveId)
+        if (!bulkConfirm) setAnnounce(going.length === 1 ? t('Press Delete again to remove {name}', { name: byId.get(going[0])?.name ?? '' }) : t('Press Delete again to remove {n} servers', { n: going.length }))
         removePicked()
       } else if (cur) {
         if (cur.id !== liveId && confirmRemove !== cur.id) setAnnounce(t('Press Delete again to remove {name}', { name: cur.name }))
@@ -755,8 +785,7 @@ export default function VpnApp() {
     if (n >= 0) {
       e.preventDefault()
       if (e.shiftKey && sel && e.key.length > 1) {
-        anchor.current ??= sel
-        pickRange(anchor.current, ids[n])
+        pickRange(rangeStart(sel), ids[n])
         setBulkConfirm(false)
       } else anchor.current = null
       setSel(ids[n])
@@ -1275,7 +1304,8 @@ export default function VpnApp() {
                       rows={rows}
                       sel={sel}
                       multi={multi}
-                      bulk={picks.length > 1}
+                      asking={askedByKey ? confirmRemove : null}
+                      bulk={picks.length > 0}
                       liveId={protectedNow ? liveId : null}
                       target={phase === 'connecting' ? target : null}
                       connected={protectedNow}
@@ -1325,8 +1355,8 @@ export default function VpnApp() {
                     />
                   </ContextMenu>
                 )}
-                {picks.length > 1 && (
-                  <div className="bulk" role="toolbar" aria-label={t('{n} servers selected', { n: picks.length })}>
+                {picks.length > 0 && (
+                  <div className="bulk" role="toolbar" aria-label={selectedText(picks.length)}>
                     <b>{t('{n} selected', { n: picks.length })}</b>
                     <button className="btn ghost" disabled={busy} onClick={() => testIds(picks)} aria-label={t('Test')}>
                       <Play size={14} aria-hidden />
@@ -1343,7 +1373,7 @@ export default function VpnApp() {
                       <Trash2 size={14} aria-hidden />
                       {bulkConfirm ? t('Click again to remove {n}', { n: picks.length }) : <span className="bl">{t('Remove')}</span>}
                     </button>
-                    <button className="btn ghost" onClick={() => setMulti(new Set())} aria-label={t('Clear selection')}>
+                    <button className="btn ghost" onClick={clearPicks} aria-label={t('Clear selection')}>
                       <X size={14} aria-hidden />
                       <kbd>Esc</kbd>
                     </button>
@@ -1526,8 +1556,8 @@ export default function VpnApp() {
         connect={(id, opts) => connect(id, opts)}
         disconnect={stop}
         testAll={() => testIds(null)}
-        speedSelected={() => testSpeed(picks.length > 1 ? picks : sel ? [sel] : [])}
-        speedCount={picks.length > 1 ? picks.length : sel ? 1 : 0}
+        speedSelected={() => testSpeed(picks.length ? picks : sel ? [sel] : [])}
+        speedCount={picks.length || (sel ? 1 : 0)}
         speedCurrent={on ? () => void testConnectionSpeed() : undefined}
         speedWorking={() => testSpeed(speedWorkingIds)}
         workingCount={speedWorkingIds.length}
