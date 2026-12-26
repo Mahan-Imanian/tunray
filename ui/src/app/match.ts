@@ -49,3 +49,25 @@ export function matches(matcher: string, host: string): boolean {
   if (kind === 'keyword') return h.includes(value)
   return false
 }
+
+/** The host in an address as people paste it: with a scheme, a port, a path or brackets. */
+export function hostOf(text: string): string {
+  const s = text.trim()
+  if (!s) return ''
+  if (s.includes(':') && ipNumber(s)?.bits === 128) return s.replace(/^\[|\]$/g, '').toLowerCase()
+  try {
+    const h = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s.replace(/^[^:]+/, 'http') : `http://${s}`).hostname
+    // The parser completes a half-typed address: 10 would turn into 0.0.0.10.
+    if (h && (!/^\d+(\.\d+){3}$/.test(h) || s.includes(h))) return h.replace(/^\[|\]$/g, '')
+  } catch {
+    /* read below */
+  }
+  return s.replace(/^[a-z]+:\/\//i, '').split(/[/?#]/)[0].toLowerCase()
+}
+
+/** Whether the engine sends this address direct before it looks at any rule. Private IPv6 ranges are left out only in VPN mode. */
+export function alwaysDirect(host: string, vpn: boolean): boolean {
+  if (/^(10\.|192\.168\.|127\.|169\.254\.)/.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) || host === 'localhost') return true
+  if (!host.includes(':')) return false
+  return matches('::1/128', host) || (vpn && ['fc00::/7', 'fe80::/10', 'ff00::/8'].some((net) => matches(net, host)))
+}
