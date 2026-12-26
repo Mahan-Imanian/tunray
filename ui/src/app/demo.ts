@@ -222,9 +222,9 @@ export function createDemoBackend(): Backend {
     if (WARP === 'keys') return void step({ stage: 'failed', error: 'keys' })
     const misses = WARP === 'fail'
     for (let round = 0; round < (misses ? 6 : 2); round++) {
-      const order = [...Array(14).fill(0), ...Array(12).fill(1), 2, 2].sort(() => Math.random() - 0.5)
+      const order = [...Array(12).fill(0), ...Array(10).fill(1), ...Array(8).fill(2)].sort(() => Math.random() - 0.5)
       for (const [i, k] of order.entries()) {
-        await sleep(i < 8 ? 40 : 110)
+        await sleep(i < 8 ? 90 : 60)
         const ok = !misses && k < 2 && Math.random() < (k ? 0.45 : 0.2)
         lanes[k].tries.push(ok)
         if (!step({ stage: 'search', lanes })) return
@@ -232,9 +232,9 @@ export function createDemoBackend(): Backend {
     }
     if (misses) return void step({ stage: 'failed', error: 'nothing' })
     if (!step({ stage: 'confirm' })) return
-    await sleep(3000)
+    await sleep(1600)
     if (!step({ stage: 'upload' })) return
-    await sleep(3500)
+    await sleep(3000)
     if (!scanRunning(warpScan)) return
     const save = (name: string, wireguard: boolean, ms: number): string => {
       const old = servers.find((s) => s.id === repair && !!s.warp?.wireguard === wireguard) ?? servers.find((s) => s.warp && !!s.warp.wireguard === wireguard && s.group === 'WARP')

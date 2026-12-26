@@ -481,9 +481,10 @@ with `insecure=1` needs a new link with `pinSHA256` or `pcs` from your provider.
 TunRay asks Cloudflare for a set of WARP keys for this PC, tries many ways to
 reach WARP on your internet (WireGuard, HTTP/2 and HTTP/3, each with different
 addresses, ports or site names), connects again with the best ones to see that
-they hold, and sends some data through them. It took 21 to 42 seconds on the
-network it was tested on and uses about 10 MB. You can close the
-panel while it looks, and the result waits there.
+they hold, and sends some data through them. It usually takes 10 to 20 seconds,
+longer where little gets through, and uses up to about 10 MB. A picture shows
+each try leaving this PC and stopping at your network or reaching Cloudflare.
+You can close the panel while it looks, and the result waits there.
 
 What works is saved in the group **WARP**: the best one, and a spare of the
 other kind when both WireGuard and HTTP/2 or HTTP/3 got through. Press

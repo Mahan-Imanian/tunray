@@ -9,6 +9,7 @@ import { ERROR_MS, dismiss } from './notify'
 import type { Request, ServerView, WarpLaneId, WarpScan } from './types'
 import { useClock } from './useClock'
 import { useKeepFocus } from './useKeepFocus'
+import { WarpKinds, WarpPaths } from './WarpPaths'
 import { endSeen, markEndSeen, scanIsFor, scanRunning, useWarpScan } from './warpScan'
 
 type Call = <T>(req: Request, opts?: { quiet?: boolean }) => Promise<T>
@@ -31,47 +32,10 @@ const STAGE = {
 
 /** A press this soon after the buttons changed was meant for the one that was there before. */
 const SWAP_MS = 600
-/** More tries than this share marks, so the marks stay wide enough to read. */
-const MARKS = 40
 const TOAST = 'warp-scan'
 
 // Panels showing the setup right now. With none, its end is told in a toast instead.
 let watching = 0
-
-/** One mark for an address tried, or for a few of them: tall when one answered, short when none did. */
-function Tries({ tries }: { tries: boolean[] }) {
-  const each = Math.ceil(tries.length / MARKS)
-  const marks = each > 1 ? Array.from({ length: Math.ceil(tries.length / each) }, (_, i) => tries.slice(i * each, (i + 1) * each).some(Boolean)) : tries
-  return (
-    <span className="wl-tries" aria-hidden>
-      {marks.map((ok, i) => (
-        <i key={i} className={ok ? 'ok' : undefined} />
-      ))}
-    </span>
-  )
-}
-
-function Lanes({ scan }: { scan: WarpScan | null }) {
-  const checking = scan?.stage === 'confirm' || scan?.stage === 'upload'
-  return (
-    <ul className="warp-lanes">
-      {LANES.map((l) => {
-        const seen = scan?.lanes.find((x) => x.lane === l.id)
-        const ok = seen?.tries.filter(Boolean).length ?? 0
-        return (
-          <li key={l.id} className={checking ? (ok ? 'hit' : 'out') : ok ? 'hit' : undefined}>
-            <span className="wl-name">
-              <b>{l.what()}</b>
-              <small>{l.name}</small>
-            </span>
-            {scan && <Tries tries={seen?.tries ?? []} />}
-            {scan && <span className="wl-n">{checking && ok ? t('checking…') : seen?.tries.length ? t('{ok} of {n} work', { ok, n: seen.tries.length }) : ''}</span>}
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
 
 function Elapsed({ scan }: { scan: WarpScan }) {
   const now = useClock(true)
@@ -120,6 +84,12 @@ function failure(scan: WarpScan, hasServers: boolean): { title: string; text: st
     title: t('Nothing got through'),
     text: scan.error === 'nothing' ? t('TunRay tried {n} ways and none of them worked. This network may be blocking WARP right now. Try again later, or on another network.', { n: scan.lanes.reduce((n, l) => n + l.tries.length, 0) }) : known(scan.error ?? ''),
   }
+}
+
+/** What the search has seen so far, or how long it takes before there's anything to tell. */
+function progress(scan: WarpScan): string {
+  const tries = scan.lanes.flatMap((l) => l.tries)
+  return tries.length ? t('{n} ways tried, {ok} got through.', { n: tries.length, ok: tries.filter(Boolean).length }) : t('It usually takes 10 to 20 seconds.')
 }
 
 const nameOf = (f: WarpScan['found'][number], servers: Names) => servers.find((s) => s.id === f.id)?.name ?? laneName(f.lane)
@@ -220,7 +190,7 @@ export function WarpSetup({
   })
 
   const { title, text } = running
-    ? { title: STAGE[running.stage as keyof typeof STAGE](), text: t('It usually takes 20 to 45 seconds and up to 10 MB. You can close this panel and keep using TunRay. The result will be waiting here.') }
+    ? { title: STAGE[running.stage as keyof typeof STAGE](), text: `${progress(running)} ${t('You can close this panel and keep using TunRay. The result will be waiting here.')}` }
     : done
       ? success(done, servers, scanIsFor(done, asked))
       : failed
@@ -245,7 +215,8 @@ export function WarpSetup({
           <p>{text}</p>
         </div>
       </header>
-      {done ? <Found scan={done} servers={servers} /> : !noKeys && <Lanes scan={scan} />}
+      {!noKeys && <WarpPaths scan={scan} />}
+      {done ? <Found scan={done} servers={servers} /> : !noKeys && <WarpKinds scan={scan} names={LANES} />}
       {error && (
         <p className="auth-err" role="alert">
           {error}
@@ -257,7 +228,7 @@ export function WarpSetup({
           {hasSubs ? t("To appear in another country, or reach servers blocked here, pick a WARP server as the entry server in a subscription's options.") : t('To appear in another country, use a server there.')}
         </p>
       )}
-      {state === 'idle' && <p className="warp-note">{t('It usually takes 20 to 45 seconds and up to 10 MB, and needs no account. Cloudflare gets a device key and the test traffic.')}</p>}
+      {state === 'idle' && <p className="warp-note">{t('It usually takes 10 to 20 seconds and up to 10 MB, and needs no account. Cloudflare gets a device key and the test traffic.')}</p>}
       <footer>
         {running ? (
           <Elapsed scan={running} />
