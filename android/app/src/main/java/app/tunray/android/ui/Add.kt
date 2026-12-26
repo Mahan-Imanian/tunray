@@ -143,7 +143,10 @@ fun AddSheet(model: AppModel) {
         }
         Way.Type -> Sheet(close, t("Links or subscription address")) { TypeIn(model, remember { clipboard(context)?.takeIf(::looksImportable).orEmpty() }, close) }
         Way.Scan -> Sheet(close, t("Scan a QR code"), t("Hold the code inside the frame.")) {
-            Scanner(Modifier.padding(horizontal = 16.dp).widthIn(max = 420.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(20.dp)).align(Alignment.CenterHorizontally)) { text ->
+            Scanner(Modifier.padding(horizontal = 16.dp).widthIn(max = 420.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(20.dp)).align(Alignment.CenterHorizontally), {
+                way = Way.Pick
+                model.say(t("The camera didn't start. Open a picture of the code instead."))
+            }) { text ->
                 way = Way.Pick
                 model.import(text, close)
             }
@@ -239,7 +242,7 @@ private fun readPhoto(context: Context, uri: Uri): String? = runCatching {
 }.getOrNull()
 
 @Composable
-private fun Scanner(modifier: Modifier, onFound: (String) -> Unit) {
+private fun Scanner(modifier: Modifier, onFail: () -> Unit, onFound: (String) -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val view = remember { PreviewView(context).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE } }
@@ -266,7 +269,7 @@ private fun Scanner(modifier: Modifier, onFound: (String) -> Unit) {
                     }
                 }
             }
-            runCatching { pending.get().bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis) }
+            runCatching { pending.get().bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis) }.onFailure { onFail() }
         }, main)
         onDispose {
             over = true
