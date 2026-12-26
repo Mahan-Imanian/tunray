@@ -22,12 +22,19 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
+/** Android's always-on VPN setting for TunRay. Strict also blocks apps while TunRay isn't connected. */
+enum class Guard { Unknown, Off, On, Strict }
+
 /** The VPN as the rest of the app sees it: its status, and starting and stopping it. */
 object Tunnel {
     /** The connection is gone and the interface keeps apps off the internet, whether or not TunRay is trying again. */
     val held = MutableStateFlow(false)
     /** A connect was asked for and the engine hasn't begun it: the service is starting, waiting or picking a server. */
     val choosing = MutableStateFlow(false)
+
+    /** Android tells this only to the running service, and only from Android 10. */
+    val guard = MutableStateFlow(Guard.Unknown)
+    var readGuard: (() -> Unit)? = null
 
     private val current = MutableStateFlow(Status.Off)
     val status: StateFlow<Status> = current

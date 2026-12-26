@@ -254,5 +254,18 @@
   "QR code, picture, file or typing": "کد QR، عکس، فایل یا تایپ",
   "TunRay keeps trying to reconnect. Disconnect to let traffic out.": "TunRay همچنان برای اتصال دوباره تلاش می‌کند. برای باز شدن ترافیک، اتصال را قطع کنید.",
   "Your apps are kept off the internet while TunRay tries again.": "تا وقتی TunRay دوباره تلاش می‌کند، برنامه‌ها به اینترنت دسترسی ندارند.",
-  "Apps get no internet while TunRay tries again, until you disconnect": "تا وقتی TunRay دوباره تلاش می‌کند برنامه‌ها اینترنت ندارند، مگر اینکه اتصال را قطع کنید"
+  "Apps get no internet while TunRay tries again, until you disconnect": "تا وقتی TunRay دوباره تلاش می‌کند برنامه‌ها اینترنت ندارند، مگر اینکه اتصال را قطع کنید",
+  "{name} is selected": "{name} انتخاب شد",
+  "{ok} of {n} work": "{ok} از {n} سرور کار می‌کند",
+  "On. Apps get no internet whenever TunRay isn't connected.": "روشن. هر وقت TunRay وصل نباشد، برنامه‌ها اینترنت ندارند.",
+  "On. Android starts TunRay by itself.": "روشن. اندروید خودش TunRay را اجرا می‌کند.",
+  "TunRay may run in the background without limits": "TunRay بدون محدودیت در پس‌زمینه اجرا می‌شود",
+  "Add the Quick Settings tile": "افزودن دکمه به تنظیمات سریع",
+  "Connect and disconnect by swiping down from the top of the screen": "با کشیدن انگشت از بالای صفحه وصل شوید یا قطع کنید",
+  "Tile added": "دکمه اضافه شد",
+  "The tile is already there": "این دکمه از قبل آنجاست",
+  "Error": "خطا",
+  "Warning": "هشدار",
+  "None": "هیچ‌کدام",
+  "Android keeps apps off the internet until TunRay connects": "اندروید تا وقتی TunRay وصل نشود، اینترنت برنامه‌ها را می‌بندد"
 }

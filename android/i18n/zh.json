@@ -254,5 +254,18 @@
   "QR code, picture, file or typing": "二维码、图片、文件或手动输入",
   "TunRay keeps trying to reconnect. Disconnect to let traffic out.": "TunRay 会继续尝试重新连接。断开即可放行流量。",
   "Your apps are kept off the internet while TunRay tries again.": "TunRay 重试期间，应用无法访问互联网。",
-  "Apps get no internet while TunRay tries again, until you disconnect": "TunRay 重试期间应用无法上网，直到您主动断开"
+  "Apps get no internet while TunRay tries again, until you disconnect": "TunRay 重试期间应用无法上网，直到您主动断开",
+  "{name} is selected": "已选择 {name}",
+  "{ok} of {n} work": "{n} 个中有 {ok} 个可用",
+  "On. Apps get no internet whenever TunRay isn't connected.": "已开启。TunRay 未连接时，应用无法上网。",
+  "On. Android starts TunRay by itself.": "已开启。Android 会自动启动 TunRay。",
+  "TunRay may run in the background without limits": "TunRay 可在后台不受限制地运行",
+  "Add the Quick Settings tile": "添加快捷设置磁贴",
+  "Connect and disconnect by swiping down from the top of the screen": "从屏幕顶部下滑即可连接或断开",
+  "Tile added": "已添加磁贴",
+  "The tile is already there": "磁贴已存在",
+  "Error": "错误",
+  "Warning": "警告",
+  "None": "无",
+  "Android keeps apps off the internet until TunRay connects": "在 TunRay 连接之前，Android 会阻止应用上网"
 }

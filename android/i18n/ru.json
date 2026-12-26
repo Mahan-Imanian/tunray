@@ -258,5 +258,18 @@
   "QR code, picture, file or typing": "QR-код, снимок, файл или ввод",
   "TunRay keeps trying to reconnect. Disconnect to let traffic out.": "TunRay продолжает переподключаться. Отключитесь, чтобы открыть трафик.",
   "Your apps are kept off the internet while TunRay tries again.": "Пока TunRay пробует снова, приложения не выходят в интернет.",
-  "Apps get no internet while TunRay tries again, until you disconnect": "Пока TunRay пробует снова, интернета у приложений нет. Отключитесь, чтобы его вернуть"
+  "Apps get no internet while TunRay tries again, until you disconnect": "Пока TunRay пробует снова, интернета у приложений нет. Отключитесь, чтобы его вернуть",
+  "{name} is selected": "Выбрано: {name}",
+  "{ok} of {n} work": "Работают {ok} из {n}",
+  "On. Apps get no internet whenever TunRay isn't connected.": "Включено. Пока TunRay не подключён, у приложений нет интернета.",
+  "On. Android starts TunRay by itself.": "Включено. Android сам запускает TunRay.",
+  "TunRay may run in the background without limits": "TunRay работает в фоне без ограничений",
+  "Add the Quick Settings tile": "Добавить плитку в быстрые настройки",
+  "Connect and disconnect by swiping down from the top of the screen": "Подключение и отключение из шторки сверху экрана",
+  "Tile added": "Плитка добавлена",
+  "The tile is already there": "Плитка уже добавлена",
+  "Error": "Ошибка",
+  "Warning": "Предупреждение",
+  "None": "Нет",
+  "Android keeps apps off the internet until TunRay connects": "Android не пускает приложения в интернет, пока TunRay не подключится"
 }

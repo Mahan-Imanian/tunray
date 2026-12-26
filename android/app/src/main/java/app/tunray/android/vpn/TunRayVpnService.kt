@@ -68,6 +68,7 @@ open class TunRayVpnService : VpnService() {
 
     override fun onCreate() {
         super.onCreate()
+        Tunnel.readGuard = ::readGuard
         scope.launch {
             combine(Tunnel.status, Engine.state, snapshotFlow { I18n.lang }) { status, s, lang ->
                 listOf(status, s.conn.liveId ?: s.conn.targetId, s.conn.since, s.conn.exit, lang)
@@ -82,6 +83,7 @@ open class TunRayVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStart = startId
+        readGuard()
         if (!showNotification()) {
             finish()
             return START_NOT_STICKY
@@ -89,6 +91,7 @@ open class TunRayVpnService : VpnService() {
         when (intent?.action) {
             DISCONNECT -> {
                 finish()
+                if (Tunnel.guard.value == Guard.Strict) Engine.notices.tryEmit(Notice(level = "warning", title = "Android keeps apps off the internet until TunRay connects"))
                 return START_NOT_STICKY
             }
             // Android restarted the service after ending the app.
@@ -110,6 +113,13 @@ open class TunRayVpnService : VpnService() {
         }.also { it.start() }
         return START_STICKY
     }
+
+    private fun readGuard() {
+        if (Build.VERSION.SDK_INT >= 29) Tunnel.guard.value = if (!isAlwaysOn) Guard.Off else if (isLockdownEnabled) Guard.Strict else Guard.On
+    }
+
+    /** What apps can do once the VPN is gone. */
+    private fun after() = if (Tunnel.guard.value == Guard.Strict) t("Android keeps apps off the internet until TunRay connects") else t("Apps use your internet directly")
 
     /** From Android 14 this is refused once another VPN app has taken over. */
     private fun showNotification(): Boolean {
@@ -165,7 +175,7 @@ open class TunRayVpnService : VpnService() {
             if (NetworkWatch.changes.value != network) wait.reset()
         }
         finish()
-        unseen(t("Apps use your internet directly"))
+        unseen(after())
     }
 
     /** After a restart the phone can take a while to get online, and trying before that only uses up the attempts. */
@@ -337,6 +347,8 @@ open class TunRayVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        Tunnel.readGuard = null
+        Tunnel.guard.value = Guard.Unknown
         // Ended by Android with a connection still up: the engine must not go on without the interface.
         if (tun != null && Engine.ready.value) App.scope.launch { runCatching { Engine.request("disconnect") } }
         if (tun != null) closeInterface()
