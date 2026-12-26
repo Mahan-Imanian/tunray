@@ -3,6 +3,9 @@
 
 package app.tunray.android.ui
 
+import kotlinx.serialization.json.encodeToJsonElement
+import app.tunray.android.engine.Routing
+import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.CoroutineScope
 import android.os.Bundle
 import androidx.compose.material3.SnackbarDuration
@@ -47,7 +50,7 @@ enum class Tab { Home, Servers, Rules, Settings }
 enum class Page { Apps, Logs, Activity, Licences }
 
 /** Where the user is in the app, and what its buttons do. */
-class AppModel {
+class AppModel : ViewModel() {
     var tab by mutableStateOf(Tab.Home)
         private set
     val pages = mutableStateListOf<Page>()
@@ -99,7 +102,12 @@ class AppModel {
         to.putString("offer", offer?.take(100_000))
     }
 
+    private var restored = false
+
+    /** After Android ended the app. An activity that was only made anew still has all of this. */
     fun restore(from: Bundle?) {
+        if (restored) return
+        restored = true
         from?.getString("tab")?.let { tab = Tab.valueOf(it) }
         from?.getStringArrayList("pages")?.forEach { pages += Page.valueOf(it) }
         adding = from?.getBoolean("adding") == true
