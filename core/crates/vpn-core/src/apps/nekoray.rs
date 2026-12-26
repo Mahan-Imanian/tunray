@@ -145,8 +145,7 @@ fn read_json(p: &Path) -> std::result::Result<Value, String> {
 /// In id order, so a repeated name gets the same number at every import.
 fn json_groups(dir: &Path) -> Vec<Group> {
     let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
-    let mut groups: Vec<(i64, Value)> =
-        rd.flatten().filter(|e| is_profile_file(&e.path())).filter_map(|e| read_json(&e.path()).ok()).filter_map(|v| Some((v.get("id")?.as_i64()?, v))).collect();
+    let mut groups: Vec<(i64, Value)> = rd.flatten().filter(|e| is_profile_file(&e.path())).filter_map(|e| read_json(&e.path()).ok()).filter_map(|v| Some((v.get("id")?.as_i64()?, v))).collect();
     groups.sort_by_key(|(id, _)| *id);
     groups.into_iter().map(|(id, v)| Group { id: id.to_string(), name: s(&v, "name"), url: s(&v, "url") }).collect()
 }
@@ -156,9 +155,8 @@ fn throne_groups(db: &Path) -> Vec<Group> {
     // The url column is missing in some versions.
     for sql in ["select id, name, url from groups order by id", "select id, name, null from groups order by id"] {
         if let Ok(mut st) = conn.prepare(sql)
-            && let Ok(rows) = st.query_map([], |r| {
-                Ok(Group { id: r.get::<_, i64>(0)?.to_string(), name: r.get::<_, Option<String>>(1)?.unwrap_or_default(), url: r.get::<_, Option<String>>(2)?.unwrap_or_default() })
-            })
+            && let Ok(rows) = st
+                .query_map([], |r| Ok(Group { id: r.get::<_, i64>(0)?.to_string(), name: r.get::<_, Option<String>>(1)?.unwrap_or_default(), url: r.get::<_, Option<String>>(2)?.unwrap_or_default() }))
         {
             return rows.flatten().collect();
         }
