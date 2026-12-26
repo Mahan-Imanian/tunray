@@ -93,6 +93,7 @@ cd ui
 npm ci
 npx tsc -b
 node scripts/check-theme.cjs
+node scripts/check-locales.cjs
 npx oxlint src
 npx vite build
 ```

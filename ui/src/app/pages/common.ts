@@ -109,7 +109,7 @@ export function fmtClock(ms: number) {
 }
 
 export function fmtTime(t: number) {
-  return new Date(t).toLocaleTimeString(getLang(), { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+  return new Date(t).toLocaleTimeString(getLang(), { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', numberingSystem: 'latn' })
 }
 
 export function fmtDuration(ms: number) {
@@ -118,7 +118,7 @@ export function fmtDuration(ms: number) {
   const m = Math.floor((s % 3600) / 60)
   if (h) return t('{h} h {m} min', { h, m })
   if (m) return t('{m} min', { m })
-  return `${s} s`
+  return t('{s} s', { s })
 }
 
 /** The step an OpenVPN start has reached, for the line under the server it connects to. Nothing for a single address. */
