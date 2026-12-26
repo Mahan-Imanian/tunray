@@ -1014,6 +1014,8 @@ struct Inner {
 
 pub struct Daemon {
     inner: Mutex<Inner>,
+    /// Saves still on their way to the disk, for the engine to wait for before it ends.
+    queued_saves: std::sync::Mutex<Vec<tokio::task::JoinHandle<()>>>,
     /// Woken on every state change, so a queued pick starts as soon as the current connect ends.
     queue_kick: tokio::sync::Notify,
     /// Rules changed while a connect ran, so they go into the new connection once it's up.
@@ -1203,6 +1205,7 @@ impl Daemon {
         let logfile = crate::diagnostics::LogFile::open(&data);
         let (events, _) = broadcast::channel(1024);
         let daemon = Arc::new(Self {
+            queued_saves: Default::default(),
             warp_scan: Default::default(),
             warp_ips: Default::default(),
             exit: Default::default(),
@@ -1453,13 +1456,16 @@ impl Daemon {
         let ticket = self.store.ticket();
         let files: Vec<_> = names.iter().filter_map(|&n| Some((n, Self::bytes_of(inner, n)?))).collect();
         let me = self.clone();
-        tokio::task::spawn_blocking(move || {
+        let save = tokio::task::spawn_blocking(move || {
             for (name, bytes) in files {
                 if let Err(e) = me.store.save_as(name, &bytes, ticket) {
                     me.save_failed(name, e);
                 }
             }
         });
+        let mut queued = self.queued_saves.lock().unwrap_or_else(|e| e.into_inner());
+        queued.retain(|s| !s.is_finished());
+        queued.push(save);
     }
 
     /// Saves the files in this order and returns the ones that weren't saved.
@@ -1943,7 +1949,7 @@ impl Daemon {
                         background: None,
                     });
                 }
-                self.persist(&inner);
+                self.persist_later(&inner, &[RESULTS]);
                 (total, next.map(|n| (n, inner.testing.as_ref().map(|t| t.cancel.clone()).unwrap_or_default())), background, failures)
             };
             let ran = failed.is_none();
@@ -3083,7 +3089,7 @@ impl Daemon {
         let live = {
             let mut inner = self.inner.lock().await;
             inner.want_system_proxy = enabled;
-            self.persist(&inner);
+            self.persist_later(&inner, &[SETTINGS]);
             inner.session.as_ref().map(|s| (s.profile.id.clone(), s.local.system_port.is_some()))
         };
         match live {
@@ -4579,7 +4585,7 @@ impl Daemon {
             if enabled {
                 inner.vpn_service = "ready";
             }
-            self.persist(&inner);
+            self.persist_later(&inner, &[SETTINGS]);
             let i = &*inner;
             let ovpn = |id: &str| i.profiles.iter().any(|p| p.id == id && matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }));
             let action =
@@ -5668,6 +5674,8 @@ impl Daemon {
         if let Some(s) = session {
             s.stop().await;
         }
+        let queued = std::mem::take(&mut *self.queued_saves.lock().unwrap_or_else(|e| e.into_inner()));
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(10), futures::future::join_all(queued)).await;
     }
 }
 
