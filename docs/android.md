@@ -43,9 +43,11 @@ While it looks, TunRay shows every address it tries and how many answered.
   that gave no answer, and sorts them by delay, speed or name. **No answer** can
   also remove those servers. The magnifying glass searches names, groups and
   protocols.
-- Tap a server to connect to it. While connected, TunRay moves to it. The
-  lightning button beside a group uses the fastest server in it.
-- Long-press a server to select several. You can then test their delay or
+- Tap a server to connect to it. While connected, TunRay moves to it. On a wide
+  tablet a tap shows its details, with **Connect** below them. **Fastest** beside
+  a group uses the fastest server in it.
+- Long-press a server to select several, or choose **Select all** in a group's
+  menu. You can then test their delay or
   speed, copy their links, or remove them together.
 - A server's menu shows its last delay and speed, and lets you copy its link,
   show it as a QR code for another phone, share it, edit it, or trust its
@@ -55,12 +57,12 @@ While it looks, TunRay shows every address it tries and how many answered.
   server (another server its connections go through first), copies its address,
   opens the provider's support or website links when it has them, and can remove
   it while keeping its servers.
-- **Settings › Testing** sets the background retest interval, how many servers
+- **Settings › Advanced** sets the background retest interval, how many servers
   are tested at once, how much a speed test downloads, and the test address.
 - **Settings › Get past site filters** splits the first TLS message, which can
   help where a network filters by site name. When a connection fails on such a
   network, Home offers to turn it on.
-- **Settings › Default TLS fingerprint** sets which browser your TLS servers see,
+- **Default TLS fingerprint**, also there, sets which browser your TLS servers see,
   for links that name none.
 - On a tablet, a server's details stay open next to the list.
 - **Settings › Activity** lists the sites your apps reached. Tap one to send it
