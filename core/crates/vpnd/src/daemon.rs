@@ -54,6 +54,8 @@ struct Testing {
     queue: Vec<Profile>,
     /// A request that couldn't join (this run was cancelled): it starts as a fresh run when this one ends.
     next: Option<NextTest>,
+    /// Servers whose real test failed in this run and was saved, for the removal after a test.
+    failed: std::collections::HashSet<String>,
     /// Set for a run the engine started on its own schedule: the server that was live then. A request from the user
     /// that joins the run clears it, so the run is the user's from then on.
     background: Option<String>,
@@ -1777,12 +1779,12 @@ impl Daemon {
     }
 
     pub async fn remove_failed(self: &Arc<Self>) -> Result<usize> {
-        self.remove_failed_where(true).await
+        self.remove_failed_where(None).await
     }
 
-    /// `with_lookup_failures` also removes servers that failed only VPN mode's lookups. The removal after a test keeps them,
-    /// since App ports and Whole PC may still work with them.
-    async fn remove_failed_where(self: &Arc<Self>, with_lookup_failures: bool) -> Result<usize> {
+    /// `after_test` holds the servers that failed in the test that just ran, and limits the removal to them. Servers
+    /// that failed only VPN mode's lookups stay then, since App ports and Whole PC may still work with them.
+    async fn remove_failed_where(self: &Arc<Self>, after_test: Option<&std::collections::HashSet<String>>) -> Result<usize> {
         let ids: Vec<String> = {
             let inner = self.inner.lock().await;
             let live = inner.session.as_ref().map(|s| s.profile.id.clone()).or_else(|| inner.vpn.as_ref().map(|(p, _)| p.id.clone()));
@@ -1791,10 +1793,11 @@ impl Daemon {
                 .iter()
                 .filter(|p| {
                     Some(&p.id) != live.as_ref()
+                        && after_test.is_none_or(|ids| ids.contains(&p.id))
                         // A subscription's entry server stays: removing it would change where those servers go.
                         && !inner.is_entry(&p.id)
                         && match inner.results.get(&p.id).and_then(|r| r.real.as_ref()) {
-                            Some(LastResult::Failed { reason }) => with_lookup_failures || cause_of(reason) != Some("server_dns"),
+                            Some(LastResult::Failed { reason }) => after_test.is_none() || cause_of(reason) != Some("server_dns"),
                             _ => false,
                         }
                 })
@@ -1854,6 +1857,7 @@ impl Daemon {
                         planned: profiles.iter().map(|p| p.id.clone()).collect(),
                         queue: Vec::new(),
                         next: None,
+                        failed: Default::default(),
                         background: None,
                     });
                     (profiles, cancel)
@@ -1889,9 +1893,10 @@ impl Daemon {
                 }
                 profiles = more;
             }
-            let (total, next, background) = {
+            let (total, next, background, failures) = {
                 let mut inner = self.inner.lock().await;
-                let t = inner.testing.take();
+                let mut t = inner.testing.take();
+                let failures = t.as_mut().map(|t| std::mem::take(&mut t.failed)).unwrap_or_default();
                 let total = t.as_ref().map_or(profiles.len(), |t| t.total);
                 let background = t.as_ref().and_then(|t| Some((t.background.clone()?, t.planned.iter().cloned().collect::<Vec<_>>())));
                 let next = t.and_then(|t| t.next).and_then(|n| {
@@ -1908,11 +1913,12 @@ impl Daemon {
                         planned: ps.iter().map(|p| p.id.clone()).collect(),
                         queue: Vec::new(),
                         next: None,
+                        failed: Default::default(),
                         background: None,
                     });
                 }
                 self.persist(&inner);
-                (total, next.map(|n| (n, inner.testing.as_ref().map(|t| t.cancel.clone()).unwrap_or_default())), background)
+                (total, next.map(|n| (n, inner.testing.as_ref().map(|t| t.cancel.clone()).unwrap_or_default())), background, failures)
             };
             let ran = failed.is_none();
             match failed {
@@ -1941,7 +1947,7 @@ impl Daemon {
             }
             let auto = self.inner.lock().await.settings.remove_failed_after_test;
             // Servers are never removed after a run the user didn't start.
-            let removed = if auto && ran && kind == TestKind::Real && ok > 0 && !cancel.is_cancelled() && background.is_none() { self.remove_failed_where(false).await.unwrap_or(0) } else { 0 };
+            let removed = if auto && ran && kind == TestKind::Real && ok > 0 && !cancel.is_cancelled() && background.is_none() { self.remove_failed_where(Some(&failures)).await.unwrap_or(0) } else { 0 };
             let _ = self.events.send(Event::TestFinished { kind: kind.clone(), ok, total, cancelled: cancel.is_cancelled(), removed, background: background.is_some() });
             self.broadcast_state().await;
             if let Some((live, tested)) = background.filter(|_| ran && !cancel.is_cancelled()) {
@@ -2205,6 +2211,9 @@ impl Daemon {
             e.tested_at = Some(now_ms());
             let t = inner.testing.as_mut().map(|t| {
                 t.done += 1;
+                if *kind == TestKind::Real && matches!(last, LastResult::Failed { .. }) {
+                    t.failed.insert(r.id.clone());
+                }
                 (t.done, t.total)
             });
             t.unwrap_or((0, 0))
@@ -2510,6 +2519,7 @@ impl Daemon {
                 planned: profiles.iter().map(|p| p.id.clone()).collect(),
                 queue: Vec::new(),
                 next: None,
+                failed: Default::default(),
                 background: Some(live),
             });
             self.retest_last.store(now_ms(), std::sync::atomic::Ordering::SeqCst);
@@ -6382,11 +6392,48 @@ mod share_tests {
             inner.results.insert(a.id.clone(), failed("The server didn't answer in time".into()));
             inner.results.insert(b.id.clone(), failed(super::server_dns_reason()));
         }
-        assert_eq!(daemon.remove_failed_where(false).await.unwrap(), 1);
+        assert_eq!(daemon.remove_failed_where(Some(&[a.id.clone(), b.id.clone()].into())).await.unwrap(), 1);
         assert_eq!(daemon.inner.lock().await.profiles.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), [b.id.as_str()]);
         // Asked for by the user, every failed server goes.
         assert_eq!(daemon.remove_failed().await.unwrap(), 1);
         assert!(daemon.inner.lock().await.profiles.is_empty());
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn removal_after_a_test_leaves_failures_from_earlier_tests() {
+        use super::{LastResult, TestKind, Testing, tester};
+        let (d, daemon) = daemon("remove-tested");
+        let list: Vec<_> = (1..=4).map(|n| server(&format!("trojan://pw@203.0.113.{n}:443?sni=a.example#{n}"), "Provider")).collect();
+        let ids: Vec<String> = list.iter().map(|p| p.id.clone()).collect();
+        let late = || "The server didn't answer in time".to_string();
+        {
+            let mut inner = daemon.inner.lock().await;
+            inner.profiles.extend(list);
+            for id in &ids {
+                inner.results.insert(id.clone(), super::Results { real: Some(LastResult::Failed { reason: late() }), ..Default::default() });
+            }
+            // The last one is in the run too, but its failure isn't saved, as when the kill switch blocks the test.
+            inner.testing = Some(Testing {
+                kind: TestKind::Real,
+                done: 0,
+                total: 3,
+                started_at: 0,
+                cancel: Default::default(),
+                planned: ids[1..].iter().cloned().collect(),
+                queue: Vec::new(),
+                next: None,
+                failed: Default::default(),
+                background: None,
+            });
+        }
+        let result = |id: &str, outcome| tester::TestResult { id: id.into(), outcome, via_vpn: false };
+        daemon.record_test(result(&ids[1], tester::Outcome::Ok { ms: 80 }), &TestKind::Real, false).await;
+        daemon.record_test(result(&ids[2], tester::Outcome::Failed { reason: late() }), &TestKind::Real, false).await;
+        let failed = daemon.inner.lock().await.testing.take().unwrap().failed;
+        assert_eq!(daemon.remove_failed_where(Some(&failed)).await.unwrap(), 1);
+        assert_eq!(daemon.inner.lock().await.profiles.iter().map(|p| p.id.clone()).collect::<Vec<_>>(), [ids[0].clone(), ids[1].clone(), ids[3].clone()]);
         drop(daemon);
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -6794,6 +6841,7 @@ mod retest_tests {
             planned: ids.iter().map(|s| s.to_string()).collect(),
             queue: Vec::new(),
             next: None,
+            failed: Default::default(),
             background: Some(live.into()),
         }
     }
