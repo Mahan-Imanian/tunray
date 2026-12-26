@@ -19,7 +19,8 @@ import { Palette } from './Palette'
 import { Signal, Tabs } from './controls'
 import { FlagTile } from './Flag'
 import { countryName, getLang, known, mbps, ms, speedReason, t, useLang } from './i18n'
-import { updateSubs } from './subsActions'
+import { NEEDS_DEVICE_ID, planEnds, updateSubs } from './subsActions'
+import { Usage } from './Usage'
 import { Fit } from './Fit'
 import { useRail } from './useNarrow'
 import { ServerMenu } from './ServerMenu'
@@ -356,7 +357,8 @@ export default function VpnApp() {
     }
     const auto = r.waiting && (await call<Settings>({ type: 'get_settings' }, { quiet: true }).catch(() => null))?.sub_auto_hours
     if (failed.length === sources.length) {
-      notify('error', t("Couldn't add servers"), { id, ...engineText(failed[0]) })
+      const again = sources.length === 1 && source.from === 'url' && failed[0] === NEEDS_DEVICE_ID ? { label: t('Send an id and try again'), run: () => void runImport({ ...source, device_id: true }) } : undefined
+      notify('error', t("Couldn't add servers"), { id, ...engineText(failed[0]), action: again })
       return false
     }
     {

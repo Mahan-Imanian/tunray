@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { Loader2, SlidersHorizontal } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { known, ms, t } from './i18n'
+import { Switch } from '@/components/ui/switch'
 import { Picker } from './Picker'
 import { updateSubs } from './subsActions'
 import type { Request, ServerView, SubView } from './types'
@@ -41,13 +42,13 @@ function entryChoices(sub: SubView, subs: SubView[], servers: ServerView[]) {
 export function SubOptionsDialog({ sub, subs, servers, call, onClose }: { sub: SubView | null; subs: SubView[]; servers: ServerView[]; call: Call; onClose: () => void }) {
   const dark = useDark()
   // Drafts tagged with the subscription they belong to, so each opening starts from its saved values.
-  const [draft, setDraft] = useState<{ for: string; ua: string; filter: string; entry: string; error?: string } | null>(null)
+  const [draft, setDraft] = useState<{ for: string; ua: string; filter: string; entry: string; device: boolean; error?: string } | null>(null)
   const [saving, setSaving] = useState(false)
-  const cur = sub && draft?.for === sub.id ? draft : sub ? { for: sub.id, ua: sub.user_agent ?? '', filter: sub.filter ?? '', entry: sub.entry ?? '' } : null
+  const cur = sub && draft?.for === sub.id ? draft : sub ? { for: sub.id, ua: sub.user_agent ?? '', filter: sub.filter ?? '', entry: sub.entry ?? '', device: !!sub.device_id } : null
   const names = sub ? servers.filter((s) => s.group === sub.name).map((s) => s.name) : []
   const seen = cur ? preview(cur.filter, names) : null
   const uaOk = !cur || (cur.ua.trim().length <= 200 && /^[\x20-\x7e]*$/.test(cur.ua.trim()))
-  const changed = !!sub && !!cur && (cur.ua.trim() !== (sub.user_agent ?? '') || cur.filter.trim() !== (sub.filter ?? '') || cur.entry !== (sub.entry ?? ''))
+  const changed = !!sub && !!cur && (cur.ua.trim() !== (sub.user_agent ?? '') || cur.filter.trim() !== (sub.filter ?? '') || cur.entry !== (sub.entry ?? '') || cur.device !== !!sub.device_id)
   const choices = sub ? entryChoices(sub, subs, servers) : []
 
   const close = () => {
@@ -59,7 +60,7 @@ export function SubOptionsDialog({ sub, subs, servers, call, onClose }: { sub: S
     if (!sub || !cur || !changed || !uaOk || saving) return
     setSaving(true)
     try {
-      await call({ type: 'edit_sub', id: sub.id, user_agent: cur.ua.trim(), filter: cur.filter.trim(), entry: cur.entry }, { quiet: true })
+      await call({ type: 'edit_sub', id: sub.id, user_agent: cur.ua.trim(), filter: cur.filter.trim(), entry: cur.entry, device_id: cur.device }, { quiet: true })
       close()
       // The new options apply to a fresh download.
       void updateSubs(call, [sub.id])
@@ -93,6 +94,13 @@ export function SubOptionsDialog({ sub, subs, servers, call, onClose }: { sub: S
             </label>
             <p id="sub-ua-note" className={`link-seen${uaOk ? '' : ' no'}`}>
               {uaOk ? t("Some providers send a different list to each app. Leave it empty to send TunRay's own.") : t('A User-Agent can have up to 200 plain characters: English letters, digits, spaces and punctuation')}
+            </p>
+            <label className="sub-device">
+              {t('Send a device id')}
+              <Switch checked={cur.device} onCheckedChange={(device) => setDraft({ ...cur, device, error: undefined })} aria-describedby="sub-device-note" />
+            </label>
+            <p id="sub-device-note" className="link-seen">
+              {t('For providers that limit the number of devices. The id is a random value made on this PC for this provider only.')}
             </p>
             <label>
               {t('Only keep servers whose name matches')}

@@ -147,7 +147,7 @@ export type WarpScan = {
 export type SubInfo = { upload: number | null; download: number | null; total: number | null; expire: number | null; title: string | null; update_hours: number | null; support_url: string | null; web_page_url: string | null }
 /** `user_agent` replaces TunRay's own when downloading. `filter` keeps only servers whose name matches, or with a leading ! only the others.
  * `entry`: the id of a server outside the subscription that its servers are reached through. */
-export type SubView = { id: string; name: string; url: string; updated_at: number | null; error: string | null; auto: boolean; count: number; updating: boolean; info?: SubInfo | null; user_agent?: string | null; filter?: string | null; entry?: string | null }
+export type SubView = { id: string; name: string; url: string; updated_at: number | null; error: string | null; auto: boolean; count: number; updating: boolean; info?: SubInfo | null; user_agent?: string | null; filter?: string | null; entry?: string | null; device_id?: boolean }
 /** `filtered`: servers in the download that the name filter left out. */
 export type SubUpdate = { id: string; name: string; added: number; removed: number; total: number; error: string | null; filtered?: number }
 /** How a service did through a server: `refused` answered but refuses the server's country. */
@@ -218,7 +218,7 @@ export type Fragment = { packets: string; length: [number, number]; delay: [numb
 
 export type Conflict = { kind: 'vpn_adapter' | 'system_proxy'; name: string; detail: string; blocks_tun: boolean }
 
-export type ImportSource = { from: 'text'; text: string } | { from: 'file'; name: string; base64: string; siblings?: { name: string; base64: string }[] } | { from: 'url'; url: string } | { from: 'v2rayn'; path: string | null } | { from: 'app'; app: string; path: string | null }
+export type ImportSource = { from: 'text'; text: string } | { from: 'file'; name: string; base64: string; siblings?: { name: string; base64: string }[] } | { from: 'url'; url: string; device_id?: boolean; name?: string } | { from: 'v2rayn'; path: string | null } | { from: 'app'; app: string; path: string | null }
 export type DetectedApp = { app: string; name: string; path: string; profiles: number; skipped: number; note?: string | null }
 /** Share links in list order, the server name of each, and the names of servers that have no link (OpenVPN). */
 export type ExportedLinks = { links: string[]; names: string[]; skipped: string[] }
@@ -265,7 +265,7 @@ export type Request =
   | { type: 'restore_backup'; base64: string; mode: RestoreMode; settings: boolean }
   | { type: 'detect_apps' }
   | { type: 'update_subs'; ids: string[] | null }
-  | { type: 'edit_sub'; id: string; name?: string | null; url?: string | null; auto?: boolean | null; user_agent?: string | null; filter?: string | null; entry?: string | null }
+  | { type: 'edit_sub'; id: string; name?: string | null; url?: string | null; auto?: boolean | null; user_agent?: string | null; filter?: string | null; entry?: string | null; device_id?: boolean | null }
   | { type: 'remove_sub'; id: string; servers: boolean }
   | { type: 'add_warp'; name: string; http2: boolean; sni: string; ipv6: boolean; opener: boolean; stun: boolean; wireguard: boolean; port: number; address: string }
   | { type: 'edit_warp'; id: string; http2: boolean; sni: string; ipv6: boolean; opener: boolean; stun: boolean; wireguard: boolean; port: number; address: string }

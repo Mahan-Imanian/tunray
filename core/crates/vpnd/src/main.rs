@@ -103,8 +103,8 @@ async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Value) 
             Request::SaveBackup => serde_json::json!({ "path": daemon.save_backup().await? }),
             Request::RestoreBackup { base64, mode, settings } => serde_json::to_value(daemon.restore_backup(base64, mode, settings).await?)?,
             Request::UpdateSubs { ids } => serde_json::to_value(daemon.update_subs(ids).await)?,
-            Request::EditSub { id, name, url, auto, user_agent, filter, entry } => {
-                daemon.edit_sub(id, name, url, auto, daemon::SubOptions { user_agent, filter, entry }).await?;
+            Request::EditSub { id, name, url, auto, user_agent, filter, entry, device_id } => {
+                daemon.edit_sub(id, name, url, auto, daemon::SubOptions { user_agent, filter, entry, device_id }).await?;
                 serde_json::Value::Null
             }
             Request::RemoveSub { id, servers } => {

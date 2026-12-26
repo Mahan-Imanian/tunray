@@ -2,6 +2,7 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 // In-browser stand-in for vpnd so the UI can be developed without the desktop shell.
 import { canShare } from './share'
+import { NEEDS_DEVICE_ID } from './subsActions'
 import { activeRules } from './match'
 import type { ActivityEntry, Backend, EngineEvent, ExportedLinks, FailureCause, HealthPoint, ImportSummary, LastResult, LinkStatus, LogLine, Request, RestoreReport, RunningApp, Rule, ServerView, Settings, Snapshot, SpeedResult, SubUpdate, SubView, WarpScan } from './types'
 import { scanRunning } from './warpScan'
@@ -109,7 +110,7 @@ export function createDemoBackend(): Backend {
   let testing: Snapshot['testing'] = null
   let settings: Settings = { system_proxy: false, routing: { mode: 'rules', rules: [] }, test_concurrency: 16, test_timeout_secs: 6, probe_url: 'https://www.gstatic.com/generate_204', auto_switch: true, socks_port: 10880, http_port: 10881, local_auth: true, allow_lan: false, mux: false, log_level: 'warning', bypass: 'localhost;127.*;10.*;192.168.*;<local>', sub_auto_hours: 12, sub_via_proxy: true, connect_on_launch: 'off', kill_switch: BLOCKED, kill_switch_lan: true, speed_url: 'https://speed.cloudflare.com/__down?bytes={bytes}', speed_mb: 10, speed_secs: 10, fragment: false, fragment_settings: { packets: 'tlshello', length: [100, 200], delay: [10, 20] }, default_fingerprint: '', retest_minutes: 15, switch_to_faster: false }
   const groups = [...new Set(servers.map((s) => s.group))]
-  const subs: SubView[] = groups.slice(0, 2).map((g, i) => ({ id: 'ds' + i, name: g, url: `https://provider${i + 1}.example/sub`, updated_at: Date.now() - (i + 1) * 3_600_000 * 5, error: null, auto: true, count: 0, updating: false }))
+  const subs: SubView[] = groups.slice(0, 2).map((g, i) => ({ id: 'ds' + i, name: g, url: `https://provider${i + 1}.example/sub`, updated_at: Date.now() - (i + 1) * 3_600_000 * 5, error: null, auto: true, count: 0, updating: false, info: { upload: 2e9, download: i ? 97e9 : 41e9, total: 107374182400, expire: Math.floor(Date.now() / 1000) + (i ? -86400 : 86400 * 24), title: null, update_hours: 12, support_url: "https://provider.example/help", web_page_url: null } }))
   const activity = new Map<string, ActivityEntry>()
   const logs: LogLine[] = []
   const health: HealthPoint[] = []
@@ -382,6 +383,8 @@ export function createDemoBackend(): Backend {
 
   async function importServers(r: Req<'import'>): Promise<ImportSummary> {
     if (r.source.from === 'v2rayn' || r.source.from === 'app') throw new Error('Importing from v2rayN works in the desktop app')
+    // An address with "hwid" in it acts like a provider with a device limit.
+    if (r.source.from === 'url' && r.source.url.includes('hwid') && !r.source.device_id) throw new Error(NEEDS_DEVICE_ID)
     if (r.source.from === 'url') throw new Error('Subscriptions are fetched by the engine in the desktop app')
     if (r.source.from === 'file') throw new Error('Config files are read by the engine in the desktop app')
     let added = 0
@@ -630,6 +633,7 @@ export function createDemoBackend(): Backend {
           x.filter = f || null
         }
         if (req.entry != null) x.entry = req.entry || null
+        if (req.device_id != null) x.device_id = req.device_id
         pushState()
         return null
       }

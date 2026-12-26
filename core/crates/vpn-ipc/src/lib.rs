@@ -45,6 +45,12 @@ pub enum ImportSource {
     },
     Url {
         url: String,
+        /// Send the provider an id for this PC, for subscriptions with a device limit.
+        #[serde(default)]
+        device_id: bool,
+        /// A name for a new subscription, from the link it came in. The provider's own title still wins.
+        #[serde(default)]
+        name: Option<String>,
     },
     /// Another desktop client: "v2rayn" or "nekoray". Without a path the first install found is used.
     App {
@@ -128,6 +134,9 @@ pub enum Request {
         /// The id of a server every server of the subscription is reached through. Empty goes back to none.
         #[serde(default)]
         entry: Option<String>,
+        /// Whether an id for this PC goes along when the subscription is downloaded.
+        #[serde(default)]
+        device_id: Option<bool>,
     },
     /// Gets new Cloudflare WARP keys and adds a WARP server with them. Replies with `{ "id": new id }`.
     AddWarp {
@@ -645,6 +654,8 @@ pub struct SubView {
     /// The id of the server its servers are reached through.
     #[serde(default)]
     pub entry: Option<String>,
+    #[serde(default)]
+    pub device_id: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

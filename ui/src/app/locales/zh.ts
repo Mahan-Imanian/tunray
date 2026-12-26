@@ -1255,9 +1255,18 @@ const dict: Record<string, string> = {
   "This server isn't reached through a CDN": "这台服务器不是通过 CDN 连接的",
   "Disconnect from this server before you trust a new certificate": "信任新证书前，请先断开与这台服务器的连接",
   "OpenVPN servers can only be checked once connected": "OpenVPN 服务器只能在连接后检查",
+  "Now": "现在",
+  "{n} s ago": "{n} 秒前",
   "Sites ending in .ir and .ایران, and Iranian sites on other domains such as Digikala, Aparat and Snapp, skip the proxy, so local banking, shopping and government sites work.": "以 .ir 和 .ایران 结尾的网站，以及 Digikala、Aparat、Snapp 等其他域名上的伊朗网站不走代理，让本地银行、购物和政府网站正常使用。",
   "Sites ending in .cn, and large Chinese services on other domains such as WeChat, Taobao and Bilibili, skip the proxy.": "以 .cn 结尾的网站，以及微信、淘宝、哔哩哔哩等其他域名上的大型中国服务不走代理。",
   "Sites ending in .ru, .su and .рф, and large Russian services on other domains such as VK, Yandex and Ozon, skip the proxy.": "以 .ru、.su 和 .рф 结尾的网站，以及 VK、Yandex、Ozon 等其他域名上的大型俄罗斯服务不走代理。",
+  "This provider limits the number of devices and needs a device id from TunRay": "该服务商限制设备数量，需要 TunRay 提供设备 ID",
+  "This subscription is already used on as many devices as the provider allows. Ask the provider to remove an old device": "此订阅的设备数已达到服务商允许的上限。请联系服务商移除一台旧设备",
+  "Send a device id": "发送设备 ID",
+  "For providers that limit the number of devices. The id is a random value made on this PC for this provider only.": "适用于限制设备数量的服务商。该 ID 是在这台电脑上生成的随机值，仅用于这个服务商。",
+  "Send an id and try again": "发送 ID 并重试",
+  "This plan ended on {date}. Renew it with your provider.": "此套餐已于 {date} 到期。请向服务商续费。",
+  "This plan has used all its traffic. Renew it with your provider.": "此套餐的流量已用完。请向服务商续费。",
 }
 
 export default dict

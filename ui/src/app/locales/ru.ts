@@ -1255,9 +1255,18 @@ const dict: Record<string, string> = {
   "This server isn't reached through a CDN": "К этому серверу подключаются не через CDN",
   "Disconnect from this server before you trust a new certificate": "Отключитесь от этого сервера, прежде чем доверять новому сертификату",
   "OpenVPN servers can only be checked once connected": "Серверы OpenVPN можно проверить только после подключения",
+  "Now": "Сейчас",
+  "{n} s ago": "{n} с назад",
   "Sites ending in .ir and .ایران, and Iranian sites on other domains such as Digikala, Aparat and Snapp, skip the proxy, so local banking, shopping and government sites work.": "Сайты на .ir и .ایران, а также иранские сайты на других доменах, например Digikala, Aparat и Snapp, открываются в обход прокси, чтобы работали местные банки, магазины и госсайты.",
   "Sites ending in .cn, and large Chinese services on other domains such as WeChat, Taobao and Bilibili, skip the proxy.": "Сайты на .cn и крупные китайские сервисы на других доменах, например WeChat, Taobao и Bilibili, открываются в обход прокси.",
   "Sites ending in .ru, .su and .рф, and large Russian services on other domains such as VK, Yandex and Ozon, skip the proxy.": "Сайты на .ru, .su и .рф, а также крупные российские сервисы на других доменах, например VK, Яндекс и Ozon, открываются в обход прокси.",
+  "This provider limits the number of devices and needs a device id from TunRay": "Этот провайдер ограничивает число устройств и ждёт от TunRay идентификатор устройства",
+  "This subscription is already used on as many devices as the provider allows. Ask the provider to remove an old device": "Эта подписка уже используется на предельном для провайдера числе устройств. Попросите провайдера удалить старое устройство",
+  "Send a device id": "Отправлять идентификатор устройства",
+  "For providers that limit the number of devices. The id is a random value made on this PC for this provider only.": "Для провайдеров, которые ограничивают число устройств. Это случайное значение, созданное на этом ПК только для этого провайдера.",
+  "Send an id and try again": "Отправить и повторить",
+  "This plan ended on {date}. Renew it with your provider.": "Срок тарифа закончился {date}. Продлите его у провайдера.",
+  "This plan has used all its traffic. Renew it with your provider.": "Весь трафик тарифа израсходован. Продлите его у провайдера.",
 }
 
 export default dict

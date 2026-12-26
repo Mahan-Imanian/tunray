@@ -1255,9 +1255,18 @@ const dict: Record<string, string> = {
   "This server isn't reached through a CDN": "این سرور از طریق CDN وصل نمی‌شود",
   "Disconnect from this server before you trust a new certificate": "پیش از اعتماد به گواهی تازه، اتصال این سرور را قطع کنید",
   "OpenVPN servers can only be checked once connected": "سرورهای OpenVPN فقط وقتی وصل هستند بررسی می‌شوند",
+  "Now": "اکنون",
+  "{n} s ago": "{n} ثانیه پیش",
   "Sites ending in .ir and .ایران, and Iranian sites on other domains such as Digikala, Aparat and Snapp, skip the proxy, so local banking, shopping and government sites work.": "سایت‌های ‎.ir و ‎.ایران و سایت‌های ایرانی روی دامنه‌های دیگر، مثل دیجی‌کالا، آپارات و اسنپ، از پروکسی عبور نمی‌کنند تا بانک، فروشگاه و سایت‌های دولتی داخلی کار کنند.",
   "Sites ending in .cn, and large Chinese services on other domains such as WeChat, Taobao and Bilibili, skip the proxy.": "سایت‌های ‎.cn و سرویس‌های بزرگ چینی روی دامنه‌های دیگر، مثل WeChat، Taobao و Bilibili، از پروکسی عبور نمی‌کنند.",
   "Sites ending in .ru, .su and .рф, and large Russian services on other domains such as VK, Yandex and Ozon, skip the proxy.": "سایت‌های ‎.ru، ‎.su و ‎.рф و سرویس‌های بزرگ روسی روی دامنه‌های دیگر، مثل VK، Yandex و Ozon، از پروکسی عبور نمی‌کنند.",
+  "This provider limits the number of devices and needs a device id from TunRay": "این ارائه‌دهنده تعداد دستگاه‌ها را محدود می‌کند و از TunRay شناسهٔ دستگاه می‌خواهد",
+  "This subscription is already used on as many devices as the provider allows. Ask the provider to remove an old device": "این اشتراک به سقف دستگاه‌هایی که ارائه‌دهنده اجازه می‌دهد رسیده است. از ارائه‌دهنده بخواهید یک دستگاه قدیمی را حذف کند",
+  "Send a device id": "ارسال شناسهٔ دستگاه",
+  "For providers that limit the number of devices. The id is a random value made on this PC for this provider only.": "برای ارائه‌دهندگانی که تعداد دستگاه‌ها را محدود می‌کنند. این شناسه یک مقدار تصادفی است که روی همین رایانه و فقط برای همین ارائه‌دهنده ساخته می‌شود.",
+  "Send an id and try again": "ارسال شناسه و تلاش دوباره",
+  "This plan ended on {date}. Renew it with your provider.": "این طرح در {date} تمام شده است. آن را نزد ارائه‌دهنده تمدید کنید.",
+  "This plan has used all its traffic. Renew it with your provider.": "ترافیک این طرح تمام شده است. آن را نزد ارائه‌دهنده تمدید کنید.",
 }
 
 export default dict

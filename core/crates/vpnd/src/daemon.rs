@@ -236,6 +236,7 @@ pub struct SubOptions {
     pub filter: Option<String>,
     /// A server id. Empty goes back to none.
     pub entry: Option<String>,
+    pub device_id: Option<bool>,
 }
 
 /// Checks and tidies settings from the window or a backup. Values out of range are clamped, and ones that can't
@@ -849,6 +850,7 @@ const RESULTS: &str = "results.json";
 const SETTINGS: &str = "settings.json";
 const SUBSCRIPTIONS: &str = "subscriptions.json";
 const LOCAL_AUTH: &str = "local-auth.json";
+const DEVICE_SECRET: &str = "device-id.json";
 const MAX_HOSTS: usize = 1000;
 const MAX_HEALTH: usize = 60;
 const BLOCK_CONFIRM: std::time::Duration = std::time::Duration::from_millis(1500);
@@ -1014,6 +1016,7 @@ struct Inner {
 
 pub struct Daemon {
     inner: Mutex<Inner>,
+    device_secret: std::sync::OnceLock<String>,
     /// Saves still on their way to the disk, for the engine to wait for before it ends.
     queued_saves: std::sync::Mutex<Vec<tokio::task::JoinHandle<()>>>,
     /// Woken on every state change, so a queued pick starts as soon as the current connect ends.
@@ -1205,6 +1208,7 @@ impl Daemon {
         let logfile = crate::diagnostics::LogFile::open(&data);
         let (events, _) = broadcast::channel(1024);
         let daemon = Arc::new(Self {
+            device_secret: Default::default(),
             queued_saves: Default::default(),
             warp_scan: Default::default(),
             warp_ips: Default::default(),
@@ -1612,6 +1616,7 @@ impl Daemon {
                     user_agent: s.user_agent.clone(),
                     filter: s.filter.clone(),
                     entry: s.entry.clone(),
+                    device_id: s.device_id,
                     info: (s.meta != vpn_core::parse::SubMeta::default()).then(|| SubInfo {
                         upload: s.meta.upload,
                         download: s.meta.download,
@@ -1693,16 +1698,22 @@ impl Daemon {
                     import_text(&String::from_utf8_lossy(&bytes))
                 }
             }
-            ImportSource::Url { url } => {
+            ImportSource::Url { url, device_id, name } => {
                 let url = url.trim().to_string();
                 let id = {
                     let mut inner = self.inner.lock().await;
-                    match inner.subs.iter().find(|s| s.url == url) {
-                        Some(s) => s.id.clone(),
+                    match inner.subs.iter_mut().find(|s| s.url == url) {
+                        Some(s) => {
+                            s.device_id |= device_id;
+                            s.id.clone()
+                        }
                         None => {
-                            let name = subs::name_for(&url, &inner.subs);
+                            let name = match name.map(|n| vpn_core::parse::clean_name(&n)).filter(|n| !n.is_empty()) {
+                                Some(n) => vpn_core::apps::free_name(&n, |n| inner.subs.iter().any(|s| s.name == n)),
+                                None => subs::name_for(&url, &inner.subs),
+                            };
                             let id = format!("s{:x}", now_ms());
-                            inner.subs.push(Subscription::new(id.clone(), name, url.clone()));
+                            inner.subs.push(Subscription { device_id, ..Subscription::new(id.clone(), name, url.clone()) });
                             id
                         }
                     }
@@ -5077,6 +5088,20 @@ impl Daemon {
         }
     }
 
+    /// The random value device ids are made from. It's created the first time a subscription sends one, and stays out
+    /// of backups, so another PC gets ids of its own.
+    fn device_secret(&self) -> String {
+        self.device_secret
+            .get_or_init(|| {
+                self.store.load::<String>(DEVICE_SECRET, &mut Vec::new()).unwrap_or_else(|| {
+                    let s = Credentials::random().pass;
+                    let _ = self.store.save(DEVICE_SECRET, &serde_json::to_vec(&s).unwrap_or_default());
+                    s
+                })
+            })
+            .clone()
+    }
+
     /// Tries through the live connection first when allowed, then directly, so a blocked provider and a dead server both work.
     pub async fn update_sub(self: &Arc<Self>, id: &str) -> SubUpdate {
         let gone = |name: &str| SubUpdate { id: id.into(), name: name.into(), added: 0, removed: 0, total: 0, error: Some("That subscription no longer exists".into()), filtered: 0 };
@@ -5104,7 +5129,8 @@ impl Daemon {
         let (text, mut inner, sub) = loop {
             let tries = routes.iter().cloned().map(|p| {
                 let (url, ua) = (asked.url.clone(), asked.user_agent.clone());
-                Box::pin(async move { fetch_subscription_meta(&url, p.as_deref(), ua.as_deref()).await })
+                let id = if asked.device_id { vpn_core::parse::device_id(&self.device_secret(), &url) } else { None };
+                Box::pin(async move { fetch_subscription_meta(&url, p.as_deref(), ua.as_deref(), id.as_deref()).await })
             });
             let text = first_answer(tries).await;
             let mut inner = self.inner.lock().await;
@@ -5116,7 +5142,7 @@ impl Daemon {
                 self.broadcast_state().await;
                 return gone(&asked.name);
             };
-            if !again && (&now.url, &now.user_agent) != (&asked.url, &asked.user_agent) {
+            if !again && (&now.url, &now.user_agent, now.device_id) != (&asked.url, &asked.user_agent, asked.device_id) {
                 again = true;
                 asked = now;
                 continue;
@@ -5323,6 +5349,9 @@ impl Daemon {
         }
         if let Some(e) = entry {
             inner.subs[i].entry = e;
+        }
+        if let Some(on) = options.device_id {
+            inner.subs[i].device_id = on;
         }
         self.persist(&inner);
         drop(inner);
@@ -6677,7 +6706,7 @@ mod sub_option_tests {
         let d = dir("edit");
         let daemon = Daemon::new(d.clone(), CoreStore::new(d.join("cores")));
         daemon.inner.lock().await.subs.push(Subscription::new("s1".into(), "Provider".into(), "https://example.com/sub".into()));
-        let opts = |ua: Option<&str>, f: Option<&str>| SubOptions { user_agent: ua.map(String::from), filter: f.map(String::from), entry: None };
+        let opts = |ua: Option<&str>, f: Option<&str>| SubOptions { user_agent: ua.map(String::from), filter: f.map(String::from), entry: None, device_id: None };
         let e = daemon.edit_sub("s1".into(), Some("Renamed".into()), None, None, opts(None, Some("(open"))).await.unwrap_err();
         assert_eq!(e.to_string(), "That name filter isn't a pattern TunRay can read");
         assert!(daemon.edit_sub("s1".into(), None, None, None, opts(Some("bad\nagent"), None)).await.is_err());
@@ -6752,7 +6781,7 @@ mod sub_option_tests {
     #[tokio::test]
     async fn the_providers_answer_beats_a_blocked_route() {
         use futures::FutureExt;
-        let refused = || anyhow::Error::from(vpn_core::parse::SubRefused { status: 503, said: Some("empty_pool".into()) });
+        let refused = || anyhow::Error::from(vpn_core::parse::SubRefused { status: 503, said: Some("empty_pool".into()), device: None });
         let blocked = || anyhow::anyhow!("tls handshake eof");
         let (a, b) = (
             std::future::ready(Err::<(), _>(refused())).boxed(),
@@ -6821,7 +6850,7 @@ mod sub_option_tests {
         }
         daemon.inner.lock().await.subs.clear();
         // Adding one whose provider has nothing right now keeps it. One the provider doesn't know isn't kept.
-        let url = |path: &str| ImportSource::Url { url: format!("http://127.0.0.1:{port}/{path}") };
+        let url = |path: &str| ImportSource::Url { url: format!("http://127.0.0.1:{port}/{path}"), device_id: false, name: None };
         assert!(daemon.import(url("mirror")).await.unwrap().waiting.unwrap().contains("temporarily unavailable"));
         assert!(daemon.import(url("secret")).await.unwrap().waiting.is_some());
         assert!(daemon.import(url("gone")).await.is_err());
@@ -6906,12 +6935,61 @@ mod sub_option_tests {
             }
         });
         let daemon = Daemon::new(d.clone(), CoreStore::new(d.join("cores")));
-        assert!(daemon.import(ImportSource::Url { url: format!("http://127.0.0.1:{port}/sub") }).await.unwrap().waiting.is_some());
+        assert!(daemon.import(ImportSource::Url { url: format!("http://127.0.0.1:{port}/sub"), device_id: false, name: None }).await.unwrap().waiting.is_some());
         filled.store(true, Ordering::SeqCst);
         daemon.auto_update_subs().await;
         let inner = daemon.inner.lock().await;
         assert_eq!((inner.profiles.len(), inner.subs.len(), inner.subs[0].error.as_deref()), (1, 1, None));
         drop(inner);
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_device_id_goes_out_only_when_asked_for() {
+        use std::io::{Read, Write};
+        let d = dir("hwid");
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = server.local_addr().unwrap().port();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(std::collections::BTreeSet::<String>::new()));
+        let log = seen.clone();
+        std::thread::spawn(move || {
+            for mut c in server.incoming().flatten() {
+                let mut buf = [0u8; 4096];
+                let n = c.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
+                let id = req.lines().find_map(|l| l.strip_prefix("x-hwid: ")).map(String::from);
+                let real = "ss://YWVzLTI1Ni1nY206cGFzcw@192.0.2.1:8388#One";
+                let (head, body) = match (&id, req.starts_with("get /full"), req.starts_with("get /pasarguard")) {
+                    (None, _, true) => ("403 Forbidden", "{\"detail\":\"HWID header required\"}"),
+                    (None, ..) => ("404 Not Found\r\nx-hwid-active: true\r\nx-hwid-not-supported: true", ""),
+                    (Some(_), true, _) => ("200 OK\r\nx-hwid-max-devices-reached: true", "ss://YWVzLTI1Ni1nY206cGFzcw@0.0.0.0:1#Limit%20reached"),
+                    (Some(_), ..) => ("200 OK", real),
+                };
+                log.lock().unwrap().extend(id);
+                let _ = write!(c, "HTTP/1.1 {head}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            }
+        });
+        let daemon = Daemon::new(d.clone(), CoreStore::new(d.join("cores")));
+        let url = |path: &str, device_id: bool| ImportSource::Url { url: format!("http://127.0.0.1:{port}/{path}"), device_id, name: Some("Work".into()) };
+        use vpn_core::parse::DeviceLimit;
+        for path in ["sub", "pasarguard"] {
+            assert_eq!(daemon.import(url(path, false)).await.unwrap_err().to_string(), DeviceLimit::NeedsId.says());
+        }
+        assert!(seen.lock().unwrap().is_empty() && !d.join("device-id.json").exists());
+        assert_eq!(daemon.import(url("sub", true)).await.unwrap().added, 1);
+        assert_eq!(daemon.import(url("full", true)).await.unwrap_err().to_string(), DeviceLimit::Full.says());
+        {
+            let inner = daemon.inner.lock().await;
+            assert!(inner.subs.len() == 1 && inner.subs[0].device_id && inner.subs[0].name == "Work");
+        }
+        {
+            let ids = seen.lock().unwrap();
+            assert_eq!(ids.len(), 1, "the same id each time: {ids:?}");
+            assert!(ids.iter().all(|i| i.len() == 32 && i.bytes().all(|b| b.is_ascii_hexdigit())));
+        }
+        assert!(d.join("device-id.json").exists());
         drop(daemon);
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -6947,7 +7025,7 @@ mod sub_option_tests {
         assert!(seen.lock().unwrap().iter().all(|ua| ua == "clash.meta/1.18"), "{:?}", seen.lock().unwrap());
         assert!(!seen.lock().unwrap().is_empty());
         // A filter that matches nothing is reported and leaves the servers as they were.
-        daemon.edit_sub("s1".into(), None, None, None, SubOptions { user_agent: Some(String::new()), filter: Some("nothing-like-this".into()), entry: None }).await.unwrap();
+        daemon.edit_sub("s1".into(), None, None, None, SubOptions { user_agent: Some(String::new()), filter: Some("nothing-like-this".into()), entry: None, device_id: None }).await.unwrap();
         let up = daemon.update_sub("s1").await;
         assert_eq!(up.error.as_deref(), Some("None of its servers match the name filter"));
         assert_eq!(daemon.inner.lock().await.profiles.iter().filter(|p| p.group == "Provider").count(), 2);

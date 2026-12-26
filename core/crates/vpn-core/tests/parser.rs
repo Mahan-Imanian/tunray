@@ -264,7 +264,7 @@ fn hysteria2_links_default_to_port_443_and_carry_their_pin() {
 
 #[test]
 fn open_in_app_links_give_the_subscription_inside() {
-    use vpn_core::parse::{import_link, import_text};
+    use vpn_core::parse::{device_id, import_link, import_text};
     let sub = "https://panel.example/sub/abc";
     for (link, name) in [
         ("hiddify://import/https://panel.example/sub/abc#My%20Name", "My Name"),
@@ -281,4 +281,8 @@ fn open_in_app_links_give_the_subscription_inside() {
     let r = import_text("clash://install-config?url=https%3A%2F%2Fpanel.example%2Fsub%2Fabc&name=Work\nss://YWVzLTI1Ni1nY206cGFzcw@192.0.2.1:8388#One");
     assert_eq!((r.subscriptions.len(), r.profiles.len(), r.skipped.len()), (1, 1, 0));
 
+    let id = device_id("secret", sub).unwrap();
+    assert_eq!(device_id("secret", "https://panel.example/other"), Some(id.clone()));
+    assert_ne!(device_id("secret", "https://other.example/sub/abc"), Some(id.clone()));
+    assert_ne!(device_id("another", sub), Some(id));
 }

@@ -29,6 +29,9 @@ pub struct Subscription {
     /// of this subscription's own servers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entry: Option<String>,
+    /// Send the provider an id for this PC. Off unless the user turned it on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub device_id: bool,
     /// Servers the user moved to a clean Cloudflare address, by the id the provider's link gives, so an update keeps
     /// the move.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
@@ -60,7 +63,7 @@ pub fn apply_clean(fresh: &mut [Profile], clean: &mut std::collections::BTreeMap
 
 impl Subscription {
     pub fn new(id: String, name: String, url: String) -> Self {
-        Self { id, name, url, updated_at: None, error: None, auto: true, meta: SubMeta::default(), user_agent: None, filter: None, entry: None, clean: Default::default() }
+        Self { id, name, url, updated_at: None, error: None, auto: true, meta: SubMeta::default(), user_agent: None, filter: None, entry: None, device_id: false, clean: Default::default() }
     }
 }
 
