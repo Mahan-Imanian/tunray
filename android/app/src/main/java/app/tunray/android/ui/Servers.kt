@@ -142,19 +142,19 @@ fun ServersContent(model: AppModel, s: Snapshot, status: Status, pick: Pick, wid
     val live = if (status == Status.Off) null else s.conn.liveId ?: s.conn.targetId
     val empty = s.servers.isEmpty() && s.subs.isEmpty()
     val beside = wide && LocalWindowInfo.current.containerDpSize.width >= 960.dp && s.servers.isNotEmpty()
-    if (!beside) return ServerList(model, s, status, pick, live, if (empty) Modifier.fillMaxSize() else Modifier.fillMaxSize().wrapContentWidth().widthIn(max = 720.dp), null)
+    if (!beside) return ServerList(model, s, status, pick, live, if (empty) Modifier.fillMaxSize() else Modifier.fillMaxSize().wrapContentWidth().widthIn(max = 720.dp), null, null)
     Row(Modifier.fillMaxSize().padding(end = 16.dp), Arrangement.spacedBy(16.dp)) {
-        ServerList(model, s, status, pick, live, Modifier.weight(1f).fillMaxHeight()) { shownId = it }
         val shown = remember(s.servers, shownId, live, pick) { listOf(shownId, live, pick.server).firstNotNullOfOrNull { id -> s.servers.firstOrNull { it.id == id } } ?: s.servers.first() }
+        ServerList(model, s, status, pick, live, Modifier.weight(1f).fillMaxHeight(), shown.id) { shownId = it }
         Box(Modifier.width(380.dp).fillMaxHeight().padding(top = 8.dp, bottom = LocalRoom.current.calculateBottomPadding() + 8.dp).glass(RoundedCornerShape(32.dp))) {
             ServerPane(model, shown, live == shown.id, Modifier.fillMaxSize())
         }
     }
 }
 
-/** [onShow] is set when a server's details have their own place on the screen. */
+/** [onShow] is set when a server's details have their own place on the screen, and [shown] is the one there. */
 @Composable
-private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick, live: String?, modifier: Modifier, onShow: ((String) -> Unit)?) {
+private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick, live: String?, modifier: Modifier, shown: String?, onShow: ((String) -> Unit)?) {
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var closed by rememberSaveable { mutableStateOf(listOf<String>()) }
@@ -192,6 +192,18 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
         if (ids.size > 1) asking = ids else if (ids.isNotEmpty()) startSpeed(ids)
     }
     val low = LocalWindowInfo.current.containerDpSize.height < 480.dp
+    // Where few rows fit, the fastest server is a button beside the filters and not a row of its own.
+    val scarce = LocalWindowInfo.current.containerDpSize.height < 600.dp || largeText()
+    // A tap connects, as it does on Home, and Home shows how it goes.
+    val use = { to: Pick ->
+        // Beside its details a server shows its state where it is.
+        if (onShow == null) model.open(Tab.Home)
+        model.use(to)
+    }
+    val anyBest = query.isBlank() && show == Show.All && s.servers.size > 1
+    val anyPicked = pick.server == null && (pick.group.isEmpty() || groups.size == 1)
+    val anyName = if (groups.size > 1) t("Fastest of all groups") else t("Fastest server")
+    val quick: (@Composable () -> Unit)? = if (scarce && anyBest) ({ FastPill(anyName, anyPicked, true) { use(Pick()) } }) else null
     val actions = @Composable {
         if (s.servers.isNotEmpty()) {
             RoundAction(R.drawable.ic_magnifying_glass, t("Search servers")) { searching = true }
@@ -228,7 +240,7 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
         } else if (low && s.servers.isNotEmpty()) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 20.dp, end = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             // On its side a phone has one row for all of this, and the rest is for servers.
             Text(t("Servers"), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, maxLines = 1)
-            Filters(matching, show, { show = it }, order, Modifier.weight(1f)) { order = it }
+            Filters(matching, show, { show = it }, order, Modifier.weight(1f), quick) { order = it }
             actions()
         } else TopBar(t("Servers"), max = if (groups.isEmpty()) 1200.dp else 720.dp) { actions() }
         if (groups.isEmpty()) {
@@ -237,31 +249,25 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
             }
             return@Column
         }
-        if (s.servers.isNotEmpty() && (!low || searching || picked.isNotEmpty())) Filters(matching, show, { show = it }, order, Modifier.fillMaxWidth().padding(bottom = 4.dp)) { order = it }
+        if (s.servers.isNotEmpty() && (!low || searching || picked.isNotEmpty())) Filters(matching, show, { show = it }, order, Modifier.fillMaxWidth().padding(bottom = 4.dp), quick) { order = it }
         if (found.isEmpty()) {
             if (query.isBlank()) Empty(R.drawable.ic_funnel, t("Nothing matches"), t("No server fits this filter."), Modifier.padding(bottom = room)) { QuietButton(t("Show all")) { show = Show.All } }
             else Empty(R.drawable.ic_magnifying_glass, t("Nothing matches"), t("No server has “{query}” in its name, group or protocol.", "query" to iso(query)), Modifier.padding(bottom = room))
             return@Column
         }
-        // A tap connects, as it does on Home, and Home shows how it goes.
-        val use = { to: Pick ->
-            // Beside its details a server shows its state where it is.
-            if (onShow == null) model.open(Tab.Home)
-            model.use(to)
-        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             // Read through derivedStateOf, so scrolling only recomposes when the answer flips.
             val atTop by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
             LazyColumn(Modifier.fillMaxSize(), listState, PaddingValues(8.dp, 0.dp, 8.dp, room + 24.dp)) {
-                s.testing?.takeIf { !it.background && query.isBlank() }?.let { test ->
+                // A running test takes the place of the row for the fastest server, so the rows below stay where they are.
+                val running = s.testing?.takeIf { !it.background && query.isBlank() }
+                running?.let { test ->
                     item("tests", "tests") { TestProgress(test, Modifier.fillMaxWidth().padding(8.dp, 4.dp)) { model.run { Engine.request("cancel_test") } } }
                 }
                 if (show == Show.Failed && failed > 0) item("clear", "clear") {
                     QuietButton(t("Remove {n} not answering", "n" to failed), Modifier.fillMaxWidth().padding(8.dp, 8.dp, 8.dp, 0.dp), R.drawable.ic_trash, danger = true) { removingFailed = true }
                 }
-                if (query.isBlank() && show == Show.All && s.servers.size > 1) {
-                    item("any", "best") { BestRow(if (groups.size > 1) t("Fastest of all groups") else t("Fastest server"), pick.server == null && (pick.group.isEmpty() || groups.size == 1)) { use(Pick()) } }
-                }
+                if (anyBest && !scarce && running == null) item("any", "best") { BestRow(anyName, anyPicked) { use(Pick()) } }
                 for ((g, list) in found) {
                     val open = query.isNotBlank() || g.name !in closed
                     item("head ${g.name}", "head") {
@@ -273,13 +279,12 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
                         val selecting = picked.isNotEmpty()
                         ServerRow(
                             server, if (live == server.id) status else null, pick.server == server.id, order == Order.Speed, Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
-                            selected = if (selecting) server.id in picked else null,
+                            selected = if (selecting) server.id in picked else null, shown = shown == server.id,
                             onPick = {
                                 if (selecting) picked = picked.toggle(server.id)
-                                else {
-                                    onShow?.invoke(server.id)
-                                    use(Pick(server.group, server.id))
-                                }
+                                // Beside the list a tap only shows the details, and connecting is the button there.
+                                else if (onShow != null) onShow(server.id)
+                                else use(Pick(server.group, server.id))
                             },
                             onSelect = { picked = picked.toggle(server.id) },
                         ) { if (onShow != null) onShow(server.id) else menuServer = server }
@@ -305,7 +310,7 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
         }
     }
     menuServer?.let { ServerSheet(model, it, live == it.id) { menuServer = null } }
-    menuGroup?.let { g -> GroupSheet(model, groups.firstOrNull { it.name == g.name } ?: g) { menuGroup = null } }
+    menuGroup?.let { g -> GroupSheet(model, groups.firstOrNull { it.name == g.name } ?: g, { picked = g.servers.map { it.id }.toSet() }) { menuGroup = null } }
 }
 
 /** Where each server stands. While a test runs this stays as it was, so rows don't move under a finger. */
@@ -342,13 +347,14 @@ private fun SearchBar(query: String, onChange: (String) -> Unit, onClose: () -> 
 
 /** What the list shows, with how many servers each choice holds, and what it's sorted by. */
 @Composable
-private fun Filters(servers: List<Server>, show: Show, onShow: (Show) -> Unit, order: Order, modifier: Modifier, onOrder: (Order) -> Unit) {
+private fun Filters(servers: List<Server>, show: Show, onShow: (Show) -> Unit, order: Order, modifier: Modifier, first: (@Composable () -> Unit)?, onOrder: (Order) -> Unit) {
     var sorting by remember { mutableStateOf(false) }
     val orders = listOf(Order.Delay to t("Delay"), Order.Speed to t("Speed"), Order.Name to t("Name"))
     val counts = remember(servers) { Show.entries.associateWith { o -> servers.count { it.shows(o) } } }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         val scroll = rememberScrollState()
         Row(Modifier.weight(1f).fadeSide(scroll).horizontalScroll(scroll).padding(start = 16.dp, end = 8.dp).selectableGroup(), Arrangement.spacedBy(8.dp)) {
+            first?.invoke()
             for ((o, name) in listOf(Show.All to t("All"), Show.Working to t("Working"), Show.Untested to t("Untested"), Show.Failed to t("No answer"))) {
                 // An empty choice only takes room, unless it's the one in use.
                 if (o == Show.All || o == show || counts.getValue(o) > 0) FilterPill(name, counts.getValue(o), o == show) { onShow(o) }
@@ -452,37 +458,44 @@ private fun GroupHead(g: Group, open: Boolean, best: Boolean?, onBest: () -> Uni
                 .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
             Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
         ) {
-            Row(Modifier, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Row(Modifier.weight(1f), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+            Row(Modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                 Text(groupName(g.name), Modifier.weight(1f, fill = false).semantics { heading() }, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val turn by animateFloatAsState(if (open) 0f else if (LocalLayoutDirection.current == LayoutDirection.Rtl) 90f else -90f, tween(200, easing = Ease), label = "turn")
                 Glyph(R.drawable.ic_chevron_down_mini, Modifier.graphicsLayer { rotationZ = turn }, 20.dp, MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (!largeText()) quota(g.sub)?.let { (used, total) ->
-                    Text(iso("${bytes(used)} / ${bytes(total)}"), Modifier.clearAndSetSemantics {}, MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall.tabular, maxLines = 1)
-                }
             }
             Text(groupNote(g, if (largeText()) "\n" else " · "), style = MaterialTheme.typography.bodySmall, color = if (g.sub?.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             quota(g.sub)?.let { (used, total) ->
                 val words = t("{used} of {total} used", "used" to iso(bytes(used)), "total" to iso(bytes(total)))
-                Row(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = words }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                    LinearProgressIndicator({ (used.toFloat() / total).coerceIn(0f, 1f) }, Modifier.weight(1f).height(3.dp), trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = .14f), gapSize = 0.dp, drawStopIndicator = {})
-                    if (largeText()) Text(iso("${bytes(used)} / ${bytes(total)}"), style = MaterialTheme.typography.labelSmall.tabular, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                LinearProgressIndicator({ (used.toFloat() / total).coerceIn(0f, 1f) }, Modifier.fillMaxWidth().height(3.dp).clearAndSetSemantics { contentDescription = words }, trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = .14f), gapSize = 0.dp, drawStopIndicator = {})
             }
         }
         if (best != null) {
-            val bolt = remember { MutableInteractionSource() }
-            val name = t("Fastest in {name}", "name" to iso(groupName(g.name)))
-            Box(Modifier.squish(bolt).size(48.dp).selectable(best, bolt, null, role = Role.RadioButton, onClick = onBest).semantics { contentDescription = name }, Alignment.Center) {
-                Face(null, 34.dp, R.drawable.ic_bolt, MaterialTheme.colorScheme.primary, best)
-            }
+            FastPill(t("Fastest in {name}", "name" to iso(groupName(g.name))), best, LocalWindowInfo.current.containerDpSize.width >= 350.dp && !largeText(), onBest)
         }
         IconAction(R.drawable.ic_ellipsis_vertical, t("More for {name}", "name" to iso(groupName(g.name))), tint = MaterialTheme.colorScheme.onSurfaceVariant, onClick = onMenu)
     }
 }
 
+/** Uses the fastest server of a group, or of them all. [label] is what a screen reader says. */
+@Composable
+private fun FastPill(label: String, on: Boolean, named: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val glass = LocalGlass.current
+    val press = remember { MutableInteractionSource() }
+    val ink = if (on) onTint(scheme.primary) else scheme.onSurface
+    Box(Modifier.squish(press).clickable(press, null, role = Role.Button, onClick = onClick).clearAndSetSemantics { contentDescription = label; selected = on }.heightIn(min = 48.dp).widthIn(min = 48.dp), Alignment.Center) {
+        Row(
+            Modifier.clip(RoundedCornerShape(50)).background(if (on) scheme.primary.copy(alpha = .14f) else glass.fill).border(1.dp, if (on) Color.Transparent else glass.edge, RoundedCornerShape(50)).heightIn(min = 36.dp).padding(horizontal = if (named) 12.dp else 9.dp),
+            Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
+        ) {
+            Glyph(if (on) R.drawable.ic_check_micro else R.drawable.ic_rocket_launch, size = 18.dp, tint = if (on) ink else scheme.primary)
+            if (named) Text(t("Fastest"), color = ink, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
+    }
+}
+
 /** Bytes used and bytes allowed. */
-private fun quota(sub: Sub?): Pair<Long, Long>? {
+internal fun quota(sub: Sub?): Pair<Long, Long>? {
     val total = sub?.info?.total?.takeIf { it > 0 } ?: return null
     return (sub.info.upload ?: 0) + (sub.info.download ?: 0) to total
 }
@@ -521,7 +534,7 @@ private fun BestRow(title: String, on: Boolean, onClick: () -> Unit) {
         Modifier.fillMaxWidth().squish(press).semantics { selected = on }.clickable(press, null, role = Role.RadioButton, onClick = onClick).heightIn(min = 56.dp).padding(12.dp, 8.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
-        Face(null, grown(36.dp, 1.25f), R.drawable.ic_bolt, MaterialTheme.colorScheme.primary, on)
+        Face(null, grown(36.dp, 1.25f), R.drawable.ic_rocket_launch, MaterialTheme.colorScheme.primary, on)
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
     }
 }
@@ -529,7 +542,7 @@ private fun BestRow(title: String, on: Boolean, onClick: () -> Unit) {
 /** [state] is set for the server in use. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ServerRow(server: Server, state: Status?, picked: Boolean, bySpeed: Boolean, modifier: Modifier = Modifier, selected: Boolean?, onPick: () -> Unit, onSelect: () -> Unit, onMenu: () -> Unit) {
+private fun ServerRow(server: Server, state: Status?, picked: Boolean, bySpeed: Boolean, modifier: Modifier = Modifier, selected: Boolean?, shown: Boolean, onPick: () -> Unit, onSelect: () -> Unit, onMenu: () -> Unit) {
     val says = if (state != null) statusName(state) else if (server.vpnOnly) t("Windows only") else null
     val press = remember { MutableInteractionSource() }
     val scheme = MaterialTheme.colorScheme
@@ -537,7 +550,7 @@ private fun ServerRow(server: Server, state: Status?, picked: Boolean, bySpeed: 
     // At large text the result goes under the name, which needs the whole width.
     val large = largeText()
     Row(
-        modifier.fillMaxWidth().squish(press).clip(RoundedCornerShape(22.dp)).background(if (state != null) scheme.primary.copy(alpha = .14f) else if (selected == true) scheme.onSurface.copy(alpha = .08f) else Color.Transparent)
+        modifier.fillMaxWidth().squish(press).clip(RoundedCornerShape(22.dp)).background(if (state != null) scheme.primary.copy(alpha = .14f) else if (selected == true || selected == null && shown) scheme.onSurface.copy(alpha = .08f) else Color.Transparent)
             .semantics {
                 this.selected = selected ?: picked
                 if (says != null) stateDescription = says
@@ -555,9 +568,9 @@ private fun ServerRow(server: Server, state: Status?, picked: Boolean, bySpeed: 
                 style = MaterialTheme.typography.bodySmall, maxLines = if (large) 2 else 1, overflow = TextOverflow.Ellipsis,
                 color = if (state != null) onTint(scheme.primary) else scheme.onSurfaceVariant,
             )
-            if (!server.vpnOnly && large) Value(server, bySpeed, Alignment.Start)
+            if (!server.vpnOnly && large) Value(server, bySpeed, state != null, Alignment.Start)
         }
-        if (!server.vpnOnly && !large) Value(server, bySpeed, Alignment.End)
+        if (!server.vpnOnly && !large) Value(server, bySpeed, state != null, Alignment.End)
         if (selected == null) IconAction(R.drawable.ic_ellipsis_vertical, t("More for {name}", "name" to iso(name)), tint = scheme.onSurfaceVariant, onClick = onMenu)
         else Spacer(Modifier.size(16.dp))
     }
@@ -565,13 +578,13 @@ private fun ServerRow(server: Server, state: Status?, picked: Boolean, bySpeed: 
 
 /** Delay and speed, the one the list is sorted by on top and larger. */
 @Composable
-private fun Value(server: Server, bySpeed: Boolean, align: Alignment.Horizontal) {
+private fun Value(server: Server, bySpeed: Boolean, live: Boolean, align: Alignment.Horizontal) {
     val speed = server.speed?.bytesPerSec?.let { iso("${mbps(it)}\u00a0${unit("Mbps")}") }
     val first = MaterialTheme.typography.labelLarge.tabular
     val second = MaterialTheme.typography.labelMedium.tabular
     Column(horizontalAlignment = align, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-        if (bySpeed && speed != null) Text(speed, style = first, color = MaterialTheme.colorScheme.primary, maxLines = 1)
-        Delay(server.real, signal = false, style = if (bySpeed && speed != null) second else first)
+        if (bySpeed && speed != null) Text(speed, style = first, color = MaterialTheme.colorScheme.primary.let { if (live) onTint(it) else it }, maxLines = 1)
+        Delay(server.real, signal = false, style = if (bySpeed && speed != null) second else first, tinted = live)
         if (!bySpeed && speed != null) Text(speed, style = second, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
     }
 }

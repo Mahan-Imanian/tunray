@@ -137,7 +137,7 @@ fun RoundAction(@DrawableRes icon: Int, label: String, onClick: () -> Unit) {
 fun TopBar(title: String, onBack: (() -> Unit)? = null, max: Dp = 720.dp, actions: @Composable RowScope.() -> Unit = {}) {
     // On a wide screen the title lines up with the column below it.
     Row(
-        Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = max).fillMaxWidth().heightIn(min = if (onBack == null) 72.dp else 64.dp).padding(start = if (onBack == null) 20.dp else 4.dp, end = if (onBack == null) 16.dp else 8.dp),
+        Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = max).fillMaxWidth().heightIn(min = if (onBack == null) 56.dp else 64.dp).padding(start = if (onBack == null) 20.dp else 4.dp, end = if (onBack == null) 16.dp else 8.dp),
         Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
     ) {
         if (onBack != null) IconAction(R.drawable.ic_arrow_left, t("Back"), onClick = onBack)
@@ -360,8 +360,9 @@ fun delayColor(o: Outcome?): Color = when {
 
 /** A test result as bars and a number, so it doesn't rest on colour alone. */
 @Composable
-fun Delay(o: Outcome?, modifier: Modifier = Modifier, signal: Boolean = true, style: TextStyle = MaterialTheme.typography.labelMedium.tabular) {
-    val color = delayColor(o)
+fun Delay(o: Outcome?, modifier: Modifier = Modifier, signal: Boolean = true, style: TextStyle = MaterialTheme.typography.labelMedium.tabular, tinted: Boolean = false) {
+    // On the coloured row of the server in use the usual ink is too faint.
+    val color = delayColor(o).let { if (tinted) onTint(it) else it }
     val rest = LocalSignal.current.bar
     val bars = when {
         o?.ok != true -> 0

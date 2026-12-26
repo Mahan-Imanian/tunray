@@ -91,6 +91,20 @@ class ServersTest {
         assertEquals(Tab.Home, model.tab)
     }
 
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    fun `beside its details a tap only shows a server`() {
+        var connects = 0
+        model.onConnect = { connects++ }
+        val s = Snapshot(listOf(server("one", 100), server("two", 200)), conn = Conn(Phase.On, "one"))
+        Engine.state.value = s
+        compose.setContent { TunRayTheme(false) { ServersContent(model, s, Status.On, Pick("A", "one"), wide = true) } }
+        compose.onAllNodesWithText("two")[0].performClick()
+        compose.waitForIdle()
+        assertEquals(0, connects)
+        assertEquals(2, compose.onAllNodesWithText("two").fetchSemanticsNodes().size)
+    }
+
     @Test fun `a tap on the server in use keeps the connection`() {
         var connects = 0
         model.onConnect = { connects++ }

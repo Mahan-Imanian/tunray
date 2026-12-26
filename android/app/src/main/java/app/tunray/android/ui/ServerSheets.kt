@@ -46,6 +46,7 @@ import app.tunray.android.R
 import app.tunray.android.SANE_TIME
 import app.tunray.android.Status
 import app.tunray.android.ago
+import app.tunray.android.bytes
 import app.tunray.android.engine.Engine
 import app.tunray.android.engine.Server
 import app.tunray.android.engine.Sub
@@ -109,7 +110,7 @@ private fun now(picked: Server): Server {
 }
 
 private fun details(server: Server) =
-    listOfNotNull(server.kind(3).takeIf { it.isNotEmpty() }?.let(::iso), server.port.takeIf { it > 0 }?.let { t("Port {port}", "port" to it) }, if (server.vpnOnly) t("OpenVPN servers work in TunRay for Windows only") else null).joinToString(" · ")
+    listOfNotNull(server.kind(3).takeIf { it.isNotEmpty() }?.let(::iso), server.port.takeIf { it > 0 }?.let { t("Port {port}", "port" to iso(it.toString())) }, if (server.vpnOnly) t("OpenVPN servers work in TunRay for Windows only") else null).joinToString(" · ")
 
 @Composable
 private fun StepDialog(model: AppModel, server: Server, step: Step, onClose: () -> Unit) = when (step) {
@@ -173,7 +174,7 @@ private fun ServerBody(model: AppModel, server: Server, live: Boolean, onClose: 
 }
 
 @Composable
-internal fun GroupSheet(model: AppModel, g: Group, onClose: () -> Unit) {
+internal fun GroupSheet(model: AppModel, g: Group, onSelect: () -> Unit = {}, onClose: () -> Unit) {
     var renaming by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
@@ -215,9 +216,10 @@ internal fun GroupSheet(model: AppModel, g: Group, onClose: () -> Unit) {
     }
     // No time means it was never updated, not that it was updated in 1970.
     val updated = sub?.updatedAt?.takeIf { it > SANE_TIME }?.let { t("Updated {when}", "when" to ago(it, System.currentTimeMillis())) }
-    Sheet(onClose, groupName(g.name), listOfNotNull(t("{n} servers", "n" to g.servers.size), updated, sub?.error?.let { t(it) }).joinToString(" · ")) {
+    Sheet(onClose, groupName(g.name), listOfNotNull(t("{n} servers", "n" to g.servers.size), quota(sub)?.let { (used, total) -> t("{used} of {total} used", "used" to iso(bytes(used)), "total" to iso(bytes(total))) }, updated, sub?.error?.let { t(it) }).joinToString(" · ")) {
         fun act(work: () -> Unit) = { onClose(); work() }
         if (g.servers.isNotEmpty()) SettingRow(t("Test this group"), icon = R.drawable.ic_signal, trailing = {}, onClick = act { model.test(g.servers.map { it.id }) })
+        if (g.servers.isNotEmpty()) SettingRow(t("Select all"), note = t("To test, copy or remove several at once"), icon = R.drawable.ic_check_circle, trailing = {}, onClick = act(onSelect))
         if (sub != null) {
             SettingRow(t("Update now"), icon = R.drawable.ic_arrow_path, trailing = {}, onClick = act { model.updateSubs(sub.id) })
             SwitchRow(t("Update automatically"), sub.auto, icon = R.drawable.ic_clock) { on -> model.run { Engine.request("edit_sub") { put("id", sub.id); put("auto", on) } } }
