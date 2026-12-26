@@ -136,7 +136,8 @@ private fun StepBar(step: Int) {
     val reduce by Prefs.reduceMotion.collectAsState()
     val done = MaterialTheme.colorScheme.primary
     val track = MaterialTheme.colorScheme.outlineVariant
-    val sweep = if (reduce) .5f else rememberInfiniteTransition(label = "bar").animateFloat(0f, 1f, infiniteRepeatable(tween(1300, easing = LinearEasing)), label = "sweep").value
+    // Read while drawing, so the light moves without recomposing anything.
+    val sweep = if (reduce) null else rememberInfiniteTransition(label = "bar").animateFloat(0f, 1f, infiniteRepeatable(tween(1300, easing = LinearEasing)), label = "sweep")
     Canvas(Modifier.fillMaxWidth().height(6.dp)) {
         val gap = 4.dp.toPx()
         val w = (size.width - gap * 3) / 4
@@ -148,7 +149,7 @@ private fun StepBar(step: Int) {
                 drawRoundRect(done, Offset(x, 0f), Size(w, size.height), r)
             } else if (i == step) {
                 // The step in progress: a light that runs along it.
-                val head = w * sweep
+                val head = w * (sweep?.value ?: .5f)
                 val len = w * .45f
                 val a = (head - len).coerceAtLeast(0f)
                 val from = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) x + w - head else x + a
@@ -168,8 +169,8 @@ private fun Lane(lane: WarpLane) {
             Text(
                 when (lane.lane) {
                     "wireguard" -> "WireGuard"
-                    "http2" -> "MASQUE · HTTP/2"
-                    else -> "MASQUE · HTTP/3"
+                    "http2" -> iso("MASQUE · HTTP/2")
+                    else -> iso("MASQUE · HTTP/3")
                 },
                 Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
             )
