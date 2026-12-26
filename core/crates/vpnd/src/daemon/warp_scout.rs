@@ -271,6 +271,10 @@ impl Daemon {
             // The failure's own direct check of the network goes first.
             tokio::time::sleep(Duration::from_secs(3)).await;
             let left_alone = async || {
+                #[cfg(target_os = "android")]
+                if vpn_core::android::tun().is_none() {
+                    return false;
+                }
                 let inner = me.inner.lock().await;
                 inner.phase == ConnPhase::Off && inner.queued.is_none() && me.conn_gen.load(SeqCst) == asked
             };
