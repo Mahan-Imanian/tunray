@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
+package app.tunray.android.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.tunray.android.shows
+import app.tunray.android.t
+
+/** The messages of the screen below a sheet. */
+val LocalMessages = staticCompositionLocalOf<SnackbarHostState?> { null }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Sheet(onClose: () -> Unit, title: String, note: String? = null, content: @Composable ColumnScope.() -> Unit) = ModalBottomSheet(
+    onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainerLow, contentColor = MaterialTheme.colorScheme.onSurface,
+) {
+    // A message sent while the sheet is open shows on it, since the one below can't be seen.
+    Box {
+    Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp), Arrangement.spacedBy(2.dp)) {
+            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        val scroll = rememberScrollState()
+        Column(Modifier.fillMaxWidth().weight(1f, fill = false).fadeEnd(scroll, MaterialTheme.colorScheme.surfaceContainerLow).verticalScroll(scroll)) {
+            content()
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+    LocalMessages.current?.let { SnackbarHost(it, Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) }
+    }
+}
+
+@Composable
+fun AskText(title: String, start: String, onClose: () -> Unit, onSave: (String) -> Unit) {
+    var text by remember { mutableStateOf(start) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+        text = { OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(12.dp)) },
+        confirmButton = { TextButton({ onClose(); onSave(text.trim()) }, enabled = text.isNotBlank()) { Text(t("Save")) } },
+        dismissButton = { TextButton(onClose) { Text(t("Cancel")) } },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    )
+}
+
+@Composable
+fun Confirm(title: String, note: String?, yes: String, onClose: () -> Unit, onYes: () -> Unit) = AlertDialog(
+    onDismissRequest = onClose,
+    title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+    text = note?.let { { Text(it) } },
+    confirmButton = { TextButton({ onClose(); onYes() }) { Text(yes, color = MaterialTheme.colorScheme.error) } },
+    dismissButton = { TextButton(onClose) { Text(t("Cancel")) } },
+    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+)

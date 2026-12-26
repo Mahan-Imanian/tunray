@@ -3,6 +3,7 @@
 
 package app.tunray.android.ui
 
+import androidx.activity.compose.ReportDrawnWhen
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -53,6 +54,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         I18n.load(this)
         model.restore(savedInstanceState)
+        model.scope = lifecycleScope
         model.onConnect = ::connect
         model.onDisconnect = { Tunnel.disconnect(this) }
         // Read while the first screen is put together, so the tunnel is there with it or just after.
@@ -70,6 +72,7 @@ class MainActivity : ComponentActivity() {
                 val bars = if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0x66000000)
                 enableEdgeToEdge(bars, bars)
             }
+            ReportDrawnWhen { Art.ready }
             TunRayTheme(dark) { Root(model) }
         }
         lifecycleScope.launch {

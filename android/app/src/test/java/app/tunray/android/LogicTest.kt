@@ -3,6 +3,7 @@
 
 package app.tunray.android
 
+import app.tunray.android.ui.entryChoices
 import app.tunray.android.engine.Conn
 import app.tunray.android.engine.Health
 import app.tunray.android.engine.Outcome
@@ -164,6 +165,13 @@ class LogicTest {
         assertEquals(Status.Blocked, statusOf(Conn(Phase.Connecting, targetId = "1"), emptyList(), held = true))
         assertEquals(Status.Connecting, statusOf(Conn(), emptyList(), held = false, choosing = true))
         assertEquals(Status.On, statusOf(Conn(Phase.On, "1"), emptyList(), held = true))
+    }
+
+    @Test fun `an entry server comes from outside the subscription`() {
+        val s = { id: String, group: String -> Server(id, id, group) }
+        val sub = Sub("a", "Alpha")
+        val found = entryChoices(sub, listOf(sub, Sub("b", "Beta", entry = "w")), listOf(s("1", "Alpha"), s("2", "Beta"), s("3", "Other"), s("4", "Other").copy(vpnOnly = true), s("w", "WARP")))
+        assertEquals(listOf("w", "3"), found.map { it.id })
     }
 
     @Test fun `tries come quickly at first and never stop`() {

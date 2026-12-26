@@ -3,6 +3,14 @@
 
 package app.tunray.android.ui
 
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.material3.RadioButton
+import android.os.PersistableBundle
+import android.content.Context
+import android.content.ClipboardManager
+import android.content.ClipData
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.Spring
@@ -97,16 +105,33 @@ fun grown(size: Dp, most: Float = 1.5f) = size * LocalDensity.current.fontScale.
 fun IconAction(@DrawableRes icon: Int, label: String, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current, enabled: Boolean = true, onClick: () -> Unit) =
     IconButton(onClick, modifier.size(48.dp), enabled) { Icon(painterResource(icon), label, Modifier.size(grown(24.dp, 1.3f)), if (enabled) tint else tint.copy(alpha = .38f)) }
 
+/** Puts text on the clipboard. Links hold passwords, so Android is told not to show them in its preview. */
+fun copy(context: Context, text: String, secret: Boolean = false) {
+    val clip = ClipData.newPlainText("TunRay", text)
+    // The name of ClipDescription.EXTRA_IS_SENSITIVE, which older versions leave alone.
+    if (secret) clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+}
+
+/** A round button of its own, on the screens the menu leads to. */
+@Composable
+fun RoundAction(@DrawableRes icon: Int, label: String, onClick: () -> Unit) {
+    val press = remember { MutableInteractionSource() }
+    Box(Modifier.squish(press).size(48.dp).glass(CircleShape).clickable(press, null, role = Role.Button, onClick = onClick), Alignment.Center) {
+        Icon(painterResource(icon), label, Modifier.size(grown(22.dp, 1.25f)))
+    }
+}
+
 /** The title row of a screen, with a way back on inner pages. */
 @Composable
-fun TopBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
+fun TopBar(title: String, onBack: (() -> Unit)? = null, max: Dp = 720.dp, actions: @Composable RowScope.() -> Unit = {}) {
     // On a wide screen the title lines up with the column below it.
     Row(
-        Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = 720.dp).fillMaxWidth().heightIn(min = 64.dp).padding(start = if (onBack == null) 20.dp else 4.dp, end = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = max).fillMaxWidth().heightIn(min = if (onBack == null) 72.dp else 64.dp).padding(start = if (onBack == null) 20.dp else 4.dp, end = if (onBack == null) 16.dp else 8.dp),
+        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
     ) {
         if (onBack != null) IconAction(R.drawable.ic_arrow_left, t("Back"), onClick = onBack)
-        Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, Modifier.weight(1f).semantics { heading() }, style = if (onBack == null) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         actions()
     }
 }
@@ -114,7 +139,42 @@ fun TopBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable Row
 /** A tonal panel. Rows inside it are told apart by space and thin lines, not by more boxes. */
 @Composable
 fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
-    Surface(modifier.fillMaxWidth(), MaterialTheme.shapes.large, MaterialTheme.colorScheme.surfaceContainerLow) { Column(content = content) }
+    Column(modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)), content = content)
+
+/** What the menu covers at the bottom, for a list to leave free at its end. */
+@Composable
+fun roomBelow() = LocalRoom.current.calculateBottomPadding()
+
+/** Wide enough for two columns of rows. */
+@Composable
+fun roomy() = LocalWindowInfo.current.containerDpSize.width >= 960.dp
+
+/** Two columns side by side where there is room, one after the other elsewhere. */
+@Composable
+fun TwoColumns(first: @Composable ColumnScope.() -> Unit, second: @Composable ColumnScope.(alone: Boolean) -> Unit) {
+    if (roomy()) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(24.dp)) {
+        Column(Modifier.weight(1f), content = first)
+        Column(Modifier.weight(1f)) { second(true) }
+    } else Column {
+        first()
+        second(false)
+    }
+}
+
+/** One of several, picked from a sheet. */
+@Composable
+fun <T> PickSheet(title: String, note: String?, options: List<Pair<T, String>>, selected: T, onClose: () -> Unit, onPick: (T) -> Unit) = Sheet(onClose, title, note) {
+    for ((value, label) in options) Row(
+        Modifier.fillMaxWidth().selectable(value == selected, role = Role.RadioButton) {
+            onClose()
+            onPick(value)
+        }.heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 4.dp),
+        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+    ) {
+        RadioButton(value == selected, null, Modifier.padding(12.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+    }
+}
 
 @Composable
 fun SectionTitle(text: String, first: Boolean = false) = Text(
@@ -184,17 +244,17 @@ fun largeText() = LocalDensity.current.fontScale > 1.4f
 /** Two to four choices side by side, or stacked when a word would not fit. Long labels wrap between words. */
 @Composable
 fun <T> Choices(options: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, onPick: (T) -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(24.dp)
     val track = modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, shape).padding(4.dp).selectableGroup()
     val choices: @Composable (Modifier) -> Unit = { slot ->
         for ((value, label) in options) {
             val on = value == selected
             Box(
-                slot.clip(RoundedCornerShape(10.dp)).background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent)
+                slot.clip(RoundedCornerShape(20.dp)).background(if (on) MaterialTheme.colorScheme.onSurface else Color.Transparent)
                     .selectable(on, role = Role.RadioButton) { onPick(value) }.heightIn(min = 44.dp).padding(horizontal = 6.dp, vertical = 8.dp),
                 Alignment.Center,
             ) {
-                Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+                Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, color = if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface)
             }
         }
     }
@@ -211,7 +271,8 @@ fun <T> Choices(options: List<Pair<T, String>>, selected: T, modifier: Modifier 
 @Composable
 fun MainButton(text: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, enabled: Boolean = true, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
-    Button(onClick, modifier.squish(press).heightIn(min = 52.dp), enabled, RoundedCornerShape(16.dp), contentPadding = PaddingValues(20.dp, 12.dp), interactionSource = press) { ButtonLabel(text, icon) }
+    val colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.surface)
+    Button(onClick, modifier.squish(press).heightIn(min = 54.dp), enabled, RoundedCornerShape(50), colors, contentPadding = PaddingValues(20.dp, 12.dp), interactionSource = press) { ButtonLabel(text, icon) }
 }
 
 /** A button gives a little under the finger and springs back, and keeps no tint once it's let go. */
@@ -226,7 +287,7 @@ fun Modifier.squish(source: InteractionSource): Modifier {
 fun QuietButton(text: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
     Button(
-        onClick, modifier.squish(press).heightIn(min = 48.dp), enabled, RoundedCornerShape(14.dp),
+        onClick, modifier.squish(press).heightIn(min = 48.dp), enabled, RoundedCornerShape(50),
         ButtonDefaults.buttonColors(MaterialTheme.colorScheme.surfaceContainerHighest, if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface),
         contentPadding = PaddingValues(16.dp, 10.dp), interactionSource = press,
     ) { ButtonLabel(text, icon) }
@@ -280,7 +341,7 @@ fun delayColor(o: Outcome?): Color = when {
 
 /** A test result as bars and a number, so it doesn't rest on colour alone. */
 @Composable
-fun Delay(o: Outcome?, modifier: Modifier = Modifier, signal: Boolean = true, small: Boolean = false) {
+fun Delay(o: Outcome?, modifier: Modifier = Modifier, signal: Boolean = true, style: TextStyle = MaterialTheme.typography.labelMedium.tabular) {
     val color = delayColor(o)
     val rest = LocalSignal.current.bar
     val bars = when {
@@ -297,7 +358,7 @@ fun Delay(o: Outcome?, modifier: Modifier = Modifier, signal: Boolean = true, sm
         else -> t("No answer")
     }
     Row(modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Text(text, color = color, style = (if (small) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium).tabular, maxLines = 1)
+        Text(text, color = color, style = style, maxLines = 1)
         if (signal && o?.ok == true) Canvas(Modifier.size(grown(16.dp), grown(12.dp))) {
             val w = size.width * 3 / 16
             val gap = (size.width - 4 * w) / 3
@@ -322,6 +383,18 @@ fun Modifier.fadeEnd(scroll: ScrollState, color: Color = MaterialTheme.colorSche
             drawLine(edge, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx(), alpha = left)
         }
     }
+}
+
+/** Fades the end of a row that scrolls sideways while there is more of it. */
+fun Modifier.fadeSide(scroll: ScrollState) = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    val w = 28.dp.toPx()
+    val left = (scroll.maxValue - scroll.value).coerceIn(0, w.toInt()) / w
+    if (left <= 0) return@drawWithContent
+    val rtl = layoutDirection == LayoutDirection.Rtl
+    val clear = Color.Black.copy(alpha = 1 - left)
+    val (from, to) = if (rtl) w to 0f else size.width - w to size.width
+    drawRect(Brush.horizontalGradient(listOf(Color.Black, clear), from, to), blendMode = BlendMode.DstIn)
 }
 
 /** Something that went wrong, and what to do about it. */

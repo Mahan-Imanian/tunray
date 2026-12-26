@@ -3,6 +3,7 @@
 
 package app.tunray.android.ui
 
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -66,8 +67,8 @@ private val light = lightColorScheme(
 @Immutable
 data class Signal(val go: Color, val goText: Color, val warn: Color, val warnText: Color, val fair: Color, val rest: Color, val bar: Color)
 
-private val darkSignal = Signal(Color(0xFF32D74B), Color(0xFF5FE07A), Color(0xFFFFB951), Color(0xFFFFB951), Color(0xFFD6DB4A), Color(0xFF7C7C82), Color(0xFF48484E))
-private val lightSignal = Signal(Color(0xFF1E9A40), Color(0xFF166A2D), Color(0xFFB86E00), Color(0xFF8A5100), Color(0xFF646B00), Color(0xFF8E8E93), Color(0xFFC7C7CC))
+private val darkSignal = Signal(Color(0xFF32D74B), Color(0xFF35D9C4), Color(0xFFFFB951), Color(0xFFFFB951), Color(0xFFD6DB4A), Color(0xFF7C7C82), Color(0xFF48484E))
+private val lightSignal = Signal(Color(0xFF1E9A40), Color(0xFF00776B), Color(0xFFB86E00), Color(0xFF8A5100), Color(0xFF646B00), Color(0xFF8E8E93), Color(0xFFC7C7CC))
 
 /** Panels over the tunnel: a tint that lets it through, and a hairline of light at the edge. */
 @Immutable
@@ -83,7 +84,8 @@ object Motion : MotionDurationScale {
     override val scaleFactor get() = if (Prefs.reduceMotion.value) 0f else 1f
 }
 
-private fun variable(font: Int) = FontFamily(
+/** Android 7 can't set a variable font's weight, so it gets one weight and makes the bold ones itself. */
+private fun variable(font: Int) = if (Build.VERSION.SDK_INT < 26) FontFamily(Font(font, FontWeight.Normal)) else FontFamily(
     listOf(400, 500, 600, 700, 800).map { Font(font, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it))) },
 )
 private val manrope by lazy { variable(R.font.manrope) }

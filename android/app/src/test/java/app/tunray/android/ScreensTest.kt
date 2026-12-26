@@ -93,7 +93,7 @@ class ScreensTest(private val name: String, private val size: String, private va
     }
 
     private fun shot(screen: String, content: @Composable (Boolean) -> Unit) {
-        compose.setContent { TunRayTheme(dark) { Frame(model) { wide -> androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.oneColumn(wide, screen.startsWith("home"))) { content(wide) } } } }
+        compose.setContent { TunRayTheme(dark) { Frame(model) { wide -> androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.oneColumn(wide, model.tab.name)) { content(wide) } } } }
         compose.onRoot().captureRoboImage("build/screens/$name-$screen.png")
     }
 
@@ -127,12 +127,17 @@ class ScreensTest(private val name: String, private val size: String, private va
 
     @Test fun servers() {
         model.open(Tab.Servers)
-        shot("servers") { ServersContent(model, demo.copy(conn = Conn(Phase.On, "1"), testing = Testing("real", 4, 9)), Status.On, Pick("Alpha")) }
+        shot("servers") { ServersContent(model, demo.copy(conn = Conn(Phase.On, "1"), testing = Testing("real", 4, 9)), Status.On, Pick("Alpha"), it) }
+    }
+
+    @Test fun serversIdle() {
+        model.open(Tab.Servers)
+        shot("servers-idle") { ServersContent(model, demo, Status.Off, Pick("Alpha", "2"), it) }
     }
 
     @Test fun serversEmpty() {
         model.open(Tab.Servers)
-        shot("servers-empty") { ServersContent(model, Snapshot(), Status.Off, Pick()) }
+        shot("servers-empty") { ServersContent(model, Snapshot(), Status.Off, Pick(), it) }
     }
 
     @Test fun rules() {

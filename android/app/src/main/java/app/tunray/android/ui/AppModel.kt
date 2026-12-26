@@ -3,6 +3,7 @@
 
 package app.tunray.android.ui
 
+import kotlinx.coroutines.CoroutineScope
 import android.os.Bundle
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -75,6 +76,9 @@ class AppModel {
     var importProblem by mutableStateOf<Message?>(null)
     val snackbar = SnackbarHostState()
 
+    /** Messages end with the activity that shows them. */
+    var scope: CoroutineScope = App.scope
+
     var onConnect: () -> Unit = {}
     var onDisconnect: () -> Unit = {}
 
@@ -83,14 +87,23 @@ class AppModel {
         tab = next
     }
 
+    /** Leaves the page on top. A second tap while it slides away finds nothing left to close. */
+    fun back() {
+        pages.removeLastOrNull()
+    }
+
     fun save(to: Bundle) {
         to.putString("tab", tab.name)
         to.putStringArrayList("pages", ArrayList(pages.map { it.name }))
+        to.putBoolean("adding", adding)
+        to.putString("offer", offer?.take(100_000))
     }
 
     fun restore(from: Bundle?) {
         from?.getString("tab")?.let { tab = Tab.valueOf(it) }
         from?.getStringArrayList("pages")?.forEach { pages += Page.valueOf(it) }
+        adding = from?.getBoolean("adding") == true
+        offer = from?.getString("offer")
     }
 
     fun connect() {
@@ -98,10 +111,15 @@ class AppModel {
         if (Engine.state.value.servers.isEmpty()) adding = true else onConnect()
     }
 
-    /** Uses this server or group from now on. While connected, the connection moves to it. */
-    fun pick(pick: Pick) {
+    /** Uses this server or group from now on. While connected, the connection moves to it. Otherwise it's one tap away. */
+    fun pick(pick: Pick, name: String) {
         Prefs.set(pick)
-        if (Tunnel.status.value != Status.Off) connect()
+        if (Tunnel.status.value != Status.Off) return connect()
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val answer = snackbar.showSnackbar(t("{name} is selected", "name" to iso(name)), t("Connect"), duration = SnackbarDuration.Long)
+            if (answer == SnackbarResult.ActionPerformed) connect()
+        }
     }
 
     /** Uses this server now, connected or not. */
@@ -132,7 +150,7 @@ class AppModel {
             importProblem = Message(text)
             return
         }
-        App.scope.launch {
+        scope.launch {
             snackbar.currentSnackbarData?.dismiss()
             snackbar.showSnackbar(text)
         }
@@ -140,7 +158,7 @@ class AppModel {
 
     /** The same with a way back, for something that was just removed. */
     fun undoable(text: String, undo: () -> Unit) {
-        App.scope.launch {
+        scope.launch {
             snackbar.currentSnackbarData?.dismiss()
             if (snackbar.showSnackbar(text, t("Undo"), duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) undo()
         }

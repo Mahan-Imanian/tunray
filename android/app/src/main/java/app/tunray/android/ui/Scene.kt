@@ -62,6 +62,9 @@ object Art {
 
     operator fun get(id: Int) = kept[id]
 
+    /** The first picture is there, so the first screen is whole. */
+    val ready get() = kept.isNotEmpty()
+
     /** The pictures for off, on and blocked. */
     fun set(dark: Boolean) =
         if (dark) listOf(R.drawable.tunnel_off_dark, R.drawable.tunnel_on_dark, R.drawable.tunnel_shut_dark)

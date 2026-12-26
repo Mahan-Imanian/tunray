@@ -3,6 +3,10 @@
 
 package app.tunray.android.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithCache
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -110,7 +114,7 @@ fun Root(model: AppModel) {
         }
     }
     BackHandler(model.pages.isNotEmpty() || model.tab != Tab.Home) {
-        if (model.pages.isNotEmpty()) model.pages.removeAt(model.pages.lastIndex) else model.open(Tab.Home)
+        if (model.pages.isNotEmpty()) model.back() else model.open(Tab.Home)
     }
     // Going back to a screen finds it where it was left.
     val kept = rememberSaveableStateHolder()
@@ -126,9 +130,9 @@ fun Root(model: AppModel) {
                     (fadeOut(tween(110)) + slideOutHorizontally(tween(340, easing = Ease)) { -it * sign / 16 })
             },
             label = "page",
-        ) { where -> kept.SaveableStateProvider(where) { Box(Modifier.oneColumn(wide, where == Tab.Home.name)) { Screen(where, model, wide) } } }
+        ) { where -> kept.SaveableStateProvider(where) { Box(Modifier.oneColumn(wide, where)) { Screen(where, model, wide) } } }
     }
-    if (model.adding) AddSheet(model)
+    if (model.adding) CompositionLocalProvider(LocalMessages provides model.snackbar) { AddSheet(model) }
     model.offer?.let { Offer(model, it) }
     model.explainVpn?.let { next ->
         ExplainVpn({ model.explainVpn = null }) {
@@ -139,12 +143,35 @@ fun Root(model: AppModel) {
     }
 }
 
-/** Home fills a wide screen with two parts. The other screens keep one, starting at the same edge. */
+/**
+ * Home and Servers fill a wide screen with two parts. The other screens keep one, starting at the same edge. What
+ * scrolls runs on under the menu, so each screen leaves the bottom of [LocalRoom] free itself.
+ */
 @Composable
-fun Modifier.oneColumn(wide: Boolean, home: Boolean): Modifier {
+fun Modifier.oneColumn(wide: Boolean, where: String): Modifier {
     // Home draws to the edges of the screen and keeps its own distance from them.
-    if (home) return this
-    return background(MaterialTheme.colorScheme.background).padding(LocalRoom.current).then(if (wide) Modifier.widthIn(max = 732.dp).padding(start = 12.dp) else Modifier)
+    if (where == Tab.Home.name) return this
+    val room = LocalRoom.current
+    val side = LocalLayoutDirection.current
+    val inner = padding(room.calculateStartPadding(side), room.calculateTopPadding(), room.calculateEndPadding(side), 0.dp)
+    val whole = where == Tab.Servers.name || roomy() && Tab.entries.any { it.name == where }
+    return if (wide && !whole) inner.widthIn(max = 732.dp).padding(start = 12.dp) else inner
+}
+
+/** The light of the tunnel, far behind the lists. */
+@Composable
+private fun Modifier.afterglow(): Modifier {
+    val scheme = MaterialTheme.colorScheme
+    val glow = scheme.primary.copy(alpha = if (LocalGlass.current.dark) .17f else .13f)
+    return drawWithCache {
+        val top = Brush.radialGradient(0f to glow, .55f to glow.copy(alpha = glow.alpha * .32f), 1f to Color.Transparent, center = Offset(size.width * .5f, -size.height * .06f), radius = size.maxDimension * .62f)
+        val low = Brush.radialGradient(0f to glow.copy(alpha = glow.alpha * .55f), 1f to Color.Transparent, center = Offset(size.width * .5f, size.height * .86f), radius = size.minDimension * .8f)
+        onDrawBehind {
+            drawRect(scheme.background)
+            drawRect(top)
+            drawRect(low)
+        }
+    }
 }
 
 /** What the system bars and the menu cover at each side of a screen. */
@@ -153,7 +180,7 @@ val LocalRoom = staticCompositionLocalOf { PaddingValues(0.dp) }
 /** The navigation around a screen: a pill that floats at the bottom of a phone, or at the side of anything wider. */
 @Composable
 fun Frame(model: AppModel, content: @Composable (wide: Boolean) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    BoxWithConstraints(Modifier.fillMaxSize().afterglow()) {
         val rail = maxWidth >= 600.dp
         val low = maxHeight < 480.dp
         val wide = maxWidth >= 840.dp || rail && low
@@ -168,19 +195,27 @@ fun Frame(model: AppModel, content: @Composable (wide: Boolean) -> Unit) {
             val keys = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
             PaddingValues(safe.calculateStartPadding(side), safe.calculateTopPadding(), safe.calculateEndPadding(side), if (keys > 0.dp) keys else safe.calculateBottomPadding() + bar + 16.dp)
         }
-        CompositionLocalProvider(LocalRoom provides room, LocalContentColor provides MaterialTheme.colorScheme.onBackground) { content(wide) }
+        CompositionLocalProvider(LocalRoom provides room, LocalMessages provides model.snackbar, LocalContentColor provides MaterialTheme.colorScheme.onBackground) { content(wide) }
+        val home = model.tab == Tab.Home && model.pages.isEmpty()
+        // Lists run on under the menu and fade out there, so its labels stay readable.
+        if (!rail && !home) {
+            val ground = MaterialTheme.colorScheme.background
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(safe.calculateBottomPadding() + bar + 34.dp).background(Brush.verticalGradient(0f to ground.copy(alpha = 0f), .4f to ground.copy(alpha = .86f), 1f to ground)))
+        }
         SnackbarHost(model.snackbar, Modifier.align(Alignment.BottomCenter).padding(room).widthIn(max = 600.dp))
         val navigation = WindowInsets.navigationBars.asPaddingValues()
+        // Over a list the menu lets only a hint of it through, so its labels stay readable.
+        val fill = if (home) LocalGlass.current.fill else MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = .96f)
         if (rail) {
             Column(
                 Modifier.align(Alignment.CenterStart).padding(start = safe.calculateStartPadding(side) + 12.dp, top = safe.calculateTopPadding() + 8.dp, bottom = navigation.calculateBottomPadding() + 8.dp)
-                    .width(RAIL).glass(RoundedCornerShape(33.dp)).verticalScroll(rememberScrollState()).padding(5.dp).selectableGroup(),
+                    .width(RAIL).glass(RoundedCornerShape(33.dp), fill).verticalScroll(rememberScrollState()).padding(5.dp).selectableGroup(),
                 Arrangement.spacedBy(if (low) 0.dp else 6.dp),
             ) { for (i in tabs()) TabItem(i, model.tab == i.tab, size, Modifier.fillMaxWidth().heightIn(min = if (low) 56.dp else 68.dp)) { model.open(i.tab) } }
         } else {
             Row(
                 Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = navigation.calculateBottomPadding() + 10.dp)
-                    .height(bar).widthIn(max = 346.dp).glass(RoundedCornerShape(50)).padding(5.dp).selectableGroup(),
+                    .height(bar).widthIn(max = 346.dp).glass(RoundedCornerShape(50), fill).padding(5.dp).selectableGroup(),
             ) { for (i in tabs()) TabItem(i, model.tab == i.tab, size, Modifier.weight(1f).fillMaxHeight()) { model.open(i.tab) } }
         }
     }
@@ -190,12 +225,12 @@ private val RAIL = 88.dp
 
 /** A panel over the tunnel. */
 @Composable
-fun Modifier.glass(shape: Shape): Modifier = LocalGlass.current.let { clip(shape).background(it.fill).border(1.dp, it.edge, shape) }
+fun Modifier.glass(shape: Shape, fill: Color = LocalGlass.current.fill): Modifier = LocalGlass.current.let { clip(shape).background(fill).border(1.dp, it.edge, shape) }
 
 @Composable
 private fun Screen(where: String, model: AppModel, wide: Boolean) = when (where) {
     Tab.Home.name -> HomeScreen(model, wide)
-    Tab.Servers.name -> ServersScreen(model)
+    Tab.Servers.name -> ServersScreen(model, wide)
     Tab.Rules.name -> RulesScreen(model)
     Tab.Settings.name -> SettingsScreen(model)
     Page.Apps.name -> AppsScreen(model)

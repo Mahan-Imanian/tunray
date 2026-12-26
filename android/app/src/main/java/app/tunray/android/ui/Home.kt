@@ -572,9 +572,9 @@ private fun BigButton(text: String, icon: Int, solid: Boolean, modifier: Modifie
 }
 
 @Composable
-private fun Round(icon: Int, label: String, size: Dp, onClick: () -> Unit) {
+internal fun Round(icon: Int, label: String, size: Dp, fill: Color = LocalGlass.current.fill, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
-    Box(Modifier.squish(press).size(size).glass(CircleShape).clickable(press, null, onClickLabel = label, role = Role.Button, onClick = onClick), Alignment.Center) {
+    Box(Modifier.squish(press).size(size).glass(CircleShape, fill).clickable(press, null, onClickLabel = label, role = Role.Button, onClick = onClick), Alignment.Center) {
         Icon(painterResource(icon), label, Modifier.size(grown(24.dp, 1.25f)))
     }
 }
@@ -639,7 +639,7 @@ private fun Nearby(model: AppModel, h: HomeState, modifier: Modifier) {
                         .clickable(onClickLabel = t("Connect"), role = Role.Button) { model.use(Pick(server.group, server.id)) }.heightIn(min = 68.dp).padding(horizontal = 16.dp, vertical = 8.dp),
                     Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
                 ) {
-                    if (flag != null) Flag(flag, 32.dp) else Box(Modifier.size(32.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = .09f), CircleShape), Alignment.Center) { Glyph(R.drawable.ic_server_stack, size = 18.dp) }
+                    Face(flag, 32.dp)
                     Column(Modifier.weight(1f)) {
                         Text(unbroken(name), textAlign = readingSide(), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(if (on && h.status == Status.On) statusName(h.status) else groupName(server.group), color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

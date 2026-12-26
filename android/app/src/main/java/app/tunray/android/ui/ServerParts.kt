@@ -58,9 +58,16 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
+/** Equal tiles side by side, or one under the other when large text would cut them. */
+@Composable
+internal fun Tiles(modifier: Modifier = Modifier, content: @Composable (part: Modifier) -> Unit) {
+    if (largeText()) Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { content(Modifier.fillMaxWidth()) }
+    else Row(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { content(Modifier.weight(1f)) }
+}
+
 /** The two numbers people look at first: how quickly it answers and how fast it downloads. */
 @Composable
-internal fun Results(server: Server, testing: String?, onDelay: () -> Unit, onSpeed: () -> Unit, modifier: Modifier = Modifier) = Row(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+internal fun Results(server: Server, testing: String?, onDelay: () -> Unit, onSpeed: () -> Unit, modifier: Modifier = Modifier) = Tiles(modifier) { part ->
     val now = System.currentTimeMillis()
     val delay = server.real
     Stat(
@@ -70,9 +77,9 @@ internal fun Results(server: Server, testing: String?, onDelay: () -> Unit, onSp
             delay.ok -> iso("${delay.ms} ms")
             else -> t("No answer")
         },
-        server.testedAt?.takeIf { it > SANE_TIME }?.let { ago(it, now) } ?: t("Not tested"),
+        server.testedAt?.takeIf { it > SANE_TIME }?.let { ago(it, now) } ?: if (delay == null) t("Not tested") else "",
         delayColor(delay),
-        Modifier.weight(1f),
+        part,
         running = testing == "real",
         enabled = testing == null,
         onClick = onDelay,
@@ -85,9 +92,9 @@ internal fun Results(server: Server, testing: String?, onDelay: () -> Unit, onSp
             speed != null && !speed.ok -> t("Failed")
             else -> "–"
         },
-        server.speedAt?.takeIf { it > SANE_TIME }?.let { ago(it, now) } ?: t("Not tested"),
+        server.speedAt?.takeIf { it > SANE_TIME }?.let { ago(it, now) } ?: if (speed == null) t("Not tested") else "",
         null,
-        Modifier.weight(1f),
+        part,
         running = testing == "speed",
         enabled = testing == null,
         onClick = onSpeed,

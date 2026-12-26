@@ -3,6 +3,7 @@
 
 package app.tunray.android.engine
 
+import kotlinx.serialization.Transient
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -100,6 +101,7 @@ data class Sub(
     val info: SubInfo? = null,
     @SerialName("user_agent") val userAgent: String? = null,
     val filter: String? = null,
+    val entry: String? = null,
 )
 
 @Serializable
@@ -151,7 +153,14 @@ data class Routing(val mode: String = "rules", val rules: List<Rule> = emptyList
 data class Activity(val host: String, val port: Int = 0, val outbound: String = "proxy", val count: Long = 0, val last: Long = 0)
 
 @Serializable
-data class LogLine(val at: Long, val level: String, val source: String, val line: String)
+data class LogLine(val at: Long, val level: String, val source: String, val line: String) {
+    /** Tells lines apart in a list, also two that say the same. */
+    @Transient val no = count.incrementAndGet()
+
+    private companion object {
+        val count = java.util.concurrent.atomic.AtomicLong()
+    }
+}
 
 @Serializable
 data class ImportSummary(
