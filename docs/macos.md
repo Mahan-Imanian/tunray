@@ -1,0 +1,53 @@
+# TunRay for macOS
+
+The Mac app is the same window, engine and pinned Xray version as TunRay for
+Windows, in one app for Apple silicon and Intel. It needs macOS 12 or later.
+
+> [!IMPORTANT]
+> The Mac app has never been run. It was written on a Windows PC, where only its
+> Rust code could be compiled for macOS. Treat it as untested until this note is
+> gone.
+
+## Opening it the first time
+
+The app isn't signed with an Apple Developer ID, so macOS stops it the first
+time. Open **System Settings › Privacy & Security** and choose **Open Anyway**.
+
+## Modes
+
+- **VPN** covers every app. The first time, macOS asks for an administrator's
+  password so TunRay can set up its service.
+- **Whole PC** sets the system proxy of your network connections, and puts your
+  old setting back when you disconnect.
+- **Apps** leaves it to the apps you point at the local ports.
+
+## Different from Windows
+
+- In-app updates start with the first release that has Mac files.
+- OpenVPN is built from the same pinned source as the Windows one, with OpenSSL,
+  LZO and LZ4 built in.
+- The kill switch uses macOS's own firewall, pf.
+
+## Where things are
+
+- Your servers and settings: `~/Library/Application Support/app.tunray.desktop/`
+- The service: `/Library/Application Support/TunRay/`
+
+To remove the service, run
+`sudo "/Library/Application Support/TunRay/tunray-svc" uninstall`, then delete
+the app.
+
+## Building
+
+On a Mac with Xcode's command line tools, Node 24 and Rust with both Mac targets:
+
+```bash
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+scripts/build-openvpn-macos.sh
+cd ui
+npm ci
+npx tauri build --target universal-apple-darwin --config '{"bundle":{"createUpdaterArtifacts":false}}'
+```
+
+The disk image is in
+`ui/src-tauri/target/universal-apple-darwin/release/bundle/dmg/`.

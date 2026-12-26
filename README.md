@@ -146,6 +146,18 @@ The Android app runs the same engine and the same Xray. It isn't in a release
 yet, so for now you [build it yourself](docs/android.md). It needs Android 7.0
 or later, and one APK works on every phone.
 
+### Linux
+
+The Linux app has the same three modes, kill switch and OpenVPN support as the
+Windows one. It isn't in a release yet, so for now you
+[build it yourself](docs/linux.md) as a deb, an rpm or an AppImage.
+
+### macOS
+
+There is one app for Apple silicon and Intel, for macOS 12 or later. It has never
+been run on a Mac, so treat it as untested. [TunRay for macOS](docs/macos.md) says
+how to build it.
+
 ## Quick Start
 
 1. **Add servers.** Press <kbd>Ctrl</kbd> <kbd>V</kbd> anywhere to paste share
@@ -378,8 +390,8 @@ links or subscription.
 
 **How is it different from v2rayN or NekoRay?**
 It uses the same Xray engine, so your links work as they are, and it can
-import your servers from either app. TunRay runs on Windows, with an Android app
-on the way, and focuses on
+import your servers from either app. TunRay runs on Windows, with Android, Linux
+and macOS apps on the way, and focuses on
 speed and staying connected: millisecond tests and switches, live rules, and
 recovering on its own. The [comparison page](https://mahan-imanian.github.io/tunray/compare/)
 sets out where each client is the better choice.
@@ -412,6 +424,10 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
 - The Android app has been run on Android 9 and Android 13 virtual machines, not
   on a phone yet. It has no OpenVPN and doesn't update itself. See
   [TunRay for Android](docs/android.md).
+- The Linux app has been run on one Ubuntu 22.04 virtual machine (x86_64), with
+  test servers. The arm64 build has never been run. See
+  [TunRay for Linux](docs/linux.md).
+- The Mac app has never been run. See [TunRay for macOS](docs/macos.md).
 - VPN mode has been run live on one Windows 10 PC and one Windows 11 PC so
   far. It's unavailable if TunRay is installed outside Program Files.
 - With an Xray server, VPN mode looks names up through the server, over TCP
