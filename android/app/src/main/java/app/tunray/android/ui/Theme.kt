@@ -109,11 +109,12 @@ private fun type(lang: Lang): Typography {
         letterSpacing = if (lang == Lang.Fa) 0.sp else spacing, textDirection = TextDirection.Content,
         lineBreak = breaks,
     )
+    val close = if (lang == Lang.Ru) (-0.015).em else (-0.028).em
     return Typography(
-        displayLarge = style(display, 52, 56, 600, (-0.045).em),
-        displayMedium = style(display, 44, 48, 600, (-0.04).em),
-        displaySmall = style(display, 34, 40, 600, (-0.035).em),
-        headlineLarge = style(display, 30, 36, 600, (-0.025).em),
+        displayLarge = style(display, 52, 56, 600, close),
+        displayMedium = style(display, 44, 48, 600, close),
+        displaySmall = style(display, 34, 40, 600, close),
+        headlineLarge = style(display, 30, 36, 600, if (lang == Lang.Ru) (-0.015).em else (-0.02).em),
         headlineMedium = style(display, 26, 32, 700, (-0.015).em),
         headlineSmall = style(display, 22, 28, 700, (-0.01).em),
         titleLarge = style(display, 20, 26, 700, (-0.01).em),

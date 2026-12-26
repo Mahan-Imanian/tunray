@@ -3,6 +3,9 @@
 
 package app.tunray.android.ui
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
+import app.tunray.android.ms
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -138,7 +141,7 @@ fun TopBar(title: String, onBack: (() -> Unit)? = null, max: Dp = 720.dp, action
         Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
     ) {
         if (onBack != null) IconAction(R.drawable.ic_arrow_left, t("Back"), onClick = onBack)
-        Text(title, Modifier.weight(1f).semantics { heading() }, style = if (onBack == null) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, Modifier.weight(1f).semantics { heading() }, style = if (onBack == null) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(18.sp, if (onBack == null) MaterialTheme.typography.headlineLarge.fontSize else MaterialTheme.typography.headlineSmall.fontSize))
         actions()
     }
 }
@@ -190,7 +193,7 @@ fun SectionTitle(text: String, first: Boolean = false) = Text(
 )
 
 @Composable
-fun Line(inset: Dp = 16.dp) = HorizontalDivider(Modifier.padding(start = inset, end = 16.dp), 1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .7f))
+fun Line(inset: Dp = 16.dp) = HorizontalDivider(Modifier.padding(start = inset, end = minOf(inset, 16.dp)), 1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .7f))
 
 @Composable
 fun SettingRow(
@@ -252,7 +255,7 @@ fun largeText() = LocalDensity.current.fontScale > 1.4f
 @Composable
 fun <T> Choices(options: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, onPick: (T) -> Unit) {
     val shape = RoundedCornerShape(24.dp)
-    val track = modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, shape).padding(4.dp).selectableGroup()
+    val track = modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHighest, shape).padding(4.dp).selectableGroup()
     val choices: @Composable (Modifier) -> Unit = { slot ->
         for ((value, label) in options) {
             val on = value == selected
@@ -316,16 +319,17 @@ private fun ButtonLabel(text: String, @DrawableRes icon: Int?) {
     }
     val lines = remember { arrayOfNulls<TextLayoutResult>(1) }
     Text(
-        text,
-        Modifier.layout { item, room ->
-            // A wrapped text takes the whole row, which would push the icon away from it. This keeps only the widest line.
-            val p = item.measure(room)
-            val shown = lines[0]
-            val width = if (shown == null || shown.lineCount < 2) p.width else (0 until shown.lineCount).maxOf { ceil(shown.getLineRight(it) - shown.getLineLeft(it)).toInt() }.coerceAtMost(p.width)
-            layout(width, p.height) { p.place((width - p.width) / 2, 0) }
-        },
+        text, Modifier.hug(lines),
         style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, onTextLayout = { lines[0] = it },
     )
+}
+
+/** A wrapped text takes the whole row, which would push the icon away from it. This keeps only its widest line. */
+fun Modifier.hug(lines: Array<TextLayoutResult?>) = layout { item, room ->
+    val p = item.measure(room)
+    val shown = lines[0]
+    val width = if (shown == null || shown.lineCount < 2) p.width else (0 until shown.lineCount).maxOf { ceil(shown.getLineRight(it) - shown.getLineLeft(it)).toInt() }.coerceAtMost(p.width)
+    layout(width, p.height) { p.place((width - p.width) / 2, 0) }
 }
 
 /** Where lines start on this screen, for names whose own direction may differ from it. */
@@ -368,7 +372,7 @@ fun Delay(o: Outcome?, modifier: Modifier = Modifier, signal: Boolean = true, st
     }
     val text = when {
         o == null -> t("Not tested")
-        o.ok -> iso("${o.ms} ms")
+        o.ok -> iso(ms(o.ms ?: 0))
         o.result == "unsupported" -> t("Can't test")
         else -> t("No answer")
     }

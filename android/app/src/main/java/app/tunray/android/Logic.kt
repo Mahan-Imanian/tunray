@@ -137,7 +137,7 @@ fun bytes(n: Long): String {
         v /= 1000
         i++
     }
-    return if (i == 0 || v >= 99.95) "%.0f %s".format(Locale.ROOT, v, units[i]) else "%.1f %s".format(Locale.ROOT, v, units[i])
+    return if (i == 0 || v >= 99.95) "%.0f %s".format(Locale.ROOT, v, unit(units[i])) else "%.1f %s".format(Locale.ROOT, v, unit(units[i]))
 }
 
 /** Earlier times are missing data, not real dates (the start of 2020). */
@@ -146,7 +146,7 @@ const val SANE_TIME = 1_577_836_800_000L
 /** Live throughput in the same unit as speed tests. */
 fun speed(n: Long): String {
     val bits = n * 8
-    return if (bits < 1_000_000) "${bits / 1000} Kbps" else "${mbps(n)} Mbps"
+    return if (bits < 1_000_000) "${bits / 1000} ${unit("Kbps")}" else "${mbps(n)} ${unit("Mbps")}"
 }
 
 /** Megabits a second, the unit speed tests use. */

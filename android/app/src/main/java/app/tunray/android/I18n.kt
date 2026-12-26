@@ -115,6 +115,21 @@ private val flag = Regex("""([\x{1F1E6}-\x{1F1FF}]) """)
 /** A server's name with its flag kept on the same line. */
 fun unbroken(name: String) = name.replace(flag, "$1\u00A0")
 
+/** Units keep their Latin names, except in Russian, which has its own. */
+fun unit(name: String) = if (I18n.lang != Lang.Ru) name else when (name) {
+    "B" -> "Б"
+    "KB" -> "КБ"
+    "MB" -> "МБ"
+    "GB" -> "ГБ"
+    "TB" -> "ТБ"
+    "ms" -> "мс"
+    "Kbps" -> "Кбит/с"
+    "Mbps" -> "Мбит/с"
+    else -> name
+}
+
+fun ms(n: Int) = "$n ${unit("ms")}"
+
 /** A count that stands alone, in the digits of the language. */
 fun digits(n: Int) = if (I18n.lang == Lang.Fa) n.toString().map { '۰' + (it - '0') }.joinToString("") else n.toString()
 

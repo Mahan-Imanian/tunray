@@ -2,6 +2,8 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 package app.tunray.android.ui
 
+import app.tunray.android.speed
+import app.tunray.android.ms
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -78,7 +80,7 @@ internal fun Results(server: Server, testing: String?, onDelay: () -> Unit, onSp
         t("Delay"),
         when {
             delay == null -> "–"
-            delay.ok -> iso("${delay.ms} ms")
+            delay.ok -> iso(ms(delay.ms ?: 0))
             else -> t("No answer")
         },
         server.testedAt?.takeIf { it > SANE_TIME }?.let { ago(it, now) } ?: if (delay == null) t("Not tested") else "",
@@ -92,7 +94,7 @@ internal fun Results(server: Server, testing: String?, onDelay: () -> Unit, onSp
     Stat(
         t("Speed"),
         when {
-            speed?.bytesPerSec != null -> iso("${mbps(speed.bytesPerSec)} Mbps")
+            speed?.bytesPerSec != null -> iso(speed(speed.bytesPerSec))
             speed != null && !speed.ok -> t("Failed")
             else -> "–"
         },
