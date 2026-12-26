@@ -3,6 +3,13 @@
 
 package app.tunray.android.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -204,7 +211,7 @@ fun SettingRow(
         // The icon sits beside the title, not halfway down a note that wraps.
         if (icon != null) {
             val line = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() }
-            Box(Modifier.align(Alignment.Top).heightIn(min = line), contentAlignment = Alignment.Center) {
+            Box(Modifier.align(if (note == null) Alignment.CenterVertically else Alignment.Top).heightIn(min = line), contentAlignment = Alignment.Center) {
                 Glyph(icon, tint = if (danger) color else MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -225,7 +232,7 @@ fun SwitchRow(title: String, checked: Boolean, note: String? = null, enabled: Bo
         val ink = if (enabled) 1f else .38f
         if (icon != null) {
             val line = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() }
-            Box(Modifier.align(Alignment.Top).heightIn(min = line), contentAlignment = Alignment.Center) {
+            Box(Modifier.align(if (note == null) Alignment.CenterVertically else Alignment.Top).heightIn(min = line), contentAlignment = Alignment.Center) {
                 Glyph(icon, Modifier.alpha(ink), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -280,7 +287,15 @@ fun MainButton(text: String, modifier: Modifier = Modifier, @DrawableRes icon: I
 fun Modifier.squish(source: InteractionSource): Modifier {
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) .965f else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium), label = "squish")
-    return graphicsLayer { scaleX = scale; scaleY = scale }
+    val focused by source.collectIsFocusedAsState()
+    // Only a keyboard, a remote or a switch shows where it is. A touch leaves nothing behind.
+    val ring = if (focused && LocalInputModeManager.current.inputMode == InputMode.Keyboard) MaterialTheme.colorScheme.onSurface else null
+    return graphicsLayer { scaleX = scale; scaleY = scale }.then(
+        if (ring == null) Modifier else Modifier.drawWithContent {
+            drawContent()
+            drawRoundRect(ring, cornerRadius = CornerRadius(minOf(size.height / 2, 24.dp.toPx())), style = Stroke(2.dp.toPx()))
+        },
+    )
 }
 
 @Composable
@@ -386,10 +401,13 @@ fun Modifier.fadeEnd(scroll: ScrollState, color: Color = MaterialTheme.colorSche
 }
 
 /** Fades the end of a row that scrolls sideways while there is more of it. */
-fun Modifier.fadeSide(scroll: ScrollState) = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+fun Modifier.fadeSide(scroll: ScrollState) = fadeSide { (scroll.maxValue - scroll.value).toFloat() }
+
+/** [more] is how far the row goes on, in pixels. */
+fun Modifier.fadeSide(more: () -> Float) = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
     drawContent()
     val w = 28.dp.toPx()
-    val left = (scroll.maxValue - scroll.value).coerceIn(0, w.toInt()) / w
+    val left = more().coerceIn(0f, w) / w
     if (left <= 0) return@drawWithContent
     val rtl = layoutDirection == LayoutDirection.Rtl
     val clear = Color.Black.copy(alpha = 1 - left)
@@ -413,11 +431,17 @@ fun Problem(m: Message, modifier: Modifier = Modifier, onClose: (() -> Unit)? = 
     }
 }
 
+/** A colour for words on a tint of itself, dark enough to read in the light theme. */
+@Composable
+fun onTint(color: Color) = if (LocalGlass.current.dark) color else lerp(color, MaterialTheme.colorScheme.onSurface, .35f)
+
 /** An empty list says why it's empty and offers the next step. */
 @Composable
 fun Empty(@DrawableRes icon: Int, title: String, note: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
-    Column(modifier.fillMaxWidth().padding(24.dp, 40.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-        Box(Modifier.padding(bottom = 8.dp).size(64.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape), Alignment.Center) {
+    // A phone on its side has room for the words and the button only.
+    val low = LocalWindowInfo.current.containerDpSize.height < 480.dp
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp, if (low) 8.dp else 40.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+        if (!low) Box(Modifier.padding(bottom = 8.dp).size(64.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape), Alignment.Center) {
             Glyph(icon, tint = MaterialTheme.colorScheme.onSecondaryContainer)
         }
         Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
@@ -428,7 +452,7 @@ fun Empty(@DrawableRes icon: Int, title: String, note: String, modifier: Modifie
 
 @Composable
 fun Tag(text: String, color: Color, modifier: Modifier = Modifier) =
-    Surface(modifier, RoundedCornerShape(6.dp), color.copy(alpha = .14f), color) { Text(text, Modifier.padding(7.dp, 2.dp), style = MaterialTheme.typography.labelSmall) }
+    Surface(modifier, RoundedCornerShape(6.dp), color.copy(alpha = .14f), onTint(color)) { Text(text, Modifier.padding(7.dp, 2.dp), style = MaterialTheme.typography.labelSmall) }
 
 /** A group's name on screen. The engine puts servers that came without a subscription under "Imported". */
 fun groupName(name: String) = if (name.isEmpty() || name == "Imported") t("Added by hand") else name

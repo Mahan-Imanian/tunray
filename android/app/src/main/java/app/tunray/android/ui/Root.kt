@@ -248,8 +248,8 @@ private fun labelSize(room: Dp): TextUnit {
     return remember(room, style, density, I18n.lang) {
         val px = with(density) { room.toPx() }
         val full = style.fontSize.value
-        generateSequence(full) { it - .25f }.takeWhile { it > 5f }
-            .firstOrNull { size -> tabs().all { measurer.measure(it.label, style.copy(fontSize = size.sp), maxLines = 1, softWrap = false).size.width <= px - 4 } }?.sp ?: 5.sp
+        generateSequence(full) { it - .25f }.takeWhile { it > 7f }
+            .firstOrNull { size -> tabs().all { measurer.measure(it.label, style.copy(fontSize = size.sp), maxLines = 1, softWrap = false).size.width <= px - 4 } }?.sp ?: 7.sp
     }
 }
 
@@ -264,9 +264,10 @@ fun Mark(modifier: Modifier = Modifier, size: Dp = 36.dp) =
 @Composable
 private fun TabItem(info: TabInfo, on: Boolean, size: TextUnit, modifier: Modifier, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val press = remember { MutableInteractionSource() }
     val back by animateColorAsState(scheme.onSurface.copy(alpha = if (on) .11f else 0f), tween(200, easing = Ease), label = "tab")
     Column(
-        modifier.clip(RoundedCornerShape(28.dp)).drawBehind { drawRect(back) }.selectable(on, remember { MutableInteractionSource() }, null, role = Role.Tab, onClick = onClick).padding(vertical = if (largeText()) 7.dp else 0.dp),
+        modifier.squish(press).clip(RoundedCornerShape(28.dp)).drawBehind { drawRect(back) }.selectable(on, press, null, role = Role.Tab, onClick = onClick).padding(vertical = if (largeText()) 7.dp else 0.dp),
         Arrangement.spacedBy(3.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
     ) {
         Icon(painterResource(if (on) info.picked else info.icon), null, Modifier.size(grown(22.dp, 1.25f)), tint = if (on) scheme.onSurface else scheme.onSurfaceVariant)
