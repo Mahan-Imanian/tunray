@@ -3,6 +3,10 @@
 
 package app.tunray.android.ui
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.text.TextLayoutResult
+import app.tunray.android.unit
+import app.tunray.android.ms
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -188,7 +192,7 @@ fun HomeContent(model: AppModel, wide: Boolean, h: HomeState) {
                     Foot(
                         model, h, low, list,
                         Modifier.weight(1f).then(if (low) Modifier.align(Alignment.Start).fillMaxWidth(.62f) else Modifier.align(Alignment.CenterHorizontally).widthIn(max = 620.dp).fillMaxWidth()),
-                        PaddingValues(start + gap, if (low && stuck) room.calculateTopPadding() + 12.dp else 0.dp, if (low) 0.dp else if (list) gap else end + gap, room.calculateBottomPadding() + if (low) 14.dp else 20.dp),
+                        PaddingValues(start + gap, if (low && stuck) room.calculateTopPadding() + 12.dp else if (largeText()) 12.dp else 0.dp, if (low) 0.dp else if (list) gap else end + gap, room.calculateBottomPadding() + if (low) 14.dp else 20.dp),
                     )
                 }
             }
@@ -233,6 +237,7 @@ private fun Foot(model: AppModel, h: HomeState, low: Boolean, list: Boolean, mod
     ) {
         Column(Modifier.fillMaxWidth().padding(room).onPlaced { top = it.positionInParent().y }) {
             Column(Modifier.weight(1f, fill = false).melt(scroll).verticalScroll(scroll)) { Words(model, h, low, list) }
+            if (low && h.s.servers.isEmpty() && h.status == Status.Off && h.broken == null) QuickStart(model)
             Controls(model, h, Modifier.padding(top = if (low) 12.dp else 20.dp))
         }
     }
@@ -268,10 +273,11 @@ private fun Words(model: AppModel, h: HomeState, low: Boolean, list: Boolean) {
     State(h, problem != null)
     if (problem != null || h.status == Status.Blocked) {
         val said = problem ?: Message(t("The connection ended"), t("Your apps are kept off the internet while TunRay tries again."))
-        Title(said.title, trouble = true)
+        Title(said.title, trouble = true, failed = true)
         // The buttons below say what to do, so a short screen keeps only what happened.
         val brief = brief()
-        for (text in listOfNotNull(if (brief) firstSentence(said.body) else said.body, said.detail)) Text(text, Modifier.padding(top = 6.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+        val why = if (low && largeText()) emptyList() else listOfNotNull(if (brief) firstSentence(said.body) else said.body, said.detail)
+        for (text in why) Text(text, Modifier.padding(top = 6.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
         if (h.broken == null && s.servers.isNotEmpty() && !brief) WaysOut(model, s, pick)
         return
     }
@@ -368,7 +374,7 @@ private fun State(h: HomeState, trouble: Boolean) {
 
 /** The largest words on the screen: a server's name, or what went wrong. Long ones shrink before they wrap. */
 @Composable
-private fun Title(text: String, trouble: Boolean = false) {
+private fun Title(text: String, trouble: Boolean = false, failed: Boolean = false) {
     val window = LocalWindowInfo.current.containerDpSize
     val tight = window.height < 700.dp
     val type = MaterialTheme.typography
@@ -384,7 +390,7 @@ private fun Title(text: String, trouble: Boolean = false) {
         val one = remember(text, style, room, least) { measurer.measure(text, style.copy(fontSize = least), maxLines = 1, softWrap = false).size.width <= room }
         val large = if (one) most else most * .8f
         Text(
-            text, Modifier.fillMaxWidth().semantics { heading() }, style = style.copy(fontSize = large, lineHeight = 1.12.em), textAlign = readingSide(),
+            text, Modifier.fillMaxWidth().semantics { heading(); if (failed) liveRegion = LiveRegionMode.Polite }, style = style.copy(fontSize = large, lineHeight = 1.12.em), textAlign = readingSide(),
             maxLines = if (one) 1 else if (trouble) 3 else 2, overflow = TextOverflow.Ellipsis,
             autoSize = TextAutoSize.StepBased(least * .8f, large, 1.sp),
         )
@@ -422,7 +428,7 @@ private fun Clock(since: Long) {
 /** A flag cut round, the way server lists show them. */
 @Composable
 fun Flag(flag: String, size: Dp) = Box(Modifier.size(size).clip(CircleShape), Alignment.Center) {
-    val font = with(LocalDensity.current) { (size * 1.6f).toSp() }
+    val font = with(LocalDensity.current) { (size * 1.85f).toSp() }
     Text(flag, Modifier.wrapContentSize(unbounded = true).clearAndSetSemantics {}, fontSize = font, lineHeight = font, maxLines = 1, softWrap = false)
 }
 
@@ -435,16 +441,23 @@ private fun Numbers(h: HomeState, modifier: Modifier) {
     val cells: @Composable (Modifier) -> Unit = {
         Number(t("Download@traffic"), speed(h.speeds.down), it, R.drawable.ic_arrow_down_micro, total?.down.takeIf { !tight })
         Number(t("Upload"), speed(h.speeds.up), it, R.drawable.ic_arrow_up_micro, total?.up.takeIf { !tight })
-        Number(t("Delay"), if (ms != null) "$ms ms" else "–", it)
+        Number(t("Delay"), if (ms != null) ms(ms) else "–", it)
     }
-    if (largeText()) Column(modifier, Arrangement.spacedBy(12.dp)) { cells(Modifier.fillMaxWidth()) }
+    if (largeText()) Column(modifier, Arrangement.spacedBy(6.dp)) { cells(Modifier.fillMaxWidth()) }
     else Row(modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { cells(Modifier.weight(1f)) }
 }
 
 @Composable
-private fun Number(label: String, value: String, modifier: Modifier, icon: Int? = null, total: Long? = null) = Column(modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(2.dp)) {
+private fun Number(label: String, value: String, modifier: Modifier, icon: Int? = null, total: Long? = null) {
+    // At large text each figure sits beside its label, on one line.
+    if (largeText()) Row(modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { NumberParts(label, value, icon, null, Modifier.weight(1f)) }
+    else Column(modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(2.dp)) { NumberParts(label, value, icon, total, Modifier) }
+}
+
+@Composable
+private fun NumberParts(label: String, value: String, icon: Int?, total: Long?, name: Modifier) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(Modifier, Arrangement.spacedBy(3.dp), Alignment.CenterVertically) {
+    Row(name, Arrangement.spacedBy(3.dp), Alignment.CenterVertically) {
         if (icon != null) Glyph(icon, size = 14.dp, tint = quiet)
         Text(label, color = quiet, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -455,7 +468,7 @@ private fun Number(label: String, value: String, modifier: Modifier, icon: Int? 
             append(iso(figure))
             if (unit.isNotEmpty()) withStyle(SpanStyle(quiet, 13.sp, FontWeight.Medium)) { append("\u00A0" + iso(unit)) }
         },
-        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold).tabular, maxLines = 1, softWrap = false,
+        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, softWrap = false,
         autoSize = TextAutoSize.StepBased(12.sp, MaterialTheme.typography.headlineSmall.fontSize),
     )
     if (total != null) Text(t("{size} in total", "size" to iso(bytes(total))), color = quiet, style = MaterialTheme.typography.labelMedium.tabular, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(11.sp, MaterialTheme.typography.labelMedium.fontSize))
@@ -494,19 +507,36 @@ private fun PickChip(flag: String?, name: String, real: Outcome?, onClick: () ->
     ) {
         if (flag != null) Flag(flag, 22.dp)
         Text(name, Modifier.widthIn(max = 170.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (real?.ok == true) Text(iso("${real.ms} ms"), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium.tabular, maxLines = 1)
+        if (real?.ok == true) Text(iso(ms(real.ms ?: 0)), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium.tabular, maxLines = 1)
+        // Unlike the filters on Servers, a tap here connects.
+        Glyph(R.drawable.ic_power_mini, size = 16.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 /** The same ways out as [WaysOut] in one row, for a screen too short for their notes. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun QuickWays(model: AppModel, s: Snapshot, pick: Pick) = Fitted { FlowRow(Modifier.fillMaxWidth().padding(bottom = 8.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp)) {
+private fun QuickWays(model: AppModel, s: Snapshot, pick: Pick) = Fitted { PillRow {
     val sub = s.subs.firstOrNull { it.name == pick.group }
-    if (canUpdate(s, pick)) WayPill(R.drawable.ic_arrow_path, if (model.updating) t("Updating…") else t("Update"), if (sub != null) t("Update {name}", "name" to iso(sub.name)) else t("Update your subscriptions"), !model.updating) { model.updateAndConnect(sub?.id) }
+    if (canPass(model)) WayPill(R.drawable.ic_funnel, t("Past the filter"), t("Try to get past the filter")) { model.passFilters() }
+    else if (canUpdate(s, pick)) WayPill(R.drawable.ic_arrow_path, if (model.updating) t("Updating…") else t("Update"), if (sub != null) t("Update {name}", "name" to iso(sub.name)) else t("Update your subscriptions"), !model.updating) { model.updateAndConnect(sub?.id) }
     WayPill(R.drawable.ic_server_stack, t("Servers"), t("Choose another server")) { model.open(Tab.Servers) }
     WayPill(R.drawable.ic_cloud, "WARP", t("Find a WARP connection")) { model.findWarp() }
 } }
+
+@Composable
+private fun QuickStart(model: AppModel) = Fitted { PillRow {
+    WayPill(R.drawable.ic_qr_code, t("Other ways to add servers"), t("Other ways to add servers")) { model.adding = true }
+    WayPill(R.drawable.ic_cloud, "WARP", t("Find a WARP connection")) { model.findWarp() }
+} }
+
+/** Buttons in rows, or in one row that scrolls where even two rows are too high. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PillRow(content: @Composable () -> Unit) {
+    if (LocalWindowInfo.current.containerDpSize.height >= 480.dp) return FlowRow(Modifier.fillMaxWidth().padding(bottom = 8.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp)) { content() }
+    val scroll = rememberScrollState()
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp).fadeSide(scroll).horizontalScroll(scroll), Arrangement.spacedBy(8.dp)) { content() }
+}
 
 /** On its side a phone is too low for buttons at the largest text sizes, so there they grow only a little. */
 @Composable
@@ -529,13 +559,23 @@ private fun WayPill(icon: Int, text: String, label: String, enabled: Boolean = t
     }
 }
 
+/** The network filters by site name, and the setting against that is still off. */
+@Composable
+private fun canPass(model: AppModel): Boolean {
+    val settings by Engine.settings.collectAsState()
+    return model.problem?.filtered == true && (settings["fragment"] as? kotlinx.serialization.json.JsonPrimitive)?.content != "true"
+}
+
 private fun canUpdate(s: Snapshot, pick: Pick) = s.subs.any { it.name == pick.group } || s.subs.isNotEmpty() && pick.group.isEmpty()
 
 /** What to do about a connection that failed, one tap each. */
 @Composable
 private fun WaysOut(model: AppModel, s: Snapshot, pick: Pick) = Column(Modifier.padding(top = 10.dp)) {
     val sub = s.subs.firstOrNull { it.name == pick.group }
-    if (canUpdate(s, pick)) {
+    if (canPass(model)) {
+        Way(R.drawable.ic_funnel, t("Try to get past the filter"), t("Turns on “Get past site filters” in Settings, then connects")) { model.passFilters() }
+        Line(0.dp)
+    } else if (canUpdate(s, pick)) {
         Way(R.drawable.ic_arrow_path, if (model.updating) t("Updating…") else if (sub != null) t("Update {name}", "name" to iso(sub.name)) else t("Update your subscriptions"), t("Get new servers from your provider, then connect"), !model.updating) {
             model.updateAndConnect(sub?.id)
         }
@@ -566,11 +606,11 @@ private fun Way(icon: Int, title: String, note: String, enabled: Boolean = true,
 @Composable
 private fun Start(model: AppModel, s: Snapshot, low: Boolean) {
     Title(t("Bring your servers"))
-    Text(
+    if (!low || !largeText()) Text(
         t("Paste a subscription or links from your provider, or scan a QR code."), Modifier.padding(top = 8.dp),
         MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge,
     )
-    Column(Modifier.padding(top = if (low) 8.dp else 14.dp)) {
+    if (!low) Column(Modifier.padding(top = 14.dp)) {
         Way(R.drawable.ic_qr_code, t("Other ways to add servers"), t("QR code, picture, file or typing")) { model.adding = true }
         Line(0.dp)
         if (s.warpScan?.let { it.running && !it.background } == true) WarpButton(model, s, Modifier.fillMaxWidth().padding(vertical = 10.dp))
@@ -626,7 +666,8 @@ private fun BigButton(text: String, icon: Int, solid: Boolean, modifier: Modifie
     ) {
         Glyph(icon, size = 22.dp, tint = ink)
         val style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp)
-        Text(text, Modifier.weight(1f, fill = false).padding(vertical = 6.dp), ink, style = style.copy(lineHeight = 1.15.em), textAlign = TextAlign.Center, maxLines = if (' ' in text) 2 else 1, softWrap = ' ' in text, autoSize = TextAutoSize.StepBased(12.sp, style.fontSize))
+        val lines = remember { arrayOfNulls<TextLayoutResult>(1) }
+        Text(text, Modifier.weight(1f, fill = false).padding(vertical = 6.dp).hug(lines), ink, style = style.copy(lineHeight = 1.15.em), textAlign = TextAlign.Center, maxLines = if (' ' in text) 2 else 1, softWrap = ' ' in text, onTextLayout = { lines[0] = it }, autoSize = TextAutoSize.StepBased(12.sp, style.fontSize))
     }
 }
 
@@ -643,8 +684,8 @@ internal fun Round(icon: Int, label: String, size: Dp, fill: Color = LocalGlass.
 private fun SpeedButton(model: AppModel, live: Server?) {
     val last = model.speedNow?.takeIf { it.server == live?.id }?.bytesPerSec ?: live?.speed?.bytesPerSec
     val press = remember { MutableInteractionSource() }
-    val size = grown(BIG, 1.25f)
-    val name = if (last != null) t("Speed test") + ", " + mbps(last) + " Mbps" else t("Speed test")
+    val size = if (LocalWindowInfo.current.containerDpSize.height < 600.dp) grown(56.dp, 1.25f) else grown(BIG, 1.25f)
+    val name = if (last != null) t("Speed test") + ", " + speed(last) else t("Speed test")
     Column(
         Modifier.squish(press).heightIn(min = size).widthIn(min = size).glass(RoundedCornerShape(50))
             .clickable(press, null, !model.speedTesting, onClickLabel = t("Test speed"), role = Role.Button) { model.testConnection() }
@@ -673,7 +714,7 @@ private fun SpeedNumber(model: AppModel, h: HomeState, exit: Dp) {
         Column(Modifier.fillMaxWidth().offset(y = exit - (high * .66f).dp).semantics(mergeDescendants = true) { if (!model.speedTesting) liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
             // Nothing has arrived yet, which isn't a speed of zero.
             Text(if (model.speedTesting && bytes < 12_500) "…" else mbps(bytes), style = MaterialTheme.typography.displayLarge.copy(fontSize = font, lineHeight = font, fontWeight = FontWeight.Medium).tabular, maxLines = 1, softWrap = false)
-            Text("Mbps", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+            Text(unit("Mbps"), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
         }
     }
 }

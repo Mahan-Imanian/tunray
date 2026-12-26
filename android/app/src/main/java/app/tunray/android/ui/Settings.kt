@@ -182,6 +182,15 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
                     SettingRow(t("Add the Quick Settings tile"), note = t("Connect and disconnect by swiping down from the top of the screen"), icon = R.drawable.ic_squares_2x2, trailing = {}) { addTile(context, model) }
                 }
             }
+            SectionTitle(t("Censorship"))
+            Panel {
+                SwitchRow(t("Get past site filters"), s.flag("fragment"), t("Splits the TLS hello, so a filter can't easily read the name of the site")) { on -> model.setting { put("fragment", on) } }
+                Line()
+                SwitchRow(t("Stronger split for Cloudflare servers"), s.flag("ff"), t("Leave both off unless servers fail only on this network")) { on -> model.setting { put("ff", on) } }
+                Line()
+                val print = s.text("default_fingerprint")
+                SettingRow(t("Default TLS fingerprint"), note = fingerprints().firstOrNull { it.first == print }?.second ?: print) { prints = true }
+            }
             SectionTitle(t("Testing"))
             Panel {
                 Pick(t("Retest in the background"), t("While connected, the live server's group is tested again so the list stays current. It uses a little data each time."), s.number("retest_minutes"), listOf(0 to t("Off"), 15 to t("{n} min", "n" to 15), 30 to t("{n} min", "n" to 30), 60 to t("{n} min", "n" to 60))) { model.setting { put("retest_minutes", it) } }
@@ -237,15 +246,6 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
                 Line()
                 SwitchRow(t("Reduce motion"), own.reduceMotion, t("Turns off the animations in the app. Android's own setting is not used.")) { Prefs.setReduceMotion(it) }
             }
-            SectionTitle(t("Censorship"))
-            Panel {
-                SwitchRow(t("Split the TLS hello"), s.flag("fragment"), t("Can get through filters that read the name of the site")) { on -> model.setting { put("fragment", on) } }
-                Line()
-                SwitchRow(t("Stronger split for Cloudflare servers"), s.flag("ff"), t("Leave both off unless servers fail only on this network")) { on -> model.setting { put("ff", on) } }
-                Line()
-                val print = s.text("default_fingerprint")
-                SettingRow(t("Default TLS fingerprint"), note = fingerprints().firstOrNull { it.first == print }?.second ?: print) { prints = true }
-            }
             SectionTitle(t("Backup"))
             Panel {
                 SettingRow(t("Save a backup"), note = t("Servers, subscriptions and rules in one file. Anyone with the file can use your servers."), icon = R.drawable.ic_arrow_down_tray) {
@@ -275,7 +275,7 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
         }
     }
     if (customProbe) {
-        AskText(t("Custom test address"), s.text("probe_url").ifEmpty { "https://" }, { customProbe = false }) { url -> model.setting { put("probe_url", url.trim()) } }
+        AskText(t("Custom test address"), s.text("probe_url").ifEmpty { "https://" }, { customProbe = false }, link = true) { url -> model.setting { put("probe_url", url.trim()) } }
     }
     if (languages) {
         PickSheet(t("Language"), null, Lang.entries.map { it to it.label }, I18n.lang, { languages = false }) { I18n.pick(context.applicationContext, it) }

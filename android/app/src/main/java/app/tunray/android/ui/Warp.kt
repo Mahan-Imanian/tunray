@@ -3,6 +3,7 @@
 
 package app.tunray.android.ui
 
+import app.tunray.android.ms
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
@@ -91,8 +92,8 @@ fun WarpButton(model: AppModel, s: Snapshot, modifier: Modifier = Modifier, onDo
                             model.run { Engine.request("scan_warp") }
                         }
                     }
-                    if (scan?.stage == "failed") Text(t("Nothing got through on this network. Try again later, or on another network."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    if (found) Text(t("Found {n} that work", "n" to scan.found.size), style = MaterialTheme.typography.bodyMedium, color = LocalSignal.current.goText)
+                    if (scan?.stage == "failed") Text(t("Nothing got through on this network. Try again later, or on another network."), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    if (found) Text(t("Found {n} that work", "n" to scan.found.size), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, color = LocalSignal.current.goText)
                 }
             }
         }
@@ -122,11 +123,7 @@ private fun WarpProgress(scan: WarpScan, cancel: () -> Unit) = Column(
     if (scan.lanes.any { it.tries.isNotEmpty() }) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { scan.lanes.forEach { Lane(it) } }
     }
-    OutlinedButton(cancel, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
-        Glyph(R.drawable.ic_x_mark)
-        Spacer(Modifier.width(8.dp))
-        Text(t("Cancel"))
-    }
+    QuietButton(t("Cancel"), Modifier.fillMaxWidth(), R.drawable.ic_x_mark, onClick = cancel)
 }
 
 /** Four steps; the current one fills with a moving light. */
@@ -175,7 +172,7 @@ private fun Lane(lane: WarpLane) {
             )
             val ok = lane.tries.count { it }
             Text(
-                if (lane.bestMs != null) iso("${lane.bestMs} ms") else t("{n} tried", "n" to lane.tries.size),
+                if (lane.bestMs != null) iso(ms(lane.bestMs)) else t("{n} tried", "n" to lane.tries.size),
                 style = MaterialTheme.typography.bodySmall.tabular,
                 color = if (ok > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -3,6 +3,7 @@
 
 package app.tunray.android.ui
 
+import app.tunray.android.statusOf
 import kotlinx.serialization.json.encodeToJsonElement
 import app.tunray.android.engine.Routing
 import androidx.lifecycle.ViewModel
@@ -122,6 +123,9 @@ class AppModel : ViewModel() {
     /** Uses this server now, connected or not. */
     fun use(pick: Pick) {
         Prefs.set(pick)
+        // The server in use stays connected.
+        val s = Engine.state.value
+        if (pick.server != null && s.conn.liveId == pick.server && statusOf(s.conn, s.health, Tunnel.held.value, Tunnel.choosing.value) == Status.On) return
         connect()
     }
 
@@ -290,6 +294,12 @@ class AppModel : ViewModel() {
                 updating = false
             }
         }
+    }
+
+    /** Turns on the setting that gets past filters on site names, then connects. */
+    fun passFilters() = run {
+        Engine.setSettings { put("fragment", true) }
+        connect()
     }
 
     var updating by mutableStateOf(false)

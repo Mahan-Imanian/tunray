@@ -160,6 +160,13 @@ class ScreensTest(private val name: String, private val size: String, private va
         HomeContent(model, it, HomeState(demo, Status.Blocked, Link.Wifi))
     }
 
+    @Test fun homeFiltered() = shot("home-filtered") {
+        model.problem = explain(app.tunray.android.engine.Notice(kind = "connect_failed", server = "Frankfurt 1", diagnosis = "filtered"))
+        HomeContent(model, it, HomeState(demo, Status.Off, Link.Wifi))
+    }
+
+    @Test fun sheetSpeed() = sheet("sheet-speed") { app.tunray.android.ui.SpeedSheet((1..42).map { "$it" }, true, {}) {} }
+
     @Test fun servers() {
         model.open(Tab.Servers)
         shot("servers") { ServersContent(model, demo.copy(conn = Conn(Phase.On, "1"), testing = Testing("real", 4, 9)), Status.On, Pick("Alpha"), it) }

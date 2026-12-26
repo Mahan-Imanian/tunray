@@ -5,7 +5,7 @@ package app.tunray.android
 
 import app.tunray.android.engine.Notice
 
-data class Message(val title: String, val body: String? = null, val detail: String? = null, val error: Boolean = true)
+data class Message(val title: String, val body: String? = null, val detail: String? = null, val error: Boolean = true, val filtered: Boolean = false)
 
 /** What happened and what to do next, in the app's language. The codes are the engine's (`cause_of` in vpnd). */
 fun explain(n: Notice): Message {
@@ -31,9 +31,9 @@ fun explain(n: Notice): Message {
         "vpn_permission" -> Message(t("Android didn't allow the VPN"), t("Another app may be set as the always-on VPN. Check Android's VPN settings, then connect again."))
         "no_servers" -> Message(t("No servers yet"), t("Add a subscription or a link first."))
         "none_answered" -> Message(t("No server answered"), t("Your servers may be blocked on this network. Update the subscription, or try another group or network."))
-        "connect_failed" -> Message(t("Couldn't connect to {name}", "name" to name), body, n.detail.takeIf { body == null })
-        "switch_failed" -> Message(t("{name} didn't answer", "name" to name), body)
-        "server_down" -> Message(t("Your server isn't answering"), network ?: t("TunRay is looking for another one."))
+        "connect_failed" -> Message(t("Couldn't connect to {name}", "name" to name), body, n.detail.takeIf { body == null }, filtered = n.diagnosis == "filtered")
+        "switch_failed" -> Message(t("{name} didn't answer", "name" to name), body, filtered = n.diagnosis == "filtered")
+        "server_down" -> Message(t("Your server isn't answering"), network ?: t("TunRay is looking for another one."), filtered = n.diagnosis == "filtered")
         "sub_expiring" -> if (n.amount == 0L) Message(t("{name} has expired", "name" to name), t("Renew it with your provider to keep using its servers."))
         else Message(t("{name} expires in {n} days", "name" to name, "n" to (n.amount ?: 0)), t("Renew it with your provider to keep using its servers."))
         "sub_quota" -> Message(t("{name} has used {n}% of its traffic", "name" to name, "n" to (n.amount ?: 0)), t("Renew it with your provider to keep using its servers."))
