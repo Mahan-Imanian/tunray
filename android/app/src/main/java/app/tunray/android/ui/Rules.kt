@@ -106,8 +106,8 @@ fun RulesContent(model: AppModel, routing: Routing, presets: List<Preset>, mode:
                     // With nothing ticked the choice has no effect yet.
                     when (if (apps == 0) AppMode.All else mode) {
                         AppMode.All -> t("Every app uses TunRay")
-                        AppMode.Only -> t("Only {n} apps use TunRay", "n" to apps)
-                        AppMode.Except -> t("{n} apps stay outside", "n" to apps)
+                        AppMode.Only -> t("Apps using TunRay: {n}", "n" to apps)
+                        AppMode.Except -> t("Apps outside TunRay: {n}", "n" to apps)
                     },
                     note = t("Choose apps that use the VPN, or apps that go around it"), icon = R.drawable.ic_squares_2x2,
                 ) { model.pages += Page.Apps }

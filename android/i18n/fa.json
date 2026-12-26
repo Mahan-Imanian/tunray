@@ -82,8 +82,6 @@
   "Continue": "ادامه",
   "Not now": "فعلاً نه",
   "Every app uses TunRay": "همهٔ برنامه‌ها از TunRay استفاده می‌کنند",
-  "Only {n} apps use TunRay": "فقط {n} برنامه از TunRay استفاده می‌کند",
-  "{n} apps stay outside": "{n} برنامه بیرون از TunRay است",
   "Choose apps that use the VPN, or apps that go around it": "برنامه‌هایی را که از VPN می‌گذرند یا نمی‌گذرند انتخاب کنید",
   "Use the rules below": "طبق قوانین زیر",
   "Everything through the server": "همه‌چیز از سرور",
@@ -289,5 +287,7 @@
   "Helps when a network blocks servers by name. Turn it on if servers won't connect.": "وقتی شبکه سرورها را از روی نامشان می‌بندد کمک می‌کند. اگر سرورها وصل نمی‌شوند، روشنش کنید.",
   "The first rule that matches wins.": "اولین قانون منطبق اعمال می‌شود.",
   "The button below turns on “Get past site filters”.": "دکمهٔ پایین «عبور از فیلتر سایت‌ها» را روشن می‌کند.",
-  "The camera didn't start. Open a picture of the code instead.": "دوربین روشن نشد. به‌جای آن، تصویر کد را باز کنید."
+  "The camera didn't start. Open a picture of the code instead.": "دوربین روشن نشد. به‌جای آن، تصویر کد را باز کنید.",
+  "Apps using TunRay: {n}": "برنامه‌های داخل TunRay: {n}",
+  "Apps outside TunRay: {n}": "برنامه‌های بیرون از TunRay: {n}"
 }

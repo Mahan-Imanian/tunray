@@ -82,8 +82,6 @@
   "Continue": "继续",
   "Not now": "暂不",
   "Every app uses TunRay": "所有应用都使用 TunRay",
-  "Only {n} apps use TunRay": "仅 {n} 个应用使用 TunRay",
-  "{n} apps stay outside": "{n} 个应用不经过 TunRay",
   "Choose apps that use the VPN, or apps that go around it": "选择使用 VPN 或绕过 VPN 的应用",
   "Use the rules below": "按下方规则",
   "Everything through the server": "全部经由服务器",
@@ -289,5 +287,7 @@
   "Helps when a network blocks servers by name. Turn it on if servers won't connect.": "当网络按名称屏蔽服务器时有用。如果服务器连不上，请打开它。",
   "The first rule that matches wins.": "以第一条匹配的规则为准。",
   "The button below turns on “Get past site filters”.": "下方按钮会打开“绕过网站过滤”。",
-  "The camera didn't start. Open a picture of the code instead.": "相机无法启动。请改为打开二维码图片。"
+  "The camera didn't start. Open a picture of the code instead.": "相机无法启动。请改为打开二维码图片。",
+  "Apps using TunRay: {n}": "使用 TunRay 的应用：{n}",
+  "Apps outside TunRay: {n}": "不经过 TunRay 的应用：{n}"
 }

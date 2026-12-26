@@ -82,8 +82,6 @@
   "Continue": "Продолжить",
   "Not now": "Не сейчас",
   "Every app uses TunRay": "Все приложения через TunRay",
-  "Only {n} apps use TunRay": "Через TunRay только выбранные: {n}",
-  "{n} apps stay outside": "Вне TunRay приложений: {n}",
   "Choose apps that use the VPN, or apps that go around it": "Выберите приложения, которые идут через VPN или в обход",
   "Use the rules below": "По правилам ниже",
   "Everything through the server": "Всё через сервер",
@@ -293,5 +291,7 @@
   "Helps when a network blocks servers by name. Turn it on if servers won't connect.": "Помогает, если сеть блокирует серверы по имени. Включите, если серверы не подключаются.",
   "The first rule that matches wins.": "Срабатывает первое подходящее правило.",
   "The button below turns on “Get past site filters”.": "Кнопка ниже включает «Обход фильтров по сайтам».",
-  "The camera didn't start. Open a picture of the code instead.": "Камера не запустилась. Откройте картинку с кодом."
+  "The camera didn't start. Open a picture of the code instead.": "Камера не запустилась. Откройте картинку с кодом.",
+  "Apps using TunRay: {n}": "Приложения через TunRay: {n}",
+  "Apps outside TunRay: {n}": "Приложения вне TunRay: {n}"
 }
