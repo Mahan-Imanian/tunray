@@ -67,15 +67,19 @@ pub fn image_path(pid: u32) -> Option<String> {
     Some(std::fs::read_link(format!("/proc/{pid}/exe")).ok()?.to_string_lossy().into_owned())
 }
 
+const SOCK_DIAG_BY_FAMILY: u16 = 20;
 const SOCK_DESTROY: u16 = 21;
 const NETLINK_SOCK_DIAG: i32 = 4;
+const TCP_LISTEN: u8 = 10;
+/// Matches a socket whatever its cookie is.
+const NO_COOKIE: [u8; 8] = [0xff; 8];
 
-/// The request that ends one connection: a netlink header and the kernel's `inet_diag_req_v2`.
-fn request(r: &Row) -> Vec<u8> {
+/// A question about one connection: a netlink header and the kernel's `inet_diag_req_v2`.
+fn request(kind: u16, flags: i32, r: &Row, cookie: [u8; 8]) -> Vec<u8> {
     let mut m = Vec::with_capacity(72);
     m.extend(72u32.to_ne_bytes());
-    m.extend(SOCK_DESTROY.to_ne_bytes());
-    m.extend(((libc::NLM_F_REQUEST | libc::NLM_F_ACK) as u16).to_ne_bytes());
+    m.extend(kind.to_ne_bytes());
+    m.extend(((libc::NLM_F_REQUEST | flags) as u16).to_ne_bytes());
     m.extend([0; 8]);
     m.extend([libc::AF_INET as u8, libc::IPPROTO_TCP as u8, 0, 0]);
     m.extend(u32::MAX.to_ne_bytes());
@@ -85,27 +89,56 @@ fn request(r: &Row) -> Vec<u8> {
         m.extend(ip.octets());
         m.extend([0; 12]);
     }
-    // Any interface, and no cookie: the addresses and ports name the connection.
+    // Any interface.
     m.extend(0u32.to_ne_bytes());
-    m.extend([0xff; 8]);
+    m.extend(cookie);
     m
 }
 
-/// 0, or the system's error number.
-pub fn delete(r: &Row) -> u32 {
-    let msg = request(r);
+/// The kernel's answer, or the system's error number.
+fn ask(msg: &[u8]) -> Result<Vec<u8>, u32> {
     let errno = || std::io::Error::last_os_error().raw_os_error().unwrap_or(1) as u32;
+    let mut answer = vec![0u8; 1024];
     // SAFETY: a netlink socket used for one request and its answer, then closed. The buffers outlive the calls.
-    unsafe {
+    let got = unsafe {
         let fd = libc::socket(libc::AF_NETLINK, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, NETLINK_SOCK_DIAG);
         if fd < 0 {
-            return errno();
+            return Err(errno());
         }
-        let mut answer = [0u8; 256];
-        let ok = libc::send(fd, msg.as_ptr().cast(), msg.len(), 0) == msg.len() as isize && libc::recv(fd, answer.as_mut_ptr().cast(), answer.len(), 0) >= 20;
-        let rc = if ok { i32::from_ne_bytes([answer[16], answer[17], answer[18], answer[19]]).unsigned_abs() } else { errno() };
+        let sent = libc::send(fd, msg.as_ptr().cast(), msg.len(), 0) == msg.len() as isize;
+        let got = if sent { libc::recv(fd, answer.as_mut_ptr().cast(), answer.len(), 0) } else { -1 };
+        let got = if got < 20 { Err(errno()) } else { Ok(got as usize) };
         libc::close(fd);
-        rc
+        got?
+    };
+    answer.truncate(got);
+    if u16::from_ne_bytes([answer[4], answer[5]]) == libc::NLMSG_ERROR as u16 {
+        let code = i32::from_ne_bytes([answer[16], answer[17], answer[18], answer[19]]).unsigned_abs();
+        return if code == 0 { Ok(answer) } else { Err(code) };
+    }
+    Ok(answer)
+}
+
+/// The cookie that names this connection's socket, or None once the connection is gone. The kernel then answers with
+/// the socket listening on the local port, and that one has to stay.
+fn cookie(r: &Row) -> Result<Option<[u8; 8]>, u32> {
+    let answer = match ask(&request(SOCK_DIAG_BY_FAMILY, 0, r, NO_COOKIE)) {
+        Ok(a) => a,
+        Err(e) if e == libc::ENOENT as u32 => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    // After the header, `inet_diag_msg` has the state in its second byte and the cookie at byte 44.
+    let (Some(&state), Some(cookie)) = (answer.get(17), answer.get(60..68)) else { return Err(libc::EPROTO as u32) };
+    Ok((state != TCP_LISTEN).then(|| cookie.try_into().unwrap_or(NO_COOKIE)))
+}
+
+/// 0, also for a connection that ended by itself, or the system's error number.
+pub fn delete(r: &Row) -> u32 {
+    let gone = [libc::ENOENT as u32, libc::ESTALE as u32];
+    match cookie(r).and_then(|c| c.map_or(Ok(Vec::new()), |c| ask(&request(SOCK_DESTROY, libc::NLM_F_ACK, r, c)))) {
+        Ok(_) => 0,
+        Err(e) if gone.contains(&e) => 0,
+        Err(e) => e,
     }
 }
 
@@ -126,7 +159,7 @@ mod tests {
 
     #[test]
     fn the_request_has_the_size_the_kernel_expects() {
-        assert_eq!(request(&parse(LINE)[0].0).len(), 72);
+        assert_eq!(request(SOCK_DESTROY, libc::NLM_F_ACK, &parse(LINE)[0].0, NO_COOKIE).len(), 72);
     }
 
     #[test]
@@ -135,5 +168,39 @@ mod tests {
         let port = l.local_addr().unwrap().port();
         let _c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
         assert!(table().unwrap().iter().any(|r| r.state == 5 && r.remote_port == port && r.pid == std::process::id()));
+    }
+
+    #[test]
+    fn a_connection_that_ended_is_not_mistaken_for_its_listener() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let row = Row { state: 5, local: Ipv4Addr::LOCALHOST, local_port: port, remote: Ipv4Addr::LOCALHOST, remote_port: c.local_addr().unwrap().port(), pid: 0 };
+        let (server, _) = l.accept().unwrap();
+        let open = cookie(&row).unwrap().expect("the open connection has a cookie");
+        assert_ne!(open, NO_COOKIE);
+        // No connection comes from port 1.
+        let ended = Row { remote_port: 1, ..row };
+        assert!(ask(&request(SOCK_DIAG_BY_FAMILY, 0, &ended, NO_COOKIE)).is_ok(), "the kernel answers with the listener");
+        assert_eq!(cookie(&ended), Ok(None));
+        assert_eq!(delete(&ended), 0);
+        drop((server, c));
+        assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_ok(), "the port still answers");
+    }
+
+    /// Needs root: `sudo -E cargo test -p vpn-svc --bin tunray-svc -- --ignored resetting_both_ends`.
+    #[test]
+    #[ignore = "needs root"]
+    fn resetting_both_ends_keeps_the_port_open() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        for _ in 0..20 {
+            let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+            let _s = l.accept().unwrap();
+            let done = super::super::reset_loopback(&[port], &[]).unwrap();
+            assert_eq!((done.failed, done.reset >= 2), (0, true));
+            assert!(std::io::Read::read(&mut c, &mut [0; 1]).is_err(), "the connection was reset");
+        }
+        assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_ok(), "the port still answers");
     }
 }
