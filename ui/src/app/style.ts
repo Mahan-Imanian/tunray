@@ -1510,4 +1510,77 @@ export const CSS = `
 @media (max-width:1100px) { .hy .search kbd { display:none; } }
 .hy .skip { position:fixed; top:8px; inset-inline-start:8px; z-index:100; height:36px; padding:0 14px; border:0; border-radius:8px; background:var(--md-primary); color:var(--md-on-primary); font-weight:600; cursor:pointer; transform:translateY(-200%); }
 .hy .skip:focus-visible { transform:none; outline:2px solid var(--md-on-surface); outline-offset:2px; }
+
+/* The mode's name under its icon in the rail. */
+.hy .side.rail .cm-mode { width:76px; height:44px; padding:0 2px; flex-direction:column; justify-content:center; gap:3px; font-size:12px; line-height:16px; }
+.hy .cm-mode > span { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media (max-height: 700px) {
+  .hy .side.rail .cm-warn ~ .cm-head .cm-time { display:none; }
+  /* Pages scroll in a very short window, so the main button stays in reach. */
+  .hy .side.rail nav { flex:1 1 0; min-height:0; height:auto; overflow-y:auto; scrollbar-width:none; }
+  .hy .side.rail nav > * { flex:none; }
+  .hy .side.rail .cm.rail { flex:none; }
+}
+
+.hy .addrule .field input { text-overflow:ellipsis; }
+@media (max-width:1100px) {
+  .hy .addrule .choice { grid-auto-columns:auto !important; }
+  .hy .addrule .choice button { padding:0 10px !important; }
+}
+
+/* Charts: the scale's top value sits on its line, the window's length under it. */
+.hy .spark-max { position:absolute; top:0; inset-inline-start:0; font-size:12px; line-height:14px; color:var(--t2); font-variant-numeric:tabular-nums; pointer-events:none; }
+.hy .spark-x { display:flex; justify-content:space-between; margin-top:4px; font-size:12px; line-height:16px; color:var(--t2); }
+.hy .stats span > .swatch { display:inline-block; width:10px; height:3px; border-radius:2px; margin-inline-end:6px; vertical-align:middle; }
+
+/* A window this narrow only happens with a large display scale. The details go under the list. */
+@media (max-width:760px) {
+  .hy .side.rail { width:76px; padding-inline:4px; }
+  .hy .side.rail .cm-mode { width:68px; }
+  .hy .bar { height:auto; flex-wrap:wrap; gap:8px; padding:14px 14px 10px; }
+  .hy .bar > div:first-child { flex:1 0 100%; }
+  .hy .bar .search { flex:1 1 140px; width:auto; min-width:0; }
+  .hy .body { flex-direction:column; }
+  .hy .body > .listwrap { min-height:0; }
+  .hy .body > .insp { width:auto; flex:0 1 46%; min-height:0; border-inline:0; border-top:1px solid var(--line); padding:14px; }
+  .hy .cols, .hy .cols.with-speed { grid-template-columns:92px minmax(0,1fr); }
+  .hy .row > :is(.tags, .act, .spdc), .hy .thead.cols > :nth-child(n+3) { display:none !important; }
+  .hy .bar > [style*="flex"] { display:none; }
+  .hy .row2 { height:auto; flex-wrap:wrap; row-gap:0; padding-bottom:6px; }
+  .hy .row2 > .tabs { flex:1 0 100%; }
+  .hy .row2 .speed-all .lbl { display:none; }
+  .hy .acols { grid-template-columns:minmax(0,1fr) auto auto; }
+  .hy .acols > :is(:nth-child(3), :nth-child(4), :nth-child(5)) { display:none; }
+  .hy .tabs { overflow-x:auto; scrollbar-width:none; }
+  .hy .tabs > * { flex:none; }
+  .hy .ov { grid-template-columns:minmax(0,1fr); }
+  .hy .ov > * { grid-column:1 / -1 !important; }
+  .hy .hero-top { flex-wrap:wrap; }
+  .hy .card-h { flex-wrap:wrap; }
+  .hy .pg > .stack, .hy .pg > .ov, .hy .set-col { padding-inline:14px; }
+  .hy .addrule { flex-wrap:wrap; }
+  .hy .addrule .field.labeled { flex:1 0 100%; }
+  .hy .srow { flex-wrap:wrap; }
+  .hy .thead .resort { display:none; }
+  .hy .bar .sub, .hy .acols .th { min-width:0; }
+}
+@media (max-width:600px) { :root[dir=rtl] [data-sonner-toaster] { width:auto; } }
+
+/* Windows contrast themes drop backgrounds and shadows, which draw most states here. */
+@media (forced-colors: active) {
+  :is(.hy, .hy-dlg) :is(button, input, textarea, .field, .search, .picker) { border:1px solid ButtonBorder; }
+  :is(.hy, .hy-dlg) :is(.field, .search) input { border:0; }
+  :is(.hy, .hy-dlg) .choice { border:1px solid ButtonBorder; }
+  :is(.hy, .hy-dlg) :is(.choice, .tabs) button[aria-checked="true"], :is(.hy, .hy-dlg) :is(.tile, .probe-opt, .add-src)[aria-checked=true], .add-dlg .add-src[aria-selected=true], .hy .nav[aria-current], .hy .set-nav button[aria-current] {
+    forced-color-adjust:none; background:Highlight !important; color:HighlightText !important; }
+  :is(.hy, .hy-dlg) :is(.choice, .tabs) button[aria-checked="true"] *, :is(.hy, .hy-dlg) .tile[aria-checked=true] *, .hy .nav[aria-current] *, .add-dlg .add-src[aria-selected=true] * { background:none !important; color:HighlightText !important; }
+  .hy [data-slot=switch], .hy-dlg [data-slot=switch] { forced-color-adjust:none; border:2px solid ButtonText !important; background:ButtonFace !important; box-shadow:none !important; }
+  .hy [data-slot=switch] [data-slot=switch-thumb], .hy-dlg [data-slot=switch] [data-slot=switch-thumb] { background:ButtonText !important; }
+  .hy [data-slot=switch][data-checked], .hy-dlg [data-slot=switch][data-checked] { background:Highlight !important; }
+  .hy [data-slot=switch][data-checked] [data-slot=switch-thumb], .hy-dlg [data-slot=switch][data-checked] [data-slot=switch-thumb] { background:HighlightText !important; }
+  .hy .row { border:2px solid transparent; }
+  .hy .row:is(.active, .picked) { border-color:Highlight; }
+  .hy .list:focus-visible .row.active { outline:2px solid ButtonText; outline-offset:-4px; }
+  .hy .btn:disabled, .hy .cm-btn:disabled { color:GrayText; border-color:GrayText; }
+}
 `

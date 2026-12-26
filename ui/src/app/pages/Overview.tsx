@@ -153,7 +153,7 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
                   <span>{t('Missed checks')}</span>
                 </div>
               </div>
-              <Sparkline points={health} />
+              <Sparkline points={health} span={30 * 60_000} since={t('{n} min ago', { n: 30 })} />
             </>
           ) : (
             <div className="card-empty">{on ? t('The first checks arrive within a minute of connecting.') : t('Connect to see how your server holds up over time.')}</div>
@@ -169,11 +169,11 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
                   <div className="stats four" aria-live="off">
                     <div>
                       <b>{tr.now ? rate(counted.down_per_sec) : '–'}</b>
-                      <span>{t('Download speed')}</span>
+                      <span><i className="swatch" style={{ background: 'var(--accent-ink)' }} aria-hidden />{t('Download speed')}</span>
                     </div>
                     <div>
                       <b>{tr.now ? rate(counted.up_per_sec) : '–'}</b>
-                      <span>{t('Upload speed')}</span>
+                      <span><i className="swatch" style={{ background: 'var(--org-t)' }} aria-hidden />{t('Upload speed')}</span>
                     </div>
                     <div>
                       <b>{size(counted.down_total)}</b>
@@ -186,7 +186,9 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
                   </div>
                   {downPts.length >= 2 && (
                     <Sparkline
-                      height={56}
+                      height={64}
+                      span={60_000}
+                      since={t('{n} s ago', { n: 60 })}
                       points={downPts}
                       format={rate}
                       floor={50_000}
