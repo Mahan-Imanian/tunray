@@ -117,6 +117,8 @@ class MainActivity : ComponentActivity() {
 
     private fun handle(intent: Intent) {
         when (intent.action) {
+        // Opened again from the recent apps, the activity gets what first opened it, which was dealt with then.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
             // The activity is open to other apps, but only TunRay's own tile may connect.
             CONNECT -> if (intent.getStringExtra(KEY) == key) connect()
             SERVERS -> model.open(Tab.Servers)
