@@ -84,6 +84,10 @@ While it looks, TunRay shows every address it tries and how many answered.
 Some phones close apps in the background to save power. If that happens, open
 **Settings › Battery** and let TunRay run without limits.
 
+On Android 9 with a network cable, Android can turn Ethernet off when a VPN
+starts and leave it off. TunRay then says it is waiting for the internet.
+Unplug the cable and plug it in again; it can take two tries.
+
 ## Rules
 
 - **Apps:** every app uses the VPN, only the apps you pick, or all except those.

@@ -79,8 +79,8 @@ object NetworkWatch {
     }
 
     /**
-     * Android 9 can turn Ethernet off when a VPN opens, although it was asked to keep it, and then leaves it off. Only
-     * a new request brings it back.
+     * Android 9 can turn Ethernet off when a VPN opens, although it was asked to keep it, and then leaves it off. All
+     * an app can do is ask again, which doesn't always bring it back.
      */
     private val askAgain: Runnable = object : Runnable {
         override fun run() {
