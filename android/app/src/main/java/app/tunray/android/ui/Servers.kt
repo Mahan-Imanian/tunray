@@ -3,6 +3,8 @@
 
 package app.tunray.android.ui
 
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import app.tunray.android.byDelay
 import app.tunray.android.unit
 import androidx.compose.ui.unit.sp
@@ -442,7 +444,7 @@ private fun TestProgress(test: Testing, modifier: Modifier, onStop: () -> Unit) 
             .heightIn(min = 48.dp).padding(start = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(if (test.total > 0) t("Testing {done} of {total}", "done" to test.done, "total" to test.total) else t("Testing…"), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge.tabular, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(if (test.total > 0) t("Testing {done} of {total}", "done" to test.done, "total" to test.total) else t("Testing…"), Modifier.weight(1f).semantics { if (test.total > 0) progressBarRangeInfo = ProgressBarRangeInfo(test.done.toFloat() / test.total, 0f..1f) }, style = MaterialTheme.typography.labelLarge.tabular, maxLines = 1, overflow = TextOverflow.Ellipsis)
         // Only this stops a long test, so a stray tap on the bar doesn't.
         IconAction(R.drawable.ic_x_mark, t("Stop"), onClick = onStop)
     }
