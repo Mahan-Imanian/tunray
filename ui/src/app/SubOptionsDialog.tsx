@@ -82,54 +82,56 @@ export function SubOptionsDialog({ sub, subs, servers, call, onClose }: { sub: S
         </div>
         {cur && (
           <form
-            className="auth-form"
+            className="auth-form sub-form"
             onSubmit={(e) => {
               e.preventDefault()
               void save()
             }}
           >
-            <label>
-              {t('User-Agent')}
-              <input value={cur.ua} onChange={(e) => setDraft({ ...cur, ua: e.target.value, error: undefined })} placeholder={t('Default')} spellCheck={false} dir="ltr" aria-invalid={!uaOk || undefined} aria-describedby="sub-ua-note" />
-            </label>
-            <p id="sub-ua-note" className={`link-seen${uaOk ? '' : ' no'}`}>
-              {uaOk ? t("Some providers send a different list to each app. Leave it empty to send TunRay's own.") : t('A User-Agent can have up to 200 plain characters: English letters, digits, spaces and punctuation')}
-            </p>
-            <label className="sub-device">
-              {t('Send a device id')}
-              <Switch checked={cur.device} onCheckedChange={(device) => setDraft({ ...cur, device, error: undefined })} aria-describedby="sub-device-note" />
-            </label>
-            <p id="sub-device-note" className="link-seen">
-              {t('For providers that limit the number of devices. The id is a random value made on this PC for this provider only.')}
-            </p>
-            <label>
-              {t('Only keep servers whose name matches')}
-              <input value={cur.filter} onChange={(e) => setDraft({ ...cur, filter: e.target.value, error: undefined })} placeholder="Germany|NL" spellCheck={false} dir="ltr" aria-invalid={(seen && 'bad' in seen) || undefined} aria-describedby="sub-filter-note" />
-            </label>
-            <p id="sub-filter-note" className={`link-seen${seen && 'bad' in seen ? ' no' : ''}`} aria-live="polite">
-              {seen && 'bad' in seen
-                ? t("That name filter isn't a pattern TunRay can read")
-                : !seen || !names.length
-                  ? t('A regular expression, case ignored. Start it with ! to drop the servers that match instead. Leave it empty to keep them all.')
-                  : t('Keeps {kept} of the {total} servers in your list now.', { kept: seen.kept, total: names.length })}
-            </p>
-            <div className="auth-field">
-              <span id="sub-entry">{t('Entry server')}</span>
-              <Picker
-                aria-labelledby="sub-entry"
-                aria-describedby="sub-entry-note"
-                value={cur.entry}
-                onChange={(entry) => setDraft({ ...cur, entry, error: undefined })}
-                items={[
-                  { value: '', label: t('None: connect to its servers directly') },
-                  ...(cur.entry && !choices.some((s) => s.id === cur.entry) ? [{ value: cur.entry, label: t('A server that is no longer in your list') }] : []),
-                  ...choices.map((s) => ({ value: s.id, label: s.name, hint: [s.group, s.protocol].filter(Boolean).join(' · '), meta: s.real?.result === 'ok' ? ms(s.real.ms) : s.real?.result === 'failed' ? <i>{t('failed')}</i> : undefined })),
-                ]}
-              />
+            <div className="sub-fields">
+              <label>
+                {t('User-Agent')}
+                <input value={cur.ua} onChange={(e) => setDraft({ ...cur, ua: e.target.value, error: undefined })} placeholder={t('Default')} spellCheck={false} dir="ltr" aria-invalid={!uaOk || undefined} aria-describedby="sub-ua-note" />
+              </label>
+              <p id="sub-ua-note" className={`link-seen${uaOk ? '' : ' no'}`}>
+                {uaOk ? t("Some providers send a different list to each app. Leave it empty to send TunRay's own.") : t('A User-Agent can have up to 200 plain characters: English letters, digits, spaces and punctuation')}
+              </p>
+              <label className="sub-device">
+                {t('Send a device id')}
+                <Switch checked={cur.device} onCheckedChange={(device) => setDraft({ ...cur, device, error: undefined })} aria-describedby="sub-device-note" />
+              </label>
+              <p id="sub-device-note" className="link-seen">
+                {t('For providers that limit the number of devices. The id is a random value made on this PC for this provider only.')}
+              </p>
+              <label>
+                {t('Only keep servers whose name matches')}
+                <input value={cur.filter} onChange={(e) => setDraft({ ...cur, filter: e.target.value, error: undefined })} placeholder="Germany|NL" spellCheck={false} dir="ltr" aria-invalid={(seen && 'bad' in seen) || undefined} aria-describedby="sub-filter-note" />
+              </label>
+              <p id="sub-filter-note" className={`link-seen${seen && 'bad' in seen ? ' no' : ''}`} aria-live="polite">
+                {seen && 'bad' in seen
+                  ? t("That name filter isn't a pattern TunRay can read")
+                  : !seen || !names.length
+                    ? t('A regular expression, case ignored. Start it with ! to drop the servers that match instead. Leave it empty to keep them all.')
+                    : t('Keeps {kept} of the {total} servers in your list now.', { kept: seen.kept, total: names.length })}
+              </p>
+              <div className="auth-field">
+                <span id="sub-entry">{t('Entry server')}</span>
+                <Picker
+                  aria-labelledby="sub-entry"
+                  aria-describedby="sub-entry-note"
+                  value={cur.entry}
+                  onChange={(entry) => setDraft({ ...cur, entry, error: undefined })}
+                  items={[
+                    { value: '', label: t('None: connect to its servers directly') },
+                    ...(cur.entry && !choices.some((s) => s.id === cur.entry) ? [{ value: cur.entry, label: t('A server that is no longer in your list') }] : []),
+                    ...choices.map((s) => ({ value: s.id, label: s.name, hint: [s.group, s.protocol].filter(Boolean).join(' · '), meta: s.real?.result === 'ok' ? ms(s.real.ms) : s.real?.result === 'failed' ? <i>{t('failed')}</i> : undefined })),
+                  ]}
+                />
+              </div>
+              <p id="sub-entry-note" className="link-seen">
+                {t("Its servers are reached through this server, for servers that are blocked where you are. Pick a WARP server for providers that turn away addresses from your country. Some apps call it the previous proxy.")}
+              </p>
             </div>
-            <p id="sub-entry-note" className="link-seen">
-              {t("Its servers are reached through this server, for servers that are blocked where you are. Pick a WARP server for providers that turn away addresses from your country. Some apps call it the previous proxy.")}
-            </p>
             {cur.error && (
               <p className="auth-err" role="alert">
                 {cur.error}

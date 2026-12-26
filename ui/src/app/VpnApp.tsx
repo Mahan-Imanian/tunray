@@ -657,6 +657,7 @@ export default function VpnApp() {
 
   const removePicked = () => {
     if (!bulkConfirm) {
+      setConfirmRemove(null)
       setBulkConfirm(true)
       return
     }
@@ -672,7 +673,7 @@ export default function VpnApp() {
     if (kept) toast(t('Kept the server you are connected to'), { description: t('Disconnect first to remove it.'), duration: 3000 })
     if (!ids.length) return
     moveOff(new Set(ids))
-    void call({ type: 'remove', ids }).then(() => setAnnounce(t('Removed {n} servers', { n: ids.length })))
+    void call({ type: 'remove', ids }).then(() => setAnnounce(ids.length === 1 ? t('Removed {name}', { name: byId.get(ids[0])?.name ?? '' }) : t('Removed {n} servers', { n: ids.length })))
   }
 
   // Removing the live server disconnects, so it asks first instead of doing it silently.
@@ -696,7 +697,6 @@ export default function VpnApp() {
       setBulkConfirm(false)
       setAskedByKey(byKey)
       setConfirmRemove(id)
-      setTimeout(() => setConfirmRemove((c) => (c === id ? null : c)), 4000)
       return
     }
     setConfirmRemove(null)
@@ -767,7 +767,7 @@ export default function VpnApp() {
         removePicked()
       } else if (cur) {
         if (cur.id !== liveId && confirmRemove !== cur.id) setAnnounce(t('Press Delete again to remove {name}', { name: cur.name }))
-        remove(cur.id)
+        remove(cur.id, true)
       }
     }
     else if (e.key === 'Enter' && sel) connect(sel, { fromList: true })
@@ -1262,11 +1262,6 @@ export default function VpnApp() {
                     >
                       {t('Delay')} {sortBy !== 'delay' || sortDelay === 0 ? <ChevronsUpDown size={12} /> : sortDelay === 1 ? <ArrowUp size={12} /> : <ArrowDown size={12} />}
                     </button>
-                    {stale && (
-                      <button className="resort" onClick={() => setTestsDone((n) => n + 1)} title={t('Results changed since the list was sorted')}>
-                        {t('Re-sort')}
-                      </button>
-                    )}
                   </span>
                   {showSpeed && (
                     <span>
@@ -1280,7 +1275,13 @@ export default function VpnApp() {
                   )}
                   <span>{t('Server')}</span>
                   <span>{t('Protocol')}</span>
-                  <span />
+                  <span className="resort-at">
+                    {stale && (
+                      <button className="resort" onClick={() => setTestsDone((n) => n + 1)} title={t('Results changed since the list was sorted')}>
+                        {t('Re-sort')}
+                      </button>
+                    )}
+                  </span>
                 </div>
                 {rows.length === 0 ? (
                   <div className="empty">
