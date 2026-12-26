@@ -168,7 +168,7 @@ fun Scene(status: Status, dark: Boolean, exit: Dp, modifier: Modifier = Modifier
 
 private fun DrawScope.picture(image: ImageBitmap?, at: Offset, wide: Float, alpha: Float = 1f, tone: ColorFilter? = null) = if (image == null) Unit else drawImage(
     image, dstOffset = IntOffset(at.x.roundToInt(), at.y.roundToInt()), dstSize = IntSize(wide.roundToInt(), (wide * TALL).roundToInt()),
-    alpha = alpha.coerceIn(0f, 1f), filterQuality = FilterQuality.Low, colorFilter = tone,
+    alpha = alpha.coerceIn(0f, 1f), filterQuality = if (wide > image.width) FilterQuality.Medium else FilterQuality.Low, colorFilter = tone,
 )
 
 /** Turns teal into amber by trading its channels. Each row adds up to one, so greys stay grey. */
