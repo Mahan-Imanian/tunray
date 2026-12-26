@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -47,7 +46,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,7 +57,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
@@ -285,7 +282,7 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
     }
     if (prints) {
         PickSheet(
-            t("Default TLS fingerprint"), t("The browser your TLS servers see TunRay as, for links that name none. Links that name one keep it. Xray default keeps what TunRay did before. No disguise is the easiest to spot."),
+            t("Default TLS fingerprint"), t("Which browser TunRay looks like to TLS servers. Used only when a link doesn't say. No disguise is the easiest to spot."),
             fingerprints(), s.text("default_fingerprint"), { prints = false },
         ) { model.setting { put("default_fingerprint", it) } }
     }

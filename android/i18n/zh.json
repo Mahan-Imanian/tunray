@@ -255,7 +255,6 @@
   "TunRay keeps trying to reconnect. Disconnect to let traffic out.": "TunRay 会继续尝试重新连接。断开即可放行流量。",
   "Your apps are kept off the internet while TunRay tries again.": "TunRay 重试期间，应用无法访问互联网。",
   "Apps get no internet while TunRay tries again, until you disconnect": "TunRay 重试期间应用无法上网，直到您主动断开",
-  "{name} is selected": "已选择 {name}",
   "{ok} of {n} work": "{n} 个中有 {ok} 个可用",
   "On. Apps get no internet whenever TunRay isn't connected.": "已开启。TunRay 未连接时，应用无法上网。",
   "On. Android starts TunRay by itself.": "已开启。Android 会自动启动 TunRay。",
@@ -267,5 +266,9 @@
   "Error": "错误",
   "Warning": "警告",
   "None": "无",
-  "Android keeps apps off the internet until TunRay connects": "在 TunRay 连接之前，Android 会阻止应用上网"
+  "Android keeps apps off the internet until TunRay connects": "在 TunRay 连接之前，Android 会阻止应用上网",
+  "Which browser TunRay looks like to TLS servers. Used only when a link doesn't say. No disguise is the easiest to spot.": "TunRay 在 TLS 服务器看来像哪种浏览器。仅在链接未指定时使用。“不伪装”最容易被识别。",
+  "Apps using the VPN wait until it's back.": "使用 VPN 的应用会等待连接恢复。",
+  "Choose another server": "选择其他服务器",
+  "Update": "更新"
 }

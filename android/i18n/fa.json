@@ -255,7 +255,6 @@
   "TunRay keeps trying to reconnect. Disconnect to let traffic out.": "TunRay همچنان برای اتصال دوباره تلاش می‌کند. برای باز شدن ترافیک، اتصال را قطع کنید.",
   "Your apps are kept off the internet while TunRay tries again.": "تا وقتی TunRay دوباره تلاش می‌کند، برنامه‌ها به اینترنت دسترسی ندارند.",
   "Apps get no internet while TunRay tries again, until you disconnect": "تا وقتی TunRay دوباره تلاش می‌کند برنامه‌ها اینترنت ندارند، مگر اینکه اتصال را قطع کنید",
-  "{name} is selected": "{name} انتخاب شد",
   "{ok} of {n} work": "{ok} از {n} سرور کار می‌کند",
   "On. Apps get no internet whenever TunRay isn't connected.": "روشن. هر وقت TunRay وصل نباشد، برنامه‌ها اینترنت ندارند.",
   "On. Android starts TunRay by itself.": "روشن. اندروید خودش TunRay را اجرا می‌کند.",
@@ -267,5 +266,9 @@
   "Error": "خطا",
   "Warning": "هشدار",
   "None": "هیچ‌کدام",
-  "Android keeps apps off the internet until TunRay connects": "اندروید تا وقتی TunRay وصل نشود، اینترنت برنامه‌ها را می‌بندد"
+  "Android keeps apps off the internet until TunRay connects": "اندروید تا وقتی TunRay وصل نشود، اینترنت برنامه‌ها را می‌بندد",
+  "Which browser TunRay looks like to TLS servers. Used only when a link doesn't say. No disguise is the easiest to spot.": "TunRay برای سرورهای TLS شبیه کدام مرورگر باشد. فقط وقتی به کار می‌رود که لینک چیزی نگفته باشد. «بدون پوشش» از همه راحت‌تر شناسایی می‌شود.",
+  "Apps using the VPN wait until it's back.": "برنامه‌هایی که از VPN استفاده می‌کنند تا برگشتن آن منتظر می‌مانند.",
+  "Choose another server": "انتخاب سرور دیگر",
+  "Update": "به‌روزرسانی"
 }

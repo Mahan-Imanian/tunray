@@ -259,7 +259,6 @@
   "TunRay keeps trying to reconnect. Disconnect to let traffic out.": "TunRay продолжает переподключаться. Отключитесь, чтобы открыть трафик.",
   "Your apps are kept off the internet while TunRay tries again.": "Пока TunRay пробует снова, приложения не выходят в интернет.",
   "Apps get no internet while TunRay tries again, until you disconnect": "Пока TunRay пробует снова, интернета у приложений нет. Отключитесь, чтобы его вернуть",
-  "{name} is selected": "Выбрано: {name}",
   "{ok} of {n} work": "Работают {ok} из {n}",
   "On. Apps get no internet whenever TunRay isn't connected.": "Включено. Пока TunRay не подключён, у приложений нет интернета.",
   "On. Android starts TunRay by itself.": "Включено. Android сам запускает TunRay.",
@@ -271,5 +270,9 @@
   "Error": "Ошибка",
   "Warning": "Предупреждение",
   "None": "Нет",
-  "Android keeps apps off the internet until TunRay connects": "Android не пускает приложения в интернет, пока TunRay не подключится"
+  "Android keeps apps off the internet until TunRay connects": "Android не пускает приложения в интернет, пока TunRay не подключится",
+  "Which browser TunRay looks like to TLS servers. Used only when a link doesn't say. No disguise is the easiest to spot.": "На какой браузер TunRay похож для TLS-серверов. Действует, только если в ссылке это не указано. «Без маскировки» заметнее всего.",
+  "Apps using the VPN wait until it's back.": "Приложения, которые идут через VPN, ждут его возвращения.",
+  "Choose another server": "Выбрать другой сервер",
+  "Update": "Обновить"
 }
