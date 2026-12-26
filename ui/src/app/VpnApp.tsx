@@ -1675,6 +1675,11 @@ function Onboarding({ onPick }: { onPick: (source: Source) => void }) {
       <h2>{t('Add your servers')}</h2>
       <p>{t('TunRay connects through servers. Paste share links or a subscription URL, bring over what you already use in another app, or let TunRay set up WARP for you.')}</p>
       <div className="onb-grid">
+        <button className="onb-card" onClick={() => onPick('warp')}>
+          <Cloud size={20} aria-hidden />
+          <span className="t">{t('No servers yet?')}</span>
+          <span className="d">{t("Use WARP, Cloudflare's free VPN. TunRay finds what works on your internet.")}</span>
+        </button>
         <button className="onb-card" onClick={() => onPick('paste')}>
           <ClipboardPaste size={20} aria-hidden />
           <span className="t">{t('Paste links')}</span>
@@ -1691,11 +1696,6 @@ function Onboarding({ onPick }: { onPick: (source: Source) => void }) {
           <Database size={20} aria-hidden />
           <span className="t">{t('Import from another app')}</span>
           <span className="d">{t('Your servers and groups from v2rayN or NekoRay. The other app is only read, never changed.')}</span>
-        </button>
-        <button className="onb-card" onClick={() => onPick('warp')}>
-          <Cloud size={20} aria-hidden />
-          <span className="t">{t('No servers yet?')}</span>
-          <span className="d">{t("Use WARP, Cloudflare's free VPN. TunRay finds what works on your internet.")}</span>
         </button>
       </div>
     </div>

@@ -33,6 +33,7 @@ versions may change behaviour and settings.
 ### Changed
 
 - The WARP setup is quicker. Rounds of tries overlap, what worked on this network before goes first, the checks run at the same time, and a slow request for keys no longer holds up the other ways of getting them.
+- WARP comes first in **Add servers** and on the start page.
 - Shortcut hints no longer sit on the buttons and the search fields. They show in tooltips, menus, the Ctrl+K list and Settings, and every shortcut works as before.
 - The presets for Iranian, Chinese and Russian sites cover far more sites on other domains (187, 194 and 141 entries), from the v2fly domain lists. The Iranian preset also covers `.ایران` and the Russian one `.su`. A preset counts as one rule.
 - Long lists stay quick: the app draws the rows on screen only and shows test results in batches. With an empty search, Ctrl+K lists the 8 fastest servers, and a search shows up to 50.
