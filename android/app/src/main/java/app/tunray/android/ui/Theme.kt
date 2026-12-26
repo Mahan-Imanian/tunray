@@ -75,7 +75,7 @@ private val lightSignal = Signal(Color(0xFF1E9A40), Color(0xFF00776B), Color(0xF
 data class Glass(val fill: Color, val edge: Color, val alarm: Color, val dark: Boolean)
 
 private val darkGlass = Glass(Color(0xB30F1C1E), Color(0x1FFFFFFF), Color(0xFFFF8F80), true)
-private val lightGlass = Glass(Color(0xC7FFFFFF), Color(0xE6FFFFFF), Color(0xFFB3261E), false)
+private val lightGlass = Glass(Color(0xDBFFFFFF), Color(0x24163A36), Color(0xFFB3261E), false)
 val LocalGlass = staticCompositionLocalOf { darkGlass }
 val LocalSignal = staticCompositionLocalOf { darkSignal }
 

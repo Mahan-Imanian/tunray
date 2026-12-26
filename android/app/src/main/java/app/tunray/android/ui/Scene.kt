@@ -3,6 +3,9 @@
 
 package app.tunray.android.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ColorFilter
 import android.content.res.Resources
 import android.graphics.BitmapFactory
 import androidx.compose.animation.core.Animatable
@@ -119,6 +122,8 @@ fun Scene(status: Status, dark: Boolean, exit: Dp, modifier: Modifier = Modifier
             }
         }
     }
+    // A connection that broke looks broken: its light turns from teal to amber.
+    val amber by animateFloatAsState(if (status == Status.Reconnecting) 1f else 0f, tween(500, easing = FastOutSlowInEasing), label = "amber")
     val shown = remember { Animatable(if (Art[Art.first(status, dark)] != null) 1f else 0f) }
     LaunchedEffect(dark, status) {
         Art.keep(listOf(off, on, shut))
@@ -139,19 +144,21 @@ fun Scene(status: Status, dark: Boolean, exit: Dp, modifier: Modifier = Modifier
         scale(if (rtl) -1f else 1f, 1f) {
             val f = front.value
             val c = closed.value
+            val tone = if (amber > 0f) ColorFilter.colorMatrix(toAmber(amber)) else null
+            val offTone = if (dark) null else deepOff
             if (c < 1f) {
-                if (f < WHOLE) picture(Art[off], at, wide)
-                if (f >= WHOLE) picture(Art[on], at, wide)
+                if (f < WHOLE) picture(Art[off], at, wide, tone = offTone)
+                if (f >= WHOLE) picture(Art[on], at, wide, tone = tone)
                 else if (f > 0f) {
                     val lit = Art[on]
                     // A dimmer band ahead of the light keeps its edge from looking cut out.
-                    clipPath(ring(f + .35f, at, wide), ClipOp.Difference) { picture(lit, at, wide, .45f) }
-                    clipPath(ring(f, at, wide), ClipOp.Difference) { picture(lit, at, wide) }
+                    clipPath(ring(f + .35f, at, wide), ClipOp.Difference) { picture(lit, at, wide, .45f, tone) }
+                    clipPath(ring(f, at, wide), ClipOp.Difference) { picture(lit, at, wide, tone = tone) }
                     // The glow at the end reaches back over the last stretches, so it fades in.
-                    if (f > WHOLE - 1.5f) picture(lit, at, wide, (f - WHOLE + 1.5f) / 1.5f)
+                    if (f > WHOLE - 1.5f) picture(lit, at, wide, (f - WHOLE + 1.5f) / 1.5f, tone)
                 }
             }
-            if (c > 0f) picture(Art[shut], at, wide, c)
+            if (c > 0f) picture(Art[shut], at, wide, c, if (dark) null else deepShut)
         }
         if (veil > 0f) drawRect(ground, alpha = veil)
         // The picture ends above the foot of a tall screen, so its floor runs into the background.
@@ -160,10 +167,27 @@ fun Scene(status: Status, dark: Boolean, exit: Dp, modifier: Modifier = Modifier
     }
 }
 
-private fun DrawScope.picture(image: ImageBitmap?, at: Offset, wide: Float, alpha: Float = 1f) = if (image == null) Unit else drawImage(
+private fun DrawScope.picture(image: ImageBitmap?, at: Offset, wide: Float, alpha: Float = 1f, tone: ColorFilter? = null) = if (image == null) Unit else drawImage(
     image, dstOffset = IntOffset(at.x.roundToInt(), at.y.roundToInt()), dstSize = IntSize(wide.roundToInt(), (wide * TALL).roundToInt()),
-    alpha = alpha.coerceIn(0f, 1f), filterQuality = FilterQuality.Low,
+    alpha = alpha.coerceIn(0f, 1f), filterQuality = FilterQuality.Low, colorFilter = tone,
 )
+
+/** Turns teal into amber by trading its channels. Each row adds up to one, so greys stay grey. */
+private fun toAmber(by: Float): ColorMatrix {
+    val rest = 1 - by
+    return ColorMatrix(floatArrayOf(rest, by, 0f, 0f, 0f, .30f * by, rest + .45f * by, .25f * by, 0f, 0f, by, 0f, rest, 0f, 0f, 0f, 0f, 0f, 1f, 0f))
+}
+
+/** Pulls the light theme's pictures away from the white around them: more contrast, and more colour. */
+private fun deeper(contrast: Float, colour: Float): ColorFilter {
+    val base = 243f * (1 - contrast)
+    val (r, g, b) = listOf(.213f, .715f, .072f).map { it * (1 - colour) * contrast }
+    val own = colour * contrast
+    return ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(r + own, g, b, 0f, base, r, g + own, b, 0f, base, r, g, b + own, 0f, base, 0f, 0f, 0f, 1f, 0f)))
+}
+
+private val deepOff = deeper(1.7f, 1.2f)
+private val deepShut = deeper(1.6f, 1.5f)
 
 /** The outline of the tunnel this many stretches in, from the same camera and bend the pictures were drawn with. */
 private fun ring(n: Float, at: Offset, wide: Float): Path {
