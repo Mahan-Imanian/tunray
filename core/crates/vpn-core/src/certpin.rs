@@ -71,7 +71,7 @@ pub fn insecure_unpinned(p: &Profile) -> bool {
 /// What a failed test or connect of such a server says. The app translates each as a whole sentence.
 pub const INSECURE_REASON: &str =
     "This link turns certificate checks off (insecure=1), which Xray no longer allows. Trust the server's certificate from its menu, or ask your provider for a link with pcs.";
-pub const INSECURE_REASON_NO_PIN: &str = "This link turns certificate checks off (insecure=1), which Xray no longer allows. Ask your provider for a link with pcs.";
+pub const INSECURE_REASON_NO_PIN: &str = "This link turns certificate checks off (insecure=1), which Xray no longer allows. Ask your provider for a link with pinSHA256 or pcs.";
 
 /// The reason to show for a failed test or connect, when the link's insecure=1 is the likely cause.
 pub fn insecure_reason(p: &Profile) -> Option<&'static str> {

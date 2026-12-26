@@ -937,7 +937,7 @@ const dict: Record<string, string> = {
   "Trust certificate": "Доверять сертификату",
   "Certificate trusted. Testing the server again.": "Сертификату доверяем. Проверяем сервер снова.",
   "This link turns certificate checks off (insecure=1), which Xray no longer allows. Trust the server's certificate from its menu, or ask your provider for a link with pcs.": "Эта ссылка отключает проверку сертификата (insecure=1), а Xray больше этого не позволяет. Доверьтесь сертификату сервера из его меню или попросите у провайдера ссылку с pcs.",
-  "This link turns certificate checks off (insecure=1), which Xray no longer allows. Ask your provider for a link with pcs.": "Эта ссылка отключает проверку сертификата (insecure=1), а Xray больше этого не позволяет. Попросите у провайдера ссылку с pcs.",
+  "This link turns certificate checks off (insecure=1), which Xray no longer allows. Ask your provider for a link with pinSHA256 or pcs.": "Эта ссылка отключает проверку сертификата (insecure=1), а Xray больше этого не позволяет. Попросите у провайдера ссылку с pinSHA256 или pcs.",
   "The server didn't accept the connection": "Сервер не принял соединение",
   "The server didn't answer in time": "Сервер не ответил вовремя",
   "The server didn't show a certificate": "Сервер не показал сертификат",

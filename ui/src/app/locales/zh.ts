@@ -937,7 +937,7 @@ const dict: Record<string, string> = {
   "Trust certificate": "信任证书",
   "Certificate trusted. Testing the server again.": "已信任证书。正在重新测试服务器。",
   "This link turns certificate checks off (insecure=1), which Xray no longer allows. Trust the server's certificate from its menu, or ask your provider for a link with pcs.": "这个链接关闭了证书检查（insecure=1），Xray 已不再允许这样做。请在服务器菜单中信任它的证书，或向服务商要一个带 pcs 的链接。",
-  "This link turns certificate checks off (insecure=1), which Xray no longer allows. Ask your provider for a link with pcs.": "这个链接关闭了证书检查（insecure=1），Xray 已不再允许这样做。请向服务商要一个带 pcs 的链接。",
+  "This link turns certificate checks off (insecure=1), which Xray no longer allows. Ask your provider for a link with pinSHA256 or pcs.": "这个链接关闭了证书检查（insecure=1），Xray 已不再允许这样做。请向服务商要一个带 pinSHA256 或 pcs 的链接。",
   "The server didn't accept the connection": "服务器没有接受连接",
   "The server didn't answer in time": "服务器没有及时回应",
   "The server didn't show a certificate": "服务器没有出示证书",

@@ -937,7 +937,7 @@ const dict: Record<string, string> = {
   "Trust certificate": "اعتماد به گواهی",
   "Certificate trusted. Testing the server again.": "به گواهی اعتماد شد. سرور دوباره تست می‌شود.",
   "This link turns certificate checks off (insecure=1), which Xray no longer allows. Trust the server's certificate from its menu, or ask your provider for a link with pcs.": "این لینک بررسی گواهی را خاموش می‌کند (insecure=1)، که Xray دیگر اجازه نمی‌دهد. از منوی سرور به گواهی آن اعتماد کنید، یا از ارائه‌دهنده‌تان لینکی با pcs بخواهید.",
-  "This link turns certificate checks off (insecure=1), which Xray no longer allows. Ask your provider for a link with pcs.": "این لینک بررسی گواهی را خاموش می‌کند (insecure=1)، که Xray دیگر اجازه نمی‌دهد. از ارائه‌دهنده‌تان لینکی با pcs بخواهید.",
+  "This link turns certificate checks off (insecure=1), which Xray no longer allows. Ask your provider for a link with pinSHA256 or pcs.": "این لینک بررسی گواهی را خاموش می‌کند (insecure=1)، که Xray دیگر اجازه نمی‌دهد. از ارائه‌دهنده‌تان لینکی با pinSHA256 یا pcs بخواهید.",
   "The server didn't accept the connection": "سرور اتصال را نپذیرفت",
   "The server didn't answer in time": "سرور به‌موقع پاسخ نداد",
   "The server didn't show a certificate": "سرور گواهی‌ای نشان نداد",
