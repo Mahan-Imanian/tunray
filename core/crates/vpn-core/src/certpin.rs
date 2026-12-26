@@ -114,6 +114,17 @@ pub fn normalize_sha256(v: &str) -> Option<String> {
     (h.len() == 64 && h.bytes().all(|c| c.is_ascii_hexdigit())).then_some(h)
 }
 
+/// Hysteria2 links pin the certificate as `pinSHA256`, which Xray takes as `pcs`. A value that isn't a SHA-256 is left
+/// alone, since Xray refuses a config with one.
+pub fn adopt_hysteria_pin(p: &mut Profile) {
+    if !matches!(p.protocol, Protocol::Hysteria2 { .. }) || p.extra.get("pcs").is_some_and(|v| !v.trim().is_empty()) {
+        return;
+    }
+    if let Some(pin) = p.extra.get("pinSHA256").and_then(|v| normalize_sha256(v)) {
+        p.extra.insert("pcs".into(), pin);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

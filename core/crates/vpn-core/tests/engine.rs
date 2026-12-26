@@ -779,3 +779,24 @@ async fn the_control_port_is_no_proxy_and_needs_its_password() {
     session.set_routing(&Default::default()).await.unwrap();
     session.stop().await;
 }
+
+#[tokio::test]
+async fn mkcp_servers_carry_traffic_with_their_seed_and_header() {
+    let Some(bin) = xray() else { return };
+    let port = std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let cfg = json!({
+        "log": { "loglevel": "error" },
+        "inbounds": [{ "listen": "127.0.0.1", "port": port, "protocol": "vless", "settings": { "clients": [{ "id": UUID }], "decryption": "none" },
+                       "streamSettings": { "network": "kcp", "finalmask": { "udp": [{ "type": "mkcp-legacy", "settings": { "value": "s33d" } }, { "type": "mkcp-legacy", "settings": { "header": "srtp" } }] } } }],
+        "outbounds": [{ "protocol": "freedom", "settings": { "finalRules": [{ "action": "allow", "ip": ["127.0.0.0/8", "::1/128"] }] } }]
+    });
+    let _server = spawn(&bin, &cfg).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    let link = |q: &str, name: &str| parse_link(&format!("vless://{UUID}@127.0.0.1:{port}?type=kcp&security=none{q}#{name}")).unwrap();
+    let (right, wrong) = (link("&seed=s33d&headerType=srtp", "right"), link("&seed=other&headerType=srtp", "wrong"));
+    let opts = TestOptions { probe_url: format!("http://localhost:{}/", probe_server().await), timeout: Duration::from_secs(5), ..Default::default() };
+    let r = tester::real_delay_all(&bin, &[right.clone(), wrong.clone()], &opts, &CancellationToken::new(), |_| {}).await.unwrap();
+    let get = |id: &str| r.iter().find(|r| r.id == id).unwrap().outcome.clone();
+    assert!(matches!(get(&right.id), Outcome::Ok { .. }), "{:?}", get(&right.id));
+    assert!(!matches!(get(&wrong.id), Outcome::Ok { .. }), "the seed must matter: {:?}", get(&wrong.id));
+}

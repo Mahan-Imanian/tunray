@@ -374,7 +374,11 @@ fn split_port_list(s: &str) -> Result<(std::borrow::Cow<'_, str>, Option<String>
 fn parse_hy2(s: &str) -> Result<Profile, LinkError> {
     let normalized = s.replacen("hy2://", "hysteria2://", 1);
     let (normalized, ports) = split_port_list(&normalized)?;
-    let u = Url::parse(&normalized).map_err(|e| LinkError::Malformed(e.to_string()))?;
+    let mut u = Url::parse(&normalized).map_err(|e| LinkError::Malformed(e.to_string()))?;
+    // The one link format with a default port.
+    if u.port().is_none() {
+        let _ = u.set_port(Some(443));
+    }
     let password = if u.password().is_some() { format!("{}:{}", pct(u.username()), pct(u.password().unwrap_or(""))) } else { pct(u.username()) };
     let (address, port) = host_port(&u)?;
     let q = query_map(&u);
@@ -394,7 +398,7 @@ fn parse_hy2(s: &str) -> Result<Profile, LinkError> {
             extra.insert("hop-interval".into(), if a == b { a.to_string() } else { format!("{a}-{b}") });
         }
     }
-    Ok(finish(Profile {
+    let mut p = Profile {
         id: String::new(),
         name: name_of(&u, &address),
         transport: Transport::Udp,
@@ -404,7 +408,9 @@ fn parse_hy2(s: &str) -> Result<Profile, LinkError> {
         group: String::new(),
         address,
         port,
-    }))
+    };
+    crate::certpin::adopt_hysteria_pin(&mut p);
+    Ok(finish(p))
 }
 
 fn parse_wg(s: &str) -> Result<Profile, LinkError> {

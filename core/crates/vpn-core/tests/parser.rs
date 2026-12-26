@@ -247,3 +247,17 @@ fn a_pasted_http_address_stays_a_subscription_not_a_proxy() {
     assert_eq!(r.skipped.len(), 1);
     assert!(parse_link("http://user:pass@203.0.113.32:8080").is_err());
 }
+
+#[test]
+fn hysteria2_links_default_to_port_443_and_carry_their_pin() {
+    let pin = "AB:".repeat(31) + "AB";
+    let p = parse_link(&format!("hysteria2://pw@example.com/?insecure=1&obfs=gecko&obfs-password=mask1234&pinSHA256={pin}#h")).unwrap();
+    assert_eq!((p.address.as_str(), p.port), ("example.com", 443));
+    assert_eq!(p.extra.get("pcs").map(String::as_str), Some("ab".repeat(32).as_str()));
+    assert!(p.extra.contains_key("pinSHA256"), "the link keeps the field it came with");
+    assert!(!vpn_core::certpin::insecure_unpinned(&p));
+    let again = parse_link(&vpn_core::share::to_link(&p).unwrap()).unwrap();
+    assert_eq!((again.id, again.extra, again.protocol), (p.id, p.extra, p.protocol));
+    let bad = parse_link("hy2://pw@example.com?pinSHA256=deadbeef#h").unwrap();
+    assert!(!bad.extra.contains_key("pcs"), "Xray refuses a config with a pin of another length");
+}

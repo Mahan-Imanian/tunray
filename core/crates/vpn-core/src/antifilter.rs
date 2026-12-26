@@ -308,6 +308,30 @@ pub fn udphop_mask(p: &Profile) -> Option<Value> {
     Some(json!({ "type": "udphop", "settings": { "mode": "intervalLocal,intervalRemote", "interval": format!("{a}-{b}"), "remotePorts": ports } }))
 }
 
+/// Packet sizes for Hysteria2's gecko obfuscation, from the link or Hysteria's own defaults, in the range Xray takes.
+pub fn gecko_sizes(p: &Profile) -> (u16, u16) {
+    let read = |k: &str| p.extra.get(k).and_then(|v| v.trim().parse::<u16>().ok()).filter(|n| (1..=2048).contains(n));
+    let (min, max) = (read("minPacketSize").unwrap_or(512), read("maxPacketSize").unwrap_or(1200));
+    if min <= max { (min, max) } else { (512, 1200) }
+}
+
+/// Xray keeps mKCP's old wire format as masks: the seed's encryption (or the plain format without one), then the header
+/// that makes a packet look like another protocol. None for a header Xray doesn't have.
+pub fn kcp_masks(seed: Option<&str>, header: Option<&str>) -> Option<Vec<Value>> {
+    let mut masks = vec![match seed.filter(|s| !s.is_empty()) {
+        Some(s) => json!({ "type": "mkcp-legacy", "settings": { "value": s } }),
+        None => json!({ "type": "mkcp-legacy" }),
+    }];
+    let header = match header.map(str::trim).unwrap_or_default() {
+        "" | "none" => return Some(masks),
+        "wechat-video" => "wechat",
+        h @ ("srtp" | "utp" | "dtls" | "wireguard" | "dns" | "wechat") => h,
+        _ => return None,
+    };
+    masks.push(json!({ "type": "mkcp-legacy", "settings": { "header": header } }));
+    Some(masks)
+}
+
 /// A Hysteria2 server that hops between ports.
 pub fn hops_ports(p: &Profile) -> bool {
     matches!(p.protocol, Protocol::Hysteria2 { .. }) && udphop_mask(p).is_some()

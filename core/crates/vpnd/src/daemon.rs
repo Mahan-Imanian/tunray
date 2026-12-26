@@ -1174,6 +1174,8 @@ impl Daemon {
             if !clean.is_empty() {
                 p.name = clean;
             }
+            // The pin in a Hysteria2 link was not read before.
+            vpn_core::certpin::adopt_hysteria_pin(p);
         }
         let results = store.load(RESULTS, &mut unreadable).unwrap_or_default();
         let mut settings: Settings = store.load(SETTINGS, &mut unreadable).unwrap_or_default();
