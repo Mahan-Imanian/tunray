@@ -160,30 +160,40 @@ fn start_with(bin: &std::path::Path, mut cmd: Command) -> Result<Child> {
 
 /// Xray processes already started and waiting for a config. From an engine without a console, as the installed one
 /// runs, Windows takes ~250 ms to create each process. Keeping two ready moves that wait off connects, switches and tests.
-static SPARES: std::sync::Mutex<Vec<(PathBuf, Child)>> = std::sync::Mutex::new(Vec::new());
+static SPARES: std::sync::Mutex<Vec<Spare>> = std::sync::Mutex::new(Vec::new());
+/// A process's pipes work only in the runtime that started it.
+struct Spare {
+    bin: PathBuf,
+    runtime: tokio::runtime::Id,
+    child: Child,
+}
+
 /// A phone starts a process much faster, and each one waiting takes about 30 MB there.
 const SPARES_WANTED: usize = if cfg!(target_os = "android") { 0 } else { 2 };
 
 fn take_spare(bin: &std::path::Path) -> Option<Child> {
     let mut spares = SPARES.lock().unwrap_or_else(|e| e.into_inner());
+    let runtime = tokio::runtime::Handle::current().id();
     // A spare that exited, or one for another Xray version, is no use.
-    spares.retain_mut(|(b, c)| b == bin && matches!(c.try_wait(), Ok(None)));
-    spares.pop().map(|(_, c)| c)
+    spares.retain_mut(|s| s.bin == bin && matches!(s.child.try_wait(), Ok(None)));
+    let i = spares.iter().rposition(|s| s.runtime == runtime)?;
+    Some(spares.swap_remove(i).child)
 }
 
 /// Tops the spares back up in the background.
 pub fn prewarm(bin: &std::path::Path) {
     let Ok(handle) = tokio::runtime::Handle::try_current() else { return };
     let bin = bin.to_path_buf();
+    let runtime = handle.id();
     handle.clone().spawn_blocking(move || {
         let _rt = handle.enter();
         loop {
-            let have = SPARES.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|(b, _)| *b == bin).count();
+            let have = SPARES.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|s| s.bin == bin && s.runtime == runtime).count();
             if have >= SPARES_WANTED {
                 return;
             }
             match start_waiting(&bin) {
-                Ok(c) => SPARES.lock().unwrap_or_else(|e| e.into_inner()).push((bin.clone(), c)),
+                Ok(c) => SPARES.lock().unwrap_or_else(|e| e.into_inner()).push(Spare { bin: bin.clone(), runtime, child: c }),
                 Err(_) => return,
             }
         }
