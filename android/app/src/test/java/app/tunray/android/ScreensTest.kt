@@ -61,6 +61,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import app.tunray.android.ui.PickSheet
@@ -240,7 +241,7 @@ class ScreensTest(private val name: String, private val size: String, private va
     }
 
     @Test fun sheetPick() = sheet("sheet-pick") {
-        PickSheet(t("Default TLS fingerprint"), t("The browser your TLS servers see TunRay as, for links that name none. Links that name one keep it. Xray default keeps what TunRay did before. No disguise is the easiest to spot."), listOf("" to t("Xray default"), "chrome" to "Chrome", "firefox" to "Firefox", "random" to t("Random"), "unsafe" to t("No disguise")), "", {}) {}
+        PickSheet(t("Default TLS fingerprint"), t("Which browser TunRay looks like to TLS servers. Used only when a link doesn't say. No disguise is the easiest to spot."), listOf("" to t("Xray default"), "chrome" to "Chrome", "firefox" to "Firefox", "random" to t("Random"), "unsafe" to t("No disguise")), "", {}) {}
     }
 
     @Test fun sheetRule() = sheet("sheet-rule") { RuleSheet(Rule("2", "example.com", "proxy"), {}, {}) {} }
@@ -254,6 +255,24 @@ class ScreensTest(private val name: String, private val size: String, private va
         compose.setContent { TunRayTheme(dark) { HomeContent(model, false, HomeState(demo, Status.Off, Link.Wifi)) } }
         compose.onNodeWithText(t("Connect")).performClick()
         assertEquals(1, connects)
+    }
+
+    @Test fun everyWayOutOfAFailureIsInSight() {
+        model.problem = Message(t("No server answered"), t("Your servers may be blocked on this network. Update the subscription, or try another group or network."))
+        app.tunray.android.engine.Engine.state.value = demo
+        compose.setContent { TunRayTheme(dark) { Frame(model) { HomeContent(model, it, HomeState(demo, Status.Blocked, Link.Wifi)) } } }
+        for (words in listOf("Update your subscriptions", "Choose another server", "Find a WARP connection", "Connect again", "Disconnect and let traffic out")) {
+            val said = t(words)
+            compose.onNode(androidx.compose.ui.test.hasText(said) or androidx.compose.ui.test.hasContentDescription(said)).assertIsDisplayed()
+        }
+    }
+
+    @Test fun onlyTheStateIsAnnounced() {
+        val conn = Conn(Phase.On, "1", since = System.currentTimeMillis() - 600_000)
+        compose.setContent { TunRayTheme(dark) { HomeContent(model, false, HomeState(demo.copy(conn = conn), Status.On, Link.Wifi)) } }
+        val live = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion), useUnmergedTree = true).fetchSemanticsNodes()
+        val said = live.flatMap { n -> (n.children + n).flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() } }.map { it.text }
+        assertEquals(listOf(t("Connected")), said)
     }
 
     @Test fun waitingNamesTheChosenServer() {
