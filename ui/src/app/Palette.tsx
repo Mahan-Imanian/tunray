@@ -6,7 +6,7 @@ import { Command, defaultFilter } from 'cmdk'
 import { Activity, CircleGauge, Moon, ShieldCheck, Sun, SunMoon, RefreshCw, Gauge, LayoutDashboard, Monitor, Play, Plug, Plus, Power, Route, ScrollText, Server, Settings2, Trash2, Zap } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import type { Page } from './pages/common'
-import type { Row } from './rows'
+import { matchesSearch, type Row } from './rows'
 import type { Mode } from './types'
 import { ms, t } from './i18n'
 import { setThemePref, useDark, useThemePref, type ThemePref } from './theme'
@@ -86,8 +86,8 @@ function Commands(p: Props) {
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const found = words.length
     ? working.filter((s) => {
-        const text = `connect ${t('Connect to {name}', { name: s.name })} ${s.name} ${s.group} ${s.protocol} ${s.transport}`.toLowerCase()
-        return words.every((w) => text.includes(w))
+        const text = `connect ${t('Connect to {name}', { name: s.name })}`.toLowerCase()
+        return words.every((w) => text.includes(w) || matchesSearch(s, w))
       })
     : working
   const shown = found.slice(0, words.length ? MATCHES : FASTEST)

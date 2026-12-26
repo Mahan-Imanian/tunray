@@ -8,7 +8,7 @@ import { AlertTriangle, CheckCircle2, Copy, Info, XCircle, ArrowDown, ArrowUp, C
 import { ArrowsRightLeftIcon, Cog6ToothIcon, ServerStackIcon, SignalIcon } from '@heroicons/react/24/outline'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { CSS } from './style'
-import { RES, ago, countryWords, fastestOf, toRow, type Row } from './rows'
+import { RES, ago, fastestOf, matchesSearch, toRow, type Row } from './rows'
 import { useEngine } from './useEngine'
 import { DECIDE_MS, ERROR_MS, engineText, notify, setLogsOpener } from './notify'
 import { setNextBest, setPlanOver, setSettingsOpener, setWarpFinder } from './failures'
@@ -201,7 +201,7 @@ export default function VpnApp() {
       if (filter === 'untested' && s.result !== 'untested') return false
       if (filter === 'failed' && !(s.result === 'failed' || s.result === 'unsupported')) return false
       if (!needle) return true
-      return `${s.name} ${s.group} ${s.protocol} ${s.transport} ${s.security} ${countryWords(s.name)}`.toLowerCase().includes(needle)
+      return matchesSearch(s, needle)
     })
     if (sortBy === 'speed' && sortDelay !== 0) {
       // Measured servers by speed, then servers still being measured, then the rest. The order stays fastest first

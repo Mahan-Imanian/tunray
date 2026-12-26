@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
+import { countryOf, countryTerms, startsWord } from './country'
 import { countryName, getLang, t } from './i18n'
 import type { ServerView } from './types'
 
@@ -39,29 +40,15 @@ export function fastestOf(rows: Row[], not?: string): Row | undefined {
   return best
 }
 
-// Capital pairs in server names that mean something else than a country.
-const NOT_COUNTRY = new Set(['WS', 'TV', 'IP', 'ID', 'VIP', 'TCP', 'UDP', 'TLS', 'GB'])
-
-/** The country a server's name gives, from a flag emoji or a separate code such as DE. */
-export function countryOf(name: string): string | null {
-  const flag = /[\u{1F1E6}-\u{1F1FF}]{2}/u.exec(name)
-  if (flag) return String.fromCharCode(...[...flag[0]].map((c) => c.codePointAt(0)! - 0x1f1e6 + 65))
-  for (const [code] of name.matchAll(/(?<![A-Za-z0-9])[A-Z]{2}(?![A-Za-z])/g)) {
-    if (NOT_COUNTRY.has(code)) continue
-    if (EN.of(code) !== code) return code === 'UK' ? 'GB' : code
-  }
-  return null
-}
-const EN = new Intl.DisplayNames(['en'], { type: 'region' })
-
-/** The country of a server in English and the app's language, for the search box. */
-export function countryWords(name: string): string {
-  const code = countryOf(name)
-  if (!code) return ''
+/** Whether a server is what someone typed in a search box: text from its name and details, or its country. */
+export function matchesSearch(s: Row, needle: string): boolean {
+  if (`${s.name} ${s.group} ${s.protocol} ${s.transport} ${s.security}`.toLowerCase().includes(needle)) return true
+  const code = countryOf(s.name)
+  if (!code) return false
   const key = getLang() + code
   let words = wordsOf.get(key)
-  if (!words) wordsOf.set(key, (words = `${EN.of(code) ?? ''} ${countryName(code) ?? ''}`))
-  return words
+  if (!words) wordsOf.set(key, (words = `${countryTerms(code)} ${countryName(code) ?? ''}`.toLowerCase()))
+  return startsWord(words, needle)
 }
 const wordsOf = new Map<string, string>()
 

@@ -4,7 +4,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { importLink } from '../src/app/importLink.ts'
-import { activeRules, matches } from '../src/app/match.ts'
+import { countryOf, countryTerms, startsWord } from '../src/app/country.ts'
+import { activeRules, alwaysDirect, hostOf, matches } from '../src/app/match.ts'
 
 test('open-in-app links give the subscription inside', () => {
   const url = 'https://sub.example.com/a?k=1'
@@ -30,4 +31,21 @@ test('the site check reads the same rules as the engine', () => {
 
 test('a preset counts as one rule', () => {
   assert.equal(activeRules([{ enabled: true, preset: 'ir' }, { enabled: true, preset: 'ir' }, { enabled: true }, { enabled: false }]), 2)
+})
+
+test('the site check reads addresses as people paste them', () => {
+  for (const s of ['shaparak.ir', 'shaparak.ir:443', 'https://shaparak.ir:443/x', 'HTTPS://Shaparak.ir', 'user@shaparak.ir']) assert.equal(hostOf(s), 'shaparak.ir')
+  assert.equal(hostOf('[::1]:80'), '::1')
+  assert.equal(hostOf('fd00::1'), 'fd00::1')
+  assert.equal(hostOf('10.1.2.3:8080'), '10.1.2.3')
+  assert.equal(hostOf('10'), '10')
+  assert.ok(alwaysDirect('::1', false) && alwaysDirect('192.168.1.1', false))
+  assert.ok(alwaysDirect('fd00::1', true) && !alwaysDirect('fd00::1', false) && !alwaysDirect('2001:db8::1', true))
+})
+
+test('a server name gives its country', () => {
+  const cases: [string, string | null][] = [['🇺🇸 Dallas', 'US'], ['USA 5', 'US'], ['UK 2', 'GB'], ['GB London', 'GB'], ['50 GB plan', null], ['NO LIMIT 1', null], ['NO-1', 'NO'], ['FASTEST IN TOWN', null], ['IN 3', 'IN'], ['DE Frankfurt', 'DE'], ['ID-1', null]]
+  for (const [name, code] of cases) assert.equal(countryOf(name), code, name)
+  assert.ok(startsWord(countryTerms('US').toLowerCase(), 'usa') && startsWord(countryTerms('GB').toLowerCase(), 'united k'))
+  assert.ok(!startsWord(countryTerms('RU').toLowerCase(), 'us') && !startsWord(countryTerms('RO').toLowerCase(), 'oman'))
 })
