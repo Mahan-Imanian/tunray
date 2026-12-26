@@ -274,10 +274,6 @@
   "Update": "Обновить",
   "Banks, shops and government sites open directly": "Сайты банков, магазинов и госорганов открываются напрямую",
   "Get past site filters": "Обход фильтров по сайтам",
-  "Splits the TLS hello, so a filter can't easily read the name of the site": "Делит первое сообщение TLS, чтобы фильтру было трудно прочитать имя сайта",
-  "Try to get past the filter": "Попробовать обойти фильтр",
-  "Past the filter": "Обойти фильтр",
-  "Turns on “Get past site filters” in Settings, then connects": "Включает «Обход фильтров по сайтам» в настройках и подключается",
   "Test servers": "Проверить серверы",
   "Each test downloads through the server, and it counts against your data plan.": "Каждая проверка загружает данные через сервер и расходует ваш трафик.",
   "Fastest {n}, up to {mb} MB": "Самые быстрые {n}, до {mb} МБ",
@@ -285,11 +281,14 @@
   "Fastest in {name}": "Самый быстрый в {name}",
   "This network only lets some sites through.": "Эта сеть пропускает только некоторые сайты.",
   "Use another server or network.": "Используйте другой сервер или другую сеть.",
-  "Try getting past the filter first. If that fails, use another server or network.": "Сначала попробуйте обойти фильтр. Если не получится, используйте другой сервер или другую сеть.",
   "Fastest": "Быстрый",
   "Advanced": "Дополнительно",
   "Testing and TLS options": "Параметры проверки и TLS",
   "Leave it off unless servers fail only on this network": "Включайте, только если серверы не работают именно в этой сети",
   "Select all": "Выбрать все",
-  "To test, copy or remove several at once": "Чтобы проверить, скопировать или удалить сразу несколько"
+  "To test, copy or remove several at once": "Чтобы проверить, скопировать или удалить сразу несколько",
+  "Get past the filter": "Обойти фильтр",
+  "Without changing the setting": "Не меняя настройку",
+  "TunRay can turn on “Get past site filters” and try again. If that fails, use another server or network.": "TunRay может включить «Обход фильтров по сайтам» и попробовать снова. Если не получится, используйте другой сервер или другую сеть.",
+  "Helps when a network blocks servers by name. Turn it on if servers won't connect.": "Помогает, если сеть блокирует серверы по имени. Включите, если серверы не подключаются."
 }

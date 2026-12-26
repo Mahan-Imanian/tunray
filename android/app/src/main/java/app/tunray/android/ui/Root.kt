@@ -200,7 +200,7 @@ fun Frame(model: AppModel, content: @Composable (wide: Boolean) -> Unit) {
         // Lists run on under the menu and fade out there, so its labels stay readable.
         if (!rail && !home) {
             val ground = MaterialTheme.colorScheme.background
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(safe.calculateBottomPadding() + bar + 34.dp).background(Brush.verticalGradient(0f to ground.copy(alpha = 0f), .4f to ground.copy(alpha = .86f), 1f to ground)))
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(safe.calculateBottomPadding() + bar + 34.dp).background(Brush.verticalGradient(0f to ground.copy(alpha = 0f), .35f to ground.copy(alpha = .86f), .6f to ground, 1f to ground)))
         }
         SnackbarHost(model.snackbar, Modifier.align(Alignment.BottomCenter).padding(room).widthIn(max = 600.dp))
         val navigation = WindowInsets.navigationBars.asPaddingValues()

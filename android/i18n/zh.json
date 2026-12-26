@@ -270,10 +270,6 @@
   "Update": "更新",
   "Banks, shops and government sites open directly": "银行、购物和政府网站直接打开",
   "Get past site filters": "绕过网站过滤",
-  "Splits the TLS hello, so a filter can't easily read the name of the site": "拆分 TLS 握手消息，让过滤系统难以读取网站名称",
-  "Try to get past the filter": "尝试绕过过滤",
-  "Past the filter": "绕过过滤",
-  "Turns on “Get past site filters” in Settings, then connects": "在设置中开启“绕过网站过滤”，然后连接",
   "Test servers": "测试服务器",
   "Each test downloads through the server, and it counts against your data plan.": "每次测试都会通过服务器下载数据，并计入您的流量。",
   "Fastest {n}, up to {mb} MB": "最快的 {n} 个，最多 {mb} MB",
@@ -281,11 +277,14 @@
   "Fastest in {name}": "{name} 中最快的",
   "This network only lets some sites through.": "此网络只允许访问部分网站。",
   "Use another server or network.": "请换一个服务器或网络。",
-  "Try getting past the filter first. If that fails, use another server or network.": "请先尝试绕过过滤。如果不行，请换一个服务器或网络。",
   "Fastest": "最快",
   "Advanced": "高级",
   "Testing and TLS options": "测试和 TLS 选项",
   "Leave it off unless servers fail only on this network": "除非服务器仅在此网络上失败，否则请保持关闭",
   "Select all": "全选",
-  "To test, copy or remove several at once": "一次测试、复制或移除多个"
+  "To test, copy or remove several at once": "一次测试、复制或移除多个",
+  "Get past the filter": "绕过过滤",
+  "Without changing the setting": "不更改设置",
+  "TunRay can turn on “Get past site filters” and try again. If that fails, use another server or network.": "TunRay 可以打开“绕过网站过滤”并重试。如果不行，请换一个服务器或网络。",
+  "Helps when a network blocks servers by name. Turn it on if servers won't connect.": "当网络按名称屏蔽服务器时有用。如果服务器连不上，请打开它。"
 }

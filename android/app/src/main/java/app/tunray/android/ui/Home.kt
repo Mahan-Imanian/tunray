@@ -283,7 +283,7 @@ private fun Words(model: AppModel, h: HomeState, low: Boolean, list: Boolean) {
         Title(said.title, trouble = true, failed = true)
         // The buttons below say what to do, so a short screen keeps only what happened.
         val brief = brief()
-        val body = if (brief) firstSentence(said.body) else if (canPass(model)) firstSentence(said.body) + " " + t("Try getting past the filter first. If that fails, use another server or network.") else said.body
+        val body = if (brief) firstSentence(said.body) else if (canPass(model)) firstSentence(said.body) + " " + t("TunRay can turn on “Get past site filters” and try again. If that fails, use another server or network.") else said.body
         val why = if (low && largeText()) emptyList() else listOfNotNull(body, said.detail)
         for (text in why) Text(text, Modifier.padding(top = 6.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
         if (h.broken == null && s.servers.isNotEmpty() && !brief) WaysOut(model, s, pick)
@@ -300,7 +300,7 @@ private fun Words(model: AppModel, h: HomeState, low: Boolean, list: Boolean) {
     Column(Modifier.fillMaxWidth().squish(press).clickable(press, null, onClickLabel = t("Change server"), role = Role.Button) { model.open(Tab.Servers) }) {
         Title(unbroken(name))
         Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
-            if (flag != null) Flag(flag, 20.dp)
+            if (flag != null) Flag(flag, grown(20.dp))
             Text(
                 under(h, shown, pick), Modifier.weight(1f, fill = false), MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = readingSide(),
@@ -308,11 +308,15 @@ private fun Words(model: AppModel, h: HomeState, low: Boolean, list: Boolean) {
             Glyph(R.drawable.ic_chevron_right_mini, size = 18.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    when (h.status) {
-        Status.On -> Numbers(h, Modifier.padding(top = if (low) 12.dp else 22.dp))
-        Status.Reconnecting -> Text(t("Apps using the VPN wait until it's back."), Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyLarge)
-        Status.Off -> if (!list) Picks(model, s, pick, Modifier.padding(top = if (low) 12.dp else 22.dp))
-        else -> Unit
+    // One height for all of these keeps the name above in its place while a connection is made.
+    val space = if (largeText() || low) 0.dp else if (LocalWindowInfo.current.containerDpSize.height < 700.dp) 78.dp else 94.dp
+    AnimatedContent(h.status, Modifier.fillMaxWidth().heightIn(min = space), { fadeIn(tween(200, 60, Ease)) togetherWith fadeOut(tween(100)) using null }, label = "below") { status ->
+        when (status) {
+            Status.On -> Numbers(h, Modifier.padding(top = if (low) 12.dp else 22.dp))
+            Status.Reconnecting -> Text(t("Apps using the VPN wait until it's back."), Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyLarge)
+            Status.Off -> if (!list) Picks(model, s, pick, Modifier.padding(top = if (low) 12.dp else 22.dp))
+            else -> Unit
+        }
     }
 }
 
@@ -369,7 +373,7 @@ private fun State(h: HomeState, trouble: Boolean) {
         Modifier.padding(bottom = 6.dp),
         Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(8.dp).drawBehind { drawCircle(color) })
+        Box(Modifier.size(grown(8.dp)).drawBehind { drawCircle(color) })
         // Only the state is read out when it changes. The clock beside it changes every second.
         val said = statusName(h.status)
         AnimatedContent(said, Modifier.clearAndSetSemantics { text = AnnotatedString(said); liveRegion = LiveRegionMode.Polite }, label = "status", transitionSpec = { fadeIn(tween(200, 60)) togetherWith fadeOut(tween(100)) }) {
@@ -465,9 +469,9 @@ private fun Number(label: String, value: String, modifier: Modifier, icon: Int? 
 }
 
 @Composable
-private fun NumberParts(label: String, value: String, icon: Int?, total: Long?, name: Modifier) {
+private fun NumberParts(label: String, value: String, icon: Int?, total: Long?, modifier: Modifier) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(name, Arrangement.spacedBy(3.dp), Alignment.CenterVertically) {
+    Row(modifier, Arrangement.spacedBy(3.dp), Alignment.CenterVertically) {
         if (icon != null) Glyph(icon, size = 14.dp, tint = quiet)
         Text(label, color = quiet, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -491,7 +495,7 @@ private fun Picks(model: AppModel, s: Snapshot, pick: Pick, modifier: Modifier) 
     if (best.isEmpty()) return
     // The row runs to both edges of the screen, so a chip that continues is cut by the edge and not in the open.
     val window = LocalWindowInfo.current.containerDpSize
-    val bleed = if (window.height < 480.dp) 0.dp else if (window.width < 340.dp) 16.dp else 24.dp
+    val bleed = if (window.height < 480.dp || window.width > 668.dp) 0.dp else if (window.width < 340.dp) 16.dp else 24.dp
     val row = Modifier.layout { item, room ->
         val more = bleed.roundToPx()
         val p = item.measure(room.copy(minWidth = room.maxWidth + 2 * more, maxWidth = room.maxWidth + 2 * more))
@@ -527,7 +531,7 @@ private fun PickChip(flag: String?, name: String, real: Outcome?, onClick: () ->
 @Composable
 private fun QuickWays(model: AppModel, s: Snapshot, pick: Pick) = Fitted { PillRow {
     val sub = s.subs.firstOrNull { it.name == pick.group }
-    if (canPass(model)) WayPill(R.drawable.ic_funnel, t("Past the filter"), t("Try to get past the filter")) { model.passFilters() }
+    if (canPass(model)) WayPill(R.drawable.ic_power, t("Connect again"), t("Connect again")) { model.connect() }
     else if (canUpdate(s, pick)) WayPill(R.drawable.ic_arrow_path, if (model.updating) t("Updating…") else t("Update"), if (sub != null) t("Update {name}", "name" to iso(sub.name)) else t("Update your subscriptions"), !model.updating) { model.updateAndConnect(sub?.id) }
     WayPill(R.drawable.ic_server_stack, t("Servers"), t("Choose another server")) { model.open(Tab.Servers) }
     WayPill(R.drawable.ic_cloud, "WARP", t("Find a WARP connection")) { model.findWarp() }
@@ -592,7 +596,7 @@ private fun canUpdate(s: Snapshot, pick: Pick) = s.subs.any { it.name == pick.gr
 private fun WaysOut(model: AppModel, s: Snapshot, pick: Pick) = Column(Modifier.padding(top = 10.dp)) {
     val sub = s.subs.firstOrNull { it.name == pick.group }
     if (canPass(model)) {
-        Way(R.drawable.ic_funnel, t("Try to get past the filter"), t("Turns on “Get past site filters” in Settings, then connects")) { model.passFilters() }
+        Way(R.drawable.ic_power, t("Connect again"), t("Without changing the setting")) { model.connect() }
         Line(0.dp)
     } else if (canUpdate(s, pick)) {
         Way(R.drawable.ic_arrow_path, if (model.updating) t("Updating…") else if (sub != null) t("Update {name}", "name" to iso(sub.name)) else t("Update your subscriptions"), t("Get new servers from your provider, then connect"), !model.updating) {
@@ -651,7 +655,9 @@ private fun Controls(model: AppModel, h: HomeState, modifier: Modifier) = Column
         QuickWays(model, h.s, pick)
     }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        BigButton(actionName(h.status), if (h.status == Status.Connecting) R.drawable.ic_x_mark_solid else R.drawable.ic_power_mini, go, Modifier.weight(1f)) {
+        // Connecting the same way would only fail again on a network that filters.
+        if (go && h.broken == null && canPass(model)) BigButton(t("Get past the filter"), R.drawable.ic_funnel, true, Modifier.weight(1f)) { model.passFilters() }
+        else BigButton(actionName(h.status), if (h.status == Status.Connecting) R.drawable.ic_x_mark_solid else R.drawable.ic_power_mini, go, Modifier.weight(1f)) {
             if (go) model.connect() else model.onDisconnect()
         }
         if (h.status == Status.On) {
@@ -711,8 +717,12 @@ private fun SpeedButton(model: AppModel, live: Server?) {
             .padding(horizontal = 14.dp).clearAndSetSemantics { contentDescription = name },
         Arrangement.Center, Alignment.CenterHorizontally,
     ) {
-        Glyph(R.drawable.ic_bolt, size = if (last != null) 20.dp else 24.dp)
-        if (last != null) Text(iso(mbps(last)), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold).tabular, maxLines = 1)
+        Glyph(R.drawable.ic_bolt, size = 18.dp)
+        val small = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp)
+        if (last != null) {
+            Text(iso(mbps(last)), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, lineHeight = 15.sp).tabular, maxLines = 1)
+            if (!largeText()) Text(iso(unit("Mbps")), color = MaterialTheme.colorScheme.onSurfaceVariant, style = small, maxLines = 1)
+        } else Text(t("Speed"), style = small.copy(fontSize = 11.sp), maxLines = 1)
     }
 }
 

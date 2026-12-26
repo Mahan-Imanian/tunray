@@ -162,7 +162,7 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
                 Line()
                 SwitchRow(t("Block traffic if the connection ends"), own.hold, t("Apps get no internet while TunRay tries again, until you disconnect")) { Prefs.setHoldTraffic(it) }
                 Line()
-                SwitchRow(t("Get past site filters"), s.flag("fragment"), t("Splits the TLS hello, so a filter can't easily read the name of the site")) { on -> model.setting { put("fragment", on) } }
+                SwitchRow(t("Get past site filters"), s.flag("fragment"), t("Helps when a network blocks servers by name. Turn it on if servers won't connect.")) { on -> model.setting { put("fragment", on) } }
             }
             Spacer(Modifier.height(12.dp))
             Panel {
@@ -446,8 +446,10 @@ fun AdvancedContent(model: AppModel, s: JsonObject) {
     var prints by remember { mutableStateOf(false) }
     var customProbe by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        TopBar(t("Advanced"), { model.back() })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).align(Alignment.CenterHorizontally).widthIn(max = 720.dp).padding(horizontal = 16.dp)) {
+        val max = if (roomy()) 1200.dp else 720.dp
+        TopBar(t("Advanced"), { model.back() }, max)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).align(Alignment.CenterHorizontally).widthIn(max = max).padding(horizontal = 16.dp)) {
+            TwoColumns({
             SectionTitle(t("Testing"), first = true)
             Panel {
                 Pick(t("Retest in the background"), t("While connected, the live server's group is tested again so the list stays current. It uses a little data each time."), s.number("retest_minutes"), listOf(0 to t("Off"), 15 to t("{n} min", "n" to 15), 30 to t("{n} min", "n" to 30), 60 to t("{n} min", "n" to 60))) { model.setting { put("retest_minutes", it) } }
@@ -470,12 +472,14 @@ fun AdvancedContent(model: AppModel, s: JsonObject) {
                 Line()
                 SwitchRow(t("Remove failed servers after a test"), s.flag("remove_failed_after_test"), t("Skipped when none worked")) { on -> model.setting { put("remove_failed_after_test", on) } }
             }
-            SectionTitle("TLS")
+            }) { alone ->
+            SectionTitle("TLS", first = alone)
             Panel {
                 SwitchRow(t("Stronger split for Cloudflare servers"), s.flag("ff"), t("Leave it off unless servers fail only on this network")) { on -> model.setting { put("ff", on) } }
                 Line()
                 val print = s.text("default_fingerprint")
                 SettingRow(t("Default TLS fingerprint"), note = fingerprints().firstOrNull { it.first == print }?.second ?: print, icon = R.drawable.ic_finger_print) { prints = true }
+            }
             }
             Spacer(Modifier.height(24.dp + roomBelow()))
         }

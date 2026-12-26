@@ -270,10 +270,6 @@
   "Update": "به‌روزرسانی",
   "Banks, shops and government sites open directly": "سایت‌های بانکی، فروشگاهی و دولتی مستقیم باز می‌شوند",
   "Get past site filters": "عبور از فیلتر سایت‌ها",
-  "Splits the TLS hello, so a filter can't easily read the name of the site": "پیام آغازین TLS را تکه می‌کند تا فیلتر نتواند نام سایت را راحت بخواند",
-  "Try to get past the filter": "عبور از فیلتر را امتحان کنید",
-  "Past the filter": "عبور از فیلتر",
-  "Turns on “Get past site filters” in Settings, then connects": "«عبور از فیلتر سایت‌ها» را در تنظیمات روشن می‌کند و وصل می‌شود",
   "Test servers": "تست سرورها",
   "Each test downloads through the server, and it counts against your data plan.": "هر تست از راه سرور دانلود می‌کند و از حجم اینترنت شما کم می‌شود.",
   "Fastest {n}, up to {mb} MB": "{n} سرور سریع‌تر، تا {mb} مگابایت",
@@ -281,11 +277,14 @@
   "Fastest in {name}": "سریع‌ترین در {name}",
   "This network only lets some sites through.": "این شبکه فقط به برخی سایت‌ها اجازهٔ عبور می‌دهد.",
   "Use another server or network.": "از سرور یا شبکهٔ دیگری استفاده کنید.",
-  "Try getting past the filter first. If that fails, use another server or network.": "اول گذشتن از فیلتر را امتحان کنید. اگر نشد، از سرور یا شبکهٔ دیگری استفاده کنید.",
   "Fastest": "سریع‌ترین",
   "Advanced": "پیشرفته",
   "Testing and TLS options": "گزینه‌های تست و TLS",
   "Leave it off unless servers fail only on this network": "خاموش بگذارید، مگر سرورها فقط در این شبکه کار نکنند",
   "Select all": "انتخاب همه",
-  "To test, copy or remove several at once": "برای تست، کپی یا حذف چند سرور با هم"
+  "To test, copy or remove several at once": "برای تست، کپی یا حذف چند سرور با هم",
+  "Get past the filter": "عبور از فیلتر",
+  "Without changing the setting": "بدون تغییر تنظیمات",
+  "TunRay can turn on “Get past site filters” and try again. If that fails, use another server or network.": "TunRay می‌تواند «عبور از فیلتر سایت‌ها» را روشن کند و دوباره امتحان کند. اگر نشد، از سرور یا شبکهٔ دیگری استفاده کنید.",
+  "Helps when a network blocks servers by name. Turn it on if servers won't connect.": "وقتی شبکه سرورها را از روی نامشان می‌بندد کمک می‌کند. اگر سرورها وصل نمی‌شوند، روشنش کنید."
 }
