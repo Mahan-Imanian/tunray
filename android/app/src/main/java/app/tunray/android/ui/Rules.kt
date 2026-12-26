@@ -3,6 +3,7 @@
 
 package app.tunray.android.ui
 
+import app.tunray.android.joined
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -147,7 +148,7 @@ fun RulesContent(model: AppModel, routing: Routing, presets: List<Preset>, mode:
                 SettingRow(t("Add a rule"), trailing = { Glyph(R.drawable.ic_plus, tint = MaterialTheme.colorScheme.onSurfaceVariant) }) { adding = true }
             }
             Text(
-                t("Addresses on your own network, such as your router, always go direct."), Modifier.padding(4.dp, 12.dp, 4.dp, 24.dp),
+                t("Addresses on your own network, such as your router, always go direct.").let { if (own.size > 1) joined(t("The first rule that matches wins."), it) else it }, Modifier.padding(4.dp, 12.dp, 4.dp, 24.dp),
                 MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
             )
             }
