@@ -57,6 +57,15 @@ import app.tunray.android.ui.Tab
 import app.tunray.android.ui.TunRayTheme
 import app.tunray.android.vpn.Link
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
+import app.tunray.android.ui.PickSheet
+import app.tunray.android.ui.SubOptions
+import app.tunray.android.engine.Engine
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import kotlinx.serialization.json.JsonObject
@@ -95,6 +104,31 @@ class ScreensTest(private val name: String, private val size: String, private va
     private fun shot(screen: String, content: @Composable (Boolean) -> Unit) {
         compose.setContent { TunRayTheme(dark) { Frame(model) { wide -> androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.oneColumn(wide, model.tab.name)) { content(wide) } } } }
         compose.onRoot().captureRoboImage("build/screens/$name-$screen.png")
+        check(screen)
+    }
+
+    /** Every control needs a name for a screen reader and room for a finger. Cut texts go to a list for a person to judge. */
+    private fun check(screen: String) {
+        val isControl = SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)
+        val least = with(compose.density) { 47.5.dp.toPx() }
+        val bad = compose.onAllNodes(isControl).fetchSemanticsNodes().mapNotNull { n ->
+            val said = n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + listOfNotNull(n.config.getOrNull(SemanticsProperties.EditableText)?.text, n.config.getOrNull(SemanticsProperties.PaneTitle))
+            val at = n.touchBoundsInRoot
+            // What a scroll cuts off is reached by scrolling on.
+            val whole = n.boundsInRoot.height >= n.size.height && n.boundsInRoot.width >= n.size.width
+            when {
+                said.all { it.isBlank() } && SemanticsActions.SetText !in n.config -> "no name at $at"
+                whole && (at.width < least || at.height < least) -> "too small: $said $at"
+                else -> null
+            }
+        }
+        val cut = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes().mapNotNull { n ->
+            val out = mutableListOf<TextLayoutResult>()
+            n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(out)
+            out.firstOrNull()?.takeIf { l -> l.multiParagraph.didExceedMaxLines || (0 until l.lineCount).any(l::isLineEllipsized) }?.layoutInput?.text?.text
+        }
+        if (cut.isNotEmpty()) java.io.File("build/screens/cut.txt").appendText(cut.joinToString("") { "$name-$screen: $it\n" })
+        assertEquals("$name-$screen", emptyList<String>(), bad)
     }
 
     @Test fun homeEmpty() = shot("home-empty") { HomeContent(model, it, HomeState(Snapshot(), Status.Off, Link.Wifi)) }
@@ -191,6 +225,7 @@ class ScreensTest(private val name: String, private val size: String, private va
         compose.setContent { TunRayTheme(dark) { Frame(model) { content() } } }
         compose.waitForIdle()
         captureScreenRoboImage("build/screens/$name-$screen.png")
+        check(screen)
     }
 
     @Test fun sheetAdd() = sheet("sheet-add") { AddSheet(model) }
@@ -198,6 +233,15 @@ class ScreensTest(private val name: String, private val size: String, private va
     @Test fun sheetServer() = sheet("sheet-server") { ServerSheet(model, demo.servers[0], false) {} }
 
     @Test fun sheetGroup() = sheet("sheet-group") { GroupSheet(model, groupsOf(demo)[0]) {} }
+
+    @Test fun sheetOptions() {
+        Engine.state.value = demo
+        sheet("sheet-options") { SubOptions(model, demo.subs[0].copy(entry = demo.servers.last().id)) {} }
+    }
+
+    @Test fun sheetPick() = sheet("sheet-pick") {
+        PickSheet(t("Default TLS fingerprint"), t("The browser your TLS servers see TunRay as, for links that name none. Links that name one keep it. Xray default keeps what TunRay did before. No disguise is the easiest to spot."), listOf("" to t("Xray default"), "chrome" to "Chrome", "firefox" to "Firefox", "random" to t("Random"), "unsafe" to t("No disguise")), "", {}) {}
+    }
 
     @Test fun sheetRule() = sheet("sheet-rule") { RuleSheet(Rule("2", "example.com", "proxy"), {}, {}) {} }
 

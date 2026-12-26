@@ -258,7 +258,7 @@ private fun EntryRow(flag: String?, name: String, group: String, on: Boolean, on
 
 /** How a subscription is downloaded and which of its servers stay. */
 @Composable
-private fun SubOptions(model: AppModel, sub: Sub, onClose: () -> Unit) {
+internal fun SubOptions(model: AppModel, sub: Sub, onClose: () -> Unit) {
     var agent by remember { mutableStateOf(sub.userAgent.orEmpty()) }
     var filter by remember { mutableStateOf(sub.filter.orEmpty()) }
     var entry by remember { mutableStateOf(sub.entry.orEmpty()) }

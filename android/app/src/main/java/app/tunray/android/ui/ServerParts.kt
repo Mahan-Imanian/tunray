@@ -2,6 +2,10 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 package app.tunray.android.ui
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.ui.text.style.TextAlign
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.set
 import androidx.annotation.DrawableRes
@@ -62,7 +66,7 @@ import kotlinx.serialization.json.put
 @Composable
 internal fun Tiles(modifier: Modifier = Modifier, content: @Composable (part: Modifier) -> Unit) {
     if (largeText()) Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { content(Modifier.fillMaxWidth()) }
-    else Row(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { content(Modifier.weight(1f)) }
+    else Row(modifier.fillMaxWidth().height(IntrinsicSize.Max), Arrangement.spacedBy(8.dp)) { content(Modifier.weight(1f).fillMaxHeight()) }
 }
 
 /** The two numbers people look at first: how quickly it answers and how fast it downloads. */
@@ -131,7 +135,7 @@ internal fun ShareTile(text: String, @DrawableRes icon: Int, modifier: Modifier 
         Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
     ) {
         Glyph(icon, size = 22.dp, tint = MaterialTheme.colorScheme.primary)
-        Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+        Text(text, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 2)
     }
 }
 
