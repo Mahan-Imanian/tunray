@@ -75,7 +75,7 @@ object Notify {
             listOfNotNull(e.country?.let { Locale.Builder().setRegion(it).build().getDisplayCountry(I18n.locale) }, iso(e.ip)).joinToString(" · ")
         }
         val text = when {
-            status == Status.Blocked -> t("The connection ended. Connect again, or disconnect to let traffic out.")
+            status == Status.Blocked -> t("TunRay keeps trying to reconnect. Disconnect to let traffic out.")
             where != null -> where
             NetworkWatch.link.value == Link.None -> t("Waiting for the internet to come back")
             else -> t("Finding the fastest server")

@@ -255,7 +255,7 @@ private fun Words(model: AppModel, h: HomeState, low: Boolean, list: Boolean) {
     }
     State(h, problem != null)
     if (problem != null || h.status == Status.Blocked) {
-        val said = problem ?: Message(t("The connection ended"), t("Your apps are kept off the internet until you connect again."))
+        val said = problem ?: Message(t("The connection ended"), t("Your apps are kept off the internet while TunRay tries again."))
         Title(said.title, trouble = true)
         // The buttons below say what to do, so a short screen keeps only what happened.
         val brief = LocalWindowInfo.current.containerDpSize.height < 700.dp || largeText()

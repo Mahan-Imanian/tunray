@@ -142,7 +142,7 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
             Panel {
                 SwitchRow(t("Connect when the device starts"), own.onBoot, t("Uses the server or group you picked last")) { Prefs.setOnBoot(it) }
                 Line()
-                SwitchRow(t("Block traffic if the connection ends"), own.hold, t("Apps get no internet until you connect again or disconnect yourself")) { Prefs.setHoldTraffic(it) }
+                SwitchRow(t("Block traffic if the connection ends"), own.hold, t("Apps get no internet while TunRay tries again, until you disconnect")) { Prefs.setHoldTraffic(it) }
             }
             Spacer(Modifier.height(12.dp))
             Panel {

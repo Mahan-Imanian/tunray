@@ -137,7 +137,6 @@
   "Connect when the device starts": "Подключаться при включении устройства",
   "Uses the server or group you picked last": "К последнему выбранному серверу или группе",
   "Block traffic if the connection ends": "Блокировать трафик при обрыве",
-  "Apps get no internet until you connect again or disconnect yourself": "Интернета не будет, пока вы не подключитесь снова или не отключитесь сами",
   "Always-on VPN": "Постоянный VPN",
   "Android's own setting: it starts TunRay and can block everything outside it": "Настройка Android: запускает TunRay и может блокировать всё вне его",
   "Battery": "Батарея",
@@ -171,7 +170,6 @@
   "Nothing yet": "Пока пусто",
   "Connect, and the sites your apps open show up here.": "Подключитесь, и здесь появятся сайты, которые открывают приложения.",
   "Shows while TunRay is connected.": "Показывается, пока TunRay подключён.",
-  "The connection ended. Connect again, or disconnect to let traffic out.": "Подключение прервано. Подключитесь снова или отключитесь, чтобы открыть трафик.",
   "The subscription didn't download.": "Подписка не загрузилась.",
   "Check the address and your internet. If your provider is blocked here, connect to another server first.": "Проверьте адрес и интернет. Если провайдер у вас заблокирован, сначала подключитесь к другому серверу.",
   "TunRay couldn't connect": "TunRay не смог подключиться",
@@ -249,7 +247,6 @@
   "How fast this connection downloads": "С какой скоростью загружает это подключение",
   "Tap a site to make a rule for it.": "Нажмите на сайт, чтобы создать для него правило.",
   "The connection ended": "Соединение прервано",
-  "Your apps are kept off the internet until you connect again.": "Приложения не выйдут в интернет, пока вы не подключитесь снова.",
   "Testing {name}": "Проверка {name}",
   "Uses up to {mb} MB": "Потратит до {mb} МБ",
   "Download speed, tested just now": "Скорость загрузки, проверена только что",
@@ -258,5 +255,8 @@
   "Get new servers from your provider, then connect": "Получить новые серверы у провайдера и подключиться",
   "Free, works without your servers": "Бесплатно, работает без ваших серверов",
   "Other ways to add servers": "Другие способы добавить серверы",
-  "QR code, picture, file or typing": "QR-код, снимок, файл или ввод"
+  "QR code, picture, file or typing": "QR-код, снимок, файл или ввод",
+  "TunRay keeps trying to reconnect. Disconnect to let traffic out.": "TunRay продолжает переподключаться. Отключитесь, чтобы открыть трафик.",
+  "Your apps are kept off the internet while TunRay tries again.": "Пока TunRay пробует снова, приложения не выходят в интернет.",
+  "Apps get no internet while TunRay tries again, until you disconnect": "Пока TunRay пробует снова, интернета у приложений нет. Отключитесь, чтобы его вернуть"
 }

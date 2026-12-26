@@ -35,10 +35,23 @@ enum class Status { Off, Connecting, On, Reconnecting, Blocked }
  * The engine keeps its phase on "on" while it looks for a server that answers, and reports each missed check as a
  * health point without a time.
  */
-fun statusOf(conn: Conn, health: List<Health>, held: Boolean): Status = when (conn.phase) {
-    Phase.Off -> if (held) Status.Blocked else Status.Off
-    Phase.Connecting -> if (conn.liveId != null) Status.Reconnecting else Status.Connecting
+fun statusOf(conn: Conn, health: List<Health>, held: Boolean, choosing: Boolean = false): Status = when (conn.phase) {
+    // Held traffic stays "blocked" while TunRay tries again by itself, until a server really answers.
+    Phase.Off -> if (held) Status.Blocked else if (choosing) Status.Connecting else Status.Off
+    Phase.Connecting -> if (conn.liveId != null) Status.Reconnecting else if (held) Status.Blocked else Status.Connecting
     Phase.On -> if (health.isNotEmpty() && health.last().ms == null) Status.Reconnecting else Status.On
+}
+
+/** How long to wait before each new try: quickly at first, then less and less often. */
+class Backoff(private val first: Long = 500, private val most: Long = 120_000) {
+    var tries = 0
+        private set
+
+    fun next(): Long = (first shl tries.coerceAtMost(20)).coerceAtMost(most).also { tries++ }
+
+    fun reset() {
+        tries = 0
+    }
 }
 
 private val flag = Regex("""^\s*([\x{1F1E6}-\x{1F1FF}]{2})\s*""")

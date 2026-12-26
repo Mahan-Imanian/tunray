@@ -137,7 +137,6 @@
   "Connect when the device starts": "اتصال هنگام روشن شدن دستگاه",
   "Uses the server or group you picked last": "با آخرین سرور یا گروهی که انتخاب کرده‌اید",
   "Block traffic if the connection ends": "مسدود کردن ترافیک هنگام قطع اتصال",
-  "Apps get no internet until you connect again or disconnect yourself": "تا وقتی دوباره وصل نشوید یا خودتان قطع نکنید، برنامه‌ها اینترنت ندارند",
   "Always-on VPN": "VPN همیشه‌روشن",
   "Android's own setting: it starts TunRay and can block everything outside it": "تنظیم خود اندروید: TunRay را اجرا می‌کند و می‌تواند هر ترافیک دیگری را ببندد",
   "Battery": "باتری",
@@ -171,7 +170,6 @@
   "Nothing yet": "هنوز چیزی نیست",
   "Connect, and the sites your apps open show up here.": "وصل شوید تا سایت‌هایی که برنامه‌ها باز می‌کنند اینجا بیایند.",
   "Shows while TunRay is connected.": "وقتی TunRay وصل است نمایش داده می‌شود.",
-  "The connection ended. Connect again, or disconnect to let traffic out.": "اتصال قطع شد. دوباره وصل شوید یا اتصال را قطع کنید تا ترافیک باز شود.",
   "The subscription didn't download.": "اشتراک دانلود نشد.",
   "Check the address and your internet. If your provider is blocked here, connect to another server first.": "آدرس و اینترنتتان را بررسی کنید. اگر ارائه‌دهنده در محل شما مسدود است، اول به سرور دیگری وصل شوید.",
   "TunRay couldn't connect": "TunRay نتوانست وصل شود",
@@ -245,7 +243,6 @@
   "How fast this connection downloads": "این اتصال با چه سرعتی دانلود می‌کند",
   "Tap a site to make a rule for it.": "روی یک سایت بزنید تا برایش قانون بسازید.",
   "The connection ended": "اتصال قطع شد",
-  "Your apps are kept off the internet until you connect again.": "تا وقتی دوباره وصل شوید، برنامه‌ها به اینترنت دسترسی ندارند.",
   "Testing {name}": "در حال تست {name}",
   "Uses up to {mb} MB": "حداکثر {mb} مگابایت مصرف می‌کند",
   "Download speed, tested just now": "سرعت دانلود، همین حالا تست شد",
@@ -254,5 +251,8 @@
   "Get new servers from your provider, then connect": "گرفتن سرورهای تازه از ارائه‌دهنده و بعد اتصال",
   "Free, works without your servers": "رایگان، بدون نیاز به سرورهای شما",
   "Other ways to add servers": "راه‌های دیگر افزودن سرور",
-  "QR code, picture, file or typing": "کد QR، عکس، فایل یا تایپ"
+  "QR code, picture, file or typing": "کد QR، عکس، فایل یا تایپ",
+  "TunRay keeps trying to reconnect. Disconnect to let traffic out.": "TunRay همچنان برای اتصال دوباره تلاش می‌کند. برای باز شدن ترافیک، اتصال را قطع کنید.",
+  "Your apps are kept off the internet while TunRay tries again.": "تا وقتی TunRay دوباره تلاش می‌کند، برنامه‌ها به اینترنت دسترسی ندارند.",
+  "Apps get no internet while TunRay tries again, until you disconnect": "تا وقتی TunRay دوباره تلاش می‌کند برنامه‌ها اینترنت ندارند، مگر اینکه اتصال را قطع کنید"
 }

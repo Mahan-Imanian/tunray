@@ -158,4 +158,20 @@ class LogicTest {
         assertEquals(null to "🇹🇷", flagged("🇹🇷"))
         assertEquals(null to "سرور تهران", flagged("سرور تهران"))
     }
+
+    @Test fun `held traffic stays blocked while TunRay tries again`() {
+        assertEquals(Status.Blocked, statusOf(Conn(), emptyList(), held = true, choosing = true))
+        assertEquals(Status.Blocked, statusOf(Conn(Phase.Connecting, targetId = "1"), emptyList(), held = true))
+        assertEquals(Status.Connecting, statusOf(Conn(), emptyList(), held = false, choosing = true))
+        assertEquals(Status.On, statusOf(Conn(Phase.On, "1"), emptyList(), held = true))
+    }
+
+    @Test fun `tries come quickly at first and never stop`() {
+        val wait = Backoff()
+        assertEquals(listOf(500L, 1_000L, 2_000L, 4_000L), List(4) { wait.next() })
+        repeat(100) { wait.next() }
+        assertEquals(120_000L, wait.next())
+        wait.reset()
+        assertEquals(500L, wait.next())
+    }
 }
