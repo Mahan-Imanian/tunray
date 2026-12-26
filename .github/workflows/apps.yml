@@ -41,11 +41,12 @@ jobs:
       - name: Check the pf rules
         if: runner.os == 'macOS'
         run: sudo -E "$(which cargo)" test -p vpn-svc --bin tunray-svc -- --ignored accepts_the_rules
-      - name: Check the nftables rules
+      - name: Check the nftables rules and connection resets
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q nftables
           sudo -E "$(which cargo)" test -p vpn-svc --bin tunray-svc -- --ignored accepts_the_rules
+          sudo -E "$(which cargo)" test -p vpn-svc --bin tunray-svc -- --ignored resetting_both_ends
 
   linux:
     strategy:
