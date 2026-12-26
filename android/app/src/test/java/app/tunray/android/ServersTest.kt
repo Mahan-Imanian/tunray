@@ -14,13 +14,17 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
+import app.tunray.android.engine.Conn
+import app.tunray.android.engine.Engine
 import app.tunray.android.engine.Outcome
+import app.tunray.android.engine.Phase
 import app.tunray.android.engine.Server
 import app.tunray.android.engine.Snapshot
 import app.tunray.android.engine.Testing
@@ -87,10 +91,38 @@ class ServersTest {
         assertEquals(Tab.Home, model.tab)
     }
 
+    @Test fun `a tap on the server in use keeps the connection`() {
+        var connects = 0
+        model.onConnect = { connects++ }
+        val s = Snapshot(listOf(server("one", 100), server("two", 200)), conn = Conn(Phase.On, "one"))
+        Engine.state.value = s
+        model.use(Pick("A", "one"))
+        assertEquals(0, connects)
+        model.use(Pick("A", "two"))
+        assertEquals(1, connects)
+    }
+
+    @Test fun `a speed test of many servers says what it costs first`() {
+        val s = Snapshot((1..8).map { server("s$it", it * 100) })
+        compose.setContent { TunRayTheme(false) { ServersContent(model, s, Status.Off, Pick()) } }
+        compose.onNodeWithContentDescription("Test servers").performClick()
+        compose.onNodeWithText("Test speed").performClick()
+        compose.onNodeWithText(t("Fastest {n}, up to {mb} MB", "n" to 5, "mb" to 50)).assertExists()
+        compose.onNodeWithText(t("All {n}, up to {mb} MB", "n" to 8, "mb" to 80)).assertExists()
+    }
+
+    @Test fun `a filtered network offers the way past it`() {
+        Engine.settings.value = kotlinx.serialization.json.JsonObject(emptyMap())
+        model.problem = explain(app.tunray.android.engine.Notice(kind = "connect_failed", server = "one", diagnosis = "filtered"))
+        val s = Snapshot(listOf(server("one", 100)))
+        compose.setContent { TunRayTheme(false) { app.tunray.android.ui.HomeContent(model, false, app.tunray.android.ui.HomeState(s, Status.Off, app.tunray.android.vpn.Link.Wifi)) } }
+        compose.onNode(androidx.compose.ui.test.hasText(t("Try to get past the filter")) or androidx.compose.ui.test.hasContentDescription(t("Try to get past the filter"))).assertExists()
+    }
+
     @Test fun `filters count and show their servers`() {
         val s = Snapshot(listOf(server("one", 100), server("two", -1), server("three", null)))
         compose.setContent { TunRayTheme(false) { ServersContent(model, s, Status.Off, Pick()) } }
-        compose.onNodeWithText("Failed").performClick()
+        compose.onAllNodesWithText("No answer")[0].performClick()
         compose.onNodeWithText("two").assertExists()
         compose.onNodeWithText("one").assertDoesNotExist()
         compose.onNodeWithText("Remove", substring = true).assertIsDisplayed()
