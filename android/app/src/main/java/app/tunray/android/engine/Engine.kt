@@ -44,9 +44,12 @@ object Engine {
     /** A server got a new id: old to new. */
     val moved = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
+    internal var bridge: Bridge = NativeBridge
+
     private val nextId = AtomicLong(1)
     private val waiting = ConcurrentHashMap<Long, CompletableDeferred<JsonElement>>()
     @Volatile private var started = false
+    @Volatile private var helloId = 0L
 
     @Synchronized
     fun start(context: Context) {
@@ -68,7 +71,8 @@ object Engine {
 
     /** Asks for the first state, after [start]. */
     suspend fun hello() {
-        state.value = json.decodeFromJsonElement(request("hello") { put("version", 1) })
+        // receive() reads the state in the reply itself, in its turn, so it can't replace a newer one.
+        request("hello") { put("version", 1) }
         ready.value = true
         loadSettings()
     }
@@ -86,6 +90,7 @@ object Engine {
 
     suspend fun request(type: String, fields: JsonObjectBuilder.() -> Unit = {}): JsonElement {
         val id = nextId.getAndIncrement()
+        if (type == "hello") helloId = id
         val reply = CompletableDeferred<JsonElement>()
         waiting[id] = reply
         val message = buildJsonObject {
@@ -96,7 +101,7 @@ object Engine {
             })
         }
         try {
-            Native.send(message.toString())
+            bridge.send(message.toString())
             return reply.await()
         } finally {
             waiting.remove(id)
@@ -110,6 +115,14 @@ object Engine {
             val reply = waiting.remove(id) ?: return
             val data = message["data"] ?: JsonPrimitive(null as String?)
             if (message["ok"]?.jsonPrimitive?.contentOrNull == "true") {
+                if (id == helloId) {
+                    try {
+                        state.value = json.decodeFromJsonElement(data)
+                    } catch (e: IllegalArgumentException) {
+                        reply.completeExceptionally(e)
+                        return
+                    }
+                }
                 reply.complete(data)
             } else {
                 val why = (data as? JsonPrimitive)?.contentOrNull ?: (data as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull
@@ -132,7 +145,7 @@ object Engine {
                 }
             }
             "test_result" -> result(e) { s, r -> if (e["kind"]?.jsonPrimitive?.content == "real") s.copy(real = r, testedAt = System.currentTimeMillis()) else s }
-            "speed_result" -> result(e) { s, r -> s.copy(speed = r) }
+            "speed_result" -> result(e) { s, r -> s.copy(speed = r, speedAt = System.currentTimeMillis()) }
             "warp_scan" -> {
                 val scan: WarpScan = json.decodeFromJsonElement(e.getValue("scan"))
                 state.update { it.copy(warpScan = scan) }
