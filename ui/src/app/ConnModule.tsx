@@ -33,7 +33,7 @@ function conflictDetail(c: Conflict) {
 function ConflictDetails({ conflicts }: { conflicts: Conflict[] }) {
   const dark = useDark()
   return (
-    <PopoverContent side="inline-end" align="end" sideOffset={12} className={`hy-dlg clean-pop cw-pop${dark}`}>
+    <PopoverContent side="inline-end" align="end" sideOffset={12} className={`hy-dlg clean-pop cw-pop${dark}`} aria-label={conflicts.map(conflictLabel).join(t(', '))}>
       {conflicts.map((c) => (
         <div key={c.kind + c.name}>
           <b className="clean-pop-t">{conflictLabel(c)}</b>

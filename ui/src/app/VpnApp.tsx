@@ -8,11 +8,11 @@ import { AlertTriangle, CheckCircle2, Copy, Info, XCircle, ArrowDown, ArrowUp, C
 import { ArrowsRightLeftIcon, Cog6ToothIcon, ServerStackIcon, SignalIcon } from '@heroicons/react/24/outline'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { CSS } from './style'
-import { RES, ago, toRow, type Row } from './rows'
+import { RES, ago, fastestOf, toRow, type Row } from './rows'
 import { useEngine } from './useEngine'
-import { ERROR_MS, engineText, notify, setLogsOpener } from './notify'
+import { DECIDE_MS, ERROR_MS, engineText, notify, setLogsOpener } from './notify'
 import { setNextBest, setSettingsOpener, setWarpFinder } from './failures'
-import { useVirtualizer } from '@tanstack/react-virtual'
+import { ServerList, type ServerListHandle } from './ServerList'
 import { keepView, mark, onTrayRequest, takeTrayRequest, watchTraffic } from './backend'
 import { ConnModule } from './ConnModule'
 import { Palette } from './Palette'
@@ -34,8 +34,8 @@ import { WarpSetupToast } from './WarpSetup'
 import { ServicesCheck } from './ServicesCheck'
 import { CleanIpDialog } from './CleanIpDialog'
 import { canShare, copyLinks } from './share'
-import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { ContextMenu } from '@/components/ui/context-menu'
+import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import logo from '../assets/tunray.png'
 import { modeOf, type Page, type PageCtx } from './pages/common'
 import { primeSettings } from './pages/useSettings'
@@ -72,8 +72,6 @@ const LABEL: Record<Filter, string> = {
     return t('Failed')
   },
 }
-const BIG_LIST = 300
-const ROW_H = 52
 
 
 export default function VpnApp() {
@@ -181,7 +179,7 @@ export default function VpnApp() {
   }
   const searchRef = useRef<HTMLInputElement>(null)
   const testRequested = useRef(false)
-  const listRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<ServerListHandle>(null)
   const groupsRef = useRef<HTMLDivElement>(null)
 
   const groups = useMemo(() => {
@@ -268,9 +266,8 @@ export default function VpnApp() {
   const stale = !busy && sortDelay !== 0 && rows.length === sorted.length && rows.some((r, i) => r.id !== sorted[i].id)
 
   // Until you pick a server, the list highlights the fastest working one, the same server the sidebar would connect to.
-  const bestRow = rows.filter((r) => r.result === 'ok' || r.result === 'slow').sort((x, y) => (x.delay ?? 1e9) - (y.delay ?? 1e9))[0]
-  const sel = rows.some((r) => r.id === selPick) ? selPick : (bestRow?.id ?? rows[0]?.id ?? null)
-  const picks = rows.filter((r) => multi.has(r.id)).map((r) => r.id)
+  const sel = useMemo(() => (rows.some((r) => r.id === selPick) ? selPick : (fastestOf(rows)?.id ?? rows[0]?.id ?? null)), [rows, selPick])
+  const picks = useMemo(() => (multi.size ? rows.filter((r) => multi.has(r.id)).map((r) => r.id) : []), [rows, multi])
   const shownMsg = rows.length === 0 ? t('No servers match') : t('{n} servers shown', { n: rows.length })
 
   const revealing = useRef<string | null>(null)
@@ -283,8 +280,7 @@ export default function VpnApp() {
     if (!id || sel !== id) return
     revealing.current = null
     const n = rows.findIndex((r) => r.id === id)
-    if (big) virtual.scrollToIndex(n, { align: 'auto' })
-    else listRef.current?.querySelector(`[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest' })
+    if (n >= 0) listRef.current?.reveal(n)
   })
   const openWarpSetup = (repair: string | null) => {
     const server = servers.find((s) => s.id === repair)
@@ -546,7 +542,7 @@ export default function VpnApp() {
   }
 
   // Servers whose last real test failed; the engine keeps the one you're connected to.
-  const failedIds = servers.filter((s) => s.result === 'failed' && s.id !== snap?.conn.live_id).map((s) => s.id)
+  const failedIds = useMemo(() => servers.filter((s) => s.result === 'failed' && s.id !== liveId).map((s) => s.id), [servers, liveId])
   const askRemoveFailed = () => {
     setPage('servers')
     setFailedConfirm(true)
@@ -604,12 +600,15 @@ export default function VpnApp() {
     }
     if (s.result === 'unsupported') {
       setSel(id)
-      toast.warning(t("{name} can't be used yet", { name: s.name }), { description: t('This app does not support its protocol yet.') })
+      notify('warning', t("{name} can't be used yet", { name: s.name }), { lead: t('This app does not support its protocol yet.') })
       return
     }
     if (s.vpn_only && modeOf(conn) !== 'vpn') {
       setSel(id)
-      toast.warning(t('OpenVPN servers work in VPN mode only'), { description: t('Turn on VPN mode to use {name}. App ports and Whole PC run through Xray, which can\'t carry OpenVPN.', { name: s.name }) })
+      notify('warning', t('OpenVPN servers work in VPN mode only'), {
+        lead: t('Turn on VPN mode to use {name}. App ports and Whole PC run through Xray, which can\'t carry OpenVPN.', { name: s.name }),
+        action: { label: t('Use VPN mode'), run: () => void setModeRef.current('vpn') },
+      })
       return
     }
     if (s.needs_auth && !s.has_auth) {
@@ -631,6 +630,14 @@ export default function VpnApp() {
   // A share action on a server that's part of a selection covers the whole selection, like the speed test does.
   const sharePicks = (id: string) => (picks.length > 1 && picks.includes(id) ? picks : [id])
 
+  /** Picks the row after the ones about to go, so the list stays where it was. */
+  const moveOff = (gone: Set<string>) => {
+    const at = rows.findIndex((r) => r.id === sel)
+    if (at < 0 || !gone.has(rows[at].id)) return
+    const next = rows.slice(at).find((r) => !gone.has(r.id)) ?? rows.slice(0, at).findLast((r) => !gone.has(r.id))
+    setSel(next?.id ?? null)
+  }
+
   const removePicked = () => {
     if (!bulkConfirm) {
       setBulkConfirm(true)
@@ -648,23 +655,28 @@ export default function VpnApp() {
     setMulti(new Set())
     if (kept) toast(t('Kept the server you are connected to'), { description: t('Disconnect first to remove it.'), duration: 3000 })
     if (!ids.length) return
+    moveOff(new Set(ids))
     void call({ type: 'remove', ids }).then(() => setAnnounce(t('Removed {n} servers', { n: ids.length })))
   }
 
   // Removing the live server disconnects, so it asks first instead of doing it silently.
   const removeOne = (id: string) => {
     const name = servers.find((x) => x.id === id)?.name
-    const go = () => void call({ type: 'remove', ids: [id] }).then(() => setAnnounce(name ? t('Removed {name}', { name }) : t('Removed the server')))
+    const go = () => {
+      moveOff(new Set([id]))
+      void call({ type: 'remove', ids: [id] }).then(() => setAnnounce(name ? t('Removed {name}', { name }) : t('Removed the server')))
+    }
     if (id !== liveId) return go()
     toast(t('You are connected to {name}', { name: name ?? '' }), {
       description: t('Removing it disconnects you.'),
       action: { label: t('Disconnect and remove'), onClick: go },
-      duration: 6000,
+      duration: DECIDE_MS,
     })
   }
 
   const remove = (id: string) => {
-    if (confirmRemove !== id) {
+    // The live server's own question comes at once.
+    if (id !== liveId && confirmRemove !== id) {
       setConfirmRemove(id)
       setTimeout(() => setConfirmRemove((c) => (c === id ? null : c)), 4000)
       return
@@ -675,6 +687,28 @@ export default function VpnApp() {
 
   const typed = useRef('')
   const typedAt = useRef(0)
+  // Where a Shift selection started.
+  const anchor = useRef<string | null>(null)
+  const pickRange = (from: string, to: string) => {
+    const [a, b] = [from, to].map((id) => rows.findIndex((r) => r.id === id)).sort((x, y) => x - y)
+    if (a < 0) return
+    const next = new Set(rows.slice(a, b + 1).map((r) => r.id))
+    setMulti(next)
+    setAnnounce(t('{n} servers selected', { n: next.size }))
+  }
+  const pickRow = (id: string, mods: { toggle: boolean; range: boolean }) => {
+    if (mods.toggle) togglePick(id)
+    else if (mods.range && sel) pickRange(sel, id)
+    else if (multi.size) setMulti(new Set())
+    setBulkConfirm(false)
+    setSel(id)
+  }
+  const togglePick = (id: string) => {
+    const next = new Set(multi.size ? multi : sel && sel !== id ? [sel] : [])
+    if (!next.delete(id)) next.add(id)
+    setMulti(next)
+    setAnnounce(t('{n} servers selected', { n: next.size }))
+  }
   const onKey = (e: React.KeyboardEvent) => {
     const ids = rows.map((r) => r.id)
     const i = sel ? ids.indexOf(sel) : -1
@@ -683,15 +717,32 @@ export default function VpnApp() {
     else if (e.key === 'ArrowUp') n = Math.max(0, i - 1)
     else if (e.key === 'Home') n = 0
     else if (e.key === 'End') n = ids.length - 1
+    else if (e.key === 'PageDown') n = Math.min(ids.length - 1, i + (listRef.current?.pageSize() ?? 1))
+    else if (e.key === 'PageUp') n = Math.max(0, i - (listRef.current?.pageSize() ?? 1))
+    else if (e.key === ' ' && sel) {
+      e.preventDefault()
+      togglePick(sel)
+      setBulkConfirm(false)
+    }
     else if (e.key === 'Escape' && multi.size) setMulti(new Set())
-    else if (e.key === 'Delete' && picks.length > 1) removePicked()
+    else if (e.key === 'Delete') {
+      // A held key repeats, and must not count as the second press that confirms.
+      if (e.repeat) return
+      if (i >= 0) listRef.current?.reveal(i)
+      if (picks.length > 1) {
+        if (!bulkConfirm) setAnnounce(t('Press Delete again to remove {n} servers', { n: picks.filter((id) => id !== liveId).length }))
+        removePicked()
+      } else if (cur) {
+        if (cur.id !== liveId && confirmRemove !== cur.id) setAnnounce(t('Press Delete again to remove {name}', { name: cur.name }))
+        remove(cur.id)
+      }
+    }
     else if (e.key === 'Enter' && sel) connect(sel, { fromList: true })
     else if (e.key === 'F2' && cur) {
       e.preventDefault()
       setNameDraft(cur.name)
       setRenaming(cur.id)
-    } else if (e.key === 'Delete' && sel) remove(sel)
-    else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && /\S/.test(e.key)) {
+    } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && /\S/.test(e.key)) {
       const now = Date.now()
       typed.current = now - typedAt.current < 800 ? typed.current + e.key.toLowerCase() : e.key.toLowerCase()
       typedAt.current = now
@@ -700,23 +751,30 @@ export default function VpnApp() {
     }
     if (n >= 0) {
       e.preventDefault()
-
+      if (e.shiftKey && sel && e.key.length > 1) {
+        anchor.current ??= sel
+        pickRange(anchor.current, ids[n])
+        setBulkConfirm(false)
+      } else anchor.current = null
       setSel(ids[n])
-      if (big) virtual.scrollToIndex(n, { align: 'auto' })
-      else listRef.current?.querySelector(`[data-id="${ids[n]}"]`)?.scrollIntoView({ block: 'nearest' })
+      listRef.current?.reveal(n)
     }
   }
 
-  const counts: Record<Filter, number> = {
-    all: inGroup.length,
-    working: inGroup.filter((s) => s.result === 'ok' || s.result === 'slow' || s.result === 'reachable').length,
-    untested: inGroup.filter((s) => s.result === 'untested').length,
-    failed: inGroup.filter((s) => s.result === 'failed' || s.result === 'unsupported').length,
-  }
+  const counts = useMemo(() => {
+    const n: Record<Filter, number> = { all: inGroup.length, working: 0, untested: 0, failed: 0 }
+    for (const s of inGroup) {
+      if (s.result === 'ok' || s.result === 'slow' || s.result === 'reachable') n.working++
+      else if (s.result === 'untested') n.untested++
+      else n.failed++
+    }
+    return n
+  }, [inGroup])
 
-  const cur = rows.find((s) => s.id === sel)
-  const live = servers.find((s) => s.id === liveId)
-  const tgt = servers.find((s) => s.id === target)
+  const byId = useMemo(() => new Map(servers.map((s) => [s.id, s])), [servers])
+  const cur = sel ? byId.get(sel) : undefined
+  const live = liveId ? byId.get(liveId) : undefined
+  const tgt = target ? byId.get(target) : undefined
   const switching = phase === 'connecting' && live != null
 
   const [changingIp, setChangingIp] = useState(false)
@@ -760,110 +818,18 @@ export default function VpnApp() {
   const newIp = live?.warp && (on || changingIp) ? { running: changingIp, ip: conn?.exit?.ip ?? warpIp, run: () => void newWarpIp() } : undefined
   const protectedNow = on || switching
   const speedRun = testingNow?.kind === 'speed'
-  const isTesting = (id: string) => single === id || (busy && !speedRun && pending.has(id) && !snap?.servers.find((s) => s.id === id && s.tested_at && s.tested_at > (testingNow?.started_at ?? 0)))
-  const isSpeedTesting = (id: string) => busy && speedRun && pending.has(id) && !snap?.servers.find((s) => s.id === id && s.speed_at && s.speed_at > (testingNow?.started_at ?? 0))
+  const isTesting = (s: Row) => single === s.id || (busy && !speedRun && pending.has(s.id) && !(s.tested_at && s.tested_at > (testingNow?.started_at ?? 0)))
+  const isSpeedTesting = (s: Row) => busy && speedRun && pending.has(s.id) && !(s.speed_at && s.speed_at > (testingNow?.started_at ?? 0))
   // The speed column shows once any server has been measured, or while a speed test runs.
-  const showSpeed = speedRun || servers.some((s) => s.speed)
-  const speedCell = (s: Row) => (isSpeedTesting(s.id) ? <span className="spd busy">{t('measuring')}</span> : s.bps != null ? <span className="spd">{mbps(s.bps)}</span> : s.speed ? <span className="spd none" title={s.speedReason ? speedReason(s.speedReason) : undefined}>{s.speed.result === 'unsupported' ? t('n/a') : t('failed')}</span> : <span className="spd none">—</span>)
-
-
-  // Small lists animate reordering; large ones are virtualized so 10,000 servers stay smooth.
-  const big = rows.length > BIG_LIST
-  // TanStack Virtual is fine without the React Compiler, which this app does not use.
-  // oxlint-disable-next-line react/incompatible-library
-  const virtual = useVirtualizer({ count: big ? rows.length : 0, getScrollElement: () => listRef.current, estimateSize: () => ROW_H, overscan: 8 })
-  const renderRow = (s: Row, style?: React.CSSProperties) => {
-    const isSel = s.id === sel
-    const tst = isTesting(s.id)
-    const r = RES[tst ? 'testing' : s.result]
-    const isLive = protectedNow && liveId === s.id
-    const isTarget = phase === 'connecting' && target === s.id
-    return (
-      <div
-        key={s.id}
-        id={`hy-${s.id}`}
-        data-id={s.id}
-        role="option"
-        aria-selected={isSel}
-        aria-label={[s.name, `${s.protocol} ${s.transport}`, s.delay != null ? t('{n} milliseconds', { n: s.delay }) : t('no delay measured'), r.t, s.bps != null ? t('downloads at {speed}', { speed: mbps(s.bps) }) : '', s.via_vpn ? t('only through another VPN') : '', isLive ? t('connected') : ''].filter(Boolean).join(t(', '))}
-        className={`row cols${showSpeed ? ' with-speed' : ''} ${isSel ? 'active' : ''} ${isLive ? 'is-live' : ''} ${multi.has(s.id) ? 'picked' : ''} ${isTarget ? 'is-target' : ''}`}
-        style={style}
-        onClick={(e) => {
-          if (e.ctrlKey || e.metaKey) {
-            const next = new Set(multi.size ? multi : sel ? [sel] : [])
-            if (next.has(s.id)) next.delete(s.id)
-            else next.add(s.id)
-            setMulti(next)
-          } else if (e.shiftKey && sel) {
-            const ids = rows.map((r) => r.id)
-            const [a, b] = [ids.indexOf(sel), ids.indexOf(s.id)].sort((x, y) => x - y)
-            setMulti(new Set(ids.slice(a, b + 1)))
-          } else if (multi.size) setMulti(new Set())
-          setBulkConfirm(false)
-          setSel(s.id)
-        }}
-        onDoubleClick={() => connect(s.id, { fromList: true })}
-      >
-        <span className="bgh" />
-        <span className="sig" aria-hidden>
-          <Signal delay={s.delay} result={tst ? 'testing' : s.result} />
-          <span className={`ms ${s.result}`}>{tst ? t('testing') : s.delay != null ? ms(s.delay) : s.result === 'reachable' ? t('reachable') : s.result === 'failed' ? t('failed') : s.result === 'unsupported' ? t('n/a') : t('not tested')}</span>
-        </span>
-        {showSpeed && (
-          <span className="spdc" aria-hidden>
-            {speedCell(s)}
-          </span>
-        )}
-        <span className="who" aria-hidden>
-          <b>
-            <Fit className="nm-t" text={s.name} />
-          </b>
-          <small>{s.group}</small>
-        </span>
-        <span className="tags" aria-hidden>
-          {s.via_vpn && (s.result === 'ok' || s.result === 'slow') && <i className="via">{t('via VPN')}</i>}
-          <i>{s.protocol}</i>
-          {s.security !== 'none' && <i>{s.security}</i>}
-          <i>{s.transport}</i>
-          {s.hops_ports && <i title={t('Changes port every few seconds, which makes it harder to block')}>{t('port hopping')}</i>}
-          {s.split && <i title={t('It failed on this network as it was, so it connects with its TLS hello split here')}>{s.split === 'ff' ? 'F&F' : t('split')}</i>}
-        </span>
-        <span className="act">
-          {isLive ? (
-            <button className="row-btn live" tabIndex={-1} onClick={(e) => (e.stopPropagation(), stop())}>
-              <span className="on-text">{t('Connected')}</span>
-              <span className="off-text">{t('Disconnect')}</span>
-            </button>
-          ) : (
-            <button
-              className={`row-btn${isTarget ? ' going' : ''}`}
-              tabIndex={-1}
-              onClick={(e) => (e.stopPropagation(), isTarget ? stop() : connect(s.id, { fromList: true }))}
-            >
-              {isTarget && <Loader2 size={13} className="animate-spin" aria-hidden />}
-              {isTarget ? (
-                <>
-                  <span className="on-text">{t('Connecting…')}</span>
-                  <span className="off-text">{t('Cancel')}</span>
-                </>
-              ) : protectedNow ? (
-                t('Switch')
-              ) : (
-                t('Connect')
-              )}
-            </button>
-          )}
-        </span>
-      </div>
-    )
-  }
+  const anySpeed = useMemo(() => servers.some((s) => s.speed), [servers])
+  const showSpeed = speedRun || anySpeed
 
   const conflicts = snap?.conflicts ?? []
   const otherVpn = conflicts.find((c) => c.kind === 'vpn_adapter')?.name ?? null
-  const picked = servers.find((s) => s.id === selPick)
-  const fastestWorking = [...servers].filter((s) => s.result === 'ok' || s.result === 'slow').sort((x, y) => (x.delay ?? 1e9) - (y.delay ?? 1e9))[0]
+  const picked = selPick ? byId.get(selPick) : undefined
+  const fastestWorking = useMemo(() => fastestOf(servers), [servers])
   // The highlighted row is what Connect uses; the rest only covers an empty or filtered-out list.
-  const chosen = servers.find((s) => s.id === sel) ?? picked ?? fastestWorking
+  const chosen = cur ?? picked ?? fastestWorking
   const errorCount = useMemo(() => logs.filter((l) => l.level === 'error').length, [logs])
   // Whole PC first, then leaving VPN mode, so the reconnect after it already has the right ports.
   const setMode = async (m: Mode) => {
@@ -880,7 +846,7 @@ export default function VpnApp() {
   const connectNow = useRef(connect)
   connectNow.current = connect
   const bestOther = useRef<(name: string) => Row | undefined>(() => undefined)
-  bestOther.current = (name) => servers.filter((s) => (s.result === 'ok' || s.result === 'slow') && s.name !== name).sort((x, y) => (x.delay ?? 1e9) - (y.delay ?? 1e9))[0]
+  bestOther.current = (name) => fastestOf(servers, name)
   useEffect(() => {
     setNextBest((name) => {
       if (!bestOther.current(name)) return
@@ -1192,9 +1158,9 @@ export default function VpnApp() {
                     }
                   />
                   <PopoverContent align="end" sideOffset={8} className={`hy-dlg clean-pop${dark}`}>
-                    <b className="clean-pop-t">
+                    <PopoverTitle className="clean-pop-t">
                       {failedIds.length === 1 ? t('Remove 1 failed server?') : group ? t('Remove {n} failed servers from every group?', { n: failedIds.length }) : t('Remove {n} failed servers?', { n: failedIds.length })}
-                    </b>
+                    </PopoverTitle>
                     <ul className="clean-pop-list">
                       {failedIds.slice(0, 4).map((id) => {
                         const sv = servers.find((x) => x.id === id)
@@ -1208,15 +1174,14 @@ export default function VpnApp() {
                       })}
                       {failedIds.length > 4 && <li className="clean-more">{t('and {n} more', { n: failedIds.length - 4 })}</li>}
                     </ul>
-                    <small className="clean-pop-note">{t('Their last test failed. The server you are connected to stays, and subscription servers come back on the next update.')}</small>
+                    <PopoverDescription className="clean-pop-note">{t('Their last test failed. The server you are connected to stays, and subscription servers come back on the next update.')}</PopoverDescription>
                     <div className="dlg-foot">
                       <span style={{ flex: 1 }} />
-                      <button className="btn ghost" onClick={() => setFailedConfirm(false)}>
+                      <button className="btn ghost" autoFocus onClick={() => setFailedConfirm(false)}>
                         {t('Cancel')}
                       </button>
                       <button
                         className="btn danger-solid"
-                        autoFocus
                         onClick={() => {
                           setFailedConfirm(false)
                           removeFailed()
@@ -1282,50 +1247,32 @@ export default function VpnApp() {
                       if (!open) setMenuFor(null)
                     }}
                   >
-                    <ContextMenuTrigger
-                      render={
-                        <div
-                          ref={listRef}
-                          className={`list${picks.length > 1 ? ' has-bulk' : ''}`}
-                          role="listbox"
-                          aria-label={t('Server list')}
-                          tabIndex={0}
-                          // In a long list only rendered rows exist, so point at the row only while it is on screen.
-                          aria-activedescendant={cur && (!big || virtual.getVirtualItems().some((v) => rows[v.index]?.id === cur.id)) ? `hy-${cur.id}` : undefined}
-                          onKeyDown={onKey}
-                          onContextMenu={(e) => {
-                            const row = (e.target as HTMLElement).closest<HTMLElement>('[data-id]')
-                            // Shift+F10 and the menu key come from the list itself, and mean the selected server.
-                            const byKey = !row && e.target === e.currentTarget && e.button !== 2
-                            const at = byKey && cur ? document.getElementById(`hy-${cur.id}`)?.getBoundingClientRect() : undefined
-                            const list = e.currentTarget.getBoundingClientRect()
-                            if (cur && at && at.bottom > list.top && at.top < list.bottom) {
-                              e.preventDefault()
-                              ;(e as typeof e & { preventBaseUIHandler?: () => void }).preventBaseUIHandler?.()
-                              const x = document.documentElement.dir === 'rtl' ? at.right - 120 : at.left + 120
-                              document.getElementById(`hy-${cur.id}`)?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: at.top + at.height / 2 }))
-                              return
-                            }
-                            const id = row?.dataset.id ?? (byKey ? (cur?.id ?? null) : null)
-                            setMenuFor(id)
-                            if (id) setSel(id)
-                          }}
-                        />
-                      }
-                    >
-                      {big ? (
-                        <div style={{ height: virtual.getTotalSize(), position: 'relative' }}>
-                          {virtual.getVirtualItems().map((v) => renderRow(rows[v.index], { position: 'absolute', top: 0, left: 0, right: 0, transform: `translateY(${v.start}px)` }))}
-                        </div>
-                      ) : (
-                        rows.map((s) => renderRow(s))
-                      )}
-                    </ContextMenuTrigger>
+                    <ServerList
+                      ref={listRef}
+                      rows={rows}
+                      sel={sel}
+                      multi={multi}
+                      bulk={picks.length > 1}
+                      liveId={protectedNow ? liveId : null}
+                      target={phase === 'connecting' ? target : null}
+                      connected={protectedNow}
+                      showSpeed={showSpeed}
+                      isTesting={isTesting}
+                      isMeasuring={isSpeedTesting}
+                      onKeyDown={onKey}
+                      onMenu={(id) => {
+                        setMenuFor(id)
+                        if (id) setSel(id)
+                      }}
+                      pick={pickRow}
+                      connect={(id) => connect(id, { fromList: true })}
+                      stop={stop}
+                    />
                     <ServerMenu
-                      server={servers.find((s) => s.id === menuFor)}
+                      server={menuFor ? byId.get(menuFor) : undefined}
                       live={protectedNow && liveId === menuFor}
                       connected={protectedNow}
-                      busy={isTesting(menuFor ?? '')}
+                      busy={menuFor != null && byId.has(menuFor) && isTesting(byId.get(menuFor)!)}
                       onConnect={(id) => connect(id)}
                       onDisconnect={stop}
                       onTest={(id) => testIds(menuPicks > 1 ? picks : [id])}
@@ -1386,7 +1333,7 @@ export default function VpnApp() {
                     <div key={cur.id} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                       <div className="ih">
                         <FlagTile country={on && liveId === cur.id ? conn?.exit?.country : null}>
-                          <Signal delay={cur.delay} result={isTesting(cur.id) ? 'testing' : cur.result} />
+                          <Signal delay={cur.delay} result={isTesting(cur) ? 'testing' : cur.result} />
                         </FlagTile>
                         <div style={{ minWidth: 0, flex: 1 }}>
                           {renaming === cur.id ? (
@@ -1496,13 +1443,13 @@ export default function VpnApp() {
                           {cur.via_vpn && (cur.result === 'ok' || cur.result === 'slow') && <p className="via-note">{t('It only answered through the other VPN that is on, so it may not work once that VPN is off.')}</p>}
                           <div className="kv"><span>{t('TCP ping')}</span><span>{cur.pingMs != null ? ms(cur.pingMs) : '—'}</span></div>
                           <div className="kv"><span>{t('Last tested')}</span><span>{ago(cur.tested_at)}</span></div>
-                          <div className="kv"><span>{t('Download speed')}</span><span>{isSpeedTesting(cur.id) ? t('measuring') : cur.bps != null ? mbps(cur.bps) : cur.speed ? t('failed') : '—'}</span></div>
+                          <div className="kv"><span>{t('Download speed')}</span><span>{isSpeedTesting(cur) ? t('measuring') : cur.bps != null ? mbps(cur.bps) : cur.speed ? t('failed') : '—'}</span></div>
                           {cur.speedReason && <p className="via-note">{speedReason(cur.speedReason)}</p>}
                           {cur.speed_at != null && <div className="kv"><span>{t('Speed tested')}</span><span>{ago(cur.speed_at)}</span></div>}
                         </div>
                         <button className="btn ghost small speed-btn" disabled={busy || engineDown || (cur.vpn_only && !(protectedNow && liveId === cur.id))} onClick={() => testSpeed([cur.id])}>
-                          {isSpeedTesting(cur.id) ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <CircleGauge size={13} aria-hidden />}
-                          {isSpeedTesting(cur.id) ? t('Measuring…') : t('Test download speed')}
+                          {isSpeedTesting(cur) ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <CircleGauge size={13} aria-hidden />}
+                          {isSpeedTesting(cur) ? t('Measuring…') : t('Test download speed')}
                         </button>
                       </div>
                       {!cur.vpn_only && <ServicesCheck key={cur.id} id={cur.id} call={call} disabled={engineDown} />}

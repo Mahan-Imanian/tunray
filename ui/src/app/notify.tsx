@@ -7,6 +7,8 @@ import { ToastDetail } from './ToastDetail'
 
 /** Errors stay long enough to read. Sonner pauses the timer while the pointer is over a toast. */
 export const ERROR_MS = 12000
+/** For a toast that warns, or offers something to do. */
+export const DECIDE_MS = 10000
 
 let openLogs: (() => void) | null = null
 export function setLogsOpener(f: (() => void) | null) {
@@ -71,7 +73,7 @@ export function dismiss(id: string | number) {
 export function notify(level: 'error' | 'warning' | 'info', title: string, o: Opts = {}) {
   const id = o.id ?? `notify-${++seq}`
   const f = level === 'error' ? toast.error : level === 'warning' ? toast.warning : toast
-  const duration = level === 'error' ? (o.persist ? Infinity : ERROR_MS) : undefined
+  const duration = level === 'error' ? (o.persist ? Infinity : ERROR_MS) : level === 'warning' || o.action ? DECIDE_MS : undefined
   const onLogs = o.logs && openLogs ? () => (dismiss(id), openLogs?.()) : undefined
   const action = o.action && { label: o.action.label, run: () => (dismiss(id), o.action?.run()) }
   // Shown again with the same id on toggle, so Sonner measures the new height.

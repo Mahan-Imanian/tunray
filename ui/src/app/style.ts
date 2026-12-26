@@ -106,10 +106,10 @@ export const CSS = `
 .hy .ms { text-align:right; font-variant-numeric:tabular-nums; }
 .hy .pill { justify-self:end; display:inline-flex; align-items:center; gap:6px; height:22px; padding:0 9px; border-radius:12px; font-size:12px; font-weight:500; white-space:nowrap; }
 .hy .live { height:18px; padding:0 7px; border-radius:8px; font-size:11px; font-weight:600; background:var(--gr-16); color:var(--go-t); display:inline-flex; align-items:center; }
-.hy .row[aria-selected="true"] { color:var(--t-strong); }
-.hy .row[aria-selected="true"] .sb, .hy .row[aria-selected="true"] .proto { color:var(--fg-90); }
-.hy .row[aria-selected="true"] .flag { background:var(--fg-20); }
-.hy .row[aria-selected="true"] .pill, .hy .row[aria-selected="true"] .live { background:var(--pill-sel) !important; }
+.hy .row.active { color:var(--t-strong); }
+.hy .row.active .sb, .hy .row.active .proto { color:var(--fg-90); }
+.hy .row.active .flag { background:var(--fg-20); }
+.hy .row.active .pill, .hy .row.active .live { background:var(--pill-sel) !important; }
 .hy .placeholder { flex:1; display:grid; place-items:center; color:var(--t2); }
 .hy .empty { display:flex; flex-direction:column; align-items:center; gap:10px; padding:56px 20px; color:var(--t2); text-align:center; }
 .hy .insp { width:330px; flex:none; border-left:1px solid var(--line); overflow:auto; padding:20px; display:flex; flex-direction:column; gap:16px; }
@@ -756,7 +756,7 @@ export const CSS = `
 .hy .row { height:52px; padding:0 12px; border-radius:10px; }
 .hy .row .sel, .hy .list:not(:focus-within) .row .sel { background:var(--fg-07); box-shadow:inset 2px 0 0 var(--accent-ink); border-radius:10px; }
 .hy .list:focus-within .row .sel { background:var(--ink-12); }
-.hy .row[aria-selected="true"], .hy .row[aria-selected="true"] .sb { color:inherit; }
+.hy .row.active, .hy .row.active .sb { color:inherit; }
 .hy .row.is-live .who b .nm-t { color:var(--t1); }
 .hy .sig { display:flex; align-items:center; gap:8px; min-width:0; }
 .hy .sig .ms { font-variant-numeric:tabular-nums; font-weight:500; white-space:nowrap; }
@@ -779,7 +779,7 @@ export const CSS = `
 /* Tags that don't fit wrap to a second line, which is cut off, so none shows in part. */
 .hy .tags { display:flex; flex-wrap:wrap; gap:4px; height:18px; min-width:0; overflow:hidden; }
 .hy .tags i { font-style:normal; font-size:11px; font-weight:500; line-height:18px; padding:0 6px; border-radius:8px; background:var(--fg-06); color:var(--t2); white-space:nowrap; letter-spacing:.01em; }
-.hy .row[aria-selected="true"] :is(.tags i, .ms.untested) { color:var(--t1); }
+.hy .row.active :is(.tags i, .ms.untested) { color:var(--t1); }
 .auth-form input::placeholder, .warp-form input::placeholder { color:var(--ph); opacity:1; }
 .hy .act { display:flex; justify-content:flex-end; }
 .hy .row-btn { height:28px; min-width:88px; padding:0 12px; border:0; border-radius:8px; background:var(--accent); color:var(--on-accent); font-weight:600; font-size:12px; cursor:pointer; opacity:0; transform:translateX(4px); transition:opacity .12s, transform .12s, background-color .16s; }
@@ -849,9 +849,9 @@ export const CSS = `
 .hy .endpoint.idle .ep-proto { background:var(--fg-07); color:var(--t2); }
 .hy .endpoint.idle code { color:var(--t3); font-family:inherit; font-weight:400; font-size:12px; }
 
-.hy .row[aria-selected="true"] .row-btn.live { background:var(--gr-14) !important; color:var(--go-t); }
-.hy .row[aria-selected="true"] .row-btn.live:hover { background:var(--md-surface-container) !important; color:var(--t1); }
-.hy .row[aria-selected="true"] .live:not(.row-btn) { background:var(--gr-16) !important; color:var(--go-t) !important; }
+.hy .row.active .row-btn.live { background:var(--gr-14) !important; color:var(--go-t); }
+.hy .row.active .row-btn.live:hover { background:var(--md-surface-container) !important; color:var(--t1); }
+.hy .row.active .live:not(.row-btn) { background:var(--gr-16) !important; color:var(--go-t) !important; }
 :is(.hy, .hy-menu) .sigtile svg { transform:scale(1.35); }
 
 /* Right-to-left: flex and grid mirror on their own. These are the physical offsets. */
@@ -903,11 +903,11 @@ export const CSS = `
 .hy .row { border-radius:0; padding:0 18px; }
 .hy .row::after { content:""; position:absolute; inset-inline:18px; bottom:0; height:1px; background:var(--fg-055); pointer-events:none; }
 .hy .row .bgh { border-radius:0; background:var(--fg-03); transition:opacity .08s; }
-.hy .row[aria-selected="true"] { background:var(--fg-055); }
-.hy .list:focus-within .row[aria-selected="true"] { background:var(--ink-11); }
-.hy .row[aria-selected="true"] .bgh { opacity:0 !important; }
-.hy .row[aria-selected="true"]::after, .hy .row:has(+ .row[aria-selected="true"])::after { opacity:0; }
-.hy .row[aria-selected="true"] .who b .nm-t { color:var(--t1); }
+.hy .row.active { background:var(--fg-055); }
+.hy .list:focus-within .row.active { background:var(--ink-11); }
+.hy .row.active .bgh { opacity:0 !important; }
+.hy .row.active::after, .hy .row:has(+ .row.active)::after { opacity:0; }
+.hy .row.active .who b .nm-t { color:var(--t1); }
 .hy .list:focus-visible .row.active { box-shadow:inset 0 0 0 2px var(--accent-ink); }
 .hy .row-btn { transition:opacity .08s, background-color .12s; transform:none !important; }
 
@@ -960,11 +960,11 @@ export const CSS = `
 .hy .cm .route b .fit { display:block; }
 .hy .nav.sub .gname { flex:1; }
 
-.hy .row[aria-selected="true"], .hy .list:focus-within .row[aria-selected="true"] { background:linear-gradient(90deg, var(--ink-16), var(--ink-07) 55%, var(--ink-05)); }
-:root[dir=rtl] .hy .row[aria-selected="true"], :root[dir=rtl] .hy .list:focus-within .row[aria-selected="true"] { background:linear-gradient(270deg, var(--ink-16), var(--ink-07) 55%, var(--ink-05)); }
-.hy .row[aria-selected="true"]::before { content:""; position:absolute; inset-block:0; inset-inline-start:0; width:3px; background:var(--accent-ink); box-shadow:0 0 12px var(--ink-55); }
-.hy .row[aria-selected="true"] .who b .nm-t { color:var(--t-strong); font-weight:600; }
-.hy .row[aria-selected="true"] .who small { color:var(--ink-t-soft); }
+.hy .row.active, .hy .list:focus-within .row.active { background:linear-gradient(90deg, var(--ink-16), var(--ink-07) 55%, var(--ink-05)); }
+:root[dir=rtl] .hy .row.active, :root[dir=rtl] .hy .list:focus-within .row.active { background:linear-gradient(270deg, var(--ink-16), var(--ink-07) 55%, var(--ink-05)); }
+.hy .row.active::before { content:""; position:absolute; inset-block:0; inset-inline-start:0; width:3px; background:var(--accent-ink); box-shadow:0 0 12px var(--ink-55); }
+.hy .row.active .who b .nm-t { color:var(--t-strong); font-weight:600; }
+.hy .row.active .who small { color:var(--ink-t-soft); }
 .hy .row.is-live[aria-selected="true"]::before { background:var(--go); box-shadow:0 0 12px var(--gr-50); }
 .hy .row.is-live:not([aria-selected="true"])::before { content:""; position:absolute; inset-block:14px; inset-inline-start:0; width:3px; border-radius:0 3px 3px 0; background:var(--go); }
 :root[dir=rtl] .hy .row.is-live:not([aria-selected="true"])::before { border-radius:3px 0 0 3px; }
@@ -1263,8 +1263,8 @@ export const CSS = `
 .hy .srow > .choice, .hy .srow > .auto-hours { flex:0 1 auto; max-width:100%; }
 .hy .srow .choice button { padding:0 12px !important; }
 
-.hy .row[aria-selected="true"], .hy .list:focus-within .row[aria-selected="true"], :root[dir=rtl] .hy .row[aria-selected="true"], :root[dir=rtl] .hy .list:focus-within .row[aria-selected="true"] { background:color-mix(in srgb, transparent, var(--md-secondary-container) 70%) !important; }
-.hy .row[aria-selected="true"]::before { box-shadow:none !important; background:var(--md-primary) !important; border-radius:0 3px 3px 0; }
+.hy .row.active, .hy .list:focus-within .row.active, :root[dir=rtl] .hy .row.active, :root[dir=rtl] .hy .list:focus-within .row.active { background:color-mix(in srgb, transparent, var(--md-secondary-container) 70%) !important; }
+.hy .row.active::before { box-shadow:none !important; background:var(--md-primary) !important; border-radius:0 3px 3px 0; }
 
 /* The confirmation is a popover, so nothing below moves. */
 .hy .clean-btn { margin-inline-start:auto; display:inline-flex; align-items:center; gap:7px; height:30px; padding:0 12px; border:0; border-radius:8px; background:none; color:var(--clean-t); font:inherit; font-size:12.5px; font-weight:500; cursor:pointer; transition:background-color .15s, color .15s; }
