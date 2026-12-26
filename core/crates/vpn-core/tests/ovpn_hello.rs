@@ -52,8 +52,15 @@ async fn serve(bin: &Path, dir: &Path, proto: &str, port: u16, extra: &str) -> S
     let path = dir.join(format!("server-{port}.conf"));
     std::fs::write(&path, conf).unwrap();
     let child = std::process::Command::new(bin).arg("--config").arg(&path).current_dir(dir).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap();
-    // OpenVPN takes a moment to open its socket.
-    tokio::time::sleep(Duration::from_millis(700)).await;
+    // OpenVPN takes a moment to open its socket, longer on a busy machine.
+    let taken = || if proto == "udp" { std::net::UdpSocket::bind(("127.0.0.1", port)).is_err() } else { std::net::TcpListener::bind(("127.0.0.1", port)).is_err() };
+    for _ in 0..50 {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        if taken() {
+            break;
+        }
+    }
+    tokio::time::sleep(Duration::from_millis(200)).await;
     Server(child)
 }
 
