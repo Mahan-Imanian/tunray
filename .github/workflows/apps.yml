@@ -40,12 +40,12 @@ jobs:
       # The kill switch's rules, checked by the system's own firewall without keeping them.
       - name: Check the pf rules
         if: runner.os == 'macOS'
-        run: sudo -E "$(which cargo)" test -p vpn-svc --bin tunray-svc -- --ignored firewall
+        run: sudo -E "$(which cargo)" test -p vpn-svc --bin tunray-svc -- --ignored accepts_the_rules
       - name: Check the nftables rules
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q nftables
-          sudo -E "$(which cargo)" test -p vpn-svc --bin tunray-svc -- --ignored firewall
+          sudo -E "$(which cargo)" test -p vpn-svc --bin tunray-svc -- --ignored accepts_the_rules
 
   linux:
     strategy:
