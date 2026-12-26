@@ -33,6 +33,31 @@ pub(crate) fn scheme_of(line: &str) -> String {
     line.split("://").next().filter(|s| s.len() < 16).unwrap_or("?").to_ascii_lowercase()
 }
 
+/// The subscription inside an "open in app" link from a provider's page, as (name, address):
+/// `hiddify://import/<address>#Name`, `clash://install-config?url=<address>&name=Name` and the like.
+pub fn import_link(line: &str) -> Option<(String, String)> {
+    let (scheme, rest) = line.trim().split_once("://")?;
+    if scheme.is_empty() || !scheme.bytes().all(|b| b.is_ascii_alphanumeric() || b"+-.".contains(&b)) || scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https") {
+        return None;
+    }
+    let (rest, fragment) = rest.split_once('#').map_or((rest, None), |(r, f)| (r, Some(f)));
+    let text = |s: &str| percent_encoding::percent_decode_str(s).decode_utf8_lossy().into_owned();
+    let (address, name) = if let Some(address) = rest.strip_prefix("import/") {
+        (if address.contains("://") { address.to_string() } else { text(address) }, None)
+    } else {
+        let (action, query) = rest.split_once('?')?;
+        if !["install-config", "install-sub", "import-remote-profile"].contains(&action.trim_end_matches('/')) {
+            return None;
+        }
+        let get = |k: &str| url::form_urlencoded::parse(query.as_bytes()).find(|(q, _)| q == k).map(|(_, v)| v.into_owned());
+        (get("url")?, get("name"))
+    };
+    let url = url::Url::parse(address.trim()).ok().filter(|u| matches!(u.scheme(), "http" | "https") && u.has_host())?;
+    let name = clean_name(&fragment.map(text).or(name).unwrap_or_default());
+    let name = if name.is_empty() { url.host_str()?.to_string() } else { name };
+    Some((name, address.trim().to_string()))
+}
+
 pub fn import_text(input: &str) -> ImportReport {
     let text = input.trim();
     if let Some(r) = crate::apps::detect_text(text) {
@@ -47,6 +72,14 @@ pub fn import_text(input: &str) -> ImportReport {
     for (i, line) in body.lines().enumerate() {
         let line = line.trim();
         if line.is_empty() || line.starts_with('#') || line.starts_with("//") {
+            continue;
+        }
+        if let Some(sub) = import_link(line) {
+            if report.subscriptions.contains(&sub) {
+                report.duplicates += 1;
+            } else {
+                report.subscriptions.push(sub);
+            }
             continue;
         }
         match parse_link(line) {

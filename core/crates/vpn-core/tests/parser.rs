@@ -261,3 +261,24 @@ fn hysteria2_links_default_to_port_443_and_carry_their_pin() {
     let bad = parse_link("hy2://pw@example.com?pinSHA256=deadbeef#h").unwrap();
     assert!(!bad.extra.contains_key("pcs"), "Xray refuses a config with a pin of another length");
 }
+
+#[test]
+fn open_in_app_links_give_the_subscription_inside() {
+    use vpn_core::parse::{import_link, import_text};
+    let sub = "https://panel.example/sub/abc";
+    for (link, name) in [
+        ("hiddify://import/https://panel.example/sub/abc#My%20Name", "My Name"),
+        ("hiddify://import/https%3A%2F%2Fpanel.example%2Fsub%2Fabc", "panel.example"),
+        ("clash://install-config?url=https%3A%2F%2Fpanel.example%2Fsub%2Fabc&name=Work", "Work"),
+        ("v2rayng://install-sub/?url=https://panel.example/sub/abc#Home", "Home"),
+        ("sing-box://import-remote-profile?url=https%3A%2F%2Fpanel.example%2Fsub%2Fabc#Box", "Box"),
+    ] {
+        assert_eq!(import_link(link), Some((name.to_string(), sub.to_string())), "{link}");
+    }
+    for no in ["https://panel.example/import/x", "hiddify://import/file:///c:/x", "clash://install-config?url=javascript:1", "vless://import@192.0.2.1:443", "clash://quit"] {
+        assert_eq!(import_link(no), None, "{no}");
+    }
+    let r = import_text("clash://install-config?url=https%3A%2F%2Fpanel.example%2Fsub%2Fabc&name=Work\nss://YWVzLTI1Ni1nY206cGFzcw@192.0.2.1:8388#One");
+    assert_eq!((r.subscriptions.len(), r.profiles.len(), r.skipped.len()), (1, 1, 0));
+
+}

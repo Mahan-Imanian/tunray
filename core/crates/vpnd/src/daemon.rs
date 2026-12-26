@@ -1769,8 +1769,15 @@ impl Daemon {
             }
         }
         self.persist(&inner);
+        // An address pasted among links brings no servers of its own yet.
+        let fresh: Vec<String> =
+            inner.subs.iter().filter(|s| s.updated_at.is_none() && report.subscriptions.iter().any(|(_, u)| *u == s.url) && !counts.contains_key(&s.name)).map(|s| s.id.clone()).collect();
         drop(inner);
         self.broadcast_state().await;
+        if !fresh.is_empty() {
+            let me = self.clone();
+            tokio::spawn(async move { me.update_subs(Some(fresh)).await });
+        }
         let group = counts.into_iter().max_by_key(|(_, n)| *n).map(|(g, _)| g).filter(|g| !g.is_empty());
         Ok(ImportSummary {
             added,
