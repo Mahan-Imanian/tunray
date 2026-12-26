@@ -3,6 +3,8 @@
 
 package app.tunray.android.ui
 
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
@@ -180,7 +182,9 @@ val LocalRoom = staticCompositionLocalOf { PaddingValues(0.dp) }
 /** The navigation around a screen: a pill that floats at the bottom of a phone, or at the side of anything wider. */
 @Composable
 fun Frame(model: AppModel, content: @Composable (wide: Boolean) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize().afterglow()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Kept as a finished picture: the lists that scroll over it would otherwise redraw its gradients every frame.
+        Box(Modifier.matchParentSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.afterglow())
         val rail = maxWidth >= 600.dp
         val low = maxHeight < 480.dp
         val wide = maxWidth >= 840.dp || rail && low
