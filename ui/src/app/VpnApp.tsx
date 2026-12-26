@@ -1414,14 +1414,14 @@ export default function VpnApp() {
                         onClick={() => (phase === 'connecting' && target === cur.id ? stop() : connect(cur.id))}
                         aria-disabled={(phase === 'connecting' && target !== cur.id) || engineDown || cur.result === 'unsupported'}
                         style={
-                          on && liveId === cur.id
+                          (on && liveId === cur.id) || (phase === 'connecting' && target === cur.id)
                             ? { background: 'var(--fg-10)', color: 'var(--t1)' }
                             : cur.result === 'failed' || cur.result === 'unsupported'
                               ? { background: 'var(--fg-08)', color: 'var(--t1)', boxShadow: 'inset 0 0 0 1px var(--line2)' }
                               : { background: 'var(--accent)', color: 'var(--on-accent)' }
                         }
                       >
-                        {phase === 'connecting' && target === cur.id ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Power size={16} aria-hidden />}
+                        {phase === 'connecting' && target === cur.id ? <X size={16} aria-hidden /> : <Power size={16} aria-hidden />}
                         {on && liveId === cur.id ? t('Disconnect') : phase === 'connecting' && target === cur.id ? t('Cancel') : cur.result === 'failed' ? t('Try anyway') : on ? t('Switch to {name}', { name: cur.name }) : t('Connect')}
                       </motion.button>
                       {/* Always here, under Connect, so the panel doesn't jump between servers. */}
