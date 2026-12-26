@@ -8,7 +8,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import type { Rule, RuleAction, RunningApp } from '../types'
 import { useSettings } from './useSettings'
 import { Choice } from '../controls'
-import { ACTION_LABEL, describeMatcher, matches, type PageCtx } from './common'
+import { activeRules, matches } from '../match'
+import { ACTION_LABEL, describeMatcher, type PageCtx } from './common'
 import { PageHead, RoutePill } from './ui'
 import { t } from '../i18n'
 import { useDark } from '../theme'
@@ -274,7 +275,7 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
 
   return (
     <div className="pg">
-      <PageHead title={t('Rules')} sub={mode === 'global' ? t('Everything goes through the proxy') : t('{n} active · first match wins · anything else goes through the proxy', { n: rules.filter((r) => r.enabled).length })}>
+      <PageHead title={t('Rules')} sub={mode === 'global' ? t('Everything goes through the proxy') : t('{n} active · first match wins · anything else goes through the proxy', { n: activeRules(rules) })}>
         <Choice
           label={t('Routing mode')}
           value={mode}

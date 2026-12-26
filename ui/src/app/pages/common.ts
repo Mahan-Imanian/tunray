@@ -56,26 +56,6 @@ export const ROUTE: Record<string, { label: string; bg: string; fg: string }> = 
   'dns-out': { label: 'DNS', bg: 'var(--fg-08)', fg: 'var(--t2)' },
 }
 
-/** Mirrors the engine's matcher (vpn-core routing.rs) so the Rules page can answer "which rule handles this site?". */
-export function matches(matcher: string, host: string): boolean {
-  const h = host.trim().toLowerCase().replace(/\.$/, '')
-  const isV4 = /^\d{1,3}(\.\d{1,3}){3}$/.test(h)
-  if (isV4 || h.includes(':')) {
-    // IPv6 ranges are matched by the engine. The preview only covers IPv4.
-    const cidr = /^(\d{1,3}(?:\.\d{1,3}){3})\/(\d{1,2})$/.exec(matcher)
-    if (!isV4 || !cidr) return false
-    const n = (ip: string) => ip.split('.').reduce((a, o) => a * 256 + Number(o), 0)
-    const p = Number(cidr[2])
-    const size = 2 ** (32 - p)
-    return Math.floor(n(h) / size) === Math.floor(n(cidr[1]) / size)
-  }
-  const [kind, value] = matcher.split(/:(.*)/s)
-  if (kind === 'domain') return h === value || h.endsWith('.' + value)
-  if (kind === 'full') return h === value
-  if (kind === 'keyword') return h.includes(value)
-  return false
-}
-
 /** "domain:example.com" -> "example.com and its subdomains". */
 export function describeMatcher(m: string): { main: string; sub: string } {
   const [kind, value] = m.split(/:(.*)/s)
