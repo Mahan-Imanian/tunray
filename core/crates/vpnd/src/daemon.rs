@@ -1603,7 +1603,7 @@ impl Daemon {
         self.snapshot_of(&inner)
     }
 
-    async fn broadcast_state(&self) {
+    pub(crate) async fn broadcast_state(&self) {
         let snap = self.snapshot().await;
         let connecting = snap.conn.phase == ConnPhase::Connecting;
         self.hold_tests.send_if_modified(|h| std::mem::replace(h, connecting) != connecting);
@@ -2527,6 +2527,10 @@ impl Daemon {
                     bail!("This OpenVPN server needs a username and password");
                 }
             }
+            #[cfg(target_os = "android")]
+            if vpn_core::android::tun().is_none() {
+                bail!("The VPN is off, so there is nothing to connect");
+            }
             // In VPN mode a proxy session is one kept after VPN mode failed to start, so picking it again tries again.
             let kept_fallback = inner.settings.vpn_mode && inner.vpn_service != "missing";
             if !reopen && !kept_fallback && inner.session.as_ref().is_some_and(|s| s.profile.id == id) {
@@ -3426,7 +3430,11 @@ impl Daemon {
     /// Once a second: push activity, check the connection every 30 s, and notice sleep and network changes.
     pub fn start_background(self: &Arc<Self>) {
         // Have Xray processes ready before the first connect or test.
-        if let Ok((_, bin)) = self.cores.active_binary() {
+        // A phone keeps none waiting, so there the check of Xray's file only has to be done before it's needed.
+        if cfg!(target_os = "android") {
+            let me = self.clone();
+            tokio::task::spawn_blocking(move || me.cores.active_binary().map(|_| ()));
+        } else if let Ok((_, bin)) = self.cores.active_binary() {
             vpn_core::xray::process::prewarm(&bin);
         }
         let q = self.clone();
@@ -3454,7 +3462,7 @@ impl Daemon {
             use std::time::{Duration, Instant};
             let mut tick = tokio::time::interval(Duration::from_secs(1));
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            let mut last_tick = Instant::now();
+            let mut last_tick = crate::resilience::wall_clock();
             let mut next_health = Instant::now() + HEALTH_EVERY;
             let mut next_net = Instant::now();
             let mut net_sig: Option<String> = None;
@@ -3486,7 +3494,8 @@ impl Daemon {
                 me.watch_home().await;
 
                 let now = Instant::now();
-                if crate::resilience::slept(now - last_tick) {
+                let clock = crate::resilience::wall_clock();
+                if crate::resilience::slept(clock.saturating_sub(last_tick)) {
                     me.push_log(
                         "info",
                         "app",
@@ -3496,14 +3505,15 @@ impl Daemon {
                     next_health = now + Duration::from_secs(3);
                     next_net = now + Duration::from_secs(5);
                 }
-                last_tick = now;
+                last_tick = clock;
 
                 if now >= next_net {
-                    next_net = now + Duration::from_secs(3);
+                    // Android says at once when the network changes, so looking is free there.
+                    next_net = now + Duration::from_secs(if cfg!(target_os = "android") { 1 } else { 3 });
                     if me.refresh_conflicts().await {
                         me.broadcast_state().await;
                     }
-                    let sig = tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().map(|a| crate::resilience::network_signature(&a)).unwrap_or_default()).await.unwrap_or_default();
+                    let sig = tokio::task::spawn_blocking(crate::resilience::current_network).await.unwrap_or_default();
                     if let Some(old) = &net_sig
                         && *old != sig
                     {
@@ -3512,7 +3522,7 @@ impl Daemon {
                         if me.inner.lock().await.phase == ConnPhase::On {
                             me.push_log("info", "app", "The network changed, so TunRay is checking the connection".into());
                             trigger = Some("after the network changed");
-                            next_health = now + Duration::from_secs(3);
+                            next_health = now + Duration::from_secs(if cfg!(target_os = "android") { 1 } else { 3 });
                         }
                     }
                     net_sig = Some(sig);
@@ -4855,7 +4865,8 @@ impl Daemon {
         if !connected {
             inner.port_fallback = None;
             let busy = |p: u16| std::net::TcpListener::bind(("127.0.0.1", p)).is_err();
-            if (busy(socks) || busy(http))
+            // Fixed ports would let any app on the phone see that TunRay is running.
+            if (cfg!(target_os = "android") || busy(socks) || busy(http))
                 && let Ok(free) = vpn_core::xray::process::free_ports(2)
             {
                 // Nothing on a phone is set up with these ports by hand, so a new pair goes unnoticed there.
