@@ -209,7 +209,8 @@ class AppModel {
                     },
                 )
                 if (s.added > 0) {
-                    s.group?.let { Prefs.set(Pick(it)) }
+                    // A live connection stays with its own group.
+                    if (Tunnel.status.value == Status.Off) s.group?.let { Prefs.set(Pick(it)) }
                     // The first servers lead to the button that uses them.
                     open(if (first) Tab.Home else Tab.Servers)
                 }
