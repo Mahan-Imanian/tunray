@@ -44,7 +44,8 @@ through and then stall it, and a delay test of two tiny requests fits inside
 that. A download that starts and then gets nothing new for 5 seconds, or an
 upload that gets no answer within 6 seconds after the download worked, fails
 the server. A download that is still arriving after 15 seconds is only slow, so
-the delay stands. When the download gets no answer at all, as with a server that refuses speed test sites, the
+the delay stands. When the download gets no answer at all, as with a server that
+refuses speed test sites, the
 check says nothing and the delay stands. Failover races and the look back at a
 group that was left skip the check, since they need the fastest answer.
 
@@ -66,7 +67,7 @@ When it changes, the results in use are put away under the network that was
 left, and the new network's results, or none, come back. Up to 8 networks are
 kept besides the current one, and the one left longest ago goes first. The
 first network known after an update keeps the results already there.
-Settings › Testing can remove servers that failed once a full test finishes;
+Settings › Testing can remove the servers that failed in a full test once it finishes;
 that step is skipped when no server worked, so a dropped connection never
 empties the list.
 
@@ -437,9 +438,15 @@ the engine fills it into the copy of the server it sends to the service.
 extras with `hop-interval`, and puts the first port in the server's port. The
 list is part of the server's id, so the same server with another port list is
 another server. The outbound gets Xray's `udphop` mask first in
-`finalmask.udp`, ahead of salamander, with the ports and an interval (30
+`finalmask.udp`, ahead of the obfuscation, with the ports and an interval (30
 seconds by default, 5 seconds at least). Xray then dials a new port from the
-list at each interval.
+list at each interval. Salamander with a packet size range is gecko, as in
+Xray's own config.
+
+**mKCP seeds and headers.** Xray 26 keeps mKCP's seed and header type as masks
+in `finalmask.udp`: the seed's encryption, or the plain format without one,
+then the header (`antifilter::kcp_masks`). TunRay writes them there from links,
+Clash files and v2rayN.
 
 **Servers with `insecure=1`.** Xray 26 refuses `allowInsecure`, so TunRay
 leaves it out and such servers fail their certificate check. Their test and
@@ -537,6 +544,14 @@ the other modes. A restart counts as running only once Xray itself listens on
 its port, checked the same way as the first start. A restart that fails that
 check counts as another stop, so a core that can't come back ends the
 connection with a message instead of showing as connected.
+
+When a connect fails and the network check blames the server, the server is
+marked as failed. If TunRay had picked it (`connect_auto`) and Recover on its
+own is on, the engine tests the likely stand-ins once
+(`daemon/fallback.rs`), the same ones a recovery would race, and connects to
+the best. It stops if you do anything else meanwhile, when there is no internet,
+and while the kill switch blocks. A failed WARP server starts the WARP search
+instead when **Keep WARP working on every network** is on.
 
 The engine's link to the VPN-mode service can drop while the service keeps
 VPN mode running. The engine then asks the service again every 2 seconds and
@@ -660,6 +675,22 @@ it leaves out is removed like one the provider dropped. TunRay uses the Rust
 pattern, so no pattern can stall an update. If the filter leaves nothing, the
 update fails with a message and the servers stay as they were.
 
+**Device ids.** Panels such as Remnawave and PasarGuard can limit how many
+devices use a subscription and count them by an `x-hwid` header. TunRay sends
+that header only for a subscription with **Send a device id** on. The value is
+the first 16 bytes of a SHA-256 over a random secret and the provider's host
+name, so it stays the same for one provider and differs between providers. It
+holds nothing about the PC. The secret is made the first time an id is needed,
+kept in `device-id.json` and left out of backups. A reply that says the header
+is missing or the limit is reached (`x-hwid-not-supported`,
+`x-hwid-max-devices-reached`, or PasarGuard's 403 text) becomes a message that
+says so, and any placeholder servers in it are left out.
+
+**Open-in-app links.** `<app>://import/<address>`, and `install-config`,
+`install-sub` and `import-remote-profile` with a `url` parameter, are read as
+the subscription inside them (`parse::import_link`). Only `http://` and
+`https://` addresses are taken.
+
 ## Backups
 
 **Settings › Backup › Save a backup** writes `tunray-backup-<date>-<time>.json`
@@ -750,7 +781,7 @@ reinstall TunRay or use App ports or Whole PC.
 
 | Where | What |
 |---|---|
-| `%LOCALAPPDATA%\app.tunray.desktop\` | Servers, subscriptions, settings, test results (`network-results.json` holds those of other networks), the local-port password and a small rotating log. `window.json` holds the window's place and size, the tray menu's text in your language, the ids of the servers you used lately and the global shortcuts. The app registers those shortcuts with Windows itself, so they work while the window is unloaded in the tray. |
+| `%LOCALAPPDATA%\app.tunray.desktop\` | Servers, subscriptions, settings, test results (`network-results.json` holds those of other networks), the local-port password, the secret device ids are made from (`device-id.json`, only once a subscription sends one) and a small rotating log. `window.json` holds the window's place and size, the tray menu's text in your language, the ids of the servers you used lately and the global shortcuts. The app registers those shortcuts with Windows itself, so they work while the window is unloaded in the tray. |
 | `%ProgramData%\TunRay\` | The service's copy of Xray and its VPN-mode config, writable only by SYSTEM and Administrators. |
 
 ## Network requests
@@ -783,7 +814,8 @@ following redirects; 403 and 451 count as refusing the country
 Xray with the server at 96 addresses from Cloudflare's published IPv4 ranges
 (`cfscan::RANGES`), keeping its domain as SNI and Host, and runs the normal
 real test through each. It makes no other
-requests: no telemetry, accounts or other IP lookups.
+requests: no telemetry, accounts or other IP lookups. A subscription download
+carries a device id only when **Send a device id** is on for it.
 
 ## When a connection fails
 

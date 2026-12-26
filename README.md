@@ -198,6 +198,9 @@ The [user guide](docs/user-guide.md) covers every setting.
 - A connect can be cancelled at any point: **Connect** turns into **Cancel**
   while it runs, and the connection stops at once.
 - Automatic recovery after sleep, network changes and missed checks.
+- When the server TunRay picked for you doesn't answer, it tests the others and
+  connects to the next one that works. A server you pick yourself is never
+  replaced.
 - Live download and upload speed and the data used since you connected, on
   the Overview, and optionally in the tray tooltip. TunRay counts it on this
   PC from Xray, so nothing extra leaves your computer.
@@ -289,6 +292,11 @@ The [user guide](docs/user-guide.md) covers every setting.
   down. When the provider sends them, TunRay shows traffic used, expiry and
   support links, and warns before either runs out. Each subscription can send
   its own User-Agent and keep only servers whose names match a pattern.
+- For providers that limit the number of devices, a subscription can send a
+  device id. Off until you turn it on.
+- "Open in app" links from a provider's page (`hiddify://`, `clash://`,
+  `sing-box://` and others) can be pasted like any other link.
+- Search finds servers by country when their name has a flag or a country code.
 - Back up your servers, subscriptions, rules and settings to one file and
   restore it on another PC, adding to your list or replacing it. The file
   holds server passwords in plain text. OpenVPN passwords are left out.
@@ -296,8 +304,8 @@ The [user guide](docs/user-guide.md) covers every setting.
 **Rules and visibility**
 - Send sites or whole apps direct, through the server, or block them. Pick an
   app from the ones running, shown with their icons and names, or browse for
-  its `.exe`. Presets for Iranian, Chinese and Russian sites and a short ad
-  block list. Rules work with OpenVPN servers too.
+  its `.exe`. Presets for Iranian, Chinese and Russian sites, including large
+  ones on other domains, and a short ad block list. Rules work with OpenVPN servers too.
 - Rule changes reach the running connection in well under 100 ms, without
   disconnecting you. Pages that are already open move to the new route at
   once.
@@ -328,7 +336,7 @@ The [user guide](docs/user-guide.md) covers every setting.
 | VMess | TCP, WebSocket, gRPC, XHTTP, HTTPUpgrade, mKCP | TLS, none |
 | Trojan | TCP, WebSocket, gRPC | TLS, REALITY |
 | Shadowsocks | TCP | none |
-| Hysteria2 | QUIC, with salamander obfuscation and port hopping | TLS |
+| Hysteria2 | QUIC, with salamander or gecko obfuscation and port hopping | TLS |
 | WireGuard | UDP | built in |
 | OpenVPN (VPN mode only) | UDP, TCP | TLS |
 | SOCKS5 | TCP | none, TLS |

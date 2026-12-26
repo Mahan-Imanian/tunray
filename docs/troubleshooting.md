@@ -377,6 +377,15 @@ and fix or clear the filter. The dialog shows how many servers it keeps.
 Some providers send a list only to certain apps. Set a User-Agent your
 provider supports, such as the one its instructions name, in **Options…**.
 
+**"This provider limits the number of devices and needs a device id".**
+Press **Send an id and try again** in the message, or turn on **Send a device
+id** in the subscription's **Options…**. TunRay then sends that provider a value
+that is the same at every download.
+
+**"This subscription is already used on as many devices as the provider allows".**
+Ask the provider to remove an old device, or remove it on the provider's page
+if it has one. Another PC, or a new Windows account, counts as a new device.
+
 **Update says "Nothing to download".**
 Your servers came from links, a QR code or another app, so there's no
 subscription address to download again. TunRay tests them instead.
@@ -388,6 +397,11 @@ Speeds show a moment after connecting, while the Overview is on screen. They
 aren't counted for OpenVPN servers. In VPN mode they need the TunRay service
 from this version, so update the app if it was installed by an older
 version.
+
+**TunRay connected to another server than the fastest one.**
+The fastest server didn't answer, so TunRay tested the others and connected to
+the next one that works. Pick a server yourself to stay with it, or turn off
+**Recover on its own** in **Settings › Connection**.
 
 **The connection moved to another server on its own.**
 **Move to a much faster server** in **Settings › Testing** is on, and a

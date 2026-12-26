@@ -62,7 +62,10 @@ they are:
   `trojan://`, `ss://`, `hysteria2://` or `hy2://`, `wireguard://`,
   `socks://` or `socks5://`), a base64 list, a whole Clash (Mihomo) YAML,
   sing-box JSON or Xray JSON config, or an `https://` subscription address.
-  The box tells you what it recognised before you add it.
+  The box tells you what it recognised before you add it. "Open in app" links
+  from a provider's page work too, such as `hiddify://import/…`,
+  `clash://install-config?url=…` or `sing-box://import-remote-profile?url=…`:
+  TunRay adds the subscription inside.
 - **Config file.** Drop or open one or more OpenVPN `.ovpn` or Xray `.json`
   files at once (pasting a config's text in the box above works too). Dropping them anywhere
   on the main window also works, and several screenshots of QR codes can come
@@ -167,8 +170,10 @@ is blocked shows as failed, not as working.
   server after <kbd>Ctrl</kbd> <kbd>A</kbd>, Ctrl-click or Shift-click.
 - **Clean up** next to the filters removes every server whose last test failed,
   except the one you're connected to. **Settings › Testing** can do this after
-  each test instead; it's skipped when nothing worked, so a dropped connection
-  never empties your list.
+  each test instead, only for servers that failed in that test. It's skipped
+  when nothing worked, so a dropped connection never empties your list.
+- Search finds servers by name, group, protocol and transport, and by country
+  when the name has a flag or a country code such as `DE`.
 
 The test address, how many servers run at once and how long to wait are in
 **Settings › Testing**.
@@ -273,6 +278,14 @@ point, and the connection stops at once.
 When a connect fails because of something on this PC, such as a taken port, a
 firewall or a stopped service, the message says what happened and what to do
 next. A taken port comes with a button to **Settings › Local ports**.
+
+When TunRay picked the server itself (**Connect** to the fastest, in the
+window, with <kbd>Ctrl</kbd> <kbd>K</kbd> or in the tray) and it doesn't
+answer, TunRay tests your other servers and connects to the next one that
+works. A message says so. A server you pick yourself is never replaced: the
+message then offers **Connect to the fastest**. This needs **Settings ›
+Connection › Recover on its own**, and it doesn't run while your internet is
+down.
 
 **OpenVPN servers** connect in VPN mode only; in App ports or Whole PC, TunRay
 says so instead of trying. If the server asks for a username and password,
@@ -446,7 +459,7 @@ and reinstalling TunRay updates the service.
 then changes port every 30 seconds, or as often as the link's `hop-interval`
 says (from 5 seconds up). The server list tags such servers **port hopping**.
 The server has to accept every port in the list, usually by forwarding the
-range to one port.
+range to one port. It works together with salamander and gecko obfuscation.
 
 **Servers with their own certificate.** Some links say `insecure=1` because
 the server uses a certificate no browser would trust. Xray no longer accepts
@@ -570,12 +583,17 @@ current. Add one by pasting its `https://` address in **Add servers**.
   are removed, except the one you're connected to.
 - When the provider sends them, the subscription shows its title, traffic
   used, expiry date and support links, and warns 3 days before expiry and at
-  90% of the traffic.
-- **Options…** in a subscription's menu sets two things for it, and saving
+  90% of the traffic. Pick its group to see the traffic and expiry above the
+  server list.
+- **Options…** in a subscription's menu sets four things for it, and saving
   updates it once:
   - **User-Agent**: what TunRay tells the provider it is. Some providers send
     a different list to each app, for example only to `clash`. Leave it empty
     to send TunRay's own.
+  - **Send a device id**: for providers that limit how many devices use a
+    subscription. The id is a random-looking value that stays the same for
+    this provider and differs for every other one. It's off until you turn it
+    on, and when a provider asks for it, the message offers to send it.
   - **Only keep servers whose name matches**: a regular expression on server
     names, case ignored, such as `Germany|NL`. Start it with `!` to drop the
     servers that match instead, such as `!expire|traffic` for the info lines
@@ -595,13 +613,15 @@ current. Add one by pasting its `https://` address in **Add servers**.
 
 **Rules** decides which sites go through the server, go direct, or are blocked.
 
-- **Presets:** Iranian sites (sites under `.ir` and large Iranian sites on
-  other domains such as Digikala and Aparat), Chinese sites (`.cn`), Russian
-  sites (`.ru`, `.рф`) and a short ad and tracker block list.
+- **Presets:** Iranian sites (`.ir`, `.ایران` and Iranian sites on other
+  domains such as Digikala, Aparat and Snapp), Chinese sites (`.cn` and large
+  services such as WeChat, Taobao and Bilibili), Russian sites (`.ru`, `.su`,
+  `.рф` and large services such as VK, Yandex and Ozon) and a short ad and
+  tracker block list. The lists are built in and change only with the app.
 - **Your own rules:** type a site or address. `example.com` covers the site
   and its subdomains. You can also write `full:example.com` (that name only),
   `keyword:example` (any name containing it), or an IP address or range such
-  as `10.0.0.0/8`.
+  as `10.0.0.0/8`. Names in other scripts, such as `пример.рф`, work as typed.
 - **App rules:** **Pick an app** lists the apps running now, with each app's
   own icon and name. Search it by name, file or folder, and pick one with the
   mouse or the keyboard. You can also browse for any `.exe`. You can also type a name such as `Telegram.exe`. Everything that
@@ -716,7 +736,10 @@ with other keys or the same ones once that app is closed, turns it back on. Some
 | <kbd>Ctrl</kbd> <kbd>U</kbd> | Update subscriptions |
 | <kbd>Ctrl</kbd> <kbd>T</kbd> | Test the selected servers |
 | <kbd>Ctrl</kbd> <kbd>A</kbd> | Select every server shown |
-| <kbd>↑</kbd> <kbd>↓</kbd> | Move through servers |
+| <kbd>↑</kbd> <kbd>↓</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd> <kbd>Home</kbd> <kbd>End</kbd> | Move through servers |
+| <kbd>Shift</kbd> with those keys | Select a range of servers |
+| <kbd>Space</kbd> | Add the server to the selection, or take it out |
+| <kbd>Shift</kbd> <kbd>F10</kbd> or the menu key | Open the server's menu |
 | <kbd>Enter</kbd> | Connect to the selected server |
 | <kbd>F2</kbd> | Rename the selected server |
 | <kbd>Del</kbd> | Remove the selected server (press twice) |

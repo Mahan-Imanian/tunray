@@ -21,8 +21,23 @@ versions may change behaviour and settings.
 - **Find a clean Cloudflare address…** in a server's menu helps servers reached through Cloudflare by their domain (TLS over WebSocket, gRPC, XHTTP or HTTPUpgrade). It tests the server at 96 random addresses from Cloudflare's published ranges, keeping its domain as SNI and Host, lists the 5 fastest that worked, and moves the server to the one you pick. A subscription's server keeps the address when the subscription updates. Servers behind an entry server, on ports Cloudflare doesn't serve, or at an address outside Cloudflare's ranges don't get the item.
 - When Cloudflare doesn't answer a direct request for WARP keys, TunRay asks again with the TLS hello split before trying through the live connection. Some networks in Iran block WARP's sign-up by reading that hello.
 - While an OpenVPN server connects, the line under it shows the step: trying address 2 of 3, signing in, or trying again after a refusal.
+- When the server TunRay picked for you doesn't answer, it tests your other servers and connects to the next one that works, and a message says so. This covers **Connect** to the fastest server, in the window, with Ctrl+K and in the tray. A server you pick yourself is never replaced. **Settings › Connection › Recover on its own** turns it off.
+- **Send a device id** in a subscription's options, for providers that limit the number of devices (Remnawave and PasarGuard panels). TunRay sends nothing until you turn it on. When a provider asks for an id, the message offers to send one and try again. When your devices are used up, the message says that too.
+- "Open in app" links from a provider's page can be pasted, such as `hiddify://import/…`, `clash://install-config?url=…`, `v2rayng://install-sub?url=…` and `sing-box://import-remote-profile?url=…`. TunRay adds the subscription inside.
+- The servers page shows a subscription's traffic used and expiry date when you pick its group, with the provider's support link when the plan is near its end. A failed connect says when the plan ended or ran out of traffic.
+- Searching the list by country finds servers whose name has a flag or a country code such as `DE`, in English and in your language.
+- Hysteria2 with gecko obfuscation, and Hysteria2 links with `pinSHA256` or without a port, which means 443.
+- mKCP servers with a seed or a header type, which Xray 26 reads in a new place.
+- The import from v2rayN reads the layout current versions save, and its SOCKS, HTTP and WireGuard servers.
 
 ### Changed
+
+- The presets for Iranian, Chinese and Russian sites cover far more sites on other domains (187, 194 and 141 entries), from the v2fly domain lists. The Iranian preset also covers `.ایران` and the Russian one `.su`. A preset counts as one rule.
+- Long lists stay quick: the app draws the rows on screen only and shows test results in batches. With an empty search, Ctrl+K lists the 8 fastest servers, and a search shows up to 50.
+- The server list works with the keyboard alone: arrow keys, Page Up, Page Down, Home and End move, Shift extends the selection, Space adds a server to it, and the menu key opens its menu. Screen readers hear the server, its result and its place in the list.
+- The traffic and health charts place points by time and show the top value and the time span.
+- The narrow sidebar names the connection mode under its icon. Small text is at least 12 px, keyboard focus is marked in a neutral colour, and the app follows Windows contrast themes.
+- Saving after a test or a setting change no longer holds up other work.
 
 - When the live server stops answering, TunRay tests its whole group at once, up to 64 servers, and moves to the fastest that answers. While none does, it tries them all again every 2 seconds, and another group's server, WARP included, takes over only after 10 seconds without an answer from the group. Waking from sleep and changing networks work the same way.
 - After a move to another group, TunRay first checks the old group after 5 seconds instead of 20 and goes back once it answers twice, 3 seconds apart.
@@ -38,6 +53,14 @@ versions may change behaviour and settings.
 - **Replace** in Settings › Backup saves your current list as a backup in Downloads first, so restoring that file undoes it. The `.bak` files it kept before were overwritten by the next change.
 - Subscription options open on the saved values each time, not on edits you cancelled.
 - Add servers › WARP no longer shows a failed look TunRay took on its own as if you had run it.
+- Removing failed servers after a test removes only the ones that failed in that test. Before, servers that had failed earlier went too.
+- Two subscriptions with the same name in v2rayN or NekoRay stay apart. The second gets a number, so updating one no longer removes the other's servers.
+- Renaming, editing or removing a subscription while it downloads is kept.
+- A slow server whose test download is still arriving is no longer marked as failed.
+- Hysteria2 links with both port hopping and obfuscation connect. Before, the port hopping was applied in a way that broke the obfuscation.
+- Holding <kbd>Del</kbd> no longer removes a server. It takes a second press.
+- **Check a site** on the Rules page matches IPv6 ranges and names in other scripts, and rules for names such as `пример.рф` reach Xray in the form connections use.
+- Persian texts use the same digits as the numbers next to them.
 - **Test this server** no longer stays on "Testing…" when the test couldn't start.
 - The server panel keeps its sign-in row once a password is saved, so it can be changed there.
 
