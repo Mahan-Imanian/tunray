@@ -86,23 +86,29 @@ object Engine {
         settings.value = request("get_settings").jsonObject
     }
 
-    /** Changes some settings. A refused change throws, and the old ones stay. */
-    suspend fun setSettings(change: JsonObjectBuilder.() -> Unit) {
+    private val changing = Mutex()
+
+    /**
+     * Changes some settings. A refused change throws, and the old ones stay. One at a time, because all of them are
+     * saved at once: [change] reads [settings] with the change before it already in.
+     */
+    suspend fun setSettings(change: JsonObjectBuilder.() -> Unit) = changing.withLock {
         val next = JsonObject(settings.value + buildJsonObject(change))
         val saved = request("set_settings") { put("settings", next) }
         if (saved is JsonObject && "routing" in saved) settings.value = saved else loadSettings()
     }
 
+    /** Asks the engine for something. Before it's up this waits, since it would never hear the question. */
     suspend fun request(type: String, fields: JsonObjectBuilder.() -> Unit = {}): JsonElement {
+        if (type != "hello" && !ready.value) {
+            if (!combine(ready, App.broken) { up, broken -> up to broken }.first { (up, broken) -> up || broken != null }.first) throw EngineError("The engine behind the connection didn't start.")
+        }
         val id = nextId.getAndIncrement()
         if (type == "hello") helloId = id
         val reply = CompletableDeferred<JsonElement>()
         waiting[id] = reply
         val message = buildJsonObject {
             put("id", id)
-        if (type != "hello" && !ready.value) {
-            if (!combine(ready, App.broken) { up, broken -> up to broken }.first { (up, broken) -> up || broken != null }.first) throw EngineError("The engine behind the connection didn't start.")
-        }
             put("req", buildJsonObject {
                 put("type", type)
                 fields()

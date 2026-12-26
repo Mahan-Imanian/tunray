@@ -318,6 +318,9 @@ class AppModel : ViewModel() {
     }
 
     fun setting(change: JsonObjectBuilder.() -> Unit) = run { Engine.setSettings(change) }
+
+    /** Changes the rules as they are when it's saved, which may be after another change. */
+    fun routing(change: (Routing) -> Routing) = setting { put("routing", json.encodeToJsonElement(change(routingOf(Engine.settings.value)))) }
 }
 
 data class SpeedNow(val server: String?, val bytesPerSec: Long, val at: Long)

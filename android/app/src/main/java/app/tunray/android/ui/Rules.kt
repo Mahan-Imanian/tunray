@@ -91,7 +91,6 @@ fun RulesScreen(model: AppModel) {
 
 @Composable
 fun RulesContent(model: AppModel, routing: Routing, presets: List<Preset>, mode: AppMode, apps: Int) {
-    fun save(next: Routing) = model.setting { put("routing", json.encodeToJsonElement(next)) }
     val own = routing.rules.filter { it.preset == null }
     var adding by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Rule?>(null) }
@@ -114,7 +113,7 @@ fun RulesContent(model: AppModel, routing: Routing, presets: List<Preset>, mode:
                 ) { model.pages += Page.Apps }
             }
             SectionTitle(t("Sites"))
-            Choices(listOf("rules" to t("Use the rules below"), "global" to t("Everything through the server")), routing.mode) { save(routing.copy(mode = it)) }
+            Choices(listOf("rules" to t("Use the rules below"), "global" to t("Everything through the server")), routing.mode) { mode -> model.routing { it.copy(mode = mode) } }
             Spacer(Modifier.height(12.dp))
             if (routing.mode != "rules") {
                 Text(
@@ -127,7 +126,7 @@ fun RulesContent(model: AppModel, routing: Routing, presets: List<Preset>, mode:
                 presets.forEachIndexed { i, p ->
                     if (i > 0) Line()
                     SwitchRow(t(p.name), routing.rules.any { it.preset == p.id && it.enabled }, if (p.id == "iran") t("Banks, shops and government sites keep working without the proxy") else t(p.description).trimEnd('.', '。')) { on ->
-                        save(routing.copy(rules = withPreset(routing.rules, p, on)))
+                        model.routing { it.copy(rules = withPreset(it.rules, p, on)) }
                     }
                 }
             }
@@ -156,17 +155,21 @@ fun RulesContent(model: AppModel, routing: Routing, presets: List<Preset>, mode:
             Spacer(Modifier.height(roomBelow()))
         }
     }
-    if (adding) RuleSheet(null, { adding = false }, null) { r -> save(routing.copy(rules = listOf(r) + routing.rules)) }
+    if (adding) RuleSheet(null, { adding = false }, null) { r -> model.routing { it.copy(rules = listOf(r) + it.rules) } }
     editing?.let { old ->
         RuleSheet(old, { editing = null }, {
             val at = routing.rules.indexOf(old)
-            save(routing.copy(rules = routing.rules - old))
+            model.routing { it.copy(rules = it.rules - old) }
             model.undoable(t("Rule removed")) {
                 // Other rules may have changed since, so only this one goes back.
-                val now = routingOf(Engine.settings.value)
-                if (old !in now.rules) save(now.copy(rules = now.rules.toMutableList().apply { add(at.coerceIn(0, size), old) }))
+                model.routing { now -> if (old in now.rules) now else now.copy(rules = now.rules.toMutableList().apply { add(at.coerceIn(0, size), old) }) }
             }
-        }) { r -> save(routing.copy(rules = routing.rules.map { if (it === old) r else it })) }
+        }) { r ->
+            model.routing { now ->
+                val where = now.rules.indexOf(old)
+                now.copy(rules = if (where < 0) listOf(r) + now.rules else now.rules.toMutableList().apply { set(where, r) })
+            }
+        }
     }
 }
 

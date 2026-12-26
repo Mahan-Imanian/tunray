@@ -3,6 +3,7 @@
 
 package app.tunray.android.ui
 
+import androidx.activity.viewModels
 import androidx.activity.compose.ReportDrawnWhen
 import android.Manifest
 import android.app.Activity
@@ -43,7 +44,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.put
 
 class MainActivity : ComponentActivity() {
-    private val model = AppModel()
+    internal val model by viewModels<AppModel>()
 
     private val vpnAnswer = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (it.resultCode == Activity.RESULT_OK) start() else refused()
@@ -116,9 +117,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handle(intent: Intent) {
-        when (intent.action) {
         // Opened again from the recent apps, the activity gets what first opened it, which was dealt with then.
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        when (intent.action) {
             // The activity is open to other apps, but only TunRay's own tile may connect.
             CONNECT -> if (intent.getStringExtra(KEY) == key) connect()
             SERVERS -> model.open(Tab.Servers)
