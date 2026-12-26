@@ -152,7 +152,9 @@ async fn register_8_core_crash_is_restarted() {
     let sup = Supervisor::start(bin.clone(), cfg, SupervisorOptions { ready_port: Some(local.socks_port), ..Default::default() }).await.unwrap();
     let first = *sup.pid.borrow();
     assert!(first > 0);
-    let _ = std::process::Command::new("taskkill").args(["/F", "/PID", &first.to_string()]).output();
+    let (kill, args) = if cfg!(windows) { ("taskkill", ["/F", "/PID"].as_slice()) } else { ("kill", ["-9"].as_slice()) };
+    let killed = std::process::Command::new(kill).args(args).arg(first.to_string()).output().unwrap();
+    assert!(killed.status.success(), "the test could not end Xray");
     let mut pid = sup.pid.clone();
     tokio::time::timeout(Duration::from_secs(10), async {
         loop {
