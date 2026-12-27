@@ -3,28 +3,24 @@
 
 package app.tunray.android.ui
 
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.LazyColumn
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -32,11 +28,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import app.tunray.android.Group
@@ -90,10 +90,10 @@ internal fun ServerPane(model: AppModel, picked: Server, live: Boolean, modifier
     val server = now(picked)
     var step by remember(picked.id) { mutableStateOf<Step?>(null) }
     val scroll = rememberScrollState()
-    val (flag, name) = flagged(server.name)
+    val (_, name) = flagged(server.name)
     Column(modifier.verticalScroll(scroll).padding(vertical = 12.dp)) {
         Column(Modifier.fillMaxWidth().padding(20.dp, 8.dp, 20.dp, 16.dp), Arrangement.spacedBy(4.dp)) {
-            Face(flag, 44.dp)
+            ServerFlag(server.name, 44.dp)
             Text(unbroken(name), Modifier.padding(top = 10.dp).semantics { heading() }, textAlign = readingSide(), style = MaterialTheme.typography.headlineSmall)
             Text(details(server), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
@@ -146,13 +146,14 @@ private fun ServerBody(model: AppModel, server: Server, live: Boolean, onClose: 
             if (live) QuietButton(t("Disconnect"), Modifier.fillMaxWidth(), R.drawable.ic_power, onClick = act { Tunnel.disconnect(context.applicationContext) })
             else MainButton(t("Connect"), Modifier.fillMaxWidth(), R.drawable.ic_power, onClick = act { model.open(Tab.Home); model.use(Pick(server.group, server.id)) })
         }
+        if (server.warp != null || server.canPin) Panel(Modifier.padding(16.dp, 4.dp), fill = MaterialTheme.colorScheme.surfaceContainerHigh) {
         if (server.warp != null) {
             if (live && status == Status.On) SettingRow(t("New IP address"), note = t("Reconnects to WARP for another address"), icon = R.drawable.ic_arrow_path, trailing = {}, onClick = act { model.newWarpIp() })
             SettingRow(t("Find what works here"), note = t("Tries the ways into WARP on this network"), icon = R.drawable.ic_cloud, trailing = {}, onClick = act { model.run { Engine.request("scan_warp") { put("id", server.id) } } })
         }
         if (server.canPin) SettingRow(t("Trust certificate"), note = t("This server's link turns certificate checks off"), icon = R.drawable.ic_shield_check, trailing = {}) { onStep(Step.Trust) }
-        Line(16.dp)
-        Tiles(Modifier.padding(16.dp, 12.dp)) { part ->
+        }
+        Tiles(Modifier.padding(16.dp, 8.dp)) { part ->
             ShareTile(t("Copy link"), R.drawable.ic_document_duplicate, part) {
                 withLink { link ->
                     copy(context, link, secret = true)
@@ -166,11 +167,12 @@ private fun ServerBody(model: AppModel, server: Server, live: Boolean, onClose: 
                 withLink { link -> onClose(); context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link), null)) }
             }
         }
-        Line(16.dp)
     }
+    Panel(Modifier.padding(16.dp, 4.dp), fill = MaterialTheme.colorScheme.surfaceContainerHigh) {
     SettingRow(t("Rename"), icon = R.drawable.ic_pencil, trailing = {}) { onStep(Step.Rename) }
     if (!server.vpnOnly) SettingRow(t("Edit link"), note = t("Change the address, port or password"), icon = R.drawable.ic_document_text, trailing = {}) { withLink { onStep(Step.Edit(it)) } }
     SettingRow(t("Remove"), icon = R.drawable.ic_trash, danger = true) { onStep(Step.Remove) }
+    }
 }
 
 @Composable
@@ -196,11 +198,13 @@ internal fun GroupSheet(model: AppModel, g: Group, onSelect: () -> Unit = {}, on
     if (removing && sub != null && g.servers.isNotEmpty()) {
         // A subscription can go on its own, leaving its servers as a plain group.
         Sheet(onClose, t("Remove {name}?", "name" to iso(groupName(g.name)))) {
+            Panel(Modifier.padding(horizontal = 16.dp)) {
             SettingRow(t("Remove the subscription and its servers"), note = t("Its {n} servers go too.", "n" to g.servers.size), icon = R.drawable.ic_trash, danger = true, trailing = {}) {
                 onClose(); model.run { Engine.request("remove_sub") { put("id", sub.id); put("servers", true) } }
             }
             SettingRow(t("Keep the servers"), note = t("Only the subscription goes, so they stop updating"), icon = R.drawable.ic_server_stack, trailing = {}) {
                 onClose(); model.run { Engine.request("remove_sub") { put("id", sub.id); put("servers", false) } }
+            }
             }
         }
         return
@@ -218,6 +222,7 @@ internal fun GroupSheet(model: AppModel, g: Group, onSelect: () -> Unit = {}, on
     val updated = sub?.updatedAt?.takeIf { it > SANE_TIME }?.let { t("Updated {when}", "when" to ago(it, System.currentTimeMillis())) }
     Sheet(onClose, groupName(g.name), listOfNotNull(t("{n} servers", "n" to g.servers.size), quota(sub)?.let { (used, total) -> t("{used} of {total} used", "used" to iso(bytes(used)), "total" to iso(bytes(total))) }, updated, sub?.error?.let { t(it) }).joinToString(" · ")) {
         fun act(work: () -> Unit) = { onClose(); work() }
+        Panel(Modifier.padding(horizontal = 16.dp)) {
         if (g.servers.isNotEmpty()) SettingRow(t("Test this group"), icon = R.drawable.ic_signal, trailing = {}, onClick = act { model.test(g.servers.map { it.id }) })
         if (g.servers.isNotEmpty()) SettingRow(t("Select all"), note = t("To test, copy or remove several at once"), icon = R.drawable.ic_check_circle, trailing = {}, onClick = act(onSelect))
         if (sub != null) {
@@ -238,6 +243,7 @@ internal fun GroupSheet(model: AppModel, g: Group, onSelect: () -> Unit = {}, on
             }
         }
         SettingRow(t("Remove"), icon = R.drawable.ic_trash, danger = true) { removing = true }
+        }
     }
 }
 
@@ -248,11 +254,12 @@ internal fun entryChoices(sub: Sub, subs: List<Sub>, servers: List<Server>): Lis
 }
 
 @Composable
-private fun EntryRow(flag: String?, name: String, group: String, on: Boolean, onClick: () -> Unit) = Row(
+private fun EntryRow(server: String?, name: String, group: String, on: Boolean, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().selectable(on, role = Role.RadioButton, onClick = onClick).heightIn(min = 60.dp).padding(16.dp, 8.dp),
     Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
 ) {
-    Face(flag, 32.dp, picked = on)
+    RadioButton(on, null)
+    if (server != null) ServerFlag(server, 32.dp)
     Column(Modifier.weight(1f)) {
         Text(unbroken(name), textAlign = readingSide(), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (group.isNotEmpty()) Text(group, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
@@ -273,8 +280,7 @@ internal fun SubOptions(model: AppModel, sub: Sub, onClose: () -> Unit) {
             LazyColumn(Modifier.heightIn(max = 480.dp)) {
                 item { EntryRow(null, t("None"), "", entry.isEmpty()) { entry = ""; choosing = false } }
                 items(entries, { it.id }) { s ->
-                    val (flag, name) = flagged(s.name)
-                    EntryRow(flag, name, groupName(s.group), entry == s.id) { entry = s.id; choosing = false }
+                    EntryRow(s.name, flagged(s.name).second, groupName(s.group), entry == s.id) { entry = s.id; choosing = false }
                 }
             }
         }
@@ -304,7 +310,7 @@ internal fun SubOptions(model: AppModel, sub: Sub, onClose: () -> Unit) {
                 textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr), shape = RoundedCornerShape(12.dp),
             )
             val chosen = state.servers.firstOrNull { it.id == entry }
-            Column(Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+            Panel {
                 SettingRow(t("Entry server"), note = if (entry.isEmpty()) t("None") else chosen?.let { flagged(it.name).second } ?: t("A server that is no longer in your list")) { choosing = true }
             }
         }

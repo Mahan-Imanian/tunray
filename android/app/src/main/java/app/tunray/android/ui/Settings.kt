@@ -3,25 +3,22 @@
 
 package app.tunray.android.ui
 
-import app.tunray.android.vpn.Tunnel
-import app.tunray.android.vpn.QuickTile
-import app.tunray.android.vpn.Guard
-import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.annotation.RequiresApi
-import android.os.PowerManager
-import android.os.Build
-import android.graphics.drawable.Icon
-import android.content.ComponentName
 import android.app.StatusBarManager
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.Icon
+import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,22 +27,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import kotlinx.serialization.json.encodeToJsonElement
-import app.tunray.android.engine.Rule
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.clickable
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,15 +45,20 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.tunray.android.BuildConfig
 import app.tunray.android.I18n
 import app.tunray.android.Lang
@@ -71,9 +68,13 @@ import app.tunray.android.Theme
 import app.tunray.android.engine.Activity
 import app.tunray.android.engine.Engine
 import app.tunray.android.engine.LogLine
+import app.tunray.android.engine.Rule
 import app.tunray.android.engine.json
 import app.tunray.android.iso
 import app.tunray.android.t
+import app.tunray.android.vpn.Guard
+import app.tunray.android.vpn.QuickTile
+import app.tunray.android.vpn.Tunnel
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -85,6 +86,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -93,7 +95,7 @@ import kotlinx.serialization.json.put
 /** A setting with a few choices, its title and what it does above them. */
 @Composable
 private fun <T> Pick(title: String, note: String, value: T, options: List<Pair<T, String>>, onPick: (T) -> Unit) =
-    Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().cell().padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -159,9 +161,7 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
             SectionTitle(t("Connection"), first = true)
             Panel {
                 SwitchRow(t("Connect when the device starts"), own.onBoot, t("Uses the server or group you picked last")) { Prefs.setOnBoot(it) }
-                Line()
                 SwitchRow(t("Block traffic if the connection ends"), own.hold, t("Apps get no internet while TunRay tries again, until you disconnect")) { Prefs.setHoldTraffic(it) }
-                Line()
                 SwitchRow(t("Get past site filters"), s.flag("fragment"), t("Helps when a network blocks servers by name. Turn it on if servers won't connect.")) { on -> model.setting { put("fragment", on) } }
             }
             Spacer(Modifier.height(12.dp))
@@ -173,12 +173,10 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
                 }, icon = R.drawable.ic_shield_check) {
                     open(context, model, Settings.ACTION_VPN_SETTINGS)
                 }
-                Line()
                 SettingRow(t("Battery"), note = if (own.unlimited) t("TunRay may run in the background without limits") else t("If your device closes TunRay in the background, let it run without limits"), icon = R.drawable.ic_battery_100) {
                     open(context, model, Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
                 }
                 if (Build.VERSION.SDK_INT >= 33) {
-                    Line()
                     SettingRow(t("Add the Quick Settings tile"), note = t("Connect and disconnect by swiping down from the top of the screen"), icon = R.drawable.ic_squares_2x2, trailing = {}) { addTile(context, model) }
                 }
             }
@@ -188,31 +186,27 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
             }
             Spacer(Modifier.height(12.dp))
             Panel {
-                Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.fillMaxWidth().cell().padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp)) {
                     Text(t("Theme"), style = MaterialTheme.typography.bodyLarge)
                     Choices(listOf(Theme.System to t("System"), Theme.Light to t("Light"), Theme.Dark to t("Dark")), own.theme) { Prefs.set(it) }
                 }
-                Line()
                 SwitchRow(t("Reduce motion"), own.reduceMotion, t("Turns off the animations in the app. Android's own setting is not used.")) { Prefs.setReduceMotion(it) }
             }
             SectionTitle(t("Subscriptions"))
             Panel {
-                Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.fillMaxWidth().cell().padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp)) {
                     Text(t("Update automatically"), style = MaterialTheme.typography.bodyLarge)
                     val hours = s.number("sub_auto_hours", 12)
                     val options = listOf(0 to t("Off"), 6 to t("{n} h", "n" to 6), 12 to t("{n} h", "n" to 12), 24 to t("{n} h", "n" to 24))
                     Choices(if (options.any { it.first == hours }) options else options + (hours to t("{n} h", "n" to hours)), hours) { model.setting { put("sub_auto_hours", it) } }
                 }
-                Line()
                 SwitchRow(t("Also update through your server"), s.flag("sub_via_proxy", true), t("For providers that are blocked where you are")) { on -> model.setting { put("sub_via_proxy", on) } }
             }
             }) { alone ->
             SectionTitle(t("Automation"), first = alone)
             Panel {
                 SwitchRow(t("Move to a working server"), s.flag("auto_switch", true), t("Tries the whole group when your server stops answering, then the other groups")) { on -> model.setting { put("auto_switch", on) } }
-                Line()
                 SwitchRow(t("Keep WARP working on every network"), s.flag("warp_scout", true), t("Looks for a way to Cloudflare WARP on each network and remembers it")) { on -> model.setting { put("warp_scout", on) } }
-                Line()
                 SwitchRow(t("Move to a much faster server"), s.flag("switch_to_faster"), t("After a background test"), s.number("retest_minutes") > 0) { on -> model.setting { put("switch_to_faster", on) } }
             }
             Spacer(Modifier.height(12.dp))
@@ -224,15 +218,12 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
                 SettingRow(t("Save a backup"), note = t("Servers, subscriptions and rules in one file. Anyone with the file can use your servers."), icon = R.drawable.ic_arrow_down_tray) {
                     saveBackup.launch("tunray-backup-${SimpleDateFormat("yyyyMMdd-HHmm", Locale.ROOT).format(Date())}.json")
                 }
-                Line()
                 SettingRow(t("Restore a backup"), note = t("Also takes a file from TunRay for Windows"), icon = R.drawable.ic_arrow_up_tray) { pickBackup.launch(arrayOf("*/*")) }
             }
             SectionTitle(t("Help"))
             Panel {
                 SettingRow(t("Activity"), note = t("Sites your apps reached this session. It stays on this device."), icon = R.drawable.ic_clock) { model.pages += Page.Activity }
-                Line()
                 SettingRow(t("Logs"), icon = R.drawable.ic_command_line) { model.pages += Page.Logs }
-                Line()
                 SettingRow(t("Diagnostics report"), note = t("Addresses and server details are removed"), icon = R.drawable.ic_document_magnifying_glass) {
                     model.run { shareFile(context, Engine.request("save_diagnostics").jsonObject) }
                 }
@@ -240,7 +231,6 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
             SectionTitle(t("About"))
             Panel {
                 SettingRow("TunRay " + BuildConfig.VERSION_NAME, note = iso("Xray $core"), icon = R.drawable.ic_information_circle)
-                Line()
                 SettingRow(t("Licences"), icon = R.drawable.ic_document_text) { model.pages += Page.Licences }
             }
             }
@@ -263,8 +253,10 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
     }
     restoring?.let { data ->
         Sheet({ restoring = null }, t("Restore a backup")) {
+            Panel(Modifier.padding(horizontal = 16.dp)) {
             SettingRow(t("Add to what's here"), icon = R.drawable.ic_plus, trailing = {}, onClick = { restore(data, "merge") })
             SettingRow(t("Replace everything"), note = t("Your current servers, subscriptions and rules are removed"), icon = R.drawable.ic_arrow_path, danger = true, onClick = { restoring = null; replacing = data })
+            }
         }
     }
 }
@@ -332,7 +324,7 @@ fun LogsContent(model: AppModel, logs: List<LogLine>) {
                 items(logs.asReversed(), { it.no }) { l ->
                     val color = when (l.level) {
                         "error" -> MaterialTheme.colorScheme.error
-                        "warning" -> LocalSignal.current.warnText
+                        "warning" -> LocalInk.current.slow
                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                     }
                     Column {
@@ -374,13 +366,14 @@ fun ActivityContent(model: AppModel, list: List<Activity>) = Column(Modifier.fil
                 model.setting { put("routing", json.encodeToJsonElement(routing.copy(rules = listOf(Rule(match = host, action = action)) + rest))) }
                 model.say(t("Rule added for {site}", "site" to iso(host)))
             }
+            Panel(Modifier.padding(horizontal = 16.dp)) {
             SettingRow(t("Always direct"), note = t("Skips the server for {site}", "site" to iso(host)), icon = R.drawable.ic_arrow_path, trailing = {}) { rule("direct") }
             SettingRow(t("Always through the server"), icon = R.drawable.ic_shield_check, trailing = {}) { rule("proxy") }
             SettingRow(t("Block"), icon = R.drawable.ic_x_mark, danger = true, trailing = {}) { rule("block") }
-            Line()
             SettingRow(t("Copy the address"), icon = R.drawable.ic_document_duplicate, trailing = {}) {
                 site = null
                 context.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("TunRay", a.host))
+            }
             }
         }
     }
@@ -390,15 +383,13 @@ fun ActivityContent(model: AppModel, list: List<Activity>) = Column(Modifier.fil
     }
     if (list.isEmpty()) Empty(R.drawable.ic_clock, t("Nothing yet"), t("Connect, and the sites your apps open show up here."))
     else {
-        if (list.size > 8) OutlinedTextField(
-            query, { query = it }, Modifier.align(Alignment.CenterHorizontally).widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 4.dp),
-            placeholder = { Text(t("Search sites")) }, leadingIcon = { Glyph(R.drawable.ic_magnifying_glass) }, singleLine = true, shape = RoundedCornerShape(16.dp),
-        )
+        if (list.size > 8) SearchField(query, t("Search sites"), t("Search sites"), Modifier.align(Alignment.CenterHorizontally).widthIn(max = 720.dp).padding(horizontal = 16.dp).padding(bottom = 4.dp)) { query = it }
         val shown = if (query.isBlank()) list else list.filter { it.host.contains(query.trim(), ignoreCase = true) }
         Text(t("Tap a site to make a rule for it."), Modifier.align(Alignment.CenterHorizontally).widthIn(max = 720.dp).fillMaxWidth().padding(20.dp, 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        LazyColumn(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 720.dp), contentPadding = PaddingValues(8.dp, 4.dp, 8.dp, roomBelow() + 24.dp)) {
-        items(shown, { "${it.host}:${it.port} ${it.outbound}" }) { a ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = t("Make a rule")) { site = a }.padding(12.dp, 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        LazyColumn(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 720.dp), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, roomBelow() + 24.dp), verticalArrangement = Arrangement.spacedBy(JOIN)) {
+        itemsIndexed(shown, { _, it -> "${it.host}:${it.port} ${it.outbound}" }) { i, a ->
+            Row(Modifier.fillMaxWidth().clip(stackedShape(i == 0, i == shown.lastIndex, 20.dp, 4.dp)).background(MaterialTheme.colorScheme.surfaceContainer).clickable(onClickLabel = t("Make a rule")) { site = a }.heightIn(min = 64.dp).padding(16.dp, 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                val below = largeText() || LocalWindowInfo.current.containerDpSize.width < 350.dp
                 val tag = @Composable {
                     when (a.outbound) {
                         "direct" -> Tag(t("Direct"), MaterialTheme.colorScheme.onSurfaceVariant)
@@ -410,9 +401,9 @@ fun ActivityContent(model: AppModel, list: List<Activity>) = Column(Modifier.fil
                     // A long address may only break after a dot.
                     Ltr(a.host.replace(".", ".\u200B"), Modifier.fillMaxWidth(), MaterialTheme.typography.bodyLarge, overflow = TextOverflow.StartEllipsis)
                     Text(t("{n} requests", "n" to a.count), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (largeText()) tag()
+                    if (below) tag()
                 }
-                if (!largeText()) tag()
+                if (!below) tag()
                 Glyph(R.drawable.ic_chevron_right_mini, size = 18.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -453,30 +444,24 @@ fun AdvancedContent(model: AppModel, s: JsonObject) {
             SectionTitle(t("Testing"), first = true)
             Panel {
                 Pick(t("Retest in the background"), t("While connected, the live server's group is tested again so the list stays current. It uses a little data each time."), s.number("retest_minutes"), listOf(0 to t("Off"), 15 to t("{n} min", "n" to 15), 30 to t("{n} min", "n" to 30), 60 to t("{n} min", "n" to 60))) { model.setting { put("retest_minutes", it) } }
-                Line()
                 Pick(t("Servers at once"), t("Lower it if your network struggles during a big test."), s.number("test_concurrency", 16), listOf(4 to "4", 8 to "8", 16 to "16", 32 to "32")) { model.setting { put("test_concurrency", it) } }
-                Line()
                 Pick(t("Speed test size"), t("The most a speed test downloads through each server. It counts against your data plan."), s.number("speed_mb", 10), listOf(1, 2, 5, 10).map { it to t("{mb} MB", "mb" to it) }) { model.setting { put("speed_mb", it) } }
-                Line()
                 val probes = listOf("https://www.gstatic.com/generate_204" to t("Google"), "https://cp.cloudflare.com/generate_204" to t("Cloudflare"), "http://www.msftconnecttest.com/connecttest.txt" to t("Microsoft"))
                 val probe = s.text("probe_url")
-                Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.fillMaxWidth().cell().padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp)) {
                     Text(t("Test address"), style = MaterialTheme.typography.bodyLarge)
                     Text(t("A tiny page fetched through each server to see if it answers. If one is blocked where you are, pick another."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val custom = probe.isNotEmpty() && probes.none { it.first == probe }
                     Choices(probes + ("" to t("Custom")), if (custom) "" else probe) { url -> if (url.isEmpty()) customProbe = true else model.setting { put("probe_url", url) } }
                     if (custom) Text(iso(probe), style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Line()
                 SwitchRow(t("Test servers when they are added"), s.flag("test_after_import", true), t("So the working ones rise to the top")) { on -> model.setting { put("test_after_import", on) } }
-                Line()
                 SwitchRow(t("Remove failed servers after a test"), s.flag("remove_failed_after_test"), t("Skipped when none worked")) { on -> model.setting { put("remove_failed_after_test", on) } }
             }
             }) { alone ->
             SectionTitle("TLS", first = alone)
             Panel {
                 SwitchRow(t("Stronger split for Cloudflare servers"), s.flag("ff"), t("Leave it off unless servers fail only on this network")) { on -> model.setting { put("ff", on) } }
-                Line()
                 val print = s.text("default_fingerprint")
                 SettingRow(t("Default TLS fingerprint"), note = fingerprints().firstOrNull { it.first == print }?.second ?: print, icon = R.drawable.ic_finger_print) { prints = true }
             }

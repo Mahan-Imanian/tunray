@@ -127,8 +127,7 @@ class ServersTest {
     @Test fun `a speed test of many servers says what it costs first`() {
         val s = Snapshot((1..8).map { server("s$it", it * 100) })
         compose.setContent { TunRayTheme(false) { ServersContent(model, s, Status.Off, Pick()) } }
-        compose.onNodeWithContentDescription("Test servers").performClick()
-        compose.onNodeWithText("Test speed").performClick()
+        compose.onNodeWithContentDescription("Test speed").performClick()
         compose.onNodeWithText(t("Fastest {n}, up to {mb} MB", "n" to 5, "mb" to 50)).assertExists()
         compose.onNodeWithText(t("All {n}, up to {mb} MB", "n" to 8, "mb" to 80)).assertExists()
     }
@@ -140,6 +139,15 @@ class ServersTest {
         compose.setContent { TunRayTheme(false) { app.tunray.android.ui.HomeContent(model, false, app.tunray.android.ui.HomeState(s, Status.Off, app.tunray.android.vpn.Link.Wifi)) } }
         compose.onNodeWithText(t("Get past the filter")).assertExists()
         compose.onNode(androidx.compose.ui.test.hasText(t("Connect again")) or androidx.compose.ui.test.hasContentDescription(t("Connect again"))).assertExists()
+    }
+
+    @Test fun `the fastest is looked for in every group once a server is picked`() {
+        Engine.settings.value = kotlinx.serialization.json.JsonObject(emptyMap())
+        Prefs.set(Pick("a", "one"))
+        val s = Snapshot(listOf(server("one", 300, "a"), server("two", 90, "b")))
+        compose.setContent { TunRayTheme(false) { app.tunray.android.ui.HomeContent(model, false, app.tunray.android.ui.HomeState(s, Status.Off, app.tunray.android.vpn.Link.Wifi)) } }
+        compose.onNodeWithContentDescription("Fastest server", substring = true).performClick()
+        assertEquals(Pick(), Prefs.pick.value)
     }
 
     @Test fun `filters count and show their servers`() {

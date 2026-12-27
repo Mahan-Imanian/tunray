@@ -3,8 +3,6 @@
 
 package app.tunray.android.ui
 
-import androidx.activity.viewModels
-import androidx.activity.compose.ReportDrawnWhen
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -14,9 +12,11 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -27,8 +27,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.tunray.android.App
-import app.tunray.android.Theme
-import kotlinx.coroutines.Dispatchers
 import app.tunray.android.I18n
 import app.tunray.android.Prefs
 import app.tunray.android.Status
@@ -36,6 +34,7 @@ import app.tunray.android.engine.Engine
 import app.tunray.android.engine.Notice
 import app.tunray.android.vpn.Notify
 import app.tunray.android.vpn.Tunnel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
@@ -58,12 +57,8 @@ class MainActivity : ComponentActivity() {
         model.scope = lifecycleScope
         model.onConnect = ::connect
         model.onDisconnect = { Tunnel.disconnect(this) }
-        // Read while the first screen is put together, so the tunnel is there with it or just after.
-        val night = when (Prefs.theme.value) {
-            Theme.System -> resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-            else -> Prefs.theme.value == Theme.Dark
-        }
-        App.scope.launch(Dispatchers.Default) { Art.load(resources, Art.first(Tunnel.status.value, night)) }
+        // Read while the first screen is put together, so the map is there with it or just after.
+        App.scope.launch(Dispatchers.Default) { World.load(assets) }
         // Compose would follow Android's animation settings otherwise. TunRay has its own switch.
         window.decorView.compositionContext = window.decorView.createLifecycleAwareWindowRecomposer(Motion, lifecycle)
         setContent {
@@ -73,7 +68,7 @@ class MainActivity : ComponentActivity() {
                 val bars = if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0x66000000)
                 enableEdgeToEdge(bars, bars)
             }
-            ReportDrawnWhen { Art.ready }
+            ReportDrawnWhen { World.map != null }
             TunRayTheme(dark) { Root(model) }
         }
         lifecycleScope.launch {

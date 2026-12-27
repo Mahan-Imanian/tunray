@@ -293,5 +293,19 @@
   "The button below turns on “Get past site filters”.": "Кнопка ниже включает «Обход фильтров по сайтам».",
   "The camera didn't start. Open a picture of the code instead.": "Камера не запустилась. Откройте картинку с кодом.",
   "Apps using TunRay: {n}": "Приложения через TunRay: {n}",
-  "Apps outside TunRay: {n}": "Приложения вне TunRay: {n}"
+  "Apps outside TunRay: {n}": "Приложения вне TunRay: {n}",
+  "You're on the fastest server": "Вы уже на самом быстром сервере",
+  "{size} left": "Осталось {size}",
+  "Last day": "Последний день",
+  "{n} days": "{n} дн.",
+  "Your internet": "Ваш интернет",
+  "Direct, no VPN": "Напрямую, без VPN",
+  "Fastest now": "Быстрее всех",
+  "TunRay goes on by itself when it does.": "Когда он появится, TunRay продолжит сам.",
+  "Then the fastest one connects": "Затем подключится самый быстрый",
+  "This takes a few seconds": "Это займёт несколько секунд",
+  "Quick switch": "Быстрая смена",
+  "All {n}": "Все {n}",
+  "Search {n} servers": "Поиск ({n})",
+  "Your choice": "Ваш выбор"
 }

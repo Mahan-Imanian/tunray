@@ -6,6 +6,7 @@ package app.tunray.android
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -99,7 +100,7 @@ class ScreensTest(private val name: String, private val size: String, private va
         I18n.use(context, lang)
         // A still picture has no moving line.
         Prefs.setReduceMotion(true)
-        app.tunray.android.ui.Art.set(dark).forEach { app.tunray.android.ui.Art.load(context.resources, it) }
+        app.tunray.android.ui.World.load(context.assets)
     }
 
     private fun shot(screen: String, content: @Composable (Boolean) -> Unit) {
@@ -132,37 +133,45 @@ class ScreensTest(private val name: String, private val size: String, private va
         assertEquals("$name-$screen", emptyList<String>(), bad)
     }
 
-    @Test fun homeEmpty() = shot("home-empty") { HomeContent(model, it, HomeState(Snapshot(), Status.Off, Link.Wifi)) }
+    @Test fun homeEmpty() = shot("home-empty") { HomeContent(model, it, HomeState(Snapshot(), Status.Off, Link.Wifi, home = "IR")) }
 
-    @Test fun homeOff() = shot("home-off") { HomeContent(model, it, HomeState(demo, Status.Off, Link.Wifi)) }
+    @Test fun homeOff() = shot("home-off") { HomeContent(model, it, HomeState(demo, Status.Off, Link.Wifi, home = "IR")) }
 
     @Test fun homeOn() = shot("home-on") {
         val conn = Conn(Phase.On, "1", since = System.currentTimeMillis() - 4_325_000, verifiedMs = 143, traffic = Totals(48_200_000, 1_240_000_000), exit = Exit("203.0.113.24", "DE"))
-        HomeContent(model, it, HomeState(demo.copy(conn = conn, health = listOf(Health(1, 143))), Status.On, Link.Cellular, speeds = Speeds(182_000, 3_420_000)))
+        HomeContent(model, it, HomeState(demo.copy(conn = conn, health = listOf(Health(1, 143))), Status.On, Link.Cellular, home = "IR", speeds = Speeds(182_000, 3_420_000), trail = trail))
     }
 
     @Test fun homeSpeed() = shot("home-speed") {
         model.showSpeed(app.tunray.android.ui.SpeedNow("1", 5_550_000, System.currentTimeMillis() - 60_000))
         val conn = Conn(Phase.On, "1", since = System.currentTimeMillis() - 600_000, exit = Exit("203.0.113.24", "DE"))
-        HomeContent(model, it, HomeState(demo.copy(conn = conn), Status.On, Link.Wifi, speeds = Speeds(40_000, 900_000)))
+        HomeContent(model, it, HomeState(demo.copy(conn = conn), Status.On, Link.Wifi, home = "IR", speeds = Speeds(40_000, 900_000)))
     }
 
     @Test fun homeConnecting() = shot("home-connecting") {
-        HomeContent(model, it, HomeState(demo.copy(conn = Conn(Phase.Connecting, targetId = "2"), testing = Testing("real", 3, 5)), Status.Connecting, Link.Wifi))
+        HomeContent(model, it, HomeState(demo.copy(conn = Conn(Phase.Connecting, targetId = "2")), Status.Connecting, Link.Wifi, home = "IR"))
+    }
+
+    @Test fun homeTesting() = shot("home-testing") {
+        HomeContent(model, it, HomeState(demo.copy(conn = Conn(Phase.Connecting), testing = Testing("real", 3, 5)), Status.Connecting, Link.Wifi, home = "IR", race = Race(3, 5, demo.servers.take(2), setOf("4"))))
+    }
+
+    @Test fun homeTestAll() = shot("home-test-all") {
+        HomeContent(model, it, HomeState(demo.copy(conn = Conn(Phase.On, "1", traffic = Totals(1, 1)), testing = Testing("real", 4, 9)), Status.On, Link.Wifi, home = "IR", race = Race(4, 9, listOf(demo.servers[5], demo.servers[0], demo.servers[1], demo.servers[2]))))
     }
 
     @Test fun homeReconnecting() = shot("home-reconnecting") {
-        HomeContent(model, it, HomeState(demo.copy(conn = Conn(Phase.On, "1", traffic = Totals(1, 1)), health = listOf(Health(1))), Status.Reconnecting, Link.Wifi))
+        HomeContent(model, it, HomeState(demo.copy(conn = Conn(Phase.On, "1", traffic = Totals(1, 1)), health = listOf(Health(1))), Status.Reconnecting, Link.Wifi, home = "IR"))
     }
 
     @Test fun homeBlocked() = shot("home-blocked") {
         model.problem = Message(t("No server answered"), t("Your servers may be blocked on this network. Update the subscription, or try another group or network."))
-        HomeContent(model, it, HomeState(demo, Status.Blocked, Link.Wifi))
+        HomeContent(model, it, HomeState(demo, Status.Blocked, Link.Wifi, home = "IR"))
     }
 
     @Test fun homeFiltered() = shot("home-filtered") {
         model.problem = explain(app.tunray.android.engine.Notice(kind = "connect_failed", server = "Frankfurt 1", diagnosis = "filtered"))
-        HomeContent(model, it, HomeState(demo, Status.Off, Link.Wifi))
+        HomeContent(model, it, HomeState(demo, Status.Off, Link.Wifi, home = "IR"))
     }
 
     @Test fun advanced() {
@@ -205,6 +214,13 @@ class ScreensTest(private val name: String, private val size: String, private va
         )
         Sheet({}, t("Free WARP from Cloudflare"), t("TunRay tries many ways in at once and keeps the fastest that carries data.")) {
             WarpButton(model, Snapshot(warpScan = WarpScan("search", lanes = lanes, startedAt = System.currentTimeMillis() - 14_000)), androidx.compose.ui.Modifier.padding(horizontal = 16.dp))
+        }
+    }
+
+    @Test fun warpConfirm() = sheet("warp-confirm") {
+        val lanes = listOf(WarpLane("wireguard", List(19) { it % 4 == 1 }, 96), WarpLane("http2", List(12) { it == 7 }, 188), WarpLane("http3", List(8) { false }))
+        Sheet({}, t("Free WARP from Cloudflare")) {
+            WarpButton(model, Snapshot(warpScan = WarpScan("confirm", lanes = lanes, startedAt = System.currentTimeMillis() - 31_000)), androidx.compose.ui.Modifier.padding(horizontal = 16.dp))
         }
     }
 
@@ -300,7 +316,8 @@ class ScreensTest(private val name: String, private val size: String, private va
         model.onConnect = { connects++ }
         app.tunray.android.engine.Engine.state.value = demo
         compose.setContent { TunRayTheme(dark) { HomeContent(model, false, HomeState(demo, Status.Off, Link.Wifi)) } }
-        compose.onNodeWithText("Frankfurt 1").performClick()
+        // As a card, or on a phone on its side only as a pin on the map.
+        compose.onAllNodes(androidx.compose.ui.test.hasText("Frankfurt 1") or androidx.compose.ui.test.hasContentDescription("Frankfurt 1", substring = true)).onFirst().performClick()
         assertEquals(1, connects)
         assertEquals(Pick("Alpha", "1"), Prefs.pick.value)
         Prefs.set(Pick())
@@ -316,6 +333,8 @@ class ScreensTest(private val name: String, private val size: String, private va
         fun sets() = listOf<Array<Any>>(
             arrayOf<Any>("phone-en-light", PHONE, Lang.En, false),
             arrayOf<Any>("phone-en-dark", PHONE, Lang.En, true),
+            arrayOf<Any>("tall-en-dark", "w412dp-h892dp-port-xhdpi", Lang.En, true),
+            arrayOf<Any>("tall-fa-light", "w412dp-h892dp-port-xhdpi", Lang.Fa, false),
             arrayOf<Any>("phone-fa-dark", PHONE, Lang.Fa, true),
             arrayOf<Any>("phone-fa-light", PHONE, Lang.Fa, false),
             arrayOf<Any>("small-ru-light", SMALL, Lang.Ru, false),
@@ -332,6 +351,8 @@ class ScreensTest(private val name: String, private val size: String, private va
 
         private fun server(id: String, name: String, group: String, ms: Int?, protocol: String = "VLESS", security: String = "REALITY", transport: String = "TCP") =
             Server(id, name, group, protocol, transport, security, real = if (ms == null) null else if (ms < 0) Outcome("failed", reason = "timeout") else Outcome("ok", ms), testedAt = if (ms == null) null else System.currentTimeMillis())
+
+        private val trail = List(24) { Speeds(120_000L + 9_000 * (it * 5 % 7), 1_900_000L + 260_000 * (it * 3 % 8)) }
 
         private val demo = Snapshot(
             servers = listOf(

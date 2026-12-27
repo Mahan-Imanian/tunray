@@ -289,5 +289,19 @@
   "The button below turns on “Get past site filters”.": "دکمهٔ پایین «عبور از فیلتر سایت‌ها» را روشن می‌کند.",
   "The camera didn't start. Open a picture of the code instead.": "دوربین روشن نشد. به‌جای آن، تصویر کد را باز کنید.",
   "Apps using TunRay: {n}": "برنامه‌های داخل TunRay: {n}",
-  "Apps outside TunRay: {n}": "برنامه‌های بیرون از TunRay: {n}"
+  "Apps outside TunRay: {n}": "برنامه‌های بیرون از TunRay: {n}",
+  "You're on the fastest server": "روی سریع‌ترین سرور هستید",
+  "{size} left": "{size} مانده",
+  "Last day": "روز آخر",
+  "{n} days": "{n} روز",
+  "Your internet": "اینترنت شما",
+  "Direct, no VPN": "مستقیم، بدون VPN",
+  "Fastest now": "سریع‌ترین الان",
+  "TunRay goes on by itself when it does.": "وقتی برگشت، TunRay خودش ادامه می‌دهد.",
+  "Then the fastest one connects": "بعد سریع‌ترین وصل می‌شود",
+  "This takes a few seconds": "چند ثانیه طول می‌کشد",
+  "Quick switch": "تعویض سریع",
+  "All {n}": "همهٔ {n} سرور",
+  "Search {n} servers": "جستجو در {n} سرور",
+  "Your choice": "انتخاب شما"
 }

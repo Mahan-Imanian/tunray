@@ -289,5 +289,19 @@
   "The button below turns on “Get past site filters”.": "下方按钮会打开“绕过网站过滤”。",
   "The camera didn't start. Open a picture of the code instead.": "相机无法启动。请改为打开二维码图片。",
   "Apps using TunRay: {n}": "使用 TunRay 的应用：{n}",
-  "Apps outside TunRay: {n}": "不经过 TunRay 的应用：{n}"
+  "Apps outside TunRay: {n}": "不经过 TunRay 的应用：{n}",
+  "You're on the fastest server": "当前已是最快的服务器",
+  "{size} left": "剩余 {size}",
+  "Last day": "最后一天",
+  "{n} days": "{n} 天",
+  "Your internet": "你的网络",
+  "Direct, no VPN": "直连，未用 VPN",
+  "Fastest now": "当前最快",
+  "TunRay goes on by itself when it does.": "恢复后 TunRay 会自动继续。",
+  "Then the fastest one connects": "随后连接最快的服务器",
+  "This takes a few seconds": "需要几秒钟",
+  "Quick switch": "快速切换",
+  "All {n}": "全部 {n}",
+  "Search {n} servers": "搜索 {n} 个服务器",
+  "Your choice": "你的选择"
 }

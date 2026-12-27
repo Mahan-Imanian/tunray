@@ -3,12 +3,12 @@
 
 package app.tunray.android.ui
 
-import app.tunray.android.joined
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.drawable.Drawable
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,8 +31,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -44,6 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -63,6 +64,7 @@ import app.tunray.android.engine.Rule
 import app.tunray.android.engine.json
 import app.tunray.android.iranianApps
 import app.tunray.android.iso
+import app.tunray.android.joined
 import app.tunray.android.looksLikeSite
 import app.tunray.android.t
 import app.tunray.android.vpn.Tunnel
@@ -124,7 +126,6 @@ fun RulesContent(model: AppModel, routing: Routing, presets: List<Preset>, mode:
             }
             Panel {
                 presets.forEachIndexed { i, p ->
-                    if (i > 0) Line()
                     SwitchRow(t(p.name), routing.rules.any { it.preset == p.id && it.enabled }, if (p.id == "iran") t("Banks, shops and government sites open directly") else t(p.description).trimEnd('.', '。')) { on ->
                         model.routing { it.copy(rules = withPreset(it.rules, p, on)) }
                     }
@@ -137,14 +138,12 @@ fun RulesContent(model: AppModel, routing: Routing, presets: List<Preset>, mode:
                 if (own.isEmpty()) {
                     Text(
                         t("Send one site straight to the internet, through the server, or nowhere. The first rule that matches wins."),
-                        Modifier.padding(16.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+                        Modifier.fillMaxWidth().cell().padding(16.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
                     )
                 }
                 own.forEachIndexed { i, r ->
-                    if (i > 0) Line()
                     SettingRow(iso(r.match.substringAfter("domain:").substringAfter("full:")), note = actionName(r.action) + if (r.enabled) "" else " · " + t("off"), trailing = { Glyph(R.drawable.ic_pencil, tint = MaterialTheme.colorScheme.onSurfaceVariant) }) { editing = r }
                 }
-                Line()
                 SettingRow(t("Add a rule"), trailing = { Glyph(R.drawable.ic_plus, tint = MaterialTheme.colorScheme.onSurfaceVariant) }) { adding = true }
             }
             Text(
@@ -272,19 +271,16 @@ fun AppsContent(model: AppModel, list: List<AppInfo>?) {
                 return@LazyColumn
             }
             item("search") {
-                OutlinedTextField(
-                    query, { query = it }, Modifier.fillMaxWidth().padding(bottom = 8.dp), placeholder = { Text(t("Search apps")) },
-                    leadingIcon = { Glyph(R.drawable.ic_magnifying_glass) }, singleLine = true, shape = RoundedCornerShape(16.dp),
-                )
+                SearchField(query, t("Search apps"), t("Search apps"), Modifier.padding(bottom = 12.dp)) { query = it }
                 if (iranian.isNotEmpty() && mode == AppMode.Except && !picked.containsAll(iranian)) {
                     QuietButton(t("Tick the {n} Iranian apps on this device", "n" to iranian.size), Modifier.fillMaxWidth().padding(bottom = 8.dp), R.drawable.ic_map_pin) { Prefs.setApps(picked + iranian) }
                 }
-                SwitchRow(t("Show system apps"), system) { system = it }
+                Panel(Modifier.padding(bottom = 12.dp)) { SwitchRow(t("Show system apps"), system) { system = it } }
             }
-            items(shown, { it.id }) { app ->
+            itemsIndexed(shown, { _, it -> it.id }) { i, app ->
                 Row(
-                    Modifier.fillMaxWidth().toggleable(app.id in picked, role = Role.Checkbox) { on -> Prefs.setApps(if (on) picked + app.id else picked - app.id) }
-                        .heightIn(min = 60.dp).padding(start = 12.dp, end = 4.dp),
+                    Modifier.padding(bottom = JOIN).fillMaxWidth().clip(stackedShape(i == 0, i == shown.lastIndex, 20.dp, 4.dp)).background(MaterialTheme.colorScheme.surfaceContainer).toggleable(app.id in picked, role = Role.Checkbox) { on -> Prefs.setApps(if (on) picked + app.id else picked - app.id) }
+                        .heightIn(min = 64.dp).padding(start = 16.dp, end = 4.dp),
                     Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
                 ) {
                     AppIcon(app)

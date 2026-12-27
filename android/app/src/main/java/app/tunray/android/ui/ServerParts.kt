@@ -2,30 +2,22 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 package app.tunray.android.ui
 
-import app.tunray.android.speed
-import app.tunray.android.ms
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.ui.text.style.TextAlign
-import androidx.core.graphics.createBitmap
-import androidx.core.graphics.set
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
-import app.tunray.android.SANE_TIME
-import app.tunray.android.R
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -48,13 +40,19 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.set
+import app.tunray.android.R
+import app.tunray.android.SANE_TIME
 import app.tunray.android.ago
 import app.tunray.android.engine.Engine
 import app.tunray.android.engine.EngineError
 import app.tunray.android.engine.Server
 import app.tunray.android.iso
-import app.tunray.android.mbps
+import app.tunray.android.ms
+import app.tunray.android.speed
 import app.tunray.android.t
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
@@ -112,7 +110,7 @@ internal fun Results(server: Server, testing: String?, onDelay: () -> Unit, onSp
 private fun Stat(label: String, value: String, note: String, color: androidx.compose.ui.graphics.Color?, modifier: Modifier, running: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
     Column(
-        modifier.squish(press).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        modifier.squish(press).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(press, null, enabled = enabled, role = Role.Button, onClickLabel = t("Test again")) { onClick() }
             .padding(14.dp, 10.dp).semantics(mergeDescendants = true) {},
         Arrangement.spacedBy(1.dp),
@@ -132,7 +130,7 @@ private fun Stat(label: String, value: String, note: String, color: androidx.com
 internal fun ShareTile(text: String, @DrawableRes icon: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
     Column(
-        modifier.squish(press).clip(RoundedCornerShape(14.dp)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+        modifier.squish(press).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(press, null, role = Role.Button, onClick = onClick).heightIn(min = 64.dp).padding(8.dp, 10.dp),
         Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
     ) {

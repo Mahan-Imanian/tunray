@@ -3,16 +3,12 @@
 
 package app.tunray.android.ui
 
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.draw.drawWithCache
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -21,7 +17,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,7 +43,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -66,13 +60,15 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -160,76 +156,49 @@ fun Modifier.oneColumn(wide: Boolean, where: String): Modifier {
     return if (wide && !whole) inner.widthIn(max = 732.dp).padding(start = 12.dp) else inner
 }
 
-/** The light of the tunnel, far behind the lists. */
-@Composable
-private fun Modifier.afterglow(): Modifier {
-    val scheme = MaterialTheme.colorScheme
-    val glow = scheme.primary.copy(alpha = if (LocalGlass.current.dark) .17f else .13f)
-    return drawWithCache {
-        val top = Brush.radialGradient(0f to glow, .55f to glow.copy(alpha = glow.alpha * .32f), 1f to Color.Transparent, center = Offset(size.width * .5f, -size.height * .06f), radius = size.maxDimension * .62f)
-        val low = Brush.radialGradient(0f to glow.copy(alpha = glow.alpha * .55f), 1f to Color.Transparent, center = Offset(size.width * .5f, size.height * .86f), radius = size.minDimension * .8f)
-        onDrawBehind {
-            drawRect(scheme.background)
-            drawRect(top)
-            drawRect(low)
-        }
-    }
-}
-
 /** What the system bars and the menu cover at each side of a screen. */
 val LocalRoom = staticCompositionLocalOf { PaddingValues(0.dp) }
 
-/** The navigation around a screen: a pill that floats at the bottom of a phone, or at the side of anything wider. */
+/** The navigation around a screen: a bar at the bottom of a phone, or at the side of anything wider. */
 @Composable
 fun Frame(model: AppModel, content: @Composable (wide: Boolean) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        // Kept as a finished picture: the lists that scroll over it would otherwise redraw its gradients every frame.
-        Box(Modifier.matchParentSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.afterglow())
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val rail = maxWidth >= 600.dp
         val low = maxHeight < 480.dp
         val wide = maxWidth >= 840.dp || rail && low
         val safe = WindowInsets.safeDrawing.asPaddingValues()
         val side = LocalLayoutDirection.current
-        val size = labelSize(if (rail) RAIL - 20.dp else ((maxWidth - 34.dp) / 4).coerceAtMost(84.dp) - 8.dp)
-        val bar = grown(66.dp, 1.25f)
+        val size = labelSize(if (rail) RAIL - 8.dp else maxWidth / 4 - 8.dp)
+        val bar = grown(64.dp, 1.25f)
         val room = if (rail) {
-            PaddingValues(safe.calculateStartPadding(side) + RAIL + 20.dp, safe.calculateTopPadding(), safe.calculateEndPadding(side), safe.calculateBottomPadding())
+            PaddingValues(safe.calculateStartPadding(side) + RAIL, safe.calculateTopPadding(), safe.calculateEndPadding(side), safe.calculateBottomPadding())
         } else {
             // With the keyboard up the menu is behind it, so nothing has to stay clear of it.
             val keys = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
-            PaddingValues(safe.calculateStartPadding(side), safe.calculateTopPadding(), safe.calculateEndPadding(side), if (keys > 0.dp) keys else safe.calculateBottomPadding() + bar + 16.dp)
+            PaddingValues(safe.calculateStartPadding(side), safe.calculateTopPadding(), safe.calculateEndPadding(side), if (keys > 0.dp) keys else safe.calculateBottomPadding() + bar)
         }
         CompositionLocalProvider(LocalRoom provides room, LocalMessages provides model.snackbar, LocalContentColor provides MaterialTheme.colorScheme.onBackground) { content(wide) }
         val home = model.tab == Tab.Home && model.pages.isEmpty()
-        // Lists run on under the menu and fade out there, so its labels stay readable.
-        if (!rail && !home) {
-            val ground = MaterialTheme.colorScheme.background
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(safe.calculateBottomPadding() + bar + 34.dp).background(Brush.verticalGradient(0f to ground.copy(alpha = 0f), .35f to ground.copy(alpha = .86f), .6f to ground, 1f to ground)))
-        }
         // Home has its main button at the bottom, so messages come in under the top bar there.
         SnackbarHost(model.snackbar, (if (home) Modifier.align(Alignment.TopCenter).padding(room).padding(top = 64.dp) else Modifier.align(Alignment.BottomCenter).padding(room)).widthIn(max = 600.dp))
         val navigation = WindowInsets.navigationBars.asPaddingValues()
-        val fill = if (home) LocalGlass.current.fill else MaterialTheme.colorScheme.surfaceContainerLow
+        val fill = MaterialTheme.colorScheme.surfaceContainer
         if (rail) {
             Column(
-                Modifier.align(Alignment.CenterStart).padding(start = safe.calculateStartPadding(side) + 12.dp, top = safe.calculateTopPadding() + 8.dp, bottom = navigation.calculateBottomPadding() + 8.dp)
-                    .width(RAIL).glass(RoundedCornerShape(33.dp), fill).verticalScroll(rememberScrollState()).padding(5.dp).selectableGroup(),
-                Arrangement.spacedBy(if (low) 0.dp else 6.dp),
+                Modifier.align(Alignment.CenterStart).fillMaxHeight().background(fill).padding(start = safe.calculateStartPadding(side), top = safe.calculateTopPadding(), bottom = navigation.calculateBottomPadding())
+                    .width(RAIL).verticalScroll(rememberScrollState()).padding(vertical = if (low) 4.dp else 16.dp).selectableGroup(),
+                Arrangement.spacedBy(if (low) 0.dp else 8.dp),
             ) { for (i in tabs()) TabItem(i, model.tab == i.tab, size, Modifier.fillMaxWidth().heightIn(min = if (low) 56.dp else 68.dp)) { model.open(i.tab) } }
         } else {
             Row(
-                Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = navigation.calculateBottomPadding() + 10.dp)
-                    .height(bar).widthIn(max = 346.dp).glass(RoundedCornerShape(50), fill).padding(5.dp).selectableGroup(),
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(fill).padding(start = safe.calculateStartPadding(side), end = safe.calculateEndPadding(side), bottom = navigation.calculateBottomPadding())
+                    .height(bar).padding(horizontal = 8.dp).selectableGroup(),
             ) { for (i in tabs()) TabItem(i, model.tab == i.tab, size, Modifier.weight(1f).fillMaxHeight()) { model.open(i.tab) } }
         }
     }
 }
 
 private val RAIL = 88.dp
-
-/** A panel over the tunnel. */
-@Composable
-fun Modifier.glass(shape: Shape, fill: Color = LocalGlass.current.fill): Modifier = LocalGlass.current.let { clip(shape).background(fill).border(1.dp, it.edge, shape) }
 
 @Composable
 private fun Screen(where: String, model: AppModel, wide: Boolean) = when (where) {
@@ -270,14 +239,23 @@ fun Mark(modifier: Modifier = Modifier, size: Dp = 36.dp) =
 private fun TabItem(info: TabInfo, on: Boolean, size: TextUnit, modifier: Modifier, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val press = remember { MutableInteractionSource() }
-    val back by animateColorAsState(scheme.onSurface.copy(alpha = if (on) .11f else 0f), tween(200, easing = Ease), label = "tab")
+    val shown by animateFloatAsState(if (on) 1f else 0f, spring(.8f, Spring.StiffnessMediumLow), label = "tab")
+    val back = scheme.primaryContainer
     Column(
-        modifier.squish(press).clip(RoundedCornerShape(28.dp)).drawBehind { drawRect(back) }.selectable(on, press, null, role = Role.Tab, onClick = onClick).padding(vertical = if (largeText()) 7.dp else 0.dp),
-        Arrangement.spacedBy(3.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+        modifier.focusRing(press).selectable(on, press, null, role = Role.Tab, onClick = onClick).padding(vertical = 4.dp),
+        Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
     ) {
-        Icon(painterResource(if (on) info.picked else info.icon), null, Modifier.size(grown(22.dp, 1.25f)), tint = if (on) scheme.onSurface else scheme.onSurfaceVariant)
+        Box(
+            Modifier.size(grown(56.dp, 1.25f), grown(32.dp, 1.25f)).drawBehind {
+                // The pill grows from its middle.
+                val room = this.size
+                val w = room.width * (.5f + .5f * shown)
+                drawRoundRect(back, Offset((room.width - w) / 2, 0f), Size(w, room.height), CornerRadius(room.height / 2), alpha = shown.coerceIn(0f, 1f))
+            },
+            Alignment.Center,
+        ) { Icon(painterResource(if (on) info.picked else info.icon), null, Modifier.size(grown(22.dp, 1.25f)), tint = if (on) scheme.onPrimaryContainer else scheme.onSurfaceVariant) }
         Text(
-            info.label, style = MaterialTheme.typography.labelSmall, fontSize = size, textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
+            info.label, style = if (on) MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight(750)) else MaterialTheme.typography.labelSmall, fontSize = size, textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
             color = if (on) scheme.onSurface else scheme.onSurfaceVariant,
         )
     }

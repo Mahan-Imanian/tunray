@@ -3,11 +3,6 @@
 
 package app.tunray.android.ui
 
-import app.tunray.android.statusOf
-import kotlinx.serialization.json.encodeToJsonElement
-import app.tunray.android.engine.Routing
-import androidx.lifecycle.ViewModel
-import kotlinx.coroutines.CoroutineScope
 import android.os.Bundle
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -16,22 +11,29 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
 import app.tunray.android.App
+import app.tunray.android.Choice
 import app.tunray.android.Message
 import app.tunray.android.Pick
 import app.tunray.android.Prefs
 import app.tunray.android.Status
+import app.tunray.android.choose
 import app.tunray.android.engine.Engine
 import app.tunray.android.engine.EngineError
 import app.tunray.android.engine.ImportSummary
+import app.tunray.android.engine.Routing
+import app.tunray.android.engine.Speeds
 import app.tunray.android.engine.SubUpdate
 import app.tunray.android.engine.json
 import app.tunray.android.importFailed
 import app.tunray.android.iso
-import app.tunray.android.subscriptionUrl
 import app.tunray.android.looksImportable
+import app.tunray.android.statusOf
+import app.tunray.android.subscriptionUrl
 import app.tunray.android.t
 import app.tunray.android.vpn.Tunnel
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
@@ -39,12 +41,13 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.decodeFromJsonElement
-import kotlinx.serialization.json.put
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.longOrNull
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
 
 enum class Tab { Home, Servers, Rules, Settings }
 
@@ -68,9 +71,16 @@ class AppModel : ViewModel() {
     var speedTesting by mutableStateOf(false)
         private set
 
-    /** Set while the last result still fills the tunnel on Home. */
+    /** Set while the last result still shows on Home. */
     var speedShown by mutableStateOf(false)
         private set
+
+    /** The speeds of the last seconds, for the lines on Home. */
+    var trail by mutableStateOf(emptyList<Speeds>())
+
+    fun trace(now: Speeds) {
+        trail = (trail + now).takeLast(TRAIL)
+    }
 
     /** The start of the last connection the phone answered with a tap of its own. */
     var celebrated: Long? = null
@@ -126,6 +136,7 @@ class AppModel : ViewModel() {
         // The server in use stays connected.
         val s = Engine.state.value
         if (pick.server != null && s.conn.liveId == pick.server && statusOf(s.conn, s.health, Tunnel.held.value, Tunnel.choosing.value) == Status.On) return
+        if (pick.server == null && Tunnel.status.value == Status.On && choose(s.servers, pick, System.currentTimeMillis()) == Choice.Go(s.conn.liveId.orEmpty())) return say(t("You're on the fastest server"))
         connect()
     }
 
@@ -232,7 +243,7 @@ class AppModel : ViewModel() {
         }
     }
 
-    /** Puts a result in the tunnel on Home. */
+    /** Shows a result on Home. */
     fun showSpeed(now: SpeedNow) {
         speedNow = now
         speedShown = true

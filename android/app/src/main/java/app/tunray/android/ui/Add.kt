@@ -3,8 +3,6 @@
 
 package app.tunray.android.ui
 
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.runtime.saveable.rememberSaveable
 import android.Manifest
 import android.content.ClipboardManager
 import android.content.Context
@@ -37,16 +35,18 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
@@ -123,6 +123,7 @@ fun AddSheet(model: AppModel) {
                 return@Sheet
             }
             model.importProblem?.let { Problem(it, Modifier.padding(16.dp, 4.dp, 16.dp, 8.dp)) { model.importProblem = null } }
+            Panel(Modifier.padding(horizontal = 16.dp)) {
             SettingRow(t("Paste from the clipboard"), note = t("A subscription address or one or more links"), icon = R.drawable.ic_clipboard, trailing = {}, onClick = {
                 val text = clipboard(context)
                 if (text.isNullOrBlank()) model.say(t("The clipboard is empty")) else if (!looksImportable(text)) way = Way.Type else model.import(text, close)
@@ -136,6 +137,7 @@ fun AddSheet(model: AppModel) {
             SettingRow(t("Free WARP from Cloudflare"), note = t("Finds a WARP connection that works on this network"), icon = R.drawable.ic_cloud, trailing = {}, onClick = {
                 warp()
             })
+            }
         }
         Way.Warp -> Sheet(close, t("Free WARP from Cloudflare"), t("TunRay tries many ways in at once and keeps the fastest that carries data.")) {
             model.importProblem?.let { Problem(it, Modifier.padding(16.dp, 0.dp, 16.dp, 12.dp)) { model.importProblem = null } }

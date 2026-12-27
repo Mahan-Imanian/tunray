@@ -63,6 +63,20 @@ fun flagged(name: String): Pair<String?, String> {
     return if (rest.isEmpty()) null to name else m.groupValues[1] to rest
 }
 
+/** The country a server's flag stands for, as two letters. */
+fun countryOf(name: String): String? = flagged(name).first?.let { f -> f.codePoints().toArray().map { 'A' + (it - 0x1F1E6) }.joinToString("") }
+
+/** What is left of a plan: bytes, the part of it from 0 to 1, and whole days. Null where the provider doesn't say. */
+data class Plan(val left: Long?, val part: Float?, val days: Long?)
+
+fun planOf(sub: Sub?, now: Long): Plan? {
+    val info = sub?.info ?: return null
+    val total = info.total?.takeIf { it > 0 }
+    val left = total?.let { (it - (info.upload ?: 0) - (info.download ?: 0)).coerceAtLeast(0) }
+    val days = info.expire?.takeIf { it > 0 }?.let { Math.floorDiv(it * 1000 - now, 86_400_000L) }
+    return if (left == null && days == null) null else Plan(left, left?.let { it.toFloat() / total }, days)
+}
+
 fun List<Server>.inGroup(group: String) = if (group.isEmpty()) this else filter { it.group == group }
 
 /** Working servers first, the fastest on top, then the untested, then the failed. */
@@ -187,3 +201,11 @@ private val iranian = setOf("com.farsitel.bazaar", "cab.snapp.passenger", "taxi.
 
 /** Apps made for Iran, which often refuse connections from abroad. Most use an `ir.` package name. */
 fun iranianApps(id: String) = id.startsWith("ir.") || id in iranian
+
+/** A test of several servers while it runs. [answered] has those with an answer since it began, the fastest first. */
+data class Race(val done: Int, val total: Int, val answered: List<Server> = emptyList(), val failed: Set<String> = emptySet())
+
+fun raceOf(s: Snapshot, since: Long): Race? = s.testing?.takeIf { !it.background && it.kind == "real" && it.total > 1 }?.let { test ->
+    val fresh = s.servers.filter { (it.testedAt ?: 0) >= since }
+    Race(test.done, test.total, fresh.filter { it.real?.ok == true }.byDelay(), fresh.filter { it.real?.failed == true }.map { it.id }.toSet())
+}
