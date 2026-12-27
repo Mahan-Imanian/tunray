@@ -16,8 +16,9 @@ Android asks you to allow installs from the app you open the APK with.
 
 1. Copy a subscription address or links from your provider, open TunRay and
    press **Paste from the clipboard**. **Other ways to add servers** scans a QR
-   code or opens a picture or a file. Links shared to TunRay from another app
-   work too, and TunRay asks before it adds them.
+   code or opens pictures and files, several at once. Links, files and pictures
+   of codes shared to TunRay from another app work too, and TunRay asks before
+   it adds them.
 2. Press **Connect** to use the server or group you picked last, or the fastest
    server if you picked none. **Servers** has the whole list.
 3. The first time, Android asks whether TunRay may set up a VPN. The map on Home
@@ -26,13 +27,15 @@ Android asks you to allow installs from the app you open the APK with.
 ## Home
 
 - The map shows the countries of your servers with the delay of the fastest one
-  in each. Tap a flag to connect there. The country comes from the flag in a
-  server's name, and while you're connected from the place your traffic leaves
-  the internet. A server without a flag isn't on the map.
+  in each. Tap a flag to connect there. The country comes from the flag, the
+  country, the city or the country code in a server's name, and while you're
+  connected from the place your traffic leaves the internet. A server whose name
+  gives no country isn't on the map.
 - The map also shows the state of the connection:
   - Testing: a line goes out to every country with servers. It turns solid when a
-    server there answers, and the fastest one so far is filled. Below the map are
-    the fastest answers in order.
+    server there answers, and the fastest one so far is filled. Below the map
+    the servers go past as flags on a wheel, each with its delay, and in the end
+    the wheel stops on the fastest.
   - Connecting: a light goes along the way to the server.
   - Connected: the way closes, and teal spreads over the map from the server.
   - Reconnecting: the way breaks near the server and turns amber.
@@ -46,7 +49,8 @@ Android asks you to allow installs from the app you open the APK with.
 - **Connect** has a row of its own and stays in the same place in every state. A
   second tap within half a second does nothing, so a double tap can't cancel.
 - Under the map are the server, the time connected, the address other sites see,
-  and the download and upload speed of the last seconds.
+  and the download and upload speed of the last seconds. Tap a speed for the
+  checks of this connection, the data it used and the sites used most.
 - **Test all**, **Speed test**, **Update** and **Apps** are one tap each. While
   you use a WARP server, **New IP** takes the place of **Update**.
 - **Quick switch** has your fastest servers, with **Fastest** first unless
@@ -63,10 +67,14 @@ For Cloudflare WARP, open **Add servers** and pick **Free WARP from
 Cloudflare**. The first screen offers the same when you have no servers yet.
 While it looks, a line runs from the phone to Cloudflare for each kind of
 connection, with how many addresses it tried. A line turns solid once that kind
-works, and shows the best delay.
+works, and shows the best delay. **Set it up by hand** adds a WARP server with the
+transport, address and port you choose, without looking.
 
 ## Testing and managing servers
 
+- **Test all** tries each server's port before the full test, so servers that are
+  gone don't hold up the rest. **Fastest** asks the servers that did well last
+  time first.
 - **Speed test:** once connected, the button on Home tests the connection in use.
   Otherwise it tests your fastest servers.
 - The bar at the top of **Servers** shows the server in use and connects or
@@ -75,7 +83,7 @@ works, and shows the best delay.
   speed of the ones that answered. Before it tests the speed of several servers
   it says how much data that can use.
 - The search field looks in names, groups and protocols, and the arrows in it
-  sort by delay, speed or name.
+  sort by delay, speed or name, or keep the provider's order.
 - The row under it shows all, working or untested servers, the ones that gave no
   answer, or one group. **No answer** can also remove those servers. While one
   group is shown, **Fastest** and the tests are for that group.
@@ -87,14 +95,17 @@ works, and shows the best delay.
 - A server's menu shows its last delay and speed, and lets you copy its link,
   show it as a QR code for another phone, share it, edit it, or trust its
   certificate when its link turns certificate checks off. WARP servers can
-  get a new IP address or look again for a way in on this network.
+  get a new IP address, look again for a way in on this network, or have their
+  transport, address, port and site name changed by hand.
 - A subscription shows what is left of its data and days, with a button that
   updates it. Its menu changes its address, User-Agent, name filter and entry
   server (another server its connections go through first), copies its address,
   opens the provider's support or website links when it has them, and can remove
   it while keeping its servers.
 - **Settings › Advanced** sets the background retest interval, how many servers
-  are tested at once, how much a speed test downloads, and the test address.
+  are tested at once and how long they get, how much a speed test downloads, how
+  long it may take and from where, the test address, how **Get past site
+  filters** splits a message, multiplexing, and how much the engine logs.
 - **Settings › Get past site filters** splits the first TLS message, which can
   help where a network filters by site name. When a connection fails on such a
   network, the main button on Home becomes **Get past the filter**, which turns
@@ -102,8 +113,11 @@ works, and shows the best delay.
 - **Default TLS fingerprint**, also there, sets which browser your TLS servers see,
   for links that name none.
 - On a tablet, a server's details stay open next to the list.
-- **Settings › Activity** lists the sites your apps reached. Tap one to send it
-  direct, through the server, or block it.
+- **Settings › Activity** lists the sites your apps reached, and can show only
+  those that went one way. Tap one to send it direct, through the server, or
+  block it.
+- **Settings › Connection health** shows the last check, the average delay, the
+  missed checks and the data used by this connection.
 
 ## Staying connected
 
@@ -130,7 +144,9 @@ Unplug the cable and plug it in again; it can take two tries.
   **Tick the Iranian apps on this device** marks the installed banking, payment and government apps
   TunRay knows, so they can see your real connection.
 - **Sites:** presets for Iranian, Chinese and Russian sites, a short ad block
-  list, and your own rules: direct, through the server, or blocked.
+  list, and your own rules: direct, through the server, or blocked. Each rule has its own
+  switch. Your own rules can move up and down, since the first match wins, and
+  **Where would a site go?** shows which rule a site meets.
 
 ## If the connection ends
 
@@ -155,6 +171,8 @@ disconnect.
   notification's button, from Android 12).
   It changes as soon as you tap it and follows the connection while the panel
   is open.
+- **When the app opens** can connect to the last server or the fastest one by
+  itself, once Android has allowed the VPN.
 - **Connect when the device starts** uses the server or group you picked last.
 - While connected, a notification in TunRay's colour shows the server, where
   your traffic leaves the internet and how long you've been connected. It has
@@ -166,7 +184,7 @@ disconnect.
 Servers, rules and settings stay in the app's private storage. TunRay turns off
 Android's cloud backup for them, because they hold your server passwords.
 **Save a backup** asks where to put one file that you can restore on another
-phone or in TunRay for Windows, and back. That file holds the passwords in plain
+phone or in TunRay for Windows, and back, with or without the settings. That file holds the passwords in plain
 text.
 
 The app has no account, analytics or ads. It makes the same network requests as
@@ -179,6 +197,9 @@ except for the update check, which the Android app doesn't have.
 - No OpenVPN servers. Links, subscriptions and configs for every other protocol
   in the README work.
 - No automatic updates.
+- No rules for single programs. **Apps** decides per app instead.
+- No firewall kill switch, fixed local ports, access for other devices on the
+  network, tray or keyboard shortcuts.
 
 ## How it works
 
