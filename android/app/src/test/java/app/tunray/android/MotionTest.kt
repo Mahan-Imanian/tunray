@@ -36,6 +36,7 @@ import app.tunray.android.ui.AppModel
 import app.tunray.android.ui.Frame
 import app.tunray.android.ui.HomeContent
 import app.tunray.android.ui.HomeState
+import app.tunray.android.ui.MapArt
 import app.tunray.android.ui.TunRayTheme
 import app.tunray.android.ui.World
 import app.tunray.android.ui.steady
@@ -72,6 +73,7 @@ class MotionTest {
         I18n.use(context, Lang.En)
         Prefs.setReduceMotion(false)
         World.load(context.assets)
+        MapArt.painter = kotlin.coroutines.EmptyCoroutineContext
     }
 
     @After
@@ -101,6 +103,29 @@ class MotionTest {
         to(Status.On, live, null, 700)
         to(Status.Off, Conn(), null, 200, 1500)
         assertEquals(14, shots)
+    }
+
+    @Test
+    fun `the wheel turns past every server and stops on the fastest`() {
+        compose.mainClock.autoAdvance = false
+        val names = listOf("🇹🇷 Istanbul 2" to 240, "🇫🇷 Paris 1" to 171, "🇵🇱 Warsaw" to 188, "🇦🇪 Dubai 3" to null, "🇳🇱 Amsterdam 4" to 142, "🇯🇵 Tokyo" to 410, "🇪🇸 Madrid" to 196, "🇬🇧 London 7" to 160, "🇮🇹 Milan" to null, "🇸🇪 Stockholm" to 127, "🇨🇭 Zurich" to 109, "🇱🇻 Riga" to 148)
+        val all = names.mapIndexed { i, (name, ms) -> Server("$i", name, "A", real = if (ms == null) Outcome("failed") else Outcome("ok", ms)) }
+        fun race(n: Int): Race {
+            val seen = all.take(n)
+            return Race(n, all.size, seen.filter { it.real?.ok == true }.byDelay(), seen.filter { it.real?.failed == true }.map { it.id }.toSet(), seen, all.drop(n))
+        }
+        var now by mutableStateOf(race(0))
+        compose.setContent { TunRayTheme(false) { androidx.compose.foundation.layout.Column(Modifier.requiredSize(328.dp, 92.dp)) { app.tunray.android.ui.RaceHead(now, "Testing ${now.done} of 12"); app.tunray.android.ui.Wheel(now, Modifier.requiredSize(328.dp, 60.dp)) } } }
+        compose.mainClock.advanceTimeBy(200)
+        for (n in 1..12) {
+            compose.runOnUiThread { now = race(n) }
+            for (part in 1..2) {
+                compose.mainClock.advanceTimeBy(210)
+                compose.onRoot().captureRoboImage("build/screens/wheel-%02d-$part.png".format(n))
+            }
+        }
+        compose.mainClock.advanceTimeBy(1200)
+        compose.onRoot().captureRoboImage("build/screens/wheel-13-1.png")
     }
 
     @Test

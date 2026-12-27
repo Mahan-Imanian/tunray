@@ -3,6 +3,7 @@
 
 package app.tunray.android
 
+import androidx.compose.runtime.Immutable
 import app.tunray.android.engine.Conn
 import app.tunray.android.engine.Health
 import app.tunray.android.engine.Phase
@@ -54,18 +55,6 @@ class Backoff(private val first: Long = 500, private val most: Long = 120_000) {
     }
 }
 
-private val flag = Regex("""^\s*([\x{1F1E6}-\x{1F1FF}]{2})\s*""")
-
-/** The flag a provider put before a server's name, and the name without it. */
-fun flagged(name: String): Pair<String?, String> {
-    val m = flag.find(name) ?: return null to name
-    val rest = name.substring(m.range.last + 1).trim()
-    return if (rest.isEmpty()) null to name else m.groupValues[1] to rest
-}
-
-/** The country a server's flag stands for, as two letters. */
-fun countryOf(name: String): String? = flagged(name).first?.let { f -> f.codePoints().toArray().map { 'A' + (it - 0x1F1E6) }.joinToString("") }
-
 /** What is left of a plan: bytes, the part of it from 0 to 1, and whole days. Null where the provider doesn't say. */
 data class Plan(val left: Long?, val part: Float?, val days: Long?)
 
@@ -80,7 +69,7 @@ fun planOf(sub: Sub?, now: Long): Plan? {
 fun List<Server>.inGroup(group: String) = if (group.isEmpty()) this else filter { it.group == group }
 
 /** Working servers first, the fastest on top, then the untested, then the failed. */
-enum class Order { Delay, Speed, Name }
+enum class Order { Delay, Speed, Name, Given }
 
 enum class Show { All, Working, Untested, Failed }
 
@@ -95,6 +84,7 @@ fun List<Server>.ordered(by: Order) = when (by) {
     Order.Delay -> byDelay()
     Order.Speed -> sortedWith(compareBy({ if (it.speed?.bytesPerSec != null) 0 else 1 }, { -(it.speed?.bytesPerSec ?: 0) })).let { list -> list.filter { it.speed?.bytesPerSec != null } + list.filter { it.speed?.bytesPerSec == null }.byDelay() }
     Order.Name -> sortedBy { it.name.lowercase() }
+    Order.Given -> this
 }
 
 fun List<Server>.byDelay() = sortedWith(compareBy({ if (it.real?.ok == true) 0 else if (it.real == null) 1 else 2 }, { it.real?.ms ?: Int.MAX_VALUE }))
@@ -125,6 +115,13 @@ fun choose(servers: List<Server>, pick: Pick, now: Long): Choice {
 fun fastest(servers: List<Server>, ids: Collection<String>): Server? =
     servers.filter { it.id in ids && it.real?.ok == true }.minByOrNull { it.real?.ms ?: Int.MAX_VALUE }
 
+/** The order to try servers in: the quickest known ones, then those never tested, then those that failed. */
+fun likelyFirst(servers: List<Server>, ids: Collection<String>): List<String> {
+    val wanted = ids.toSet()
+    return servers.filter { it.id in wanted }.sortedBy { s -> s.real?.let { if (it.ok) it.ms ?: 0 else Int.MAX_VALUE } ?: (Int.MAX_VALUE - 1) }.map { it.id }
+}
+
+@Immutable
 data class Group(val name: String, val servers: List<Server>, val sub: Sub?)
 
 /** Groups in the order their first server appears, with the subscription that fills them. */
@@ -202,10 +199,23 @@ private val iranian = setOf("com.farsitel.bazaar", "cab.snapp.passenger", "taxi.
 /** Apps made for Iran, which often refuse connections from abroad. Most use an `ir.` package name. */
 fun iranianApps(id: String) = id.startsWith("ir.") || id in iranian
 
-/** A test of several servers while it runs. [answered] has those with an answer since it began, the fastest first. */
-data class Race(val done: Int, val total: Int, val answered: List<Server> = emptyList(), val failed: Set<String> = emptySet())
+/**
+ * A test of several servers while it runs. [answered] has those with an answer since it began, the fastest first, and
+ * [arrived] every result as it came in. [waiting] has the others, when it's known which servers are in the test.
+ */
+@Immutable
+data class Race(val done: Int, val total: Int, val answered: List<Server> = emptyList(), val failed: Set<String> = emptySet(), val arrived: List<Server> = answered, val waiting: List<Server> = emptyList()) {
+    val over get() = done >= total
+}
 
 fun raceOf(s: Snapshot, since: Long): Race? = s.testing?.takeIf { !it.background && it.kind == "real" && it.total > 1 }?.let { test ->
     val fresh = s.servers.filter { (it.testedAt ?: 0) >= since }
-    Race(test.done, test.total, fresh.filter { it.real?.ok == true }.byDelay(), fresh.filter { it.real?.failed == true }.map { it.id }.toSet())
+    Race(test.done, test.total, fresh.filter { it.real?.ok == true }.byDelay(), fresh.filter { it.real?.failed == true }.map { it.id }.toSet(), fresh.sortedBy { it.testedAt }, waitingIn(s, test.total, fresh))
+}
+
+/** The engine only counts a test, so its servers are known when the count fits the whole list or one group. */
+private fun waitingIn(s: Snapshot, total: Int, fresh: List<Server>): List<Server> {
+    val all = if (s.servers.size == total) s.servers else s.servers.groupBy { it.group }.values.singleOrNull { it.size == total } ?: return emptyList()
+    val seen = fresh.mapTo(HashSet()) { it.id }
+    return all.filter { it.id !in seen }.takeIf { it.size + fresh.size == total }.orEmpty()
 }

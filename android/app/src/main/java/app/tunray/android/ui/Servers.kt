@@ -62,9 +62,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -92,6 +89,7 @@ import app.tunray.android.Order
 import app.tunray.android.Pick
 import app.tunray.android.Prefs
 import app.tunray.android.R
+import app.tunray.android.Race
 import app.tunray.android.Show
 import app.tunray.android.Status
 import app.tunray.android.byDelay
@@ -108,7 +106,6 @@ import app.tunray.android.iso
 import app.tunray.android.kind
 import app.tunray.android.matches
 import app.tunray.android.mbps
-import app.tunray.android.ms
 import app.tunray.android.ordered
 import app.tunray.android.planOf
 import app.tunray.android.raceOf
@@ -118,7 +115,6 @@ import app.tunray.android.t
 import app.tunray.android.unbroken
 import app.tunray.android.unit
 import app.tunray.android.vpn.Tunnel
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -133,8 +129,7 @@ private fun trimmed(s: Snapshot) = Snapshot(s.servers, Conn(s.conn.phase, s.conn
 
 @Composable
 fun ServersScreen(model: AppModel, wide: Boolean) {
-    val states = remember { Engine.state.map(::trimmed).distinctUntilChanged() }
-    val s by states.collectAsState(remember { trimmed(Engine.state.value) })
+    val s by rememberState(::trimmed)
     val status by Tunnel.status.collectAsState()
     val pick by Prefs.pick.collectAsState()
     ServersContent(model, s, status, pick, wide)
@@ -160,7 +155,7 @@ fun ServersContent(model: AppModel, s: Snapshot, status: Status, pick: Pick, wid
 @Composable
 private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick, live: String?, modifier: Modifier, shown: String?, onShow: ((String) -> Unit)?) {
     val since = remember(s.testing == null) { System.currentTimeMillis() - 300 }
-    val lead = remember(s, since) { raceOf(s, since)?.answered?.firstOrNull() }
+    val race = remember(s, since) { raceOf(s, since) }
     var query by rememberSaveable { mutableStateOf("") }
     var only by rememberSaveable { mutableStateOf<String?>(null) }
     var closed by rememberSaveable { mutableStateOf(listOf<String>()) }
@@ -252,7 +247,7 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
             if (s.servers.isNotEmpty()) Chips(s.servers, groups, show, only, Modifier.fillMaxWidth().padding(top = 8.dp)) { to, group -> show = to; only = group }
             val running = s.testing?.takeIf { !it.background }
             // A running test takes the place of the buttons, so the rows below stay where they are.
-            if (running != null) TestProgress(running, lead, side.padding(vertical = 4.dp)) { model.run { Engine.request("cancel_test") } }
+            if (running != null) TestProgress(running, race, side.padding(vertical = 4.dp)) { model.run { Engine.request("cancel_test") } }
             else if (s.servers.isNotEmpty()) Tests(
                 side.padding(vertical = 4.dp), within, pick.server == null && pick.group == only.orEmpty(),
                 onBest = { use(Pick(only.orEmpty())) }, onDelay = { model.test(within?.servers?.map { it.id }) }, onSpeed = { speedTest(listed) },
@@ -296,19 +291,20 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
                 }
             }
             // Only a test that runs on while the list is read stays in sight.
-            s.testing?.takeIf { !it.background && !atTop }?.let { TestProgress(it, lead, Modifier.align(Alignment.BottomEnd).padding(16.dp, 0.dp, 16.dp, room + 12.dp)) { model.run { Engine.request("cancel_test") } } }
+            s.testing?.takeIf { !it.background && !atTop }?.let { TestProgress(it, race, Modifier.align(Alignment.BottomEnd).padding(16.dp, 0.dp, 16.dp, room + 12.dp)) { model.run { Engine.request("cancel_test") } } }
         }
     }
     asking?.let { ids -> SpeedSheet(ids, s.servers.any { it.real?.ok == true }, { asking = null }, ::startSpeed) }
     if (removingPicked) {
-        Confirm(t("Remove {n} servers?", "n" to picked.size), null, t("Remove"), { removingPicked = false }) {
-            val ids = picked.toList()
+        // The connection in use isn't cut by a clean-up of the list.
+        val ids = picked.filter { it != live }
+        Confirm(t("Remove {n} servers?", "n" to ids.size), if (ids.size < picked.size) t("The one you're connected to stays.") else null, t("Remove"), { removingPicked = false }) {
             picked = emptySet()
-            model.run { Engine.request("remove") { put("ids", JsonArray(ids.map(::JsonPrimitive))) } }
+            if (ids.isNotEmpty()) model.run { Engine.request("remove") { put("ids", JsonArray(ids.map(::JsonPrimitive))) } }
         }
     }
     if (removingFailed) {
-        Confirm(t("Remove {n} servers that didn't answer?", "n" to failed), t("The one you're connected to stays."), t("Remove"), { removingFailed = false }) {
+        Confirm(t("Remove {n} servers that didn't answer?", "n" to failed), names(s.servers.filter { it.real?.result == "failed" && it.id != live }) + "\n\n" + t("The one you're connected to stays."), t("Remove"), { removingFailed = false }) {
             show = Show.All
             model.run { Engine.request("remove_failed") }
         }
@@ -316,6 +312,9 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
     menuServer?.let { ServerSheet(model, it, live == it.id) { menuServer = null } }
     menuGroup?.let { g -> GroupSheet(model, groups.firstOrNull { it.name == g.name } ?: g, { picked = g.servers.map { it.id }.toSet() }) { menuGroup = null } }
 }
+
+/** The first few names, so it's clear what goes. */
+private fun names(servers: List<Server>) = servers.take(5).joinToString("\n") { iso(flagged(it.name).second) } + if (servers.size > 5) "\n" + t("and {n} more", "n" to servers.size - 5) else ""
 
 /** Where each server stands. While a test runs this stays as it was, so rows don't move under a finger. */
 @Composable
@@ -376,7 +375,7 @@ private fun AddButton(onClick: () -> Unit) {
 @Composable
 private fun Sort(order: Order, onOrder: (Order) -> Unit) = Box {
     var open by remember { mutableStateOf(false) }
-    val orders = listOf(Order.Delay to t("Delay"), Order.Speed to t("Speed"), Order.Name to t("Name"))
+    val orders = listOf(Order.Delay to t("Delay"), Order.Speed to t("Speed"), Order.Name to t("Name"), Order.Given to t("As the provider lists them"))
     IconAction(R.drawable.ic_arrows_up_down, t("Sort: {by}", "by" to orders.first { it.first == order }.second)) { open = true }
     DropdownMenu(open, { open = false }, shape = RoundedCornerShape(20.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHighest) {
         for ((o, name) in orders) DropdownMenuItem({ Text(name) }, { onOrder(o); open = false }, trailingIcon = { if (o == order) Glyph(R.drawable.ic_check_micro, size = 18.dp, tint = MaterialTheme.colorScheme.primary) })
@@ -387,17 +386,19 @@ private fun Sort(order: Order, onOrder: (Order) -> Unit) = Box {
 @Composable
 private fun Chips(servers: List<Server>, groups: List<Group>, show: Show, only: String?, modifier: Modifier, onPick: (Show, String?) -> Unit) {
     val scroll = rememberScrollState()
+    val counts = remember(servers) { Show.entries.associateWith { o -> servers.count { it.shows(o) } } }
     Row(modifier.fadeSide(scroll).horizontalScroll(scroll).padding(horizontal = 16.dp).selectableGroup(), Arrangement.spacedBy(8.dp)) {
         for ((o, name) in listOf(Show.All to t("All"), Show.Working to t("Working"), Show.Failed to t("No answer"), Show.Untested to t("Untested"))) {
             // An empty choice only takes room, unless it's the one in use.
-            if (o == Show.All || o == show || servers.any { it.shows(o) }) Chip(name, o == show && only == null) { onPick(o, null) }
+            val n = counts.getValue(o)
+            if (o == Show.All || o == show || n > 0) Chip("$name  ${iso(n.toString())}", o == show && only == null) { onPick(o, null) }
         }
-        if (groups.size > 1) for (g in groups) Chip(groupName(g.name), only == g.name) { onPick(Show.All, g.name) }
+        if (groups.size > 1) for (g in groups) Chip("${groupName(g.name)}  ${iso(g.servers.size.toString())}", only == g.name) { onPick(Show.All, g.name) }
     }
 }
 
 @Composable
-private fun Chip(name: String, on: Boolean, onClick: () -> Unit) {
+internal fun Chip(name: String, on: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val press = remember { MutableInteractionSource() }
     val fill by animateColorAsState(if (on) scheme.onSurface else scheme.surfaceContainer, tween(180, easing = Ease), label = "chip")
@@ -457,27 +458,20 @@ internal fun SpeedSheet(ids: List<String>, tested: Boolean, onClose: () -> Unit,
 
 private const val FEW = 5
 
-/** How far a test is. It fills up as servers answer, and a tap stops it. */
+/** A test while it runs: its fastest answer and all the others on a scale of delays. Only its button stops it, so a stray tap doesn't. */
 @Composable
-private fun TestProgress(test: Testing, lead: Server?, modifier: Modifier, onStop: () -> Unit) {
+private fun TestProgress(test: Testing, race: Race?, modifier: Modifier, onStop: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val part by animateFloatAsState(if (test.total == 0) 0f else test.done.toFloat() / test.total, tween(300, easing = Ease), label = "part")
-    Row(
-        modifier.clip(RoundedCornerShape(24.dp)).background(scheme.surfaceContainerHigh)
-            .drawBehind {
-                val w = size.width * part
-                drawRect(scheme.primary.copy(alpha = .28f), Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - w else 0f, 0f), Size(w, size.height))
+    val title = if (test.total > 0) t("Testing {done} of {total}", "done" to test.done, "total" to test.total) else t("Testing…")
+    Row(modifier.clip(RoundedCornerShape(24.dp)).background(scheme.surfaceContainerHigh).padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(vertical = 10.dp).semantics(mergeDescendants = true) { if (test.total > 0) progressBarRangeInfo = ProgressBarRangeInfo(test.done.toFloat() / test.total, 0f..1f) }, Arrangement.spacedBy(4.dp)) {
+            if (race == null) Text(title, style = MaterialTheme.typography.titleSmall.tabular, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            else {
+                RaceHead(race, title)
+                Wheel(race, Modifier.fillMaxWidth().height(58.dp))
             }
-            .heightIn(min = 48.dp).padding(start = 18.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(if (test.total > 0) t("Testing {done} of {total}", "done" to test.done, "total" to test.total) else t("Testing…"), Modifier.weight(1f).semantics { if (test.total > 0) progressBarRangeInfo = ProgressBarRangeInfo(test.done.toFloat() / test.total, 0f..1f) }, style = MaterialTheme.typography.labelLarge.tabular, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (lead != null) Row(Modifier.padding(start = 12.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-            Glyph(R.drawable.ic_bolt, size = 16.dp, tint = scheme.primary)
-            ServerFlag(lead.name, 20.dp)
-            Text(iso(ms(lead.real.answered ?: 0)), style = MaterialTheme.typography.labelLarge.tabular, maxLines = 1, softWrap = false)
+            if (race == null) StepsBar(test.done, test.total, height = 4.dp)
         }
-        // Only this stops a long test, so a stray tap on the bar doesn't.
         IconAction(R.drawable.ic_x_mark, t("Stop"), onClick = onStop)
     }
 }
