@@ -414,7 +414,7 @@ fn sni_or_default(sni: &str) -> String {
 }
 
 /// Cloudflare's own page that says how a request reached it. Asked by address, so IPv4 and no lookup.
-const TRACE_URL: &str = "https://1.1.1.1/cdn-cgi/trace";
+pub const TRACE_URL: &str = "https://1.1.1.1/cdn-cgi/trace";
 pub const TRACE_HOST: &str = "1.1.1.1";
 
 /// What sites see of a connection.
@@ -434,13 +434,17 @@ fn exit_of(trace: &str) -> Option<(Exit, bool)> {
 
 /// The IP address sites see through `proxy`, or the way Windows routes it, and whether it's WARP's.
 pub async fn trace(proxy: Option<&str>) -> Result<(Exit, bool)> {
+    trace_at(TRACE_URL, proxy).await
+}
+
+pub async fn trace_at(url: &str, proxy: Option<&str>) -> Result<(Exit, bool)> {
     let b = reqwest::Client::builder().timeout(Duration::from_secs(6));
     let client = match proxy {
         Some(p) => b.proxy(reqwest::Proxy::all(p)?),
         None => b.no_proxy(),
     }
     .build()?;
-    let text = client.get(TRACE_URL).send().await?.error_for_status()?.text().await?;
+    let text = client.get(url).send().await?.error_for_status()?.text().await?;
     exit_of(&text).context("the answer had no address")
 }
 

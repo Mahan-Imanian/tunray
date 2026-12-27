@@ -14,6 +14,11 @@ use super::{Daemon, LastResult};
 
 /// A SOCKS server that answers each request with an empty 204 after `delay`, until `up` turns false.
 async fn server(name: &str, group: &str, delay: u64) -> (Profile, Arc<AtomicBool>) {
+    server_in(name, group, delay, "").await
+}
+
+/// The same, in the country `loc`: it answers Cloudflare's address check with it.
+async fn server_in(name: &str, group: &str, delay: u64, loc: &'static str) -> (Profile, Arc<AtomicBool>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let up = Arc::new(AtomicBool::new(true));
@@ -29,12 +34,23 @@ async fn server(name: &str, group: &str, delay: u64) -> (Profile, Arc<AtomicBool
                 if c.read(&mut b).await.unwrap_or(0) == 0 || c.write_all(&[5, 0, 0, 1, 0, 0, 0, 0, 0, 0]).await.is_err() {
                     return;
                 }
-                while c.read(&mut b).await.unwrap_or(0) > 0 {
+                loop {
+                    let n = c.read(&mut b).await.unwrap_or(0);
+                    if n == 0 {
+                        return;
+                    }
+                    let asks_country = b[..n].windows(5).any(|w| w == b"trace");
                     tokio::time::sleep(Duration::from_millis(delay)).await;
                     if !on.load(SeqCst) {
                         std::future::pending::<()>().await;
                     }
-                    if c.write_all(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n").await.is_err() {
+                    let answer = if asks_country && !loc.is_empty() {
+                        let body = format!("ip=192.0.2.1\nloc={loc}\nwarp=off\n");
+                        format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}", body.len())
+                    } else {
+                        "HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n".to_string()
+                    };
+                    if c.write_all(answer.as_bytes()).await.is_err() {
                         return;
                     }
                 }
@@ -213,5 +229,64 @@ async fn a_failed_first_connect_moves_on_only_when_tunray_chose_the_server() {
     }
     assert_eq!(on(&daemon).await.as_deref(), Some("fast"));
     daemon.disconnect().await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_recovery_never_ends_in_a_country_the_rules_leave_out() {
+    let (live, live_up) = server_in("live", "g", 20, "DE").await;
+    // The fastest one is in the user's own country, whatever its name says.
+    let (own, _) = server_in("🇩🇪 fake", "g", 5, "IR").await;
+    let (nl, nl_up) = server_in("nl", "h", 200, "NL").await;
+    let (daemon, dir) = connected("rules", &[&live, &own, &nl]).await;
+    daemon.inner.lock().await.settings.switching.home = Some("IR".into());
+
+    live_up.store(false, SeqCst);
+    daemon.after_miss("in the test", true).await;
+    assert_eq!(on(&daemon).await.as_deref(), Some("nl"), "another group's server, since the faster one shows the user's own country");
+    let snap = daemon.snapshot().await;
+    let own_view = snap.servers.iter().find(|s| s.id == own.id).unwrap();
+    assert_eq!((own_view.country.as_deref(), own_view.by_hand), (Some("IR"), true));
+
+    // Now only the user's own country answers, so the connection stays where it is.
+    nl_up.store(false, SeqCst);
+    daemon.after_miss("in the test", true).await;
+    assert_eq!(on(&daemon).await.as_deref(), Some("nl"));
+    assert_eq!(daemon.left_out.load(SeqCst), 1);
+
+    // The user can still pick it, and with the rule off a recovery uses it.
+    daemon.inner.lock().await.settings.switching.avoid_home = false;
+    daemon.after_miss("in the test", true).await;
+    assert_eq!(on(&daemon).await.as_deref(), Some("🇩🇪 fake"));
+    drop(daemon);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_tunray_picked_is_left_when_its_country_is_wrong() {
+    let (live, _) = server_in("live", "g", 20, "IR").await;
+    let (fr, _) = server_in("fr", "g", 30, "FR").await;
+    let (de, _) = server_in("de", "h", 90, "DE").await;
+    let (daemon, dir) = connected("leave", &[&live, &fr, &de]).await;
+    {
+        let mut inner = daemon.inner.lock().await;
+        inner.settings.switching.countries = "only".into();
+        inner.settings.switching.country_list = vec!["DE".into()];
+    }
+    let settled = async || {
+        for _ in 0..100 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            if !daemon.recovering.load(SeqCst) {
+                break;
+            }
+        }
+        on(&daemon).await
+    };
+    daemon.country_seen(&live.id, "IR").await;
+    assert_eq!(settled().await.as_deref(), Some("live"), "the user picked it");
+    daemon.note_auto(None, &live.id);
+    daemon.country_seen(&live.id, "IR").await;
+    assert_eq!(settled().await.as_deref(), Some("de"));
+    drop(daemon);
     let _ = std::fs::remove_dir_all(&dir);
 }

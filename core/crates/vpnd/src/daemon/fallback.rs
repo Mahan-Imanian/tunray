@@ -16,6 +16,7 @@ use crate::diagnose::Diagnosis;
 impl Daemon {
     /// Connects to a server TunRay chose, so another may take its place when it doesn't answer.
     pub async fn connect_auto(self: &Arc<Self>, id: String) -> Result<()> {
+        self.note_auto(None, &id);
         self.connect(id, false).await?;
         self.auto_pick.store(self.conn_gen.load(SeqCst), SeqCst);
         Ok(())
@@ -64,13 +65,15 @@ impl Daemon {
             let inner = self.inner.lock().await;
             inner.phase == ConnPhase::Off && inner.queued.is_none() && self.conn_gen.load(SeqCst) == asked && !self.blocked.load(SeqCst)
         };
-        let (tests, opts) = {
+        let (tests, opts, judge) = {
             let inner = self.inner.lock().await;
             // A failed WARP server starts a search for a way that works, which ends in a connect of its own.
             if !inner.settings.auto_switch || (inner.settings.warp_scout && vpn_core::warp::Options::of(failed).is_some()) {
                 return;
             }
-            let tests: Vec<Profile> = crate::resilience::failover_candidates(failed, &inner.profiles, &last_tests(&inner.results), FAILOVER_RACERS).iter().map(|p| inner.ready(p)).collect();
+            let judge = self.judge(&inner, Some(failed));
+            let allowed = self.allowed(&inner, &judge, &failed.id).0;
+            let tests: Vec<Profile> = crate::resilience::failover_candidates(failed, &allowed, &last_tests(&inner.results), FAILOVER_RACERS).iter().map(|p| inner.ready(p)).collect();
             let opts = TestOptions {
                 concurrency: 16,
                 timeout: crate::resilience::TRY_TIMEOUT,
@@ -80,8 +83,9 @@ impl Daemon {
                 shaping: shaping(&inner.settings),
                 lookups: inner.settings.vpn_mode,
                 flow: None,
+                country: self.country_url(&inner),
             };
-            (tests, opts)
+            (tests, opts, judge)
         };
         let Ok((_, bin)) = self.cores.active_binary() else { return };
         if tests.is_empty() || !idle().await {
@@ -89,15 +93,18 @@ impl Daemon {
         }
         self.push_log("info", "app", format!("{} didn't answer, so TunRay is testing {} other server(s)", failed.name, tests.len()));
         let results = tester::real_delay_all(&bin, &tests, &opts, &CancellationToken::new(), |_| {}).await.unwrap_or_default();
+        for r in &results {
+            self.learn_tested(r).await;
+        }
         let answers: Vec<(Profile, u32)> = results
             .iter()
             .filter_map(|r| match r.outcome {
-                Outcome::Ok { ms } => Some((tests.iter().find(|p| p.id == r.id)?.clone(), ms)),
+                Outcome::Ok { ms } => Some((tests.iter().find(|p| p.id == r.id && judge.passes(p, r.country.as_deref()))?.clone(), ms)),
                 _ => None,
             })
             .collect();
         let Some((next, _)) = crate::resilience::best_answer(failed, &answers) else {
-            self.push_log("warning", "app", "No other server answered either".into());
+            self.push_log("warning", "app", "No other server that fits the switching rules answered".into());
             return;
         };
         if !idle().await {
@@ -115,6 +122,7 @@ impl Daemon {
             cause: None,
             other_vpn: None,
         });
+        self.note_auto(Some(failed), &next.id);
         let _ = self.connect(next.id.clone(), false).await;
     }
 }

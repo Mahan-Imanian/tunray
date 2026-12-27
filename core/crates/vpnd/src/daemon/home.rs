@@ -86,12 +86,22 @@ impl Daemon {
         }
     }
 
+    /// The connection moved on from the server a recovery had moved it to. The group to go back to stays the same.
+    pub(super) fn follow_home(&self, from: &Profile, to: &Profile) {
+        if let Ok(mut h) = self.home.lock()
+            && let Some(a) = h.away.as_mut().filter(|a| a.at == from.id)
+        {
+            a.at = to.id.clone();
+        }
+    }
+
     /// The user picked a server or disconnected, so there's nothing to go back to.
     pub fn forget_home(&self) {
         if let Ok(mut h) = self.home.lock() {
             h.away = None;
             h.left = None;
         }
+        self.forget_auto();
     }
 
     /// Called once a second: checks the group that was left, when it's time.
@@ -137,10 +147,14 @@ impl Daemon {
         if self.recovering.swap(true, SeqCst) {
             return;
         }
+        let from = self.live_profile().await;
         let still = self.live_profile().await.is_some_and(|p| p.id == away.at) && self.home.lock().is_ok_and(|h| h.away.is_some());
         let back = still && self.connect_wait(best.id.clone(), false).await;
         self.recovering.store(false, SeqCst);
         if back {
+            if let Some(from) = &from {
+                self.note_auto(Some(from), &best.id);
+            }
             if let Ok(mut h) = self.home.lock() {
                 h.away = None;
             }
@@ -165,11 +179,14 @@ impl Daemon {
 
     /// The server to go back to: the one the user was on if it answers, else the fastest of its group's best.
     async fn home_answers(&self, home: &Profile) -> Option<Profile> {
-        let (group, opts) = {
+        let (group, opts, judge) = {
             let inner = self.inner.lock().await;
             let home = inner.profiles.iter().find(|p| p.id == home.id).unwrap_or(home);
             let mut group = vec![home.clone()];
-            let others = resilience::failover_candidates(home, &inner.profiles, &super::last_tests(&inner.results), usize::MAX);
+            let live = inner.session.as_ref().map(|s| &s.profile).or_else(|| inner.vpn.as_ref().map(|v| &v.0));
+            let judge = self.judge(&inner, live);
+            let allowed = self.allowed(&inner, &judge, &home.id).0;
+            let others = resilience::failover_candidates(home, &allowed, &super::last_tests(&inner.results), usize::MAX);
             group.extend(others.into_iter().filter(|p| p.group == home.group).take(7));
             group.retain(|p| inner.profiles.iter().any(|x| x.id == p.id));
             let vpn = inner.vpn.is_some();
@@ -182,8 +199,9 @@ impl Daemon {
                 shaping: shaping(&inner.settings),
                 lookups: vpn,
                 flow: None,
+                country: self.country_url(&inner),
             };
-            (group.iter().map(|p| inner.ready(&self.pinned(p))).collect::<Vec<_>>(), opts)
+            (group.iter().map(|p| inner.ready(&self.pinned(p))).collect::<Vec<_>>(), opts, judge)
         };
         if group.is_empty() {
             return None;
@@ -193,7 +211,8 @@ impl Daemon {
         let (_, bin) = self.cores.active_binary().ok()?;
         let opts = TestOptions { interface, ..opts };
         let results = tester::real_delay_all(&bin, &group, &opts, &CancellationToken::new(), |_| {}).await.ok()?;
-        let ms: HashMap<&str, u32> = results.iter().filter_map(|r| if let Outcome::Ok { ms } = r.outcome { Some((r.id.as_str(), ms)) } else { None }).collect();
+        let fits = |r: &tester::TestResult| group.iter().any(|p| p.id == r.id && (p.id == home.id || judge.passes(p, r.country.as_deref())));
+        let ms: HashMap<&str, u32> = results.iter().filter(|r| fits(r)).filter_map(|r| if let Outcome::Ok { ms } = r.outcome { Some((r.id.as_str(), ms)) } else { None }).collect();
         let best = if ms.contains_key(home.id.as_str()) { home.id.as_str() } else { ms.iter().min_by_key(|(_, ms)| **ms).map(|(id, _)| *id)? };
         group.iter().find(|p| p.id == best).cloned()
     }

@@ -7,6 +7,7 @@ pub mod certpin;
 pub mod cfscan;
 pub mod chain;
 pub mod connect;
+pub mod country;
 pub mod dnscheck;
 pub mod doh;
 pub mod journal;

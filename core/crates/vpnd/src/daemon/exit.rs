@@ -89,8 +89,12 @@ impl Daemon {
         if self.live_connection(&*self.inner.lock().await).as_ref() != Some(connection) {
             return;
         }
+        let country = exit.as_ref().and_then(|e| e.country.clone());
         let new = Some(Seen { server: connection.0.clone(), since: connection.1, exit });
         let changed = self.exit.lock().is_ok_and(|mut s| std::mem::replace(&mut *s, new.clone()) != new);
+        if let Some(code) = country {
+            self.country_seen(&connection.0, &code).await;
+        }
         if changed {
             self.broadcast_state().await;
         }

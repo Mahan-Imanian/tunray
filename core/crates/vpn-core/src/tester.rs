@@ -49,6 +49,8 @@ pub struct TestResult {
     pub outcome: Outcome,
     /// It failed on the real network adapter and only answered through another VPN that's on.
     pub via_vpn: bool,
+    /// The country sites see through it, when the test was asked to read it and it could.
+    pub country: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -66,11 +68,23 @@ pub struct TestOptions {
     pub lookups: bool,
     /// After the delay, move a little data each way, so a server whose traffic stalls fails.
     pub flow: Option<FlowCheck>,
+    /// Also read which country sites see through each server that answers, from this address (`warp::TRACE_URL`).
+    pub country: Option<String>,
 }
 
 impl Default for TestOptions {
     fn default() -> Self {
-        Self { concurrency: 16, timeout: Duration::from_secs(6), probe_url: DEFAULT_PROBE.to_string(), interface: None, hold: None, shaping: Shaping::default(), lookups: false, flow: None }
+        Self {
+            concurrency: 16,
+            timeout: Duration::from_secs(6),
+            probe_url: DEFAULT_PROBE.to_string(),
+            interface: None,
+            hold: None,
+            shaping: Shaping::default(),
+            lookups: false,
+            flow: None,
+            country: None,
+        }
     }
 }
 
@@ -173,7 +187,7 @@ pub async fn tcp_ping_all<F: FnMut(&TestResult)>(profiles: &[Profile], opts: &Te
             let cancel = cancel.clone();
             async move {
                 let outcome = tokio::select! { o = tcp_ping(&p, timeout) => o, _ = cancel.cancelled() => Outcome::Cancelled };
-                TestResult { id: p.id.clone(), outcome, via_vpn: false }
+                TestResult { id: p.id.clone(), outcome, via_vpn: false, country: None }
             }
         })
         .buffer_unordered(opts.concurrency.max(1));
@@ -292,7 +306,7 @@ pub async fn reach_openvpn_all<F: FnMut(&TestResult) + Send>(profiles: &[Profile
         let timeout = opts.timeout;
         async move {
             let outcome = tokio::select! { o = reach_openvpn(&p, timeout) => o, _ = cancel.cancelled() => Outcome::Cancelled };
-            TestResult { id: p.id.clone(), outcome, via_vpn: false }
+            TestResult { id: p.id.clone(), outcome, via_vpn: false, country: None }
         }
     }))
     .buffer_unordered(opts.concurrency.clamp(1, 32));
@@ -371,6 +385,18 @@ async fn probe(port: u16, creds: &Credentials, opts: &TestOptions) -> Outcome {
     Outcome::Ok { ms }
 }
 
+/// How long reading a server's country may take, so a slow answer doesn't hold its result back for long.
+const COUNTRY_TIMEOUT: Duration = Duration::from_secs(4);
+
+/// The country sites see through a test's local port.
+async fn country_through(port: u16, creds: &Credentials, url: &str) -> Option<String> {
+    let proxy = format!("socks5h://{}:{}@127.0.0.1:{port}", creds.user, creds.pass);
+    match tokio::time::timeout(COUNTRY_TIMEOUT, crate::warp::trace_at(url, Some(&proxy))).await {
+        Ok(Ok((exit, _))) => exit.country,
+        _ => None,
+    }
+}
+
 /// What a test says about a server that carries traffic but not VPN mode's name lookups.
 pub const LOOKUPS_FAILED: &str = "It connects, but name lookups through it failed, and VPN mode needs them. App ports and Whole PC may still work";
 
@@ -445,6 +471,7 @@ pub async fn real_delay_all<F: FnMut(&TestResult) + Send>(bin: &std::path::Path,
         if let Some(s) = second.iter().find(|s| s.id == r.id && matches!(s.outcome, Outcome::Ok { .. })) {
             r.outcome = s.outcome.clone();
             r.via_vpn = true;
+            r.country = s.country.clone();
         }
         on_result(r);
     }
@@ -462,7 +489,7 @@ pub(crate) async fn pass(
     let creds = Arc::new(Credentials::random());
     let mut results = Vec::with_capacity(profiles.len());
     let mut early = |id: String, outcome: Outcome| {
-        let r = TestResult { id, outcome, via_vpn: false };
+        let r = TestResult { id, outcome, via_vpn: false, country: None };
         on_result(&r);
         results.push(r);
     };
@@ -477,7 +504,11 @@ pub(crate) async fn pass(
                     let _ = tokio::select! { r = hold.wait_for(|h| !*h) => r.map(|_| ()), _ = cancel.cancelled() => Ok(()) };
                 }
                 let outcome = tokio::select! { o = probe(port, &creds, &opts) => o, _ = cancel.cancelled() => Outcome::Cancelled };
-                TestResult { id, outcome, via_vpn: false }
+                let country = match (&outcome, &opts.country) {
+                    (Outcome::Ok { .. }, Some(url)) => tokio::select! { c = country_through(port, &creds, url) => c, _ = cancel.cancelled() => None },
+                    _ => None,
+                };
+                TestResult { id, outcome, via_vpn: false, country }
             }
         })
         .buffer_unordered(opts.concurrency.max(1));

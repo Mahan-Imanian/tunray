@@ -260,6 +260,9 @@ impl Daemon {
                 let live = inner.session.as_ref().map(|s| s.profile.clone()).or_else(|| inner.vpn.as_ref().map(|v| v.0.clone()));
                 (inner.settings.warp_scout, has_warp(&inner), live)
             };
+            if !me.warp_allowed(&*me.inner.lock().await, live.as_ref()) {
+                return;
+            }
             if let Some(way) = live.as_ref().and_then(Winner::of) {
                 me.scout_note(|m, key, now| m.checked(key, &way, false, now));
             }

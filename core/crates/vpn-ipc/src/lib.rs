@@ -379,6 +379,12 @@ pub struct ServerView {
     /// A Cloudflare WARP server: how it connects.
     #[serde(default)]
     pub warp: Option<WarpView>,
+    /// The country sites see through it, once read. Two letters, such as DE.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub country: Option<String>,
+    /// The switching rules leave it out, so only the user connects to it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_hand: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -633,6 +639,9 @@ pub struct Snapshot {
     /// The WARP scout on this network. None while the network isn't known.
     #[serde(default)]
     pub scout: Option<ScoutView>,
+    /// The user's own country, set by hand or read over the direct connection. None while it isn't known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home_country: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -770,7 +779,8 @@ pub enum Event {
         detail: Option<String>,
         /// Codes the app explains in the user's language: "connect_failed", "switch_failed", "vpn_failed", "server_down",
         /// "kill_switch_blocking" (VPN mode dropped and the kill switch blocks traffic), "tests_blocked" (failed tests
-        /// weren't saved while the kill switch blocked) or "moved_faster" (a background retest moved the connection to
+        /// weren't saved while the kill switch blocked), "rules_unmet" (the server TunRay picked doesn't fit the switching
+        /// rules, and no other one answered) or "moved_faster" (a background retest moved the connection to
         /// `server`, which answered in `amount` ms, from `kept`).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         kind: Option<String>,
@@ -781,7 +791,8 @@ pub enum Event {
         /// "offline", "filtered" or "server".
         #[serde(default, skip_serializing_if = "Option::is_none")]
         diagnosis: Option<String>,
-        /// Days left for "sub_expiring", percent used for "sub_quota", unsaved results for "tests_blocked".
+        /// Days left for "sub_expiring", percent used for "sub_quota", unsaved results for "tests_blocked",
+        /// servers the switching rules left out for "server_down".
         #[serde(default, skip_serializing_if = "Option::is_none")]
         amount: Option<u64>,
         /// Why a failure happened, as a code the app explains with a next step: "port_taken", "adapter_down" and so on
