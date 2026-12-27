@@ -20,7 +20,7 @@ if (process.platform === 'win32') {
   fs.mkdirSync(stage, { recursive: true })
   for (const bin of bins) fs.copyFileSync(path.join(out, `${bin}.exe`), path.join(stage, `${bin}-x86_64-pc-windows-msvc.exe`))
 } else {
-  // The packages take everything from one folder: /usr/lib/tunray on Linux, Contents/Resources/engine on macOS.
+  // The packages take everything from one folder: /usr/libexec/tunray on Linux, Contents/Resources/engine on macOS.
   const mac = process.platform === 'darwin'
   const host = process.arch === 'arm64' ? 'aarch64' : 'x86_64'
   const asked = process.env.TAURI_ENV_ARCH || host

@@ -4,8 +4,9 @@ Requires=tunray-svc.socket
 After=network.target nftables.service
 
 [Service]
-ExecStart=/usr/lib/tunray/tunray-svc
-ExecStopPost=/usr/lib/tunray/tunray-svc clean-up
+# In libexec, because SELinux lets a service from /usr/lib start neither nft nor Xray.
+ExecStart=/usr/libexec/tunray/tunray-svc
+ExecStopPost=/usr/libexec/tunray/tunray-svc clean-up
 Group=tunray
 UMask=0077
 KillMode=mixed

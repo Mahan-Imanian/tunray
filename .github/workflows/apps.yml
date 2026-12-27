@@ -78,7 +78,7 @@ jobs:
         run: |
           sudo apt-get install -y -q ./ui/src-tauri/target/release/bundle/deb/*.deb
           systemctl is-active tunray-svc.socket
-          stat -c '%A %G %n' /usr/lib/tunray/tunrayd
+          stat -c '%A %G %n' /usr/libexec/tunray/tunrayd
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.os }}

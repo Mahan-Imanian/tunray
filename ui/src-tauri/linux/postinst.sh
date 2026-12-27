@@ -5,8 +5,8 @@ set -e
 
 # The kill switch lets TunRay's own programs out by this group. Nobody is a member of it.
 getent group tunray > /dev/null || groupadd --system tunray
-chgrp tunray /usr/lib/tunray/tunrayd
-chmod 2755 /usr/lib/tunray/tunrayd
+chgrp tunray /usr/libexec/tunray/tunrayd
+chmod 2755 /usr/libexec/tunray/tunrayd
 
 if [ -d /run/systemd/system ]; then
   systemctl daemon-reload

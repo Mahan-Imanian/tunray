@@ -21,7 +21,7 @@ fn engine_path() -> Option<PathBuf> {
     places.push(exe_dir.clone());
     if cfg!(target_os = "linux") {
         // The package, and the same layout inside an AppImage.
-        places.push(exe_dir.join("../lib/tunray"));
+        places.push(exe_dir.join("../libexec/tunray"));
     }
     if cfg!(target_os = "macos") {
         places.push(exe_dir.join("../Resources/engine"));

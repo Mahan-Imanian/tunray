@@ -57,7 +57,7 @@ firewall rules stay as they are.
 ## Where things are
 
 - Your servers and settings: `~/.local/share/app.tunray.desktop/`
-- Programs: `/usr/lib/tunray/`
+- Programs: `/usr/libexec/tunray/`
 - The service's log: `journalctl -u tunray-svc`
 
 Removing the package also removes the service and its firewall rules. Your servers

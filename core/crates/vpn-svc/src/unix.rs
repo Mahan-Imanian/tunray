@@ -3,7 +3,7 @@
 //! The service on Linux and macOS, as the engine sees it: its socket, whether it's installed, and its folders.
 
 /// Where the installer puts the service. Only root can change what's in it.
-pub const INSTALL_DIR: &str = if cfg!(target_os = "macos") { "/Library/Application Support/TunRay" } else { "/usr/lib/tunray" };
+pub const INSTALL_DIR: &str = if cfg!(target_os = "macos") { "/Library/Application Support/TunRay" } else { "/usr/libexec/tunray" };
 #[cfg(target_os = "linux")]
 const UNIT: &str = "tunray-svc.socket";
 

@@ -13,7 +13,7 @@
         "section": "net",
         "depends": ["nftables", "openvpn", "libayatana-appindicator3-1"],
         "files": {
-          "/usr/lib/tunray": "binaries/linux",
+          "/usr/libexec/tunray": "binaries/linux",
           "/usr/lib/systemd/system/tunray-svc.socket": "linux/tunray-svc.socket",
           "/usr/lib/systemd/system/tunray-svc.service": "linux/tunray-svc.service",
           "/usr/share/doc/tunray/THIRD-PARTY-NOTICES.md": "../../THIRD-PARTY-NOTICES.md"
@@ -26,7 +26,7 @@
         "desktopTemplate": "linux/tunray.desktop",
         "depends": ["nftables", "openvpn"],
         "files": {
-          "/usr/lib/tunray": "binaries/linux",
+          "/usr/libexec/tunray": "binaries/linux",
           "/usr/lib/systemd/system/tunray-svc.socket": "linux/tunray-svc.socket",
           "/usr/lib/systemd/system/tunray-svc.service": "linux/tunray-svc.service",
           "/usr/share/doc/tunray/THIRD-PARTY-NOTICES.md": "../../THIRD-PARTY-NOTICES.md"
@@ -37,8 +37,8 @@
       },
       "appimage": {
         "files": {
-          "/usr/lib/tunray/tunrayd": "binaries/linux/tunrayd",
-          "/usr/lib/tunray/cores": "binaries/linux/cores",
+          "/usr/libexec/tunray/tunrayd": "binaries/linux/tunrayd",
+          "/usr/libexec/tunray/cores": "binaries/linux/cores",
           "/usr/share/doc/tunray/THIRD-PARTY-NOTICES.md": "../../THIRD-PARTY-NOTICES.md"
         }
       }
