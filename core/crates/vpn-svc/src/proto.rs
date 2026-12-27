@@ -14,7 +14,7 @@ use vpn_core::model::{Protocol, Security, Transport};
 use vpn_core::routing::Routing;
 
 /// Raised with each change an older service would refuse. The engine reads it from Hello before it sends new fields.
-pub const PROTOCOL_VERSION: u32 = 8;
+pub const PROTOCOL_VERSION: u32 = 9;
 /// The first version that takes `kill_switch` in Start and answers Lookup.
 pub const KILL_SWITCH_VERSION: u32 = 2;
 /// The first version that takes `fragment` in Start.
@@ -29,6 +29,8 @@ pub const FINALMASK_VERSION: u32 = 6;
 pub const SWAP_VERSION: u32 = 7;
 /// The first version that takes WARP MASQUE servers and servers behind an entry server.
 pub const MASQUE_VERSION: u32 = 8;
+/// The first version that takes DirectTest.
+pub const DIRECT_TEST_VERSION: u32 = 9;
 
 /// Longest request line accepted. A profile with every field filled is a few KB.
 pub const MAX_LINE: usize = 256 * 1024;
@@ -77,6 +79,9 @@ pub const SWAP_NO_ANSWER: &str = "The server didn't answer, so VPN mode stays on
 pub const ADAPTER_NEEDS_RESTART: &str = "Windows needs a restart before it can make TunRay's VPN adapter again";
 /// Most names one Lookup takes.
 pub const MAX_LOOKUP_NAMES: usize = 32;
+/// Most addresses one direct test opens, and the longest it lasts.
+pub const MAX_DIRECT_ADDRESSES: usize = 4;
+pub const MAX_DIRECT_SECS: u32 = 15 * 60;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ClientMessage {
@@ -146,6 +151,15 @@ pub enum Request {
     SetKillSwitch {
         #[serde(default)]
         kill_switch: Option<KillOptions>,
+    },
+    /// Lets apps reach these addresses outside the tunnel for `secs` while the kill switch is on, to test a server on
+    /// the user's own line. It ends by itself, with a Stop and with the kill switch. No addresses end it now. Needs
+    /// DIRECT_TEST_VERSION.
+    DirectTest {
+        #[serde(default)]
+        addresses: Vec<String>,
+        #[serde(default)]
+        secs: u32,
     },
     /// Resets apps' loopback connections to the engine's own ports (App ports, Whole PC), so they reconnect and new
     /// rules reach them. Connections whose app-side port is in `keep` stay open.
@@ -459,6 +473,38 @@ pub fn validate_lookup(names: &[String]) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
+/// An address on the public internet. Local ones have their own switch, and a whole range can't be written as one.
+fn is_public(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(a) => {
+            let o = a.octets();
+            !(a.is_private() || a.is_loopback() || a.is_link_local() || a.is_multicast() || o[0] == 0 || o[0] >= 240 || (o[0] == 100 && o[1] & 0xc0 == 64))
+        }
+        IpAddr::V6(a) => a.segments()[0] & 0xe000 == 0x2000,
+    }
+}
+
+/// Addresses and seconds for DirectTest. None ends the test.
+pub fn validate_direct(addresses: &[String], secs: u32) -> Result<Option<(Vec<IpAddr>, u32)>, String> {
+    if addresses.is_empty() {
+        return Ok(None);
+    }
+    if addresses.len() > MAX_DIRECT_ADDRESSES {
+        return Err(format!("A direct test takes up to {MAX_DIRECT_ADDRESSES} addresses"));
+    }
+    if !(1..=MAX_DIRECT_SECS).contains(&secs) {
+        return Err(format!("A direct test lasts up to {} minutes", MAX_DIRECT_SECS / 60));
+    }
+    let mut out = Vec::new();
+    for a in addresses {
+        let ip = a.parse::<IpAddr>().ok().filter(|ip| is_public(*ip)).ok_or("A direct test needs the server's own internet address")?;
+        if !out.contains(&ip) {
+            out.push(ip);
+        }
+    }
+    Ok(Some((out, secs)))
+}
+
 /// The engine's SOCKS, HTTP and Windows proxy ports, plus one spare.
 pub const MAX_RESET_PORTS: usize = 4;
 /// Far above the connections one PC keeps open through a local proxy.
@@ -676,6 +722,36 @@ mod tests {
         })
         .unwrap();
         assert!(wire.get("fragment").is_none(), "an older service would refuse the field");
+    }
+
+    #[test]
+    fn a_direct_test_takes_a_few_public_addresses_for_a_few_minutes() {
+        let v = |a: &[&str], s| validate_direct(&a.iter().map(|x| x.to_string()).collect::<Vec<_>>(), s);
+        assert_eq!(v(&[], 0), Ok(None));
+        assert_eq!(v(&["8.8.4.4", "8.8.4.4", "2606:4700::1"], 60).unwrap().unwrap().0.len(), 2);
+        for bad in [
+            "0.0.0.0",
+            "10.0.0.1",
+            "127.0.0.1",
+            "192.168.1.1",
+            "169.254.1.1",
+            "100.64.0.1",
+            "224.0.0.1",
+            "255.255.255.255",
+            "::",
+            "::1",
+            "fe80::1",
+            "fd00::1",
+            "ff02::1",
+            "::ffff:8.8.8.8",
+            "8.8.8.8/0",
+            "example.com",
+            "",
+        ] {
+            assert!(v(&[bad], 60).is_err(), "{bad}");
+        }
+        assert!(v(&["8.8.8.8"], 0).is_err() && v(&["8.8.8.8"], MAX_DIRECT_SECS + 1).is_err());
+        assert!(v(&["8.8.8.1", "8.8.8.2", "8.8.8.3", "8.8.8.4", "8.8.8.5"], 60).is_err());
     }
 
     #[test]
