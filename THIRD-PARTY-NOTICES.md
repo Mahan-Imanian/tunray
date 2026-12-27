@@ -71,7 +71,11 @@ The Android app also contains:
 - [ZXing](https://github.com/zxing/zxing) core 3.5.4, for QR codes, under the Apache License 2.0.
 - Icons from [Heroicons](https://heroicons.com) 2.2.0, copyright Tailwind Labs, Inc. (MIT), converted to Android
   drawables, and the Manrope and Vazirmatn fonts (SIL Open Font License 1.1).
+- A map made from [Natural Earth](https://www.naturalearthdata.com) data (public domain), taken from
+  [world-atlas](https://github.com/topojson/world-atlas) 2.0.2, Copyright 2013-2019 Michael Bostock (ISC).
+- Country flags from [flag-icons](https://github.com/lipis/flag-icons) 7.10.0, Copyright (c) 2013 Panayiotis Lipiridis
+  (MIT), converted to small pictures.
 
-The country flags are from [flag-icons](https://github.com/lipis/flag-icons) 7.9.0 by Panayiotis Lipiridis (MIT).
+The country flags in the Windows app are from [flag-icons](https://github.com/lipis/flag-icons) 7.9.0 by Panayiotis Lipiridis (MIT).
 
 `core/Cargo.lock`, `ui/src-tauri/Cargo.lock` and `ui/package-lock.json` list every package and version.
