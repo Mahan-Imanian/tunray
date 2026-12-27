@@ -291,7 +291,12 @@ fn listeners(table: &str, port: u16) -> Vec<String> {
     table.lines().skip(1).map(|l| l.split_whitespace().collect::<Vec<_>>()).filter(|f| f.len() > 9 && f[3] == "0A" && f[1].ends_with(&at)).map(|f| f[9].to_string()).collect()
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(target_os = "macos")]
+fn listening_pids(port: u16) -> Option<Vec<u32>> {
+    Some(crate::macproc::listening_pids(port))
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 fn listening_pids(_port: u16) -> Option<Vec<u32>> {
     None
 }
@@ -339,8 +344,8 @@ async fn port_open(
                 if !open {
                     continue;
                 }
-                // Android and macOS don't say who listens.
-                let Some(pid) = xray_pid.filter(|_| cfg!(any(windows, target_os = "linux"))) else { return Ok(()) };
+                // Android doesn't say who listens.
+                let Some(pid) = xray_pid.filter(|_| cfg!(any(windows, target_os = "linux", target_os = "macos"))) else { return Ok(()) };
                 if last_owner.as_ref().is_some_and(|(at, _)| at.elapsed() < OWNER_RECHECK) {
                     continue;
                 }
@@ -911,7 +916,7 @@ mod port_tests {
         assert!(listeners(t, 50000).is_empty());
     }
 
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     #[test]
     fn a_listener_is_found_with_its_process() {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
