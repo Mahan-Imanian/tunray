@@ -41,7 +41,9 @@ pub fn runtime_config(clean: &str, adapter: &str, mgmt_port: u16, mgmt_file: &st
     } else {
         // The adapter stays through a reconnect, so traffic never falls back to the real one. With OpenVPN's kernel
         // driver the firewall couldn't tell whose packets they are.
-        c.push_str(&format!("dev {adapter}\ndev-type tun\npersist-tun\nignore-unknown-option disable-dco\ndisable-dco\n"));
+        // macOS reads the adapter's number from dev-node only.
+        let dev = if cfg!(target_os = "macos") { format!("dev tun\ndev-node {adapter}") } else { format!("dev {adapter}\ndev-type tun") };
+        c.push_str(&format!("{dev}\npersist-tun\nignore-unknown-option disable-dco\ndisable-dco\n"));
     }
     // Set the address through IP Helper, not netsh. OpenVPN's netsh calls (address, DNS, WINS) stall for about 2.8 s
     // before the tunnel is ready. Lookups don't rely on the adapter's DNS list, a lookup rule sends them to the
@@ -453,7 +455,13 @@ mod tests {
     fn runtime_lines_come_after_the_config() {
         let c = runtime_config("client\nremote a 1\n", "TunRay", 7505, "C:\\p\\m.txt", Some("C:\\p\\a.txt"), &["1.1.1.1".into()], true);
         assert!(c.starts_with("client\nremote a 1"));
-        let system: &[&str] = if cfg!(windows) { &["windows-driver wintun", "dev-node \"TunRay\"", "block-outside-dns"] } else { &["dev TunRay\n", "dev-type tun\n", "persist-tun\n"] };
+        let system: &[&str] = if cfg!(windows) {
+            &["windows-driver wintun", "dev-node \"TunRay\"", "block-outside-dns"]
+        } else if cfg!(target_os = "macos") {
+            &["dev tun\n", "dev-node TunRay\n", "persist-tun\n"]
+        } else {
+            &["dev TunRay\n", "dev-type tun\n", "persist-tun\n"]
+        };
         for l in system {
             assert!(c.contains(l), "{l}");
         }
@@ -485,7 +493,13 @@ mod tests {
             assert!(!c.contains(gone), "{gone} in {c}");
         }
         for kept in [
-            if cfg!(windows) { "dev-node \"TunRay OpenVPN\"" } else { "dev TunRay OpenVPN\n" },
+            if cfg!(windows) {
+                "dev-node \"TunRay OpenVPN\""
+            } else if cfg!(target_os = "macos") {
+                "dev-node TunRay OpenVPN\n"
+            } else {
+                "dev TunRay OpenVPN\n"
+            },
             if cfg!(target_os = "macos") { "redirect-private def1\n" } else { "redirect-gateway def1\n" },
             "pull-filter ignore \"ifconfig-ipv6\"",
             "pull-filter ignore \"route \"",
