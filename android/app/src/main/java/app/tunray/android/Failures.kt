@@ -9,7 +9,7 @@ data class Message(val title: String, val body: String? = null, val detail: Stri
 
 /** What happened and what to do next, in the app's language. The codes are the engine's (`cause_of` in vpnd). */
 fun explain(n: Notice): Message {
-    val name = iso(n.server.orEmpty())
+    val name = iso(flagged(n.server.orEmpty()).second)
     val why = when (n.cause) {
         "port_taken" -> joined(t("Another app is using one of the local ports TunRay needs."), t("Restart the device, or close the other VPN or proxy app."))
         "lookup_failed" -> joined(t("The server's address couldn't be looked up."), t("Check that your internet works, then try again."))
@@ -25,7 +25,7 @@ fun explain(n: Notice): Message {
         "server" -> t("Your internet works, so this server is blocked or offline. Try another server.")
         else -> null
     }
-    val kept = n.kept?.takeIf { it.isNotEmpty() }?.let { t("Still connected through {name}", "name" to iso(it)) + "." }
+    val kept = n.kept?.takeIf { it.isNotEmpty() }?.let { t("Still connected through {name}", "name" to iso(flagged(it).second)) + "." }
     val body = listOfNotNull(kept, why, network).joinToString("\n").ifEmpty { null }
     return when (n.kind) {
         "vpn_permission" -> Message(t("Android didn't allow the VPN"), t("Another app may be set as the always-on VPN. Check Android's VPN settings, then connect again."))

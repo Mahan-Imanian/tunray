@@ -188,4 +188,9 @@ class LogicTest {
         assertEquals(Choice.Test(listOf("1", "2")), choose(list, Pick(), NOW))
         assertEquals(Choice.Go("1"), choose(listOf(server("1", ms = 60), list[1]), Pick(), NOW))
     }
+
+    @Test fun `an error names the server without its flag`() {
+        val said = explain(app.tunray.android.engine.Notice(kind = "connect_failed", server = "🇩🇪 Frankfurt"))
+        assertEquals("Couldn't connect to Frankfurt", said.title.filter { it.code !in 0x2066..0x2069 })
+    }
 }
