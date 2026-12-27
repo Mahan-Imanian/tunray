@@ -364,7 +364,17 @@ everything, and permits above it let through:
   administrator-only folders are let through,
 - DHCP, DHCPv6 and IPv6 neighbour discovery,
 - the local network (private, link-local and multicast ranges), when **Let the
-  local network through** is on.
+  local network through** is on,
+- the addresses of one server, outgoing only, while **Test a server outside VPN
+  mode** is on.
+
+A direct test is never saved. The engine asks the service for it by address
+(protocol version 9), at most 4 public addresses for at most 15 minutes, and
+refuses the server in use and its entry server. The service ends it when its
+time is up, on Stop and with the kill switch. Windows still routes apps into
+the tunnel, so a test program has to bind to the physical adapter to leave
+outside it. `vpnctl direct-test on|off|status` is the same switch from the
+command line.
 
 The block starts with the first start that asks for it and stays through a
 replaced session, a failed start, a failed check after going live and Xray
