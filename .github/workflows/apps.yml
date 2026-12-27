@@ -119,23 +119,23 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$app"
           lipo -info "$app/Contents/MacOS/TunRay" "$app/Contents/Resources/engine/tunrayd" "$app/Contents/Resources/engine/tunray-svc" "$app/Contents/Resources/engine/cores"/openvpn-*/openvpn
           plutil -p "$app/Contents/Info.plist"
-      # The VPN mode service, set up the way the app does after the password prompt, then asked to greet the engine.
-      - name: Set up the service and take it away again
+      # The VPN mode service, set up the way the app does after the password prompt, then the app used for real.
+      - name: Set up the service
         run: |
           app=$(ls -d "$PWD"/ui/src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app)
           sudo "$app/Contents/Resources/engine/tunray-svc" install
           ls -la "/Library/Application Support/TunRay" /var/run/tunray.svc.sock
-          sudo launchctl print system/app.tunray.svc | head -20
           scripts/mac-check.sh "/Library/Application Support/TunRay/tunrayd"
+      - name: Use the app
+        timeout-minutes: 15
+        run: node scripts/mac-live.mjs "$(ls -d "$PWD"/ui/src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app)" shots
+      - name: Take the service away again
+        if: always()
+        run: |
           sudo "/Library/Application Support/TunRay/tunray-svc" uninstall
           test ! -e "/Library/Application Support/TunRay"
-      - name: Take pictures of the window
-        continue-on-error: true
-        run: |
-          app=$(ls -d ui/src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app)
-          open "$app" && sleep 15
-          mkdir -p shots && screencapture -x shots/window.png
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: mac
           retention-days: 5
