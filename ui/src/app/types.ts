@@ -29,11 +29,19 @@ export type ServerView = {
   speed_at?: number | null
   /** A Hysteria2 server that hops between the ports of a port list. */
   hops_ports?: boolean
+  /** How it gets past the filter on this network, found after it failed without it: the TLS split or F&F. */
+  split?: 'split' | 'ff' | null
   /** A TLS server whose link turns certificate checks off (insecure=1), so its certificate can be trusted instead. */
   can_pin?: boolean
+  pinned?: boolean
+  cdn?: boolean
   /** A Cloudflare WARP MASQUE server: HTTP/2 over TCP or HTTP/3 over QUIC, the TLS name the network sees, WARP's
    * IPv6 address instead of its IPv4 one, and a STUN request ahead of HTTP/3. */
   warp?: { http2: boolean; sni: string; ipv6?: boolean; opener?: boolean; stun?: boolean; wireguard?: boolean; second?: boolean; port?: number; address?: string } | null
+  /** The country sites see through it, once read. */
+  country?: string
+  /** The switching rules leave it out, so only the user connects to it. */
+  by_hand?: boolean
 }
 
 export type ConnView = {
@@ -121,6 +129,8 @@ export type Snapshot = {
   warp_scan?: WarpScan | null
   /** The WARP scout on the network this PC is on. Missing while that network isn't known. */
   scout?: ScoutView | null
+  /** The user's own country, set by hand or read by the engine. */
+  home_country?: string
 }
 
 /** `checked_at`: when WARP was last checked or looked for on this network. `lane`: the way in that works here, none when nothing has. */
@@ -143,12 +153,15 @@ export type WarpScan = {
 export type SubInfo = { upload: number | null; download: number | null; total: number | null; expire: number | null; title: string | null; update_hours: number | null; support_url: string | null; web_page_url: string | null }
 /** `user_agent` replaces TunRay's own when downloading. `filter` keeps only servers whose name matches, or with a leading ! only the others.
  * `entry`: the id of a server outside the subscription that its servers are reached through. */
-export type SubView = { id: string; name: string; url: string; updated_at: number | null; error: string | null; auto: boolean; count: number; updating: boolean; info?: SubInfo | null; user_agent?: string | null; filter?: string | null; entry?: string | null }
+export type SubView = { id: string; name: string; url: string; updated_at: number | null; error: string | null; auto: boolean; count: number; updating: boolean; info?: SubInfo | null; user_agent?: string | null; filter?: string | null; entry?: string | null; device_id?: boolean }
 /** `filtered`: servers in the download that the name filter left out. */
 export type SubUpdate = { id: string; name: string; added: number; removed: number; total: number; error: string | null; filtered?: number }
+/** How a service did through a server: `refused` answered but refuses the server's country. */
+export type ServiceCheck = { service: string; reach: 'opens'; ms: number } | { service: string; reach: 'refused' | 'fails'; ms?: undefined }
+
 export type RestoreMode = 'merge' | 'replace'
 /** What a restore did. `notes` are plain engine sentences, such as a file that couldn't be saved. */
-export type RestoreReport = { servers_added: number; subs_added: number; rules_added: number; duplicates: number; skipped: number; need_sign_in: number; settings: boolean; notes: string[] }
+export type RestoreReport = { servers_added: number; subs_added: number; rules_added: number; duplicates: number; skipped: number; need_sign_in: number; settings: boolean; notes: string[]; kept?: string }
 
 export type HealthPoint = { at: number; ms: number | null }
 export type ActivityEntry = { host: string; port: number; network: string; inbound: string; outbound: string; count: number; first: number; last: number; rule: string | null }
@@ -156,6 +169,18 @@ export type LogLine = { at: number; level: 'error' | 'warning' | 'info' | 'debug
 export type RuleAction = 'proxy' | 'direct' | 'block'
 export type Rule = { id: string; match: string; action: RuleAction; enabled: boolean; preset?: string | null }
 export type Preset = { id: string; name: string; description: string; matchers: string[]; action: RuleAction }
+/** Which servers TunRay may move to on its own. `own` and `same` mean those of the server the user connected to. */
+export type SwitchRules = {
+  groups: 'any' | 'own' | 'only'
+  group_list: string[]
+  countries: 'any' | 'same' | 'only'
+  country_list: string[]
+  avoid: string[]
+  avoid_home: boolean
+  /** The user's country when set by hand. */
+  home: string | null
+}
+
 export type Settings = {
   system_proxy: boolean
   routing: { mode: 'rules' | 'global'; rules: Rule[] }
@@ -163,6 +188,7 @@ export type Settings = {
   test_timeout_secs: number
   probe_url: string
   auto_switch?: boolean
+  switching?: SwitchRules
   socks_port: number
   http_port: number
   local_auth: boolean
@@ -198,6 +224,10 @@ export type Settings = {
   switch_to_faster?: boolean
   /** Look for WARP connections that work on each network on its own, and keep the WARP servers set to them. */
   warp_scout?: boolean
+  /** Real tests also move a little data each way, and fail servers whose data stalls. */
+  check_flow?: boolean
+  /** A server that fails a real test is tried again with the TLS split and F&F, and what works is kept for it on that network. */
+  try_splits?: boolean
   last_server?: string | null
   presets?: Preset[]
 }
@@ -207,7 +237,7 @@ export type Fragment = { packets: string; length: [number, number]; delay: [numb
 
 export type Conflict = { kind: 'vpn_adapter' | 'system_proxy'; name: string; detail: string; blocks_tun: boolean }
 
-export type ImportSource = { from: 'text'; text: string } | { from: 'file'; name: string; base64: string; siblings?: { name: string; base64: string }[] } | { from: 'url'; url: string } | { from: 'v2rayn'; path: string | null } | { from: 'app'; app: string; path: string | null }
+export type ImportSource = { from: 'text'; text: string } | { from: 'file'; name: string; base64: string; siblings?: { name: string; base64: string }[] } | { from: 'url'; url: string; device_id?: boolean; name?: string } | { from: 'v2rayn'; path: string | null } | { from: 'app'; app: string; path: string | null }
 export type DetectedApp = { app: string; name: string; path: string; profiles: number; skipped: number; note?: string | null }
 /** Share links in list order, the server name of each, and the names of servers that have no link (OpenVPN). */
 export type ExportedLinks = { links: string[]; names: string[]; skipped: string[] }
@@ -222,7 +252,7 @@ export type EngineEvent =
   | { type: 'server_moved'; from: string; to: string }
   | { type: 'speed_result'; id: string; result: SpeedResult; done: number; total: number }
   | { type: 'test_finished'; kind: TestKind; ok: number; total: number; cancelled: boolean; removed?: number; background?: boolean }
-  | { type: 'notice'; level: string; title: string; detail: string | null; kind?: 'connect_failed' | 'switch_failed' | 'vpn_failed' | 'vpn_blocked' | 'server_down' | 'sub_expiring' | 'sub_quota' | 'kill_switch_blocking' | 'tests_blocked' | 'moved_faster'; server?: string; kept?: string; diagnosis?: 'offline' | 'filtered' | 'server'; amount?: number; cause?: FailureCause; other_vpn?: string }
+  | { type: 'notice'; level: string; title: string; detail: string | null; kind?: 'connect_failed' | 'switch_failed' | 'vpn_failed' | 'vpn_blocked' | 'server_down' | 'rules_unmet' | 'sub_expiring' | 'sub_quota' | 'kill_switch_blocking' | 'tests_blocked' | 'moved_faster' | 'trying_next'; server?: string; kept?: string; diagnosis?: 'offline' | 'filtered' | 'server'; amount?: number; cause?: FailureCause; other_vpn?: string }
   | { type: 'log'; entry: LogLine }
   | { type: 'activity'; entries: ActivityEntry[] }
   | { type: 'health'; point: HealthPoint }
@@ -237,7 +267,8 @@ export type Request =
   | { type: 'cancel_test' }
   | { type: 'speed_test_current' }
   | { type: 'remove_failed' }
-  | { type: 'connect'; id: string }
+  /** `auto`: the app chose the server, so the engine may take another when it doesn't answer. */
+  | { type: 'connect'; id: string; auto?: boolean }
   | { type: 'disconnect' }
   | { type: 'set_system_proxy'; enabled: boolean }
   | { type: 'set_vpn_mode'; enabled: boolean }
@@ -253,7 +284,7 @@ export type Request =
   | { type: 'restore_backup'; base64: string; mode: RestoreMode; settings: boolean }
   | { type: 'detect_apps' }
   | { type: 'update_subs'; ids: string[] | null }
-  | { type: 'edit_sub'; id: string; name?: string | null; url?: string | null; auto?: boolean | null; user_agent?: string | null; filter?: string | null; entry?: string | null }
+  | { type: 'edit_sub'; id: string; name?: string | null; url?: string | null; auto?: boolean | null; user_agent?: string | null; filter?: string | null; entry?: string | null; device_id?: boolean | null }
   | { type: 'remove_sub'; id: string; servers: boolean }
   | { type: 'add_warp'; name: string; http2: boolean; sni: string; ipv6: boolean; opener: boolean; stun: boolean; wireguard: boolean; port: number; address: string }
   | { type: 'edit_warp'; id: string; http2: boolean; sni: string; ipv6: boolean; opener: boolean; stun: boolean; wireguard: boolean; port: number; address: string }
@@ -266,6 +297,10 @@ export type Request =
   | { type: 'replace_server'; id: string; link: string }
   | { type: 'set_server_auth'; id: string; username: string; password: string }
   | { type: 'cert_fingerprint'; id: string }
+  | { type: 'check_services'; id: string }
+  | { type: 'scan_clean_ips'; id: string }
+  | { type: 'use_clean_ip'; id: string; ip: string }
+  | { type: 'cancel_clean_scan' }
   | { type: 'pin_certificate'; id: string; sha256: string }
   | { type: 'watch_traffic'; on: boolean }
 

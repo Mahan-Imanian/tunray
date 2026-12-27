@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
-import { useMemo, useRef } from 'react'
-import { AlertTriangle, ArrowDown, ArrowUp, ChevronDown, Monitor, Plug, Power, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
+import { AlertTriangle, ArrowDown, ArrowUp, Monitor, Plug, Power, ShieldAlert, ShieldCheck, X } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Choice, StateGlyph } from './controls'
@@ -33,7 +33,7 @@ function conflictDetail(c: Conflict) {
 function ConflictDetails({ conflicts }: { conflicts: Conflict[] }) {
   const dark = useDark()
   return (
-    <PopoverContent side="inline-end" align="end" sideOffset={12} className={`hy-dlg clean-pop cw-pop${dark}`}>
+    <PopoverContent side="inline-end" align="end" sideOffset={12} className={`hy-dlg clean-pop cw-pop${dark}`} aria-label={conflicts.map(conflictLabel).join(t(', '))}>
       {conflicts.map((c) => (
         <div key={c.kind + c.name}>
           <b className="clean-pop-t">{conflictLabel(c)}</b>
@@ -68,6 +68,18 @@ function ConflictRow({ conflicts, rail }: { conflicts: Conflict[]; rail?: boolea
 
 const MODE_ICON = { ports: Plug, system: Monitor, vpn: ShieldCheck }
 const MODES: Mode[] = ['ports', 'system', 'vpn']
+// Getters, so the names follow the language picked after this module loads.
+const MODE_SHORT: Record<Mode, string> = {
+  get ports() {
+    return t('App ports@short')
+  },
+  get system() {
+    return MODE_LABEL.system
+  },
+  get vpn() {
+    return t('VPN mode@short')
+  },
+}
 
 /** The narrow sidebar's way to change who uses the connection. */
 function ModeMenu({ mode, disabled, onMode }: { mode: Mode; disabled: boolean; onMode: (m: Mode) => void }) {
@@ -76,8 +88,8 @@ function ModeMenu({ mode, disabled, onMode }: { mode: Mode; disabled: boolean; o
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<button type="button" className="cm-mode" disabled={disabled} aria-label={`${t('Who uses the connection')}: ${MODE_LABEL[mode]}`} title={MODE_LABEL[mode]} />}>
-        <Icon size={15} aria-hidden />
-        <ChevronDown size={12} aria-hidden />
+        <Icon size={16} aria-hidden />
+        <span>{MODE_SHORT[mode]}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent className={`hy-menu${dark}`} side="inline-end" align="end" sideOffset={8}>
         <DropdownMenuRadioGroup value={mode} onValueChange={(m) => m !== mode && onMode(m as Mode)}>
@@ -98,22 +110,26 @@ function ModeMenu({ mode, disabled, onMode }: { mode: Mode; disabled: boolean; o
 /** Below this a direction counts as idle, so background chatter doesn't read as use. */
 const IDLE = 2_000
 
+/** How far back the sidebar's trace goes. */
+const TRACE_MS = 40_000
+
 function Trace({ history }: { history: TrafficState['history'] }) {
   const W = 200
   const H = 34
-  const { down, up } = useMemo(() => {
-    const pts = history.slice(-40)
-    if (pts.length < 2) return { down: '', up: '' }
+  const { down, up, start } = useMemo(() => {
+    const end = history[history.length - 1]?.at ?? 0
+    const pts = history.filter((p) => end - p.at <= TRACE_MS)
+    if (pts.length < 2) return { down: '', up: '', start: '0' }
     // Scaled to the busiest moment, with a floor so a trickle stays a trickle.
     const max = Math.max(50_000, ...pts.map((p) => Math.max(p.down, p.up))) * 1.15
-    const x = (i: number) => (i / (pts.length - 1)) * W
+    const x = (at: number) => W - ((end - at) / TRACE_MS) * W
     const y = (v: number) => H - 2 - (v / max) * (H - 4)
-    const path = (k: 'down' | 'up') => pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p[k]).toFixed(1)}`).join('')
-    return { down: path('down'), up: path('up') }
+    const path = (k: 'down' | 'up') => pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.at).toFixed(1)},${y(p[k]).toFixed(1)}`).join('')
+    return { down: path('down'), up: path('up'), start: x(pts[0].at).toFixed(1) }
   }, [history])
   return (
     <svg className="lv-trace" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden>
-      {down && <path className="dn-fill" d={`${down}L${W},${H}L0,${H}Z`} />}
+      {down && <path className="dn-fill" d={`${down}L${W},${H}L${start},${H}Z`} />}
       {down && <path className="dn" d={down} />}
       {up && <path className="up" d={up} />}
       {!down && <path className="flat" d={`M0,${H - 2}L${W},${H - 2}`} />}
@@ -162,6 +178,9 @@ function LiveMeter({ on, traffic }: { on: boolean; traffic: TrafficState }) {
   )
 }
 
+/** Heights of the full module by what it shows. The compact one takes the same room, so the pages above stay put. */
+const heights = new Map<string, number>()
+
 // On Overview, which draws the full route itself, the sidebar keeps only a compact status row.
 export function ConnModule(p: {
   phase: Phase
@@ -194,6 +213,15 @@ export function ConnModule(p: {
   const { phase, server } = p
   const top = useRef<HTMLDivElement>(null)
   useEdges(top, `${phase} ${p.conflicts.length} ${!!p.blocked} ${!!p.rail} ${!!p.compact}`)
+  const box = useRef<HTMLElement>(null)
+  const shape = `${phase} ${p.conflicts.length} ${!!p.blocked}`
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el || p.compact || p.rail) return
+    const ro = new ResizeObserver(() => heights.set(shape, el.offsetHeight))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [shape, p.compact, p.rail])
   const shown: Phase = p.switching ? 'on' : phase
   const blocked = !!p.blocked && phase === 'off' && !p.linkLost
 
@@ -228,7 +256,7 @@ export function ConnModule(p: {
           onClick={phase === 'off' && !blocked ? p.onConnect : p.onDisconnect}
           disabled={phase === 'off' && !blocked && (p.disabled || !server)}
         >
-          {phase === 'connecting' ? <StateGlyph state="connecting" size={16} /> : <Power size={18} aria-hidden />}
+          {phase === 'connecting' ? <X size={18} aria-hidden /> : <Power size={18} aria-hidden />}
         </button>
       </section>
     )
@@ -236,14 +264,14 @@ export function ConnModule(p: {
 
   if (p.compact)
     return (
-      <section className={`cm compact ${shown}${blocked ? ' blocked' : ''}`} aria-label={t('Connection')}>
+      <section className={`cm compact ${shown}${blocked ? ' blocked' : ''}`} style={{ flex: `0 1 ${heights.get(shape) ?? 'auto'}${heights.has(shape) ? 'px' : ''}`, justifyContent: 'flex-end' }} aria-label={t('Connection')}>
         <ConflictRow conflicts={p.conflicts} />
         {head}
       </section>
     )
 
   return (
-    <section className={`cm ${shown}${blocked ? ' blocked' : ''}`} aria-label={t('Connection')}>
+    <section ref={box} className={`cm ${shown}${blocked ? ' blocked' : ''}`} aria-label={t('Connection')}>
       <div className="cm-in" ref={top}>
         <ConflictRow conflicts={p.conflicts} />
         {head}
@@ -287,7 +315,7 @@ export function ConnModule(p: {
         </button>
       ) : phase === 'connecting' ? (
         <button className="cm-btn busy" onClick={p.onDisconnect}>
-          <StateGlyph state="connecting" size={14} />
+          <X size={15} aria-hidden />
           {t('Cancel')}
         </button>
       ) : blocked ? (

@@ -4,7 +4,7 @@
 import { useMemo } from 'react'
 import { toast } from 'sonner'
 import { ArrowRight, Copy, CircleGauge, Loader2, Play, Power, RefreshCw, ShieldAlert, Zap } from 'lucide-react'
-import { RES, SLOW_MS } from '../rows'
+import { RES, SLOW_MS, fastestOf } from '../rows'
 import { MODE_LABEL, fmtTime, modeOf, stageLine, type PageCtx } from './common'
 import { PageHead, RoutePill } from './ui'
 import { SessionClock } from '../SessionClock'
@@ -22,8 +22,7 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
   const live = servers.find((s) => s.id === conn?.live_id)
   const target = servers.find((s) => s.id === conn?.target_id)
 
-  const working = servers.filter((s) => s.result === 'ok' || s.result === 'slow')
-  const fastest = [...working].sort((a, b) => (a.delay ?? 1e9) - (b.delay ?? 1e9))[0]
+  const fastest = useMemo(() => fastestOf(servers), [servers])
   // With nothing tested yet, the server used last still connects.
   const next = fastest ?? ctx.chosen
   const counts = {
@@ -82,7 +81,7 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
                 {t('Cancel')}
               </button>
             ) : (
-              <button className="btn primary" disabled={!next || ctx.engineDown} onClick={() => next && ctx.connect(next.id)}>
+              <button className="btn primary" disabled={!next || ctx.engineDown} onClick={() => next && ctx.connect(next.id, { auto: next === fastest })}>
                 <Zap size={15} aria-hidden />
                 {fastest ? t('Connect · fastest, {ms} ms', { ms: fastest.delay ?? '' }) : t('Connect')}
               </button>
@@ -154,7 +153,7 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
                   <span>{t('Missed checks')}</span>
                 </div>
               </div>
-              <Sparkline points={health} />
+              <Sparkline points={health} span={30 * 60_000} since={t('{n} min ago', { n: 30 })} />
             </>
           ) : (
             <div className="card-empty">{on ? t('The first checks arrive within a minute of connecting.') : t('Connect to see how your server holds up over time.')}</div>
@@ -170,11 +169,11 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
                   <div className="stats four" aria-live="off">
                     <div>
                       <b>{tr.now ? rate(counted.down_per_sec) : '–'}</b>
-                      <span>{t('Download speed')}</span>
+                      <span><i className="swatch" style={{ background: 'var(--accent-ink)' }} aria-hidden />{t('Download speed')}</span>
                     </div>
                     <div>
                       <b>{tr.now ? rate(counted.up_per_sec) : '–'}</b>
-                      <span>{t('Upload speed')}</span>
+                      <span><i className="swatch" style={{ background: 'var(--org-t)' }} aria-hidden />{t('Upload speed')}</span>
                     </div>
                     <div>
                       <b>{size(counted.down_total)}</b>
@@ -187,7 +186,9 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
                   </div>
                   {downPts.length >= 2 && (
                     <Sparkline
-                      height={56}
+                      height={64}
+                      span={60_000}
+                      since={t('{n} s ago', { n: 60 })}
                       points={downPts}
                       format={rate}
                       floor={50_000}

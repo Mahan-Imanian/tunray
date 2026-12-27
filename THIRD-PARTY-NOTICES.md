@@ -47,7 +47,13 @@ The installer and the portable zip carry these programs, unchanged, as separate 
 - `ui/src/components/ui/` and `ui/src/hooks/use-mobile.ts` come from [shadcn/ui](https://github.com/shadcn-ui/ui),
   MIT License, Copyright (c) 2023 shadcn.
 - `ui/src/components/ui/globe.tsx` is based on the Globe component from [Magic UI](https://github.com/magicuidesign/magicui),
-  MIT License, and draws with [cobe](https://github.com/shuding/cobe) (MIT).
+  MIT License, Copyright (c) Magic UI, and draws with [cobe](https://github.com/shuding/cobe), MIT License,
+  Copyright (c) 2021 Shu Ding.
+
+### Site lists
+
+- The Iranian, Chinese and Russian site presets in `core/crates/vpn-core/src/routing/sites.rs` are taken from
+  [domain-list-community](https://github.com/v2fly/domain-list-community), MIT License, Copyright (c) 2018-2019 V2Ray.
 
 ### Fonts
 
@@ -76,6 +82,24 @@ The Android app also contains:
 - Country flags from [flag-icons](https://github.com/lipis/flag-icons) 7.10.0, Copyright (c) 2013 Panayiotis Lipiridis
   (MIT), converted to small pictures.
 
-The country flags in the Windows app are from [flag-icons](https://github.com/lipis/flag-icons) 7.9.0 by Panayiotis Lipiridis (MIT).
+The country flags in the Windows app are from [flag-icons](https://github.com/lipis/flag-icons) 7.9.0, MIT License, Copyright (c) 2013
+Panayiotis Lipiridis.
 
 `core/Cargo.lock`, `ui/src-tauri/Cargo.lock` and `ui/package-lock.json` list every package and version.
+
+## MIT License text
+
+The components listed above under the MIT License, each with its own copyright line, come with these terms:
+
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+> documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+> rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+> persons to whom the Software is furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+> Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+> WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+> COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+> OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

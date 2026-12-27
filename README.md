@@ -64,8 +64,9 @@
   like. The list ranks itself fastest first, and Ctrl K finds any server or
   command. The app comes in English, Persian, Chinese and Russian.
 - **Shows which servers really work.** Each one is checked with a real
-  request, so a server that's blocked where you are shows up as failed before
-  you pick it.
+  request and a little data each way, so a server that's blocked or stalled
+  where you are shows up as failed before you pick it. Results are kept for
+  each network you use.
 - **Rules that apply right away.** Send a site or a whole app direct, through
   the server, or block it. The change takes effect while you're connected,
   even in tabs you already have open.
@@ -172,6 +173,10 @@ The [user guide](docs/user-guide.md) covers every setting.
   through it are tagged **via VPN**.
 - **Clean up** removes servers that failed, by hand or after every test.
 - A server is only marked failed if a second, calmer try fails too.
+- Each server that answers also downloads 64 KB and uploads 32 KB, so one
+  whose data stops after the first few packets fails the test. On by default.
+- Results are kept per network: on another network the list shows what was
+  last measured there.
 - OpenVPN servers are tested with a ping: the time the server takes to answer
   an OpenVPN hello, shown as **Online** with that ping. The ping stays after
   you connect.
@@ -180,6 +185,9 @@ The [user guide](docs/user-guide.md) covers every setting.
   is throttled stands out (#16, #21). It downloads 1 to 10 MB from Cloudflare's speed test, or an address
   you set, one server at a time, and only when you run it. Results show in a
   **Speed** column you can sort.
+- **Check services** in the details panel opens Telegram, YouTube, Instagram
+  and ChatGPT through one server and says which open, which refuse the
+  server's country, and which don't open. Only when you click it.
 - A retest in the background every 15, 30 or 60 minutes while you're
   connected, on by default every 15 minutes. It tests the live server's group, at most 200 servers and
   4 at a time. If you also turn on **Move to a much faster server**, TunRay
@@ -197,6 +205,12 @@ The [user guide](docs/user-guide.md) covers every setting.
 - A connect can be cancelled at any point: **Connect** turns into **Cancel**
   while it runs, and the connection stops at once.
 - Automatic recovery after sleep, network changes and missed checks.
+- You decide where it may switch to by itself: any country, the same country or
+  only the ones you list, countries it must never use, and which groups. It
+  never moves you to a server that shows your own country unless you allow it.
+- When the server TunRay picked for you doesn't answer, it tests the others and
+  connects to the next one that works. A server you pick yourself is never
+  replaced.
 - Live download and upload speed and the data used since you connected, on
   the Overview, and optionally in the tray tooltip. TunRay counts it on this
   PC from Xray, so nothing extra leaves your computer.
@@ -241,6 +255,15 @@ The [user guide](docs/user-guide.md) covers every setting.
   Irancell-type networks in Iran. Used for TLS servers over TCP whose link
   brings no splits of its own. A server that runs Xray's TLS itself may refuse
   it.
+- **Finds a split that works on its own.** A TLS or REALITY server that fails
+  a test is tried again as it is and with the split, TLS ones also with F&F. What works is
+  kept for that server on that network and used when it connects, shown as a
+  **split** or **F&F** tag. On by default.
+- **Find a clean Cloudflare address…** for servers reached through Cloudflare
+  by their domain. TunRay tests the server at 96 random Cloudflare addresses,
+  keeping its domain, and moves it to the one you pick from those that worked.
+- WARP keys are asked for again with the TLS hello split when a direct
+  request gets no answer, the way some networks in Iran block WARP's sign-up.
 - Links and Xray configs from PattN and Free-Configs keep their own splits
   (`fm`), cipher suites (`cs`), curves (`cp`) and the `unsafe` fingerprint.
 - A default TLS fingerprint (Chrome, Firefox, Safari, Edge, random or Go's own
@@ -279,6 +302,11 @@ The [user guide](docs/user-guide.md) covers every setting.
   down. When the provider sends them, TunRay shows traffic used, expiry and
   support links, and warns before either runs out. Each subscription can send
   its own User-Agent and keep only servers whose names match a pattern.
+- For providers that limit the number of devices, a subscription can send a
+  device id. Off until you turn it on.
+- "Open in app" links from a provider's page (`hiddify://`, `clash://`,
+  `sing-box://` and others) can be pasted like any other link.
+- Search finds servers by country when their name has a flag or a country code.
 - Back up your servers, subscriptions, rules and settings to one file and
   restore it on another PC, adding to your list or replacing it. The file
   holds server passwords in plain text. OpenVPN passwords are left out.
@@ -286,8 +314,8 @@ The [user guide](docs/user-guide.md) covers every setting.
 **Rules and visibility**
 - Send sites or whole apps direct, through the server, or block them. Pick an
   app from the ones running, shown with their icons and names, or browse for
-  its `.exe`. Presets for Iranian, Chinese and Russian sites and a short ad
-  block list. Rules work with OpenVPN servers too.
+  its `.exe`. Presets for Iranian, Chinese and Russian sites, including large
+  ones on other domains, and a short ad block list. Rules work with OpenVPN servers too.
 - Rule changes reach the running connection in well under 100 ms, without
   disconnecting you. Pages that are already open move to the new route at
   once.
@@ -318,7 +346,7 @@ The [user guide](docs/user-guide.md) covers every setting.
 | VMess | TCP, WebSocket, gRPC, XHTTP, HTTPUpgrade, mKCP | TLS, none |
 | Trojan | TCP, WebSocket, gRPC | TLS, REALITY |
 | Shadowsocks | TCP | none |
-| Hysteria2 | QUIC, with salamander obfuscation and port hopping | TLS |
+| Hysteria2 | QUIC, with salamander or gecko obfuscation and port hopping | TLS |
 | WireGuard | UDP | built in |
 | OpenVPN (VPN mode only) | UDP, TCP | TLS |
 | SOCKS5 | TCP | none, TLS |
@@ -429,7 +457,7 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
   Xray and local test servers, not against a real filter yet. Port hopping
   only works if the server accepts every port in the link's range.
 - **Trust certificate** works for servers over TCP. Hysteria2 links with
-  `insecure=1` need a new link with `pcs` from your provider.
+  `insecure=1` need a new link with `pinSHA256` or `pcs` from your provider.
 - OpenVPN servers can only have their download speed tested while you're
   connected to them, since they run in VPN mode only.
 - Live speed isn't counted for OpenVPN servers, and in VPN mode it needs the
@@ -511,7 +539,7 @@ TunRay is built on [Xray-core](https://github.com/XTLS/Xray-core) (MPL-2.0),
 (GPLv2, shipped as a separate program; see
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)) and [Tauri](https://tauri.app). Flag emoji use
 the Twemoji Country Flags font, with artwork from
-[Twemoji](https://github.com/twitter/twemoji) (CC-BY 4.0). Not affiliated with
+[Twemoji](https://github.com/twitter/twemoji) (CC-BY 4.0), changed to show Iran's flag as three plain stripes. Not affiliated with
 Project X or the authors of v2rayN or NekoRay.
 
 ## Code Signing Policy
@@ -525,11 +553,16 @@ once there is one.
 - Privacy: TunRay doesn't send information to any system you didn't add,
   apart from the connection checks and VPN-mode DNS described in
   [Your data](docs/user-guide.md#your-data), server name lookups over HTTPS
-  from Cloudflare or Google while the kill switch is on, a download from
+  from Cloudflare or Google while the kill switch is on, a lookup of a
+  subscription's name there when Windows can't find it, a download from
   Cloudflare's speed test (`speed.cloudflare.com`, or the address you set in
-  Settings › Testing) only when you run a speed test, WARP keys and up to
+  Settings › Testing) when you run a speed test, 64 KB down and 32 KB up there through each server a real
+  test reaches unless **Check that data flows** is off, Cloudflare addresses
+  through a server when you run **Find a clean Cloudflare address**, Telegram, YouTube,
+  Instagram and OpenAI through a server only when you click **Check services**, WARP keys and up to
   about 10 MB of test data to Cloudflare only when you set up WARP, a look through your server at the IP address
-  sites see, on Cloudflare's `1.1.1.1` after each connect, and a check for new versions on
+  sites see, on Cloudflare's `1.1.1.1` after each connect and in tests when a switching rule needs the country, your own country from the same address
+  while no VPN is on, and a check for new versions on
   GitHub when it opens and every 6 hours, which you can turn off. It has no accounts or telemetry.
   Live speeds come from counters Xray serves on 127.0.0.1 only. Any program on
   this PC, under any account, could read those counters, also in VPN mode,

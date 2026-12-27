@@ -7,6 +7,7 @@ use std::sync::Arc;
 use anyhow::{Result, bail};
 use tokio_util::sync::CancellationToken;
 use vpn_core::model::Profile;
+use vpn_core::race::with_backup;
 use vpn_core::warp::{self, Keys, Options};
 use vpn_core::warp_scan::{self, Found, KeySet, Lane, Progress, Scan};
 use vpn_ipc::{ConnPhase, Event, LastResult, WarpFound, WarpLane, WarpScanView, WarpStage};
@@ -119,9 +120,19 @@ impl Daemon {
         })))
     }
 
-    /// New WARP keys, straight from this PC or else through the live connection.
+    /// New WARP keys: straight from this PC, with the TLS hello split when that fails or is slow, then through the live
+    /// connection.
     pub(super) async fn warp_keys(&self, wireguard: bool) -> Result<Keys> {
-        let direct = match warp::register_direct(wireguard).await {
+        let split = async {
+            let (_, bin) = self.cores.active_binary()?;
+            let r = warp::register_split(&bin, wireguard).await;
+            match &r {
+                Ok(_) => self.push_log("info", "app", "Cloudflare gave WARP keys once the TLS hello was split".into()),
+                Err(e) => tracing::info!("WARP keys with the TLS hello split failed too: {e:#}"),
+            }
+            r
+        };
+        let direct = match with_backup(warp::API_SLOW * 2, warp::register_direct(wireguard), split).await {
             Ok(k) => return Ok(k),
             Err(e) => e,
         };
@@ -184,7 +195,13 @@ impl Daemon {
         if cancel.is_cancelled() {
             return Ok(Vec::new());
         }
-        self.scout_found(found.iter().filter_map(|f| Some(warp::profile(if f.lane == Lane::Wireguard { keys.wireguard.as_ref()? } else { keys.masque.as_ref()? }, "WARP", &f.options))).collect());
+        let ways: Vec<Profile> =
+            found.iter().filter_map(|f| Some(warp::profile(if f.lane == Lane::Wireguard { keys.wireguard.as_ref()? } else { keys.masque.as_ref()? }, "WARP", &f.options))).collect();
+        if background {
+            self.scout_found(ways);
+        } else {
+            self.scout_chosen(&ways);
+        }
         if found.is_empty() {
             return Err(NOTHING.into());
         }
@@ -203,7 +220,8 @@ impl Daemon {
     }
 
     async fn warp_search(&self, bin: &std::path::Path, keys: &KeySet, probe: &str, interface: Option<String>, ipv6: bool, cancel: &CancellationToken) -> std::result::Result<Vec<Found>, String> {
-        let scan = Scan { bin, keys, probe, interface, ipv6, cancel };
+        let known = self.scout_known();
+        let scan = Scan { bin, keys, probe, known: &known, interface, ipv6, cancel };
         let mut seen = [(0, 0); 3];
         scan.run(&mut |p| {
             self.warp_step(|v| match p {

@@ -233,6 +233,14 @@ fn stream(sp: &mut Spec, st: &Value) {
                 sp.seed = s(k, "seed");
                 sp.header_type = k.get("header").map(|h| s(h, "type")).filter(|t| t != "none").unwrap_or_default();
             }
+            // Current Xray keeps both as masks.
+            for set in st.pointer("/finalmask/udp").and_then(Value::as_array).into_iter().flatten().filter(|m| s(m, "type") == "mkcp-legacy").filter_map(|m| m.get("settings")) {
+                match s(set, "header").as_str() {
+                    "" => sp.seed = s(set, "value"),
+                    "wechat" => sp.header_type = "wechat-video".into(),
+                    h => sp.header_type = h.into(),
+                }
+            }
         }
         "hysteria" => {
             if let Some(h) = st.get("hysteriaSettings") {
@@ -244,6 +252,12 @@ fn stream(sp: &mut Spec, st: &Value) {
                     "salamander" => {
                         sp.obfs = "salamander".into();
                         sp.obfs_password = set.map(|x| s(x, "password")).unwrap_or_default();
+                        // A packet size range turns it into gecko.
+                        if let Some((min, max)) = set.map(|x| s(x, "packetSize")).as_deref().and_then(|v| v.split_once('-')) {
+                            sp.obfs = "gecko".into();
+                            sp.extra.push(("minPacketSize".into(), min.into()));
+                            sp.extra.push(("maxPacketSize".into(), max.into()));
+                        }
                     }
                     "udphop" => {
                         let ports = set.map(|x| s(x, "remotePorts")).unwrap_or_default();

@@ -10,14 +10,41 @@ versions may change behaviour and settings.
 ### Added
 
 - TunRay for Android 7.0 and later, as one APK for every phone. It runs the same engine and Xray 26.11.9 over Android's own VPN, and has subscriptions, links, QR codes, delay and speed tests, group-first recovery, WARP, per-app rules, presets for Iranian, Chinese and Russian sites, a Quick Settings tile, and English, Persian, Russian and Chinese. OpenVPN stays on Windows. [docs/android.md](docs/android.md) covers it. It isn't in a release yet.
+- **Settings › Automatic switching** decides where TunRay may move when it changes the server by itself: any country, the same country or only the ones you list, countries to never use, and which groups. TunRay reads the country through a server before it moves there, since a name doesn't prove it.
 - TunRay keeps WARP working by itself. It remembers what gets through on each network, keyed by a salted hash that never leaves the PC, and sets your WARP servers to it when you join that network again. When every server fails or a WARP connect fails, it looks for a new way in the background, at most once every 10 minutes per network, and shows a message when it finds one. A new network gets one look while you're disconnected, and the saved WARP is checked every 6 hours. Metered connections only get a look after a failure. It reuses the saved WARP keys and registers at most 2 new ones a day. **Settings › Keep WARP working on every network** turns it off, and **WARP settings…** shows when this network was last checked and what works.
 - The WARP search tries what gets through on mobile networks in Iran: HTTP/3 on 162.159.198.2, 162.159.199.1 and 2606:4700:103::1 and ::2, on ports 8095, 1701, 4500, 4443, 8443, 500 and 443, mostly with the STUN opener. HTTP/2 tries random IPv6 addresses in 2606:4700:103::/64 with `www.chess.com`. WireGuard tries 54 ports and can start with a STUN opener too. HTTP/3 now gets 8 tries a round instead of 2.
 - WARP over HTTP/3 can use any of those ports when set up by hand.
 - **Test speed of working** above the server list measures every working server of the group you're viewing with one click, and Ctrl+K has it too (#21). Speed results are saved as each one lands.
 - The server list keeps the group and tab you picked when you switch pages or restart the app, also after Windows shuts down while TunRay is open (#20).
+- Real tests check that data flows. Through each server that answers, TunRay downloads 64 KB and uploads 32 KB, so a server whose data stops after the first few packets, the way filters in Iran slow servers they target, shows as failed instead of fast. When the check's address can't be reached through a server, only its delay counts. **Settings › Testing › Check that data flows** turns it off.
+- A TLS or REALITY server that fails a test is tried again as it is and with the TLS split, and TLS servers also with F&F, all at once. The first that works is kept for that server on that network, used when it connects there, and shown as a **split** or **F&F** tag. Servers whose link sets its own split, and servers behind an entry server, stay as they are. **Settings › Censorship › Find a split that works on its own** turns it off.
+- Test results are kept for each network. After this PC joins another network, the list shows what was last measured there, and the results of up to 8 other networks wait until it's back. Networks are told apart by the salted hash the WARP search uses, which never leaves the PC.
+- **Check services** in the details panel opens Telegram, YouTube, Instagram and ChatGPT through one server and says which open, which refuse the server's country, and which don't open. It runs only when you click it.
+- **Find a clean Cloudflare address…** in a server's menu helps servers reached through Cloudflare by their domain (TLS over WebSocket, gRPC, XHTTP or HTTPUpgrade). It tests the server at 96 random addresses from Cloudflare's published ranges, keeping its domain as SNI and Host, lists the 5 fastest that worked, and moves the server to the one you pick. A subscription's server keeps the address when the subscription updates. Servers behind an entry server, on ports Cloudflare doesn't serve, or at an address outside Cloudflare's ranges don't get the item.
+- When Cloudflare doesn't answer a direct request for WARP keys, TunRay asks again with the TLS hello split before trying through the live connection. Some networks in Iran block WARP's sign-up by reading that hello.
 - While an OpenVPN server connects, the line under it shows the step: trying address 2 of 3, signing in, or trying again after a refusal.
+- When the server TunRay picked for you doesn't answer, it tests your other servers and connects to the next one that works, and a message says so. This covers **Connect** to the fastest server, in the window or with Ctrl+K, and connecting to the fastest server when TunRay opens. A server you pick yourself is never replaced. **Settings › Connection › Recover on its own** turns it off.
+- **Send a device id** in a subscription's options, for providers that limit the number of devices (Remnawave and PasarGuard panels). TunRay sends nothing until you turn it on. When a provider asks for an id, the message offers to send one and try again. When your devices are used up, the message says that too.
+- "Open in app" links from a provider's page can be pasted, such as `hiddify://import/…`, `clash://install-config?url=…`, `v2rayng://install-sub?url=…` and `sing-box://import-remote-profile?url=…`. TunRay adds the subscription inside.
+- The servers page shows a subscription's traffic used and expiry date when you pick its group, with the provider's support link when the plan is near its end. A failed connect says when the plan ended or ran out of traffic.
+- Searching the list by country finds servers whose name has a flag or a country code such as `DE`, in English and in your language.
+- Hysteria2 with gecko obfuscation, and Hysteria2 links with `pinSHA256` or without a port, which means 443.
+- mKCP servers with a seed or a header type, which Xray 26 reads in a new place.
+- The import from v2rayN reads the layout current versions save, and its SOCKS, HTTP and WireGuard servers.
 
 ### Changed
+
+- Iran's flag is three plain stripes, in the flag pictures and in server names.
+- The WARP setup is quicker. Rounds of tries overlap, what worked on this network before goes first, the checks run at the same time, and a slow request for keys no longer holds up the other ways of getting them.
+- While WARP is being set up, a picture shows every try leaving your PC and either stopping at your network or reaching Cloudflare.
+- WARP comes first in **Add servers** and on the start page.
+- Shortcut hints no longer sit on the buttons and the search fields. They show in tooltips, menus, the Ctrl+K list and Settings, and every shortcut works as before.
+- The presets for Iranian, Chinese and Russian sites cover far more sites on other domains (187, 194 and 141 entries), from the v2fly domain lists. The Iranian preset also covers `.ایران` and the Russian one `.su`. A preset counts as one rule.
+- Long lists stay quick: the app draws the rows on screen only and shows test results in batches. With an empty search, Ctrl+K lists the 8 fastest servers, and a search shows up to 50.
+- The server list works with the keyboard alone: arrow keys, Page Up, Page Down, Home and End move, Shift extends the selection, Space adds a server to it, and the menu key opens its menu. Screen readers hear the server, its result and its place in the list.
+- The traffic and health charts place points by time and show the top value and the time span.
+- The narrow sidebar names the connection mode under its icon. Small text is at least 12 px, keyboard focus is marked in a neutral colour, and the app follows Windows contrast themes.
+- Saving after a test or a setting change no longer holds up other work.
 
 - When the live server stops answering, TunRay tests its whole group at once, up to 64 servers, and moves to the fastest that answers. While none does, it tries them all again every 2 seconds, and another group's server, WARP included, takes over only after 10 seconds without an answer from the group. Waking from sleep and changing networks work the same way.
 - After a move to another group, TunRay first checks the old group after 5 seconds instead of 20 and goes back once it answers twice, 3 seconds apart.
@@ -25,6 +52,28 @@ versions may change behaviour and settings.
 
 - OpenVPN servers start faster. A refused sign-in is tried again after 2 seconds instead of 10. Three refusals used to take about 28 seconds. A connection the network resets counts as no answer. All addresses of a server are checked at once and the first to answer goes first.
 - Moving from OpenVPN to another server in VPN mode no longer hangs for 2 to 3 minutes when Windows holds a broken adapter. A switch gives up after the second try and goes back, and only Xray's own adapter is checked. When the adapter waits for a Windows restart, TunRay says so at once.
+
+### Fixed
+
+- When your server stops answering, TunRay no longer moves to a server that shows sites your own country, WARP included. **Never switch to my own country** is on by default and can be turned off.
+- Server names with `SS`, `CF` or `LA` no longer count as South Sudan, the Central African Republic or Laos.
+- VPN mode waits up to 12 seconds while Windows still checks the adapter's new address. Before, it could stop with "Windows has no route to 1.1.1.1 through the VPN adapter", as seen on a Windows 7 PC.
+- A subscription downloads even when Windows can't find its address. TunRay then looks the name up at Cloudflare and Google.
+- A WARP setup you run again, or a WARP server you change by hand, stays as you left it. Before, TunRay could put back the connection it remembered for that network after the next restart or network change.
+- A trusted certificate can be replaced when the server changes it: the server's menu shows **Trust a new certificate…** while you're not connected to it. Only pins you set through TunRay can be replaced, never one the provider's link brings.
+- **Replace** in Settings › Backup saves your current list as a backup in Downloads first, so restoring that file undoes it. The `.bak` files it kept before were overwritten by the next change.
+- Subscription options open on the saved values each time, not on edits you cancelled.
+- Add servers › WARP no longer shows a failed look TunRay took on its own as if you had run it.
+- Removing failed servers after a test removes only the ones that failed in that test. Before, servers that had failed earlier went too.
+- Two subscriptions with the same name in v2rayN or NekoRay stay apart. The second gets a number, so updating one no longer removes the other's servers.
+- Renaming, editing or removing a subscription while it downloads is kept.
+- A slow server whose test download is still arriving is no longer marked as failed.
+- Hysteria2 links with both port hopping and obfuscation connect. Before, the port hopping was applied in a way that broke the obfuscation.
+- Holding <kbd>Del</kbd> no longer removes a server. It takes a second press.
+- **Check a site** on the Rules page matches IPv6 ranges and names in other scripts, and rules for names such as `пример.рф` reach Xray in the form connections use.
+- Persian texts use the same digits as the numbers next to them.
+- **Test this server** no longer stays on "Testing…" when the test couldn't start.
+- The server panel keeps its sign-in row once a password is saved, so it can be changed there.
 
 ## [0.2.11] - 2026-12-17
 

@@ -263,14 +263,6 @@ pub fn wall_clock() -> Duration {
     }
 }
 
-/// The network the machine is on now, for noticing that it changed.
-pub fn current_network() -> String {
-    #[cfg(target_os = "android")]
-    return vpn_core::android::signature();
-    #[cfg(not(target_os = "android"))]
-    vpn_core::netenv::adapters().map(|a| network_signature(&a)).unwrap_or_default()
-}
-
 /// No move to a faster server within this long of connecting or of the last move, so the connection doesn't hop.
 pub const MOVE_HOLD_MS: u64 = 10 * 60 * 1000;
 /// Most servers one background retest takes.

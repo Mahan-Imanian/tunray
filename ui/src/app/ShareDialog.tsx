@@ -101,7 +101,7 @@ export function ShareDialog({ ids, onClose, call }: { ids: string[] | null; onCl
               {cur.error}
             </p>
           )}
-          {out && n === 0 && <p className="auth-err">{t("OpenVPN servers can't be shared as a link. Share their .ovpn file instead.")}</p>}
+          {out && n === 0 && <p className="auth-err">{t("OpenVPN servers and HTTP proxies can't be shared as a link. Share an OpenVPN server's .ovpn file instead.")}</p>}
           {out && n > 0 && (
             <div className="qr-box" ref={box}>
               <b className="qr-name">{name}</b>
@@ -120,7 +120,7 @@ export function ShareDialog({ ids, onClose, call }: { ids: string[] | null; onCl
             </div>
           )}
           {skipped > 0 && n > 0 && (
-            <p className="trust-note">{skipped === 1 ? t("Left out 1 OpenVPN server, which can't be shared as a link.") : t("Left out {n} OpenVPN servers, which can't be shared as a link.", { n: skipped })}</p>
+            <p className="trust-note">{skipped === 1 ? t("Left out 1 server that can't be shared as a link, such as OpenVPN or an HTTP proxy.") : t("Left out {n} servers that can't be shared as a link, such as OpenVPN or HTTP proxies.", { n: skipped })}</p>
           )}
           <div className="add-foot">
             <button type="button" className="btn ghost" onClick={onClose}>

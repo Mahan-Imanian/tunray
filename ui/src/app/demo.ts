@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 // In-browser stand-in for vpnd so the UI can be developed without the desktop shell.
+import { countryOf } from './country'
+import { DEFAULT_RULES } from './pages/Switching'
 import { canShare } from './share'
+import { NEEDS_DEVICE_ID } from './subsActions'
+import { activeRules } from './match'
 import type { ActivityEntry, Backend, EngineEvent, ExportedLinks, FailureCause, HealthPoint, ImportSummary, LastResult, LinkStatus, LogLine, Request, RestoreReport, RunningApp, Rule, ServerView, Settings, Snapshot, SpeedResult, SubUpdate, SubView, WarpScan } from './types'
 import { scanRunning } from './warpScan'
 
@@ -31,9 +35,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const CITY: Record<string, string> = { Frankfurt: 'DE', Amsterdam: 'NL', Helsinki: 'FI', Stockholm: 'SE', Paris: 'FR', London: 'GB', Warsaw: 'PL', Tokyo: 'JP', Istanbul: 'TR', Dubai: 'AE', Tehran: 'IR', WARP: 'DE' }
 const SITES = ['www.google.com', 'github.com', 'api.github.com', 'www.youtube.com', 'i.ytimg.com', 'www.wikipedia.org', 'web.whatsapp.com', 'www.digikala.com', 'shaparak.ir', 'www.bbc.com', 'doubleclick.net', 'cdn.jsdelivr.net']
 const PRESETS = [
-  { id: 'iran', name: 'Iranian sites go direct', description: 'Sites ending in .ir skip the proxy, so local banking and government sites work.', matchers: ['domain:ir'], action: 'direct' as const },
-  { id: 'china', name: 'Chinese sites go direct', description: 'Sites ending in .cn skip the proxy.', matchers: ['domain:cn'], action: 'direct' as const },
-  { id: 'russia', name: 'Russian sites go direct', description: 'Sites ending in .ru and .рф skip the proxy.', matchers: ['domain:ru', 'domain:xn--p1ai'], action: 'direct' as const },
+  { id: 'iran', name: 'Iranian sites go direct', description: 'Sites ending in .ir and .ایران, and Iranian sites on other domains such as Digikala, Aparat and Snapp, skip the proxy, so local banking, shopping and government sites work.', matchers: ['domain:ir', 'domain:xn--mgba3a4f16a', 'domain:digikala.com', 'domain:aparat.com', 'domain:snapp.cab'], action: 'direct' as const },
+  { id: 'china', name: 'Chinese sites go direct', description: 'Sites ending in .cn, and large Chinese services on other domains such as WeChat, Taobao and Bilibili, skip the proxy.', matchers: ['domain:cn', 'domain:taobao.com', 'domain:bilibili.com'], action: 'direct' as const },
+  { id: 'russia', name: 'Russian sites go direct', description: 'Sites ending in .ru, .su and .рф, and large Russian services on other domains such as VK, Yandex and Ozon, skip the proxy.', matchers: ['domain:ru', 'domain:xn--p1ai', 'domain:su', 'domain:vk.com', 'domain:yandex.com'], action: 'direct' as const },
   { id: 'ads', name: 'Block common ad and tracking hosts', description: 'A short built-in list of the largest ad and tracking networks.', matchers: ['domain:doubleclick.net', 'domain:googlesyndication.com'], action: 'block' as const },
 ]
 const normalize = (m: string) => {
@@ -63,7 +67,7 @@ const nameFilter = (f: string) => {
 // The engine's protocol names by the kind a backup stores.
 const KIND: Record<string, string> = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', shadowsocks: 'Shadowsocks', hysteria2: 'Hysteria2', wireguard: 'WireGuard', socks: 'SOCKS', http: 'HTTP', openvpn: 'OpenVPN' }
 
-// ?fail=local or ?fail=server makes every connect fail, to check the failure toasts.
+// ?fail=local or ?fail=server makes every connect fail, to check the failure toasts. ?fail=once fails only the first.
 const FAIL = new URLSearchParams(location.search).get('fail')
 const LOCAL_FAIL = "Xray did not open port 7754 within 8000 ms.\nXray's last lines:\nFailed to start: main: failed to load config files\n> infra/conf: failed to listen on 127.0.0.1:10880\n> bind: Only one usage of each socket address is normally permitted."
 const INSECURE = "This link turns certificate checks off (insecure=1), which Xray no longer allows. Trust the server's certificate from its menu, or ask your provider for a link with pcs."
@@ -79,6 +83,8 @@ const LOST = new URLSearchParams(location.search).has('lost')
 const BLOCKED = new URLSearchParams(location.search).has('blocked')
 /** ?conflict shows another VPN connected beside TunRay. */
 const CONFLICT = new URLSearchParams(location.search).has('conflict')
+// ?nohome leaves the user's own country unknown.
+const NO_HOME = new URLSearchParams(location.search).has('nohome')
 // ?warp=fail ends the automatic WARP setup with nothing found, ?warp=keys without keys.
 const WARP = new URLSearchParams(location.search).get('warp')
 
@@ -101,13 +107,14 @@ export function createDemoBackend(): Backend {
     ...(protocol === 'OpenVPN' ? { vpn_only: true, needs_auth: true, has_auth: false } : {}),
     ...(name === 'Tehran hopping' ? { hops_ports: true } : {}),
     ...(name === 'Home server' ? { can_pin: true } : {}),
+    ...(name === 'Helsinki CDN' || name === 'Dubai CDN' ? { cdn: true } : {}),
   }))
   if (want > seed.length) servers.forEach((s, i) => (s.name = `${s.name} ${i + 1}`))
   const conn: Snapshot['conn'] = { phase: 'off', live_id: null, target_id: null, verified_ms: null, since: null, socks: null, http: null, system_proxy: false, ...(BLOCKED ? { vpn_mode: true, vpn_service: 'ready' as const, blocked: true } : {}) }
   let testing: Snapshot['testing'] = null
-  let settings: Settings = { system_proxy: false, routing: { mode: 'rules', rules: [] }, test_concurrency: 16, test_timeout_secs: 6, probe_url: 'https://www.gstatic.com/generate_204', auto_switch: true, socks_port: 10880, http_port: 10881, local_auth: true, allow_lan: false, mux: false, log_level: 'warning', bypass: 'localhost;127.*;10.*;192.168.*;<local>', sub_auto_hours: 12, sub_via_proxy: true, connect_on_launch: 'off', kill_switch: BLOCKED, kill_switch_lan: true, speed_url: 'https://speed.cloudflare.com/__down?bytes={bytes}', speed_mb: 10, speed_secs: 10, fragment: false, fragment_settings: { packets: 'tlshello', length: [100, 200], delay: [10, 20] }, default_fingerprint: '', retest_minutes: 15, switch_to_faster: false }
+  let settings: Settings = { system_proxy: false, routing: { mode: 'rules', rules: [] }, test_concurrency: 16, test_timeout_secs: 6, probe_url: 'https://www.gstatic.com/generate_204', auto_switch: true, switching: { ...DEFAULT_RULES }, socks_port: 10880, http_port: 10881, local_auth: true, allow_lan: false, mux: false, log_level: 'warning', bypass: 'localhost;127.*;10.*;192.168.*;<local>', sub_auto_hours: 12, sub_via_proxy: true, connect_on_launch: 'off', kill_switch: BLOCKED, kill_switch_lan: true, speed_url: 'https://speed.cloudflare.com/__down?bytes={bytes}', speed_mb: 10, speed_secs: 10, fragment: false, fragment_settings: { packets: 'tlshello', length: [100, 200], delay: [10, 20] }, default_fingerprint: '', retest_minutes: 15, switch_to_faster: false }
   const groups = [...new Set(servers.map((s) => s.group))]
-  const subs: SubView[] = groups.slice(0, 2).map((g, i) => ({ id: 'ds' + i, name: g, url: `https://provider${i + 1}.example/sub`, updated_at: Date.now() - (i + 1) * 3_600_000 * 5, error: null, auto: true, count: 0, updating: false }))
+  const subs: SubView[] = groups.slice(0, 2).map((g, i) => ({ id: 'ds' + i, name: g, url: `https://provider${i + 1}.example/sub`, updated_at: Date.now() - (i + 1) * 3_600_000 * 5, error: null, auto: true, count: 0, updating: false, info: { upload: 2e9, download: i ? 97e9 : 41e9, total: 107374182400, expire: Math.floor(Date.now() / 1000) + (i ? -86400 : 86400 * 24), title: null, update_hours: 12, support_url: "https://provider.example/help", web_page_url: null } }))
   const activity = new Map<string, ActivityEntry>()
   const logs: LogLine[] = []
   const health: HealthPoint[] = []
@@ -165,14 +172,30 @@ export function createDemoBackend(): Backend {
   let cancel = false
   const evs = new Set<(e: EngineEvent) => void>()
   const emit = (e: EngineEvent) => evs.forEach((f) => f(e))
+  // Like the engine: which servers the switching rules leave out, from the country read in a test or the name's.
+  const homeCountry = () => settings.switching?.home ?? (NO_HOME ? undefined : 'IR')
+  const judged = () => {
+    const r = settings.switching ?? DEFAULT_RULES
+    const place = (s: ServerView) => (s.warp ? homeCountry() : (s.country ?? countryOf(s.name) ?? undefined))
+    const live = servers.find((s) => s.id === conn.live_id)
+    for (const s of servers) {
+      const c = place(s)
+      if (s.real?.result === 'ok' && !s.warp) s.country = CITY[s.name.split(' ')[0]]
+      const listed = r.countries === 'any' || (r.countries === 'same' ? !live || c === place(live) : !!c && r.country_list.includes(c))
+      const grouped = r.groups === 'any' || (r.groups === 'own' ? !live || s.group === live.group : r.group_list.includes(s.group))
+      s.by_hand = !listed || !grouped || (!!c && r.avoid.includes(c)) || (r.avoid_home && (!!s.warp || (!!c && c === homeCountry()))) || undefined
+    }
+    return servers
+  }
   const snap = (): Snapshot => ({
-    servers: structuredClone(servers),
+    home_country: homeCountry(),
+    servers: structuredClone(judged()),
     conn: { ...conn },
     testing: testing && { ...testing },
     core: { version: '26.11.9', verified: true, error: null },
     health: [...health],
     routing_mode: settings.routing.mode,
-    rule_count: settings.routing.rules.filter((r) => r.enabled).length,
+    rule_count: activeRules(settings.routing.rules),
     conflicts: CONFLICT ? [{ kind: 'vpn_adapter', name: 'Proton VPN', detail: '', blocks_tun: false }] : [],
     warp_scan: warpScan,
     subs: subs.map((x) => ({ ...x, count: servers.filter((v) => v.group === x.name).length })),
@@ -219,9 +242,9 @@ export function createDemoBackend(): Backend {
     if (WARP === 'keys') return void step({ stage: 'failed', error: 'keys' })
     const misses = WARP === 'fail'
     for (let round = 0; round < (misses ? 6 : 2); round++) {
-      const order = [...Array(14).fill(0), ...Array(12).fill(1), 2, 2].sort(() => Math.random() - 0.5)
+      const order = [...Array(12).fill(0), ...Array(10).fill(1), ...Array(8).fill(2)].sort(() => Math.random() - 0.5)
       for (const [i, k] of order.entries()) {
-        await sleep(i < 8 ? 40 : 110)
+        await sleep(i < 8 ? 90 : 60)
         const ok = !misses && k < 2 && Math.random() < (k ? 0.45 : 0.2)
         lanes[k].tries.push(ok)
         if (!step({ stage: 'search', lanes })) return
@@ -229,9 +252,9 @@ export function createDemoBackend(): Backend {
     }
     if (misses) return void step({ stage: 'failed', error: 'nothing' })
     if (!step({ stage: 'confirm' })) return
-    await sleep(3000)
+    await sleep(1600)
     if (!step({ stage: 'upload' })) return
-    await sleep(3500)
+    await sleep(3000)
     if (!scanRunning(warpScan)) return
     const save = (name: string, wireguard: boolean, ms: number): string => {
       const old = servers.find((s) => s.id === repair && !!s.warp?.wireguard === wireguard) ?? servers.find((s) => s.warp && !!s.warp.wireguard === wireguard && s.group === 'WARP')
@@ -311,7 +334,7 @@ export function createDemoBackend(): Backend {
   function moveIfFaster(liveId: string, list: ServerView[]) {
     const live = servers.find((s) => s.id === liveId)
     if (!live || conn.live_id !== liveId || live.real?.result !== 'ok') return
-    const best = list.filter((s) => s.id !== liveId && s.real?.result === 'ok').sort((a, b) => (a.real as { ms: number }).ms - (b.real as { ms: number }).ms)[0]
+    const best = list.filter((s) => s.id !== liveId && !s.by_hand && s.real?.result === 'ok').sort((a, b) => (a.real as { ms: number }).ms - (b.real as { ms: number }).ms)[0]
     const [from, to] = [live.real.ms, best?.real?.result === 'ok' ? best.real.ms : Infinity]
     if (!best || from < to * 2 || from - to < 150) return
     Object.assign(conn, { live_id: best.id, verified_ms: to })
@@ -320,6 +343,14 @@ export function createDemoBackend(): Backend {
   }
 
   let connGen = 0
+  // Like the engine: a server the app chose itself is replaced by the best of the others.
+  async function tryNext(failed: ServerView, gen: number) {
+    await sleep(1200)
+    const next = servers.flatMap((s) => (s !== failed && !s.by_hand && s.real?.result === 'ok' ? [{ s, ms: s.real.ms }] : [])).sort((a, b) => a.ms - b.ms)[0]
+    if (!next || gen !== connGen) return
+    emit({ type: 'notice', level: 'info', title: `Connecting to ${next.s.name}`, detail: `${failed.name} didn't answer`, kind: 'trying_next', server: next.s.name, kept: failed.name })
+    void connect({ type: 'connect', id: next.s.id })
+  }
   async function connect(r: Req<'connect'>) {
     const s = servers.find((x) => x.id === r.id)
     if (!s) throw new Error('That server is gone')
@@ -330,7 +361,7 @@ export function createDemoBackend(): Backend {
     const gen = ++connGen
     await sleep(900)
     if (gen !== connGen) return null
-    const res = outcome(s)
+    const res: LastResult = FAIL === 'once' && gen === 1 ? { result: 'failed', reason: 'Timed out after 6 s' } : outcome(s)
     conn.target_id = null
     if (CAUSE) {
       Object.assign(conn, { phase: 'off', live_id: null, since: null, verified_ms: null })
@@ -346,7 +377,13 @@ export function createDemoBackend(): Backend {
         log('error', 'app', `Couldn't reach ${s.name}: still connected through ${prev.name}`)
       } else {
         Object.assign(conn, { phase: 'off', live_id: null, since: null, verified_ms: null })
-        emit({ type: 'notice', level: 'error', title: `Couldn't connect to ${s.name}`, detail: 'reason' in res ? res.reason : null, kind: 'connect_failed', server: s.name, ...diagnosis(res) })
+        const d = diagnosis(res)
+        emit({ type: 'notice', level: 'error', title: `Couldn't connect to ${s.name}`, detail: 'reason' in res ? res.reason : null, kind: 'connect_failed', server: s.name, ...d })
+        if ('diagnosis' in d) {
+          s.real = res
+          s.tested_at = Date.now()
+          if (r.auto && settings.auto_switch) void tryNext(s, gen)
+        }
         log('error', 'app', `Couldn't connect to ${s.name}: ${'reason' in res ? res.reason : ''}`)
       }
     } else {
@@ -366,6 +403,8 @@ export function createDemoBackend(): Backend {
 
   async function importServers(r: Req<'import'>): Promise<ImportSummary> {
     if (r.source.from === 'v2rayn' || r.source.from === 'app') throw new Error('Importing from v2rayN works in the desktop app')
+    // An address with "hwid" in it acts like a provider with a device limit.
+    if (r.source.from === 'url' && r.source.url.includes('hwid') && !r.source.device_id) throw new Error(NEEDS_DEVICE_ID)
     if (r.source.from === 'url') throw new Error('Subscriptions are fetched by the engine in the desktop app')
     if (r.source.from === 'file') throw new Error('Config files are read by the engine in the desktop app')
     let added = 0
@@ -614,6 +653,7 @@ export function createDemoBackend(): Backend {
           x.filter = f || null
         }
         if (req.entry != null) x.entry = req.entry || null
+        if (req.device_id != null) x.device_id = req.device_id
         pushState()
         return null
       }
@@ -632,9 +672,40 @@ export function createDemoBackend(): Backend {
         pushState()
         return null
       }
+      case 'scan_clean_ips': {
+        const v = servers.find((x) => x.id === req.id)
+        if (!v?.cdn) throw new Error('Only TLS servers over WebSocket, gRPC, XHTTP or HTTPUpgrade can move to another Cloudflare address')
+        await sleep(2500)
+        return [
+          { ip: '104.18.41.7', ms: 182 },
+          { ip: '172.67.143.20', ms: 207 },
+          { ip: '188.114.98.161', ms: 264 },
+        ]
+      }
+      case 'cancel_clean_scan':
+        return null
+      case 'use_clean_ip': {
+        const v = servers.find((x) => x.id === req.id)
+        if (!v) throw new Error('That server no longer exists')
+        log('info', 'app', `Moved ${v.name} to ${req.ip}`)
+        pushState()
+        return { id: v.id }
+      }
+      case 'check_services': {
+        const v = servers.find((x) => x.id === req.id)
+        if (!v) throw new Error('That server no longer exists')
+        await sleep(900)
+        const down = v.real?.result === 'failed'
+        return [
+          { service: 'telegram', reach: down ? 'fails' : 'opens', ms: 410 },
+          { service: 'youtube', reach: down ? 'fails' : 'opens', ms: 230 },
+          { service: 'instagram', reach: down ? 'fails' : 'opens', ms: 380 },
+          { service: 'chatgpt', reach: down ? 'fails' : v.name.includes('Tehran') ? 'refused' : 'opens', ms: 520 },
+        ]
+      }
       case 'cert_fingerprint': {
         const v = servers.find((x) => x.id === req.id)
-        if (!v?.can_pin) throw new Error('Only TLS servers whose link turns certificate checks off can be trusted this way')
+        if (!v?.can_pin && !v?.pinned) throw new Error('Only TLS servers whose link turns certificate checks off can be trusted this way')
         await sleep(600)
         return { sha256: [...v.id.repeat(8)].map((c) => c.charCodeAt(0).toString(16).slice(-1)).join('').padEnd(64, 'a').slice(0, 64) }
       }
@@ -642,6 +713,7 @@ export function createDemoBackend(): Backend {
         const v = servers.find((x) => x.id === req.id)
         if (!v) throw new Error('That server no longer exists')
         v.can_pin = false
+        v.pinned = true
         if (v.real?.result === 'failed') v.real = null
         log('info', 'app', `Trusted the certificate of ${v.name}`)
         pushState()

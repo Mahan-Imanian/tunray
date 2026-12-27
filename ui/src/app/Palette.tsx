@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
-import { Command } from 'cmdk'
+import { useMemo, useState } from 'react'
+import { Command, defaultFilter } from 'cmdk'
 import { Activity, CircleGauge, Moon, ShieldCheck, Sun, SunMoon, RefreshCw, Gauge, LayoutDashboard, Monitor, Play, Plug, Plus, Power, Route, ScrollText, Server, Settings2, Trash2, Zap } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import type { Page } from './pages/common'
-import type { Row } from './rows'
+import { matchesSearch, type Row } from './rows'
 import type { Mode } from './types'
 import { ms, t } from './i18n'
 import { setThemePref, useDark, useThemePref, type ThemePref } from './theme'
@@ -19,7 +20,7 @@ type Props = {
   mode: Mode
   fastest: Row | undefined
   go: (p: Page) => void
-  connect: (id: string) => void
+  connect: (id: string, opts?: { auto?: boolean }) => void
   disconnect: () => void
   testAll: () => void
   /** Download speed of the selected servers, how many that is, and of the live connection when there is one. */
@@ -54,26 +55,51 @@ const themes = (): [ThemePref, string, typeof Server, string][] => [
   ['dark', t('Use the dark theme'), Moon, 'dark'],
 ]
 
+/** Servers shown before anything is typed, and at most while searching. */
+const FASTEST = 8
+const MATCHES = 50
+
+// The servers are already matched by name and cut to the fastest, so cmdk only ranks them, below a command that fits.
+const rank: typeof defaultFilter = (value, search, keywords) => Math.max(value.startsWith('server ') ? 0.1 : 0, defaultFilter(value, search, keywords))
+
 export function Palette(p: Props) {
   const dark = useDark()
-  const themePref = useThemePref()
-  const run = (f: () => void) => () => {
-    p.onOpenChange(false)
-    f()
-  }
-  const working = p.servers.filter((s) => s.result === 'ok' || s.result === 'slow')
   return (
     <Dialog open={p.open} onOpenChange={p.onOpenChange}>
       <DialogContent className={`hy-dlg hy-cmd${dark} sm:max-w-[560px]`} showCloseButton={false}>
         <DialogTitle className="sr-only">{t('Command palette')}</DialogTitle>
-        <Command label={t('Command palette')} loop>
-          <Command.Input autoFocus placeholder={t('Type a command or a server name')} />
+        <Commands {...p} />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** Exists only while the palette is open. */
+function Commands(p: Props) {
+  const themePref = useThemePref()
+  const [q, setQ] = useState('')
+  const run = (f: () => void) => () => {
+    p.onOpenChange(false)
+    f()
+  }
+  const working = useMemo(() => p.servers.filter((s) => s.result === 'ok' || s.result === 'slow').sort((a, b) => (a.delay ?? 1e9) - (b.delay ?? 1e9)), [p.servers])
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const found = words.length
+    ? working.filter((s) => {
+        const text = `connect ${t('Connect to {name}', { name: s.name })}`.toLowerCase()
+        return words.every((w) => text.includes(w) || matchesSearch(s, w))
+      })
+    : working
+  const shown = found.slice(0, words.length ? MATCHES : FASTEST)
+  return (
+        <Command label={t('Command palette')} loop filter={rank}>
+          <Command.Input autoFocus value={q} onValueChange={setQ} placeholder={t('Type a command or a server name')} />
           <Command.List>
             <Command.Empty>{t('Nothing matches.')}</Command.Empty>
             <Command.Group heading={t('Connection')}>
               {p.phase !== 'on' &&
                 p.fastest && (
-                  <Command.Item value={`connect fastest ${p.fastest.name}`} keywords={[t('Connect to the fastest')]} onSelect={run(() => p.connect(p.fastest!.id))}>
+                  <Command.Item value={`connect fastest ${p.fastest.name}`} keywords={[t('Connect to the fastest')]} onSelect={run(() => p.connect(p.fastest!.id, { auto: true }))}>
                     <Zap size={15} />
                     {t('Connect to the fastest')}
                     <span className="cmd-meta">
@@ -154,8 +180,8 @@ export function Palette(p: Props) {
                   <kbd className="cmd-key">Ctrl U</kbd>
                 </Command.Item>
               )}
-              {working.map((s) => (
-                <Command.Item key={s.id} value={`connect ${s.name} ${s.group} ${s.protocol} ${s.transport}`} keywords={[t('Connect to {name}', { name: s.name })]} onSelect={run(() => p.connect(s.id))} disabled={p.liveId === s.id}>
+              {shown.map((s) => (
+                <Command.Item key={s.id} value={`server ${s.id}`} keywords={[t('Connect to {name}', { name: s.name })]} onSelect={run(() => p.connect(s.id))} disabled={p.liveId === s.id}>
                   <Gauge size={15} />
                   {p.liveId === s.id ? t('Connected to {name}', { name: s.name }) : t('Connect to {name}', { name: s.name })}
                   <span className="cmd-meta">
@@ -163,6 +189,11 @@ export function Palette(p: Props) {
                   </span>
                 </Command.Item>
               ))}
+              {words.length > 0 && found.length > shown.length && (
+                <Command.Item value="server more" disabled>
+                  {t('{n} more match. Type more of the name to narrow it down.', { n: found.length - shown.length })}
+                </Command.Item>
+              )}
             </Command.Group>
             <Command.Group heading={t('Appearance')}>
               {themes().map(([id, label, Icon, words]) => (
@@ -184,7 +215,5 @@ export function Palette(p: Props) {
             </Command.Group>
           </Command.List>
         </Command>
-      </DialogContent>
-    </Dialog>
   )
 }

@@ -270,9 +270,14 @@ pub fn is_elevated() -> bool {
 /// `our_proxy` is true while this app owns the Windows proxy setting.
 #[cfg(windows)]
 pub fn scan(our_proxy: bool) -> Vec<Conflict> {
-    let adapters = adapters().unwrap_or_default();
+    scan_with(&adapters().unwrap_or_default(), our_proxy)
+}
+
+/// `scan` with the adapters already read.
+#[cfg(windows)]
+pub fn scan_with(adapters: &[Adapter], our_proxy: bool) -> Vec<Conflict> {
     let foreign = if our_proxy { None } else { crate::sysproxy::read_system().ok().filter(|s| s.enable == 1).and_then(|s| s.server) };
-    conflicts(&adapters, foreign.as_deref())
+    conflicts(adapters, foreign.as_deref())
 }
 
 /// On Android the app reports the network the phone is on.
@@ -286,6 +291,11 @@ pub fn adapters() -> anyhow::Result<Vec<Adapter>> {
 
 #[cfg(not(windows))]
 pub fn scan(_our_proxy: bool) -> Vec<Conflict> {
+    Vec::new()
+}
+
+#[cfg(not(windows))]
+pub fn scan_with(_adapters: &[Adapter], _our_proxy: bool) -> Vec<Conflict> {
     Vec::new()
 }
 

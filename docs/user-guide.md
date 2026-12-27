@@ -62,7 +62,10 @@ they are:
   `trojan://`, `ss://`, `hysteria2://` or `hy2://`, `wireguard://`,
   `socks://` or `socks5://`), a base64 list, a whole Clash (Mihomo) YAML,
   sing-box JSON or Xray JSON config, or an `https://` subscription address.
-  The box tells you what it recognised before you add it.
+  The box tells you what it recognised before you add it. "Open in app" links
+  from a provider's page work too, such as `hiddify://import/…`,
+  `clash://install-config?url=…` or `sing-box://import-remote-profile?url=…`:
+  TunRay adds the subscription inside.
 - **Config file.** Drop or open one or more OpenVPN `.ovpn` or Xray `.json`
   files at once (pasting a config's text in the box above works too). Dropping them anywhere
   on the main window also works, and several screenshots of QR codes can come
@@ -139,6 +142,18 @@ is blocked shows as failed, not as working.
   servers only move when you change the sort. Connecting or switching leaves
   them where they are.
 - A server is only marked failed if a second, calmer try fails too.
+- Through each server that answers, a real test also downloads 64 KB and
+  uploads 32 KB from Cloudflare's speed test. A server whose data stops after
+  the first few packets shows as failed: filters in Iran often let a
+  connection start and then stall it, so a server can answer quickly and still
+  carry nothing. If Cloudflare's speed test can't be reached through a server
+  at all, as with servers that refuse speed test sites, only its delay counts.
+  This uses about 100 KB per working server. **Check that data flows** in
+  **Settings › Testing** turns it off.
+- Results are kept for each network. When this PC joins another network, the
+  list shows what was last measured there, and servers not tested there yet
+  show no result. TunRay keeps the results of up to 8 other networks, told
+  apart by a salted hash made on this PC that never leaves it.
 - Delay is the faster of two requests over one open connection, the way v2rayN
   measures it, so numbers compare across apps.
 - While another VPN is connected, tests go out through your real network
@@ -155,8 +170,10 @@ is blocked shows as failed, not as working.
   server after <kbd>Ctrl</kbd> <kbd>A</kbd>, Ctrl-click or Shift-click.
 - **Clean up** next to the filters removes every server whose last test failed,
   except the one you're connected to. **Settings › Testing** can do this after
-  each test instead; it's skipped when nothing worked, so a dropped connection
-  never empties your list.
+  each test instead, only for servers that failed in that test. It's skipped
+  when nothing worked, so a dropped connection never empties your list.
+- Search finds servers by name, group, protocol and transport, and by country
+  when the name has a flag or a country code such as `DE`.
 
 The test address, how many servers run at once and how long to wait are in
 **Settings › Testing**.
@@ -228,6 +245,20 @@ that serves a file. `{bytes}` in the address is replaced with the size, and
 an address without it is downloaded until the size or the time limit is
 reached. **Use Cloudflare** puts the default back.
 
+### Services
+
+**Check services** in the details panel opens Telegram, YouTube, Instagram and
+ChatGPT through the selected server and shows each one as:
+
+- **Opens**, with the time it took.
+- **Refuses this country**: the service answered with 403 or 451, which is
+  how it turns away the country the server's traffic leaves from. ChatGPT
+  does this for some countries.
+- **Doesn't open**: no answer within the test time limit (at least 8 seconds).
+
+It runs only when you click it, and needs no connection. OpenVPN servers
+can't be checked this way, since they run in VPN mode only.
+
 ## Connect
 
 Double-click a server, press <kbd>Enter</kbd>, or press **Connect** in the
@@ -247,6 +278,15 @@ point, and the connection stops at once.
 When a connect fails because of something on this PC, such as a taken port, a
 firewall or a stopped service, the message says what happened and what to do
 next. A taken port comes with a button to **Settings › Local ports**.
+
+When TunRay picked the server itself (**Connect** to the fastest, in the
+window or with <kbd>Ctrl</kbd> <kbd>K</kbd>, or when TunRay opens) and it doesn't
+answer, TunRay tests your other servers and connects to the next one that
+works. A message says so. A server you pick yourself is never replaced: the
+message then offers **Connect to the fastest**. This needs **Settings ›
+Automatic switching › Recover on its own**, and it doesn't run while your internet is
+down. It tests up to 64 servers: the ones in the same group first, then servers
+of other groups that worked in their last test. OpenVPN servers are left out.
 
 **OpenVPN servers** connect in VPN mode only; in App ports or Whole PC, TunRay
 says so instead of trying. If the server asks for a username and password,
@@ -278,7 +318,39 @@ the fastest, since sites are more likely to see the same exit. It notices within
 nothing comes back, and also from the check every 30 seconds. While nothing
 answers it keeps trying every 10 seconds, then every 30, with servers that
 haven't had a turn yet in a big group. After sleep or a network change it starts the connection afresh.
-Turn the moving off with **Settings › Connection › Recover on its own**.
+Turn the moving off with **Settings › Automatic switching › Recover on its own**.
+
+### Choosing where TunRay may switch
+
+**Settings › Automatic switching** sets which servers TunRay may use when it
+changes the server by itself: recovery, going back to your group, moving to a
+faster server, retries while the kill switch blocks traffic, and **Fastest**. A
+server you pick yourself always connects.
+
+- **Never switch to my own country** is on by default. It skips servers that
+  show sites the country you're in, WARP included. If you connected to a
+  server in your own country yourself, or have no others, those servers stay
+  allowed.
+- **Your country** is read over your own internet while no VPN is on. Until
+  that works, TunRay goes by the time zone of Windows when it belongs to one
+  country, such as Iran. You can also pick it yourself. When it isn't known,
+  Settings says that the rule isn't working.
+- **Countries to switch to**: any, the same as the server you connected to, or
+  only the ones you list.
+- **Countries to never switch to** are skipped whatever the other rules allow.
+- **Groups to switch to**: any, the same group, or only the ones you list.
+
+A name such as "DE 1" doesn't prove where a server is, so TunRay reads the
+country through the server before it moves there. When a rule depends on the
+country and it can't be read, that server isn't used. While the kill switch
+blocks traffic nothing can be tested first, so TunRay goes by the country it
+read before, or else the name. If a server TunRay picked turns out to be in the
+wrong country, it looks for another.
+
+When no allowed server answers, TunRay stays on the one you have, keeps
+checking, and tells you how many working servers the rules left out. To make
+sure no app uses your own connection meanwhile, use the
+[kill switch](#kill-switch).
 
 Switching to another Xray server, by hand or on its own, changes the running
 connection in place. In App ports and Whole PC the local ports stay open; in
@@ -395,6 +467,15 @@ filter them. Leave them off unless servers fail only on such a network.
   (`unsafe`), is the easiest to spot and lets a link's cipher suites apply. Hysteria2 servers don't use
   it.
 
+- **Find a split that works on its own** (on by default): when a TLS or
+  REALITY server fails a test, its second try runs as it is, with **Split the
+  TLS hello** and, for TLS servers, with F&F, all at once. The first of those
+  that works, in that order, is kept for that server on this network and used
+  whenever it connects there, and the server shows a **split** or **F&F** tag.
+  A later test that finds it working as it is clears it. Servers whose link
+  brings its own splits, and servers behind an entry server, are left as they
+  are.
+
 Links from PattN, PattNG and Free-Configs keep the splits (`fm`), cipher
 suites (`cs`), curves (`cp`) and `unsafe` fingerprint they carry, and so do
 Xray configs with a `finalmask` fragment or `cipherSuites`. A link's own
@@ -411,7 +492,7 @@ and reinstalling TunRay updates the service.
 then changes port every 30 seconds, or as often as the link's `hop-interval`
 says (from 5 seconds up). The server list tags such servers **port hopping**.
 The server has to accept every port in the list, usually by forwarding the
-range to one port.
+range to one port. It works together with salamander and gecko obfuscation.
 
 **Servers with their own certificate.** Some links say `insecure=1` because
 the server uses a certificate no browser would trust. Xray no longer accepts
@@ -422,17 +503,20 @@ asks before trusting it. Trust it only if you expect this server to use its
 own certificate. If someone on the network was in the way just then, the
 certificate is theirs, so compare it with the fingerprint your provider gives
 if you can. Once trusted, TunRay accepts that certificate and no other, and
-tests the server again. Updating the subscription keeps the trusted
+tests the server again. When the server gets a new certificate, disconnect from it and pick **Trust a
+new certificate…** in its menu. A pin the provider's link brings can't be
+replaced this way. Updating the subscription keeps the trusted
 certificate as long as the provider's link still says `insecure=1`. This works for servers over TCP. A Hysteria2 link
-with `insecure=1` needs a new link with `pcs` from your provider.
+with `insecure=1` needs a new link with `pinSHA256` or `pcs` from your provider.
 
 **Cloudflare WARP.** Open **Add servers › WARP** and press **Set up WARP**.
 TunRay asks Cloudflare for a set of WARP keys for this PC, tries many ways to
 reach WARP on your internet (WireGuard, HTTP/2 and HTTP/3, each with different
 addresses, ports or site names), connects again with the best ones to see that
-they hold, and sends some data through them. It took 21 to 42 seconds on the
-network it was tested on and uses about 10 MB. You can close the
-panel while it looks, and the result waits there.
+they hold, and sends some data through them. It usually takes 10 to 20 seconds,
+longer where little gets through, and uses up to about 10 MB. A picture shows
+each try leaving this PC and stopping at your network or reaching Cloudflare.
+You can close the panel while it looks, and the result waits there.
 
 What works is saved in the group **WARP**: the best one, and a spare of the
 other kind when both WireGuard and HTTP/2 or HTTP/3 got through. Press
@@ -464,7 +548,9 @@ On metered connections it only looks after WARP fails. **Settings › Keep WARP
 working on every network** turns this off. **WARP settings…** shows when the
 current network was last checked and what works there. You can still press
 **Find what works** in the message, or **Find what works here…** in the
-server's menu, to look right away.
+server's menu, to look right away. What a setup you run or a change you make
+by hand finds becomes the network's first choice, so TunRay never puts back an
+older one over it.
 
 **Set it up by hand** adds one the way you want it. Pick:
 
@@ -497,6 +583,23 @@ subscription's **Entry server** so the subscription's servers are reached
 through WARP (see
 [Subscriptions](#subscriptions)).
 
+### Clean Cloudflare address
+
+Many servers sit behind Cloudflare and are reached by their domain: TLS over
+WebSocket, gRPC, XHTTP or HTTPUpgrade. Networks slow or block some of
+Cloudflare's addresses and not others, so such a server can work again at
+another address of the same network. Right-click it and pick **Find a clean
+Cloudflare address…**. TunRay tests the server at 96 random addresses from
+Cloudflare's published ranges, one per /24, keeping its domain as SNI and
+Host, and lists the 5 fastest that worked. **Use** moves the server to that
+address and tests it again. The menu item shows only for servers this can
+work for: not for a server behind an entry server, on a port Cloudflare
+doesn't serve (it serves 443, 2053, 2083, 2087, 2096 and 8443), at an address
+outside Cloudflare's ranges, or while you're connected to it. A server whose
+address is a domain may still be behind another CDN; then none of the
+addresses work. A subscription's server keeps the new address when the subscription
+updates, as long as the provider still lists it.
+
 ## Subscriptions
 
 A subscription is a provider address TunRay downloads again to keep the list
@@ -514,12 +617,17 @@ current. Add one by pasting its `https://` address in **Add servers**.
   are removed, except the one you're connected to.
 - When the provider sends them, the subscription shows its title, traffic
   used, expiry date and support links, and warns 3 days before expiry and at
-  90% of the traffic.
-- **Options…** in a subscription's menu sets two things for it, and saving
+  90% of the traffic. Pick its group to see the traffic and expiry above the
+  server list.
+- **Options…** in a subscription's menu sets four things for it, and saving
   updates it once:
   - **User-Agent**: what TunRay tells the provider it is. Some providers send
     a different list to each app, for example only to `clash`. Leave it empty
     to send TunRay's own.
+  - **Send a device id**: for providers that limit how many devices use a
+    subscription. The id is a random-looking value that stays the same for
+    this provider and differs for every other one. It's off until you turn it
+    on, and when a provider asks for it, the message offers to send it.
   - **Only keep servers whose name matches**: a regular expression on server
     names, case ignored, such as `Germany|NL`. Start it with `!` to drop the
     servers that match instead, such as `!expire|traffic` for the info lines
@@ -539,13 +647,15 @@ current. Add one by pasting its `https://` address in **Add servers**.
 
 **Rules** decides which sites go through the server, go direct, or are blocked.
 
-- **Presets:** Iranian sites (sites under `.ir` and large Iranian sites on
-  other domains such as Digikala and Aparat), Chinese sites (`.cn`), Russian
-  sites (`.ru`, `.рф`) and a short ad and tracker block list.
+- **Presets:** Iranian sites (`.ir`, `.ایران` and Iranian sites on other
+  domains such as Digikala, Aparat and Snapp), Chinese sites (`.cn` and large
+  services such as WeChat, Taobao and Bilibili), Russian sites (`.ru`, `.su`,
+  `.рф` and large services such as VK, Yandex and Ozon) and a short ad and
+  tracker block list. The lists are built in and change only with the app.
 - **Your own rules:** type a site or address. `example.com` covers the site
   and its subdomains. You can also write `full:example.com` (that name only),
   `keyword:example` (any name containing it), or an IP address or range such
-  as `10.0.0.0/8`.
+  as `10.0.0.0/8`. Names in other scripts, such as `пример.рф`, work as typed.
 - **App rules:** **Pick an app** lists the apps running now, with each app's
   own icon and name. Search it by name, file or folder, and pick one with the
   mouse or the keyboard. You can also browse for any `.exe`. You can also type a name such as `Telegram.exe`. Everything that
@@ -660,7 +770,10 @@ with other keys or the same ones once that app is closed, turns it back on. Some
 | <kbd>Ctrl</kbd> <kbd>U</kbd> | Update subscriptions |
 | <kbd>Ctrl</kbd> <kbd>T</kbd> | Test the selected servers |
 | <kbd>Ctrl</kbd> <kbd>A</kbd> | Select every server shown |
-| <kbd>↑</kbd> <kbd>↓</kbd> | Move through servers |
+| <kbd>↑</kbd> <kbd>↓</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd> <kbd>Home</kbd> <kbd>End</kbd> | Move through servers |
+| <kbd>Shift</kbd> with those keys | Select a range of servers |
+| <kbd>Space</kbd> | Add the server to the selection, or take it out |
+| <kbd>Shift</kbd> <kbd>F10</kbd> or the menu key | Open the server's menu |
 | <kbd>Enter</kbd> | Connect to the selected server |
 | <kbd>F2</kbd> | Rename the selected server |
 | <kbd>Del</kbd> | Remove the selected server (press twice) |
@@ -698,7 +811,11 @@ shows the new version and links to the download.
 TunRay has no accounts or telemetry. It connects to your servers, downloads
 your subscriptions, and fetches the test address. After each connect it asks
 Cloudflare's `1.1.1.1`, through the server, which IP address and country sites
-see, and shows them in the server's panel. When a connection fails it
+see, and shows them in the server's panel. While a
+[switching rule](#choosing-where-tunray-may-switch) needs countries, tests ask the
+same through each server that answers, and TunRay asks once over your own
+internet, while no VPN is on, to learn your country. That is repeated when
+the network changes and every 6 hours. When a connection fails it
 also makes one direct request to the test address and one TCP connection to
 `1.1.1.1:443`, to tell whether your internet, your network or the server is
 the problem. In VPN mode, name lookups go through your server to Google: as
@@ -709,9 +826,16 @@ changed) when OpenVPN runs on its own. The plain lookups can be read by the
 server and the networks after it. While the [kill switch](#kill-switch) is on, the
 TunRay service looks up server names over HTTPS from Cloudflare and Google
 outside the tunnel, so those two see the names of the servers you connect to.
-When you run a [speed test](#download-speed), it downloads from Cloudflare's
+**Check services** opens `web.telegram.org`, `www.youtube.com`,
+`www.instagram.com` and `api.openai.com` through that server, only when you
+click it. **Find a clean Cloudflare address** connects to the server through
+about 100 Cloudflare addresses, with your server's own domain.
+Real tests download 64 KB from and upload 32 KB to Cloudflare's speed test
+(`speed.cloudflare.com`) through each server that answers, unless **Check
+that data flows** is off. When you run a [speed test](#download-speed), it downloads from Cloudflare's
 speed test (`speed.cloudflare.com`) or the address you set, through the
-servers being tested. When you set up [WARP](#censored-networks), it gets keys
+servers being tested. When Windows can't find a subscription's address, TunRay
+looks that name up at Cloudflare (`1.1.1.1`) and Google (`8.8.8.8`). When you set up [WARP](#censored-networks), it gets keys
 from Cloudflare and sends it up to about 10 MB of test data, outside any VPN.
 **New IP** asks Cloudflare (`1.1.1.1`) for your WARP address, through WARP.
 It also checks GitHub for new versions, as described in [Updates](#updates).
@@ -744,8 +868,9 @@ a reset or a reinstall.
   such as ports, tests and censorship. The connection mode stays as it is.
 - A backup from a newer TunRay is refused, and so is any file that isn't a
   TunRay backup. Nothing changes then.
-- After a Replace, the previous files stay in the data folder as `.bak` files
-  until the next change.
+- Before a Replace, your current list is saved as a backup in your Downloads
+  folder, and the message after the restore names the file. Restore that file
+  with Replace to undo it.
 
 ## Uninstall
 

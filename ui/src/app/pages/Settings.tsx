@@ -7,7 +7,7 @@ import { ERROR_MS } from '../notify'
 import { isTauri, openLink, revealReport, setAutostart, setTraySpeed } from '../backend'
 import { UpdateCard } from '../UpdateUI'
 import { useUpdates } from '../updates'
-import { Archive, Cable, Check, Cpu, EyeOff, FileDown, Gauge, Heart, Info, Keyboard, Languages, LifeBuoy, Lock, Monitor, Plug, Rss, ShieldCheck, SunMoon, Waypoints, X } from 'lucide-react'
+import { Archive, Cable, Check, Cpu, EyeOff, FileDown, Gauge, Heart, Info, Keyboard, Languages, LifeBuoy, Lock, Monitor, Plug, Route, Rss, ShieldCheck, SunMoon, Waypoints, X } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { Choice, StateGlyph } from '../controls'
 import { MODE_LABEL, modeOf, type PageCtx } from './common'
@@ -16,6 +16,7 @@ import { Picker } from '../Picker'
 import { useEdges } from '../useEdges'
 import { useSettings, useShellPrefs } from './useSettings'
 import { Subscriptions } from './Subscriptions'
+import { Switching } from './Switching'
 import { GlobalShortcuts } from './Hotkeys'
 import { BackupRows } from './Backup'
 import logo from '../../assets/tunray.png'
@@ -29,6 +30,7 @@ const SECTIONS = [
   { id: 'language', get label() { return t('Language') }, icon: Languages },
   { id: 'appearance', get label() { return t('Appearance') }, icon: SunMoon },
   { id: 'connection', get label() { return t('Connection') }, icon: Waypoints },
+  { id: 'switching', get label() { return t('Automatic switching') }, icon: Route },
   { id: 'subscriptions', get label() { return t('Subscriptions') }, icon: Rss },
   { id: 'ports', get label() { return t('Local ports') }, icon: Cable },
   { id: 'testing', get label() { return t('Testing') }, icon: Gauge },
@@ -399,7 +401,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
               </div>
             </Section>
 
-            <Section id="connection" title={t('Connection')} desc={t('Who uses the connection once you connect. You can also switch this from Ctrl K.')}>
+            <Section id="connection" title={t('Connection')} desc={t('Who uses the connection once you connect.')}>
               <div className="tiles" role="radiogroup" aria-label={t('Who uses the connection')} onKeyDown={tileKeys}>
                 <button className="tile" role="radio" tabIndex={mode === 'ports' ? 0 : -1} aria-checked={mode === 'ports'} disabled={ctx.engineDown || (blocked && mode !== 'ports')} onClick={() => mode !== 'ports' && void setMode('ports')}>
                   <span className="tile-ic">
@@ -447,13 +449,6 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     <small>{t('Printers, shared folders and other devices on your network keep working while traffic is blocked.')}</small>
                   </span>
                   <Switch checked={!!settings?.kill_switch && (settings.kill_switch_lan ?? true)} disabled={disabled || !killUsable || !settings?.kill_switch} onCheckedChange={(v) => put({ kill_switch_lan: v })} aria-label={t('Let the local network through')} className={SWITCH_CLS} />
-                </label>
-                <label className="srow">
-                  <span>
-                    <b>{t('Recover on its own')}</b>
-                    <small>{t('If your server stops answering, or after sleep or a network change, TunRay reconnects it, then tries the other servers in its group. It uses another group only when none of them answers, and goes back once they do. The connection stays up until a replacement answers.')}</small>
-                  </span>
-                  <Switch checked={settings?.auto_switch ?? true} disabled={disabled} onCheckedChange={(v) => settings && save({ ...settings, auto_switch: v }, v ? t('Automatic recovery is on') : t('Automatic recovery is off: the app only reconnects the same server'))} aria-label={t('Recover on its own')} className={SWITCH_CLS} />
                 </label>
                 <label className="srow">
                   <span>
@@ -525,6 +520,10 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                   <BypassField value={settings?.bypass ?? ''} disabled={disabled} onCommit={(v) => put({ bypass: v }, t('Exceptions saved'))} />
                 </div>
               </div>
+            </Section>
+
+            <Section id="switching" title={t('Automatic switching')} desc={t('Where TunRay may take your connection when it changes the server by itself. A server you pick yourself always connects.')}>
+              <Switching settings={settings} servers={ctx.snap?.servers ?? []} home={ctx.snap?.home_country ?? null} disabled={disabled} put={put} switchClass={SWITCH_CLS} />
             </Section>
 
             <Section id="subscriptions" title={t('Subscriptions')} desc={t('Provider links the app downloads again to keep your server list current.')}>
@@ -658,6 +657,13 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     className={SWITCH_CLS}
                   />
                 </label>
+                <label className="srow">
+                  <span>
+                    <b>{t('Check that data flows')}</b>
+                    <small>{t('A real test also downloads 64 KB and uploads 32 KB through each server that answers, so one whose data stops after the first few packets shows as failed. Uses about 100 KB per working server.')}</small>
+                  </span>
+                  <Switch checked={settings?.check_flow ?? true} disabled={disabled} onCheckedChange={(v) => put({ check_flow: v })} aria-label={t('Check that data flows')} className={SWITCH_CLS} />
+                </label>
                 <div className="srow">
                   <span>
                     <b>{t('Remove failed servers after a test')}</b>
@@ -776,6 +782,13 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     <small>{t("Try this when servers behind Cloudflare fail only on some mobile networks. It splits the start of each connection twice, in place of the split above, for TLS servers over TCP whose link sets no split of its own. Also known as F&F. A server that isn't behind Cloudflare may refuse it.")}</small>
                   </span>
                   <Switch checked={settings?.ff ?? false} disabled={disabled} onCheckedChange={(v) => put({ ff: v })} aria-label={t('Stronger split for Cloudflare servers')} className={SWITCH_CLS} />
+                </label>
+                <label className="srow">
+                  <span>
+                    <b>{t('Find a split that works on its own')}</b>
+                    <small>{t('When a TLS server fails a test, it is tried again with the split and with F&F. What works is kept for that server on this network and used when it connects. Servers whose link sets its own split are left as they are.')}</small>
+                  </span>
+                  <Switch checked={settings?.try_splits ?? true} disabled={disabled} onCheckedChange={(v) => put({ try_splits: v })} aria-label={t('Find a split that works on its own')} className={SWITCH_CLS} />
                 </label>
                 <div className="srow">
                   <span>

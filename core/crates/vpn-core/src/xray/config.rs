@@ -81,7 +81,7 @@ impl Default for Tuning {
     }
 }
 
-fn stream(p: &Profile) -> Value {
+fn stream(p: &Profile) -> Result<Value, ConfigError> {
     let mut s = serde_json::Map::new();
     match &p.transport {
         Transport::Tcp { header, host, path } => {
@@ -115,7 +115,8 @@ fn stream(p: &Profile) -> Value {
         }
         Transport::Kcp { seed, header } => {
             s.insert("network".into(), json!("kcp"));
-            s.insert("kcpSettings".into(), json!({ "seed": seed.clone().unwrap_or_default(), "header": { "type": header.clone().unwrap_or_else(|| "none".into()) } }));
+            let masks = crate::antifilter::kcp_masks(seed.as_deref(), header.as_deref()).ok_or(ConfigError::Unsupported("This mKCP header type"))?;
+            s.insert("finalmask".into(), json!({ "udp": masks }));
         }
         Transport::Udp => {}
     }
@@ -158,7 +159,7 @@ fn stream(p: &Profile) -> Value {
     if let Some(masks) = crate::antifilter::link_masks(p) {
         s.insert("finalmask".into(), json!({ "tcp": masks }));
     }
-    Value::Object(s)
+    Ok(Value::Object(s))
 }
 
 pub fn outbound(p: &Profile, tag: &str) -> Result<Value, ConfigError> {
@@ -167,24 +168,24 @@ pub fn outbound(p: &Profile, tag: &str) -> Result<Value, ConfigError> {
         Protocol::Vless { id, flow, encryption } => json!({
             "protocol": "vless",
             "settings": { "vnext": [{ "address": p.address, "port": p.port, "users": [{ "id": id, "encryption": encryption, "flow": flow.clone().unwrap_or_default() }] }] },
-            "streamSettings": stream(p),
+            "streamSettings": stream(p)?,
         }),
         Protocol::Vmess { id, alter_id, security } => json!({
             "protocol": "vmess",
             "settings": { "vnext": [{ "address": p.address, "port": p.port, "users": [{ "id": id, "alterId": alter_id, "security": security }] }] },
-            "streamSettings": stream(p),
+            "streamSettings": stream(p)?,
         }),
         Protocol::Trojan { password } => json!({
             "protocol": "trojan",
             "settings": { "servers": [{ "address": p.address, "port": p.port, "password": password }] },
-            "streamSettings": stream(p),
+            "streamSettings": stream(p)?,
         }),
         // Xray has no SIP003 plugins (obfs-local, v2ray-plugin), and without one the server can only fail.
         Protocol::Shadowsocks { .. } if p.extra.get("plugin").is_some_and(|v| !v.trim().is_empty()) => return Err(ConfigError::Unsupported("Shadowsocks plugins")),
         Protocol::Shadowsocks { method, password } => json!({
             "protocol": "shadowsocks",
             "settings": { "servers": [{ "address": p.address, "port": p.port, "method": method, "password": password }] },
-            "streamSettings": stream(p),
+            "streamSettings": stream(p)?,
         }),
         Protocol::Wireguard { secret_key, peer_public_key, address, reserved, mtu } => {
             let mut o = json!({
@@ -203,7 +204,7 @@ pub fn outbound(p: &Profile, tag: &str) -> Result<Value, ConfigError> {
             o
         }
         Protocol::Masque { private_key, public_key, address, http2 } => {
-            let mut st = stream(p);
+            let mut st = stream(p)?;
             st["network"] = json!("masque");
             st["masqueSettings"] = json!({ "warp": { "privateKey": private_key, "publicKey": public_key, "address": address } });
             // Xray picks HTTP/2 from the ALPN alone, and HTTP/3 otherwise. QUIC can't take a browser fingerprint.
@@ -228,21 +229,26 @@ pub fn outbound(p: &Profile, tag: &str) -> Result<Value, ConfigError> {
             json!({
                 "protocol": if matches!(p.protocol, Protocol::Http { .. }) { "http" } else { "socks" },
                 "settings": { "servers": [server] },
-                "streamSettings": stream(p),
+                "streamSettings": stream(p)?,
             })
         }
         Protocol::Hysteria2 { password, obfs, obfs_password } => {
             // Xray runs Hysteria2 as the "hysteria" protocol, version 2, over its own QUIC transport.
-            let mut st = stream(p);
+            let mut st = stream(p)?;
             st["network"] = json!("hysteria");
             st["hysteriaSettings"] = json!({ "version": 2, "auth": password });
-            // Port hopping opens the sockets itself, so Xray takes it only as the first mask.
-            let mut masks: Vec<Value> = udphop_mask(p).into_iter().collect();
+            let mut masks: Vec<Value> = Vec::new();
             match (obfs.as_deref(), obfs_password) {
                 (None | Some("") | Some("none"), _) => {}
                 (Some("salamander"), Some(pw)) => masks.push(json!({ "type": "salamander", "settings": { "password": pw } })),
+                (Some("gecko"), Some(pw)) => {
+                    let (min, max) = crate::antifilter::gecko_sizes(p);
+                    masks.push(json!({ "type": "salamander", "settings": { "password": pw, "packetSize": format!("{min}-{max}") } }));
+                }
                 _ => return Err(ConfigError::Unsupported("This Hysteria2 obfuscation")),
             }
+            // Port hopping opens the sockets itself, so Xray takes it only as the last mask.
+            masks.extend(udphop_mask(p));
             if !masks.is_empty() {
                 st["finalmask"] = json!({ "udp": masks });
             }
@@ -939,11 +945,32 @@ mod tests {
     }
 
     #[test]
-    fn port_hopping_comes_first_among_the_udp_masks() {
+    fn mkcp_seed_and_header_become_masks() {
+        let of = |q: &str| proxy_of(&format!("vless://{UUID}@203.0.113.1:443?type=kcp{q}#k"), &Tuning::default())["streamSettings"].clone();
+        let bare = of("");
+        assert_eq!((&bare["network"], &bare["finalmask"]), (&json!("kcp"), &json!({ "udp": [{ "type": "mkcp-legacy" }] })));
+        assert_eq!(
+            of("&seed=s33d&headerType=wechat-video")["finalmask"]["udp"],
+            json!([{ "type": "mkcp-legacy", "settings": { "value": "s33d" } }, { "type": "mkcp-legacy", "settings": { "header": "wechat" } }])
+        );
+        let odd = crate::parse::parse_link(&format!("vless://{UUID}@203.0.113.1:443?type=kcp&headerType=odd#k")).unwrap();
+        assert_eq!(outbound(&odd, "proxy"), Err(ConfigError::Unsupported("This mKCP header type")));
+    }
+
+    #[test]
+    fn gecko_is_salamander_with_packet_sizes() {
+        let mask = |q: &str| proxy_of(&format!("hy2://pw@203.0.113.1?sni=a.example&obfs=gecko&obfs-password=mask1234{q}#g"), &Tuning::default())["streamSettings"]["finalmask"]["udp"][0].clone();
+        assert_eq!(mask(""), json!({ "type": "salamander", "settings": { "password": "mask1234", "packetSize": "512-1200" } }));
+        assert_eq!(mask("&minPacketSize=600&maxPacketSize=900")["settings"]["packetSize"], "600-900");
+        assert_eq!(mask("&minPacketSize=9000&maxPacketSize=100")["settings"]["packetSize"], "512-1200", "sizes Xray would refuse fall back");
+    }
+
+    #[test]
+    fn port_hopping_comes_last_among_the_udp_masks() {
         let hop = proxy_of("hy2://pw@203.0.113.1:443,20000-30000?sni=a.example&obfs=salamander&obfs-password=m&hop-interval=15#hy", &Tuning::default());
         let udp = &hop["streamSettings"]["finalmask"]["udp"];
-        assert_eq!(udp[0], json!({ "type": "udphop", "settings": { "mode": "intervalLocal,intervalRemote", "interval": "15-15", "remotePorts": "443,20000-30000" } }));
-        assert_eq!(udp[1]["type"], "salamander");
+        assert_eq!(udp[1], json!({ "type": "udphop", "settings": { "mode": "intervalLocal,intervalRemote", "interval": "15-15", "remotePorts": "443,20000-30000" } }));
+        assert_eq!(udp[0]["type"], "salamander");
         assert_eq!(hop["settings"]["port"], 443);
         let bare = proxy_of("hy2://pw@203.0.113.1:20000-20010?sni=a.example#hy", &Tuning::default());
         assert_eq!(bare["streamSettings"]["finalmask"]["udp"].as_array().unwrap().len(), 1);

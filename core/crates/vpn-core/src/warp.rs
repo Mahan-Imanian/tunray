@@ -13,6 +13,7 @@ use base64::engine::general_purpose::STANDARD as B64;
 use serde_json::{Value, json};
 
 use crate::model::{Profile, Protocol, Security, Transport};
+use crate::race::with_backup;
 
 /// The address of WARP's registration API, and the API version Cloudflare's Android app uses.
 pub const API: &str = "https://api.cloudflareclient.com/v0a4471";
@@ -57,6 +58,8 @@ const API_HOST: &str = "api.cloudflareclient.com";
 const API_ADDRESSES: [[u8; 4]; 2] = [[188, 114, 98, 7], [162, 159, 135, 1]];
 /// How long one of those gets to connect.
 const API_CONNECT: Duration = Duration::from_secs(6);
+/// How long one way of registering has before the next is tried beside it.
+pub const API_SLOW: Duration = Duration::from_secs(2);
 
 /// The keys and addresses of one registered WARP device.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -117,19 +120,42 @@ async fn answer(resp: reqwest::Response) -> Result<Value> {
     Ok(body)
 }
 
-/// Registers a new WARP device straight from this PC: at the address DNS gives, then at other Cloudflare addresses.
-/// The TLS certificate is checked as usual at each.
+/// Registers a new WARP device straight from this PC: at the address DNS gives, and at other Cloudflare addresses when
+/// that fails or is slow. The TLS certificate is checked as usual at each.
 pub async fn register_direct(wireguard: bool) -> Result<Keys> {
-    let builder = || reqwest::Client::builder().no_proxy().connect_timeout(API_CONNECT);
-    let mut result = register(&builder().build()?, wireguard).await;
-    for ip in API_ADDRESSES {
-        if result.is_ok() {
-            break;
-        }
-        let client = builder().resolve(API_HOST, (ip, 443).into()).build()?;
-        result = register(&client, wireguard).await.or(result);
+    let at = |ip: Option<[u8; 4]>| async move {
+        let builder = reqwest::Client::builder().no_proxy().connect_timeout(API_CONNECT);
+        let builder = if let Some(ip) = ip { builder.resolve(API_HOST, (ip, 443).into()) } else { builder };
+        register(&builder.build()?, wireguard).await
+    };
+    let [second, third] = API_ADDRESSES.map(Some);
+    with_backup(API_SLOW, at(None), with_backup(API_SLOW, at(second), at(third))).await
+}
+
+/// An Xray config with one SOCKS inbound that sends traffic out directly with the TLS hello split. Some networks in Iran
+/// block WARP's sign-up by reading that hello, and let it through split.
+pub fn split_relay(port: u16, creds: &crate::xray::config::Credentials) -> Value {
+    json!({
+        "log": { "loglevel": "warning" },
+        "inbounds": [{ "listen": "127.0.0.1", "port": port, "protocol": "socks", "settings": { "auth": "password", "accounts": [{ "user": creds.user, "pass": creds.pass }], "udp": false } }],
+        "outbounds": [{ "protocol": "freedom", "settings": { "domainStrategy": "UseIPv4" }, "streamSettings": { "finalmask": { "tcp": [crate::antifilter::Fragment::default().mask()] } } }],
+    })
+}
+
+/// New keys straight from this PC, with the TLS hello split by a throwaway Xray.
+pub async fn register_split(bin: &std::path::Path, wireguard: bool) -> Result<Keys> {
+    use crate::xray::process::{free_ports, spawn, wait_port_or_exit};
+    let creds = crate::xray::config::Credentials::random();
+    let port = free_ports(1)?[0];
+    let mut child = spawn(bin, &split_relay(port, &creds)).await?;
+    let r = async {
+        wait_port_or_exit(&mut child, port, Duration::from_secs(5)).await?;
+        let proxy = reqwest::Proxy::all(format!("socks5h://{}:{}@127.0.0.1:{port}", creds.user, creds.pass))?;
+        register(&reqwest::Client::builder().proxy(proxy).connect_timeout(API_CONNECT).build()?, wireguard).await
     }
-    result
+    .await;
+    let _ = child.start_kill();
+    r
 }
 
 /// Registers a new WARP device through `client`, with a WireGuard key or with a MASQUE one.
@@ -388,7 +414,7 @@ fn sni_or_default(sni: &str) -> String {
 }
 
 /// Cloudflare's own page that says how a request reached it. Asked by address, so IPv4 and no lookup.
-const TRACE_URL: &str = "https://1.1.1.1/cdn-cgi/trace";
+pub const TRACE_URL: &str = "https://1.1.1.1/cdn-cgi/trace";
 pub const TRACE_HOST: &str = "1.1.1.1";
 
 /// What sites see of a connection.
@@ -408,13 +434,17 @@ fn exit_of(trace: &str) -> Option<(Exit, bool)> {
 
 /// The IP address sites see through `proxy`, or the way Windows routes it, and whether it's WARP's.
 pub async fn trace(proxy: Option<&str>) -> Result<(Exit, bool)> {
+    trace_at(TRACE_URL, proxy).await
+}
+
+pub async fn trace_at(url: &str, proxy: Option<&str>) -> Result<(Exit, bool)> {
     let b = reqwest::Client::builder().timeout(Duration::from_secs(6));
     let client = match proxy {
         Some(p) => b.proxy(reqwest::Proxy::all(p)?),
         None => b.no_proxy(),
     }
     .build()?;
-    let text = client.get(TRACE_URL).send().await?.error_for_status()?.text().await?;
+    let text = client.get(url).send().await?.error_for_status()?.text().await?;
     exit_of(&text).context("the answer had no address")
 }
 

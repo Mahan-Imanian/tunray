@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
+import { importLink } from './importLink'
 import { t } from './i18n'
 import type { ImportSource } from './types'
 
@@ -11,6 +12,8 @@ export function imageOf(items: DataTransferItemList | undefined): Blob | null {
 
 export function sourceFor(text: string): ImportSource {
   const s = text.trim()
+  const inside = importLink(s)
+  if (inside) return { from: 'url', ...inside }
   return /^https?:\/\/\S+$/i.test(s) ? { from: 'url', url: s } : { from: 'text', text: s }
 }
 
@@ -75,15 +78,17 @@ function looksLikeXray(s: string): boolean {
 export function describe(text: string): { ok: boolean; label: string; links?: number } | null {
   const s = text.trim()
   if (!s) return null
-  if (/^https?:\/\/\S+$/i.test(s)) return { ok: true, label: t('A subscription address. It updates by itself from now on.') }
+  if (/^https?:\/\/\S+$/i.test(s) || importLink(s)) return { ok: true, label: t('A subscription address. It updates by itself from now on.') }
   if (/^\s*proxies\s*:/m.test(s)) return { ok: true, label: t('A Clash config') }
   if (/^[[{]/.test(s) && looksLikeXray(s)) return { ok: true, label: t('An Xray config') }
   if (/"outbounds"\s*:/.test(s)) return { ok: true, label: t('A sing-box config') }
   if (/^\s*remote\s+\S+/m.test(s) && (/^\s*client\s*$/m.test(s) || /<ca>/.test(s)) && !s.includes('://')) return { ok: true, label: t('An OpenVPN config. It runs in VPN mode.'), links: 1 }
   const counts = new Map<string, number>()
-  for (const m of s.matchAll(/(^|\s)([a-z][a-z0-9+]{1,15}):\/\//gim)) {
+  let unknown = ''
+  for (const m of s.matchAll(/(^|\s)([a-z][a-z0-9+.-]{1,30}):\/\//gim)) {
     const k = m[2].toLowerCase()
-    counts.set(k, (counts.get(k) ?? 0) + 1)
+    if (PROTOCOL[k]) counts.set(k, (counts.get(k) ?? 0) + 1)
+    else unknown ||= k
   }
   const total = [...counts.values()].reduce((a, b) => a + b, 0)
   if (total) {

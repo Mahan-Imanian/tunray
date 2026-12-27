@@ -41,7 +41,7 @@ export function EditLinkDialog({
       .then((r) => {
         if (!live) return
         const link = r.links[0] ?? ''
-        setDraft({ for: req, original: link, text: link, error: link ? undefined : t("OpenVPN servers can't be shared as a link. Share their .ovpn file instead.") })
+        setDraft({ for: req, original: link, text: link, error: link ? undefined : t("OpenVPN servers and HTTP proxies can't be shared as a link. Share an OpenVPN server's .ovpn file instead.") })
       })
       .catch((e) => live && setDraft({ for: req, original: '', text: '', error: known(String(e)) }))
     return () => {

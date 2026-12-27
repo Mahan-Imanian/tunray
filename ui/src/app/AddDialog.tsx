@@ -16,12 +16,12 @@ export type Source = 'paste' | 'file' | 'qr' | 'apps' | 'phone' | 'warp'
 const FORMATS = ['vless://', 'vmess://', 'trojan://', 'ss://', 'hy2://', 'socks://', 'https://', 'base64', 'Clash', 'sing-box', 'Xray JSON', '.ovpn']
 
 const SOURCES = (): [Source, typeof QrCode, string, string][] => [
+  ['warp', Cloud, t('WARP'), t('Free, from Cloudflare. Set up for you')],
   ['paste', ClipboardPaste, t('Links or subscription'), t('Share links, a subscription or a config')],
   ['file', FileUp, t('Config file'), t('An OpenVPN .ovpn or Xray .json file')],
   ['qr', QrCode, t('QR code'), t('A screenshot or a photo')],
   ['apps', Database, t('Another app'), t('v2rayN, NekoRay or Throne')],
   ['phone', Smartphone, t('Your phone'), t('v2rayNG, Hiddify or NekoBox')],
-  ['warp', Cloud, t('WARP'), t('Free, from Cloudflare. Set up for you')],
 ]
 
 export function AddDialog({
@@ -50,10 +50,11 @@ export function AddDialog({
 }) {
   const dark = useDark()
   const [source, setSource] = useState<Source>('paste')
+  const noServers = !servers.length
   const [wasOpen, setWasOpen] = useState(open)
   if (open !== wasOpen) {
     setWasOpen(open)
-    if (open && initialSource) setSource(initialSource)
+    if (open) setSource((now) => initialSource ?? (now === 'paste' && noServers ? 'warp' : now))
   }
   // The button that opened it, which has the focus again once it's closed.
   const opener = useRef<HTMLElement | null>(null)
@@ -199,7 +200,7 @@ export function AddDialog({
       >
         <div className="add-head">
           <DialogTitle>{t('Add servers')}</DialogTitle>
-          <DialogDescription>{t('Links, a subscription, a QR code or another app. Ctrl V works anywhere here.')}</DialogDescription>
+          <DialogDescription>{t('Free WARP, links, a subscription, a QR code or another app.')}</DialogDescription>
         </div>
         <div className="add-body">
           <div className="add-rail" role="tablist" aria-orientation="vertical" aria-label={t('Where your servers are')}>

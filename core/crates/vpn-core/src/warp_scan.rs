@@ -60,12 +60,15 @@ impl Lane {
 
 /// Tried at once in a round, by lane.
 const PER_ROUND: [(Lane, usize); 3] = [(Lane::Wireguard, 12), (Lane::Http2, 10), (Lane::Http3, 8)];
-const MAX_ROUNDS: usize = 6;
+const MAX_ROUNDS: usize = 8;
+/// A round starts this long after the one before, without waiting for its slowest tries to time out.
+const ROUND_GAP: Duration = Duration::from_millis(1200);
 /// Working ones of a lane that are enough to stop looking there.
 const ENOUGH: usize = 3;
-/// Once one lane has enough, the rounds the others get to catch up. Each round is a probe timeout long, so waiting
-/// longer mostly kept people looking at a progress bar for a kind they'd rarely pick.
-const SPARE: usize = 2;
+/// Once a lane has enough, how long the others get to catch up.
+const CATCH_UP: Duration = Duration::from_millis(2000);
+/// Once anything works, how long until the search goes on with what it has.
+const PATIENCE: Duration = Duration::from_millis(4000);
 const PROBE_TIMEOUT: Duration = Duration::from_millis(4500);
 /// The best ones of a lane that are connected to afresh.
 const FINALISTS: usize = 3;
@@ -74,10 +77,11 @@ pub const CHECKS: usize = 3;
 const CHECK_TIMEOUT: Duration = Duration::from_millis(4500);
 
 const UPLOAD_URL: &str = "https://speed.cloudflare.com/__up";
-const UPLOAD_CHUNK: usize = 256 * 1024;
+/// The first piece. Each one after it is twice as big.
+const UPLOAD_CHUNK: usize = 64 * 1024;
 /// At most 4 MB, or as much as fits in the time.
-const UPLOAD_CHUNKS: usize = 16;
-const UPLOAD_TIME: Duration = Duration::from_secs(3);
+const UPLOAD_CHUNKS: usize = 6;
+const UPLOAD_TIME: Duration = Duration::from_secs(2);
 /// A chunk that takes longer than this is stuck.
 const UPLOAD_STALL: Duration = Duration::from_secs(7);
 
@@ -236,16 +240,20 @@ pub struct Scan<'a> {
     pub bin: &'a Path,
     pub keys: &'a KeySet,
     pub probe: &'a str,
+    /// Ways in that worked on this network before, tried in the first round.
+    pub known: &'a [Options],
     /// The adapter to leave through while a VPN is on, so the result is about this network and not that VPN.
     pub interface: Option<String>,
     pub ipv6: bool,
     pub cancel: &'a CancellationToken,
 }
 
-/// Enough has been seen: every lane that can work has plenty, or has had its chance while another one works.
-fn settled(lanes: &[LaneCount; 3], rounds: usize, usable: impl Fn(Lane) -> bool) -> bool {
+/// Enough has been seen: every lane that can work has plenty, or the others had time to catch up with one that does,
+/// or something has worked for a while. The times are since the first hit and since a lane had enough.
+fn settled(lanes: &[LaneCount; 3], since_hit: Option<Duration>, since_enough: Option<Duration>, usable: impl Fn(Lane) -> bool) -> bool {
     let any = lanes.iter().any(|l| l.ok >= ENOUGH);
-    any && Lane::ALL.iter().zip(lanes).all(|(lane, l)| !usable(*lane) || l.ok >= ENOUGH || rounds >= SPARE)
+    let all = any && Lane::ALL.iter().zip(lanes).all(|(lane, l)| !usable(*lane) || l.ok >= ENOUGH);
+    all || since_enough.is_some_and(|d| d >= CATCH_UP) || since_hit.is_some_and(|d| d >= PATIENCE)
 }
 
 /// Best first. Some networks slow one kind down a lot, so one that sends at least twice as fast wins, then the one that
@@ -317,58 +325,116 @@ impl Scan<'_> {
         found
     }
 
+    /// Tries rounds of ways in, each starting while the ones before still wait for answers.
     async fn search(&self, on: &mut (dyn FnMut(Progress) + Send)) -> Result<Vec<(Options, u32)>> {
+        use futures::StreamExt;
         let mut lanes = [LaneCount::default(); 3];
         let mut hits: Vec<(Options, u32)> = Vec::new();
         let mut seen = std::collections::HashSet::new();
         on(Progress::Search(lanes));
-        for n in 0..MAX_ROUNDS {
-            let mut tries = Vec::new();
-            for o in round(n, self.ipv6, &mut rand::rng()) {
-                // A lane with enough answers leaves the line to the others.
-                if lanes[Lane::of(&o) as usize].ok >= ENOUGH {
-                    continue;
+        // Ends the tries still open once enough is known.
+        let stop = self.cancel.child_token();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(Options, Outcome)>();
+        let mut running = futures::stream::FuturesUnordered::new();
+        let (mut n, mut next_at) = (0, Instant::now());
+        let (mut hit_at, mut enough_at) = (None::<Instant>, None::<Instant>);
+        loop {
+            if n < MAX_ROUNDS && Instant::now() >= next_at {
+                let tries = self.tries(n, &lanes, &mut seen);
+                if !tries.is_empty() {
+                    running.push(self.try_all(tries, tx.clone(), stop.clone()));
                 }
-                if let Some(p) = self.server(&o)
-                    && (Lane::of(&o) == Lane::Http3 || seen.insert(p.id.clone()))
-                    && !tries.iter().any(|(q, _): &(Profile, Options)| q.id == p.id)
-                {
-                    tries.push((p, o));
+                n += 1;
+                next_at = Instant::now() + ROUND_GAP;
+            }
+            tokio::select! {
+                biased;
+                () = self.cancel.cancelled() => break,
+                Some((o, outcome)) = rx.recv() => {
+                    let l = &mut lanes[Lane::of(&o) as usize];
+                    match outcome {
+                        Outcome::Cancelled => continue,
+                        Outcome::Ok { ms } => {
+                            l.ok += 1;
+                            l.best_ms = Some(l.best_ms.map_or(ms, |b| b.min(ms)));
+                            hit_at.get_or_insert_with(Instant::now);
+                            if l.ok >= ENOUGH {
+                                enough_at.get_or_insert_with(Instant::now);
+                            }
+                            hits.push((o, ms));
+                        }
+                        _ => {}
+                    }
+                    l.tried += 1;
+                    on(Progress::Search(lanes));
+                }
+                Some(r) = running.next() => r?,
+                () = tokio::time::sleep(Duration::from_millis(100)) => {
+                    if running.is_empty() && n >= MAX_ROUNDS {
+                        break;
+                    }
                 }
             }
-            let servers: Vec<Profile> = tries.iter().map(|(p, _)| p.clone()).collect();
-            let opts = TestOptions { concurrency: servers.len().max(1), timeout: PROBE_TIMEOUT, probe_url: self.probe.to_string(), ..Default::default() };
-            let mut count = |r: &tester::TestResult| {
-                let Some((_, o)) = tries.iter().find(|(p, _)| p.id == r.id) else { return };
-                let l = &mut lanes[Lane::of(o) as usize];
-                match r.outcome {
-                    Outcome::Cancelled => return,
-                    Outcome::Ok { ms } => {
-                        l.ok += 1;
-                        l.best_ms = Some(l.best_ms.map_or(ms, |b| b.min(ms)));
-                        hits.push((o.clone(), ms));
-                    }
-                    _ => {}
-                }
-                l.tried += 1;
-                on(Progress::Search(lanes));
-            };
-            tester::pass(self.bin, &servers, &opts, self.interface.as_deref(), self.cancel, &mut count).await.context("The scan couldn't start Xray")?;
-            if self.cancel.is_cancelled() || settled(&lanes, n + 1, |l| self.keys.of(l).is_some()) {
+            if settled(&lanes, hit_at.map(|t| t.elapsed()), enough_at.map(|t| t.elapsed()), |l| self.keys.of(l).is_some()) {
                 break;
             }
         }
+        stop.cancel();
+        // Their WireGuard connections use the same key as the checks that come next, and would disturb those.
+        let _ = tokio::time::timeout(Duration::from_secs(1), async { while running.next().await.is_some() {} }).await;
         hits.sort_by_key(|(_, ms)| *ms);
         Ok(hits)
+    }
+
+    /// The servers one round tries. A lane with enough answers leaves the line to the others.
+    fn tries(&self, n: usize, lanes: &[LaneCount; 3], seen: &mut std::collections::HashSet<String>) -> Vec<(Profile, Options)> {
+        let mut tries: Vec<(Profile, Options)> = Vec::new();
+        let known = self.known.iter().filter(|o| n == 0 && (self.ipv6 || !o.ipv6)).cloned();
+        for o in known.chain(round(n, self.ipv6, &mut rand::rng())) {
+            if lanes[Lane::of(&o) as usize].ok >= ENOUGH {
+                continue;
+            }
+            if let Some(p) = self.server(&o)
+                && (Lane::of(&o) == Lane::Http3 || seen.insert(p.id.clone()))
+                && !tries.iter().any(|(q, _)| q.id == p.id)
+            {
+                tries.push((p, o));
+            }
+        }
+        tries
+    }
+
+    async fn try_all(&self, tries: Vec<(Profile, Options)>, tx: tokio::sync::mpsc::UnboundedSender<(Options, Outcome)>, stop: CancellationToken) -> Result<()> {
+        let servers: Vec<Profile> = tries.iter().map(|(p, _)| p.clone()).collect();
+        let opts = TestOptions { concurrency: servers.len().max(1), timeout: PROBE_TIMEOUT, probe_url: self.probe.to_string(), ..Default::default() };
+        let mut tell = |r: &tester::TestResult| {
+            if let Some((_, o)) = tries.iter().find(|(p, _)| p.id == r.id) {
+                let _ = tx.send((o.clone(), r.outcome.clone()));
+            }
+        };
+        tester::pass(self.bin, &servers, &opts, self.interface.as_deref(), &stop, &mut tell).await.context("The scan couldn't start Xray")?;
+        Ok(())
     }
 
     /// Connects `CHECKS` times, each with its own Xray, as a connect would. Two misses rule it out.
     async fn confirm(&self, options: Options, seen: u32) -> Option<Found> {
         let server = self.server(&options)?;
-        // All at once: each still has its own Xray and its own handshake, as a connect would, without waiting in turn.
-        let checks = futures::future::join_all((0..CHECKS).map(|_| self.open(&server, async |socks| crate::connect::verify_through(socks, self.probe, CHECK_TIMEOUT).await)));
-        let results = tokio::select! { r = checks => r, () = self.cancel.cancelled() => return None };
-        let mut times: Vec<u32> = results.into_iter().filter_map(Result::ok).collect();
+        let check = || self.open(&server, async |socks| crate::connect::verify_through(socks, self.probe, CHECK_TIMEOUT).await);
+        let checks = async {
+            if !options.wireguard {
+                return futures::future::join_all((0..CHECKS).map(|_| check())).await.into_iter().filter_map(Result::ok).collect();
+            }
+            // One after another: WireGuard connections with the same key cut each other off.
+            let (mut times, mut missed) = (Vec::new(), 0);
+            while times.len() + missed < CHECKS && missed < 2 {
+                match check().await {
+                    Ok(ms) => times.push(ms),
+                    Err(_) => missed += 1,
+                }
+            }
+            times
+        };
+        let mut times: Vec<u32> = tokio::select! { r = checks => r, () = self.cancel.cancelled() => return None };
         if CHECKS - times.len() >= 2 {
             return None;
         }
@@ -388,12 +454,13 @@ impl Scan<'_> {
                 let client = reqwest::Client::builder().proxy(reqwest::Proxy::all(socks)?).timeout(UPLOAD_STALL).build()?;
                 let t0 = Instant::now();
                 let mut bytes = 0u64;
-                for _ in 0..UPLOAD_CHUNKS {
-                    if !client.post(UPLOAD_URL).body(vec![0u8; UPLOAD_CHUNK]).send().await?.status().is_success() {
+                for n in 0..UPLOAD_CHUNKS {
+                    let size = UPLOAD_CHUNK << n;
+                    if !client.post(UPLOAD_URL).body(vec![0u8; size]).send().await?.status().is_success() {
                         // It answered, so the tunnel carries data. The speed just isn't known.
                         return Ok(None);
                     }
-                    bytes += UPLOAD_CHUNK as u64;
+                    bytes += size as u64;
                     if t0.elapsed() >= UPLOAD_TIME {
                         break;
                     }
@@ -542,16 +609,28 @@ mod tests {
     }
 
     #[test]
-    fn looking_stops_once_each_lane_has_enough_or_had_its_chance() {
-        let all = |_| true;
-        assert!(!settled(&[count(3), count(4), count(0)], 1, all), "HTTP/3 gets its chance too");
-        assert!(settled(&[count(3), count(4), count(0)], SPARE, all));
-        assert!(settled(&[count(0), count(0), count(3)], 1, |l| l == Lane::Http3), "an HTTP/3 hit counts");
-        assert!(!settled(&[count(0), count(0), count(3)], 1, all));
-        assert!(!settled(&[count(3), count(1), count(0)], 1, all));
-        assert!(settled(&[count(3), count(1), count(0)], SPARE, all));
-        assert!(!settled(&[count(1), count(1), count(0)], MAX_ROUNDS, all), "nothing has enough yet");
-        assert!(settled(&[count(0), count(3), count(3)], 1, |l| l != Lane::Wireguard), "a lane without keys isn't waited for");
+    fn looking_stops_once_each_lane_has_enough_or_had_its_time() {
+        let (all, no) = (|_| true, None);
+        let ms = |n| Some(Duration::from_millis(n));
+        assert!(!settled(&[count(0), count(0), count(0)], no, no, all));
+        assert!(!settled(&[count(3), count(4), count(0)], ms(900), ms(300), all), "HTTP/3 gets its chance too");
+        assert!(settled(&[count(3), count(4), count(0)], ms(2500), ms(2000), all));
+        assert!(settled(&[count(3), count(4), count(5)], ms(300), ms(0), all), "nothing left to wait for");
+        assert!(settled(&[count(0), count(3), count(3)], ms(300), ms(0), |l| l != Lane::Wireguard), "a lane without keys isn't waited for");
+        assert!(!settled(&[count(1), count(0), count(0)], ms(3000), no, all));
+        assert!(settled(&[count(1), count(0), count(0)], ms(4000), no, all), "one that works is worth more than a long wait");
+    }
+
+    #[test]
+    fn what_worked_here_before_goes_first() {
+        let known = [Options { wireguard: true, opener: true, address: "188.114.99.100".into(), port: 2371, ..Default::default() }];
+        let k = Keys { private_key: "a".into(), public_key: warp::WG_PEER.into(), address: vec!["172.16.0.2/32".into()], reserved: vec![1, 2, 3] };
+        let (keys, cancel) = (KeySet { wireguard: Some(k), masque: None }, CancellationToken::new());
+        let scan = Scan { bin: Path::new(""), keys: &keys, probe: "", known: &known, interface: None, ipv6: false, cancel: &cancel };
+        let mut seen = Default::default();
+        assert_eq!(scan.tries(0, &Default::default(), &mut seen)[0].1, known[0]);
+        assert!(scan.tries(1, &Default::default(), &mut seen).iter().all(|(_, o)| *o != known[0]), "once is enough");
+        assert!(scan.tries(1, &[count(3), count(0), count(0)], &mut seen).is_empty(), "a lane with enough is done, and the others have no keys");
     }
 
     #[test]

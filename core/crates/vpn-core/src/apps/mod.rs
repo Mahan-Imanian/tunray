@@ -10,7 +10,7 @@ pub mod singbox;
 mod spec;
 pub mod xray;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, bail};
@@ -37,6 +37,43 @@ impl Entry {
     pub fn from_spec(spec: Result<Spec, String>, group: impl Into<String>) -> Self {
         Entry { item: spec.and_then(|sp| sp.item()), group: group.into() }
     }
+}
+
+/// `base`, or `base 2`, `base 3` and so on when that name is taken.
+pub fn free_name(base: &str, taken: impl Fn(&str) -> bool) -> String {
+    let mut name = base.to_string();
+    let mut n = 2;
+    while taken(&name) {
+        name = format!("{base} {n}");
+        n += 1;
+    }
+    name
+}
+
+/// One of the source app's server groups. `url` is empty for a group that isn't a subscription.
+pub(crate) struct Group {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+}
+
+/// Group names by id, and the subscriptions as name and address. TunRay tells a subscription's servers by their group
+/// name, while v2rayN and NekoRay allow the same name twice, so a repeated name gets a number.
+pub(crate) fn name_groups(groups: Vec<Group>) -> (HashMap<String, String>, Vec<(String, String)>) {
+    let (mut names, mut subs, mut taken) = (HashMap::new(), Vec::new(), HashSet::new());
+    for g in groups {
+        let url = Some(g.url.trim()).filter(|u| u.starts_with("http"));
+        let base = match (g.name.trim(), url) {
+            ("", None) => continue,
+            ("", Some(u)) => url::Url::parse(u).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_else(|| "Subscription".into()),
+            (name, _) => name.to_string(),
+        };
+        let name = free_name(&base, |n| taken.contains(n));
+        taken.insert(name.clone());
+        names.insert(g.id, name.clone());
+        subs.extend(url.map(|u| (name, u.to_string())));
+    }
+    (names, subs)
 }
 
 pub fn report_from(entries: Vec<Entry>, source: &str) -> ImportReport {

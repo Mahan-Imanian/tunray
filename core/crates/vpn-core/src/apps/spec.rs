@@ -200,6 +200,9 @@ impl Spec {
                 if !self.xhttp_extra.is_empty() {
                     v["extra"] = Value::String(self.xhttp_extra.clone());
                 }
+                if self.insecure {
+                    v["allowInsecure"] = Value::String("1".into());
+                }
                 if self.net() == "kcp" && !self.seed.is_empty() {
                     v["seed"] = Value::String(self.seed.clone());
                 }

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
+pub mod sites;
+
+use std::borrow::Cow;
 use std::net::IpAddr;
 
 use serde::{Deserialize, Serialize};
@@ -69,32 +72,29 @@ pub struct Preset {
     pub action: Action,
 }
 
-/// Presets that need no rule files. Country presets match only the country's own domain (.ir, .cn, .ru).
+/// Presets that need no rule files.
 pub const PRESETS: &[Preset] = &[
     Preset {
         id: "iran",
         name: "Iranian sites go direct",
-        description: "Sites ending in .ir, and large Iranian sites on other domains such as Digikala and Aparat, skip the proxy, so local banking, shopping and government sites work.",
-        matchers: &[
-            "domain:ir",
-            "domain:digikala.com",
-            "domain:dkstatic.com",
-            "domain:digistyle.com",
-            "domain:aparat.com",
-            "domain:filimo.com",
-            "domain:telewebion.com",
-            "domain:varzesh3.com",
-            "domain:torob.com",
-            "domain:sheypoor.com",
-            "domain:eitaa.com",
-            "domain:bale.ai",
-            "domain:tasnimnews.com",
-            "domain:arvancloud.com",
-        ],
+        description: "Sites ending in .ir and .ایران, and Iranian sites on other domains such as Digikala, Aparat and Snapp, skip the proxy, so local banking, shopping and government sites work.",
+        matchers: sites::IRAN,
         action: Action::Direct,
     },
-    Preset { id: "china", name: "Chinese sites go direct", description: "Sites ending in .cn skip the proxy.", matchers: &["domain:cn"], action: Action::Direct },
-    Preset { id: "russia", name: "Russian sites go direct", description: "Sites ending in .ru and .рф skip the proxy.", matchers: &["domain:ru", "domain:xn--p1ai"], action: Action::Direct },
+    Preset {
+        id: "china",
+        name: "Chinese sites go direct",
+        description: "Sites ending in .cn, and large Chinese services on other domains such as WeChat, Taobao and Bilibili, skip the proxy.",
+        matchers: sites::CHINA,
+        action: Action::Direct,
+    },
+    Preset {
+        id: "russia",
+        name: "Russian sites go direct",
+        description: "Sites ending in .ru, .su and .рф, and large Russian services on other domains such as VK, Yandex and Ozon, skip the proxy.",
+        matchers: sites::RUSSIA,
+        action: Action::Direct,
+    },
     Preset {
         id: "ads",
         name: "Block common ad and tracking hosts",
@@ -173,6 +173,25 @@ pub fn normalize(input: &str) -> Result<String, RuleError> {
     if valid_host(host) { Ok(format!("domain:{host}")) } else { Err(bad()) }
 }
 
+/// The form a site name has in a connection: `ایران.ایران` travels as `xn--mgba3a4f16a.xn--mgba3a4f16a`.
+fn wire_host(h: &str) -> Cow<'_, str> {
+    if h.is_ascii() {
+        return Cow::Borrowed(h);
+    }
+    match url::Host::parse(h) {
+        Ok(url::Host::Domain(d)) => Cow::Owned(d),
+        _ => Cow::Borrowed(h),
+    }
+}
+
+/// A matcher as Xray needs it. The rule itself keeps the spelling the person typed.
+fn wire_matcher(m: &str) -> Cow<'_, str> {
+    match m.split_once(':') {
+        Some((kind @ ("domain" | "full"), h)) if !h.is_ascii() => Cow::Owned(format!("{kind}:{}", wire_host(h))),
+        _ => Cow::Borrowed(m),
+    }
+}
+
 fn valid_host(h: &str) -> bool {
     !h.is_empty() && h.len() <= 253 && h.split('.').all(|l| !l.is_empty() && l.len() <= 63 && l.chars().all(|c| c.is_alphanumeric() || c == '-') && !l.starts_with('-'))
 }
@@ -199,10 +218,11 @@ pub fn matches(matcher: &str, host: &str) -> bool {
         return false;
     }
     let host = host.trim_end_matches('.').to_lowercase();
+    let host = wire_host(&host);
     if let Ok(ip) = host.trim_matches(['[', ']']).parse::<IpAddr>() {
         return matcher.contains('/') && ip_in(ip, matcher);
     }
-    match matcher.split_once(':') {
+    match wire_matcher(matcher).split_once(':') {
         Some(("domain", d)) => host == d || host.ends_with(&format!(".{d}")),
         Some(("full", d)) => host == d,
         Some(("keyword", k)) => host.contains(k),
@@ -214,12 +234,17 @@ impl Routing {
     /// Brings rules from a preset up to date when the preset gained sites in a newer version.
     pub fn refresh_presets(&mut self) {
         for p in PRESETS {
-            let Some(on) = self.rules.iter().find(|r| r.preset.as_deref() == Some(p.id)).map(|r| r.enabled) else { continue };
-            for m in p.matchers {
-                if !self.rules.iter().any(|r| r.preset.as_deref() == Some(p.id) && r.matcher == *m) {
-                    self.rules.push(Rule { id: format!("{}-{m}", p.id), matcher: (*m).to_string(), action: p.action, enabled: on, preset: Some(p.id.to_string()) });
-                }
-            }
+            let ours = |r: &Rule| r.preset.as_deref() == Some(p.id);
+            let Some(on) = self.rules.iter().rfind(|r| ours(r)).map(|r| r.enabled) else { continue };
+            let have: std::collections::HashSet<&str> = self.rules.iter().filter(|r| ours(r)).map(|r| r.matcher.as_str()).collect();
+            let new: Vec<Rule> = p
+                .matchers
+                .iter()
+                .filter(|m| !have.contains(**m))
+                .map(|m| Rule { id: format!("{}-{m}", p.id), matcher: (*m).to_string(), action: p.action, enabled: on, preset: Some(p.id.to_string()) })
+                .collect();
+            // At the end, so a rule the user made for one of these sites still comes first.
+            self.rules.extend(new);
         }
     }
 
@@ -232,18 +257,34 @@ impl Routing {
         self.active().find(|r| matches(&r.matcher, host))
     }
 
-    /// Xray routing rules for the user's rules, in order. Loopback and private ranges are added
+    /// How many rules are on, with a preset counted as one.
+    pub fn count(&self) -> usize {
+        let on = || self.rules.iter().filter(|r| r.enabled);
+        on().filter(|r| r.preset.is_none()).count() + on().filter_map(|r| r.preset.as_deref()).collect::<std::collections::HashSet<_>>().len()
+    }
+
+    /// Xray routing rules for the user's rules, in order. A preset's neighbouring sites share one rule. Loopback and private ranges are added
     /// by the config itself, ahead of these.
     pub fn xray_rules(&self) -> Vec<Value> {
-        self.active()
-            .map(|r| {
-                if let Some(app) = r.matcher.strip_prefix("process:") {
-                    return json!({ "type": "field", "process": [app], "outboundTag": r.action.outbound() });
-                }
-                let is_cidr = r.matcher.split_once('/').is_some_and(|(ip, _)| ip.parse::<std::net::IpAddr>().is_ok());
-                let key = if is_cidr { "ip" } else { "domain" };
-                json!({ "type": "field", key: [r.matcher], "outboundTag": r.action.outbound() })
-            })
-            .collect()
+        let mut out: Vec<Value> = Vec::new();
+        let mut last: Option<(&str, &str, Action)> = None;
+        for r in self.active() {
+            let (key, value) = match r.matcher.strip_prefix("process:") {
+                Some(app) => ("process", Cow::Borrowed(app)),
+                None if r.matcher.split_once('/').is_some_and(|(ip, _)| ip.parse::<IpAddr>().is_ok()) => ("ip", Cow::Borrowed(r.matcher.as_str())),
+                None => ("domain", wire_matcher(&r.matcher)),
+            };
+            let run = r.preset.as_deref().map(|p| (p, key, r.action));
+            if run.is_some()
+                && run == last
+                && let Some(list) = out.last_mut().and_then(|v| v[key].as_array_mut())
+            {
+                list.push(json!(value));
+                continue;
+            }
+            last = run;
+            out.push(json!({ "type": "field", key: [value], "outboundTag": r.action.outbound() }));
+        }
+        out
     }
 }

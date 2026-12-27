@@ -45,6 +45,12 @@ pub enum ImportSource {
     },
     Url {
         url: String,
+        /// Send the provider an id for this PC, for subscriptions with a device limit.
+        #[serde(default)]
+        device_id: bool,
+        /// A name for a new subscription, from the link it came in. The provider's own title still wins.
+        #[serde(default)]
+        name: Option<String>,
     },
     /// Another desktop client: "v2rayn" or "nekoray". Without a path the first install found is used.
     App {
@@ -84,6 +90,9 @@ pub enum Request {
     RemoveFailed,
     Connect {
         id: String,
+        /// The app chose this server, not the user, so another may take its place when it doesn't answer.
+        #[serde(default)]
+        auto: bool,
     },
     Disconnect,
     SetSystemProxy {
@@ -125,6 +134,9 @@ pub enum Request {
         /// The id of a server every server of the subscription is reached through. Empty goes back to none.
         #[serde(default)]
         entry: Option<String>,
+        /// Whether an id for this PC goes along when the subscription is downloaded.
+        #[serde(default)]
+        device_id: Option<bool>,
     },
     /// Gets new Cloudflare WARP keys and adds a WARP server with them. Replies with `{ "id": new id }`.
     AddWarp {
@@ -218,6 +230,23 @@ pub enum Request {
     CertFingerprint {
         id: String,
     },
+    /// Tests a server behind Cloudflare at other Cloudflare addresses. Replies with up to 5 `{ "ip", "ms" }` that
+    /// worked, fastest first.
+    ScanCleanIps {
+        id: String,
+    },
+    /// Stops a running ScanCleanIps, which then replies with what it found so far.
+    CancelCleanScan,
+    /// Moves a server behind Cloudflare to one of those addresses, keeping its domain. Replies with `{ "id" }`.
+    UseCleanIp {
+        id: String,
+        ip: String,
+    },
+    /// Opens Telegram, YouTube, Instagram and ChatGPT through one server. Replies with a list of
+    /// `{ "service", "reach": "opens" | "refused" | "fails", "ms"? }`.
+    CheckServices {
+        id: String,
+    },
     /// Trusts that certificate from now on: saved as the server's `pcs`, which Xray checks on every connection.
     PinCertificate {
         id: String,
@@ -265,6 +294,9 @@ pub struct RestoreReport {
     pub settings: bool,
     /// Plain sentences for anything else, such as a file that couldn't be saved.
     pub notes: Vec<String>,
+    /// Where the list from before a Replace was saved, so it can be restored again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -329,15 +361,30 @@ pub struct ServerView {
     pub speed: Option<SpeedResult>,
     #[serde(default)]
     pub speed_at: Option<u64>,
+    /// "split" or "ff": the way past the filter it connects with on this network, found when it failed as it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split: Option<String>,
     /// A Hysteria2 server that hops between the ports of a port list.
     #[serde(default)]
     pub hops_ports: bool,
     /// A TLS server whose link turns certificate checks off and pins nothing, so its certificate can be trusted.
     #[serde(default)]
     pub can_pin: bool,
+    /// Such a server that pins a certificate already, which can be trusted anew after the server changed it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
+    /// Reached through a CDN by its domain, so it can be moved to a clean Cloudflare address.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cdn: bool,
     /// A Cloudflare WARP server: how it connects.
     #[serde(default)]
     pub warp: Option<WarpView>,
+    /// The country sites see through it, once read. Two letters, such as DE.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub country: Option<String>,
+    /// The switching rules leave it out, so only the user connects to it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_hand: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -592,6 +639,9 @@ pub struct Snapshot {
     /// The WARP scout on this network. None while the network isn't known.
     #[serde(default)]
     pub scout: Option<ScoutView>,
+    /// The user's own country, set by hand or read over the direct connection. None while it isn't known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home_country: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -613,6 +663,8 @@ pub struct SubView {
     /// The id of the server its servers are reached through.
     #[serde(default)]
     pub entry: Option<String>,
+    #[serde(default)]
+    pub device_id: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -727,7 +779,8 @@ pub enum Event {
         detail: Option<String>,
         /// Codes the app explains in the user's language: "connect_failed", "switch_failed", "vpn_failed", "server_down",
         /// "kill_switch_blocking" (VPN mode dropped and the kill switch blocks traffic), "tests_blocked" (failed tests
-        /// weren't saved while the kill switch blocked) or "moved_faster" (a background retest moved the connection to
+        /// weren't saved while the kill switch blocked), "rules_unmet" (the server TunRay picked doesn't fit the switching
+        /// rules, and no other one answered) or "moved_faster" (a background retest moved the connection to
         /// `server`, which answered in `amount` ms, from `kept`).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         kind: Option<String>,
@@ -738,7 +791,8 @@ pub enum Event {
         /// "offline", "filtered" or "server".
         #[serde(default, skip_serializing_if = "Option::is_none")]
         diagnosis: Option<String>,
-        /// Days left for "sub_expiring", percent used for "sub_quota", unsaved results for "tests_blocked".
+        /// Days left for "sub_expiring", percent used for "sub_quota", unsaved results for "tests_blocked",
+        /// servers the switching rules left out for "server_down".
         #[serde(default, skip_serializing_if = "Option::is_none")]
         amount: Option<u64>,
         /// Why a failure happened, as a code the app explains with a next step: "port_taken", "adapter_down" and so on
