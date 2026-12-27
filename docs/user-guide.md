@@ -324,8 +324,9 @@ Turn the moving off with **Settings › Automatic switching › Recover on its o
 
 **Settings › Automatic switching** sets which servers TunRay may use when it
 changes the server by itself: recovery, going back to your group, moving to a
-faster server, retries while the kill switch blocks traffic, and **Fastest**. A
-server you pick yourself always connects.
+faster server, retries while the kill switch blocks traffic, and **Fastest**. It
+also covers **Connect** in the tray and its shortcut when the server you used
+last can't be used. A server you pick yourself always connects.
 
 - **Never switch to my own country** is on by default. It skips servers that
   show sites the country you're in, WARP included. If you connected to a

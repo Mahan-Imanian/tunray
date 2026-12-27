@@ -144,6 +144,8 @@ pub struct Server {
     pub usable: bool,
     /// The last real test's delay, when it passed.
     pub ms: Option<u64>,
+    /// The switching rules keep TunRay from picking it on its own.
+    pub by_hand: bool,
 }
 
 /// What the tray needs from the engine's state.
@@ -185,7 +187,7 @@ impl Conn {
                         let vpn_only = s["vpn_only"].as_bool() == Some(true) && mode != Mode::Vpn;
                         let no_auth = s["needs_auth"].as_bool() == Some(true) && s["has_auth"].as_bool() != Some(true);
                         let ms = if real["result"].as_str() == Some("ok") { real["ms"].as_u64() } else { None };
-                        Some(Server { id, name: s["name"].as_str().unwrap_or_default().to_string(), usable: !bad && !vpn_only && !no_auth, ms })
+                        Some(Server { id, name: s["name"].as_str().unwrap_or_default().to_string(), usable: !bad && !vpn_only && !no_auth, ms, by_hand: s["by_hand"].as_bool() == Some(true) })
                     })
                     .collect()
             })
@@ -237,13 +239,25 @@ pub fn choices(engine: &Conn, recent: &[String]) -> (Vec<Server>, usize) {
     (out, split)
 }
 
-/// What Connect in the tray picks: the server used last, then the fastest, like "Connect when TunRay opens".
-pub fn connect_target(engine: &Conn, last: Option<&str>, recent: &[String]) -> Option<String> {
-    let usable = |id: &str| engine.servers.iter().any(|s| s.id == id && s.usable);
-    last.filter(|id| usable(id))
-        .map(String::from)
-        .or_else(|| recent.iter().find(|id| usable(id)).cloned())
-        .or_else(|| engine.servers.iter().filter(|s| s.usable && s.ms.is_some()).min_by_key(|s| s.ms).map(|s| s.id.clone()))
+/// What Connect in the tray picks: the server used last, then a recent one, then the fastest. True when it's TunRay's
+/// own pick, which has to fit the switching rules.
+pub fn connect_target(engine: &Conn, last: Option<&str>, recent: &[String]) -> Option<(String, bool)> {
+    let usable = |id: &str| engine.servers.iter().find(|s| s.id == id && s.usable);
+    if let Some(s) = last.and_then(usable) {
+        return Some((s.id.clone(), false));
+    }
+    recent
+        .iter()
+        .filter_map(|id| usable(id))
+        .find(|s| !s.by_hand)
+        .or_else(|| {
+            engine
+                .servers
+                .iter()
+                .filter(|s| s.usable && !s.by_hand && s.ms.is_some())
+                .min_by_key(|s| s.ms)
+        })
+        .map(|s| (s.id.clone(), true))
 }
 
 /// The newest server goes first, once.
@@ -551,11 +565,12 @@ pub fn on_notice(app: &AppHandle, ev: &Value) {
     crate::notify(app, &l.fill("failed", &[("name", &name)]), l.get("failed_body"));
 }
 
-fn connect(app: &AppHandle, id: String) {
+/// `auto` is a server TunRay picked, so the engine may take another when it fails or its country breaks the rules.
+fn connect(app: &AppHandle, id: String, auto: bool) {
     *TRAY_CONNECT.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), id.clone()));
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        if crate::call(&app.state::<crate::Engine>(), json!({ "type": "connect", "id": id }), Duration::from_secs(10)).await.is_err() {
+        if crate::call(&app.state::<crate::Engine>(), json!({ "type": "connect", "id": id, "auto": auto }), Duration::from_secs(10)).await.is_err() {
             let l = labels();
             let name = conn().servers.iter().find(|s| s.id == id).map(|s| s.name.clone()).unwrap_or_else(|| l.get("the_server").to_string());
             crate::notify(&app, &l.fill("failed", &[("name", &name)]), l.get("failed_body"));
@@ -620,7 +635,7 @@ pub fn toggle(app: &AppHandle) {
         }
         let last = crate::call(&engine, json!({ "type": "get_settings" }), Duration::from_secs(2)).await.ok().and_then(|s| s["last_server"].as_str().map(String::from));
         match connect_target(&conn(), last.as_deref(), &window_state::get().recent) {
-            Some(id) => connect(&app, id),
+            Some((id, auto)) => connect(&app, id, auto),
             // Nothing to pick from the tray: the window shows the servers and why.
             None => crate::show_main(&app),
         }
@@ -649,7 +664,7 @@ pub fn on_menu(app: &AppHandle, id: &str) {
             if let Some(id) = other.strip_prefix("srv:") {
                 // Picking the live server again changes nothing.
                 if conn().live.as_deref() != Some(id) {
-                    connect(app, id.to_string());
+                    connect(app, id.to_string(), false);
                 }
             }
         }
@@ -664,7 +679,7 @@ mod tests {
     use super::*;
 
     fn srv(id: &str, ms: Option<u64>, usable: bool) -> Server {
-        Server { id: id.into(), name: format!("Server {id}"), usable, ms }
+        Server { id: id.into(), name: format!("Server {id}"), usable, ms, by_hand: false }
     }
 
     fn engine_with(servers: Vec<Server>) -> Conn {
@@ -728,11 +743,35 @@ mod tests {
 
     #[test]
     fn connect_picks_the_last_server_then_recent_then_the_fastest() {
-        let e = engine_with(vec![srv("a", Some(300), true), srv("b", Some(90), true), srv("x", None, false), srv("r", None, true)]);
-        assert_eq!(connect_target(&e, Some("a"), &[]), Some("a".into()));
-        assert_eq!(connect_target(&e, Some("x"), &["r".into()]), Some("r".into()));
-        assert_eq!(connect_target(&e, Some("gone"), &[]), Some("b".into()));
-        assert_eq!(connect_target(&engine_with(vec![srv("x", None, false)]), None, &[]), None);
+        let pick = |id: &str, auto: bool| Some((id.to_string(), auto));
+        let e = engine_with(vec![
+            srv("a", Some(300), true),
+            srv("b", Some(90), true),
+            srv("x", None, false),
+            srv("r", None, true),
+        ]);
+        assert_eq!(connect_target(&e, Some("a"), &[]), pick("a", false));
+        assert_eq!(connect_target(&e, Some("x"), &["r".into()]), pick("r", true));
+        assert_eq!(connect_target(&e, Some("gone"), &[]), pick("b", true));
+        let none = engine_with(vec![srv("x", None, false)]);
+        assert_eq!(connect_target(&none, None, &[]), None);
+    }
+
+    #[test]
+    fn connect_leaves_out_what_the_switching_rules_do() {
+        let snap = json!({ "conn": { "phase": "off" }, "servers": [
+            { "id": "home", "name": "Home", "by_hand": true, "real": { "result": "ok", "ms": 20 } },
+            { "id": "far", "name": "Far", "real": { "result": "ok", "ms": 200 } }
+        ] });
+        let mut e = Conn::from_snapshot(&snap);
+        let far = Some(("far".to_string(), true));
+        assert_eq!(connect_target(&e, None, &[]), far);
+        assert_eq!(connect_target(&e, Some("gone"), &["home".into()]), far);
+        // The server used last stays the user's choice.
+        let home = Some(("home".to_string(), false));
+        assert_eq!(connect_target(&e, Some("home"), &[]), home);
+        e.servers.pop();
+        assert_eq!(connect_target(&e, None, &["home".into()]), None);
     }
 
     #[test]
