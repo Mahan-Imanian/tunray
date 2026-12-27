@@ -157,7 +157,7 @@ data class LogLine(val at: Long, val level: String, val source: String, val line
     /** Tells lines apart in a list, also two that say the same. */
     @Transient val no = count.incrementAndGet()
 
-    private companion object {
+    companion object {
         val count = java.util.concurrent.atomic.AtomicLong()
     }
 }
