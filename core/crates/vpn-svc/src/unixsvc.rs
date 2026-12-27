@@ -16,10 +16,10 @@ fn log() {
 pub fn run(idle_exit: bool) -> Result<()> {
     log();
     anyhow::ensure!(vpn_core::netenv::is_elevated(), "the TunRay service runs as root");
-    // Whatever an earlier run that crashed left in the firewall.
-    crate::firewall::clean_up();
     let listener = inherited()?;
     let data = vpn_svc::secure::prepare_data_dir();
+    // Whatever an earlier run that crashed left.
+    clean_up()?;
     if let Err(e) = &data {
         tracing::error!("{e:#}");
     }
@@ -47,8 +47,10 @@ pub fn run(idle_exit: bool) -> Result<()> {
     })
 }
 
-/// Puts back what a service that was killed left: its firewall rules and, on macOS, its resolver.
+/// Puts back what a service that was killed left: its firewall rules and, on macOS, its Xray and its resolver.
 pub fn clean_up() -> Result<()> {
+    #[cfg(target_os = "macos")]
+    vpn_core::macproc::end_orphans(std::path::Path::new("/var/db/tunray"));
     crate::firewall::clean_up();
     crate::hostnet::unset_dns(vpn_core::netenv::OWN_ADAPTER);
     Ok(())

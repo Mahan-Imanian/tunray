@@ -1267,6 +1267,8 @@ impl Daemon {
     }
 
     pub fn recover(&self) -> Option<String> {
+        #[cfg(target_os = "macos")]
+        vpn_core::macproc::end_orphans(self.cores.root());
         #[cfg(windows)]
         {
             let journal = vpn_core::journal::Journal::new(self.data.join("vpn.journal.json"));

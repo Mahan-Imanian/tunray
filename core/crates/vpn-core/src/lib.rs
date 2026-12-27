@@ -13,6 +13,8 @@ pub mod chain;
 pub mod connect;
 pub mod dnscheck;
 pub mod journal;
+#[cfg(target_os = "macos")]
+pub mod macproc;
 pub mod model;
 #[cfg_attr(not(windows), allow(dead_code))]
 pub mod netenv;
