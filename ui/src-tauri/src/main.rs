@@ -490,7 +490,12 @@ fn main() {
         })
         .build(tauri::generate_context!())
         .expect("failed to start the app")
-        .run(|_, e| {
+        .run(|_app, e| {
+            // Cmd+Q, Quit in the Dock and a shutdown end a Mac app without asking first.
+            #[cfg(target_os = "macos")]
+            if matches!(e, RunEvent::Exit) && _app.state::<Engine>().connected.load(Ordering::Relaxed) {
+                tauri::async_runtime::block_on(stop_engine(_app));
+            }
             // Unloading the window must not end the app. Only Quit in the tray does.
             if let RunEvent::ExitRequested { api, code: None, .. } = e {
                 api.prevent_exit();
