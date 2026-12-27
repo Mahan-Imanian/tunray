@@ -480,7 +480,8 @@ async fn launch(
         checked = true;
         profiles.retain(|p| runnable.iter().any(|(id, _)| *id == p.id));
         let bad = rejected(bin, &profiles, creds, shaping).await;
-        if bad.is_empty() {
+        // Nothing wrong with the servers: another app may have taken one of the ports. New ones, once.
+        if bad.is_empty() && !e.to_string().contains("stopped while starting") {
             return Err(e);
         }
         for (id, reason) in &bad {
