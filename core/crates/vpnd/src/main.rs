@@ -152,6 +152,7 @@ async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Value) 
                 daemon.clear_logs();
                 serde_json::Value::Null
             }
+            Request::DirectTest { id, minutes } => serde_json::json!({ "addresses": daemon.direct_test(id, minutes).await? }),
             Request::Shutdown => {
                 daemon.shutdown.cancel();
                 serde_json::Value::Null
