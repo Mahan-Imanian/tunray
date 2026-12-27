@@ -263,15 +263,19 @@ async fn call(engine: &Engine, req: Value, wait: Duration) -> Result<Value, Stri
 /// 1280 x 800 centred above the taskbar where that fits, smaller on small or scaled screens.
 fn fit_to_screen(w: &WebviewWindow) {
     use tauri::{PhysicalPosition, PhysicalSize};
-    let Some(m) = w.current_monitor().ok().flatten().or_else(|| w.primary_monitor().ok().flatten()) else { return };
+    // Wayland has no primary monitor, and none is current until the window shows. The smallest one is a safe guess.
+    let smallest = || w.available_monitors().ok()?.into_iter().min_by_key(|m| m.size().height);
+    let Some(m) = w.current_monitor().ok().flatten().or_else(|| w.primary_monitor().ok().flatten()).or_else(smallest) else { return };
     let (Ok(inner), Ok(outer)) = (w.inner_size(), w.outer_size()) else { return };
     let area = *m.work_area();
     let s = m.scale_factor();
     let px = |v: f64| (v * s).round() as u32;
     let (frame_w, frame_h) = (outer.width.saturating_sub(inner.width), outer.height.saturating_sub(inner.height));
     let margin = px(24.0);
+    // Wayland doesn't say how much the panel and the title bar take.
+    let hidden = if cfg!(target_os = "linux") && area.size == *m.size() { px(64.0) } else { 0 };
     let width = (px(1280.0) + frame_w).min(area.size.width.saturating_sub(2 * margin)).max(frame_w + px(640.0));
-    let height = (px(800.0) + frame_h).min(area.size.height.saturating_sub(2 * margin)).max(frame_h + px(480.0));
+    let height = (px(800.0) + frame_h).min(area.size.height.saturating_sub(2 * margin + hidden)).max(frame_h + px(480.0));
     let (inner_w, inner_h) = (width - frame_w, height - frame_h);
     let _ = w.set_min_size(Some(PhysicalSize::new(px(960.0).min(inner_w), px(600.0).min(inner_h))));
     let _ = w.set_size(PhysicalSize::new(inner_w, inner_h));
@@ -388,6 +392,9 @@ fn main() {
         // SAFETY: nothing else runs yet.
         unsafe { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1") };
     }
+    // Wayland finds a window's icon by this name, so it has to match TunRay.desktop.
+    #[cfg(target_os = "linux")]
+    glib::set_prgname(Some("TunRay"));
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))
         .plugin(tauri_plugin_notification::init())
