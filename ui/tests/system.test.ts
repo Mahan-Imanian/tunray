@@ -21,6 +21,7 @@ test('the other systems are never called Windows', () => {
 
 test('a Mac is a Mac, with its own keys', () => {
   assert.equal(adapt('Or press Ctrl V, on this PC or on PCs nearby.', 'en', 'macos'), 'Or press ⌘V, on this Mac or on PCs nearby.')
+  assert.equal(adapt('برای چسباندن Ctrl V را بزنید.', 'fa', 'macos'), 'برای چسباندن \u2066⌘V\u2069 را بزنید.')
   assert.equal(keys('Ctrl K', 'macos'), '⌘K')
   assert.equal(keys('Ctrl K', 'linux'), 'Ctrl K')
   assert.deepEqual(['Ctrl', 'Alt', 'Win', 'V'].map((k) => keyName(k, 'macos')), ['⌃', '⌥', '⌘', 'V'])

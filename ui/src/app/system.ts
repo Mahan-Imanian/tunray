@@ -62,7 +62,8 @@ export function adapt(text: string, lang: string, system: System = SYSTEM) {
   const [first, inside] = THE_SYSTEM[lang] ?? THE_SYSTEM.en
   const out = text.replace(/Windows|ویندوز/g, (_, at: number) => (at === 0 ? first : inside))
   if (system !== 'macos') return out
-  const keys = out.replace(/\bCtrl[ +](?=\S)/g, '⌘').replace(/\btray\b/g, 'menu bar').replace(/\bPC\b(?!s)/g, 'Mac')
+  // Isolated in Persian, or the ⌘ lands on the wrong side of its letter.
+  const keys = out.replace(/\bCtrl[ +](\w)/g, lang === 'fa' ? '\u2066⌘$1\u2069' : '⌘$1').replace(/\btray\b/g, 'menu bar').replace(/\bPC\b(?!s)/g, 'Mac')
   return lang === 'ru' ? keys.replace(/ПК/g, 'Mac') : keys
 }
 
