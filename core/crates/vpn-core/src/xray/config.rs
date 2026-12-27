@@ -513,7 +513,32 @@ fn assemble(proxy: Value, local: &LocalInbound, routing: &crate::routing::Routin
 }
 
 /// Four /2 blocks per family: the default route stays alone, and they beat the /1 pairs other VPNs install without metric games.
+#[cfg(not(target_os = "macos"))]
 pub const TUN_ROUTES: &[&str] = &["0.0.0.0/2", "64.0.0.0/2", "128.0.0.0/2", "192.0.0.0/2", "::/2", "4000::/2", "8000::/2", "c000::/2"];
+
+/// macOS takes any route that starts at 0.0.0.0 or :: for the default one. Through the adapter it would hide the real
+/// default route from sockets bound to the real adapter, Xray's own among them, so the first block goes in pieces.
+#[cfg(target_os = "macos")]
+pub const TUN_ROUTES: &[&str] = &[
+    "1.0.0.0/8",
+    "2.0.0.0/7",
+    "4.0.0.0/6",
+    "8.0.0.0/5",
+    "16.0.0.0/4",
+    "32.0.0.0/3",
+    "64.0.0.0/2",
+    "128.0.0.0/2",
+    "192.0.0.0/2",
+    "100::/8",
+    "200::/7",
+    "400::/6",
+    "800::/5",
+    "1000::/4",
+    "2000::/3",
+    "4000::/2",
+    "8000::/2",
+    "c000::/2",
+];
 
 /// The adapter's own IPv6 address, a unique local one. Without it Windows gives the adapter only a link-local address,
 /// IPv6 for the internet can't leave through it, and stays on Teredo or the real adapter outside the tunnel. A unique
@@ -1061,7 +1086,7 @@ mod tests {
         let ip: std::net::Ipv6Addr = ip.parse().unwrap();
         assert!(ip.is_unique_local(), "a unique local source keeps IPv4 preferred");
         assert_eq!(prefix, "126");
-        assert!(tun["autoSystemRoutingTable"].as_array().unwrap().iter().any(|r| r == "::/2"));
+        assert!(tun["autoSystemRoutingTable"].as_array().unwrap().iter().any(|r| r == "4000::/2"));
     }
 
     #[test]
@@ -1072,7 +1097,9 @@ mod tests {
             let c = tun_config(&p, &local, &TunOptions { ipv6: false, block_leaks, ..Default::default() }).unwrap();
             let tun = &c["inbounds"].as_array().unwrap().iter().find(|i| i["tag"] == "in-tun").unwrap()["settings"];
             assert_eq!(tun["gateway"], json!(["172.19.0.1/30"]));
-            assert_eq!(tun["autoSystemRoutingTable"], json!(["0.0.0.0/2", "64.0.0.0/2", "128.0.0.0/2", "192.0.0.0/2"]));
+            let routes: Vec<&str> = tun["autoSystemRoutingTable"].as_array().unwrap().iter().filter_map(|r| r.as_str()).collect();
+            assert!(routes.ends_with(&["64.0.0.0/2", "128.0.0.0/2", "192.0.0.0/2"]) && !routes.iter().any(|r| r.contains(':')), "{routes:?}");
+            assert_eq!(routes.contains(&"0.0.0.0/2"), !cfg!(target_os = "macos"));
             // With no IPv6 route into the adapter, misconfigtun blocks IPv6 outside it.
             assert!(tun["autoSystemWfpBlockLeak"].as_array().unwrap().iter().any(|l| l == "misconfigtun"));
             assert_eq!(c["dns"]["queryStrategy"], "UseIPv4");

@@ -442,6 +442,13 @@ pub async fn start(bin_dir: &Path, wintun: &Path, work: &Path, clean: &str, auth
         tokio::spawn(async move {
             let mut lines = BufReader::new(reader).lines();
             while let Ok(Some(l)) = lines.next_line().await {
+                #[cfg(target_os = "macos")]
+                if fronted
+                    && l.contains("Initialization Sequence Completed")
+                    && let Err(e) = crate::hostnet::add_own_default(netenv::OVPN_ADAPTER)
+                {
+                    tracing::warn!("OpenVPN's adapter got no default route: {e:#}");
+                }
                 if let Some(s) = openvpn::classify(&l) {
                     if let LineState::Remote(ip) = &s {
                         let _ = std::fs::write(work.join(REMOTE), ip);

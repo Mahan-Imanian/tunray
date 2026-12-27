@@ -80,7 +80,8 @@ pub fn runtime_config(clean: &str, adapter: &str, mgmt_port: u16, mgmt_file: &st
 /// The runtime config when Xray's TUN sits in front of OpenVPN. OpenVPN still sends all traffic through its tunnel
 /// with /1 routes and keeps its own host route to the server, but Xray's /2 routes win, so every connection meets the
 /// rules first. Routes and DNS servers the server or config adds are left out: longer routes would skip the rules,
-/// and Xray answers lookups itself.
+/// and Xray answers lookups itself. On macOS a /1 route from 0.0.0.0 would hide the real default route, so OpenVPN only
+/// routes its server there, and its adapter gets a default route of its own once it is up.
 pub fn runtime_config_fronted(clean: &str, adapter: &str, mgmt_port: u16, mgmt_file: &str, auth_file: Option<&str>) -> String {
     const DROP: &[&str] = &["redirect-gateway", "redirect-private", "route", "route-ipv6", "dhcp-option", "block-outside-dns", "block-ipv6"];
     let kept: Vec<&str> = clean
@@ -93,6 +94,9 @@ pub fn runtime_config_fronted(clean: &str, adapter: &str, mgmt_port: u16, mgmt_f
         })
         .collect();
     let mut c = runtime_config(&kept.join("\n"), adapter, mgmt_port, mgmt_file, auth_file, &[], false);
+    if cfg!(target_os = "macos") {
+        c = c.replace("redirect-gateway def1\n", "redirect-private def1\n");
+    }
     for o in ["redirect-gateway", "route ", "route-ipv6", "dhcp-option", "block-outside-dns", "block-ipv6"] {
         c.push_str(&format!("pull-filter ignore \"{o}\"\n"));
     }
@@ -344,7 +348,7 @@ mod tests {
         assert!(!redirects_ipv4("client\n", push_reply("PUSH_REPLY,route 10.0.0.0 255.0.0.0,ifconfig 10.8.0.2 255.255.255.0")));
         // Behind Xray the config's own redirect is dropped, and TunRay's def1 goes in, for Xray's /2 routes to win over.
         let fronted = runtime_config_fronted("client\nremote a 1194\nredirect-gateway ipv6 !ipv4\n", "TunRay OpenVPN", 1, "m", None);
-        assert!(redirects_ipv4(&fronted, None));
+        assert_eq!(redirects_ipv4(&fronted, None), !cfg!(target_os = "macos"));
     }
 
     #[test]
@@ -482,7 +486,7 @@ mod tests {
         }
         for kept in [
             if cfg!(windows) { "dev-node \"TunRay OpenVPN\"" } else { "dev TunRay OpenVPN\n" },
-            "redirect-gateway def1\n",
+            if cfg!(target_os = "macos") { "redirect-private def1\n" } else { "redirect-gateway def1\n" },
             "pull-filter ignore \"ifconfig-ipv6\"",
             "pull-filter ignore \"route \"",
             "pull-filter ignore \"dhcp-option\"",

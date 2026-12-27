@@ -79,6 +79,12 @@ pub fn remove_host_route(ip: IpAddr) {
     let _ = run(ROUTE, &["-n", "delete", if ip.is_ipv4() { "-inet" } else { "-inet6" }, "-host", &ip.to_string()]);
 }
 
+/// A default route that only sockets bound to this adapter use. It goes with the adapter.
+#[cfg(target_os = "macos")]
+pub fn add_own_default(adapter: &str) -> Result<()> {
+    run(ROUTE, &["-n", "add", "-inet", "default", "-interface", adapter, "-ifscope", adapter]).map(|_| ())
+}
+
 /// Whether systemd-resolved answers this system's lookups, so it can be pointed at the tunnel.
 #[cfg(target_os = "linux")]
 pub fn has_resolver() -> bool {

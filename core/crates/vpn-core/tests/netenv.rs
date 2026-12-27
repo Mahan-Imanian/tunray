@@ -67,7 +67,7 @@ async fn registers_1_to_3_vpn_mode_config_is_valid_xray() {
     let cfg = tun_config(&p, &local, &TunOptions::default()).unwrap();
     let tun = &cfg["inbounds"].as_array().unwrap().iter().find(|i| i["tag"] == "in-tun").unwrap()["settings"];
     assert_eq!(tun["autoOutboundsInterface"], "auto", "register 1: Xray's own sockets must bind to the physical adapter");
-    assert_eq!(tun["autoSystemRoutingTable"][0], "0.0.0.0/2", "register 5: leave the default route alone, and beat other VPNs' /1 routes");
+    assert_eq!(tun["autoSystemRoutingTable"][0], if cfg!(target_os = "macos") { "1.0.0.0/8" } else { "0.0.0.0/2" }, "register 5: leave the default route alone, and beat other VPNs' /1 routes");
     assert_eq!(tun["autoSystemWfpBlockLeak"][0], "dns", "register 3: block DNS outside the tunnel");
     let tun_dns = cfg["routing"]["rules"].as_array().unwrap().iter().find(|r| r["inboundTag"] == serde_json::json!(["in-tun"])).unwrap();
     assert_eq!(tun_dns["outboundTag"], "dns-out", "register 2: DNS is answered by Xray, not the packet path");
