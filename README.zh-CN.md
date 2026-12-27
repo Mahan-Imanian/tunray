@@ -78,6 +78,10 @@ winget install MahanImanian.TunRay
 
 Android 应用使用同一个引擎，目前还没有发布，可以[自行构建](docs/android.md)。需要 Android 7.0 或更高版本。
 
+Linux 应用同样有三种模式、断网保护（kill switch）和 OpenVPN 支持。它也还没有发布，可以[自行构建](docs/linux.md) deb、rpm 或 AppImage。
+
+macOS 应用需要 macOS 12 或更高版本，目前还没有在 Mac 上运行过，请当作未经测试的版本。构建方法见 [docs/macos.md](docs/macos.md)。
+
 ## 快速上手
 
 1. **添加服务器。** 在程序里任意位置按 <kbd>Ctrl</kbd> <kbd>V</kbd>，就能粘贴分享链接、订阅地址或二维码截图。.ovpn 文件可以直接拖进窗口。点「添加服务器」还能从 v2rayN、NekoRay 或手机导入。
