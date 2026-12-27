@@ -1966,6 +1966,9 @@ impl Daemon {
             // VPN mode looks names up through the server, which App ports and Whole PC leave to the server itself.
             lookups: test_cfg.4,
         };
+        if cfg!(target_os = "android") && *kind == TestKind::Real && profiles.len() > 1 {
+            return self.test_reachable(profiles, &opts, &bin, cancel, around).await;
+        }
         let (mut ok, retry, _, failed) = self.test_pass(profiles, kind, &opts, &bin, cancel, around, false).await;
         if retry.is_empty() {
             return (ok, failed);
@@ -1985,6 +1988,49 @@ impl Daemon {
             self.record_test(r, kind, around).await;
         }
         (ok, failed)
+    }
+
+    /// A real test on a phone, where lists are long and most of their servers may be dead. Ports are tried first, many
+    /// at once, and only servers whose port opens get the real test. A port that stays silent gets a longer second try
+    /// while the others are tested, so the good servers answer within seconds.
+    async fn test_reachable(self: &Arc<Self>, profiles: &[Profile], opts: &TestOptions, bin: &Result<PathBuf>, cancel: &CancellationToken, around: bool) -> (usize, Option<anyhow::Error>) {
+        const AT_ONCE: usize = 96;
+        let kind = &TestKind::Real;
+        let entered: Vec<Profile> = {
+            let inner = self.inner.lock().await;
+            profiles.iter().map(|p| inner.with_entry(p)).collect()
+        };
+        let (open, silent) = tester::knock(entered, std::time::Duration::from_millis(1500), AT_ONCE, cancel).await;
+        let real = |list: Vec<Profile>| async move {
+            if list.is_empty() {
+                return (0, None);
+            }
+            let (mut ok, retry, _, failed) = self.test_pass(&list, kind, opts, bin, cancel, around, false).await;
+            let again: Vec<Profile> = list.into_iter().filter(|p| retry.iter().any(|r| r.id == p.id)).collect();
+            let mut tested = Vec::new();
+            if !again.is_empty() && !cancel.is_cancelled() {
+                let calm = TestOptions { concurrency: opts.concurrency.min(8), ..opts.clone() };
+                let (n, _, seen, _) = self.test_pass(&again, kind, &calm, bin, cancel, around, true).await;
+                ok += n;
+                tested = seen;
+            }
+            for r in retry.into_iter().filter(|r| !tested.contains(&r.id)) {
+                self.record_test(r, kind, around).await;
+            }
+            (ok, failed)
+        };
+        let late = async {
+            let again = silent.into_iter().map(|(p, _)| p).collect();
+            let (open, closed) = tester::knock(again, std::time::Duration::from_secs(4).min(opts.timeout), AT_ONCE, cancel).await;
+            if !cancel.is_cancelled() {
+                for (p, reason) in closed {
+                    self.record_test(tester::TestResult { id: p.id, outcome: Outcome::Failed { reason }, via_vpn: false }, kind, around).await;
+                }
+            }
+            real(open).await
+        };
+        let ((a, first), (b, second)) = tokio::join!(real(open), late);
+        (a + b, first.or(second))
     }
 
     /// One round of tests. Failures are held back and returned instead of recorded unless `last` is set. Also returns
