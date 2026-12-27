@@ -19,6 +19,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -62,15 +63,19 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.tunray.android.BuildConfig
 import app.tunray.android.I18n
 import app.tunray.android.Lang
+import app.tunray.android.OnOpen
 import app.tunray.android.Prefs
 import app.tunray.android.R
+import app.tunray.android.SANE_TIME
 import app.tunray.android.Theme
+import app.tunray.android.ago
 import app.tunray.android.engine.Activity
 import app.tunray.android.engine.Engine
 import app.tunray.android.engine.LogLine
 import app.tunray.android.engine.Rule
 import app.tunray.android.engine.json
 import app.tunray.android.iso
+import app.tunray.android.joined
 import app.tunray.android.t
 import app.tunray.android.vpn.Guard
 import app.tunray.android.vpn.QuickTile
@@ -80,10 +85,14 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
@@ -109,7 +118,7 @@ fun JsonObject.number(key: String, or: Int = 0) = (this[key] as? JsonPrimitive)?
 private fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
 
 /** Choices the phone keeps itself, gathered so tests can render the screen. */
-data class OwnSettings(val theme: Theme = Theme.System, val reduceMotion: Boolean = false, val onBoot: Boolean = false, val hold: Boolean = false, val unlimited: Boolean = false, val guard: Guard = Guard.Unknown)
+data class OwnSettings(val theme: Theme = Theme.System, val reduceMotion: Boolean = false, val onBoot: Boolean = false, val hold: Boolean = false, val unlimited: Boolean = false, val guard: Guard = Guard.Unknown, val onOpen: OnOpen = OnOpen.Nothing)
 
 @Composable
 fun SettingsScreen(model: AppModel) {
@@ -118,7 +127,8 @@ fun SettingsScreen(model: AppModel) {
     val reduce by Prefs.reduceMotion.collectAsState()
     val boot by Prefs.onBoot.collectAsState()
     val hold by Prefs.holdTraffic.collectAsState()
-    val core by Engine.state.collectAsState()
+    val core by remember { Engine.state.map { it.core }.distinctUntilChanged() }.collectAsState(Engine.state.value.core)
+    val open by Prefs.onOpen.collectAsState()
     val context = LocalContext.current
     val guard by Tunnel.guard.collectAsState()
     var unlimited by remember { mutableStateOf(false) }
@@ -128,12 +138,13 @@ fun SettingsScreen(model: AppModel) {
         Tunnel.readGuard?.invoke()
         onPauseOrDispose {}
     }
-    SettingsContent(model, settings, OwnSettings(theme, reduce, boot, hold, unlimited, guard), core.core.version)
+    SettingsContent(model, settings, OwnSettings(theme, reduce, boot, hold, unlimited, guard, open), core.version, core.verified, core.error)
 }
 
 @Composable
-fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: String) {
+fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: String, verified: Boolean = true, broken: String? = null) {
     val context = LocalContext.current
+    var hoursOwn by remember { mutableStateOf(false) }
     var languages by remember { mutableStateOf(false) }
     var restoring by remember { mutableStateOf<String?>(null) }
     val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -160,6 +171,7 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
             TwoColumns({
             SectionTitle(t("Connection"), first = true)
             Panel {
+                Pick(t("When the app opens"), t("Connects by itself as soon as TunRay is opened"), own.onOpen, listOf(OnOpen.Nothing to t("Off"), OnOpen.Last to t("Last used"), OnOpen.Fastest to t("Fastest"))) { Prefs.set(it) }
                 SwitchRow(t("Connect when the device starts"), own.onBoot, t("Uses the server or group you picked last")) { Prefs.setOnBoot(it) }
                 SwitchRow(t("Block traffic if the connection ends"), own.hold, t("Apps get no internet while TunRay tries again, until you disconnect")) { Prefs.setHoldTraffic(it) }
                 SwitchRow(t("Get past site filters"), s.flag("fragment"), t("Helps when a network blocks servers by name. Turn it on if servers won't connect.")) { on -> model.setting { put("fragment", on) } }
@@ -198,7 +210,8 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
                     Text(t("Update automatically"), style = MaterialTheme.typography.bodyLarge)
                     val hours = s.number("sub_auto_hours", 12)
                     val options = listOf(0 to t("Off"), 6 to t("{n} h", "n" to 6), 12 to t("{n} h", "n" to 12), 24 to t("{n} h", "n" to 24))
-                    Choices(if (options.any { it.first == hours }) options else options + (hours to t("{n} h", "n" to hours)), hours) { model.setting { put("sub_auto_hours", it) } }
+                    val fixed = options.any { it.first == hours }
+                    Choices(options + (-1 to if (fixed) t("Custom") else t("{n} h", "n" to hours)), if (fixed) hours else -1) { if (it < 0) hoursOwn = true else model.setting { put("sub_auto_hours", it) } }
                 }
                 SwitchRow(t("Also update through your server"), s.flag("sub_via_proxy", true), t("For providers that are blocked where you are")) { on -> model.setting { put("sub_via_proxy", on) } }
             }
@@ -222,6 +235,7 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
             }
             SectionTitle(t("Help"))
             Panel {
+                SettingRow(t("Connection health"), note = t("Checks, data used and the sites used most"), icon = R.drawable.ic_signal) { model.pages += Page.Connection }
                 SettingRow(t("Activity"), note = t("Sites your apps reached this session. It stays on this device."), icon = R.drawable.ic_clock) { model.pages += Page.Activity }
                 SettingRow(t("Logs"), icon = R.drawable.ic_command_line) { model.pages += Page.Logs }
                 SettingRow(t("Diagnostics report"), note = t("Addresses and server details are removed"), icon = R.drawable.ic_document_magnifying_glass) {
@@ -230,22 +244,28 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
             }
             SectionTitle(t("About"))
             Panel {
-                SettingRow("TunRay " + BuildConfig.VERSION_NAME, note = iso("Xray $core"), icon = R.drawable.ic_information_circle)
+                SettingRow("TunRay " + BuildConfig.VERSION_NAME, note = t("Free to use and share. Not for products that compete with it."), icon = R.drawable.ic_information_circle)
+                SettingRow(iso("Xray $core"), note = if (verified) t("Matches the pinned SHA-256 hash") else broken?.let { t("Failed the integrity check: {error}", "error" to it) } ?: t("Failed the integrity check"), icon = R.drawable.ic_shield_check)
                 SettingRow(t("Licences"), icon = R.drawable.ic_document_text) { model.pages += Page.Licences }
             }
             }
             Spacer(Modifier.height(24.dp + roomBelow()))
         }
     }
+    if (hoursOwn) AskNumber(t("Hours between updates"), s.number("sub_auto_hours", 12).coerceAtLeast(1), 1..168, { hoursOwn = false }) { model.setting { put("sub_auto_hours", it) } }
     if (languages) {
         PickSheet(t("Language"), null, Lang.entries.map { it to it.label }, I18n.lang, { languages = false }) { I18n.pick(context.applicationContext, it) }
     }
+    var withSettings by remember { mutableStateOf(false) }
     var replacing by remember { mutableStateOf<String?>(null) }
     fun restore(data: String, mode: String) {
         restoring = null
         model.run {
-            val r = Engine.request("restore_backup") { put("base64", data); put("mode", mode) }.jsonObject
-            model.say(t("Added {n} servers", "n" to r.number("servers_added")))
+            val r = Engine.request("restore_backup") { put("base64", data); put("mode", mode); put("settings", withSettings) }.jsonObject
+            model.say(joined(
+                t("{servers} servers, {subs} subscriptions and {rules} rules added", "servers" to r.number("servers_added"), "subs" to r.number("subs_added"), "rules" to r.number("rules_added")),
+                r.number("duplicates").let { if (it > 0) "· " + t("{n} were already there", "n" to it) else "" },
+            ))
         }
     }
     replacing?.let { data ->
@@ -254,6 +274,7 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
     restoring?.let { data ->
         Sheet({ restoring = null }, t("Restore a backup")) {
             Panel(Modifier.padding(horizontal = 16.dp)) {
+            SwitchRow(t("Also restore settings"), withSettings, t("Rules come back either way")) { withSettings = it }
             SettingRow(t("Add to what's here"), icon = R.drawable.ic_plus, trailing = {}, onClick = { restore(data, "merge") })
             SettingRow(t("Replace everything"), note = t("Your current servers, subscriptions and rules are removed"), icon = R.drawable.ic_arrow_path, danger = true, onClick = { restoring = null; replacing = data })
             }
@@ -296,6 +317,7 @@ fun LogsScreen(model: AppModel) {
     LogsContent(model, logs)
 }
 
+private val account = Regex("""[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}""", RegexOption.IGNORE_CASE)
 private val address = Regex("""\b\d{1,3}(\.\d{1,3}){3}\b|\b(?:[0-9a-fA-F]{1,4}:){3,7}[0-9a-fA-F]{0,4}\b""")
 
 @Composable
@@ -303,12 +325,15 @@ fun LogsContent(model: AppModel, logs: List<LogLine>) {
     val context = LocalContext.current
     val time = remember { SimpleDateFormat("HH:mm:ss", Locale.ROOT) }
     var clearing by remember { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var level by rememberSaveable { mutableStateOf("") }
+    val shown = remember(logs, query, level) { logs.asReversed().filter { (level.isEmpty() || it.level == level) && (query.isBlank() || it.line.contains(query.trim(), true) || it.source.contains(query.trim(), true)) } }
     if (clearing) Confirm(t("Clear the logs?"), null, t("Clear"), { clearing = false }) { model.run { Engine.request("clear_logs"); Engine.logs.value = emptyList() } }
     Column(Modifier.fillMaxSize()) {
         TopBar(t("Logs"), model::back) {
             if (logs.isNotEmpty()) {
                 IconAction(R.drawable.ic_document_duplicate, t("Copy without addresses")) {
-                    val text = logs.joinToString("\n") { "${time.format(Date(it.at))} ${it.level} ${it.source} ${address.replace(it.line, "x.x.x.x")}" }
+                    val text = logs.joinToString("\n") { "${time.format(Date(it.at))} ${it.level} ${it.source} ${account.replace(address.replace(it.line, "x.x.x.x"), "<id>")}" }
                     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("TunRay", text))
                     model.say(t("Copied, with IP addresses hidden"))
                 }
@@ -316,12 +341,18 @@ fun LogsContent(model: AppModel, logs: List<LogLine>) {
             }
         }
         if (logs.isEmpty()) Empty(R.drawable.ic_command_line, t("Nothing logged yet"), t("Messages from TunRay and Xray show up here."))
+        else {
+        SearchField(query, t("Search the logs"), t("Search the logs"), Modifier.align(Alignment.CenterHorizontally).widthIn(max = 720.dp).padding(horizontal = 16.dp)) { query = it }
+        Row(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 720.dp).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(16.dp, 4.dp), Arrangement.spacedBy(8.dp)) {
+            for ((l, name) in listOf("" to t("All"), "error" to t("Errors"), "warning" to t("Warnings"))) Chip(name, level == l) { level = l }
+        }
+        if (shown.isEmpty()) Empty(R.drawable.ic_magnifying_glass, t("Nothing matches"), "")
         else SelectionContainer(Modifier.weight(1f).align(Alignment.CenterHorizontally)) {
             val list = rememberLazyListState()
             // New lines come in on top. They stay out of the way unless the newest ones are being watched.
             LaunchedEffect(logs.lastOrNull()?.no) { if (list.firstVisibleItemIndex <= 2 && !list.isScrollInProgress) list.scrollToItem(0) }
             LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxWidth(), list, contentPadding = PaddingValues(20.dp, 4.dp, 20.dp, roomBelow() + 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(logs.asReversed(), { it.no }) { l ->
+                items(shown, { it.no }) { l ->
                     val color = when (l.level) {
                         "error" -> MaterialTheme.colorScheme.error
                         "warning" -> LocalInk.current.slow
@@ -338,6 +369,7 @@ fun LogsContent(model: AppModel, logs: List<LogLine>) {
                     }
                 }
             }
+        }
         }
     }
 }
@@ -358,7 +390,7 @@ fun ActivityContent(model: AppModel, list: List<Activity>) = Column(Modifier.fil
     site?.let { a ->
         // A site seen here can get its own rule straight away, the way Windows offers it.
         val host = a.host.removePrefix("www.")
-        Sheet({ site = null }, a.host, t("{n} requests", "n" to a.count)) {
+        Sheet({ site = null }, a.host, requests(a.count)) {
             fun rule(action: String) {
                 site = null
                 val routing = routingOf(Engine.settings.value)
@@ -384,7 +416,14 @@ fun ActivityContent(model: AppModel, list: List<Activity>) = Column(Modifier.fil
     if (list.isEmpty()) Empty(R.drawable.ic_clock, t("Nothing yet"), t("Connect, and the sites your apps open show up here."))
     else {
         if (list.size > 8) SearchField(query, t("Search sites"), t("Search sites"), Modifier.align(Alignment.CenterHorizontally).widthIn(max = 720.dp).padding(horizontal = 16.dp).padding(bottom = 4.dp)) { query = it }
-        val shown = if (query.isBlank()) list else list.filter { it.host.contains(query.trim(), ignoreCase = true) }
+        var way by rememberSaveable { mutableStateOf("") }
+        fun wayOf(a: Activity) = if (a.outbound == "direct" || a.outbound == "block") a.outbound else "proxy"
+        val counts = remember(list) { list.groupingBy(::wayOf).eachCount() }
+        if (counts.size > 1) Row(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 720.dp).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+            Chip(t("All"), way.isEmpty()) { way = "" }
+            for ((w, name) in listOf("proxy" to t("Server"), "direct" to t("Direct"), "block" to t("Blocked"))) counts[w]?.let { n -> Chip("$name  ${iso(n.toString())}", way == w) { way = w } }
+        }
+        val shown = list.filter { (way.isEmpty() || wayOf(it) == way) && (query.isBlank() || it.host.contains(query.trim(), ignoreCase = true)) }
         Text(t("Tap a site to make a rule for it."), Modifier.align(Alignment.CenterHorizontally).widthIn(max = 720.dp).fillMaxWidth().padding(20.dp, 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyColumn(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 720.dp), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, roomBelow() + 24.dp), verticalArrangement = Arrangement.spacedBy(JOIN)) {
         itemsIndexed(shown, { _, it -> "${it.host}:${it.port} ${it.outbound}" }) { i, a ->
@@ -400,7 +439,7 @@ fun ActivityContent(model: AppModel, list: List<Activity>) = Column(Modifier.fil
                 Column(Modifier.weight(1f)) {
                     // A long address may only break after a dot.
                     Ltr(a.host.replace(".", ".\u200B"), Modifier.fillMaxWidth(), MaterialTheme.typography.bodyLarge, overflow = TextOverflow.StartEllipsis)
-                    Text(t("{n} requests", "n" to a.count), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(listOfNotNull(requests(a.count), a.port.takeIf { it > 0 && it != 443 }?.let { t("Port {port}", "port" to iso(it.toString())) }, a.last.takeIf { it > SANE_TIME }?.let { ago(it, System.currentTimeMillis()) }).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (below) tag()
                 }
                 if (!below) tag()
@@ -436,6 +475,9 @@ fun AdvancedScreen(model: AppModel) {
 fun AdvancedContent(model: AppModel, s: JsonObject) {
     var prints by remember { mutableStateOf(false) }
     var customProbe by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf("") }
+    val many = listOf(1, 2, 4, 8, 12, 16, 24, 32, 48, 64)
+    fun secs(n: Int) = t("{n} s", "n" to n)
     Column(Modifier.fillMaxSize()) {
         val max = if (roomy()) 1200.dp else 720.dp
         TopBar(t("Advanced"), { model.back() }, max)
@@ -444,8 +486,12 @@ fun AdvancedContent(model: AppModel, s: JsonObject) {
             SectionTitle(t("Testing"), first = true)
             Panel {
                 Pick(t("Retest in the background"), t("While connected, the live server's group is tested again so the list stays current. It uses a little data each time."), s.number("retest_minutes"), listOf(0 to t("Off"), 15 to t("{n} min", "n" to 15), 30 to t("{n} min", "n" to 30), 60 to t("{n} min", "n" to 60))) { model.setting { put("retest_minutes", it) } }
-                Pick(t("Servers at once"), t("Lower it if your network struggles during a big test."), s.number("test_concurrency", 16), listOf(4 to "4", 8 to "8", 16 to "16", 32 to "32")) { model.setting { put("test_concurrency", it) } }
+                SettingRow(t("Servers at once"), note = t("Lower it if your network struggles during a big test."), trailing = { Now(iso(s.number("test_concurrency", 16).toString())) }) { asking = "many" }
+                SettingRow(t("Give up after"), note = t("How long a server has to answer before it counts as failed."), trailing = { Now(secs(s.number("test_timeout_secs", 6))) }) { asking = "wait" }
                 Pick(t("Speed test size"), t("The most a speed test downloads through each server. It counts against your data plan."), s.number("speed_mb", 10), listOf(1, 2, 5, 10).map { it to t("{mb} MB", "mb" to it) }) { model.setting { put("speed_mb", it) } }
+                SettingRow(t("Speed test time limit"), note = t("A slow server stops here, and its speed comes from what arrived."), trailing = { Now(secs(s.number("speed_secs", 10))) }) { asking = "speed" }
+                val from = s.text("speed_url").ifEmpty { CLOUDFLARE }
+                SettingRow(t("Speed test address"), note = if (from == CLOUDFLARE) "Cloudflare" else iso(from)) { asking = "from" }
                 val probes = listOf("https://www.gstatic.com/generate_204" to t("Google"), "https://cp.cloudflare.com/generate_204" to t("Cloudflare"), "http://www.msftconnecttest.com/connecttest.txt" to t("Microsoft"))
                 val probe = s.text("probe_url")
                 Column(Modifier.fillMaxWidth().cell().padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp)) {
@@ -459,14 +505,36 @@ fun AdvancedContent(model: AppModel, s: JsonObject) {
                 SwitchRow(t("Remove failed servers after a test"), s.flag("remove_failed_after_test"), t("Skipped when none worked")) { on -> model.setting { put("remove_failed_after_test", on) } }
             }
             }) { alone ->
-            SectionTitle("TLS", first = alone)
+            SectionTitle(t("Censorship"), first = alone)
             Panel {
+                val split = splitOf(s)
+                SettingRow(t("How to split"), note = t("Used while Get past site filters is on") + " · " + iso("${split.first}, ${split.second}, ${split.third}")) { asking = "split" }
                 SwitchRow(t("Stronger split for Cloudflare servers"), s.flag("ff"), t("Leave it off unless servers fail only on this network")) { on -> model.setting { put("ff", on) } }
                 val print = s.text("default_fingerprint")
                 SettingRow(t("Default TLS fingerprint"), note = fingerprints().firstOrNull { it.first == print }?.second ?: print, icon = R.drawable.ic_finger_print) { prints = true }
             }
+            SectionTitle(t("Engine"))
+            Panel {
+                SwitchRow(t("Multiplexing"), s.flag("mux"), t("Carries many connections over one, which can help on slow links. Skipped for servers that don't allow it.")) { on -> model.setting { put("mux", on) } }
+                Pick(t("Log detail"), t("How much the engine writes to Logs."), s.text("log_level").ifEmpty { "warning" }, listOf("error" to t("Errors"), "warning" to t("Warnings"), "info" to t("Everything"), "debug" to t("Debug"))) { model.setting { put("log_level", it) } }
+            }
             }
             Spacer(Modifier.height(24.dp + roomBelow()))
+        }
+    }
+    val close = { asking = "" }
+    when (asking) {
+        "many" -> PickSheet(t("Servers at once"), null, many.map { it to iso(it.toString()) }, s.number("test_concurrency", 16), close) { model.setting { put("test_concurrency", it) } }
+        "wait" -> AskNumber(t("Give up after"), s.number("test_timeout_secs", 6), 2..30, close) { model.setting { put("test_timeout_secs", it) } }
+        "speed" -> AskNumber(t("Speed test time limit"), s.number("speed_secs", 10), 5..30, close) { model.setting { put("speed_secs", it) } }
+        "from" -> SpeedFrom(s.text("speed_url").ifEmpty { CLOUDFLARE }, close) { model.setting { put("speed_url", it) } }
+        "split" -> SplitSheet(splitOf(s), close) { (packets, length, delay) ->
+            model.setting {
+                put("fragment_settings", buildJsonObject {
+                    put("packets", packets)
+                    for ((key, text) in listOf("length" to length, "delay" to delay)) put(key, JsonArray(rangeOf(text)!!.toList().map(::JsonPrimitive)))
+                })
+            }
         }
     }
     if (customProbe) {
@@ -479,3 +547,61 @@ fun AdvancedContent(model: AppModel, s: JsonObject) {
         ) { model.setting { put("default_fingerprint", it) } }
     }
 }
+
+private const val CLOUDFLARE = "https://speed.cloudflare.com/__down?bytes={bytes}"
+
+/** What a setting is at now, at the end of its row. */
+@Composable
+private fun Now(text: String) = Text(text, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall.tabular, maxLines = 1, softWrap = false)
+
+/** "a-b" or "a", whole numbers, a no more than b. */
+internal fun rangeOf(text: String): Pair<Int, Int>? {
+    val m = Regex("""\s*(\d{1,5})\s*(?:-\s*(\d{1,5})\s*)?""").matchEntire(text) ?: return null
+    val a = m.groupValues[1].toInt()
+    val b = m.groupValues[2].toIntOrNull() ?: a
+    return if (a <= b) a to b else null
+}
+
+/** The split as it's typed: which packets, the size of a piece and the pause between pieces. */
+internal fun splitOf(s: JsonObject): Triple<String, String, String> {
+    val saved = s["fragment_settings"] as? JsonObject
+    fun range(key: String, or: String) = (saved?.get(key) as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }?.takeIf { it.size == 2 }?.let { (a, b) -> if (a == b) "$a" else "$a-$b" } ?: or
+    return Triple(saved?.text("packets")?.ifEmpty { null } ?: "tlshello", range("length", "100-200"), range("delay", "10-20"))
+}
+
+@Composable
+internal fun SplitSheet(start: Triple<String, String, String>, onClose: () -> Unit, onSave: (Triple<String, String, String>) -> Unit) {
+    var packets by remember { mutableStateOf(start.first) }
+    var length by remember { mutableStateOf(start.second) }
+    var delay by remember { mutableStateOf(start.third) }
+    val badPackets = packets.trim() != "tlshello" && rangeOf(packets) == null
+    val range = t("Use a number or a range with the smaller number first, such as 100-200")
+    Sheet(onClose, t("How to split"), t("tlshello splits only the TLS hello. A range like 1-3 splits the first packets of any kind. Sizes and pauses are ranges, and each piece picks a value in between."), {
+        MainButton(t("Save"), Modifier.fillMaxWidth(), enabled = !badPackets && rangeOf(length) != null && rangeOf(delay) != null) {
+            onClose()
+            onSave(Triple(rangeOf(packets)?.let { (a, b) -> "$a-$b" } ?: "tlshello", length, delay))
+        }
+    }) {
+        Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+            Field(packets, t("Which packets"), "tlshello", if (badPackets) t("For the packets, use tlshello or a range such as 1-3") else null, plain = true) { packets = it }
+            Field(length, t("Piece size, bytes"), "100-200", if (rangeOf(length) == null) range else null, plain = true) { length = it }
+            Field(delay, t("Pause, ms"), "10-20", if (rangeOf(delay) == null) range else null, plain = true) { delay = it }
+            QuietButton(t("Use the usual values"), Modifier.fillMaxWidth()) { packets = "tlshello"; length = "100-200"; delay = "10-20" }
+        }
+    }
+}
+
+@Composable
+private fun SpeedFrom(start: String, onClose: () -> Unit, onSave: (String) -> Unit) {
+    var url by remember { mutableStateOf(start) }
+    Sheet(onClose, t("Speed test address"), t("Speed tests download from here, only when you run one. {bytes} in the address becomes the size. The default is Cloudflare.", "bytes" to "{bytes}"), {
+        MainButton(t("Save"), Modifier.fillMaxWidth(), enabled = url.trim().startsWith("http")) { onClose(); onSave(url.trim()) }
+    }) {
+        Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+            Field(url, t("Speed test address"), CLOUDFLARE, null, plain = true) { url = it }
+            if (url != CLOUDFLARE) QuietButton(t("Use Cloudflare"), Modifier.fillMaxWidth()) { url = CLOUDFLARE }
+        }
+    }
+}
+
+internal fun requests(n: Long): String = if (n == 1L) t("1 request") else t("{n} requests", "n" to n)

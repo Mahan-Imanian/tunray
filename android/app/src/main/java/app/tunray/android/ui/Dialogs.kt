@@ -117,3 +117,25 @@ fun Confirm(title: String, note: String?, yes: String, onClose: () -> Unit, onYe
     dismissButton = { TextButton(onClose) { Text(t("Cancel")) } },
     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
 )
+
+/** A whole number within [range]. */
+@Composable
+fun AskNumber(title: String, start: Int, range: IntRange, onClose: () -> Unit, onSave: (Int) -> Unit) {
+    var text by remember { mutableStateOf(start.toString()) }
+    val number = text.toIntOrNull()?.takeIf { it in range }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+        text = {
+            OutlinedTextField(
+                text, { text = it.filter(Char::isDigit).take(4) }, Modifier.fillMaxWidth(), singleLine = true, isError = number == null, shape = RoundedCornerShape(12.dp),
+                supportingText = { Text(t("From {least} to {most}", "least" to range.first, "most" to range.last)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions { if (number != null) { onClose(); onSave(number) } },
+            )
+        },
+        confirmButton = { TextButton({ if (number != null) { onClose(); onSave(number) } }, enabled = number != null) { Text(t("Save")) } },
+        dismissButton = { TextButton(onClose) { Text(t("Cancel")) } },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    )
+}

@@ -49,6 +49,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -142,10 +144,12 @@ fun RulesContent(model: AppModel, routing: Routing, presets: List<Preset>, mode:
                     )
                 }
                 own.forEachIndexed { i, r ->
-                    SettingRow(iso(r.match.substringAfter("domain:").substringAfter("full:")), note = actionName(r.action) + if (r.enabled) "" else " · " + t("off"), trailing = { Glyph(R.drawable.ic_pencil, tint = MaterialTheme.colorScheme.onSurfaceVariant) }) { editing = r }
+                    val name = iso(r.match.substringAfter("domain:").substringAfter("full:"))
+                    SettingRow(name, note = actionName(r.action) + if (r.enabled) "" else " · " + t("off"), trailing = { Switch(r.enabled, { on -> model.routing { now -> now.copy(rules = now.rules.map { if (it == r) it.copy(enabled = on) else it }) } }, Modifier.semantics { contentDescription = name }) }) { editing = r }
                 }
                 SettingRow(t("Add a rule"), trailing = { Glyph(R.drawable.ic_plus, tint = MaterialTheme.colorScheme.onSurfaceVariant) }) { adding = true }
             }
+            if (routing.rules.isNotEmpty()) WhereTo(routing.rules)
             Text(
                 t("Addresses on your own network, such as your router, always go direct.").let { if (own.size > 1) joined(t("The first rule that matches wins."), it) else it }, Modifier.padding(4.dp, 12.dp, 4.dp, 24.dp),
                 MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
@@ -156,6 +160,10 @@ fun RulesContent(model: AppModel, routing: Routing, presets: List<Preset>, mode:
     }
     if (adding) RuleSheet(null, { adding = false }, null) { r -> model.routing { it.copy(rules = listOf(r) + it.rules) } }
     editing?.let { old ->
+        val row = own.indexOf(old)
+        fun move(by: Int) = own.getOrNull(row + by)?.let { other ->
+            { model.routing { now -> now.copy(rules = now.rules.map { if (it == old) other else if (it == other) old else it }) } }
+        }
         RuleSheet(old, { editing = null }, {
             val at = routing.rules.indexOf(old)
             model.routing { it.copy(rules = it.rules - old) }
@@ -163,12 +171,47 @@ fun RulesContent(model: AppModel, routing: Routing, presets: List<Preset>, mode:
                 // Other rules may have changed since, so only this one goes back.
                 model.routing { now -> if (old in now.rules) now else now.copy(rules = now.rules.toMutableList().apply { add(at.coerceIn(0, size), old) }) }
             }
-        }) { r ->
+        }, move(-1), move(1)) { r ->
             model.routing { now ->
                 val where = now.rules.indexOf(old)
                 now.copy(rules = if (where < 0) listOf(r) + now.rules else now.rules.toMutableList().apply { set(where, r) })
             }
         }
+    }
+}
+
+/** Whether a rule covers a host, as the engine decides it (vpn-core routing.rs). IPv6 ranges are left to the engine. */
+internal fun covers(matcher: String, host: String): Boolean {
+    val h = host.trim().lowercase().removeSuffix(".")
+    val v4 = Regex("""\d{1,3}(\.\d{1,3}){3}""")
+    if (v4.matches(h) || ':' in h) {
+        val base = matcher.substringBefore('/')
+        val bits = matcher.substringAfter('/', "").toIntOrNull() ?: return false
+        if (!v4.matches(h) || !v4.matches(base) || bits !in 0..32) return false
+        fun number(ip: String) = ip.split('.').fold(0L) { a, part -> a * 256 + part.toLong() }
+        return number(h) shr (32 - bits) == number(base) shr (32 - bits)
+    }
+    val value = matcher.substringAfter(':')
+    return when (matcher.substringBefore(':')) {
+        "domain" -> h == value || h.endsWith(".$value")
+        "full" -> h == value
+        "keyword" -> value in h
+        else -> false
+    }
+}
+
+/** Says which rule a site would meet, without having to open it. */
+@Composable
+private fun WhereTo(rules: List<Rule>) {
+    var site by rememberSaveable { mutableStateOf("") }
+    Column(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp)) {
+        val host = site.trim().substringAfter("://").substringBefore('/').lowercase()
+        val hit = rules.firstOrNull { it.enabled && covers(it.match, host) }
+        Field(site, t("Where would a site go?"), "example.com", null, plain = true) { site = it }
+        if ('.' in host) Text(
+            if (hit == null) t("No rule matches, so it goes through the server.") else actionName(hit.action) + " · " + iso(hit.match.substringAfter(':')),
+            Modifier.padding(horizontal = 4.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 
@@ -179,7 +222,7 @@ private fun actionName(action: String) = when (action) {
 }
 
 @Composable
-internal fun RuleSheet(rule: Rule?, onClose: () -> Unit, onRemove: (() -> Unit)?, onSave: (Rule) -> Unit) {
+internal fun RuleSheet(rule: Rule?, onClose: () -> Unit, onRemove: (() -> Unit)?, onUp: (() -> Unit)? = null, onDown: (() -> Unit)? = null, onSave: (Rule) -> Unit) {
     var site by remember { mutableStateOf(rule?.match?.removePrefix("domain:").orEmpty()) }
     var action by remember { mutableStateOf(rule?.action ?: "direct") }
     var enabled by remember { mutableStateOf(rule?.enabled ?: true) }
@@ -209,6 +252,11 @@ internal fun RuleSheet(rule: Rule?, onClose: () -> Unit, onRemove: (() -> Unit)?
                     Text(t("Use this rule"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                     Switch(enabled, null)
                 }
+            }
+            // Order counts, since the first rule that matches wins.
+            if (onUp != null || onDown != null) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                QuietButton(t("Move up"), Modifier.weight(1f), R.drawable.ic_arrow_up_micro, enabled = onUp != null) { onClose(); onUp?.invoke() }
+                QuietButton(t("Move down"), Modifier.weight(1f), R.drawable.ic_arrow_down_micro, enabled = onDown != null) { onClose(); onDown?.invoke() }
             }
             if (onRemove != null) QuietButton(t("Remove"), Modifier.fillMaxWidth(), R.drawable.ic_trash, danger = true) { onClose(); onRemove() }
         }
