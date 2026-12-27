@@ -102,9 +102,9 @@ fun choose(servers: List<Server>, pick: Pick, now: Long): Choice {
     val group = usable.inGroup(pick.group).ifEmpty { usable }
     if (group.isEmpty()) return Choice.None
     if (group.size == 1) return Choice.Go(group[0].id)
-    val fresh = group.filter { it.real?.ok == true && now - (it.testedAt ?: 0) < FRESH_MS }
-    val best = fresh.minByOrNull { it.real?.ms ?: Int.MAX_VALUE }
-    return if (best != null) Choice.Go(best.id) else Choice.Test(group.map { it.id })
+    // An older result that was quicker than the fresh ones is worth another test.
+    val best = group.filter { it.real?.ok == true }.sortedByDescending { it.testedAt ?: 0 }.minByOrNull { it.real?.ms ?: Int.MAX_VALUE }
+    return if (best != null && now - (best.testedAt ?: 0) < FRESH_MS) Choice.Go(best.id) else Choice.Test(group.map { it.id })
 }
 
 /** The fastest of these that answered its last test. */

@@ -182,4 +182,10 @@ class LogicTest {
         wait.reset()
         assertEquals(500L, wait.next())
     }
+
+    @Test fun `an old result that was quicker is tested again`() {
+        val list = listOf(server("1", ms = 94), server("2", ms = 68, age = FRESH_MS + 1))
+        assertEquals(Choice.Test(listOf("1", "2")), choose(list, Pick(), NOW))
+        assertEquals(Choice.Go("1"), choose(listOf(server("1", ms = 60), list[1]), Pick(), NOW))
+    }
 }
