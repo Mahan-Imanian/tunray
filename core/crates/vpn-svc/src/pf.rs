@@ -58,8 +58,13 @@ fn unload(anchor: &str, slot: usize) {
     }
 }
 
+/// A pass with state only takes new TCP connections, so the last two let the open ones go on when the kill switch turns on.
 fn own_passes() -> String {
-    format!("pass quick on lo0 all\npass quick on {{ {OWN_ADAPTER}, {OVPN_ADAPTER} }} all\npass out quick proto {{ tcp, udp }} all group {GROUP} keep state\n")
+    format!(
+        "pass quick on lo0 all no state\npass quick on {{ {OWN_ADAPTER}, {OVPN_ADAPTER} }} all no state\n\
+         pass out quick proto {{ tcp, udp }} all group {GROUP} keep state\n\
+         pass out quick proto tcp all group {GROUP} flags A/A no state\npass in quick proto tcp all group {GROUP} flags A/A no state\n"
+    )
 }
 
 fn kill_rules(filters: &[FilterSpec]) -> String {
