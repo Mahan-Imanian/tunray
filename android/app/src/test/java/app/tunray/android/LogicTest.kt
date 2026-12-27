@@ -3,7 +3,6 @@
 
 package app.tunray.android
 
-import app.tunray.android.ui.entryChoices
 import app.tunray.android.engine.Conn
 import app.tunray.android.engine.Health
 import app.tunray.android.engine.Outcome
@@ -13,7 +12,14 @@ import app.tunray.android.engine.Rule
 import app.tunray.android.engine.Server
 import app.tunray.android.engine.Snapshot
 import app.tunray.android.engine.Sub
+import app.tunray.android.engine.Testing
+import app.tunray.android.engine.after
 import app.tunray.android.engine.json
+import app.tunray.android.ui.covers
+import app.tunray.android.ui.entryChoices
+import app.tunray.android.ui.ipOk
+import app.tunray.android.ui.rangeOf
+import app.tunray.android.ui.siteNameOk
 import app.tunray.android.ui.withPreset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -154,10 +160,77 @@ class LogicTest {
     @Test fun flagsLeaveNames() {
         assertEquals("🇩🇪" to "Frankfurt 1", flagged("🇩🇪 Frankfurt 1"))
         assertEquals("🇳🇱" to "Amsterdam", flagged(" 🇳🇱Amsterdam"))
-        assertEquals(null to "Home 🇫🇮", flagged("Home 🇫🇮"))
-        // A name that is only a flag stays whole, so the server keeps a name.
-        assertEquals(null to "🇹🇷", flagged("🇹🇷"))
+        assertEquals("🇫🇮" to "Home", flagged("Home 🇫🇮"))
+        // A name that is only a flag gets its country's, so the server keeps a name.
+        assertEquals("🇯🇵" to countryName("JP"), flagged("🇯🇵"))
+        // The phone's own drawing of this flag has an emblem, so it never stays in a name.
+        assertFalse("🇮🇷" in flagged("🇮🇷 Tehran 1").second)
+        assertEquals("🇩🇪", flagged("🇮🇷 to 🇩🇪 tunnel").first)
         assertEquals(null to "سرور تهران", flagged("سرور تهران"))
+    }
+
+    @Test fun `a server without a flag still shows its country`() {
+        for ((name, code) in listOf(
+            "Germany 1 0" to "DE", "DE-Frankfurt 02" to "DE", "nl-ams-3" to "NL", "[US] fast" to "US", "UK London" to "GB", "آلمان ۱" to "DE", "Финляндия 2" to "FI", "日本 01" to "JP",
+            "NO-1 Oslo" to "NO", "50 GB left" to null, "SS WS TV" to null, "Home" to null, "NO LIMIT" to null, "fast in" to null, "سرور تهران" to "IR",
+        )) assertEquals(name, code, countryOf(name))
+    }
+
+    @Test fun `a new state keeps what did not change`() {
+        val a = Server("a", "A", testedAt = 1_000_000)
+        val b = Server("b", "B")
+        val old = Snapshot(listOf(a, b))
+        // The engine notes a result a moment before the app does.
+        val same = Snapshot(listOf(a.copy(testedAt = 999_500), b.copy())).after(old)
+        assertTrue(same.servers === old.servers)
+        val other = Snapshot(listOf(a.copy(), b.copy(name = "C"))).after(old)
+        assertTrue(other.servers[0] === a)
+        assertEquals("C", other.servers[1].name)
+    }
+
+    @Test fun `the wheel keeps results in the order they came`() {
+        fun s(id: String, ms: Int? = null) = Server(id, id, real = ms?.let { Outcome("ok", it) })
+        val reel = app.tunray.android.ui.Reel()
+        reel.take(Race(0, 4, waiting = listOf(s("a"), s("b"), s("c"), s("d"))))
+        assertEquals(0, reel.landed)
+        // The answer of a card in sight lands on that card, though another came first.
+        reel.take(Race(2, 4, arrived = listOf(s("b", 9), s("a", 5)), waiting = listOf(s("c"), s("d"))))
+        assertEquals(listOf("a", "b", "c", "d"), reel.cards.map { it.id })
+        assertEquals(2, reel.landed)
+        reel.take(Race(3, 4, arrived = listOf(s("b", 9), s("a", 5), s("d", 7)), waiting = listOf(s("c"))))
+        assertEquals(listOf("a", "b", "d", "c"), reel.cards.map { it.id })
+        // Another test starts from nothing.
+        reel.take(Race(1, 2, arrived = listOf(s("x", 3))))
+        assertEquals(listOf("x"), reel.cards.map { it.id })
+    }
+
+    @Test fun `servers still to come are known only when the count fits`() {
+        val list = (1..5).map { Server("$it", "$it", if (it < 4) "A" else "B", testedAt = if (it == 1) 2_000L else 1L, real = Outcome("ok", 5)) }
+        assertEquals(listOf("2", "3"), raceOf(Snapshot(list, testing = Testing("real", 1, 3)), 1_000)!!.waiting.map { it.id })
+        assertEquals(4, raceOf(Snapshot(list, testing = Testing("real", 1, 5)), 1_000)!!.waiting.size)
+        assertEquals(0, raceOf(Snapshot(list, testing = Testing("real", 1, 4)), 1_000)!!.waiting.size)
+    }
+
+    @Test fun `likely servers are asked first`() {
+        val servers = listOf(Server("dead", "d", real = Outcome("failed")), Server("new", "n"), Server("slow", "s", real = Outcome("ok", 400)), Server("quick", "q", real = Outcome("ok", 60)), Server("other", "o"))
+        assertEquals(listOf("quick", "slow", "new", "dead"), likelyFirst(servers, listOf("dead", "new", "slow", "quick")))
+    }
+
+    @Test fun `a rule covers the hosts the engine says it does`() {
+        assertTrue(covers("domain:example.com", "www.example.com"))
+        assertFalse(covers("domain:example.com", "notexample.com"))
+        assertFalse(covers("full:example.com", "www.example.com"))
+        assertTrue(covers("keyword:ads", "my-ads.net"))
+        assertTrue(covers("10.0.0.0/8", "10.4.5.6"))
+        assertFalse(covers("10.0.0.0/8", "11.4.5.6"))
+    }
+
+    @Test fun `what is typed by hand is checked`() {
+        assertEquals(100 to 200, rangeOf("100-200"))
+        assertEquals(5 to 5, rangeOf(" 5 "))
+        assertNull(rangeOf("20-10"))
+        assertTrue(siteNameOk("chatgpt.com") && siteNameOk("") && !siteNameOk("1.2.3.4") && !siteNameOk("local"))
+        assertTrue(ipOk("162.159.198.40") && ipOk("2606:4700::1") && !ipOk("1.2.3.400") && !ipOk("example.com"))
     }
 
     @Test fun `held traffic stays blocked while TunRay tries again`() {

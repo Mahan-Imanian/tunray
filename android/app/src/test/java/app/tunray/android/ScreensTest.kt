@@ -101,6 +101,7 @@ class ScreensTest(private val name: String, private val size: String, private va
         // A still picture has no moving line.
         Prefs.setReduceMotion(true)
         app.tunray.android.ui.World.load(context.assets)
+        app.tunray.android.ui.MapArt.painter = kotlin.coroutines.EmptyCoroutineContext
     }
 
     private fun shot(screen: String, content: @Composable (Boolean) -> Unit) {
@@ -153,11 +154,16 @@ class ScreensTest(private val name: String, private val size: String, private va
     }
 
     @Test fun homeTesting() = shot("home-testing") {
-        HomeContent(model, it, HomeState(demo.copy(conn = Conn(Phase.Connecting), testing = Testing("real", 3, 5)), Status.Connecting, Link.Wifi, home = "IR", race = Race(3, 5, demo.servers.take(2), setOf("4"))))
+        HomeContent(model, it, HomeState(demo.copy(conn = Conn(Phase.Connecting), testing = Testing("real", 3, 5)), Status.Connecting, Link.Wifi, home = "IR", race = Race(3, 5, demo.servers.take(2), setOf("4"), listOf(demo.servers[1], demo.servers[3], demo.servers[0]), listOf(demo.servers[2], demo.servers[7]))))
     }
 
     @Test fun homeTestAll() = shot("home-test-all") {
-        HomeContent(model, it, HomeState(demo.copy(conn = Conn(Phase.On, "1", traffic = Totals(1, 1)), testing = Testing("real", 4, 9)), Status.On, Link.Wifi, home = "IR", race = Race(4, 9, listOf(demo.servers[5], demo.servers[0], demo.servers[1], demo.servers[2]))))
+        HomeContent(model, it, HomeState(demo.copy(conn = Conn(Phase.On, "1", traffic = Totals(1, 1)), testing = Testing("real", 4, 9)), Status.On, Link.Wifi, home = "IR", race = Race(4, 9, listOf(demo.servers[5], demo.servers[0], demo.servers[1], demo.servers[2]), arrived = listOf(demo.servers[2], demo.servers[0], demo.servers[1], demo.servers[5]), waiting = listOf(demo.servers[4], demo.servers[7], demo.servers[8]))))
+    }
+
+    @Test fun homeTestOver() = shot("home-test-over") {
+        val answered = listOf(demo.servers[8], demo.servers[5], demo.servers[0], demo.servers[1], demo.servers[2])
+        HomeContent(model, it, HomeState(demo, Status.Off, Link.Wifi, home = "IR", race = Race(7, 7, answered, arrived = answered.reversed())))
     }
 
     @Test fun homeReconnecting() = shot("home-reconnecting") {
@@ -274,6 +280,18 @@ class ScreensTest(private val name: String, private val size: String, private va
 
     @Test fun sheetRule() = sheet("sheet-rule") { RuleSheet(Rule("2", "example.com", "proxy"), {}, {}) {} }
 
+    @Test fun sheetWarpByHand() = sheet("sheet-warp-by-hand") { app.tunray.android.ui.WarpByHand(model, null) {} }
+
+    @Test fun sheetSplit() = sheet("sheet-split") { app.tunray.android.ui.SplitSheet(Triple("tlshello", "100-200", "20-10"), {}) {} }
+
+    @Test fun connection() {
+        model.open(Tab.Settings)
+        val now = System.currentTimeMillis()
+        val conn = Conn(Phase.On, "1", since = now - 4_325_000, traffic = Totals(48_200_000, 1_240_000_000), exit = Exit("203.0.113.24", "DE"))
+        val health = listOf(143, 150, 139, null, 210, 160, 148).mapIndexed { i, ms -> Health(now - (7 - i) * 60_000L, ms) }
+        shot("connection") { app.tunray.android.ui.ConnectionContent(model, demo.copy(conn = conn, health = health), listOf(Activity("www.example.com", 443, "proxy", 18), Activity("bank.example.ir", 443, "direct", 3))) }
+    }
+
     @Test fun dialogVpn() = sheet("dialog-vpn") { ExplainVpn({}) {} }
 
     @Test fun connectButtonConnects() {
@@ -358,7 +376,7 @@ class ScreensTest(private val name: String, private val size: String, private va
             servers = listOf(
                 server("1", "🇩🇪 Frankfurt 1", "Alpha", 143).copy(speed = Outcome("ok", bytesPerSec = 5_300_000), speedAt = System.currentTimeMillis() - 600_000, port = 443), server("2", "🇳🇱 Amsterdam", "Alpha", 212).copy(speed = Outcome("ok", bytesPerSec = 2_100_000)), server("3", "🇫🇮 Helsinki with a name that does not fit on one line", "Alpha", 980, "Trojan", "TLS", "WS"),
                 server("4", "🇹🇷 Istanbul", "Alpha", -1), server("5", "سرور تهران", "Alpha", null),
-                server("6", "WARP", "WARP", 96, "WireGuard", "", ""), server("7", "Home", "", 2400, "VMess", "", "gRPC"),
+                server("6", "WARP", "WARP", 96, "WireGuard", "", ""), server("7", "Home", "", 2400, "VMess", "", "gRPC"), server("8", "Sweden 04", "Alpha", null), server("9", "🇮🇷 Tehran 2", "Alpha", 61),
             ),
             subs = listOf(Sub("s", "Alpha", updatedAt = System.currentTimeMillis() - 2 * 3_600_000, count = 5, info = SubInfo(2_000_000_000, 38_000_000_000, 100_000_000_000, System.currentTimeMillis() / 1000 + 12 * 86_400 + 60))),
             core = Core("26.11.9"),

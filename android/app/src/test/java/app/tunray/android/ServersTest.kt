@@ -6,19 +6,21 @@ package app.tunray.android
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Bundle
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import app.tunray.android.engine.Conn
@@ -29,15 +31,13 @@ import app.tunray.android.engine.Server
 import app.tunray.android.engine.Snapshot
 import app.tunray.android.engine.Testing
 import app.tunray.android.ui.AppModel
+import app.tunray.android.ui.LocalMessages
 import app.tunray.android.ui.Page
 import app.tunray.android.ui.ServersContent
 import app.tunray.android.ui.Sheet
 import app.tunray.android.ui.Tab
 import app.tunray.android.ui.TunRayTheme
-import app.tunray.android.ui.LocalMessages
 import app.tunray.android.ui.copy
-import androidx.compose.foundation.layout.Column
-import androidx.compose.runtime.CompositionLocalProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -46,9 +46,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** What the server list does, apart from how it looks. */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = android.app.Application::class, qualifiers = "w400dp-h900dp-port-xhdpi")
 class ServersTest {
     @get:Rule val compose = createComposeRule()
@@ -60,6 +62,7 @@ class ServersTest {
         Prefs.load(context)
         I18n.use(context, Lang.En)
         Prefs.set(Pick())
+        app.tunray.android.ui.MapArt.painter = kotlin.coroutines.EmptyCoroutineContext
     }
 
     private fun server(id: String, ms: Int?, group: String = "A") =
@@ -153,7 +156,7 @@ class ServersTest {
     @Test fun `filters count and show their servers`() {
         val s = Snapshot(listOf(server("one", 100), server("two", -1), server("three", null)))
         compose.setContent { TunRayTheme(false) { ServersContent(model, s, Status.Off, Pick()) } }
-        compose.onAllNodesWithText("No answer")[0].performClick()
+        compose.onAllNodesWithText("No answer", substring = true)[0].performClick()
         compose.onNodeWithText("two").assertExists()
         compose.onNodeWithText("one").assertDoesNotExist()
         compose.onNodeWithText("Remove", substring = true).assertIsDisplayed()
