@@ -284,7 +284,7 @@ window or with <kbd>Ctrl</kbd> <kbd>K</kbd>, or when TunRay opens) and it doesn'
 answer, TunRay tests your other servers and connects to the next one that
 works. A message says so. A server you pick yourself is never replaced: the
 message then offers **Connect to the fastest**. This needs **Settings ›
-Connection › Recover on its own**, and it doesn't run while your internet is
+Automatic switching › Recover on its own**, and it doesn't run while your internet is
 down. It tests up to 64 servers: the ones in the same group first, then servers
 of other groups that worked in their last test. OpenVPN servers are left out.
 
@@ -318,7 +318,39 @@ the fastest, since sites are more likely to see the same exit. It notices within
 nothing comes back, and also from the check every 30 seconds. While nothing
 answers it keeps trying every 10 seconds, then every 30, with servers that
 haven't had a turn yet in a big group. After sleep or a network change it starts the connection afresh.
-Turn the moving off with **Settings › Connection › Recover on its own**.
+Turn the moving off with **Settings › Automatic switching › Recover on its own**.
+
+### Choosing where TunRay may switch
+
+**Settings › Automatic switching** sets which servers TunRay may use when it
+changes the server by itself: recovery, going back to your group, moving to a
+faster server, retries while the kill switch blocks traffic, and **Fastest**. A
+server you pick yourself always connects.
+
+- **Never switch to my own country** is on by default. It skips servers that
+  show sites the country you're in, WARP included. If you connected to a
+  server in your own country yourself, or have no others, those servers stay
+  allowed.
+- **Your country** is read over your own internet while no VPN is on. Until
+  that works, TunRay goes by the time zone of Windows when it belongs to one
+  country, such as Iran. You can also pick it yourself. When it isn't known,
+  Settings says that the rule isn't working.
+- **Countries to switch to**: any, the same as the server you connected to, or
+  only the ones you list.
+- **Countries to never switch to** are skipped whatever the other rules allow.
+- **Groups to switch to**: any, the same group, or only the ones you list.
+
+A name such as "DE 1" doesn't prove where a server is, so TunRay reads the
+country through the server before it moves there. When a rule depends on the
+country and it can't be read, that server isn't used. While the kill switch
+blocks traffic nothing can be tested first, so TunRay goes by the country it
+read before, or else the name. If a server TunRay picked turns out to be in the
+wrong country, it looks for another.
+
+When no allowed server answers, TunRay stays on the one you have, keeps
+checking, and tells you how many working servers the rules left out. To make
+sure no app uses your own connection meanwhile, use the
+[kill switch](#kill-switch).
 
 Switching to another Xray server, by hand or on its own, changes the running
 connection in place. In App ports and Whole PC the local ports stay open; in
@@ -779,7 +811,11 @@ shows the new version and links to the download.
 TunRay has no accounts or telemetry. It connects to your servers, downloads
 your subscriptions, and fetches the test address. After each connect it asks
 Cloudflare's `1.1.1.1`, through the server, which IP address and country sites
-see, and shows them in the server's panel. When a connection fails it
+see, and shows them in the server's panel. While a
+[switching rule](#choosing-where-tunray-may-switch) needs countries, tests ask the
+same through each server that answers, and TunRay asks once over your own
+internet, while no VPN is on, to learn your country. That is repeated when
+the network changes and every 6 hours. When a connection fails it
 also makes one direct request to the test address and one TCP connection to
 `1.1.1.1:443`, to tell whether your internet, your network or the server is
 the problem. In VPN mode, name lookups go through your server to Google: as

@@ -602,6 +602,21 @@ its group if that one is still down. Leaving again within 15 minutes of the
 last time doubles the wait, up to 10 minutes. Picking a server or
 disconnecting ends it.
 
+Every move the engine makes by itself first passes the switching rules
+(`daemon/switching.rs`): the race above, the way back, a move to a faster
+server, the next server after a failed connect, retries under a kill-switch
+block and connecting to the fastest at launch. Servers known to break a rule
+aren't tested. The others are asked for `https://1.1.1.1/cdn-cgi/trace` through
+their own test core (`TestOptions::country`), and an answer with a country the
+rules leave out doesn't count. An unreadable country counts as left out
+when a rule depends on it. Countries that were read are kept in
+`countries.json`; a name (`vpn-core/src/country.rs`) only decides what is worth
+testing, and stands in under a kill-switch block, where nothing can be tested.
+WARP counts as the user's own country. "Same" means the server the user picked,
+also after several moves. The exit read after each connect checks a server the
+engine picked once more, and if its country breaks the rules the race runs again
+without it, at most once a minute.
+
 Switching between Xray servers changes the running core instead of starting
 a new one. The core's API has no listener of its own; the engine reaches it
 through an HTTP inbound (`in-ctl`) on a random port with a random password,
@@ -786,7 +801,7 @@ reinstall TunRay or use App ports or Whole PC.
 
 | Where | What |
 |---|---|
-| `%LOCALAPPDATA%\app.tunray.desktop\` | Servers, subscriptions, settings, test results (`network-results.json` holds those of other networks), the local-port password, the secret device ids are made from (`device-id.json`, only once a subscription sends one) and a small rotating log. `window.json` holds the window's place and size, the tray menu's text in your language, the ids of the servers you used lately and the global shortcuts. The app registers those shortcuts with Windows itself, so they work while the window is unloaded in the tray. |
+| `%LOCALAPPDATA%\app.tunray.desktop\` | Servers, subscriptions, settings, test results (`network-results.json` holds those of other networks, `countries.json` the countries read through your servers and your own), the local-port password, the secret device ids are made from (`device-id.json`, only once a subscription sends one) and a small rotating log. `window.json` holds the window's place and size, the tray menu's text in your language, the ids of the servers you used lately and the global shortcuts. The app registers those shortcuts with Windows itself, so they work while the window is unloaded in the tray. |
 | `%ProgramData%\TunRay\` | The service's copy of Xray and its VPN-mode config, writable only by SYSTEM and Administrators. |
 
 ## Network requests
@@ -813,7 +828,12 @@ set in Settings › Testing, through the servers being tested. The WARP setup
 gets keys from Cloudflare and sends it test data. After each connect or
 switch, and for **New IP**, the engine reads the address and country sites see
 from Cloudflare (`https://1.1.1.1/cdn-cgi/trace`) through the connection
-(`daemon/exit.rs`), unless a rule sends that address out directly or blocks it. **Trust
+(`daemon/exit.rs`), unless a rule sends that address out directly or blocks it. While
+a switching rule needs countries, real tests read the same address through each
+server that answers. With "Never switch to my own country" on and no country
+set by hand, the engine also reads it directly, only while VPN mode is off, no other
+VPN is on and nothing is blocked: at start, after a network change and every 6
+hours, or 5 minutes after a try that failed. **Trust
 certificate** opens one direct TLS connection to that server to read its
 certificate. **Check services** opens `web.telegram.org`, `www.youtube.com/generate_204`,
 `www.instagram.com` and `api.openai.com/v1/models` through one server, without

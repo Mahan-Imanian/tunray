@@ -402,7 +402,13 @@ version.
 **TunRay connected to another server than the fastest one.**
 The fastest server didn't answer, so TunRay tested the others and connected to
 the next one that works. Pick a server yourself to stay with it, or turn off
-**Recover on its own** in **Settings › Connection**.
+**Recover on its own** in **Settings › Automatic switching**.
+
+**TunRay doesn't switch, although other servers work.**
+The rules in **Settings › Automatic switching** leave them out. By default
+that's servers that show your own country, WARP included. The line under the
+rules says how many of your servers are allowed. Test your servers so TunRay
+can read their countries.
 
 **The connection moved to another server on its own.**
 **Move to a much faster server** in **Settings › Testing** is on, and a

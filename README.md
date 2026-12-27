@@ -198,6 +198,9 @@ The [user guide](docs/user-guide.md) covers every setting.
 - A connect can be cancelled at any point: **Connect** turns into **Cancel**
   while it runs, and the connection stops at once.
 - Automatic recovery after sleep, network changes and missed checks.
+- You decide where it may switch to by itself: any country, the same country or
+  only the ones you list, countries it must never use, and which groups. It
+  never moves you to a server that shows your own country unless you allow it.
 - When the server TunRay picked for you doesn't answer, it tests the others and
   connects to the next one that works. A server you pick yourself is never
   replaced.
@@ -525,7 +528,7 @@ TunRay is built on [Xray-core](https://github.com/XTLS/Xray-core) (MPL-2.0),
 (GPLv2, shipped as a separate program; see
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)) and [Tauri](https://tauri.app). Flag emoji use
 the Twemoji Country Flags font, with artwork from
-[Twemoji](https://github.com/twitter/twemoji) (CC-BY 4.0). Not affiliated with
+[Twemoji](https://github.com/twitter/twemoji) (CC-BY 4.0), changed to show Iran's flag as three plain stripes. Not affiliated with
 Project X or the authors of v2rayN or NekoRay.
 
 ## Code Signing Policy
@@ -547,7 +550,8 @@ once there is one.
   through a server when you run **Find a clean Cloudflare address**, Telegram, YouTube,
   Instagram and OpenAI through a server only when you click **Check services**, WARP keys and up to
   about 10 MB of test data to Cloudflare only when you set up WARP, a look through your server at the IP address
-  sites see, on Cloudflare's `1.1.1.1` after each connect, and a check for new versions on
+  sites see, on Cloudflare's `1.1.1.1` after each connect and in tests when a switching rule needs the country, your own country from the same address
+  while no VPN is on, and a check for new versions on
   GitHub when it opens and every 6 hours, which you can turn off. It has no accounts or telemetry.
   Live speeds come from counters Xray serves on 127.0.0.1 only. Any program on
   this PC, under any account, could read those counters, also in VPN mode,

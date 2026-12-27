@@ -9,6 +9,7 @@ versions may change behaviour and settings.
 
 ### Added
 
+- **Settings › Automatic switching** decides where TunRay may move when it changes the server by itself: any country, the same country or only the ones you list, countries to never use, and which groups. TunRay reads the country through a server before it moves there, since a name doesn't prove it.
 - TunRay keeps WARP working by itself. It remembers what gets through on each network, keyed by a salted hash that never leaves the PC, and sets your WARP servers to it when you join that network again. When every server fails or a WARP connect fails, it looks for a new way in the background, at most once every 10 minutes per network, and shows a message when it finds one. A new network gets one look while you're disconnected, and the saved WARP is checked every 6 hours. Metered connections only get a look after a failure. It reuses the saved WARP keys and registers at most 2 new ones a day. **Settings › Keep WARP working on every network** turns it off, and **WARP settings…** shows when this network was last checked and what works.
 - The WARP search tries what gets through on mobile networks in Iran: HTTP/3 on 162.159.198.2, 162.159.199.1 and 2606:4700:103::1 and ::2, on ports 8095, 1701, 4500, 4443, 8443, 500 and 443, mostly with the STUN opener. HTTP/2 tries random IPv6 addresses in 2606:4700:103::/64 with `www.chess.com`. WireGuard tries 54 ports and can start with a STUN opener too. HTTP/3 now gets 8 tries a round instead of 2.
 - WARP over HTTP/3 can use any of those ports when set up by hand.
@@ -32,6 +33,7 @@ versions may change behaviour and settings.
 
 ### Changed
 
+- Iran's flag is three plain stripes, in the flag pictures and in server names.
 - The WARP setup is quicker. Rounds of tries overlap, what worked on this network before goes first, the checks run at the same time, and a slow request for keys no longer holds up the other ways of getting them.
 - While WARP is being set up, a picture shows every try leaving your PC and either stopping at your network or reaching Cloudflare.
 - WARP comes first in **Add servers** and on the start page.
@@ -52,6 +54,8 @@ versions may change behaviour and settings.
 
 ### Fixed
 
+- When your server stops answering, TunRay no longer moves to a server that shows sites your own country, WARP included. **Never switch to my own country** is on by default and can be turned off.
+- Server names with `SS`, `CF` or `LA` no longer count as South Sudan, the Central African Republic or Laos.
 - VPN mode waits up to 12 seconds while Windows still checks the adapter's new address. Before, it could stop with "Windows has no route to 1.1.1.1 through the VPN adapter", as seen on a Windows 7 PC.
 - A subscription downloads even when Windows can't find its address. TunRay then looks the name up at Cloudflare and Google.
 - A WARP setup you run again, or a WARP server you change by hand, stays as you left it. Before, TunRay could put back the connection it remembered for that network after the next restart or network change.
