@@ -384,6 +384,7 @@ pub fn leftovers() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use vpn_core::netenv::OWN_ADAPTER;
 
     fn adapter(name: &str, up: bool, ipv4: &[Ipv4Addr]) -> Adapter {
         Adapter { luid: 7, name: name.into(), description: String::new(), if_type: 53, up, ipv4: ipv4.iter().map(|ip| (*ip, 30)).collect(), ipv6: Vec::new(), dialup_vpn: false }
@@ -395,16 +396,16 @@ mod tests {
     fn the_adapter_counts_only_with_this_starts_address() {
         assert_eq!(own_adapter(&[], SUBNET, false), AdapterState::Missing);
         assert_eq!(own_adapter(&[adapter("Ethernet", true, &[Ipv4Addr::new(172, 19, 0, 1)])], SUBNET, false), AdapterState::Missing);
-        assert_eq!(own_adapter(&[adapter("TunRay", false, &[Ipv4Addr::new(172, 19, 0, 1)])], SUBNET, false), AdapterState::Down);
-        assert_eq!(own_adapter(&[adapter("TunRay", true, &[])], SUBNET, false), AdapterState::Unaddressed);
-        assert_eq!(own_adapter(&[adapter("TunRay", true, &[Ipv4Addr::new(172, 20, 0, 1)])], SUBNET, false), AdapterState::Foreign(vec![Ipv4Addr::new(172, 20, 0, 1)]));
-        assert_eq!(own_adapter(&[adapter("TunRay", true, &[Ipv4Addr::new(172, 19, 0, 1)])], SUBNET, false), AdapterState::Ready(7));
-        assert_eq!(own_adapter(&[adapter("TunRay", true, &[Ipv4Addr::new(172, 19, 0, 2)])], SUBNET, false), AdapterState::Ready(7));
+        assert_eq!(own_adapter(&[adapter(OWN_ADAPTER, false, &[Ipv4Addr::new(172, 19, 0, 1)])], SUBNET, false), AdapterState::Down);
+        assert_eq!(own_adapter(&[adapter(OWN_ADAPTER, true, &[])], SUBNET, false), AdapterState::Unaddressed);
+        assert_eq!(own_adapter(&[adapter(OWN_ADAPTER, true, &[Ipv4Addr::new(172, 20, 0, 1)])], SUBNET, false), AdapterState::Foreign(vec![Ipv4Addr::new(172, 20, 0, 1)]));
+        assert_eq!(own_adapter(&[adapter(OWN_ADAPTER, true, &[Ipv4Addr::new(172, 19, 0, 1)])], SUBNET, false), AdapterState::Ready(7));
+        assert_eq!(own_adapter(&[adapter(OWN_ADAPTER, true, &[Ipv4Addr::new(172, 19, 0, 2)])], SUBNET, false), AdapterState::Ready(7));
     }
 
     #[test]
     fn with_ipv6_the_adapter_counts_once_it_has_its_ipv6_address_too() {
-        let mut a = adapter("TunRay", true, &[Ipv4Addr::new(172, 19, 0, 1)]);
+        let mut a = adapter(OWN_ADAPTER, true, &[Ipv4Addr::new(172, 19, 0, 1)]);
         a.ipv6 = vec!["fe80::1".parse().unwrap()];
         assert_eq!(own_adapter(std::slice::from_ref(&a), SUBNET, true), AdapterState::NoIpv6(7));
         assert_eq!(own_adapter(std::slice::from_ref(&a), SUBNET, false), AdapterState::Ready(7));

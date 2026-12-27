@@ -3,7 +3,7 @@
 
 use std::net::Ipv4Addr;
 
-use vpn_core::netenv::{Adapter, ConflictKind, conflicts, pick_tun_subnet};
+use vpn_core::netenv::{Adapter, ConflictKind, OWN_ADAPTER, conflicts, pick_tun_subnet};
 
 fn adapter(name: &str, description: &str, if_type: u32, ip: [u8; 4], prefix: u8) -> Adapter {
     Adapter { luid: 0, name: name.into(), description: description.into(), if_type, up: true, ipv4: vec![(Ipv4Addr::from(ip), prefix)], ipv6: Vec::new(), dialup_vpn: false }
@@ -16,7 +16,7 @@ fn register_5_another_vpn_adapter_is_reported_but_does_not_block_tun() {
             adapter("Wi-Fi", "Intel Wireless-AC 9560", 71, [192, 168, 1, 20], 24),
             adapter("Local Area Connection", "Hotspot Shield WinTun Adapter", 53, [100, 127, 255, 253], 32),
             adapter("vEthernet (WSL)", "Hyper-V Virtual Ethernet Adapter", 6, [172, 22, 16, 1], 20),
-            adapter("TunRay", "Wintun Userspace Tunnel", 53, [172, 19, 0, 1], 30),
+            adapter(OWN_ADAPTER, "Wintun Userspace Tunnel", 53, [172, 19, 0, 1], 30),
         ],
         Some("127.0.0.1:10808"),
     );
@@ -158,7 +158,7 @@ fn tests_bind_to_wifi_only_while_another_vpn_is_connected() {
 #[test]
 fn tests_also_go_around_tunrays_own_vpn_mode() {
     let wifi = adapter("Wi-Fi", "Intel(R) Wi-Fi 6 AX200", 71, [192, 168, 1, 20], 24);
-    let ours = adapter("TunRay", "Wintun Userspace Tunnel", 53, [172, 19, 0, 1], 30);
+    let ours = adapter(OWN_ADAPTER, "Wintun Userspace Tunnel", 53, [172, 19, 0, 1], 30);
     assert_eq!(vpn_core::netenv::physical_adapter(&[wifi, ours]), Some("Wi-Fi".into()));
 }
 
