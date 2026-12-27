@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -56,33 +57,32 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -94,6 +94,7 @@ import app.tunray.android.R
 import app.tunray.android.Race
 import app.tunray.android.Status
 import app.tunray.android.byDelay
+import app.tunray.android.countryName
 import app.tunray.android.countryOf
 import app.tunray.android.engine.Server
 import app.tunray.android.flagged
@@ -101,7 +102,6 @@ import app.tunray.android.iso
 import app.tunray.android.ms
 import app.tunray.android.t
 import app.tunray.android.usable
-import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
@@ -175,9 +175,6 @@ private fun place(view: View, spots: List<Pair<Country, Server>>, clear: Rect, p
     }
     return placed
 }
-
-/** The short way round the world. */
-private fun wrapped(x: Float) = if (x > World.SIZE / 2) x - World.SIZE else if (x < -World.SIZE / 2) x + World.SIZE else x
 
 /** Between two views, higher up on the way when they are far apart. */
 private fun glide(from: View, to: View, part: Float): View {
@@ -273,8 +270,8 @@ fun CountryMap(servers: List<Server>, here: String?, home: String?, race: Race?,
     val top by ease(if (failed) lerp(bad, Color.White, .18f) else lerp((if (live) ink.live else ink.rest).top, ink.slow, warn))
     val lit by ease(if (failed) bad else lerp((if (live) ink.live else ink.rest).here, ink.slow, warn))
     val side by ease(if (failed) lerp(bad, Color.Black, .45f) else lerp((if (live) ink.live else ink.rest).side, lerp(ink.slow, Color.Black, .5f), warn))
-    val measurer = rememberTextMeasurer(64)
     val nameStyle = MaterialTheme.typography.labelSmall.copy(fontSize = NAME.sp, lineHeight = (NAME + 2).sp, letterSpacing = if (I18n.lang == Lang.Fa || I18n.lang == Lang.Zh) 0.sp else .08.em)
+    val fonts = LocalFontFamilyResolver.current
     BoxWithConstraints(modifier.clipToBounds().background(ink.rest.sea)) {
         val map = World.map ?: return@BoxWithConstraints
         val country = map[here]
@@ -286,10 +283,35 @@ fun CountryMap(servers: List<Server>, here: String?, home: String?, race: Race?,
         val (view, spots) = remember(map, known, country, clear, from, race != null) { frame(country, spotsOf(map, known, country), clear, from.takeIf { race != null }) }
         val fan = race != null && country == null
         val density = LocalDensity.current.density
-        val names = remember(view, spots, clear, from, fan, nameStyle, density) {
-            val write = { code: String -> measurer.measure(Locale.Builder().setLanguage(I18n.lang.name.lowercase()).setRegion(code).build().let { l -> l.getDisplayCountry(l).uppercase(l) }, nameStyle, maxLines = 1, density = Density(density, 1f)) }
-            nameSpots(map, view, country, from, if (fan) spots.map { it.country } else listOfNotNull(country), spots, clear) { c -> write(c.code).let { Size(it.size.width / density, it.size.height / density) } }
-                .map { (c, box) -> Name(write(c.code), box.center - clear.center) }
+        val shot = Shot(view, clear, IntSize(constraints.maxWidth, constraints.maxHeight), density, ink.dark, country?.code)
+        var scene by remember { mutableStateOf(MapArt.kept(shot)) }
+        var last by remember { mutableStateOf<Scene?>(null) }
+        val shown = remember { Animatable(1f) }
+        var worlds by remember(ink.dark) { mutableStateOf<Pair<ImageBitmap, ImageBitmap>?>(null) }
+        LaunchedEffect(shot) {
+            val made = withContext(MapArt.painter) { MapArt.paint(map, shot, ink, live) }
+            if (made !== scene) {
+                last = scene
+                scene = made
+                if (last != null) {
+                    shown.snapTo(if (still) 1f else 0f)
+                    shown.animateTo(1f, tween(260))
+                    last = null
+                }
+            }
+            // The other colours are ready before they are needed.
+            withContext(MapArt.painter) { MapArt.paint(map, shot, ink, !live) }
+            if (worlds == null) worlds = withContext(MapArt.painter) { MapArt.world(map, ink, false) to MapArt.world(map, ink, true) }
+        }
+        val ends = if (fan) spots.map { it.country } else listOfNotNull(country)
+        var names by remember { mutableStateOf<Pair<View, List<Name>>?>(null) }
+        LaunchedEffect(view, spots, clear, from, fan, nameStyle, density, I18n.lang) {
+            names = view to withContext(MapArt.painter) {
+                val measurer = TextMeasurer(fonts, Density(density, 1f), LayoutDirection.Ltr, 64)
+                val write = { code: String -> measurer.measure(countryName(code).uppercase(I18n.locale), nameStyle, maxLines = 1) }
+                nameSpots(map, view, country, from, ends, spots, clear) { c -> write(c.code).let { Size(it.size.width / density, it.size.height / density) } }
+                    .map { (c, box) -> Name(write(c.code), box.center - clear.center) }
+            }
         }
         var before by remember { mutableStateOf(view) }
         var to by remember { mutableStateOf(view) }
@@ -305,29 +327,41 @@ fun CountryMap(servers: List<Server>, here: String?, home: String?, race: Race?,
         val settled = { ((part.value - .6f) / .4f).coerceIn(0f, 1f) }
         fun place(c: Country) = now().let { v -> clear.center + Offset(wrapped(c.middle.x - v.x), c.middle.y - v.y) * v.zoom }
         val pin = { (country?.let(::place) ?: clear.center) * density }
+        val middle = clear.center * density
+        fun DrawScope.land(live: Boolean) {
+            val v = now()
+            val whole = scene?.takeIf { it.shot.view == v && it.of(live) != null && shown.value >= 1f }
+            if (whole == null) {
+                worlds?.let { drawWorld(if (live) it.second else it.first, v, middle) }
+                last?.let { drawScene(it, live, v, middle, 1f) }
+            }
+            scene?.let { drawScene(it, live, v, middle, shown.value) }
+        }
+        // Each of the two is one picture on its own layer, so the colour can spread without anything being painted again.
         val dry by remember { derivedStateOf { tide.value >= 1f } }
         val wet by remember { derivedStateOf { tide.value > 0f } }
-        val moving = { part.value < 1f }
-        if (!dry) Land(map, ink.rest, names, clear, now, settled, Modifier.graphicsLayer { compositingStrategy = if (moving()) CompositingStrategy.Auto else CompositingStrategy.Offscreen })
-        if (wet) Land(map, ink.live, names, clear, now, settled, Modifier.graphicsLayer {
-            compositingStrategy = if (moving()) CompositingStrategy.Auto else CompositingStrategy.Offscreen
+        if (!dry) Canvas(Modifier.fillMaxSize()) { land(false) }
+        if (wet) Canvas(Modifier.fillMaxSize().graphicsLayer {
             if (still) alpha = tide.value
             else if (tide.value < 1f) {
                 clip = true
                 shape = Reach(pin(), tide.value * size.maxDimension * 1.25f)
             }
-        })
+        }) {
+            drawRect(ink.live.sea)
+            land(true)
+        }
         Canvas(Modifier.fillMaxSize()) {
-            if (country != null) onMap(now(), clear) { window, px ->
-                if (!country.bounds.overlaps(window)) return@onMap
-                val high = 5 * px * rise
-                // Its shadow, its side, then its top.
-                for (i in 3 downTo 1) translate(0f, high + i * 1.6f * px * rise) { drawPath(country.path, Color.Black.copy(alpha = if (ink.dark) .13f else .05f), style = Stroke(i * 3 * px, join = StrokeJoin.Round)) }
-                for (i in 5 downTo 1) translate(0f, high * i / 5) { drawPath(country.path, side) }
-                val box = Rect(country.middle - Offset(country.box.width, country.box.height) / 2f, country.box)
-                drawPath(country.path, Brush.linearGradient(listOf(top, lit), box.topLeft, box.bottomRight))
-                drawPath(country.path, lerp(top, Color.White, .35f), style = Stroke(.8f * px, join = StrokeJoin.Round))
-            }
+            // Light falls on the middle and leaves the edges.
+            drawRect(Brush.radialGradient(.35f to ink.shade.copy(alpha = 0f), 1f to ink.shade, center = middle, radius = size.maxDimension * .72f))
+            val tone = lerp(ink.rest.name, ink.live.name, tide.value)
+            names?.takeIf { it.first == view }?.second?.forEach { n -> drawText(n.text, tone, middle + n.at * density - Offset(n.text.size.width / 2f, n.text.size.height / 2f), settled()) }
+        }
+        Canvas(Modifier.fillMaxSize()) {
+            val v = now()
+            val shade = if (ink.dark) .34f else .13f
+            if (shown.value < 1f) last?.let { drawRaised(it, v, middle, rise, top, lit, side, shade, 1 - shown.value) }
+            scene?.let { drawRaised(it, v, middle, rise, top, lit, side, shade, shown.value) }
             // The edge of the colour as it spreads.
             if (live && !still && tide.value in .001f..<1f) drawCircle(ink.live.top.copy(alpha = .5f * (1 - tide.value)), tide.value * size.maxDimension * 1.25f, pin(), style = Stroke(1.5f.dp.toPx()))
             val sea = lerp(ink.rest.sea, ink.live.sea, tide.value)
@@ -369,55 +403,6 @@ private fun ease(to: Color) = animateColorAsState(to, tween(450, easing = Ease),
 /** A circle round [at], which is all a layer shows. */
 private class Reach(val at: Offset, val radius: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) = Outline.Rounded(RoundRect(Rect(at, radius), CornerRadius(radius)))
-}
-
-/** Draws in the map's own units, once for each side of the date line. Gives the part in sight and the size of a dp. */
-private fun DrawScope.onMap(view: View, clear: Rect, draw: DrawScope.(Rect, Float) -> Unit) {
-    val zoom = view.zoom * density
-    val middle = clear.center * density
-    val left = view.x - middle.x / zoom
-    val upper = view.y - middle.y / zoom
-    val seen = Rect(left, upper, left + size.width / zoom, upper + size.height / zoom).inflate(30 * density / zoom)
-    for (turn in -1..1) {
-        val shift = turn * World.SIZE
-        withTransform({
-            scale(zoom, zoom, Offset.Zero)
-            translate(shift - left, -upper)
-        }) { draw(seen.translate(-shift, 0f), density / zoom) }
-    }
-}
-
-/** Sea, land and names in one set of colours. Its layer is kept while the map stands still, so what moves over it costs little. */
-@Composable
-private fun Land(map: WorldMap, look: MapInk, names: List<Name>, clear: Rect, view: () -> View, settled: () -> Float, modifier: Modifier) {
-    val shade = LocalInk.current.shade
-    Canvas(Modifier.fillMaxSize().then(modifier).background(look.sea)) {
-        val v = view()
-        // Water gets lighter in steps towards the land, as on a sea chart.
-        for ((wide, tone) in listOf(34f to .3f, 19f to .6f, 8f to 1f)) {
-            val water = lerp(look.sea, look.shallow, tone)
-            onMap(v, clear) { window, px ->
-                val line = Stroke(wide * px, join = StrokeJoin.Round)
-                for (c in map.countries) if (c.bounds.overlaps(window)) drawPath(c.path, water, style = line)
-            }
-        }
-        onMap(v, clear) { window, px ->
-            val shore = Stroke(1.6f * px, join = StrokeJoin.Round)
-            for (c in map.countries) if (c.bounds.overlaps(window)) drawPath(c.path, look.coast, style = shore)
-        }
-        onMap(v, clear) { window, px ->
-            val line = Stroke(.7f * px, join = StrokeJoin.Round)
-            for (c in map.countries) if (c.bounds.overlaps(window)) drawPath(c.path, look.land)
-            for (b in map.borders) if (b.bounds.overlaps(window)) drawPath(b.path, look.border, style = line)
-        }
-        // Light falls on the middle and leaves the edges.
-        drawRect(Brush.radialGradient(.35f to shade.copy(alpha = 0f), 1f to shade, center = clear.center * density, radius = size.maxDimension * .72f))
-        val shown = settled()
-        if (shown > 0) for (n in names) {
-            val at = (clear.center + n.at) * density - Offset(n.text.size.width / 2f, n.text.size.height / 2f)
-            drawText(n.text, look.name, at, alpha = shown)
-        }
-    }
 }
 
 /** One bent line on the map, kept between frames. */
@@ -538,6 +523,7 @@ private fun Fan(spots: List<Spot>, race: Race, from: () -> Offset, place: (Count
     val scheme = MaterialTheme.colorScheme
     val line = remember { Line() }
     val lead = race.answered.firstOrNull()?.let { countryOf(it.name) }
+    val back = remember(race.answered) { race.answered.mapNotNull { countryOf(it.name) }.toSet() }
     Canvas(Modifier.fillMaxSize()) {
         val a = from() * density
         val dots = Stroke(1.5f.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 6.dp.toPx())), cap = StrokeCap.Round)
@@ -550,7 +536,7 @@ private fun Fan(spots: List<Spot>, race: Race, from: () -> Offset, place: (Count
                     drawPath(line.piece(0f, end), scheme.background.copy(alpha = .55f), style = Stroke(6.dp.toPx(), cap = StrokeCap.Round))
                     drawPath(line.piece(0f, end), scheme.primary, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
                 }
-                race.answered.any { countryOf(it.name) == spot.country.code } -> drawPath(line.piece(0f, end), scheme.onSurfaceVariant.copy(alpha = .8f), style = Stroke(1.5f.dp.toPx(), cap = StrokeCap.Round))
+                spot.country.code in back -> drawPath(line.piece(0f, end), scheme.onSurfaceVariant.copy(alpha = .8f), style = Stroke(1.5f.dp.toPx(), cap = StrokeCap.Round))
                 spot.server.id in race.failed -> drawPath(line.piece(0f, end), scheme.onSurfaceVariant.copy(alpha = .2f), style = dots)
                 else -> {
                     drawPath(line.piece(0f, end), scheme.onSurfaceVariant.copy(alpha = .5f), style = dots)
@@ -599,13 +585,30 @@ private fun Label(spot: Spot, race: Race?, modifier: Modifier, onClick: () -> Un
     val delay = if (race == null) spot.server.real.answered else fresh?.real.answered
     val scheme = MaterialTheme.colorScheme
     val fill by animateColorAsState(if (lead) scheme.primary else scheme.background, tween(250, easing = Ease), label = "label")
+    val ink by animateColorAsState(if (lead) scheme.onPrimary else if (delay != null && delay >= SLOW) LocalInk.current.slow else scheme.onSurface, tween(250, easing = Ease), label = "ink")
     val name = flagged(spot.server.name).second
     val said = if (delay != null) iso(name) + ", " + iso(ms(delay)) else iso(name)
+    val still by Prefs.reduceMotion.collectAsState()
+    // An answer lands on its country: the label springs up and a ring runs out from it.
+    val pop = remember { Animatable(1f) }
+    LaunchedEffect(fresh != null) {
+        if (fresh == null || still) return@LaunchedEffect
+        pop.snapTo(0f)
+        pop.animateTo(1f, spring(.42f, 260f))
+    }
+    val ring = scheme.primary
     val density = LocalDensity.current
     // The places are worked out for one size, so the label keeps to it.
     CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f))) {
         Box(
-            modifier.size(label.width.dp, label.height.dp).graphicsLayer { if (lost) alpha = .5f }.squish(press).clickable(press, null, onClickLabel = t("Connect"), role = Role.Button, onClick = onClick).clearAndSetSemantics { contentDescription = said },
+            modifier.size(label.width.dp, label.height.dp).graphicsLayer {
+                if (lost) alpha = .5f
+                scaleX = .7f + .3f * pop.value
+                scaleY = scaleX
+            }.drawBehind {
+                val p = pop.value
+                if (p < 1f) drawCircle(ring.copy(alpha = (1 - p).coerceIn(0f, 1f)), size.height * (.3f + .5f * p), style = Stroke(2.dp.toPx()))
+            }.squish(press).clickable(press, null, onClickLabel = t("Connect"), role = Role.Button, onClick = onClick).clearAndSetSemantics { contentDescription = said },
             Alignment.Center,
         ) {
             Row(
@@ -613,7 +616,7 @@ private fun Label(spot: Spot, race: Race?, modifier: Modifier, onClick: () -> Un
                 Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
             ) {
                 Flag(spot.country.code, 18.dp)
-                if (delay != null) Text(delay.toString(), color = if (lead) scheme.onPrimary else if (delay >= SLOW) LocalInk.current.slow else scheme.onSurface, style = MaterialTheme.typography.labelMedium.tabular, maxLines = 1, softWrap = false)
+                if (delay != null) Text(delay.toString(), color = ink, style = MaterialTheme.typography.labelMedium.tabular, maxLines = 1, softWrap = false)
                 else if (lost) Glyph(R.drawable.ic_x_mark, size = 14.dp, tint = scheme.onSurfaceVariant)
                 else if (waiting) Canvas(Modifier.size(16.dp, 12.dp)) { for (i in 0..2) drawCircle(scheme.onSurfaceVariant, 1.5f.dp.toPx(), Offset(size.width * (i * 2 + 1) / 6, center.y)) }
             }

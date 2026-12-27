@@ -10,18 +10,18 @@ import android.os.PersistableBundle
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -68,7 +68,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,11 +84,21 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -117,6 +129,8 @@ import app.tunray.android.iso
 import app.tunray.android.ms
 import app.tunray.android.t
 import kotlin.math.ceil
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 @Composable
 fun Glyph(@DrawableRes icon: Int, modifier: Modifier = Modifier, size: Dp = 24.dp, tint: Color = LocalContentColor.current) =
@@ -354,23 +368,73 @@ fun MainButton(text: String, modifier: Modifier = Modifier, @DrawableRes icon: I
     Button(onClick, modifier.squish(press).heightIn(min = 56.dp), enabled, RoundedCornerShape(50), colors, contentPadding = PaddingValues(20.dp, 12.dp), interactionSource = press) { ButtonLabel(text, icon) }
 }
 
-/** A button gives a little under the finger and springs back, and keeps no tint once it's let go. */
+/** What is pressed gives way a little. A row does this without being composed again. */
 @Composable
-fun Modifier.squish(source: InteractionSource): Modifier {
-    val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) .965f else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium), label = "squish")
-    return graphicsLayer { scaleX = scale; scaleY = scale }.focusRing(source)
-}
+fun Modifier.squish(source: InteractionSource): Modifier = this then PressElement(source, MaterialTheme.colorScheme.onSurface, .965f)
 
 /** Only a keyboard, a remote or a switch shows where it is. A touch leaves nothing behind. */
 @Composable
-fun Modifier.focusRing(source: InteractionSource): Modifier {
-    val focused by source.collectIsFocusedAsState()
-    if (!focused || LocalInputModeManager.current.inputMode != InputMode.Keyboard) return this
-    val ring = MaterialTheme.colorScheme.onSurface
-    return drawWithContent {
+fun Modifier.focusRing(source: InteractionSource): Modifier = this then PressElement(source, MaterialTheme.colorScheme.onSurface, 1f)
+
+private data class PressElement(val source: InteractionSource, val ring: Color, val least: Float) : ModifierNodeElement<PressNode>() {
+    override fun create() = PressNode(source, ring, least)
+    override fun update(node: PressNode) = node.update(source, ring, least)
+}
+
+private class PressNode(private var source: InteractionSource, private var ring: Color, private var least: Float) : Modifier.Node(), LayoutModifierNode, DrawModifierNode, CompositionLocalConsumerModifierNode {
+    private val scale = Animatable(1f)
+    private var focused by mutableStateOf(false)
+    private var following: Job? = null
+
+    override fun onAttach() = follow()
+
+    fun update(source: InteractionSource, ring: Color, least: Float) {
+        this.ring = ring
+        this.least = least
+        if (source !== this.source) {
+            this.source = source
+            follow()
+        }
+        invalidateDraw()
+    }
+
+    private fun follow() {
+        following?.cancel()
+        following = coroutineScope.launch {
+            var presses = 0
+            source.interactions.collect { i ->
+                val before = presses
+                when (i) {
+                    is PressInteraction.Press -> presses++
+                    is PressInteraction.Release, is PressInteraction.Cancel -> presses = (presses - 1).coerceAtLeast(0)
+                    is FocusInteraction.Focus -> focused = true
+                    is FocusInteraction.Unfocus -> focused = false
+                }
+                if (least < 1f && (before > 0) != (presses > 0)) launch { scale.animateTo(if (presses > 0) least else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium)) }
+            }
+        }
+    }
+
+    override fun onDetach() {
+        following = null
+        focused = false
+    }
+
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        val item = measurable.measure(constraints)
+        return layout(item.width, item.height) {
+            val by = scale.value
+            // Only something that is moving needs a layer of its own.
+            if (by == 1f) item.place(0, 0) else item.placeWithLayer(0, 0) {
+                scaleX = by
+                scaleY = by
+            }
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
         drawContent()
-        drawRoundRect(ring, cornerRadius = CornerRadius(minOf(size.height / 2, 24.dp.toPx())), style = Stroke(2.dp.toPx()))
+        if (focused && currentValueOf(LocalInputModeManager).inputMode == InputMode.Keyboard) drawRoundRect(ring, cornerRadius = CornerRadius(minOf(size.height / 2, 24.dp.toPx())), style = Stroke(2.dp.toPx()))
     }
 }
 

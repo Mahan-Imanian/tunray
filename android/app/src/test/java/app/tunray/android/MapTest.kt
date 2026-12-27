@@ -101,7 +101,8 @@ class MapTest {
     @Test
     fun `a flag names its country`() {
         assertEquals("DE", countryOf("🇩🇪 Frankfurt"))
-        assertNull(countryOf("Frankfurt"))
+        assertEquals("DE", countryOf("Frankfurt"))
+        assertNull(countryOf("Home"))
     }
 
     @Test

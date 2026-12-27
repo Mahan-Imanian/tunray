@@ -4,7 +4,6 @@
 package app.tunray.android.ui
 
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
@@ -15,11 +14,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,6 +23,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -36,17 +31,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -65,8 +61,11 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -216,21 +215,41 @@ fun Trail(values: List<Long>, color: Color, modifier: Modifier) {
 const val TRAIL = 24
 private const val QUIET = 60_000L
 
-/** A number whose digits roll as it changes. It's read out by what holds it. */
+/** A number whose changed digits roll. It's read out by what holds it, and moves without being laid out again. */
 @Composable
-fun Rolling(text: String, style: TextStyle, modifier: Modifier = Modifier) = CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-    // Changing digits lose their baseline for a while, and a unit beside them would jump.
+fun Rolling(text: String, style: TextStyle, modifier: Modifier = Modifier) {
+    val ink = LocalContentColor.current
     val measurer = rememberTextMeasurer(1)
-    val line = remember(style, LocalDensity.current) { measurer.measure("0", style.tabular).firstBaseline.roundToInt() }
-    Row(modifier.layout { item, room -> item.measure(room).let { layout(it.width, it.height, mapOf(FirstBaseline to line)) { it.place(0, 0) } } }.clearAndSetSemantics {}) {
-        text.forEachIndexed { i, c ->
-            key(text.length - i) {
-                AnimatedContent(c, label = "digit", transitionSpec = { (slideInVertically(tween(220, easing = Ease)) { it / 2 } + fadeIn(tween(160))) togetherWith (slideOutVertically(tween(220, easing = Ease)) { -it / 2 } + fadeOut(tween(100))) }) {
-                    Text(it.toString(), style = style.tabular, maxLines = 1, softWrap = false)
-                }
+    val density = LocalDensity.current
+    val look = style.tabular
+    val glyphs = remember(look, density) { HashMap<Char, TextLayoutResult>() }
+    fun glyph(c: Char) = glyphs.getOrPut(c) { measurer.measure(c.toString(), look, maxLines = 1, softWrap = false) }
+    var before by remember { mutableStateOf(text) }
+    var now by remember { mutableStateOf(text) }
+    val roll = remember { Animatable(1f) }
+    LaunchedEffect(text) {
+        if (text == now) return@LaunchedEffect
+        before = now
+        now = text
+        roll.snapTo(0f)
+        roll.animateTo(1f, tween(220, easing = Ease))
+    }
+    val zero = glyph('0')
+    val line = zero.firstBaseline.roundToInt()
+    val wide = text.sumOf { glyph(it).size.width }
+    Spacer(modifier.layout { item, _ -> item.measure(Constraints.fixed(wide, zero.size.height)).let { layout(wide, zero.size.height, mapOf(FirstBaseline to line)) { it.place(0, 0) } } }.clearAndSetSemantics {}.drawBehind {
+        val p = roll.value
+        var x = size.width
+        for (i in 1..now.length) {
+            val c = now[now.length - i]
+            val old = before.getOrNull(before.length - i)
+            x -= glyph(c).size.width
+            if (p >= 1f || c == old) drawText(glyph(c), ink, Offset(x, 0f)) else {
+                drawText(glyph(c), ink, Offset(x, (1 - p) * size.height * .5f), p)
+                if (old != null && p < .6f) drawText(glyph(old), ink, Offset(x, -p * size.height * .5f), 1 - p / .6f)
             }
         }
-    }
+    })
 }
 
 /** An icon over a word, for a row of actions. */
