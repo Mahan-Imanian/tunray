@@ -3,21 +3,22 @@
 
 package app.tunray.android.engine
 
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.combine
-import app.tunray.android.App
 import android.content.Context
 import android.system.Os
+import app.tunray.android.App
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -151,7 +152,7 @@ object Engine {
     private fun event(e: JsonObject) {
         when (e["type"]?.jsonPrimitive?.content) {
             "state" -> {
-                val next: Snapshot = json.decodeFromJsonElement(e.getValue("snapshot"))
+                val next = json.decodeFromJsonElement<Snapshot>(e.getValue("snapshot")).after(state.value)
                 state.value = next
                 if (next.conn.phase != Phase.On) {
                     speeds.value = Speeds()
@@ -201,6 +202,23 @@ object Engine {
             )
         }
     }
+}
+
+/**
+ * The state with every part that is still the same as in [old] taken from there. The engine sends all of it each time,
+ * and a list with hundreds of servers is drawn again only where a server really changed.
+ */
+internal fun Snapshot.after(old: Snapshot): Snapshot {
+    val before = old.servers.associateBy { it.id }
+    val now = servers.map { s -> before[s.id]?.takeIf { it.same(s) } ?: s }
+    val whole = now.size == old.servers.size && now.indices.all { now[it] === old.servers[it] }
+    return copy(servers = if (whole) old.servers else now, subs = if (subs == old.subs) old.subs else subs, health = if (health == old.health) old.health else health)
+}
+
+/** The app notes the time of a result itself, a moment after the engine did. */
+private fun Server.same(other: Server): Boolean {
+    fun near(a: Long?, b: Long?) = a == b || a != null && b != null && abs(a - b) < 3_000
+    return near(testedAt, other.testedAt) && near(speedAt, other.speedAt) && copy(testedAt = other.testedAt, speedAt = other.speedAt) == other
 }
 
 internal fun mergeActivity(old: List<Activity>, changed: List<Activity>): List<Activity> {

@@ -54,6 +54,7 @@ object I18n {
         // A Persian sentence that opens with "TunRay" would otherwise be laid out left to right.
         words = if (next == Lang.Fa) read.mapValues { "\u200F" + it.value } else read
         lang = next
+        forgetNames()
     }
 
     private fun byTag(tag: String) = Lang.entries.firstOrNull { it.tag == tag } ?: Lang.En
@@ -64,16 +65,26 @@ object I18n {
 private val hole = Regex("""\{(\w+)\}""")
 private val one = Regex("""(^|[^\d.,])1 (server|subscription|link|site|rule|app|group|minute|hour|day)s\b""")
 
+private val context = Regex("""@\w+$""")
+
+/** Finished texts. A screen asks for the same ones every time it's drawn, and working them out takes several searches. */
+private val kept = Lang.entries.map { ConcurrentHashMap<String, String>() }
+
 /** The text in the app's language, with `{name}` filled in. A key may end in @context. */
 fun t(text: String, vararg vars: Pair<String, Any>): String {
-    val out = I18n.get(text).replace(Regex("""@\w+$"""), "")
-    if (vars.isEmpty()) return tidied.getOrPut(out) { tidy(out) }
+    // Also tells Compose to draw the text again when the language changes.
+    val said = kept[I18n.lang.ordinal]
+    if (vars.isEmpty()) return said[text] ?: tidy(plain(text)).also { said[text] = it }
+    val key = vars.joinToString("\u0000", text + "\u0000") { it.second.toString() }
+    said[key]?.let { return it }
     val values = vars.toMap()
-    val filled = hole.replace(out) { values[it.groupValues[1]]?.toString() ?: it.value }
-    return tidy(if (I18n.lang == Lang.En) one.replace(filled) { "${it.groupValues[1]}1 ${it.groupValues[2]}" } else filled)
+    val filled = hole.replace(plain(text)) { values[it.groupValues[1]]?.toString() ?: it.value }
+    if (said.size > 2000) said.clear()
+    return tidy(if (I18n.lang == Lang.En) one.replace(filled) { "${it.groupValues[1]}1 ${it.groupValues[2]}" } else filled).also { said[key] = it }
 }
 
-private val tidied = ConcurrentHashMap<String, String>()
+private fun plain(text: String) = I18n.get(text).let { if ('@' in it) it.replace(context, "") else it }
+
 private val numberAndWord = Regex("""(?<=[\d۰-۹]) (?=\p{L})""")
 private val shortWord = Regex("""(?<![\p{L}\d])([А-яЁё]{1,2}|a|an|و) (?=\S)""", RegexOption.IGNORE_CASE)
 // Only short pairs: a long pair on a narrow screen would have to break inside a word.

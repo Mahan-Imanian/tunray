@@ -27,16 +27,17 @@ import androidx.compose.ui.unit.dp
 import app.tunray.android.R
 import app.tunray.android.countryOf
 
-private val flags = LruCache<String, ImageBitmap>(64)
+private val flags = LruCache<String, ImageBitmap>(96)
 
-private fun flag(context: Context, code: String): ImageBitmap? = flags[code]
+/** A country's flag from the app's own drawings. */
+internal fun flagOf(context: Context, code: String?): ImageBitmap? = if (code == null) null else flags[code]
     ?: runCatching { context.assets.open("flags/${code.lowercase()}.webp").use(BitmapFactory::decodeStream).asImageBitmap() }.getOrNull()?.also { flags.put(code, it) }
 
 /** A country's flag, flat and with soft corners, or the sign for a server when there is none. [width] sets its size. */
 @Composable
 fun Flag(country: String?, width: Dp, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     val context = LocalContext.current
-    val image = remember(country) { country?.let { flag(context, it) } }
+    val image = remember(country) { flagOf(context, country) }
     Box(modifier.size(width, width * .75f), Alignment.Center) {
         if (image == null) return@Box Glyph(R.drawable.ic_server_stack, size = width * .7f / grown(1.dp).value, tint = tint)
         val shape = RoundedCornerShape(width * .14f)
@@ -44,6 +45,6 @@ fun Flag(country: String?, width: Dp, modifier: Modifier = Modifier, tint: Color
     }
 }
 
-/** The same for a server, whose name starts with its flag. */
+/** The same for a server, by the country in its name. */
 @Composable
 fun ServerFlag(name: String, width: Dp, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) = Flag(countryOf(name), width, modifier, tint)

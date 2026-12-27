@@ -3,9 +3,10 @@
 
 package app.tunray.android.engine
 
-import kotlinx.serialization.Transient
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
@@ -16,6 +17,7 @@ val json = Json {
     encodeDefaults = true
 }
 
+@Immutable
 @Serializable
 data class Outcome(
     val result: String,
@@ -27,6 +29,7 @@ data class Outcome(
     val failed get() = result == "failed" || result == "unsupported"
 }
 
+@Immutable
 @Serializable
 data class Server(
     val id: String,
@@ -45,9 +48,11 @@ data class Server(
     @SerialName("can_pin") val canPin: Boolean = false,
 )
 
+@Immutable
 @Serializable
 data class Totals(@SerialName("up_total") val up: Long = 0, @SerialName("down_total") val down: Long = 0)
 
+@Immutable
 @Serializable
 data class Exit(val ip: String, val country: String? = null)
 
@@ -58,6 +63,7 @@ enum class Phase {
     @SerialName("on") On,
 }
 
+@Immutable
 @Serializable
 data class Conn(
     val phase: Phase = Phase.Off,
@@ -69,15 +75,19 @@ data class Conn(
     val exit: Exit? = null,
 )
 
+@Immutable
 @Serializable
 data class Testing(val kind: String, val done: Int = 0, val total: Int = 0, val background: Boolean = false)
 
+@Immutable
 @Serializable
 data class Core(val version: String = "", val verified: Boolean = true, val error: String? = null)
 
+@Immutable
 @Serializable
 data class Health(val at: Long, val ms: Int? = null)
 
+@Immutable
 @Serializable
 data class SubInfo(
     val upload: Long? = null,
@@ -88,6 +98,7 @@ data class SubInfo(
     @SerialName("web_page_url") val webPageUrl: String? = null,
 )
 
+@Immutable
 @Serializable
 data class Sub(
     val id: String,
@@ -104,6 +115,7 @@ data class Sub(
     val entry: String? = null,
 )
 
+@Immutable
 @Serializable
 data class WarpScan(
     val stage: String,
@@ -117,12 +129,15 @@ data class WarpScan(
 }
 
 /** One kind of WARP connection the scan tries: every address so far, and whether it answered. */
+@Immutable
 @Serializable
 data class WarpLane(val lane: String, val tries: List<Boolean> = emptyList(), @SerialName("best_ms") val bestMs: Int? = null)
 
+@Immutable
 @Serializable
-data class WarpFound(val id: String, val lane: String, val ms: Int = 0)
+data class WarpFound(val id: String, val lane: String, val ms: Int = 0, val upload: Long? = null)
 
+@Immutable
 @Serializable
 data class Snapshot(
     val servers: List<Server> = emptyList(),
@@ -134,6 +149,7 @@ data class Snapshot(
     @SerialName("warp_scan") val warpScan: WarpScan? = null,
 )
 
+@Immutable
 @Serializable
 data class Rule(
     val id: String = "",
@@ -143,15 +159,19 @@ data class Rule(
     val preset: String? = null,
 )
 
+@Immutable
 @Serializable
 data class Preset(val id: String, val name: String, val description: String, val matchers: List<String>, val action: String)
 
+@Immutable
 @Serializable
 data class Routing(val mode: String = "rules", val rules: List<Rule> = emptyList())
 
+@Immutable
 @Serializable
 data class Activity(val host: String, val port: Int = 0, val outbound: String = "proxy", val count: Long = 0, val last: Long = 0)
 
+@Immutable
 @Serializable
 data class LogLine(val at: Long, val level: String, val source: String, val line: String) {
     /** Tells lines apart in a list, also two that say the same. */
@@ -162,6 +182,7 @@ data class LogLine(val at: Long, val level: String, val source: String, val line
     }
 }
 
+@Immutable
 @Serializable
 data class ImportSummary(
     val added: Int = 0,
@@ -173,9 +194,11 @@ data class ImportSummary(
     val waiting: String? = null,
 )
 
+@Immutable
 @Serializable
-data class SubUpdate(val name: String, val added: Int = 0, val removed: Int = 0, val total: Int = 0, val error: String? = null)
+data class SubUpdate(val name: String, val added: Int = 0, val removed: Int = 0, val total: Int = 0, val filtered: Int = 0, val error: String? = null)
 
+@Immutable
 @Serializable
 data class Notice(
     val level: String = "info",

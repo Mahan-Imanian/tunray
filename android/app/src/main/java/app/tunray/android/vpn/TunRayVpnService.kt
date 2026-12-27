@@ -17,8 +17,8 @@ import app.tunray.android.App
 import app.tunray.android.AppMode
 import app.tunray.android.Backoff
 import app.tunray.android.Choice
-import app.tunray.android.Pick
 import app.tunray.android.I18n
+import app.tunray.android.Pick
 import app.tunray.android.Prefs
 import app.tunray.android.choose
 import app.tunray.android.engine.Engine
@@ -27,6 +27,7 @@ import app.tunray.android.engine.Notice
 import app.tunray.android.engine.Phase
 import app.tunray.android.engine.Snapshot
 import app.tunray.android.fastest
+import app.tunray.android.likelyFirst
 import app.tunray.android.t
 import app.tunray.android.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
@@ -223,8 +224,15 @@ open class TunRayVpnService : VpnService() {
         return on
     }
 
-    /** Tests these servers at once and takes the fastest of those that answer first. */
+    /** The servers that did best last time are asked first. A few of them answer sooner than a long list does. */
     private suspend fun firstToAnswer(ids: List<String>): String? {
+        val order = likelyFirst(Engine.state.value.servers, ids)
+        val head = order.take(FIRST_WAVE)
+        return askThese(head, HEAD_LIMIT_MS) ?: order.drop(FIRST_WAVE).ifEmpty { null }?.let { askThese(it, TEST_LIMIT_MS) }
+    }
+
+    /** Tests these servers at once and takes the fastest of those that answer first. */
+    private suspend fun askThese(ids: List<String>, limit: Long): String? {
         Tunnel.choosing.value = true
         var done = false
         try {
@@ -249,7 +257,7 @@ open class TunRayVpnService : VpnService() {
                 }
             }
             fun answered(s: Snapshot) = s.servers.filter { (it.testedAt ?: 0) >= since }
-            withTimeoutOrNull(TEST_LIMIT_MS) {
+            withTimeoutOrNull(limit) {
                 Engine.state.first { s -> fastest(answered(s), ids) != null || (s.testing == null && answered(s).count { it.id in ids } >= ids.size) }
                 delay(SETTLE_MS)
             }
@@ -363,9 +371,11 @@ open class TunRayVpnService : VpnService() {
         const val CONNECT = "app.tunray.android.CONNECT"
         const val DISCONNECT = "app.tunray.android.DISCONNECT"
         private const val MTU = 1500
-        private const val TEST_LIMIT_MS = 12_000L
+        private const val TEST_LIMIT_MS = 15_000L
+        private const val FIRST_WAVE = 16
+        private const val HEAD_LIMIT_MS = 5_000L
         /** After the first answer, how long a faster one may still come in. */
-        private const val SETTLE_MS = 700L
+        private const val SETTLE_MS = 350L
         /** The interface closes after this long even if the engine doesn't answer. */
         private const val STOP_LIMIT_MS = 5_000L
         /** Tries after the first before TunRay says it failed. With "Block traffic" on it goes on after that. */
