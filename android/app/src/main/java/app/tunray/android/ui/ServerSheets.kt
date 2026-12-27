@@ -71,6 +71,7 @@ private sealed interface Step {
     data object Rename : Step
     data object Remove : Step
     data object Trust : Step
+    data object Warp : Step
     data class Edit(val link: String) : Step
     data class Code(val link: String) : Step
 }
@@ -123,9 +124,10 @@ private fun StepDialog(model: AppModel, server: Server, step: Step, onClose: () 
             if (id != null && pick.server == server.id) Prefs.set(pick.copy(server = id))
         }
     }
-    Step.Remove -> Confirm(t("Remove {name}?", "name" to iso(server.name)), null, t("Remove"), onClose) { model.run { Engine.request("remove") { put("ids", JsonArray(listOf(JsonPrimitive(server.id)))) } } }
+    Step.Remove -> Confirm(t("Remove {name}?", "name" to iso(server.name)), if (inUse(server)) t("You're connected to it, so this also disconnects you.") else null, t("Remove"), onClose) { model.run { Engine.request("remove") { put("ids", JsonArray(listOf(JsonPrimitive(server.id)))) } } }
     is Step.Code -> QrDialog(server.name, step.link, onClose)
     Step.Trust -> TrustDialog(model, server, onClose)
+    Step.Warp -> WarpByHand(model, server, onClose)
 }
 
 @Composable
@@ -142,6 +144,8 @@ private fun ServerBody(model: AppModel, server: Server, live: Boolean, onClose: 
     fun act(work: () -> Unit) = { onClose(); work() }
     if (!server.vpnOnly) {
         Results(server, state.testing?.takeIf { !it.background }?.kind, { model.test(listOf(server.id)) }, { model.test(listOf(server.id), "speed") }, Modifier.padding(16.dp, 4.dp, 16.dp, 12.dp))
+        val why = server.real?.takeIf { it.failed }?.reason ?: server.speed?.takeIf { it.failed }?.reason
+        if (why != null) Text(t(why), Modifier.padding(20.dp, 0.dp, 20.dp, 12.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         Column(Modifier.padding(16.dp, 0.dp, 16.dp, 8.dp)) {
             if (live) QuietButton(t("Disconnect"), Modifier.fillMaxWidth(), R.drawable.ic_power, onClick = act { Tunnel.disconnect(context.applicationContext) })
             else MainButton(t("Connect"), Modifier.fillMaxWidth(), R.drawable.ic_power, onClick = act { model.open(Tab.Home); model.use(Pick(server.group, server.id)) })
@@ -149,6 +153,7 @@ private fun ServerBody(model: AppModel, server: Server, live: Boolean, onClose: 
         if (server.warp != null || server.canPin) Panel(Modifier.padding(16.dp, 4.dp), fill = MaterialTheme.colorScheme.surfaceContainerHigh) {
         if (server.warp != null) {
             if (live && status == Status.On) SettingRow(t("New IP address"), note = t("Reconnects to WARP for another address"), icon = R.drawable.ic_arrow_path, trailing = {}, onClick = act { model.newWarpIp() })
+            SettingRow(t("WARP options"), note = t("Transport, address, port and site name"), icon = R.drawable.ic_adjustments_horizontal, trailing = {}) { onStep(Step.Warp) }
             SettingRow(t("Find what works here"), note = t("Tries the ways into WARP on this network"), icon = R.drawable.ic_cloud, trailing = {}, onClick = act { model.run { Engine.request("scan_warp") { put("id", server.id) } } })
         }
         if (server.canPin) SettingRow(t("Trust certificate"), note = t("This server's link turns certificate checks off"), icon = R.drawable.ic_shield_check, trailing = {}) { onStep(Step.Trust) }
@@ -169,6 +174,7 @@ private fun ServerBody(model: AppModel, server: Server, live: Boolean, onClose: 
         }
     }
     Panel(Modifier.padding(16.dp, 4.dp), fill = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    SettingRow(t("Copy the name"), icon = R.drawable.ic_document_duplicate, trailing = {}, onClick = act { copy(context, server.name) })
     SettingRow(t("Rename"), icon = R.drawable.ic_pencil, trailing = {}) { onStep(Step.Rename) }
     if (!server.vpnOnly) SettingRow(t("Edit link"), note = t("Change the address, port or password"), icon = R.drawable.ic_document_text, trailing = {}) { withLink { onStep(Step.Edit(it)) } }
     SettingRow(t("Remove"), icon = R.drawable.ic_trash, danger = true) { onStep(Step.Remove) }
@@ -316,6 +322,8 @@ internal fun SubOptions(model: AppModel, sub: Sub, onClose: () -> Unit) {
         }
     }
 }
+
+private fun inUse(server: Server) = Engine.state.value.conn.let { it.liveId == server.id || it.targetId == server.id }
 
 /** The id in a reply, whether it came bare or as {"id": …}. */
 private fun kotlinx.serialization.json.JsonElement.jsonPrimitiveOrNull() = (this as? JsonPrimitive)?.contentOrNull ?: (this as? kotlinx.serialization.json.JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull

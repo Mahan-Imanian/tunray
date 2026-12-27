@@ -16,6 +16,9 @@ enum class AppMode { All, Only, Except }
 /** The server to connect to: one of them, or the best of a group. An empty group means any. */
 data class Pick(val group: String = "", val server: String? = null)
 
+/** What to do when the app is opened. */
+enum class OnOpen { Nothing, Last, Fastest }
+
 /** Choices that belong to the phone app and not to the engine. */
 object Prefs {
     private lateinit var p: SharedPreferences
@@ -29,6 +32,7 @@ object Prefs {
     /** Keep apps off the internet when the connection ends without the user asking. */
     val holdTraffic = MutableStateFlow(false)
     val welcomed = MutableStateFlow(false)
+    val onOpen = MutableStateFlow(OnOpen.Nothing)
 
     fun load(context: Context) {
         p = context.getSharedPreferences("app", Context.MODE_PRIVATE)
@@ -40,6 +44,7 @@ object Prefs {
         onBoot.value = p.getBoolean("onBoot", false)
         holdTraffic.value = p.getBoolean("holdTraffic", false)
         welcomed.value = p.getBoolean("welcomed", false)
+        onOpen.value = enumOf(p.getString("onOpen", null), OnOpen.Nothing)
     }
 
     var lang: String?
@@ -58,6 +63,7 @@ object Prefs {
     fun setApps(list: Set<String>) = save(apps, list) { putStringSet("apps", list) }
     fun setOnBoot(on: Boolean) = save(onBoot, on) { putBoolean("onBoot", on) }
     fun setHoldTraffic(on: Boolean) = save(holdTraffic, on) { putBoolean("holdTraffic", on) }
+    fun set(open: OnOpen) = save(onOpen, open) { putString("onOpen", open.name) }
     fun setWelcomed() = save(welcomed, true) { putBoolean("welcomed", true) }
 
     private fun <T> save(flow: MutableStateFlow<T>, value: T, write: SharedPreferences.Editor.() -> Unit) {

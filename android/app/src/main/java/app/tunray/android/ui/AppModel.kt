@@ -28,6 +28,7 @@ import app.tunray.android.engine.SubUpdate
 import app.tunray.android.engine.json
 import app.tunray.android.importFailed
 import app.tunray.android.iso
+import app.tunray.android.joined
 import app.tunray.android.looksImportable
 import app.tunray.android.statusOf
 import app.tunray.android.subscriptionUrl
@@ -40,6 +41,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -51,7 +53,7 @@ import kotlinx.serialization.json.put
 
 enum class Tab { Home, Servers, Rules, Settings }
 
-enum class Page { Apps, Logs, Activity, Licences, Advanced }
+enum class Page { Apps, Logs, Activity, Licences, Advanced, Connection }
 
 /** Where the user is in the app, and what its buttons do. */
 class AppModel : ViewModel() {
@@ -198,14 +200,18 @@ class AppModel : ViewModel() {
         )
     }
 
-    fun import(source: JsonObject, done: () -> Unit = {}) {
+    fun import(source: JsonObject, done: () -> Unit = {}) = import(listOf(source), done)
+
+    fun import(sources: List<JsonObject>, done: () -> Unit = {}) {
         if (busy) return
         val first = Engine.state.value.servers.isEmpty()
         busy = true
         importProblem = null
         run {
             try {
-                val s: ImportSummary = json.decodeFromJsonElement(Engine.request("import") { put("source", source) })
+                val s = sources.map { source -> json.decodeFromJsonElement<ImportSummary>(Engine.request("import") { put("source", source) }) }.reduce { a, b ->
+                    ImportSummary(a.added + b.added, a.duplicates + b.duplicates, a.skipped + b.skipped, a.ids + b.ids, b.group ?: a.group, a.subscriptions + b.subscriptions, b.waiting ?: a.waiting)
+                }
                 // Nothing new keeps the sheet open, with what was typed, so it can be fixed.
                 if (s.added == 0 && s.waiting == null) {
                     importProblem = Message(if (s.duplicates > 0) t("These servers are already in your list") else t("No server links found there"))
@@ -215,12 +221,14 @@ class AppModel : ViewModel() {
                 say(
                     when {
                         s.waiting != null -> t("Subscription saved. It has no servers right now, so TunRay will ask again.")
-                        s.added > 0 -> t("Added {n} servers", "n" to s.added)
+                        s.added > 0 -> joined(t("Added {n} servers", "n" to s.added), if (s.duplicates > 0) t("{n} were already there", "n" to s.duplicates) else "", if (s.skipped.isNotEmpty()) t("{n} couldn't be read", "n" to s.skipped.size) else "")
                         s.duplicates > 0 -> t("These servers are already in your list")
                         else -> t("No server links found there")
                     },
                 )
                 if (s.added > 0) {
+                    // One test at a time: with another running, the engine adds these to it.
+                    if (s.ids.isNotEmpty() && (Engine.settings.value["test_after_import"] as? JsonPrimitive)?.booleanOrNull != false) test(s.ids)
                     // A live connection stays with its own group.
                     if (Tunnel.status.value == Status.Off) s.group?.let { Prefs.set(Pick(it)) }
                     // The first servers lead to the button that uses them.
@@ -323,7 +331,7 @@ class AppModel : ViewModel() {
         val failed = done.firstOrNull { it.error != null }
         say(
             if (failed != null) t("{name} didn't update: {error}", "name" to iso(failed.name), "error" to t(failed.error.orEmpty()))
-            else t("Updated. {added} new, {removed} gone.", "added" to done.sumOf { it.added }, "removed" to done.sumOf { it.removed }),
+            else joined(t("Updated. {added} new, {removed} gone.", "added" to done.sumOf { it.added }, "removed" to done.sumOf { it.removed }), done.sumOf { it.filtered }.let { if (it > 0) t("Your filter left out {n}.", "n" to it) else "" }),
         )
     }
 

@@ -67,13 +67,14 @@ import com.google.zxing.NotFoundException
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.multi.qrcode.QRCodeMultiReader
 import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-private enum class Way { Pick, Scan, Type, Warp }
+private enum class Way { Pick, Scan, Type, Warp, WarpByHand }
 
 /** One place for every way to bring servers in. */
 @Composable
@@ -99,17 +100,17 @@ fun AddSheet(model: AppModel) {
         }
     }
 
-    val photo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) model.run {
-            val text = withContext(Dispatchers.Default) { readPhoto(context, uri) }
-            if (text == null) model.say(t("No QR code found in that image")) else model.import(text, close)
+    val photo = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { uris ->
+        if (uris.isNotEmpty()) model.run {
+            val text = withContext(Dispatchers.Default) { uris.mapNotNull { readPhoto(context, it) }.joinToString("\n") }
+            if (text.isEmpty()) model.say(t("No QR code found in that image")) else model.import(text, close)
         }
     }
-    val file = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) model.run {
-            val read = withContext(Dispatchers.IO) { readFile(context, uri) }
-            if (read == null) model.say(t("That file couldn't be read"))
-            else model.import(buildJsonObject { put("from", "file"); put("name", read.first); put("base64", read.second) }, close)
+    val file = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) model.run {
+            val read = withContext(Dispatchers.IO) { uris.mapNotNull { readFile(context, it) } }
+            if (read.isEmpty()) model.say(t("That file couldn't be read"))
+            else model.import(read.map { (name, data) -> buildJsonObject { put("from", "file"); put("name", name); put("base64", data) } }, close)
         }
     }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
@@ -142,7 +143,9 @@ fun AddSheet(model: AppModel) {
         Way.Warp -> Sheet(close, t("Free WARP from Cloudflare"), t("TunRay tries many ways in at once and keeps the fastest that carries data.")) {
             model.importProblem?.let { Problem(it, Modifier.padding(16.dp, 0.dp, 16.dp, 12.dp)) { model.importProblem = null } }
             WarpButton(model, s, Modifier.padding(horizontal = 16.dp), onDone = close)
+            if (s.warpScan?.let { it.running && !it.background } != true) QuietButton(t("Set it up by hand"), Modifier.fillMaxWidth().padding(16.dp, 8.dp), R.drawable.ic_adjustments_horizontal) { way = Way.WarpByHand }
         }
+        Way.WarpByHand -> WarpByHand(model, null, close)
         Way.Type -> Sheet(close, t("Links or subscription address")) { TypeIn(model, remember { clipboard(context)?.takeIf(::looksImportable).orEmpty() }, close) }
         Way.Scan -> Sheet(close, t("Scan a QR code"), t("Hold the code inside the frame.")) {
             Scanner(Modifier.padding(horizontal = 16.dp).widthIn(max = 420.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(20.dp)).align(Alignment.CenterHorizontally), {
@@ -203,6 +206,12 @@ fun clipboard(context: Context): String? =
 
 private const val MAX_FILE = 8 * 1024 * 1024
 
+/** What another app shared: the codes in its pictures and the text of its files. */
+internal fun readShared(context: Context, uris: List<Uri>): String = uris.take(20).mapNotNull { uri ->
+    if (context.contentResolver.getType(uri)?.startsWith("image/") == true) readPhoto(context, uri)
+    else readFile(context, uri)?.let { Base64.decode(it.second, Base64.NO_WRAP).decodeToString() }
+}.joinToString("\n")
+
 /** The file's name and its content as base64. */
 private fun readFile(context: Context, uri: Uri): Pair<String, String>? = runCatching {
     val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "file"
@@ -232,6 +241,12 @@ internal fun decode(source: LuminanceSource): String? {
     return null
 }
 
+/** Every code in a picture, one per line. */
+private fun decodeAll(source: LuminanceSource): String? {
+    val several = runCatching { QRCodeMultiReader().decodeMultiple(BinaryBitmap(HybridBinarizer(source)), mapOf(DecodeHintType.TRY_HARDER to true)) }.getOrNull().orEmpty()
+    return several.map { it.text }.distinct().takeIf { it.size > 1 }?.joinToString("\n") ?: decode(source)
+}
+
 private fun readPhoto(context: Context, uri: Uri): String? = runCatching {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     context.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, bounds) }
@@ -240,7 +255,7 @@ private fun readPhoto(context: Context, uri: Uri): String? = runCatching {
     val bitmap = context.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }!!
     val pixels = IntArray(bitmap.width * bitmap.height)
     bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-    decode(RGBLuminanceSource(bitmap.width, bitmap.height, pixels))
+    decodeAll(RGBLuminanceSource(bitmap.width, bitmap.height, pixels))
 }.getOrNull()
 
 @Composable

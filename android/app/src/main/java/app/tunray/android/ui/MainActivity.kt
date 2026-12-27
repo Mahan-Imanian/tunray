@@ -8,6 +8,7 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -23,15 +24,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.compositionContext
 import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.tunray.android.App
 import app.tunray.android.I18n
+import app.tunray.android.OnOpen
+import app.tunray.android.Pick
 import app.tunray.android.Prefs
 import app.tunray.android.Status
 import app.tunray.android.engine.Engine
 import app.tunray.android.engine.Notice
+import app.tunray.android.t
 import app.tunray.android.vpn.Notify
 import app.tunray.android.vpn.Tunnel
 import kotlinx.coroutines.Dispatchers
@@ -87,7 +92,10 @@ class MainActivity : ComponentActivity() {
             Tunnel.status.first { it == Status.On }
             askForNotifications()
         }
-        if (savedInstanceState == null) handle(intent)
+        if (savedInstanceState == null) {
+            handle(intent)
+            if (intent.action == Intent.ACTION_MAIN) lifecycleScope.launch { connectOnOpen() }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -120,9 +128,30 @@ class MainActivity : ComponentActivity() {
             SERVERS -> model.open(Tab.Servers)
             // Another app can send these, so the user confirms them first.
             Intent.ACTION_VIEW -> intent.dataString?.let { model.offer = it }
-            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)?.let { model.offer = it }
+            Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> {
+                val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+                val files = shared(intent)
+                if (text != null) model.offer = text
+                else if (files.isNotEmpty()) model.run {
+                    val read = withContext(Dispatchers.IO) { readShared(this@MainActivity, files) }
+                    if (read.isBlank()) model.say(t("No server links found there")) else model.offer = read
+                }
+            }
         }
     }
+
+    /** Only when the phone has already allowed TunRay as its VPN, since a question right at the start would come out of nowhere. */
+    private suspend fun connectOnOpen() {
+        val how = Prefs.onOpen.value
+        if (how == OnOpen.Nothing || Tunnel.permission(this) != null) return
+        Engine.ready.first { it }
+        if (Engine.state.value.servers.isEmpty() || Tunnel.status.value != Status.Off) return
+        if (how == OnOpen.Fastest) model.use(Pick()) else model.connect()
+    }
+
+    private fun shared(intent: Intent): List<Uri> =
+        if (intent.action == Intent.ACTION_SEND_MULTIPLE) IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+        else listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
 
     private fun connect() {
         when {

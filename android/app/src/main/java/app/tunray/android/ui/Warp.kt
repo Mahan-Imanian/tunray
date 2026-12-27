@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.tunray.android.Pick
 import app.tunray.android.R
 import app.tunray.android.engine.Engine
 import app.tunray.android.engine.Snapshot
@@ -61,6 +62,7 @@ import app.tunray.android.engine.WarpLane
 import app.tunray.android.engine.WarpScan
 import app.tunray.android.iso
 import app.tunray.android.ms
+import app.tunray.android.speed
 import app.tunray.android.t
 import kotlinx.coroutines.delay
 
@@ -89,7 +91,17 @@ fun WarpButton(model: AppModel, s: Snapshot, modifier: Modifier = Modifier, onDo
                             model.run { Engine.request("scan_warp") }
                         }
                     }
-                    if (scan?.stage == "failed") Text(t("Nothing got through on this network. Try again later, or on another network."), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    if (scan?.stage == "failed") Text(if (scan.error == "keys") noKeys(s.servers.any { it.warp == null }) else t("Nothing got through on this network. Try again later, or on another network."), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    if (found && scan != null) Panel {
+                        for (f in scan.found) {
+                            val server = s.servers.firstOrNull { it.id == f.id } ?: continue
+                            SettingRow(iso(wayName(f.lane)), note = listOfNotNull(iso(ms(f.ms)), f.upload?.let { t("{speed} up", "speed" to iso(speed(it))) }).joinToString(" · "), trailing = { Glyph(R.drawable.ic_power, tint = MaterialTheme.colorScheme.primary) }) {
+                                onDone?.invoke()
+                                model.open(Tab.Home)
+                                model.use(Pick(server.group, server.id))
+                            }
+                        }
+                    }
                     if (found) Text(t("Found {n} that work", "n" to scan.found.size), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                 }
             }
@@ -120,6 +132,10 @@ private fun WarpProgress(scan: WarpScan, cancel: () -> Unit) = Column(
     StepBar(step)
     QuietButton(t("Cancel"), Modifier.fillMaxWidth(), R.drawable.ic_x_mark, onClick = cancel)
 }
+
+private fun noKeys(others: Boolean) =
+    if (others) t("WARP needs keys from Cloudflare, and this network blocks that step or your internet is down. Connect to one of your servers first, then try again.")
+    else t("WARP needs keys from Cloudflare, and this network blocks that step or your internet is down. Set WARP up once on another network, such as a phone hotspot. TunRay keeps the keys, so it can look again here.")
 
 /** Four steps, the current one half lit. */
 @Composable
@@ -186,17 +202,19 @@ private fun End(icon: Int, lit: Boolean, modifier: Modifier) {
     Box(modifier.size(48.dp).clip(CircleShape).background(fill), Alignment.Center) { Glyph(icon, size = 24.dp, tint = if (lit) scheme.onPrimary else scheme.onSurface) }
 }
 
+private fun wayName(lane: String) = when (lane) {
+    "wireguard" -> "WireGuard"
+    "http2" -> "HTTP/2"
+    else -> "HTTP/3"
+}
+
 /** A kind of connection with its best answer, or with how many tries it has had. */
 @Composable
 private fun WayName(lane: WarpLane, dim: Boolean, modifier: Modifier) {
     val scheme = MaterialTheme.colorScheme
     val ok = lane.bestMs != null
     val fill by animateColorAsState(if (ok) scheme.primaryContainer else scheme.surfaceContainerHighest, tween(250, easing = Ease), label = "way")
-    val name = when (lane.lane) {
-        "wireguard" -> "WireGuard"
-        "http2" -> "HTTP/2"
-        else -> "HTTP/3"
-    }
+    val name = wayName(lane.lane)
     Row(modifier.clip(CircleShape).background(scheme.surfaceContainer).graphicsLayer { if (dim) alpha = .5f }.background(fill).height(32.dp).padding(horizontal = 12.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         val color = if (ok) scheme.onPrimaryContainer else scheme.onSurfaceVariant
         Text(iso(name), color = color, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)

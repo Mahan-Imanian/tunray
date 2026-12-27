@@ -210,6 +210,7 @@ private fun Screen(where: String, model: AppModel, wide: Boolean) = when (where)
     Page.Logs.name -> LogsScreen(model)
     Page.Activity.name -> ActivityScreen(model)
     Page.Advanced.name -> AdvancedScreen(model)
+    Page.Connection.name -> ConnectionScreen(model)
     else -> LicencesScreen(model)
 }
 
