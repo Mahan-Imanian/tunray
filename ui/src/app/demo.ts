@@ -575,6 +575,10 @@ export function createDemoBackend(): Backend {
         settings.system_proxy = req.enabled
         pushState()
         return null
+      case 'direct_test':
+        conn.direct_test = req.id ? { id: req.id, until: Date.now() + (req.minutes ?? 10) * 60_000 } : undefined
+        pushState()
+        return { addresses: [] }
       case 'get_settings':
         return { ...settings, system_proxy: conn.system_proxy, presets: PRESETS }
       case 'set_settings': {

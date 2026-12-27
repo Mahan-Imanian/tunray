@@ -59,6 +59,8 @@ export type ConnView = {
   vpn_service?: 'ready' | 'missing' | 'lost' | 'unknown' | ''
   /** The kill switch blocks traffic outside VPN mode's tunnel, and no session carries it. */
   blocked?: boolean
+  /** The server a direct test may reach outside VPN mode, and when it ends in Unix ms. */
+  direct_test?: { id: string; until: number }
   /** Bytes since connecting, as last counted. */
   traffic?: { up_total: number; down_total: number } | null
   /** The address and country sites see through the live server, once read. */
@@ -265,6 +267,8 @@ export type Request =
   | { type: 'remove'; ids: string[] }
   | { type: 'test'; ids: string[] | null; kind: TestKind; concurrency: number | null }
   | { type: 'cancel_test' }
+  /** Without an id it ends the direct test. */
+  | { type: 'direct_test'; id?: string; minutes?: number }
   | { type: 'speed_test_current' }
   | { type: 'remove_failed' }
   /** `auto`: the app chose the server, so the engine may take another when it doesn't answer. */
