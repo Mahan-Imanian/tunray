@@ -18,34 +18,69 @@ Android asks you to allow installs from the app you open the APK with.
    press **Paste from the clipboard**. **Other ways to add servers** scans a QR
    code or opens a picture or a file. Links shared to TunRay from another app
    work too, and TunRay asks before it adds them.
-2. Press **Connect** to use the fastest server, or tap one of the servers above
-   the button. **Servers** has the whole list, where you can pick a group too.
-   A group connects to its fastest server.
-3. The first time, Android asks whether TunRay may set up a VPN. The tunnel on
-   Home lights up as the connection is made.
+2. Press **Connect** to use the server or group you picked last, or the fastest
+   server if you picked none. **Servers** has the whole list.
+3. The first time, Android asks whether TunRay may set up a VPN. The map on Home
+   turns from grey to teal once you're connected.
 
-If no server answers, Home offers to update your subscriptions and connect
-again, or to look for a WARP connection.
+## Home
+
+- The map shows the countries of your servers with the delay of the fastest one
+  in each. Tap a flag to connect there. The country comes from the flag in a
+  server's name, and while you're connected from the place your traffic leaves
+  the internet. A server without a flag isn't on the map.
+- The map also shows the state of the connection:
+  - Testing: a line goes out to every country with servers. It turns solid when a
+    server there answers, and the fastest one so far is filled. Below the map are
+    the fastest answers in order.
+  - Connecting: a light goes along the way to the server.
+  - Connected: the way closes, and teal spreads over the map from the server.
+  - Reconnecting: the way breaks near the server and turns amber.
+  - Disconnected: the teal drains away, and there is no way to the server.
+  - Failed or blocked: the way is red, with a cross in it.
+- The way starts in the country your phone is in. TunRay takes that from the
+  mobile network or the SIM, needs no permission for it and never sends it. A
+  phone with neither shows the pins and the colours, without the lines.
+- Nothing on the map moves while you stay connected or disconnected. With
+  **Reduce motion** on, the pictures of the other states stand still too.
+- **Connect** has a row of its own and stays in the same place in every state. A
+  second tap within half a second does nothing, so a double tap can't cancel.
+- Under the map are the server, the time connected, the address other sites see,
+  and the download and upload speed of the last seconds.
+- **Test all**, **Speed test**, **Update** and **Apps** are one tap each. While
+  you use a WARP server, **New IP** takes the place of **Update**.
+- **Quick switch** has your fastest servers, with **Fastest** first unless
+  **Connect** already goes there. Phones with a low screen show only the row of
+  servers, or leave it out. Where it is left out, **Fastest** takes the place of
+  **Apps**, which is also under **Rules**.
+- The pill at the top shows what is left of your plan when your provider says.
+- If no server answers, the four buttons become ways out: update your
+  subscriptions and connect again, choose another server, look for a WARP
+  connection, or pick apps. Tap the message to read all of it.
+- On a wide tablet the server list stays beside the map.
 
 For Cloudflare WARP, open **Add servers** and pick **Free WARP from
 Cloudflare**. The first screen offers the same when you have no servers yet.
-While it looks, TunRay shows every address it tries and how many answered.
+While it looks, a line runs from the phone to Cloudflare for each kind of
+connection, with how many addresses it tried. A line turns solid once that kind
+works, and shows the best delay.
 
 ## Testing and managing servers
 
-- **Speed test:** once connected, the lightning button on Home tests the
-  connection in use. The speed fills the tunnel while it runs, and the button
-  keeps the last result in Mbps.
-- On **Servers**, the signal button tests the delay of every server, or the
-  download speed of the ones that answered. Before it tests the speed of several
-  servers it says how much data that can use.
-- The row under the title shows all, working or untested servers, or the ones
-  that gave no answer, and sorts them by delay, speed or name. **No answer** can
-  also remove those servers. The magnifying glass searches names, groups and
-  protocols.
+- **Speed test:** once connected, the button on Home tests the connection in use.
+  Otherwise it tests your fastest servers.
+- The bar at the top of **Servers** shows the server in use and connects or
+  disconnects.
+- **Test all** tests the delay of every server, and **Test speed** the download
+  speed of the ones that answered. Before it tests the speed of several servers
+  it says how much data that can use.
+- The search field looks in names, groups and protocols, and the arrows in it
+  sort by delay, speed or name.
+- The row under it shows all, working or untested servers, the ones that gave no
+  answer, or one group. **No answer** can also remove those servers. While one
+  group is shown, **Fastest** and the tests are for that group.
 - Tap a server to connect to it. While connected, TunRay moves to it. On a wide
-  tablet a tap shows its details, with **Connect** below them. **Fastest** beside
-  a group uses the fastest server in it.
+  tablet a tap shows its details, with **Connect** below them.
 - Long-press a server to select several, or choose **Select all** in a group's
   menu. You can then test their delay or
   speed, copy their links, or remove them together.
@@ -53,7 +88,8 @@ While it looks, TunRay shows every address it tries and how many answered.
   show it as a QR code for another phone, share it, edit it, or trust its
   certificate when its link turns certificate checks off. WARP servers can
   get a new IP address or look again for a way in on this network.
-- A subscription's menu changes its address, User-Agent, name filter and entry
+- A subscription shows what is left of its data and days, with a button that
+  updates it. Its menu changes its address, User-Agent, name filter and entry
   server (another server its connections go through first), copies its address,
   opens the provider's support or website links when it has them, and can remove
   it while keeping its servers.
@@ -168,6 +204,9 @@ cd android
 ./gradlew testDebugUnitTest lintDebug
 ./gradlew assembleRelease
 ```
+
+The map and the flags are in the repo. `scripts/android-world.mjs` builds them
+again and lists the packages it needs.
 
 The APK is in `android/app/build/outputs/apk/release/`. Without
 `android/key.properties` it's signed with the local debug key, which is fine for

@@ -144,7 +144,8 @@ which share their core with Windows 10 21H2 and Windows 11 24H2.
 
 The Android app runs the same engine and the same Xray. It isn't in a release
 yet, so for now you [build it yourself](docs/android.md). It needs Android 7.0
-or later, and one APK works on every phone.
+or later, and one APK works on every phone. Home shows the countries of your
+servers on a map, with the delay of the fastest one in each.
 
 ## Quick Start
 
