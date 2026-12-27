@@ -119,10 +119,12 @@ fs.writeFileSync(path.join(assets, 'world.bin'), Buffer.from(bytes))
 
 const flags = path.join(from, 'node_modules/flag-icons/flags/4x3')
 fs.mkdirSync(path.join(assets, 'flags'), { recursive: true })
+// Iran's flag is only its three colours, without an emblem or writing.
+const plain = { 'ir.svg': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"><path fill="#239f40" d="M0 0h4v1H0z"/><path fill="#fff" d="M0 1h4v1H0z"/><path fill="#da0000" d="M0 2h4v1H0z"/></svg>' }
 let drawn = 0, size = 0
 for (const f of fs.readdirSync(flags).filter((f) => /^[a-z]{2}\.svg$/.test(f) && f !== 'xx.svg')) {
   const to = path.join(assets, 'flags', f.replace('.svg', '.webp'))
-  await sharp(path.join(flags, f), { density: 72 }).resize(128, 96, { fit: 'fill' }).webp({ quality: 88, effort: 6 }).toFile(to)
+  await sharp(plain[f] ? Buffer.from(plain[f]) : path.join(flags, f), { density: 72 }).resize(128, 96, { fit: 'fill' }).webp({ quality: 88, effort: 6 }).toFile(to)
   drawn++
   size += fs.statSync(to).size
 }
