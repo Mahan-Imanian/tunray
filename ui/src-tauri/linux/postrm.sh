@@ -6,7 +6,8 @@ set -e
 case "$1" in
   upgrade | 1) exit 0 ;;
 esac
-rm -rf /var/lib/tunray
+# rpm leaves the package's empty folders.
+rm -rf /var/lib/tunray /usr/libexec/tunray /usr/share/doc/tunray
 if [ -d /run/systemd/system ]; then
   systemctl daemon-reload
 fi
