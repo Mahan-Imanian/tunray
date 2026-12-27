@@ -80,7 +80,7 @@ Android 应用使用同一个引擎，目前还没有发布，可以[自行构�
 
 Linux 应用同样有三种模式、断网保护（kill switch）和 OpenVPN 支持。它也还没有发布，可以[自行构建](docs/linux.md) deb、rpm 或 AppImage。
 
-macOS 应用需要 macOS 12 或更高版本，目前还没有在 Mac 上运行过，请当作未经测试的版本。构建方法见 [docs/macos.md](docs/macos.md)。
+macOS 应用需要 macOS 12 或更高版本，也还没有发布，目前只在 GitHub 的测试用 Mac 上运行过，可以[自行构建](docs/macos.md)。
 
 ## 快速上手
 

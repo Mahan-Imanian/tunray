@@ -4,9 +4,10 @@ The Mac app is the same window, engine and pinned Xray version as TunRay for
 Windows, in one app for Apple silicon and Intel. It needs macOS 12 or later.
 
 > [!IMPORTANT]
-> The Mac app has never been run. It was written on a Windows PC, where only its
-> Rust code could be compiled for macOS. Treat it as untested until this note is
-> gone.
+> The Mac app has only been run on GitHub's test machines, with macOS 15 on Apple
+> silicon and on Intel. All three modes, the kill switch, WARP and an OpenVPN test
+> server worked on both. Nobody has used it day to day yet, and sleep, Wi-Fi
+> changes and other macOS versions are untested.
 
 ## Opening it the first time
 

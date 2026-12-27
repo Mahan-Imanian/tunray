@@ -154,9 +154,8 @@ Windows one. It isn't in a release yet, so for now you
 
 ### macOS
 
-There is one app for Apple silicon and Intel, for macOS 12 or later. It has never
-been run on a Mac, so treat it as untested. [TunRay for macOS](docs/macos.md) says
-how to build it.
+There is one app for Apple silicon and Intel, for macOS 12 or later. It isn't in a
+release yet, so for now you [build it yourself](docs/macos.md).
 
 ## Quick Start
 
@@ -424,10 +423,11 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
 - The Android app has been run on Android 9 and Android 13 virtual machines, not
   on a phone yet. It has no OpenVPN and doesn't update itself. See
   [TunRay for Android](docs/android.md).
-- The Linux app has been run on one Ubuntu 22.04 virtual machine (x86_64), with
-  test servers. The arm64 build has never been run. See
+- The Linux app has been run on Ubuntu 22.04, Ubuntu 26.04 and Fedora 44 virtual
+  machines, with test servers. VPN mode on arm64 is untested. See
   [TunRay for Linux](docs/linux.md).
-- The Mac app has never been run. See [TunRay for macOS](docs/macos.md).
+- The Mac app has only been run on GitHub's test machines with macOS 15, not in
+  daily use. See [TunRay for macOS](docs/macos.md).
 - VPN mode has been run live on one Windows 10 PC and one Windows 11 PC so
   far. It's unavailable if TunRay is installed outside Program Files.
 - With an Xray server, VPN mode looks names up through the server, over TCP

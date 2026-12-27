@@ -3,6 +3,10 @@
 The Linux app is the same window, engine and pinned Xray build as TunRay for
 Windows. It isn't in a release yet, so for now you build it yourself.
 
+It has been run on virtual machines with Ubuntu 22.04, Ubuntu 26.04 and Fedora 44
+with KDE Plasma. On arm64 it was installed and opened, but VPN mode hasn't been
+run there. Sleep on a real PC is untested.
+
 ## What you need
 
 - A 64-bit PC, x86_64 or arm64.
