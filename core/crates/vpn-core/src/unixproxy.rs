@@ -60,6 +60,14 @@ fn network(pattern: &str) -> Option<String> {
     Some(format!("{}/{}", octets.join("."), parts.len() * 8))
 }
 
+/// `key` in `[section]` of a KDE settings file. None when it's missing or empty.
+#[cfg(any(target_os = "linux", test))]
+fn ini_value(text: &str, section: &str, key: &str) -> Option<String> {
+    let lines = text.lines().skip_while(|l| l.trim().strip_prefix('[').and_then(|l| l.strip_suffix(']')) != Some(section)).skip(1);
+    let (_, v) = lines.take_while(|l| !l.starts_with('[')).filter_map(|l| l.split_once('=')).find(|(k, _)| k.trim() == key)?;
+    Some(v.trim().to_string()).filter(|v| !v.is_empty())
+}
+
 #[cfg(target_os = "linux")]
 mod desktop {
     use super::*;
@@ -93,19 +101,24 @@ mod desktop {
     }
 
     /// Plasma 6's tool, or Plasma 5's.
-    fn kde_tool(kind: &str) -> Option<String> {
-        ["6", "5"].iter().map(|v| format!("k{kind}config{v}")).find(|t| std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(t).exists())))
+    fn kde_writer() -> Option<&'static str> {
+        ["kwriteconfig6", "kwriteconfig5"].into_iter().find(|t| std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(t).exists())))
     }
 
-    fn kde_get(tool: &str, key: &str) -> Option<String> {
-        output(tool, &["--file", "kioslaverc", "--group", "Proxy Settings", "--key", key]).map(|v| v.trim_end_matches('\n').to_string()).filter(|v| !v.is_empty())
+    fn config_dir() -> Option<PathBuf> {
+        std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")))
+    }
+
+    /// Read from the file: this runs every few seconds, and KDE's own tool takes a moment to start.
+    fn kde_get(key: &str) -> Option<String> {
+        ini_value(&std::fs::read_to_string(config_dir()?.join("kioslaverc")).ok()?, "Proxy Settings", key)
     }
 
     fn kde_set(key: &str, value: Option<&str>) -> Result<()> {
-        let tool = kde_tool("write").context("KDE's settings tool (kwriteconfig) is missing")?;
+        let tool = kde_writer().context("KDE's settings tool (kwriteconfig) is missing")?;
         let mut args = vec!["--file", "kioslaverc", "--group", "Proxy Settings", "--key", key];
         args.push(value.unwrap_or("--delete"));
-        run(&tool, &args)
+        run(tool, &args)
     }
 
     fn kde_notify() {
@@ -117,10 +130,8 @@ mod desktop {
         if gsettings_get(GNOME_KEYS[0]).is_some() {
             out.extend(GNOME_KEYS.iter().map(|k| saved(GNOME, k, gsettings_get(k))));
         }
-        if is_kde()
-            && let Some(tool) = kde_tool("read")
-        {
-            out.extend(KDE_KEYS.iter().map(|k| saved(KDE, k, kde_get(&tool, k))));
+        if is_kde() && kde_writer().is_some() {
+            out.extend(KDE_KEYS.iter().map(|k| saved(KDE, k, kde_get(k))));
         }
         if out.is_empty() {
             bail!("This desktop has no proxy setting TunRay can change. Use App ports or VPN mode, or set the proxy in your apps");
@@ -185,12 +196,8 @@ mod desktop {
             let at = |p: &str| Some(format!("{}:{}", text(&format!("org.gnome.system.proxy.{p} host"))?, text(&format!("org.gnome.system.proxy.{p} port"))?));
             s.server = at("http").or_else(|| at("socks"));
         }
-        if s.server.is_none()
-            && is_kde()
-            && let Some(tool) = kde_tool("read")
-            && kde_get(&tool, "ProxyType").as_deref() == Some("1")
-        {
-            s.server = kde_get(&tool, "httpProxy").or_else(|| kde_get(&tool, "socksProxy")).map(|v| v.trim_start_matches("http://").replace(' ', ":"));
+        if s.server.is_none() && is_kde() && kde_get("ProxyType").as_deref() == Some("1") {
+            s.server = kde_get("httpProxy").or_else(|| kde_get("socksProxy")).map(|v| v.trim_start_matches("http://").replace(' ', ":"));
         }
         s.enable = u32::from(s.server.is_some());
         Ok(s)
@@ -198,8 +205,7 @@ mod desktop {
 
     /// An autostart entry that runs `command` at the next sign-in.
     pub fn sign_in_entry() -> Option<PathBuf> {
-        let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")))?;
-        Some(config.join("autostart/tunray-restore-proxy.desktop"))
+        Some(config_dir()?.join("autostart/tunray-restore-proxy.desktop"))
     }
 
     pub fn sign_in_text(program: &Path, arg: &str) -> String {
@@ -347,6 +353,17 @@ mod tests {
         let e = exceptions(crate::sysproxy::BYPASS);
         assert_eq!(e, ["localhost", "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "::1"]);
         assert_eq!(exceptions("*.bank.ir;intranet"), ["*.bank.ir", "intranet", "::1"]);
+    }
+
+    #[test]
+    fn kde_settings_are_read() {
+        let text = "[$Version]\nhttpProxy=no\n\n[Proxy Settings]\nProxyType=1\nhttpProxy=http://127.0.0.1 10809\nftpProxy=\n\n[Other]\nsocksProxy=no\n";
+        let get = |k| ini_value(text, "Proxy Settings", k);
+        assert_eq!(get("ProxyType"), Some("1".into()));
+        assert_eq!(get("httpProxy"), Some("http://127.0.0.1 10809".into()));
+        assert_eq!(get("ftpProxy"), None);
+        assert_eq!(get("socksProxy"), None);
+        assert_eq!(ini_value("", "Proxy Settings", "ProxyType"), None);
     }
 
     #[test]
