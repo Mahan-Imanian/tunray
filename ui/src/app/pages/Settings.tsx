@@ -7,7 +7,7 @@ import { ERROR_MS } from '../notify'
 import { isTauri, openLink, revealReport, setAutostart, setTraySpeed } from '../backend'
 import { UpdateCard } from '../UpdateUI'
 import { useUpdates } from '../updates'
-import { Archive, Cable, Check, Cpu, EyeOff, FileDown, Gauge, Heart, Info, Keyboard, Languages, LifeBuoy, Lock, Monitor, Plug, Rss, ShieldCheck, SunMoon, Waypoints, X } from 'lucide-react'
+import { Archive, Cable, Check, Cpu, EyeOff, FileDown, Gauge, Heart, Info, Keyboard, Languages, LifeBuoy, Lock, Monitor, Plug, Route, Rss, ShieldCheck, SunMoon, Waypoints, X } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { Choice, StateGlyph } from '../controls'
 import { MODE_LABEL, modeOf, type PageCtx } from './common'
@@ -16,6 +16,7 @@ import { Picker } from '../Picker'
 import { useEdges } from '../useEdges'
 import { useSettings, useShellPrefs } from './useSettings'
 import { Subscriptions } from './Subscriptions'
+import { Switching } from './Switching'
 import { GlobalShortcuts } from './Hotkeys'
 import { BackupRows } from './Backup'
 import logo from '../../assets/tunray.png'
@@ -29,6 +30,7 @@ const SECTIONS = [
   { id: 'language', get label() { return t('Language') }, icon: Languages },
   { id: 'appearance', get label() { return t('Appearance') }, icon: SunMoon },
   { id: 'connection', get label() { return t('Connection') }, icon: Waypoints },
+  { id: 'switching', get label() { return t('Automatic switching') }, icon: Route },
   { id: 'subscriptions', get label() { return t('Subscriptions') }, icon: Rss },
   { id: 'ports', get label() { return t('Local ports') }, icon: Cable },
   { id: 'testing', get label() { return t('Testing') }, icon: Gauge },
@@ -450,13 +452,6 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                 </label>
                 <label className="srow">
                   <span>
-                    <b>{t('Recover on its own')}</b>
-                    <small>{t('If your server stops answering, or after sleep or a network change, TunRay reconnects it, then tries the other servers in its group. It uses another group only when none of them answers, and goes back once they do. The connection stays up until a replacement answers.')}</small>
-                  </span>
-                  <Switch checked={settings?.auto_switch ?? true} disabled={disabled} onCheckedChange={(v) => settings && save({ ...settings, auto_switch: v }, v ? t('Automatic recovery is on') : t('Automatic recovery is off: the app only reconnects the same server'))} aria-label={t('Recover on its own')} className={SWITCH_CLS} />
-                </label>
-                <label className="srow">
-                  <span>
                     <b>{t('Keep WARP working on every network')}</b>
                     <small>{t('When WARP stops working, TunRay looks for a new way through on its own and keeps your WARP servers set to what works on each network. On metered connections it only looks after WARP fails.')}</small>
                   </span>
@@ -525,6 +520,10 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                   <BypassField value={settings?.bypass ?? ''} disabled={disabled} onCommit={(v) => put({ bypass: v }, t('Exceptions saved'))} />
                 </div>
               </div>
+            </Section>
+
+            <Section id="switching" title={t('Automatic switching')} desc={t('Where TunRay may take your connection when it changes the server by itself. A server you pick yourself always connects.')}>
+              <Switching settings={settings} servers={ctx.snap?.servers ?? []} home={ctx.snap?.home_country ?? null} disabled={disabled} put={put} switchClass={SWITCH_CLS} />
             </Section>
 
             <Section id="subscriptions" title={t('Subscriptions')} desc={t('Provider links the app downloads again to keep your server list current.')}>

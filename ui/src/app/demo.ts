@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 // In-browser stand-in for vpnd so the UI can be developed without the desktop shell.
+import { countryOf } from './country'
+import { DEFAULT_RULES } from './pages/Switching'
 import { canShare } from './share'
 import { NEEDS_DEVICE_ID } from './subsActions'
 import { activeRules } from './match'
@@ -81,6 +83,8 @@ const LOST = new URLSearchParams(location.search).has('lost')
 const BLOCKED = new URLSearchParams(location.search).has('blocked')
 /** ?conflict shows another VPN connected beside TunRay. */
 const CONFLICT = new URLSearchParams(location.search).has('conflict')
+// ?nohome leaves the user's own country unknown.
+const NO_HOME = new URLSearchParams(location.search).has('nohome')
 // ?warp=fail ends the automatic WARP setup with nothing found, ?warp=keys without keys.
 const WARP = new URLSearchParams(location.search).get('warp')
 
@@ -108,7 +112,7 @@ export function createDemoBackend(): Backend {
   if (want > seed.length) servers.forEach((s, i) => (s.name = `${s.name} ${i + 1}`))
   const conn: Snapshot['conn'] = { phase: 'off', live_id: null, target_id: null, verified_ms: null, since: null, socks: null, http: null, system_proxy: false, ...(BLOCKED ? { vpn_mode: true, vpn_service: 'ready' as const, blocked: true } : {}) }
   let testing: Snapshot['testing'] = null
-  let settings: Settings = { system_proxy: false, routing: { mode: 'rules', rules: [] }, test_concurrency: 16, test_timeout_secs: 6, probe_url: 'https://www.gstatic.com/generate_204', auto_switch: true, socks_port: 10880, http_port: 10881, local_auth: true, allow_lan: false, mux: false, log_level: 'warning', bypass: 'localhost;127.*;10.*;192.168.*;<local>', sub_auto_hours: 12, sub_via_proxy: true, connect_on_launch: 'off', kill_switch: BLOCKED, kill_switch_lan: true, speed_url: 'https://speed.cloudflare.com/__down?bytes={bytes}', speed_mb: 10, speed_secs: 10, fragment: false, fragment_settings: { packets: 'tlshello', length: [100, 200], delay: [10, 20] }, default_fingerprint: '', retest_minutes: 15, switch_to_faster: false }
+  let settings: Settings = { system_proxy: false, routing: { mode: 'rules', rules: [] }, test_concurrency: 16, test_timeout_secs: 6, probe_url: 'https://www.gstatic.com/generate_204', auto_switch: true, switching: { ...DEFAULT_RULES }, socks_port: 10880, http_port: 10881, local_auth: true, allow_lan: false, mux: false, log_level: 'warning', bypass: 'localhost;127.*;10.*;192.168.*;<local>', sub_auto_hours: 12, sub_via_proxy: true, connect_on_launch: 'off', kill_switch: BLOCKED, kill_switch_lan: true, speed_url: 'https://speed.cloudflare.com/__down?bytes={bytes}', speed_mb: 10, speed_secs: 10, fragment: false, fragment_settings: { packets: 'tlshello', length: [100, 200], delay: [10, 20] }, default_fingerprint: '', retest_minutes: 15, switch_to_faster: false }
   const groups = [...new Set(servers.map((s) => s.group))]
   const subs: SubView[] = groups.slice(0, 2).map((g, i) => ({ id: 'ds' + i, name: g, url: `https://provider${i + 1}.example/sub`, updated_at: Date.now() - (i + 1) * 3_600_000 * 5, error: null, auto: true, count: 0, updating: false, info: { upload: 2e9, download: i ? 97e9 : 41e9, total: 107374182400, expire: Math.floor(Date.now() / 1000) + (i ? -86400 : 86400 * 24), title: null, update_hours: 12, support_url: "https://provider.example/help", web_page_url: null } }))
   const activity = new Map<string, ActivityEntry>()
@@ -168,8 +172,24 @@ export function createDemoBackend(): Backend {
   let cancel = false
   const evs = new Set<(e: EngineEvent) => void>()
   const emit = (e: EngineEvent) => evs.forEach((f) => f(e))
+  // Like the engine: which servers the switching rules leave out, from the country read in a test or the name's.
+  const homeCountry = () => settings.switching?.home ?? (NO_HOME ? undefined : 'IR')
+  const judged = () => {
+    const r = settings.switching ?? DEFAULT_RULES
+    const place = (s: ServerView) => (s.warp ? homeCountry() : (s.country ?? countryOf(s.name) ?? undefined))
+    const live = servers.find((s) => s.id === conn.live_id)
+    for (const s of servers) {
+      const c = place(s)
+      if (s.real?.result === 'ok' && !s.warp) s.country = CITY[s.name.split(' ')[0]]
+      const listed = r.countries === 'any' || (r.countries === 'same' ? !live || c === place(live) : !!c && r.country_list.includes(c))
+      const grouped = r.groups === 'any' || (r.groups === 'own' ? !live || s.group === live.group : r.group_list.includes(s.group))
+      s.by_hand = !listed || !grouped || (!!c && r.avoid.includes(c)) || (r.avoid_home && (!!s.warp || (!!c && c === homeCountry()))) || undefined
+    }
+    return servers
+  }
   const snap = (): Snapshot => ({
-    servers: structuredClone(servers),
+    home_country: homeCountry(),
+    servers: structuredClone(judged()),
     conn: { ...conn },
     testing: testing && { ...testing },
     core: { version: '26.11.9', verified: true, error: null },
@@ -314,7 +334,7 @@ export function createDemoBackend(): Backend {
   function moveIfFaster(liveId: string, list: ServerView[]) {
     const live = servers.find((s) => s.id === liveId)
     if (!live || conn.live_id !== liveId || live.real?.result !== 'ok') return
-    const best = list.filter((s) => s.id !== liveId && s.real?.result === 'ok').sort((a, b) => (a.real as { ms: number }).ms - (b.real as { ms: number }).ms)[0]
+    const best = list.filter((s) => s.id !== liveId && !s.by_hand && s.real?.result === 'ok').sort((a, b) => (a.real as { ms: number }).ms - (b.real as { ms: number }).ms)[0]
     const [from, to] = [live.real.ms, best?.real?.result === 'ok' ? best.real.ms : Infinity]
     if (!best || from < to * 2 || from - to < 150) return
     Object.assign(conn, { live_id: best.id, verified_ms: to })
@@ -326,7 +346,7 @@ export function createDemoBackend(): Backend {
   // Like the engine: a server the app chose itself is replaced by the best of the others.
   async function tryNext(failed: ServerView, gen: number) {
     await sleep(1200)
-    const next = servers.flatMap((s) => (s !== failed && s.real?.result === 'ok' ? [{ s, ms: s.real.ms }] : [])).sort((a, b) => a.ms - b.ms)[0]
+    const next = servers.flatMap((s) => (s !== failed && !s.by_hand && s.real?.result === 'ok' ? [{ s, ms: s.real.ms }] : [])).sort((a, b) => a.ms - b.ms)[0]
     if (!next || gen !== connGen) return
     emit({ type: 'notice', level: 'info', title: `Connecting to ${next.s.name}`, detail: `${failed.name} didn't answer`, kind: 'trying_next', server: next.s.name, kept: failed.name })
     void connect({ type: 'connect', id: next.s.id })

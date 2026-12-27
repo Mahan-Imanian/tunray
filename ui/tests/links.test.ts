@@ -44,7 +44,7 @@ test('the site check reads addresses as people paste them', () => {
 })
 
 test('a server name gives its country', () => {
-  const cases: [string, string | null][] = [['🇺🇸 Dallas', 'US'], ['USA 5', 'US'], ['UK 2', 'GB'], ['GB London', 'GB'], ['50 GB plan', null], ['NO LIMIT 1', null], ['NO-1', 'NO'], ['FASTEST IN TOWN', null], ['IN 3', 'IN'], ['DE Frankfurt', 'DE'], ['ID-1', null]]
+  const cases: [string, string | null][] = [['🇺🇸 Dallas', 'US'], ['USA 5', 'US'], ['UK 2', 'GB'], ['GB London', 'GB'], ['50 GB plan', null], ['NO LIMIT 1', null], ['NO-1', 'NO'], ['FASTEST IN TOWN', null], ['IN 3', 'IN'], ['DE Frankfurt', 'DE'], ['ID-1', null], ['SS 443', null], ['CF-1', null], ['LA 2', null]]
   for (const [name, code] of cases) assert.equal(countryOf(name), code, name)
   assert.ok(startsWord(countryTerms('US').toLowerCase(), 'usa') && startsWord(countryTerms('GB').toLowerCase(), 'united k'))
   assert.ok(!startsWord(countryTerms('RU').toLowerCase(), 'us') && !startsWord(countryTerms('RO').toLowerCase(), 'oman'))

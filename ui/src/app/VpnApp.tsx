@@ -1055,7 +1055,7 @@ export default function VpnApp() {
           newIp={newIp}
           onConnect={() => {
             const target = chosen
-            if (target) connect(target.id, { auto: target.id !== selPick })
+            if (target) connect(target.id, { auto: target.id !== selPick && !target.by_hand })
           }}
           onDisconnect={stop}
           onMode={setMode}

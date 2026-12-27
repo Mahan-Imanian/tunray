@@ -12,6 +12,7 @@ const TITLES = {
   vpn_failed: () => "Couldn't start VPN mode through {name}",
   vpn_blocked: () => '{name} blocks VPN mode',
   server_down: () => "Your server isn't answering",
+  rules_unmet: () => "{name} doesn't fit your switching rules",
   sub_expiring: () => '{name} expires in {n} days',
   sub_quota: () => '{name} has used {n}% of its traffic',
   kill_switch_blocking: () => 'VPN mode dropped, so traffic is blocked',
@@ -133,6 +134,13 @@ export function explainFailure(e: Notice): Failure {
   if (e.kind === 'sub_expiring' || e.kind === 'sub_quota') return { title, lead: t('Renew it with your provider to keep using its servers.') }
   if (e.kind === 'moved_faster') return { title, lead: t('A background retest found it answers in {ms} ms, much faster than {name}.', { ms: e.amount ?? 0, name: e.kept ?? '' }) }
   if (e.kind === 'trying_next') return { title, lead: t("{name} didn't answer, so TunRay tested your other servers.", { name: e.kept ?? '' }) }
+  if (e.kind === 'rules_unmet') return { title, lead: t('No other server that fits them answered, so TunRay stays on it.'), action: openSettings ? { label: t('Switching rules'), run: () => openSettings?.('switching') } : undefined }
+  if (e.kind === 'server_down' && e.amount && e.diagnosis === 'server')
+    return {
+      title,
+      lead: [e.amount === 1 ? t('1 server that worked is left out by your switching rules.') : t('{n} servers that worked are left out by your switching rules.', { n: e.amount }), t('TunRay keeps checking, and switches as soon as one that fits answers.')].join('\n'),
+      action: openSettings ? { label: t('Switching rules'), run: () => openSettings?.('switching') } : undefined,
+    }
   if (e.kind === 'tests_blocked') return { title, lead: t('The kill switch blocked traffic during the test, so a failed result may not mean the server is down. Results left out: {n}.', { n: e.amount ?? 0 }) }
   if (e.kind === 'kill_switch_blocking') {
     // Why VPN mode dropped, then what happens now. The usual next step would be to connect again, which TunRay already does.

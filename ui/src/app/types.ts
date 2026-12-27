@@ -38,6 +38,10 @@ export type ServerView = {
   /** A Cloudflare WARP MASQUE server: HTTP/2 over TCP or HTTP/3 over QUIC, the TLS name the network sees, WARP's
    * IPv6 address instead of its IPv4 one, and a STUN request ahead of HTTP/3. */
   warp?: { http2: boolean; sni: string; ipv6?: boolean; opener?: boolean; stun?: boolean; wireguard?: boolean; second?: boolean; port?: number; address?: string } | null
+  /** The country sites see through it, once read. */
+  country?: string
+  /** The switching rules leave it out, so only the user connects to it. */
+  by_hand?: boolean
 }
 
 export type ConnView = {
@@ -125,6 +129,8 @@ export type Snapshot = {
   warp_scan?: WarpScan | null
   /** The WARP scout on the network this PC is on. Missing while that network isn't known. */
   scout?: ScoutView | null
+  /** The user's own country, set by hand or read by the engine. */
+  home_country?: string
 }
 
 /** `checked_at`: when WARP was last checked or looked for on this network. `lane`: the way in that works here, none when nothing has. */
@@ -163,6 +169,18 @@ export type LogLine = { at: number; level: 'error' | 'warning' | 'info' | 'debug
 export type RuleAction = 'proxy' | 'direct' | 'block'
 export type Rule = { id: string; match: string; action: RuleAction; enabled: boolean; preset?: string | null }
 export type Preset = { id: string; name: string; description: string; matchers: string[]; action: RuleAction }
+/** Which servers TunRay may move to on its own. `own` and `same` mean those of the server the user connected to. */
+export type SwitchRules = {
+  groups: 'any' | 'own' | 'only'
+  group_list: string[]
+  countries: 'any' | 'same' | 'only'
+  country_list: string[]
+  avoid: string[]
+  avoid_home: boolean
+  /** The user's country when set by hand. */
+  home: string | null
+}
+
 export type Settings = {
   system_proxy: boolean
   routing: { mode: 'rules' | 'global'; rules: Rule[] }
@@ -170,6 +188,7 @@ export type Settings = {
   test_timeout_secs: number
   probe_url: string
   auto_switch?: boolean
+  switching?: SwitchRules
   socks_port: number
   http_port: number
   local_auth: boolean
@@ -233,7 +252,7 @@ export type EngineEvent =
   | { type: 'server_moved'; from: string; to: string }
   | { type: 'speed_result'; id: string; result: SpeedResult; done: number; total: number }
   | { type: 'test_finished'; kind: TestKind; ok: number; total: number; cancelled: boolean; removed?: number; background?: boolean }
-  | { type: 'notice'; level: string; title: string; detail: string | null; kind?: 'connect_failed' | 'switch_failed' | 'vpn_failed' | 'vpn_blocked' | 'server_down' | 'sub_expiring' | 'sub_quota' | 'kill_switch_blocking' | 'tests_blocked' | 'moved_faster' | 'trying_next'; server?: string; kept?: string; diagnosis?: 'offline' | 'filtered' | 'server'; amount?: number; cause?: FailureCause; other_vpn?: string }
+  | { type: 'notice'; level: string; title: string; detail: string | null; kind?: 'connect_failed' | 'switch_failed' | 'vpn_failed' | 'vpn_blocked' | 'server_down' | 'rules_unmet' | 'sub_expiring' | 'sub_quota' | 'kill_switch_blocking' | 'tests_blocked' | 'moved_faster' | 'trying_next'; server?: string; kept?: string; diagnosis?: 'offline' | 'filtered' | 'server'; amount?: number; cause?: FailureCause; other_vpn?: string }
   | { type: 'log'; entry: LogLine }
   | { type: 'activity'; entries: ActivityEntry[] }
   | { type: 'health'; point: HealthPoint }

@@ -926,6 +926,27 @@ export const CSS = `
 .hy .num-field small, .hy .srow .frag-note { font-size:12px; line-height:16px; color:var(--md-error); }
 .hy .srow .frag-note { flex-basis:100%; order:9; }
 .hy .field:has(input[aria-invalid]) { box-shadow:inset 0 0 0 1px var(--md-error); }
+.sw-flag { width:20px; height:20px; flex:none; border-radius:50%; overflow:hidden; background:var(--fg-07); }
+.sw-flag img { width:100%; height:100%; display:block; object-fit:cover; }
+.sw-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; unicode-bidi:isolate; }
+.hy .sw-chips { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.hy .srow > .choice + .sw-chips { flex-basis:100%; }
+.hy .sw-chip { display:inline-flex; align-items:center; gap:8px; height:32px; max-width:240px; padding-inline:8px 4px; border-radius:8px; background:var(--fg-06); box-shadow:inset 0 0 0 1px var(--hair); font-size:13px; }
+.hy .sw-chip > svg { flex:none; color:var(--t2); }
+.hy .sw-chip button { width:24px; height:24px; flex:none; display:grid; place-items:center; border:0; border-radius:6px; background:none; color:var(--t2); cursor:pointer; transition:background-color .15s, color .15s; }
+.hy .sw-chip button:hover:not(:disabled) { background:var(--fg-09); color:var(--t1); }
+.sw-cur { display:flex; align-items:center; gap:8px; min-width:0; }
+.hy-dlg.app-pop.sw-pop { width:300px; }
+.sw-pop .ap-list { margin-top:8px; }
+.sw-item { display:flex; align-items:center; gap:12px; min-height:40px; padding:0 8px; border-radius:8px; cursor:pointer; user-select:none; }
+.sw-item > svg:first-child { flex:none; color:var(--t2); }
+.sw-item[data-at] { background:color-mix(in srgb, transparent, var(--md-on-surface) 10%); }
+.sw-item .sw-name { flex:1; }
+.sw-count { flex:none; font-size:12px; color:var(--t2); font-variant-numeric:tabular-nums; }
+.sw-tick { flex:none; color:var(--accent-ink); opacity:0; }
+.sw-item[aria-selected=true] .sw-tick { opacity:1; }
+.sw-none { margin:0; padding:20px 16px; text-align:center; color:var(--t2); }
+.hy .set-note.sw-warn { color:var(--md-warning); }
 .hy .picker.set-pick { width:200px; flex:none; }
 .hy .field.port input { font-variant-numeric:tabular-nums; text-align:end; }
 .hy .bypass { width:100%; min-height:56px; resize:vertical; border:0; border-radius:8px; padding:8px 12px; background:var(--md-surface-lowest); box-shadow:inset 0 0 0 1px var(--fg-08), inset 0 1px 2px var(--sh-35); color:var(--t1); font:12px/18px "Cascadia Mono",Consolas,monospace; outline:none; direction:ltr; }

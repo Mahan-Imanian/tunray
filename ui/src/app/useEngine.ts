@@ -22,7 +22,7 @@ export type TrafficState = { now: Traffic | null; history: { at: number; down: n
 const BATCH_MS = 100
 const NO_TRAFFIC: TrafficState = { now: null, history: [] }
 const QUIET = new Set(['Disconnected', 'Settings applied'])
-const SETTLED_BY_CONNECT = ['connect_failed', 'switch_failed', 'vpn_failed', 'vpn_blocked', 'server_down', 'kill_switch_blocking']
+const SETTLED_BY_CONNECT = ['connect_failed', 'switch_failed', 'vpn_failed', 'vpn_blocked', 'server_down', 'rules_unmet', 'kill_switch_blocking']
 
 export const PROTOCOL_VERSION = 1
 
