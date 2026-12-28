@@ -25,6 +25,7 @@ pub fn run(idle_exit: bool) -> Result<()> {
     }
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
     rt.block_on(async {
+        vpn_core::decoy::start();
         let listener = match listener {
             Some(l) => tokio::net::UnixListener::from_std(l)?,
             None => bind()?,

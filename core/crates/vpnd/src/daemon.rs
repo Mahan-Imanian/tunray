@@ -1004,9 +1004,10 @@ impl Inner {
         }
     }
 
-    /// VPN mode's kill switch lets only the service and the cores out, so this process's decoy relay can't reach a server.
+    /// On Windows, VPN mode's kill switch lets only the service and the cores out, so this process's decoy relay can't
+    /// reach a server. On Linux it lets TunRay's group out, which the engine is in.
     fn decoy_barred(&self) -> bool {
-        self.vpn.is_some() && self.settings.kill_switch
+        cfg!(windows) && self.vpn.is_some() && self.settings.kill_switch
     }
 
     /// Clears entries whose server is gone, after a subscription update replaced its servers.

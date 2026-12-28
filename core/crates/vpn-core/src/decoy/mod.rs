@@ -3,6 +3,7 @@
 //! A decoy hello for networks that block servers by the name in the TLS hello. The network first sees a hello for a
 //! site it allows, sent with a TTL that ends on the way, and lets the connection through. The server never gets that
 //! one. It reports the bytes as missing, and the system sends them again, by then with the real hello in them.
+//! macOS keeps a copy of its own to send again, so it has no decoys.
 //!
 //! The method is patterniha's and parsa222's (Decoy222 in PattN). This is TunRay's own implementation of it, beside an
 //! unchanged Xray: Xray connects through a loopback relay in the engine or the service, which does the hello.
