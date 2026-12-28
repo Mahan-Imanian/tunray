@@ -184,9 +184,14 @@ fun Frame(model: AppModel, content: @Composable (wide: Boolean) -> Unit) {
         CompositionLocalProvider(LocalRoom provides room, LocalNotes provides model.notes, LocalContentColor provides MaterialTheme.colorScheme.onBackground) { content(wide) }
         val home = model.tab == Tab.Home && model.pages.isEmpty()
         val typing = typing()
-        // Home has its main button at the bottom, so messages come in under the top bar there.
-        NotesHost(model.notes, home, if (home) Modifier.align(Alignment.TopCenter).padding(room).padding(top = 56.dp) else Modifier.align(Alignment.BottomCenter).imePadding().padding(if (typing) room.above() else room))
         val navigation = WindowInsets.navigationBars.asPaddingValues()
+        // Home has its main button at the bottom, so messages unfold from the mark in its top bar.
+        if (home) NotesHost(model.notes, true, Modifier.align(Alignment.TopStart).padding(room).padding(start = 6.dp, top = 4.dp, end = 12.dp))
+        else {
+            val edge = rail && !typing
+            val under = PaddingValues(room.calculateStartPadding(side), 0.dp, room.calculateEndPadding(side), if (typing || rail) 0.dp else room.calculateBottomPadding())
+            NotesHost(model.notes, false, Modifier.align(Alignment.BottomCenter).imePadding().padding(under), if (edge) Modifier.padding(bottom = navigation.calculateBottomPadding()) else Modifier)
+        }
         val fill = MaterialTheme.colorScheme.surfaceContainer
         if (rail) {
             Column(

@@ -5,27 +5,28 @@ package app.tunray.android.ui
 
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,7 +37,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,8 +48,15 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -56,6 +66,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.tunray.android.R
 import app.tunray.android.t
@@ -84,42 +96,66 @@ class Notes {
 
 val LocalNotes = staticCompositionLocalOf<Notes?> { null }
 
-/** Shows the messages. They come from the edge they sit at, [top] or bottom, and go with a swipe any way or by themselves. */
+/**
+ * Shows the messages as part of what's already there: at the [top] one unfolds from TunRay's mark, elsewhere one rises out
+ * of the edge below it. [inside] keeps its words clear of that edge. A tap or a swipe sends it back.
+ */
 @Composable
-fun NotesHost(notes: Notes, top: Boolean, modifier: Modifier = Modifier) {
-    val sign = if (top) -1 else 1
+fun NotesHost(notes: Notes, top: Boolean, modifier: Modifier = Modifier, inside: Modifier = Modifier) {
+    // Taken a moment later, so a message that is there from the start comes in too.
+    var shown by remember { mutableStateOf<Note?>(null) }
+    LaunchedEffect(notes.now) { shown = notes.now }
     AnimatedContent(
-        notes.now, modifier, contentAlignment = if (top) Alignment.TopCenter else Alignment.BottomCenter, label = "note",
-        transitionSpec = {
-            (slideInVertically(spring(.82f, 420f)) { it * sign / 2 } + scaleIn(spring(.82f, 420f), .92f) + fadeIn(tween(140))) togetherWith
-                (fadeOut(tween(140)) + scaleOut(tween(160), .94f) + slideOutVertically(tween(180)) { it * sign / 3 }) using null
-        },
-    ) { note -> if (note != null) NoteCard(note) { notes.clear(note) } }
+        shown, modifier, contentAlignment = if (top) Alignment.TopStart else Alignment.BottomCenter, label = "note",
+        transitionSpec = { fadeIn(tween(60)) togetherWith fadeOut(tween(90, 110)) using null },
+    ) { note ->
+        val open = transition.animateFloat({ if (targetState == EnterExitState.Visible) spring(.84f, 420f) else tween(200, easing = Ease) }, "open") { if (it == EnterExitState.Visible) 1f else 0f }
+        if (note != null) NoteCard(note, top, open, inside) { notes.clear(note) }
+    }
+}
+
+/** A round button's width at the start when [open] is 0, everything at 1. */
+private class Unfold(private val open: Float, private val start: Float, private val round: Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val wide = (start + (size.width - start) * open).coerceIn(0f, size.width)
+        val left = if (layoutDirection == LayoutDirection.Rtl) size.width - wide else 0f
+        return Outline.Rounded(RoundRect(left, 0f, left + wide, size.height, CornerRadius(minOf(round, size.height / 2))))
+    }
 }
 
 @Composable
-private fun NoteCard(note: Note, onGone: () -> Unit) {
+private fun NoteCard(note: Note, top: Boolean, open: State<Float>, inside: Modifier, onGone: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val feel = rememberFeel()
     val scope = rememberCoroutineScope()
     val at = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
     var held by remember { mutableStateOf(false) }
-    val stay = (1_900L + 45L * (note.title.length + note.body.orEmpty().length)).coerceIn(2_600, 6_500) + if (note.undo != null) 2_500 else 0
     val access = LocalAccessibilityManager.current
+    val stay = ((1_900L + 45L * (note.title.length + note.body.orEmpty().length)).coerceIn(2_600, 6_500) + if (note.undo != null) 2_500 else 0)
+        .let { access?.calculateRecommendedTimeoutMillis(it, containsIcons = true, containsText = true, containsControls = note.undo != null) ?: it }
     LaunchedEffect(note, held) {
         if (held) return@LaunchedEffect
-        delay(access?.calculateRecommendedTimeoutMillis(stay, containsIcons = true, containsText = true, containsControls = note.undo != null) ?: stay)
+        delay(stay)
         onGone()
     }
+    val fill = if (top) scheme.background else if (LocalOnSheet.current) scheme.surfaceContainerHighest else scheme.surfaceContainer
+    val bad = note.tone == Tone.Bad
     Row(
-        Modifier.padding(16.dp, 10.dp).widthIn(max = 440.dp)
+        (if (top) Modifier.widthIn(max = 460.dp) else Modifier.widthIn(max = 640.dp).fillMaxWidth())
             .graphicsLayer {
                 translationX = at.value.x
-                translationY = at.value.y
+                translationY = at.value.y + if (top) 0f else (1 - open.value) * size.height
                 alpha = (1 - hypot(at.value.x, at.value.y) / 260.dp.toPx()).coerceIn(0f, 1f)
+                shape = if (top) Unfold(open.value, 48.dp.toPx(), 24.dp.toPx()) else RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                shadowElevation = 10.dp.toPx()
+                ambientShadowColor = Color.Black.copy(alpha = .5f)
+                spotShadowColor = Color.Black.copy(alpha = .5f)
+                clip = true
             }
+            .background(fill)
+            .pointerInput(note) { detectTapGestures { onGone() } }
             .pointerInput(note) {
-                val far = 56.dp.toPx()
+                val far = 48.dp.toPx()
                 val track = VelocityTracker()
                 var past = false
                 // Kept here because a snap reaches the animation only at its next frame.
@@ -140,7 +176,8 @@ private fun NoteCard(note: Note, onGone: () -> Unit) {
                     },
                 ) { change, by ->
                     change.consume()
-                    moved += by
+                    // It never leaves the edge it belongs to.
+                    moved = (moved + by).let { if (top) it else Offset(it.x, it.y.coerceAtLeast(0f)) }
                     track.addPosition(change.uptimeMillis, moved)
                     scope.launch { at.snapTo(moved) }
                     val now = moved.getDistance() > far
@@ -150,28 +187,49 @@ private fun NoteCard(note: Note, onGone: () -> Unit) {
                     }
                 }
             }
-            .shadow(10.dp, RoundedCornerShape(26.dp), ambientColor = scheme.scrim.copy(alpha = .5f), spotColor = scheme.scrim.copy(alpha = .5f))
-            .background(scheme.surfaceContainerHighest, RoundedCornerShape(26.dp)).border(1.dp, scheme.onSurface.copy(alpha = .07f), RoundedCornerShape(26.dp))
-            .heightIn(min = 52.dp).padding(start = 9.dp, top = 8.dp, end = if (note.undo == null) 20.dp else 8.dp, bottom = 8.dp)
+            .then(inside).heightIn(min = if (top) 48.dp else 60.dp)
+            .padding(start = if (top) 10.dp else 20.dp, top = 8.dp, end = if (note.undo == null) 20.dp else 10.dp, bottom = 8.dp)
             .semantics { liveRegion = LiveRegionMode.Polite; dismiss { onGone(); true } },
-        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+        Arrangement.spacedBy(if (top) 12.dp else 14.dp), Alignment.CenterVertically,
     ) {
-        val (back, ink) = when (note.tone) {
-            Tone.Good -> scheme.primary to scheme.onPrimary
-            Tone.Bad -> scheme.errorContainer to scheme.onErrorContainer
-            Tone.Plain -> scheme.onSurface.copy(alpha = .1f) to scheme.onSurface
-        }
-        Box(Modifier.size(grown(36.dp)).background(back, CircleShape), Alignment.Center) { Glyph(note.icon, size = 20.dp, tint = ink) }
-        Column(Modifier.weight(1f, fill = false)) {
-            Text(note.title, color = scheme.onSurface, style = MaterialTheme.typography.titleSmall, maxLines = 4)
+        val ink = if (bad) scheme.error else if (note.tone == Tone.Good) scheme.primary else scheme.onSurface
+        if (top) Glyph(R.drawable.ic_mark, size = 28.dp, tint = if (bad) scheme.error else scheme.onSurface)
+        else if (note.icon == Tone.Good.icon) Tick(ink, open) else Glyph(note.icon, size = 24.dp, tint = ink)
+        Column(Modifier.weight(1f, fill = !top).graphicsLayer { if (top) alpha = (open.value * 2 - 1).coerceIn(0f, 1f) }) {
+            Text(note.title, color = scheme.onSurface, style = MaterialTheme.typography.titleMedium, maxLines = 4)
             if (note.body != null) Prose(note.body, color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 6)
         }
         if (note.undo != null) {
             val press = remember { MutableInteractionSource() }
+            val left = remember(note) { mutableFloatStateOf(1f) }
+            LaunchedEffect(note, held) {
+                var from = 0L
+                while (!held && left.floatValue > 0) withInfiniteAnimationFrameMillis {
+                    if (from == 0L) from = it
+                    left.floatValue = 1 - (it - from).toFloat() / stay
+                }
+            }
+            val drain = scheme.primary.copy(alpha = .12f)
             Box(
-                Modifier.squish(press).clip(CircleShape).background(scheme.onSurface.copy(alpha = .1f)).clickable(press, null, role = Role.Button) { feel.step(); note.undo.invoke(); onGone() }.heightIn(min = 48.dp).padding(horizontal = 16.dp),
+                Modifier.squish(press).clip(CircleShape).background(scheme.primary.copy(alpha = .06f)).drawBehind {
+                    val wide = size.width * left.floatValue.coerceIn(0f, 1f)
+                    drawRect(drain, Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - wide else 0f, 0f), Size(wide, size.height))
+                }.clickable(press, null, role = Role.Button) { feel.step(); note.undo.invoke(); onGone() }.heightIn(min = 44.dp).padding(horizontal = 20.dp),
                 Alignment.Center,
             ) { Text(t("Undo"), color = scheme.primary, style = MaterialTheme.typography.labelLarge, maxLines = 1) }
         }
     }
+}
+
+/** A check mark drawn in one stroke as the message comes in. */
+@Composable
+private fun Tick(color: Color, open: State<Float>) = Canvas(Modifier.size(grown(24.dp))) {
+    val unit = size.width / 24
+    val a = Offset(4.5f, 12.75f) * unit
+    val b = Offset(10.5f, 18.75f) * unit
+    val c = Offset(19.5f, 5.25f) * unit
+    val done = ((open.value - .3f) / .7f).coerceIn(0f, 1f)
+    val short = (done / .35f).coerceAtMost(1f)
+    if (done > 0) drawLine(color, a, a + (b - a) * short, 2.25f * unit, StrokeCap.Round)
+    if (done > .35f) drawLine(color, b, b + (c - b) * ((done - .35f) / .65f), 2.25f * unit, StrokeCap.Round)
 }

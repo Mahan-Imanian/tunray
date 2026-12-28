@@ -126,6 +126,28 @@ class MotionTest {
     }
 
     @Test
+    fun `a message grows out of what is there`() {
+        compose.mainClock.autoAdvance = false
+        val model = AppModel()
+        var tab by mutableStateOf(app.tunray.android.ui.Tab.Home)
+        compose.setContent { TunRayTheme(false) { Frame(model) { wide -> if (tab == app.tunray.android.ui.Tab.Home) HomeContent(model, wide, state) } } }
+        compose.mainClock.advanceTimeBy(1500)
+        for (place in listOf(app.tunray.android.ui.Tab.Home, app.tunray.android.ui.Tab.Rules)) {
+            compose.runOnUiThread {
+                tab = place
+                model.open(place)
+                model.notes.show(app.tunray.android.ui.Note("Backup saved", tone = app.tunray.android.ui.Tone.Good))
+            }
+            for ((i, ms) in listOf(64L, 80, 100, 160, 400, 2_300, 90).withIndex()) {
+                compose.mainClock.advanceTimeBy(ms)
+                compose.onRoot().captureRoboImage("build/screens/message-${place.name.lowercase()}-$i.png")
+            }
+            compose.mainClock.advanceTimeBy(1000)
+            assertEquals(null, model.notes.now)
+        }
+    }
+
+    @Test
     fun `the main button stays where it is in every state`() {
         Prefs.setReduceMotion(true)
         val model = AppModel()

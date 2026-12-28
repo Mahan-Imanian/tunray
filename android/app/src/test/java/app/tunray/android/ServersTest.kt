@@ -11,19 +11,22 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.test.core.app.ApplicationProvider
 import app.tunray.android.engine.Conn
 import app.tunray.android.engine.Engine
@@ -77,6 +80,29 @@ class ServersTest {
         model.say("Added 1 server")
         compose.waitForIdle()
         assertTrue(compose.onNodeWithText("Added 1 server").getUnclippedBoundsInRoot().bottom < compose.onNodeWithText(t("Connect")).getUnclippedBoundsInRoot().top)
+    }
+
+    @Test
+    fun `a message goes with a tap, a swipe or its button`() {
+        var undone = 0
+        compose.setContent { TunRayTheme(false) { app.tunray.android.ui.Frame(model.also { it.open(Tab.Rules) }) {} } }
+        fun show() {
+            model.undoable("Rule removed") { undone++ }
+            compose.waitForIdle()
+            compose.onNodeWithText("Rule removed").assertIsDisplayed()
+        }
+        for (send in listOf<androidx.compose.ui.test.TouchInjectionScope.() -> Unit>({ click() }, { swipe(center, center + Offset(0f, 200f)) }, { swipe(center, center - Offset(200f, 0f)) })) {
+            show()
+            compose.onNodeWithText("Rule removed").performTouchInput(send)
+            compose.waitForIdle()
+            compose.onNodeWithText("Rule removed").assertDoesNotExist()
+        }
+        assertEquals(0, undone)
+        show()
+        compose.onNodeWithText("Undo").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Rule removed").assertDoesNotExist()
+        assertEquals(1, undone)
     }
 
     private fun row(name: String) = compose.onNode(hasText(name) and hasClickAction())

@@ -69,7 +69,7 @@ fun Sheet(onClose: () -> Unit, title: String, note: String? = null, footer: (@Co
         }
         if (footer != null) Box(Modifier.fillMaxWidth().padding(16.dp, 8.dp, 16.dp, 12.dp)) { footer() }
     }
-    LocalNotes.current?.let { NotesHost(it, false, Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) }
+    LocalNotes.current?.let { NotesHost(it, false, Modifier.align(Alignment.BottomCenter), Modifier.navigationBarsPadding()) }
     }
     }
 }
