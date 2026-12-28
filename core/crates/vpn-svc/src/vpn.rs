@@ -646,6 +646,18 @@ impl Controller {
         Ok(self.status())
     }
 
+    /// Opens the kill switch for one server's addresses for a while, or closes it again.
+    pub fn direct_test(&self, test: Option<(Vec<std::net::IpAddr>, u32)>) -> Result<()> {
+        let now = std::time::Instant::now();
+        let on = test.as_ref().map(|t| t.1);
+        self.kill().set_direct(test.map(|(ips, secs)| (ips, now + Duration::from_secs(secs.into()))))?;
+        match on {
+            Some(secs) => tracing::info!("a direct test may reach one server outside the tunnel for {secs} s"),
+            None => tracing::info!("the direct test is off"),
+        }
+        Ok(())
+    }
+
     pub async fn stop(&self) -> Status {
         self.stopping.fetch_add(1, Ordering::SeqCst);
         self.starting.lock().unwrap_or_else(|e| e.into_inner()).cancel();
@@ -933,6 +945,13 @@ impl Controller {
                 tracing::warn!("no TunRay app has had the service pipe open for {} s, so the kill switch is off", crate::killswitch::ENGINE_GRACE.as_secs());
                 crate::lookup::set_private(false);
                 self.set_status(self.status());
+            }
+            // Bound first: the guard must be gone before the arms run.
+            let ended = self.kill().end_direct_if_due(std::time::Instant::now());
+            match ended {
+                Ok(true) => tracing::info!("the direct test's time is up"),
+                Ok(false) => {}
+                Err(e) => tracing::warn!("the direct test couldn't be ended: {e:#}"),
             }
             let engaged = self.kill().engaged();
             if engaged {

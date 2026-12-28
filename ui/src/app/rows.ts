@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
-import { getLang, t } from './i18n'
+import { countryOf, countryTerms, startsWord } from './country'
+import { countryName, getLang, t } from './i18n'
 import type { ServerView } from './types'
 
 export type Result = 'ok' | 'slow' | 'reachable' | 'failed' | 'untested' | 'unsupported'
@@ -21,7 +22,37 @@ export const RES: Record<Result | 'testing', { t: string; bg: string; fg: string
   testing: { get t() { return t('Testing…') }, bg: 'var(--ink-14)', fg: 'var(--ink-t)' },
 }
 
+const rowOf = new WeakMap<ServerView, Row>()
+
+/** The same row for the same server object, so a server that didn't change isn't drawn again. */
 export function toRow(s: ServerView): Row {
+  const had = rowOf.get(s)
+  if (had) return had
+  const row = makeRow(s)
+  rowOf.set(s, row)
+  return row
+}
+
+/** The working server with the lowest delay, other than `not` and the ones the switching rules leave out. */
+export function fastestOf(rows: Row[], not?: string): Row | undefined {
+  let best: Row | undefined
+  for (const r of rows) if (!r.by_hand && (r.result === 'ok' || r.result === 'slow') && r.name !== not && (!best || (r.delay ?? 1e9) < (best.delay ?? 1e9))) best = r
+  return best
+}
+
+/** Whether a server is what someone typed in a search box: text from its name and details, or its country. */
+export function matchesSearch(s: Row, needle: string): boolean {
+  if (`${s.name} ${s.group} ${s.protocol} ${s.transport} ${s.security}`.toLowerCase().includes(needle)) return true
+  const code = countryOf(s.name)
+  if (!code) return false
+  const key = getLang() + code
+  let words = wordsOf.get(key)
+  if (!words) wordsOf.set(key, (words = `${countryTerms(code)} ${countryName(code) ?? ''}`.toLowerCase()))
+  return startsWord(words, needle)
+}
+const wordsOf = new Map<string, string>()
+
+function makeRow(s: ServerView): Row {
   const r = s.real
   // An OpenVPN server's test is a ping to the server, shown like any delay.
   const delay = r?.result === 'ok' || r?.result === 'reachable' ? r.ms : null

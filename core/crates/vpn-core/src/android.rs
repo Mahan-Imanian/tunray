@@ -34,6 +34,8 @@ pub fn tun() -> Option<TunFd> {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct Network {
+    /// Android's number for this network. Joining the same Wi-Fi again gives a new one.
+    pub handle: i64,
     /// Such as "wlan0". Empty without a network.
     pub interface: String,
     /// "wifi", "cellular", "ethernet" or "other".
@@ -59,6 +61,26 @@ pub fn set_network(next: Option<Network>) -> bool {
 
 fn network() -> Option<Network> {
     NETWORK.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// Changes with every network the phone moves to, also between two that hand out the same address, or only IPv6.
+pub fn signature() -> String {
+    network().map(|n| signature_of(&n)).unwrap_or_default()
+}
+
+fn signature_of(n: &Network) -> String {
+    let mut ips: Vec<String> = n.ipv4.iter().filter(|(ip, _)| !ip.is_link_local()).map(|(ip, bits)| format!("{ip}/{bits}")).collect();
+    ips.sort();
+    format!("{} {} {}", n.handle, n.interface, ips.join(","))
+}
+
+/// Time since the phone started, with the time it slept.
+#[cfg(target_os = "android")]
+pub fn since_boot() -> std::time::Duration {
+    let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: `t` is a valid timespec for the call to fill.
+    unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut t) };
+    std::time::Duration::new(t.tv_sec as u64, t.tv_nsec as u32)
 }
 
 pub fn adapters() -> Vec<Adapter> {
@@ -136,6 +158,16 @@ mod tests {
         assert_eq!(a, b);
         assert_ne!(a, id_of(&Network { gateway: Some(Ipv4Addr::new(10, 0, 0, 1)), ..wifi() }, b"salt").unwrap());
         assert_ne!(a, id_of(&wifi(), b"other").unwrap());
+    }
+
+    #[test]
+    fn a_move_to_another_network_shows_even_with_the_same_address_or_none() {
+        let home = Network { handle: 100, ..wifi() };
+        assert_ne!(signature_of(&home), signature_of(&Network { handle: 101, ..wifi() }));
+        let v6_only = Network { handle: 102, interface: "rmnet0".into(), transport: "cellular".into(), ..Default::default() };
+        assert!(!signature_of(&v6_only).is_empty());
+        let renewed = Network { dns: vec!["9.9.9.9".into()], ..home.clone() };
+        assert_eq!(signature_of(&home), signature_of(&renewed));
     }
 
     #[test]

@@ -81,6 +81,11 @@ async fn handle(ctrl: Arc<Controller>, req: Request, stops_seen: u64) -> (bool, 
                 serde_json::to_value(ctrl.swap(plan, check, reset, move || STOPS.load(Ordering::SeqCst) != stops_seen).await?)?
             }
             Request::SetKillSwitch { kill_switch } => serde_json::to_value(ctrl.set_kill_switch(kill_switch).await?)?,
+            Request::DirectTest { addresses, secs } => {
+                let test = vpn_svc::proto::validate_direct(&addresses, secs).map_err(anyhow::Error::msg)?;
+                ctrl.direct_test(test)?;
+                json!({})
+            }
             Request::Traffic => serde_json::to_value(ctrl.traffic().await?)?,
             Request::Lookup { names } => lookup(vpn_svc::proto::validate_lookup(&names).map_err(anyhow::Error::msg)?).await,
             Request::Start { profile, routing, dns, mtu, probe, interface, quick, check_first, kill_switch, fragment } => {

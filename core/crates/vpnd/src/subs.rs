@@ -29,11 +29,41 @@ pub struct Subscription {
     /// of this subscription's own servers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entry: Option<String>,
+    /// Send the provider an id for this PC. Off unless the user turned it on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub device_id: bool,
+    /// Servers the user moved to a clean Cloudflare address, by the id the provider's link gives, so an update keeps
+    /// the move.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub clean: std::collections::BTreeMap<String, CleanIp>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CleanIp {
+    pub ip: std::net::Ipv4Addr,
+    /// The server's id at that address.
+    pub id: String,
+}
+
+/// Puts the servers the user moved back at their clean addresses, and forgets moves of servers the provider dropped
+/// or changed so they no longer go through a CDN.
+pub fn apply_clean(fresh: &mut [Profile], clean: &mut std::collections::BTreeMap<String, CleanIp>) {
+    let mut seen = std::collections::HashSet::new();
+    for p in fresh.iter_mut() {
+        let Some(c) = clean.get_mut(&p.id) else { continue };
+        let Some(domain) = vpn_core::cfscan::fronted(p) else { continue };
+        seen.insert(p.id.clone());
+        let mut q = vpn_core::cfscan::at(p, c.ip, &domain);
+        q.id = q.compute_id();
+        c.id = q.id.clone();
+        *p = q;
+    }
+    clean.retain(|k, _| seen.contains(k));
 }
 
 impl Subscription {
     pub fn new(id: String, name: String, url: String) -> Self {
-        Self { id, name, url, updated_at: None, error: None, auto: true, meta: SubMeta::default(), user_agent: None, filter: None, entry: None }
+        Self { id, name, url, updated_at: None, error: None, auto: true, meta: SubMeta::default(), user_agent: None, filter: None, entry: None, device_id: false, clean: Default::default() }
     }
 }
 
@@ -128,13 +158,21 @@ fn yes() -> bool {
 /// A group name for a new subscription: the URL's host, made unique among the existing ones.
 pub fn name_for(url: &str, taken: &[Subscription]) -> String {
     let base = url::Url::parse(url).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_else(|| "Subscription".into());
-    let mut name = base.clone();
-    let mut n = 2;
-    while taken.iter().any(|s| s.name == name) {
-        name = format!("{base} {n}");
-        n += 1;
+    vpn_core::apps::free_name(&base, |n| taken.iter().any(|s| s.name == n))
+}
+
+/// Two subscriptions with one name would replace each other's servers at every update, so a later one gets a number.
+/// Lists saved before imports kept names apart can hold such pairs. The renamed one downloads its servers again.
+pub fn split_same_names(subs: &mut [Subscription]) -> usize {
+    let mut renamed = 0;
+    for i in 1..subs.len() {
+        if subs[..i].iter().any(|s| s.name == subs[i].name) {
+            subs[i].name = vpn_core::apps::free_name(&subs[i].name, |n| subs.iter().any(|s| s.name == n));
+            subs[i].updated_at = None;
+            renamed += 1;
+        }
     }
-    name
+    renamed
 }
 
 pub struct Merge {
@@ -162,6 +200,7 @@ pub fn merge(profiles: &mut Vec<Profile>, group: &str, fresh: Vec<Profile>, keep
             && let Some(pin) = profiles.iter().find(|x| x.id == p.id && x.group == group).and_then(|x| x.extra.get("pcs")).filter(|v| !v.trim().is_empty())
         {
             p.extra.insert("pcs".into(), pin.clone());
+            p.extra.insert(vpn_core::certpin::USER_PIN.into(), "1".into());
         }
         incoming.push(p);
     }
@@ -186,6 +225,33 @@ mod tests {
         let mut p = vpn_core::parse::import_text(&format!("trojan://pw@example.com:{port}#{name}")).profiles.remove(0);
         p.group = group.into();
         p
+    }
+
+    #[test]
+    fn a_clean_address_survives_an_update_and_goes_with_its_server() {
+        let link = "vless://1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10@104.17.1.1:443?type=ws&security=tls&sni=a.example.com&host=a.example.com&path=%2F#w";
+        let fresh = || vpn_core::parse::import_text(link).profiles;
+        let orig = fresh()[0].id.clone();
+        let mut clean = std::collections::BTreeMap::from([
+            (orig.clone(), CleanIp { ip: "104.18.2.3".parse().unwrap(), id: String::new() }),
+            ("gone".into(), CleanIp { ip: "104.18.2.4".parse().unwrap(), id: "x".into() }),
+        ]);
+        let mut list = fresh();
+        apply_clean(&mut list, &mut clean);
+        assert_eq!(list[0].address, "104.18.2.3");
+        assert_eq!(clean.keys().collect::<Vec<_>>(), [&orig], "a server the provider dropped is forgotten");
+        assert_eq!(clean[&orig].id, list[0].id);
+        assert_ne!(list[0].id, orig);
+    }
+
+    #[test]
+    fn a_repeated_name_gets_a_number() {
+        let sub = |id: &str, name: &str| Subscription { updated_at: Some(1), ..Subscription::new(id.into(), name.into(), format!("https://example.com/{id}")) };
+        let mut subs = vec![sub("a", "import_sub"), sub("b", "import_sub"), sub("c", "import_sub 2"), sub("d", "Other")];
+        assert_eq!(split_same_names(&mut subs), 1);
+        assert_eq!(subs.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["import_sub", "import_sub 3", "import_sub 2", "Other"]);
+        assert_eq!(subs.iter().map(|s| s.updated_at.is_none()).collect::<Vec<_>>(), [false, true, false, false], "it downloads again");
+        assert_eq!(split_same_names(&mut subs), 0);
     }
 
     #[test]

@@ -46,7 +46,7 @@ certificate…**, compare the fingerprint with the one your provider gives if
 you can, and click **Trust certificate**. TunRay then accepts only that
 certificate. If the server later gets a new certificate, it fails again:
 ask your provider for the new fingerprint or a link with `pcs`. Hysteria2
-servers can't be trusted this way and need a link with `pcs`.
+servers can't be trusted this way and need a link with `pinSHA256` or `pcs`.
 
 **"Trust certificate" says the server didn't answer.**
 *"The server didn't accept the connection"* or *"didn't answer in time"*: the
@@ -247,7 +247,7 @@ mode doesn't start rather than connect without it. Run the installer again to
 update the service, or turn **Split the TLS hello** off in **Settings ›
 Censorship**.
 
-**"F&F and the splits or cipher suites a link carries need a newer TunRay service in VPN mode".**
+**"This server's TLS split, F&F or cipher suites need a newer TunRay service in VPN mode".**
 The installed service is older than the app and would drop them. Run the
 installer again to update the service, or turn **Stronger split for Cloudflare servers** (F&F)
 off in **Settings › Censorship**. A link that carries its own splits needs the
@@ -365,7 +365,8 @@ it can't be used in TunRay.
 **"Couldn't download it".**
 TunRay tries every route at once: directly, around another VPN that's on, and
 through your live connection when **Download through the connection** is on in
-**Settings › Subscriptions**. If all fail, the provider may be down or the
+**Settings › Subscriptions**. When Windows can't find the address, TunRay asks
+Cloudflare's and Google's DNS too. If all fail, the provider may be down or the
 address may have changed. Copy the address from your provider again.
 
 **"None of its servers match the name filter".**
@@ -376,6 +377,15 @@ and fix or clear the filter. The dialog shows how many servers it keeps.
 **A subscription comes back empty or with the wrong servers.**
 Some providers send a list only to certain apps. Set a User-Agent your
 provider supports, such as the one its instructions name, in **Options…**.
+
+**"This provider limits the number of devices and needs a device id".**
+Press **Send an id and try again** in the message, or turn on **Send a device
+id** in the subscription's **Options…**. TunRay then sends that provider a value
+that is the same at every download.
+
+**"This subscription is already used on as many devices as the provider allows".**
+Ask the provider to remove an old device, or remove it on the provider's page
+if it has one. Another PC, or a new Windows account, counts as a new device.
 
 **Update says "Nothing to download".**
 Your servers came from links, a QR code or another app, so there's no
@@ -388,6 +398,17 @@ Speeds show a moment after connecting, while the Overview is on screen. They
 aren't counted for OpenVPN servers. In VPN mode they need the TunRay service
 from this version, so update the app if it was installed by an older
 version.
+
+**TunRay connected to another server than the fastest one.**
+The fastest server didn't answer, so TunRay tested the others and connected to
+the next one that works. Pick a server yourself to stay with it, or turn off
+**Recover on its own** in **Settings › Automatic switching**.
+
+**TunRay doesn't switch, although other servers work.**
+The rules in **Settings › Automatic switching** leave them out. By default
+that's servers that show your own country, WARP included. The line under the
+rules says how many of your servers are allowed. Test your servers so TunRay
+can read their countries.
 
 **The connection moved to another server on its own.**
 **Move to a much faster server** in **Settings › Testing** is on, and a

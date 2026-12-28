@@ -55,3 +55,37 @@ async fn every_way_the_scan_tries_is_a_config_xray_accepts() {
     }
     assert!(all.len() >= 150);
 }
+
+#[tokio::test]
+async fn the_split_relay_for_warp_keys_is_a_config_xray_accepts() {
+    let cores = vpn_core::xray::core::CoreStore::new(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../cores"));
+    let bin = match cores.active_binary() {
+        Ok((_, bin)) => bin,
+        Err(e) if std::env::var_os("CI").is_some() => panic!("no Xray to check the config with: {e:#}"),
+        Err(e) => {
+            eprintln!("SKIPPED: no Xray in core/cores: {e:#}");
+            return;
+        }
+    };
+    let cfg = warp::split_relay(21_100, &Credentials::random());
+    assert_eq!(cfg["outbounds"][0]["streamSettings"]["finalmask"]["tcp"][0]["type"], "fragment");
+    vpn_core::xray::core::config_check(&bin, &cfg).await.unwrap();
+}
+
+/// Sends a request through the split relay to Cloudflare, without registering anything. Run with --ignored.
+#[tokio::test]
+#[ignore]
+async fn the_split_relay_reaches_cloudflare() {
+    let cores = vpn_core::xray::core::CoreStore::new(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../cores"));
+    let (_, bin) = cores.active_binary().unwrap();
+    let creds = Credentials::random();
+    let port = vpn_core::xray::process::free_ports(1).unwrap()[0];
+    let mut child = vpn_core::xray::process::spawn(&bin, &warp::split_relay(port, &creds)).await.unwrap();
+    vpn_core::xray::process::wait_port_or_exit(&mut child, port, std::time::Duration::from_secs(5)).await.unwrap();
+    let proxy = reqwest::Proxy::all(format!("socks5h://{}:{}@127.0.0.1:{port}", creds.user, creds.pass)).unwrap();
+    // Any HTTP answer means the split TLS hello got through to the API.
+    let r = reqwest::Client::builder().proxy(proxy).build().unwrap().get("https://api.cloudflareclient.com/").send().await;
+    let _ = child.start_kill();
+    let r = r.unwrap();
+    assert!(r.headers().get("server").is_some_and(|v| v.as_bytes().starts_with(b"cloudflare")), "{r:?}");
+}

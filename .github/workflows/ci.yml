@@ -76,5 +76,6 @@ jobs:
       - run: npm ci
       - run: npx tsc -b
       - run: node scripts/check-theme.cjs
+      - run: node scripts/check-locales.cjs
       - run: npx oxlint src
       - run: npx vite build

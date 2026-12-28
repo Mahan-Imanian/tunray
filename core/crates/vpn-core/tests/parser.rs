@@ -247,3 +247,42 @@ fn a_pasted_http_address_stays_a_subscription_not_a_proxy() {
     assert_eq!(r.skipped.len(), 1);
     assert!(parse_link("http://user:pass@203.0.113.32:8080").is_err());
 }
+
+#[test]
+fn hysteria2_links_default_to_port_443_and_carry_their_pin() {
+    let pin = "AB:".repeat(31) + "AB";
+    let p = parse_link(&format!("hysteria2://pw@example.com/?insecure=1&obfs=gecko&obfs-password=mask1234&pinSHA256={pin}#h")).unwrap();
+    assert_eq!((p.address.as_str(), p.port), ("example.com", 443));
+    assert_eq!(p.extra.get("pcs").map(String::as_str), Some("ab".repeat(32).as_str()));
+    assert!(p.extra.contains_key("pinSHA256"), "the link keeps the field it came with");
+    assert!(!vpn_core::certpin::insecure_unpinned(&p));
+    let again = parse_link(&vpn_core::share::to_link(&p).unwrap()).unwrap();
+    assert_eq!((again.id, again.extra, again.protocol), (p.id, p.extra, p.protocol));
+    let bad = parse_link("hy2://pw@example.com?pinSHA256=deadbeef#h").unwrap();
+    assert!(!bad.extra.contains_key("pcs"), "Xray refuses a config with a pin of another length");
+}
+
+#[test]
+fn open_in_app_links_give_the_subscription_inside() {
+    use vpn_core::parse::{device_id, import_link, import_text};
+    let sub = "https://panel.example/sub/abc";
+    for (link, name) in [
+        ("hiddify://import/https://panel.example/sub/abc#My%20Name", "My Name"),
+        ("hiddify://import/https%3A%2F%2Fpanel.example%2Fsub%2Fabc", "panel.example"),
+        ("clash://install-config?url=https%3A%2F%2Fpanel.example%2Fsub%2Fabc&name=Work", "Work"),
+        ("v2rayng://install-sub/?url=https://panel.example/sub/abc#Home", "Home"),
+        ("sing-box://import-remote-profile?url=https%3A%2F%2Fpanel.example%2Fsub%2Fabc#Box", "Box"),
+    ] {
+        assert_eq!(import_link(link), Some((name.to_string(), sub.to_string())), "{link}");
+    }
+    for no in ["https://panel.example/import/x", "hiddify://import/file:///c:/x", "clash://install-config?url=javascript:1", "vless://import@192.0.2.1:443", "clash://quit"] {
+        assert_eq!(import_link(no), None, "{no}");
+    }
+    let r = import_text("clash://install-config?url=https%3A%2F%2Fpanel.example%2Fsub%2Fabc&name=Work\nss://YWVzLTI1Ni1nY206cGFzcw@192.0.2.1:8388#One");
+    assert_eq!((r.subscriptions.len(), r.profiles.len(), r.skipped.len()), (1, 1, 0));
+
+    let id = device_id("secret", sub).unwrap();
+    assert_eq!(device_id("secret", "https://panel.example/other"), Some(id.clone()));
+    assert_ne!(device_id("secret", "https://other.example/sub/abc"), Some(id.clone()));
+    assert_ne!(device_id("another", sub), Some(id));
+}

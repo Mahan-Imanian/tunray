@@ -323,11 +323,15 @@ fn xray_hysteria_wireguard_and_kcp_outbounds_are_read() {
       "finalmask":{{"udp":[{{"type":"udphop","settings":{{"mode":"intervalLocal,intervalRemote","interval":"20-40","remotePorts":"443,20000-30000"}}}},{{"type":"salamander","settings":{{"password":"ob"}}}}]}}}}}},
   {{"tag":"wg","protocol":"wireguard","settings":{{"secretKey":"cHJpdmF0ZQ==","address":["10.0.0.2/32"],"peers":[{{"publicKey":"cHVibGlj","endpoint":"[2001:db8::9]:51820"}}],"reserved":[1,2,3],"mtu":1280}}}},
   {{"tag":"kcp","protocol":"vless","settings":{{"vnext":[{{"address":"203.0.113.86","port":8443,"users":[{{"id":"{UUID}"}}]}}]}},"streamSettings":{{"network":"kcp","kcpSettings":{{"seed":"s33d","header":{{"type":"wechat-video"}}}}}}}},
+  {{"tag":"kcp-masks","protocol":"vless","settings":{{"vnext":[{{"address":"203.0.113.88","port":8443,"users":[{{"id":"{UUID}"}}]}}]}},"streamSettings":{{"network":"kcp",
+      "finalmask":{{"udp":[{{"type":"mkcp-legacy","settings":{{"value":"s33d"}}}},{{"type":"mkcp-legacy","settings":{{"header":"wechat"}}}}]}}}}}},
+  {{"tag":"gecko","protocol":"hysteria","settings":{{"version":2,"address":"203.0.113.89","port":443}},"streamSettings":{{"network":"hysteria","hysteriaSettings":{{"version":2,"auth":"secret"}},
+      "finalmask":{{"udp":[{{"type":"salamander","settings":{{"password":"ob","packetSize":"600-900"}}}}]}}}}}},
   {{"tag":"tor","protocol":"tuic","settings":{{}}}}
 ]}}"#
     );
     let r = import_text(&text);
-    assert_eq!(r.profiles.len(), 3, "{:?}", r.skipped);
+    assert_eq!(r.profiles.len(), 5, "{:?}", r.skipped);
     assert_eq!(r.skipped.len(), 1);
     assert!(r.skipped[0].reason.contains("tuic"), "{:?}", r.skipped);
     let hy = r.profiles.iter().find(|p| p.name == "hy").unwrap();
@@ -339,8 +343,13 @@ fn xray_hysteria_wireguard_and_kcp_outbounds_are_read() {
     assert!(
         matches!(&wg.protocol, Protocol::Wireguard { secret_key, peer_public_key, address, reserved, mtu } if secret_key == "cHJpdmF0ZQ==" && peer_public_key == "cHVibGlj" && address == &["10.0.0.2/32"] && reserved.as_deref() == Some(&[1, 2, 3][..]) && *mtu == Some(1280))
     );
-    let k = r.profiles.iter().find(|p| p.name == "kcp").unwrap();
-    assert!(matches!(&k.transport, Transport::Kcp { seed, header } if seed.as_deref() == Some("s33d") && header.as_deref() == Some("wechat-video")));
+    for name in ["kcp", "kcp-masks"] {
+        let k = r.profiles.iter().find(|p| p.name == name).unwrap();
+        assert!(matches!(&k.transport, Transport::Kcp { seed, header } if seed.as_deref() == Some("s33d") && header.as_deref() == Some("wechat-video")), "{name}");
+    }
+    let g = r.profiles.iter().find(|p| p.name == "gecko").unwrap();
+    assert!(matches!(&g.protocol, Protocol::Hysteria2 { obfs, .. } if obfs.as_deref() == Some("gecko")));
+    assert_eq!(vpn_core::antifilter::gecko_sizes(g), (600, 900));
 }
 
 #[test]

@@ -196,7 +196,7 @@ mod tests {
     use crate::killswitch::{KillPlan, filters};
 
     fn kill(allow_lan: bool) -> String {
-        kill_rules(&filters(&KillPlan { allow_lan, tunnels: vec![7], apps: vec!["/usr/libexec/tunray/tunray-svc".into()] }), 990)
+        kill_rules(&filters(&KillPlan { allow_lan, tunnels: vec![7], apps: vec!["/usr/libexec/tunray/tunray-svc".into()], direct: vec!["203.0.113.7".parse().unwrap()] }), 990)
     }
 
     #[test]

@@ -60,9 +60,21 @@ impl Daemon {
         self.scout_save(&m);
     }
 
+    /// The ways in that worked on this network before, best first.
+    pub(super) fn scout_known(&self) -> Vec<Options> {
+        let key = self.net_key.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let m = self.scout.lock().unwrap_or_else(|e| e.into_inner());
+        key.and_then(|k| m.networks.get(&k)).map(|n| n.winners.iter().map(Winner::options).collect()).unwrap_or_default()
+    }
+
     /// A scan on this network ended with these servers, best first. None when nothing worked.
     pub(super) fn scout_found(&self, servers: Vec<Profile>) {
         self.scout_note(|m, key, now| m.found(key, servers.iter().filter_map(Winner::of).collect(), now));
+    }
+
+    /// The user set these WARP servers up here, so they win over what the scout remembers.
+    pub(super) fn scout_chosen(&self, servers: &[Profile]) {
+        self.scout_note(|m, key, now| m.chosen(key, servers.iter().filter_map(Winner::of).collect(), now));
     }
 
     /// The scout may register this many new WARP devices now. Counted when it says yes.
@@ -105,12 +117,19 @@ impl Daemon {
 
     /// The PC is on another network now, or on none. Puts back what worked there before.
     pub(super) async fn scout_network(self: &Arc<Self>, key: Option<String>) {
+        // Results still coming in were measured on the network the PC left. The next tick tries again.
+        if self.inner.lock().await.testing.is_some() {
+            return;
+        }
         {
             let mut k = self.net_key.lock().unwrap_or_else(|e| e.into_inner());
             if *k == key {
                 return;
             }
             *k = key.clone();
+        }
+        if let Some(key) = &key {
+            self.results_for_network(key).await;
         }
         if let Some(key) = key
             && self.inner.lock().await.settings.warp_scout
@@ -241,6 +260,9 @@ impl Daemon {
                 let live = inner.session.as_ref().map(|s| s.profile.clone()).or_else(|| inner.vpn.as_ref().map(|v| v.0.clone()));
                 (inner.settings.warp_scout, has_warp(&inner), live)
             };
+            if !me.warp_allowed(&*me.inner.lock().await, live.as_ref()) {
+                return;
+            }
             if let Some(way) = live.as_ref().and_then(Winner::of) {
                 me.scout_note(|m, key, now| m.checked(key, &way, false, now));
             }
@@ -271,6 +293,10 @@ impl Daemon {
             // The failure's own direct check of the network goes first.
             tokio::time::sleep(Duration::from_secs(3)).await;
             let left_alone = async || {
+                #[cfg(target_os = "android")]
+                if vpn_core::android::tun().is_none() {
+                    return false;
+                }
                 let inner = me.inner.lock().await;
                 inner.phase == ConnPhase::Off && inner.queued.is_none() && me.conn_gen.load(SeqCst) == asked
             };

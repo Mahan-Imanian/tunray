@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 vpn-core = { path = "../vpn-core" }
+vpn-ipc = { path = "../vpn-ipc" }
 vpn-svc = { path = "../vpn-svc" }
 anyhow.workspace = true
 clap.workspace = true

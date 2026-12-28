@@ -9,7 +9,6 @@ import { MotionConfig } from 'motion/react'
 import { useReduceMotion } from './app/motion.ts'
 import VpnApp from './app/VpnApp.tsx'
 import { mark, restoreView } from './app/backend.ts'
-import { startAutofit } from './app/autofit.ts'
 import { startTrayLabels } from './app/tray.ts'
 import { SYSTEM } from './app/system.ts'
 
@@ -50,7 +49,6 @@ function start() {
 document.documentElement.dataset.system = SYSTEM
 const font = SYSTEM === 'linux' ? import('@fontsource-variable/geist') : null
 void Promise.all([restoreView(), font]).then(start, start)
-if (!showComponents && !showDirections) startAutofit()
 startTrayLabels()
 // The app has its own menus. The browser's (Back, Reload, Inspect) only shows in text fields.
 document.addEventListener('contextmenu', (e) => {

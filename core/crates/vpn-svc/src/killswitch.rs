@@ -65,6 +65,8 @@ pub struct KillPlan {
     pub tunnels: Vec<u64>,
     /// Programs let through on any adapter. Only paths `trusted_apps` accepted.
     pub apps: Vec<PathBuf>,
+    /// The server under a direct test. Any app may connect out to these addresses, on any adapter.
+    pub direct: Vec<IpAddr>,
 }
 
 const UDP: u8 = 17;
@@ -108,6 +110,15 @@ pub fn filters(plan: &KillPlan) -> Vec<FilterSpec> {
                     permit("TunRay kill switch: DHCPv6", vec![Cond::Protocol(UDP), Cond::LocalPort(546), Cond::RemotePort(547)]);
                     for &t in if layer == Layer::Connect { NDP_OUT } else { NDP_IN } {
                         permit("TunRay kill switch: neighbour discovery", vec![Cond::Protocol(ICMPV6), Cond::IcmpType(t)]);
+                    }
+                }
+            }
+            if layer == Layer::Connect {
+                for ip in &plan.direct {
+                    match (ip, family) {
+                        (IpAddr::V4(a), Family::V4) => permit("TunRay kill switch: direct test", vec![Cond::RemoteV4(*a, 32)]),
+                        (IpAddr::V6(a), Family::V6) => permit("TunRay kill switch: direct test", vec![Cond::RemoteV6(*a, 128)]),
+                        _ => {}
                     }
                 }
             }
@@ -196,11 +207,13 @@ pub struct KillSwitch {
     tunnels: Vec<u64>,
     clients: usize,
     alone_since: Option<Instant>,
+    /// A direct test's addresses and when it ends.
+    direct: Option<(Vec<IpAddr>, Instant)>,
 }
 
 impl KillSwitch {
     pub fn new(fw: Box<dyn Firewall>) -> Self {
-        Self { fw, on: None, tunnels: Vec::new(), clients: 0, alone_since: None }
+        Self { fw, on: None, tunnels: Vec::new(), clients: 0, alone_since: None, direct: None }
     }
 
     pub fn engaged(&self) -> bool {
@@ -217,7 +230,35 @@ impl KillSwitch {
     }
 
     fn plan(&self, e: &Engage, tunnels: &[u64]) -> KillPlan {
-        KillPlan { allow_lan: e.allow_lan, tunnels: tunnels.to_vec(), apps: e.apps.clone() }
+        KillPlan { allow_lan: e.allow_lan, tunnels: tunnels.to_vec(), apps: e.apps.clone(), direct: self.direct.as_ref().map(|d| d.0.clone()).unwrap_or_default() }
+    }
+
+    /// Lets apps reach `addresses` outside the tunnel until `until`, in place of any test before it. None ends the
+    /// test. Everything else stays blocked. A failed apply leaves the filters and the test as they were.
+    pub fn set_direct(&mut self, test: Option<(Vec<IpAddr>, Instant)>) -> Result<()> {
+        let Some(e) = self.on.clone() else {
+            self.direct = None;
+            anyhow::ensure!(test.is_none(), "The kill switch isn't on, so nothing blocks a direct test");
+            return Ok(());
+        };
+        let before = std::mem::replace(&mut self.direct, test);
+        if before.as_ref().map(|d| &d.0) == self.direct.as_ref().map(|d| &d.0) {
+            return Ok(());
+        }
+        let r = self.fw.apply(&filters(&self.plan(&e, &self.tunnels)));
+        if r.is_err() {
+            self.direct = before;
+        }
+        r
+    }
+
+    /// Ends a direct test whose time is up. True when it did. A failed one is tried again on the next call.
+    pub fn end_direct_if_due(&mut self, now: Instant) -> Result<bool> {
+        if self.direct.as_ref().is_none_or(|d| now < d.1) {
+            return Ok(false);
+        }
+        self.set_direct(None)?;
+        Ok(true)
     }
 
     /// Only a Stop, or a Start without the switch, turns it off. A failed start, a failed check, a supervisor that
@@ -258,6 +299,7 @@ impl KillSwitch {
     }
 
     pub fn release(&mut self) {
+        self.direct = None;
         if self.on.take().is_some() {
             self.fw.clear();
         }
@@ -360,7 +402,7 @@ mod tests {
     }
 
     fn plan() -> KillPlan {
-        KillPlan { allow_lan: false, tunnels: vec![7, 9], apps: vec![PathBuf::from(r"C:\Program Files\TunRay\tunray-svc.exe")] }
+        KillPlan { allow_lan: false, tunnels: vec![7, 9], apps: vec![PathBuf::from(r"C:\Program Files\TunRay\tunray-svc.exe")], direct: Vec::new() }
     }
 
     const ALL: [(Layer, Family); 4] = [(Layer::Connect, Family::V4), (Layer::Accept, Family::V4), (Layer::Connect, Family::V6), (Layer::Accept, Family::V6)];
@@ -529,6 +571,48 @@ mod tests {
         let last = fake.0.lock().unwrap().applied.last().unwrap().clone();
         assert!(last.iter().any(|x| x.conds == [Cond::LocalInterface(4)]));
         assert_eq!(fake.0.lock().unwrap().applied.len(), 2);
+    }
+
+    fn direct_permits(f: &[FilterSpec]) -> Vec<(Layer, Vec<Cond>)> {
+        f.iter().filter(|x| x.name.ends_with("direct test")).map(|x| (x.layer, x.conds.clone())).collect()
+    }
+
+    #[test]
+    fn a_direct_test_lets_out_one_address_and_keeps_the_block() {
+        let t = Instant::now();
+        let (mut k, fake) = switch();
+        let ip: IpAddr = "203.0.113.7".parse().unwrap();
+        assert!(k.set_direct(Some((vec![ip], t + Duration::from_secs(60)))).is_err(), "nothing to let through while the switch is off");
+        k.on(engage(false), t).unwrap();
+        assert!(direct_permits(&fake.0.lock().unwrap().applied[0]).is_empty(), "off by default");
+        k.set_direct(Some((vec![ip], t + Duration::from_secs(60)))).unwrap();
+        let last = fake.0.lock().unwrap().applied.last().unwrap().clone();
+        assert_eq!(direct_permits(&last), [(Layer::Connect, vec![Cond::RemoteV4("203.0.113.7".parse().unwrap(), 32)])], "outgoing only, one address");
+        assert_eq!(last.iter().filter(|x| !x.permit && x.conds.is_empty()).count(), 4, "the block stays on every layer");
+        // A new adapter, as after Xray restarts, keeps it.
+        k.set_tunnels(vec![8]).unwrap();
+        assert_eq!(direct_permits(fake.0.lock().unwrap().applied.last().unwrap()).len(), 1);
+    }
+
+    #[test]
+    fn a_direct_test_ends_by_itself_and_with_the_switch() {
+        let t = Instant::now();
+        let (mut k, fake) = switch();
+        let test = |s| Some((vec!["2001:db9::7".parse::<IpAddr>().unwrap()], t + Duration::from_secs(s)));
+        k.on(engage(false), t).unwrap();
+        k.set_direct(test(60)).unwrap();
+        assert!(!k.end_direct_if_due(t + Duration::from_secs(59)).unwrap());
+        // Windows refuses once: the test isn't forgotten, and the next look ends it.
+        fake.0.lock().unwrap().fail_next = true;
+        assert!(k.end_direct_if_due(t + Duration::from_secs(60)).is_err());
+        assert!(k.end_direct_if_due(t + Duration::from_secs(61)).unwrap());
+        assert!(direct_permits(fake.0.lock().unwrap().applied.last().unwrap()).is_empty());
+        assert!(!k.end_direct_if_due(t + Duration::from_secs(62)).unwrap());
+        // A disconnect ends it, and the next connect starts without it.
+        k.set_direct(test(600)).unwrap();
+        k.on(SessionEvent::Stop, t).unwrap();
+        k.on(engage(false), t).unwrap();
+        assert!(direct_permits(fake.0.lock().unwrap().applied.last().unwrap()).is_empty());
     }
 
     #[test]

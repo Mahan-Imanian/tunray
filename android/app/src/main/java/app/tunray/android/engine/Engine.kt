@@ -5,14 +5,20 @@ package app.tunray.android.engine
 
 import android.content.Context
 import android.system.Os
+import app.tunray.android.App
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -44,9 +50,12 @@ object Engine {
     /** A server got a new id: old to new. */
     val moved = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
+    internal var bridge: Bridge = NativeBridge
+
     private val nextId = AtomicLong(1)
     private val waiting = ConcurrentHashMap<Long, CompletableDeferred<JsonElement>>()
     @Volatile private var started = false
+    @Volatile private var helloId = 0L
 
     @Synchronized
     fun start(context: Context) {
@@ -68,7 +77,8 @@ object Engine {
 
     /** Asks for the first state, after [start]. */
     suspend fun hello() {
-        state.value = json.decodeFromJsonElement(request("hello") { put("version", 1) })
+        // receive() reads the state in the reply itself, in its turn, so it can't replace a newer one.
+        request("hello") { put("version", 1) }
         ready.value = true
         loadSettings()
     }
@@ -77,15 +87,28 @@ object Engine {
         settings.value = request("get_settings").jsonObject
     }
 
-    /** Changes some settings. A refused change throws, and the old ones stay. */
-    suspend fun setSettings(change: JsonObjectBuilder.() -> Unit) {
+    private val changing = Mutex()
+
+    /**
+     * Changes some settings. A refused change throws, and the old ones stay. One at a time, because all of them are
+     * saved at once: [change] reads [settings] with the change before it already in.
+     */
+    suspend fun setSettings(change: JsonObjectBuilder.() -> Unit) = changing.withLock {
         val next = JsonObject(settings.value + buildJsonObject(change))
         val saved = request("set_settings") { put("settings", next) }
         if (saved is JsonObject && "routing" in saved) settings.value = saved else loadSettings()
     }
 
+    /** The servers the app last asked to test, since the engine only says how many there are. */
+    @Volatile var asked: Set<String> = emptySet()
+
+    /** Asks the engine for something. Before it's up this waits, since it would never hear the question. */
     suspend fun request(type: String, fields: JsonObjectBuilder.() -> Unit = {}): JsonElement {
+        if (type != "hello" && !ready.value) {
+            if (!combine(ready, App.broken) { up, broken -> up to broken }.first { (up, broken) -> up || broken != null }.first) throw EngineError("The engine behind the connection didn't start.")
+        }
         val id = nextId.getAndIncrement()
+        if (type == "hello") helloId = id
         val reply = CompletableDeferred<JsonElement>()
         waiting[id] = reply
         val message = buildJsonObject {
@@ -96,7 +119,7 @@ object Engine {
             })
         }
         try {
-            Native.send(message.toString())
+            bridge.send(message.toString())
             return reply.await()
         } finally {
             waiting.remove(id)
@@ -110,6 +133,14 @@ object Engine {
             val reply = waiting.remove(id) ?: return
             val data = message["data"] ?: JsonPrimitive(null as String?)
             if (message["ok"]?.jsonPrimitive?.contentOrNull == "true") {
+                if (id == helloId) {
+                    try {
+                        state.value = json.decodeFromJsonElement(data)
+                    } catch (e: IllegalArgumentException) {
+                        reply.completeExceptionally(e)
+                        return
+                    }
+                }
                 reply.complete(data)
             } else {
                 val why = (data as? JsonPrimitive)?.contentOrNull ?: (data as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull
@@ -124,7 +155,7 @@ object Engine {
     private fun event(e: JsonObject) {
         when (e["type"]?.jsonPrimitive?.content) {
             "state" -> {
-                val next: Snapshot = json.decodeFromJsonElement(e.getValue("snapshot"))
+                val next = json.decodeFromJsonElement<Snapshot>(e.getValue("snapshot")).after(state.value)
                 state.value = next
                 if (next.conn.phase != Phase.On) {
                     speeds.value = Speeds()
@@ -132,7 +163,7 @@ object Engine {
                 }
             }
             "test_result" -> result(e) { s, r -> if (e["kind"]?.jsonPrimitive?.content == "real") s.copy(real = r, testedAt = System.currentTimeMillis()) else s }
-            "speed_result" -> result(e) { s, r -> s.copy(speed = r) }
+            "speed_result" -> result(e) { s, r -> s.copy(speed = r, speedAt = System.currentTimeMillis()) }
             "warp_scan" -> {
                 val scan: WarpScan = json.decodeFromJsonElement(e.getValue("scan"))
                 state.update { it.copy(warpScan = scan) }
@@ -174,6 +205,23 @@ object Engine {
             )
         }
     }
+}
+
+/**
+ * The state with every part that is still the same as in [old] taken from there. The engine sends all of it each time,
+ * and a list with hundreds of servers is drawn again only where a server really changed.
+ */
+internal fun Snapshot.after(old: Snapshot): Snapshot {
+    val before = old.servers.associateBy { it.id }
+    val now = servers.map { s -> before[s.id]?.takeIf { it.same(s) } ?: s }
+    val whole = now.size == old.servers.size && now.indices.all { now[it] === old.servers[it] }
+    return copy(servers = if (whole) old.servers else now, subs = if (subs == old.subs) old.subs else subs, health = if (health == old.health) old.health else health)
+}
+
+/** The app notes the time of a result itself, a moment after the engine did. */
+private fun Server.same(other: Server): Boolean {
+    fun near(a: Long?, b: Long?) = a == b || a != null && b != null && abs(a - b) < 3_000
+    return near(testedAt, other.testedAt) && near(speedAt, other.speedAt) && copy(testedAt = other.testedAt, speedAt = other.speedAt) == other
 }
 
 internal fun mergeActivity(old: List<Activity>, changed: List<Activity>): List<Activity> {

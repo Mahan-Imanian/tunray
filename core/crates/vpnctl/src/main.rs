@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+mod direct;
 mod svc;
 mod tuntest;
 
@@ -84,6 +85,11 @@ enum Cmd {
     },
     /// Show network adapters, conflicting VPN or proxy apps, and the subnet TUN would use (read-only)
     Env,
+    /// Let apps reach one server outside VPN mode for a few minutes, past the kill switch, to test it on your own line
+    DirectTest {
+        #[command(subcommand)]
+        cmd: direct::DirectCmd,
+    },
     /// Talk to the VPN-mode service (vpn-svc) over its pipe
     Svc {
         #[command(subcommand)]
@@ -315,6 +321,7 @@ async fn main() -> Result<()> {
             let p = pick(&profiles, &target)?;
             tuntest::run(&cores, p, minutes, &dir, chain).await?;
         }
+        Cmd::DirectTest { cmd } => direct::run(cmd).await?,
         Cmd::Svc { cmd, any_owner } => {
             svc::run(cmd, any_owner, |target| Ok(pick(&load(&store)?, target)?.clone())).await?;
         }

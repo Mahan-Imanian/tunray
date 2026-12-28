@@ -26,8 +26,10 @@ class App : Application() {
             launch { Engine.moved.collect { (from, to) -> if (Prefs.pick.value.server == from) Prefs.set(Prefs.pick.value.copy(server = to)) } }
             try {
                 withContext(Dispatchers.IO) {
-                    Engine.start(this@App)
+                    // Android needs a moment to act on this, and it must know before a VPN opens. See NetworkWatch.
                     NetworkWatch.start(this@App)
+                    Engine.start(this@App)
+                    NetworkWatch.engineReady()
                 }
                 Engine.hello()
             } catch (e: Throwable) {

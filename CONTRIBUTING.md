@@ -68,7 +68,7 @@ cd core; cargo test --workspace
 ```
 
 ```powershell
-cd ui; npx tsc -b; node scripts/check-theme.cjs; npx oxlint src
+cd ui; npx tsc -b; node scripts/check-theme.cjs; node scripts/check-locales.cjs; npx oxlint src
 ```
 
 VPN mode, the installer and the Windows service can only be checked by hand on

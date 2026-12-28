@@ -39,9 +39,13 @@ pub async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Val
             }
             Request::SpeedTestCurrent => serde_json::to_value(daemon.speed_test_current().await?)?,
             Request::RemoveFailed => serde_json::to_value(daemon.remove_failed().await?)?,
-            Request::Connect { id } => {
+            Request::Connect { id, auto } => {
                 daemon.forget_home();
-                daemon.connect(id, false).await?;
+                if auto {
+                    daemon.connect_auto(id).await?
+                } else {
+                    daemon.connect(id, false).await?
+                }
                 serde_json::Value::Null
             }
             Request::Disconnect => {
@@ -70,8 +74,8 @@ pub async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Val
             Request::SaveBackup => serde_json::json!({ "path": daemon.save_backup().await? }),
             Request::RestoreBackup { base64, mode, settings } => serde_json::to_value(daemon.restore_backup(base64, mode, settings).await?)?,
             Request::UpdateSubs { ids } => serde_json::to_value(daemon.update_subs(ids).await)?,
-            Request::EditSub { id, name, url, auto, user_agent, filter, entry } => {
-                daemon.edit_sub(id, name, url, auto, daemon::SubOptions { user_agent, filter, entry }).await?;
+            Request::EditSub { id, name, url, auto, user_agent, filter, entry, device_id } => {
+                daemon.edit_sub(id, name, url, auto, daemon::SubOptions { user_agent, filter, entry, device_id }).await?;
                 serde_json::Value::Null
             }
             Request::RemoveSub { id, servers } => {
@@ -104,6 +108,13 @@ pub async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Val
                 serde_json::Value::Null
             }
             Request::CertFingerprint { id } => daemon.cert_fingerprint(id).await?,
+            Request::ScanCleanIps { id } => serde_json::to_value(daemon.scan_clean_ips(id).await?)?,
+            Request::CancelCleanScan => {
+                daemon.cancel_clean_scan();
+                serde_json::Value::Null
+            }
+            Request::UseCleanIp { id, ip } => serde_json::json!({ "id": daemon.use_clean_ip(id, ip).await? }),
+            Request::CheckServices { id } => serde_json::to_value(daemon.check_services(id).await?)?,
             Request::PinCertificate { id, sha256 } => {
                 daemon.pin_certificate(id, sha256).await?;
                 serde_json::Value::Null
@@ -112,6 +123,7 @@ pub async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Val
                 daemon.clear_logs();
                 serde_json::Value::Null
             }
+            Request::DirectTest { id, minutes } => serde_json::json!({ "addresses": daemon.direct_test(id, minutes).await? }),
             Request::Shutdown => {
                 daemon.shutdown.cancel();
                 serde_json::Value::Null

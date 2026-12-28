@@ -8,7 +8,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import type { Rule, RuleAction, RunningApp } from '../types'
 import { useSettings } from './useSettings'
 import { Choice } from '../controls'
-import { ACTION_LABEL, describeMatcher, matches, type PageCtx } from './common'
+import { activeRules, alwaysDirect, hostOf, matches } from '../match'
+import { ACTION_LABEL, describeMatcher, modeOf, type PageCtx } from './common'
 import { PageHead, RoutePill } from './ui'
 import { t } from '../i18n'
 import { SYSTEM } from '../system'
@@ -257,13 +258,11 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
     void setRules(on ? [...rest, ...p.matchers.map((m) => ({ id: '', match: m, action: p.action, enabled: true, preset: id }))] : rest, on ? t('{name}: on', { name: t(p.name) }) : t('{name}: off', { name: t(p.name) }))
   }
 
+  const vpn = modeOf(ctx.snap?.conn) === 'vpn'
   const verdict = useMemo(() => {
-    const host = probe
-      .trim()
-      .replace(/^https?:\/\//, '')
-      .split(/[/?#]/)[0]
+    const host = hostOf(probe)
     if (!host) return null
-    if (/^(10\.|192\.168\.|127\.|169\.254\.)/.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) || host === 'localhost') return { route: 'direct', why: t('Private and local addresses always go direct.') }
+    if (alwaysDirect(host, vpn)) return { route: 'direct', why: t('Private and local addresses always go direct.') }
     if (mode === 'global') return { route: 'proxy', why: t('Global mode sends everything through the proxy.') }
     const hit = rules.find((r) => r.enabled && matches(r.match, host))
     if (hit) {
@@ -271,11 +270,11 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
       return { route: hit.action, why: preset ? t('Matched by the preset “{name}”.', { name: t(preset.name) }) : t('Matched by your rule for {site}.', { site: describeMatcher(hit.match).main }) }
     }
     return { route: 'proxy', why: t('No rule matches, so it goes through the proxy.') }
-  }, [probe, rules, mode, presets])
+  }, [probe, rules, mode, presets, vpn])
 
   return (
     <div className="pg">
-      <PageHead title={t('Rules')} sub={mode === 'global' ? t('Everything goes through the proxy') : t('{n} active · first match wins · anything else goes through the proxy', { n: rules.filter((r) => r.enabled).length })}>
+      <PageHead title={t('Rules')} sub={mode === 'global' ? t('Everything goes through the proxy') : t('{n} active · first match wins · anything else goes through the proxy', { n: activeRules(rules) })}>
         <Choice
           label={t('Routing mode')}
           value={mode}

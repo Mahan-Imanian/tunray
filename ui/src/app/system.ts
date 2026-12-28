@@ -73,6 +73,11 @@ export function keys(combo: string, system: System = SYSTEM) {
   return combo
 }
 
+/** The same for aria-keyshortcuts, which has its own names. */
+export function ariaKeys(combo: string, system: System = SYSTEM) {
+  return system === 'macos' ? combo.replace(/^Control\+/, 'Meta+') : combo
+}
+
 /** One key of a shortcut that works outside the window. Those are saved with Windows' names. */
 export function keyName(key: string, system: System = SYSTEM) {
   if (system === 'windows') return key

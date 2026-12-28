@@ -5,12 +5,10 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use base64::Engine;
 use rusqlite::types::Value as SqlValue;
 use rusqlite::{Connection, OpenFlags};
-use url::form_urlencoded;
 
-use crate::apps::{Entry, report_from};
+use crate::apps::{Entry, Group, Spec, name_groups, report_from};
 use crate::parse::ImportReport;
 
 #[cfg(not(windows))]
@@ -75,117 +73,117 @@ fn get<'a>(r: &'a Row, k: &str) -> Option<&'a str> {
     r.get(k).map(String::as_str)
 }
 
-fn stream_query(r: &Row, q: &mut form_urlencoded::Serializer<String>) {
-    let net = get(r, "Network").unwrap_or("tcp");
-    q.append_pair("type", if net == "raw" { "tcp" } else { net });
-    q.append_pair("security", get(r, "StreamSecurity").unwrap_or("none"));
-    for (col, key) in [("Sni", "sni"), ("Fingerprint", "fp"), ("Alpn", "alpn"), ("PublicKey", "pbk"), ("ShortId", "sid"), ("SpiderX", "spx"), ("Mldsa65Verify", "pqv")] {
-        if let Some(v) = get(r, col) {
-            q.append_pair(key, v);
-        }
+/// Current v2rayN keeps protocol and transport details as JSON in ProtoExtra and TransportExtra. Rows from older
+/// versions have a column of their own for each, some shared between protocols.
+fn spec_of(r: &Row) -> Result<Spec, String> {
+    let col = |k: &str| get(r, k).unwrap_or_default().to_string();
+    let proto = |k: &str, old: &str| json_field(r, "ProtoExtra", k).unwrap_or_else(|| col(old));
+    let transport = |k: &str, old: &str| json_field(r, "TransportExtra", k).unwrap_or_else(|| col(old));
+    let mut sp = Spec {
+        name: col("Remarks"),
+        server: get(r, "Address").ok_or("no address")?.to_string(),
+        port: get(r, "Port").and_then(|p| p.parse().ok()).ok_or("no port")?,
+        user: get(r, "Password").or_else(|| get(r, "Id")).unwrap_or_default().to_string(),
+        security: col("StreamSecurity"),
+        sni: col("Sni"),
+        fp: col("Fingerprint"),
+        alpn: col("Alpn").split(',').map(|a| a.trim().to_string()).filter(|a| !a.is_empty()).collect(),
+        insecure: get(r, "AllowInsecure") == Some("true"),
+        ..Default::default()
+    };
+    for (key, from) in [("pcs", "CertSha"), ("vcn", "VerifyPeerCertByName"), ("ech", "EchConfigList"), ("fm", "Finalmask")] {
+        sp.extra.push((key.into(), col(from)));
     }
-    if get(r, "AllowInsecure") == Some("true") {
-        q.append_pair("allowInsecure", "1");
-    }
-    let host = json_field(r, "TransportExtra", "Host").or_else(|| r.get("RequestHost").cloned());
-    let path = json_field(r, "TransportExtra", "Path").or_else(|| r.get("Path").cloned());
-    if let Some(h) = host {
-        q.append_pair("host", &h);
-    }
-    if let Some(p) = path {
-        if net == "grpc" {
-            q.append_pair("serviceName", &p);
-        } else {
-            q.append_pair("path", &p);
-        }
-    }
-    let header = json_field(r, "TransportExtra", "RawHeaderType").or_else(|| r.get("HeaderType").cloned());
-    match net {
-        "xhttp" => {
-            if let Some(m) = json_field(r, "TransportExtra", "XhttpMode").or_else(|| r.get("HeaderType").cloned()) {
-                q.append_pair("mode", &m);
-            }
-            if let Some(e) = json_field(r, "TransportExtra", "XhttpExtra").or_else(|| r.get("Extra").cloned().filter(|e| e.starts_with('{') && e.len() > 2)) {
-                q.append_pair("extra", &e);
-            }
-        }
-        "grpc" => {
-            if let Some(m) = header.filter(|h| h == "multi") {
-                q.append_pair("mode", &m);
-            }
-        }
-        _ => {
-            if let Some(h) = header.filter(|h| h != "none") {
-                q.append_pair("headerType", &h);
-            }
-        }
-    }
-}
-
-fn host_part(addr: &str) -> String {
-    if addr.contains(':') { format!("[{addr}]") } else { addr.to_string() }
-}
-
-fn enc(s: &str) -> String {
-    percent_encoding::utf8_percent_encode(s, percent_encoding::NON_ALPHANUMERIC).to_string()
-}
-
-fn to_link(r: &Row) -> std::result::Result<String, String> {
-    let kind = get(r, "ConfigType").unwrap_or("0");
-    let addr = get(r, "Address").ok_or("no address")?;
-    let port = get(r, "Port").ok_or("no port")?;
-    let name = get(r, "Remarks").unwrap_or(addr);
-    let user = get(r, "Password").or_else(|| get(r, "Id")).unwrap_or_default();
-    let mut q = form_urlencoded::Serializer::new(String::new());
-    let link = match kind {
-        "5" => {
-            q.append_pair("encryption", &json_field(r, "ProtoExtra", "VlessEncryption").or_else(|| r.get("Security").cloned()).unwrap_or_else(|| "none".into()));
-            if let Some(f) = json_field(r, "ProtoExtra", "Flow").or_else(|| r.get("Flow").cloned()) {
-                q.append_pair("flow", &f);
-            }
-            stream_query(r, &mut q);
-            format!("vless://{}@{}:{port}?{}#{}", enc(user), host_part(addr), q.finish(), enc(name))
-        }
-        "6" => {
-            stream_query(r, &mut q);
-            format!("trojan://{}@{}:{port}?{}#{}", enc(user), host_part(addr), q.finish(), enc(name))
+    match get(r, "ConfigType").unwrap_or("0") {
+        "1" => {
+            sp.kind = "vmess".into();
+            sp.method = proto("VmessSecurity", "Security");
+            sp.alter_id = proto("AlterId", "AlterId").parse().unwrap_or(0);
         }
         "3" => {
-            let method = get(r, "Security").ok_or("no cipher")?;
-            let ui = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(format!("{method}:{user}"));
-            format!("ss://{ui}@{}:{port}#{}", host_part(addr), enc(name))
+            sp.kind = "ss".into();
+            sp.method = proto("SsMethod", "Security");
+            return if sp.method.is_empty() { Err("no cipher".into()) } else { Ok(sp) };
         }
-        "1" => {
-            let net = get(r, "Network").unwrap_or("tcp");
-            let v = serde_json::json!({
-                "v": "2", "ps": name, "add": addr, "port": port, "id": user, "aid": get(r, "AlterId").unwrap_or("0"),
-                "scy": get(r, "Security").unwrap_or("auto"), "net": if net == "raw" { "tcp" } else { net },
-                "type": get(r, "HeaderType").unwrap_or("none"), "host": json_field(r, "TransportExtra", "Host").or_else(|| r.get("RequestHost").cloned()).unwrap_or_default(),
-                "path": json_field(r, "TransportExtra", "Path").or_else(|| r.get("Path").cloned()).unwrap_or_default(),
-                "tls": get(r, "StreamSecurity").unwrap_or(""), "sni": get(r, "Sni").unwrap_or(""), "fp": get(r, "Fingerprint").unwrap_or(""),
-            });
-            format!("vmess://{}", base64::engine::general_purpose::STANDARD.encode(v.to_string()))
+        kind @ ("4" | "10") => {
+            sp.kind = if kind == "4" { "socks" } else { "http" }.into();
+            sp.pass = sp.user;
+            sp.user = get(r, "Username").or_else(|| get(r, "Security")).filter(|u| *u != "none").unwrap_or_default().to_string();
+            return Ok(sp);
         }
-        "7" => format!("hysteria2://{}@{}:{port}?sni={}#{}", enc(user), host_part(addr), enc(get(r, "Sni").unwrap_or("")), enc(name)),
+        "5" => {
+            sp.kind = "vless".into();
+            sp.encryption = proto("VlessEncryption", "Security");
+            sp.flow = proto("Flow", "Flow");
+        }
+        "6" => sp.kind = "trojan".into(),
+        "7" => {
+            sp.kind = "hysteria2".into();
+            sp.obfs_password = proto("SalamanderPass", "Path");
+            // v2rayN has no field for the kind of obfuscation. Packet sizes are what makes it gecko.
+            for (key, from) in [("minPacketSize", "GeckoMinPacketSize"), ("maxPacketSize", "GeckoMaxPacketSize")] {
+                if let Some(v) = json_field(r, "ProtoExtra", from) {
+                    sp.obfs = "gecko".into();
+                    sp.extra.push((key.into(), v));
+                }
+            }
+            sp.extra.push(("mport".into(), proto("Ports", "Ports").replace(':', "-")));
+            sp.extra.push(("hop-interval".into(), json_field(r, "ProtoExtra", "HopInterval").unwrap_or_default()));
+            return Ok(sp);
+        }
+        "9" => {
+            sp.kind = "wireguard".into();
+            sp.extra = vec![
+                ("publickey".into(), proto("WgPublicKey", "PublicKey")),
+                ("address".into(), proto("WgInterfaceAddress", "RequestHost")),
+                ("reserved".into(), proto("WgReserved", "Path")),
+                ("mtu".into(), proto("WgMtu", "ShortId")),
+            ];
+            return Ok(sp);
+        }
         other => return Err(format!("v2rayN profile type {other} is not supported yet")),
-    };
-    Ok(link)
+    }
+    sp.net = col("Network");
+    sp.pbk = col("PublicKey");
+    sp.sid = col("ShortId");
+    sp.spx = col("SpiderX");
+    sp.pqv = col("Mldsa65Verify");
+    sp.host = transport("Host", "RequestHost");
+    match sp.net.as_str() {
+        "grpc" => {
+            sp.service_name = json_field(r, "TransportExtra", "GrpcServiceName").unwrap_or_else(|| transport("Path", "Path"));
+            sp.authority = transport("GrpcAuthority", "RequestHost");
+            sp.mode = Some(transport("GrpcMode", "HeaderType")).filter(|m| m == "multi").unwrap_or_default();
+            sp.host.clear();
+        }
+        "kcp" | "mkcp" => {
+            sp.seed = transport("KcpSeed", "Path");
+            sp.header_type = transport("KcpHeaderType", "HeaderType");
+        }
+        "xhttp" => {
+            sp.path = transport("Path", "Path");
+            sp.mode = transport("XhttpMode", "HeaderType");
+            sp.xhttp_extra = Some(transport("XhttpExtra", "Extra")).filter(|e| e.starts_with('{') && e.len() > 2).unwrap_or_default();
+        }
+        _ => {
+            sp.path = transport("Path", "Path");
+            sp.header_type = transport("RawHeaderType", "HeaderType");
+        }
+    }
+    Ok(sp)
 }
 
 pub fn import(db: &Path) -> Result<ImportReport> {
     let conn = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX).with_context(|| format!("opening {}", db.display()))?;
-    let subs: HashMap<String, String> =
-        rows(&conn, "select * from SubItem").unwrap_or_default().into_iter().filter_map(|r| Some((r.get("Id")?.clone(), r.get("Remarks").cloned().unwrap_or_else(|| "Subscription".into())))).collect();
-    let entries = rows(&conn, "select * from ProfileItem")?.iter().map(|r| Entry::new(to_link(r), r.get("Subid").and_then(|s| subs.get(s)).cloned().unwrap_or_else(|| "From v2rayN".into()))).collect();
+    let subs = rows(&conn, "select * from SubItem").unwrap_or_default();
+    let off: Vec<&str> = subs.iter().filter(|r| get(r, "Enabled") == Some("0")).filter_map(|r| get(r, "Url")).map(str::trim).collect();
+    let (names, mut subscriptions) = name_groups(
+        subs.iter().filter_map(|r| Some(Group { id: r.get("Id")?.clone(), name: get(r, "Remarks").unwrap_or("Subscription").into(), url: get(r, "Url").unwrap_or_default().into() })).collect(),
+    );
+    subscriptions.retain(|(_, url)| !off.contains(&url.as_str()));
+    let entries =
+        rows(&conn, "select * from ProfileItem")?.iter().map(|r| Entry::from_spec(spec_of(r), r.get("Subid").and_then(|s| names.get(s)).cloned().unwrap_or_else(|| "From v2rayN".into()))).collect();
     let mut report = report_from(entries, "v2rayN");
-    report.subscriptions = rows(&conn, "select * from SubItem")
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|r| r.get("Enabled").is_none_or(|e| e != "0"))
-        .filter_map(|r| {
-            let url = r.get("Url")?.trim().to_string();
-            url.starts_with("http").then(|| (r.get("Remarks").cloned().unwrap_or_else(|| "Subscription".into()), url))
-        })
-        .collect();
+    report.subscriptions = subscriptions;
     Ok(report)
 }

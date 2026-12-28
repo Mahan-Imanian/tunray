@@ -20,6 +20,9 @@ const ADAPTER_LIMIT: Duration = Duration::from_secs(15);
 const BROKEN_CHECK_AFTER: Duration = Duration::from_secs(3);
 /// Xray sets its routes before the adapter's address, so they should already be there. This only covers a slow PC.
 const ROUTE_LIMIT: Duration = Duration::from_secs(3);
+/// Before Windows 10, Windows first checks that no other device has a new address, about 3 s for IPv4, and has no route
+/// through the adapter until it's done. Xray's request to skip that check only counts from Windows 10 on.
+const ADDRESS_LIMIT: Duration = Duration::from_secs(12);
 /// Xray 26.11.9 sets up IPv4 and then IPv6 in one pass, so the IPv6 address follows the IPv4 one at once. When it
 /// doesn't, Xray is retrying a step Windows refused, once a second, and fails after 15 tries.
 const IPV6_LIMIT: Duration = Duration::from_secs(4);
@@ -220,6 +223,32 @@ pub fn best_route(_dest: IpAddr) -> Result<Option<u64>> {
     bail!("routes can't be read on this system")
 }
 
+/// Whether Windows is done checking an address it was given. None when it can't say.
+#[cfg(windows)]
+fn address_usable(luid: u64, ip: Ipv4Addr) -> Option<bool> {
+    use windows_sys::Win32::NetworkManagement::IpHelper::{GetUnicastIpAddressEntry, InitializeUnicastIpAddressEntry, MIB_UNICASTIPADDRESS_ROW};
+    use windows_sys::Win32::Networking::WinSock::{AF_INET, IpDadStateDeprecated, IpDadStatePreferred};
+    // SAFETY: one IP Helper call with a row owned here, set up by the API's own initialiser.
+    unsafe {
+        let mut row: MIB_UNICASTIPADDRESS_ROW = std::mem::zeroed();
+        InitializeUnicastIpAddressEntry(&mut row);
+        row.InterfaceLuid.Value = luid;
+        row.Address.Ipv4.sin_family = AF_INET;
+        row.Address.Ipv4.sin_addr.S_un.S_addr = u32::from(ip).to_be();
+        (GetUnicastIpAddressEntry(&mut row) == 0).then_some(row.DadState == IpDadStatePreferred || row.DadState == IpDadStateDeprecated)
+    }
+}
+
+#[cfg(not(windows))]
+fn address_usable(_luid: u64, _ip: Ipv4Addr) -> Option<bool> {
+    None
+}
+
+/// Whether to go on waiting for a route. `usable_for` is how long the adapter's address has been usable, if it is.
+fn keep_waiting(waited: Duration, usable_for: Option<Duration>) -> bool {
+    waited < ADDRESS_LIMIT && usable_for.is_none_or(|d| d < ROUTE_LIMIT)
+}
+
 fn adapter_name(list: &[Adapter], luid: u64) -> String {
     list.iter().find(|a| a.luid == luid).map_or_else(|| format!("interface {luid:#x}"), |a| a.name.clone())
 }
@@ -298,9 +327,10 @@ pub async fn wait_tunnel(subnet: (Ipv4Addr, u8), skip: &[String], ipv6: bool, xr
     let adapter_ms = t0.elapsed().as_millis();
 
     let t1 = Instant::now();
-    let (verdicts, list) = read_routes(luid, skip).await;
+    let (verdicts, list, usable) = read_routes(luid, skip).await;
     match judge_routes(&verdicts, |luid| adapter_name(&list, luid)) {
         Ok(notes) => notes.iter().for_each(|n| tracing::warn!("{n}")),
+        Err(e) if usable == Some(false) => bail!("{e}. Windows was still checking the adapter's address after {} s", ADDRESS_LIMIT.as_secs()),
         Err(e) => bail!("{e}"),
     }
     // With its own IPv6 address (TUN_IPV6), the ::/2 routes carry IPv6 for the internet into the adapter ahead of
@@ -318,20 +348,27 @@ pub async fn wait_tunnel(subnet: (Ipv4Addr, u8), skip: &[String], ipv6: bool, xr
     Ok(())
 }
 
-/// Waits up to ROUTE_LIMIT for Windows to route the IPv4 targets into the adapter with this LUID. Returns each
-/// target's route and the adapter list, for naming other interfaces.
-async fn read_routes(luid: u64, skip: &[String]) -> (Vec<(Ipv4Addr, Route)>, Vec<Adapter>) {
+/// Waits for Windows to route the IPv4 targets into the adapter with this LUID: up to ROUTE_LIMIT once the adapter's
+/// address can be used, and up to ADDRESS_LIMIT in all. Returns each target's route, the adapter list for naming other
+/// interfaces, and whether the address was usable in the end.
+async fn read_routes(luid: u64, skip: &[String]) -> (Vec<(Ipv4Addr, Route)>, Vec<Adapter>, Option<bool>) {
     let targets: Vec<Ipv4Addr> = IPV4_TARGETS.into_iter().filter(|ip| !skip.iter().any(|s| s.trim_end_matches("/32") == ip.to_string())).collect();
+    let own = list_adapters().await.into_iter().find(|a| a.luid == luid).and_then(|a| a.ipv4.first().map(|(ip, _)| *ip));
     let t1 = Instant::now();
-    let verdicts = loop {
+    let mut usable_at = None;
+    let (verdicts, usable) = loop {
         let verdicts: Vec<(Ipv4Addr, Route)> = targets.iter().map(|ip| (*ip, route_verdict(best_route(IpAddr::V4(*ip)), luid))).collect();
+        let usable = own.and_then(|ip| address_usable(luid, ip));
+        if usable != Some(false) {
+            usable_at.get_or_insert_with(Instant::now);
+        }
         // Routes go in all at once, so one target routed into the adapter means they're in place.
-        if verdicts.iter().any(|(_, r)| *r == Route::Tunnel) || t1.elapsed() >= ROUTE_LIMIT {
-            break verdicts;
+        if verdicts.iter().any(|(_, r)| *r == Route::Tunnel) || !keep_waiting(t1.elapsed(), usable_at.map(|t| t.elapsed())) {
+            break (verdicts, usable);
         }
         tokio::time::sleep(Duration::from_millis(25)).await;
     };
-    (verdicts, list_adapters().await)
+    (verdicts, list_adapters().await, usable)
 }
 
 /// What the route check does for OpenVPN on its own.
@@ -359,7 +396,7 @@ pub async fn check_ovpn_routes(redirects_ipv4: bool, luid: u64, skip: &[String])
         return Ok(());
     }
     let t0 = Instant::now();
-    let (verdicts, list) = read_routes(luid, skip).await;
+    let (verdicts, list, _) = read_routes(luid, skip).await;
     let notes = judge_ovpn_routes(&verdicts, |luid| adapter_name(&list, luid))?;
     notes.iter().for_each(|n| tracing::warn!("{n}"));
     tracing::info!("OpenVPN's routes lead into its adapter (checked in {} ms)", t0.elapsed().as_millis());
@@ -401,6 +438,17 @@ mod tests {
         assert_eq!(own_adapter(&[adapter(OWN_ADAPTER, true, &[Ipv4Addr::new(172, 20, 0, 1)])], SUBNET, false), AdapterState::Foreign(vec![Ipv4Addr::new(172, 20, 0, 1)]));
         assert_eq!(own_adapter(&[adapter(OWN_ADAPTER, true, &[Ipv4Addr::new(172, 19, 0, 1)])], SUBNET, false), AdapterState::Ready(7));
         assert_eq!(own_adapter(&[adapter(OWN_ADAPTER, true, &[Ipv4Addr::new(172, 19, 0, 2)])], SUBNET, false), AdapterState::Ready(7));
+    }
+
+    #[test]
+    fn a_route_is_waited_for_while_windows_checks_the_address() {
+        let s = Duration::from_secs;
+        assert!(keep_waiting(s(4), None), "Windows 7 takes about 3 s");
+        assert!(!keep_waiting(ADDRESS_LIMIT, None));
+        assert!(keep_waiting(s(5), Some(s(1))), "the routes get their time after it");
+        assert!(!keep_waiting(ROUTE_LIMIT, Some(ROUTE_LIMIT)), "an address usable at once waits no longer than before");
+        #[cfg(windows)]
+        assert_eq!(address_usable(u64::MAX, Ipv4Addr::new(192, 0, 2, 1)), None);
     }
 
     #[test]

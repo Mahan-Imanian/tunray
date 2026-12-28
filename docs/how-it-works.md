@@ -35,7 +35,39 @@ While a test runs, the list ranks servers fastest first as results arrive.
 A server is only marked failed if a second, calmer try fails too. Outside a
 test, servers keep their place, also when you connect or switch, until you
 change the sort.
-Settings › Testing can remove servers that failed once a full test finishes;
+
+After the delay, a real test moves a little data through each server that
+answered (`tester::check_flow`): it downloads 64 KB from
+`speed.cloudflare.com/__down` and uploads 32 KB to `speed.cloudflare.com/__up`
+on one connection. Filters in Iran often let a connection's first packets
+through and then stall it, and a delay test of two tiny requests fits inside
+that. A download that starts and then gets nothing new for 5 seconds, or an
+upload that gets no answer within 6 seconds after the download worked, fails
+the server. A download that is still arriving after 15 seconds is only slow, so
+the delay stands. When the download gets no answer at all, as with a server that
+refuses speed test sites, the
+check says nothing and the delay stands. Failover races and the look back at a
+group that was left skip the check, since they need the fastest answer.
+
+A TLS or REALITY server over TCP that fails the first try gets its second
+try three ways at once, each in its own Xray: as it is, with the plain split
+of the TLS hello, and with F&F for TLS servers (`antifilter::Step`). Only
+ways that change how it's dialled under the current settings run. The first
+that works in that order is saved with the server's result, and from then on
+every core gets the server that way (`Inner::ready`): tests, connects,
+races and the service. A later second try that works as it is clears it, and
+so do a test you start, which finds each server's way in again, and a change
+to the split settings.
+Servers whose link carries its own splits, and servers behind an entry server,
+whose connection the network never sees, get the usual second try.
+
+Results are kept per network (`daemon/net_results.rs`). Each minute the engine
+works out a salted hash of the network, the same key the WARP search uses.
+When it changes, the results in use are put away under the network that was
+left, and the new network's results, or none, come back. Up to 8 networks are
+kept besides the current one, and the one left longest ago goes first. The
+first network known after an update keeps the results already there.
+Settings › Testing can remove the servers that failed in a full test once it finishes;
 that step is skipped when no server worked, so a dropped connection never
 empties the list.
 
@@ -332,7 +364,17 @@ everything, and permits above it let through:
   administrator-only folders are let through,
 - DHCP, DHCPv6 and IPv6 neighbour discovery,
 - the local network (private, link-local and multicast ranges), when **Let the
-  local network through** is on.
+  local network through** is on,
+- the addresses of one server, outgoing only, while **Test a server outside VPN
+  mode** is on.
+
+A direct test is never saved. The engine asks the service for it by address
+(protocol version 9), at most 4 public addresses for at most 15 minutes, and
+refuses the server in use and its entry server. The service ends it when its
+time is up, on Stop and with the kill switch. Windows still routes apps into
+the tunnel, so a test program has to bind to the physical adapter to leave
+outside it. `vpnctl direct-test on|off|status` is the same switch from the
+command line.
 
 The block starts with the first start that asks for it and stays through a
 replaced session, a failed start, a failed check after going live and Xray
@@ -405,10 +447,16 @@ the engine fills it into the copy of the server it sends to the service.
 (`host:443,20000-30000`) or from `mport`, keeps it tidied in the server's
 extras with `hop-interval`, and puts the first port in the server's port. The
 list is part of the server's id, so the same server with another port list is
-another server. The outbound gets Xray's `udphop` mask first in
-`finalmask.udp`, ahead of salamander, with the ports and an interval (30
+another server. The outbound gets Xray's `udphop` mask last in
+`finalmask.udp`, after the obfuscation, with the ports and an interval (30
 seconds by default, 5 seconds at least). Xray then dials a new port from the
-list at each interval.
+list at each interval. Salamander with a packet size range is gecko, as in
+Xray's own config.
+
+**mKCP seeds and headers.** Xray 26 keeps mKCP's seed and header type as masks
+in `finalmask.udp`: the seed's encryption, or the plain format without one,
+then the header (`antifilter::kcp_masks`). TunRay writes them there from links,
+Clash files and v2rayN.
 
 **Servers with `insecure=1`.** Xray 26 refuses `allowInsecure`, so TunRay
 leaves it out and such servers fail their certificate check. Their test and
@@ -420,17 +468,20 @@ On yes, the engine saves it as the server's `pcs` pin, which Xray checks as
 self-signed, and any other is refused. A subscription update carries the pin
 over to the fresh copy of the server while its link still has `insecure=1`
 and no `pcs` of its own. Hysteria2 shows its certificate over
-QUIC, which this doesn't read, so those servers need a link with `pcs`. While
+QUIC, which this doesn't read, so those servers need a link with `pinSHA256` or `pcs`. While
 the kill switch blocks traffic, the certificate can't be read.
 
 **WARP over MASQUE.** Adding a WARP server makes a new P-256 key on this PC
 and registers it with Cloudflare's WARP API (`api.cloudflareclient.com`) in
 two requests: one makes a device, the next sets its MASQUE key. The answer
 gives the endpoint's public key and the tunnel's IPv4 and IPv6 addresses.
-The engine first asks directly, and if that fails while a session runs, once
-more through the session's SOCKS port. A direct request that fails is tried at two
-other Cloudflare addresses with the same host name, since some networks block
-the usual ones. The server becomes an Xray `masque`
+The engine first asks directly. When that fails or takes longer than 2 seconds,
+it also asks two other Cloudflare addresses with the same host name, 2 seconds
+apart, since some networks block the usual ones. After 4 seconds it asks
+through a throwaway Xray too, whose `freedom` outbound splits the TLS hello
+(`warp::split_relay`), since some networks in Iran block the sign-up by reading
+it. The first answer is used. If they all fail while a session runs, it asks once
+more through the session's SOCKS port. The server becomes an Xray `masque`
 outbound with `masqueSettings.warp` holding the keys and addresses, at
 `162.159.198.2:443` for HTTP/2 (TLS with ALPN `h2`) or `162.159.198.1:443`
 for HTTP/3. Over IPv6 those are `[2606:4700:103::2]:443` and
@@ -457,16 +508,20 @@ the internet line itself, so its Xray processes are bound to the network adapter
 and go past a connected VPN. Saved WARP keys are used again, and new ones are
 registered only when there are none or nothing got through with the old ones.
 
-1. Search: up to 6 rounds of 28 tries at once, 4.5 seconds each. A round has 14
+1. Search: up to 8 rounds of 30 tries, one every 1.2 seconds, without waiting
+   for the round before. The first round starts with what worked on this network
+   before. A round has 12
    WireGuard tries (random addresses in WARP's 7 ranges, each on another port,
-   with the random-packet opener), 12 HTTP/2 tries (the usual address and random
+   with the random-packet opener), 10 HTTP/2 tries (the usual address and random
    ones in `162.159.198.0/24` and `162.159.199.0/24`, half with `chatgpt.com` as
-   the SNI and half with other names) and 2 HTTP/3 tries. A try counts when the
-   test address answers through it. It stops early once enough of each kind
-   work, or a kind has failed for 3 rounds.
+   the SNI and half with other names) and 8 HTTP/3 tries. A try has 4.5 seconds
+   and counts when the test address answers through it. The search ends when 3
+   of each kind work, 2 seconds after one kind has 3, or 4 seconds after the
+   first answer.
 2. Confirm: up to 3 candidates of each kind connect 3 more times from fresh
-   Xray processes.
-3. Upload: each kind's best sends up to 4 MB, for at most about 5 seconds, to
+   Xray processes: MASQUE all at once, WireGuard one after another, since
+   connections with the same key cut each other off. Two misses rule one out.
+3. Upload: each kind's best sends up to 4 MB, for a few seconds, to
    `speed.cloudflare.com/__up`, because some networks let a connection start and
    then slow or cut it.
 
@@ -504,6 +559,14 @@ the other modes. A restart counts as running only once Xray itself listens on
 its port, checked the same way as the first start. A restart that fails that
 check counts as another stop, so a core that can't come back ends the
 connection with a message instead of showing as connected.
+
+When a connect fails and the network check blames the server, the server is
+marked as failed. If TunRay had picked it (`connect_auto`) and Recover on its
+own is on, the engine tests the likely stand-ins once
+(`daemon/fallback.rs`), the same ones a recovery would race, and connects to
+the best. It stops if you do anything else meanwhile, when there is no internet,
+and while the kill switch blocks. A failed WARP server starts the WARP search
+instead when **Keep WARP working on every network** is on.
 
 The engine's link to the VPN-mode service can drop while the service keeps
 VPN mode running. The engine then asks the service again every 2 seconds and
@@ -548,6 +611,21 @@ connection then goes back to the server the user was on, or to the fastest of
 its group if that one is still down. Leaving again within 15 minutes of the
 last time doubles the wait, up to 10 minutes. Picking a server or
 disconnecting ends it.
+
+Every move the engine makes by itself first passes the switching rules
+(`daemon/switching.rs`): the race above, the way back, a move to a faster
+server, the next server after a failed connect, retries under a kill-switch
+block and connecting to the fastest at launch. Servers known to break a rule
+aren't tested. The others are asked for `https://1.1.1.1/cdn-cgi/trace` through
+their own test core (`TestOptions::country`), and an answer with a country the
+rules leave out doesn't count. An unreadable country counts as left out
+when a rule depends on it. Countries that were read are kept in
+`countries.json`; a name (`vpn-core/src/country.rs`) only decides what is worth
+testing, and stands in under a kill-switch block, where nothing can be tested.
+WARP counts as the user's own country. "Same" means the server the user picked,
+also after several moves. The exit read after each connect checks a server the
+engine picked once more, and if its country breaks the rules the race runs again
+without it, at most once a minute.
 
 Switching between Xray servers changes the running core instead of starting
 a new one. The core's API has no listener of its own; the engine reaches it
@@ -627,6 +705,22 @@ it leaves out is removed like one the provider dropped. TunRay uses the Rust
 pattern, so no pattern can stall an update. If the filter leaves nothing, the
 update fails with a message and the servers stay as they were.
 
+**Device ids.** Panels such as Remnawave and PasarGuard can limit how many
+devices use a subscription and count them by an `x-hwid` header. TunRay sends
+that header only for a subscription with **Send a device id** on. The value is
+the first 16 bytes of a SHA-256 over a random secret and the provider's host
+name, so it stays the same for one provider and differs between providers. It
+holds nothing about the PC. The secret is made the first time an id is needed,
+kept in `device-id.json` and left out of backups. A reply that says the header
+is missing or the limit is reached (`x-hwid-not-supported`,
+`x-hwid-max-devices-reached`, or PasarGuard's 403 text) becomes a message that
+says so, and any placeholder servers in it are left out.
+
+**Open-in-app links.** `<app>://import/<address>`, and `install-config`,
+`install-sub` and `import-remote-profile` with a `url` parameter, are read as
+the subscription inside them (`parse::import_link`). Only `http://` and
+`https://` addresses are taken.
+
 ## Backups
 
 **Settings › Backup › Save a backup** writes `tunray-backup-<date>-<time>.json`
@@ -659,8 +753,9 @@ file go through the same checks as a change made in the window.
   so an empty file or one from a newer TunRay can't empty your list.
 
 The new state is built in memory, then saved file by file, subscriptions
-first and the server list last. Each save keeps the previous file as `.bak`,
-as every save does. If a file can't be saved, the restore says which one.
+first and the server list last. Before a Replace, the current list is saved
+as a backup in Downloads (`RestoreReport.kept`), so restoring that file undoes
+it. Each save also keeps the previous file as `.bak`, as every save does. If a file can't be saved, the restore says which one.
 
 ## Share links
 
@@ -716,7 +811,7 @@ reinstall TunRay or use App ports or Whole PC.
 
 | Where | What |
 |---|---|
-| `%LOCALAPPDATA%\app.tunray.desktop\` | Servers, subscriptions, settings, test results, the local-port password and a small rotating log. `window.json` holds the window's place and size, the tray menu's text in your language, the ids of the servers you used lately and the global shortcuts. The app registers those shortcuts with Windows itself, so they work while the window is unloaded in the tray. |
+| `%LOCALAPPDATA%\app.tunray.desktop\` | Servers, subscriptions, settings, test results (`network-results.json` holds those of other networks, `countries.json` the countries read through your servers and your own), the local-port password, the secret device ids are made from (`device-id.json`, only once a subscription sends one) and a small rotating log. `window.json` holds the window's place and size, the tray menu's text in your language, the ids of the servers you used lately and the global shortcuts. The app registers those shortcuts with Windows itself, so they work while the window is unloaded in the tray. |
 | `%ProgramData%\TunRay\` | The service's copy of Xray and its VPN-mode config, writable only by SYSTEM and Administrators. |
 
 ## Network requests
@@ -732,16 +827,33 @@ opened after more than an hour, and every 6 hours, it asks GitHub for
 in the background and installed only if its signature matches the key built
 into the app, when you choose Restart to update. While the kill switch is on,
 the service looks up server names over HTTPS from Cloudflare (`1.1.1.1`) and
-Google (`8.8.8.8`), outside the tunnel. When you run a speed test, it
+Google (`8.8.8.8`), outside the tunnel. When Windows can't find a
+subscription's address, or takes longer than 4 seconds, the engine looks that
+name up at the same two (`vpn-core/src/doh.rs`), over HTTPS first and with
+plain DNS when that gets no answer. Real tests download 64 KB from and
+upload 32 KB to Cloudflare's speed test through each server that answers,
+unless Settings › Testing › Check that data flows is off. When you run a speed test, it
 downloads from Cloudflare's speed test (`speed.cloudflare.com`) or the address
 set in Settings › Testing, through the servers being tested. The WARP setup
 gets keys from Cloudflare and sends it test data. After each connect or
 switch, and for **New IP**, the engine reads the address and country sites see
 from Cloudflare (`https://1.1.1.1/cdn-cgi/trace`) through the connection
-(`daemon/exit.rs`), unless a rule sends that address out directly or blocks it. **Trust
+(`daemon/exit.rs`), unless a rule sends that address out directly or blocks it. While
+a switching rule needs countries, real tests read the same address through each
+server that answers. With "Never switch to my own country" on and no country
+set by hand, the engine also reads it directly, only while VPN mode is off, no other
+VPN is on and nothing is blocked: at start, after a network change and every 6
+hours, or 5 minutes after a try that failed. **Trust
 certificate** opens one direct TLS connection to that server to read its
-certificate. It makes no other
-requests: no telemetry, accounts or other IP lookups.
+certificate. **Check services** opens `web.telegram.org`, `www.youtube.com/generate_204`,
+`www.instagram.com` and `api.openai.com/v1/models` through one server, without
+following redirects; 403 and 451 count as refusing the country
+(`tester::check_services`). **Find a clean Cloudflare address** starts one
+Xray with the server at 96 addresses from Cloudflare's published IPv4 ranges
+(`cfscan::RANGES`), keeping its domain as SNI and Host, and runs the normal
+real test through each. It makes no other
+requests: no telemetry, accounts or other IP lookups. A subscription download
+carries a device id only when **Send a device id** is on for it.
 
 ## When a connection fails
 

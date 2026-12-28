@@ -43,13 +43,24 @@ impl ServerCertVerifier for Recorder {
     }
 }
 
-/// A TLS server over TCP whose link turns certificate checks off and pins nothing. Hysteria2 shows its certificate
-/// over QUIC, which this can't read.
-pub fn can_pin(p: &Profile) -> bool {
+/// A TLS server over TCP whose link turns certificate checks off, so the certificate it shows can be trusted, again
+/// after it changed. Hysteria2 shows its certificate over QUIC, which this can't read.
+pub fn trustable(p: &Profile) -> bool {
     let tcp = matches!(p.transport, Transport::Tcp { .. } | Transport::Ws { .. } | Transport::Grpc { .. } | Transport::HttpUpgrade { .. } | Transport::Xhttp { .. });
-    tcp && !matches!(p.protocol, Protocol::Hysteria2 { .. } | Protocol::Wireguard { .. } | Protocol::OpenVpn { .. })
-        && matches!(p.security, Security::Tls { allow_insecure: true, .. })
-        && !p.extra.get("pcs").is_some_and(|v| !v.trim().is_empty())
+    tcp && !matches!(p.protocol, Protocol::Hysteria2 { .. } | Protocol::Wireguard { .. } | Protocol::OpenVpn { .. }) && matches!(p.security, Security::Tls { allow_insecure: true, .. })
+}
+
+/// Marks a pin the user set through TunRay, never one the provider's link brought. Kept out of share links.
+pub const USER_PIN: &str = "pcs-user";
+
+/// Such a server whose pin the user set, so they may trust a new certificate in its place.
+pub fn user_pinned(p: &Profile) -> bool {
+    trustable(p) && p.extra.get("pcs").is_some_and(|v| !v.trim().is_empty()) && p.extra.get(USER_PIN).is_some_and(|v| v == "1")
+}
+
+/// Such a server that pins nothing yet.
+pub fn can_pin(p: &Profile) -> bool {
+    trustable(p) && !p.extra.get("pcs").is_some_and(|v| !v.trim().is_empty())
 }
 
 /// A link that turns certificate checks off, which Xray no longer does, with nothing pinned in their place.
@@ -60,7 +71,7 @@ pub fn insecure_unpinned(p: &Profile) -> bool {
 /// What a failed test or connect of such a server says. The app translates each as a whole sentence.
 pub const INSECURE_REASON: &str =
     "This link turns certificate checks off (insecure=1), which Xray no longer allows. Trust the server's certificate from its menu, or ask your provider for a link with pcs.";
-pub const INSECURE_REASON_NO_PIN: &str = "This link turns certificate checks off (insecure=1), which Xray no longer allows. Ask your provider for a link with pcs.";
+pub const INSECURE_REASON_NO_PIN: &str = "This link turns certificate checks off (insecure=1), which Xray no longer allows. Ask your provider for a link with pinSHA256 or pcs.";
 
 /// The reason to show for a failed test or connect, when the link's insecure=1 is the likely cause.
 pub fn insecure_reason(p: &Profile) -> Option<&'static str> {
@@ -101,6 +112,17 @@ pub async fn fetch_sha256(p: &Profile, timeout: Duration) -> Result<String> {
 pub fn normalize_sha256(v: &str) -> Option<String> {
     let h: String = v.trim().chars().filter(|c| *c != ':').collect::<String>().to_ascii_lowercase();
     (h.len() == 64 && h.bytes().all(|c| c.is_ascii_hexdigit())).then_some(h)
+}
+
+/// Hysteria2 links pin the certificate as `pinSHA256`, which Xray takes as `pcs`. A value that isn't a SHA-256 is left
+/// alone, since Xray refuses a config with one.
+pub fn adopt_hysteria_pin(p: &mut Profile) {
+    if !matches!(p.protocol, Protocol::Hysteria2 { .. }) || p.extra.get("pcs").is_some_and(|v| !v.trim().is_empty()) {
+        return;
+    }
+    if let Some(pin) = p.extra.get("pinSHA256").and_then(|v| normalize_sha256(v)) {
+        p.extra.insert("pcs".into(), pin);
+    }
 }
 
 #[cfg(test)]

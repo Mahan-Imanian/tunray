@@ -12,6 +12,7 @@ use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::de::DeserializeOwned;
 
@@ -43,6 +44,8 @@ pub struct Store {
     dir: PathBuf,
     // One lock for loads and saves, so two saves never write the same temp file at once.
     state: Mutex<State>,
+    /// The last ticket handed out. Outside `state`, whose lock is held while a file is written.
+    ticket: AtomicU64,
     #[cfg(test)]
     fault: Mutex<Option<Fault>>,
 }
@@ -52,8 +55,7 @@ struct State {
     held: HashMap<String, Held>,
     /// Files whose bytes on disk are known to load, so the old version is worth keeping as `.bak`.
     good: HashSet<String>,
-    /// The last ticket handed out, and the newest one saved for each file.
-    ticket: u64,
+    /// The newest ticket saved for each file.
     saved: HashMap<String, u64>,
 }
 
@@ -62,6 +64,7 @@ impl Store {
         Self {
             dir,
             state: Mutex::new(State::default()),
+            ticket: AtomicU64::new(0),
             #[cfg(test)]
             fault: Mutex::new(None),
         }
@@ -142,9 +145,7 @@ impl Store {
     /// A place in the order of saves, taken while the data is copied. A save made later with an older ticket than
     /// the file already has is skipped, so a slow one can't bring old data back.
     pub fn ticket(&self) -> u64 {
-        let mut st = self.state();
-        st.ticket += 1;
-        st.ticket
+        self.ticket.fetch_add(1, Ordering::SeqCst) + 1
     }
 
     /// Writes `name` so that a crash or a failed write at any point leaves either the old or the new complete file.
