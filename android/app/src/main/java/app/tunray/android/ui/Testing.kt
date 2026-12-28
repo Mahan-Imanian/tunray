@@ -89,7 +89,7 @@ internal fun RowScope.Testing(race: Race, reach: Dp) {
     val won = race.over && race.best != null
     val large = largeText()
     val width = if (large) 22.dp else reach
-    if (won) Bars(0, width = width) else Reaching(width)
+    if (race.speed && !large) Gauge(race.best?.speed?.bytesPerSec ?: 0, reach + 4.dp) else if (won) Bars(0, width = width) else Reaching(width)
     Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
         Text(if (won) t("Fastest") else race.title(), color = if (race.best == null) scheme.onSurface else scheme.onSurfaceVariant, style = (if (race.best == null) type.titleMedium else type.labelMedium).tabular, maxLines = if (large) 2 else 1, overflow = TextOverflow.Ellipsis)
         AnimatedContent(race.best, Modifier.fillMaxWidth(), {

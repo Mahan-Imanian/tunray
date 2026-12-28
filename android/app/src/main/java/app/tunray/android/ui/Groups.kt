@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.FirstBaseline
@@ -75,6 +76,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.log10
 import kotlin.math.roundToInt
 
 val JOIN = 2.dp
@@ -138,6 +140,28 @@ internal val Outcome?.answered get() = this?.takeIf { it.ok }?.ms
 /** Bars that keep reaching up, for anything the app is working on. */
 @Composable
 fun Reaching(width: Dp = 22.dp, color: Color = MaterialTheme.colorScheme.primary) = Bars(null, ink = color, beat = rememberBeat(true), width = width)
+
+/** A speedometer: the needle swings to [bytesPerSec] and the dial fills up behind it. Each step of ten is as wide, up to 1000 Mbps. */
+@Composable
+fun Gauge(bytesPerSec: Long, size: Dp) {
+    val part by animateFloatAsState((log10(1 + bytesPerSec * 8 / 1e6) / 3).toFloat().coerceIn(0f, 1f), spring(.62f, 90f), label = "gauge")
+    val color = MaterialTheme.colorScheme.primary
+    val track = MaterialTheme.colorScheme.onSurface.copy(alpha = .12f)
+    val needle = MaterialTheme.colorScheme.onSurface
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width * .1f
+        val at = Offset(w / 2, w / 2)
+        val box = Size(this.size.width - w, this.size.height - w)
+        val style = Stroke(w, cap = StrokeCap.Round)
+        drawArc(track, 135f, 270f, false, at, box, style = style)
+        if (part > .005f) drawArc(color, 135f, 270f * part.coerceAtMost(1f), false, at, box, style = style)
+        rotate(135f + 270f * part) {
+            val long = this.size.width * .31f
+            drawLine(needle, center, center + Offset(long, 0f), w * .75f, StrokeCap.Round)
+        }
+        drawCircle(needle, w * .95f)
+    }
+}
 
 @Composable
 fun Ring(left: Float, size: Dp = 20.dp) {

@@ -510,8 +510,8 @@ private fun Traffic(h: HomeState, onOpen: () -> Unit) {
 
 @Composable
 private fun Flow(label: String, icon: Int, now: Long, total: Long?, trail: List<Long>, color: Color, modifier: Modifier, shape: Shape) {
-    // One unit for the whole line, so the number doesn't change its shape with every second.
-    val mega = maxOf(now, trail.maxOrNull() ?: 0) * 8 >= 1_000_000
+    // The last few seconds pick the unit, so the number doesn't change its shape with every second.
+    val mega = maxOf(now, trail.takeLast(4).maxOrNull() ?: 0) * 8 >= 1_000_000
     val said = listOfNotNull(label, speed(now, mega), total?.let { t("{size} in total", "size" to bytes(it)) }).joinToString(", ")
     Card(modifier.clearAndSetSemantics { contentDescription = said }, shape) {
         if (!largeText()) Trail(trail, color, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(36.dp))
@@ -584,7 +584,7 @@ private fun waiting(h: HomeState, focus: Focus): Pair<String, String> {
         h.link == Link.None -> t("Waiting for the internet to come back") to if (h.status == Status.Reconnecting) hold else t("TunRay goes on by itself when it does.")
         h.status == Status.Reconnecting -> (focus.shown?.group?.takeIf { it.isNotEmpty() }?.let { t("Trying every server in {name}", "name" to iso(groupName(it))) } ?: t("Trying your other servers")) to hold
         testing != null -> t("Testing {done} of {total}", "done" to testing.done, "total" to testing.total) to t("Then the fastest one connects")
-        h.s.conn.targetId == null -> t("Finding the fastest server") to t("Then the fastest one connects")
+        focus.shown == null -> t("Finding the fastest server") to t("Then the fastest one connects")
         else -> t("Checking that the server answers") to t("This takes a few seconds")
     }
 }
@@ -630,10 +630,12 @@ private fun SpeedCard(model: AppModel, h: HomeState) {
     val label = if (model.speedTesting) t("Uses up to {mb} MB", "mb" to settings.number("speed_mb", 10)) else t("Download speed, tested just now")
     val said = label + ", " + speed(bytes)
     Card(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = said; if (!model.speedTesting) liveRegion = LiveRegionMode.Polite }) {
-        if (!largeText() && flow.trail.size > 1) Trail(flow.trail.map { it.down }, MaterialTheme.colorScheme.primary, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp))
-        Column(Modifier.padding(16.dp, 12.dp)) {
+        val dial = !largeText()
+        if (dial && flow.trail.size > 1) Trail(flow.trail.map { it.down }, MaterialTheme.colorScheme.primary, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp))
+        if (dial) Box(Modifier.align(Alignment.CenterEnd).padding(end = 16.dp)) { Gauge(bytes, 64.dp) }
+        Column(Modifier.padding(16.dp, 12.dp).padding(end = if (dial) 76.dp else 0.dp)) {
             Row(Modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-                Glyph(R.drawable.ic_chevron_double_down, size = 16.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!dial) Glyph(R.drawable.ic_speedometer, size = 16.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             // Nothing has arrived yet, which isn't a speed of zero.
@@ -701,7 +703,7 @@ private fun Actions(model: AppModel, h: HomeState, focus: Focus, pick: Pick, fai
             if (h.status == Status.Blocked) Action(R.drawable.ic_power, t("Disconnect"), t("Disconnect and let traffic out")) { model.onDisconnect() } else apps,
         ) else listOf(
             test,
-            Action(R.drawable.ic_chevron_double_down, if (model.speedTesting) t("Testing…") else t("Speed test"), t("Test speed"), !busy && !model.speedTesting && testing == null, model.speedTesting) {
+            Action(R.drawable.ic_speedometer, if (model.speedTesting) t("Testing…") else t("Speed test"), t("Test speed"), !busy && !model.speedTesting && testing == null, model.speedTesting) {
                 if (h.status == Status.On) model.testConnection() else quickest(s).let { ids -> if (ids.size > 1) speeds = ids else if (ids.isNotEmpty()) model.test(ids, "speed") }
             },
             if (h.status == Status.On && focus.live?.warp != null) Action(R.drawable.ic_arrow_path, t("New IP"), t("New IP address")) { model.newWarpIp() }

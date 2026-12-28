@@ -454,7 +454,7 @@ private fun Tests(modifier: Modifier, within: Group?, best: Boolean, onBest: () 
                 face(R.drawable.ic_signal, if (named != null) t("Test") else t("Test all"), scheme.primary)
             }
             JoinedButton(false, true, 24.dp, scheme.surfaceContainerHigh, scheme.onSurface, part, t("Test speed"), onClick = onSpeed) {
-                face(R.drawable.ic_chevron_double_down, t("Speed"), scheme.primary)
+                face(R.drawable.ic_speedometer, t("Speed"), scheme.primary)
             }
         }
     }
@@ -627,7 +627,7 @@ private fun Picking(n: Int, onClose: () -> Unit, onDelay: () -> Unit, onSpeed: (
         IconAction(R.drawable.ic_x_mark, t("Cancel"), onClick = onClose)
         Text(t("{n} selected", "n" to n), Modifier.weight(1f).padding(start = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleLarge.tabular, maxLines = 1)
         IconAction(R.drawable.ic_signal, t("Test delay"), onClick = onDelay)
-        IconAction(R.drawable.ic_chevron_double_down, t("Test speed"), onClick = onSpeed)
+        IconAction(R.drawable.ic_speedometer, t("Test speed"), onClick = onSpeed)
         IconAction(R.drawable.ic_document_duplicate, t("Copy links"), onClick = onCopy)
         IconAction(R.drawable.ic_trash, t("Remove"), tint = MaterialTheme.colorScheme.error, onClick = onRemove)
     }
