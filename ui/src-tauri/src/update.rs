@@ -217,23 +217,26 @@ async fn check_once(app: &AppHandle, proxy: Option<Url>) -> Result<Option<Update
     match tokio::time::timeout(CHECK_TIMEOUT, updater(app, proxy)?.check()).await {
         // The latest release has no update file (older releases), so there is nothing to offer.
         Ok(Err(tauri_plugin_updater::Error::ReleaseNotFound)) => Ok(None),
-        // Nor does it have one for this system, such as a release with only the Windows files.
-        Ok(Err(tauri_plugin_updater::Error::TargetNotFound(_) | tauri_plugin_updater::Error::TargetsNotFound(_))) => Ok(None),
+        // It is newer and has no file for this system.
+        Ok(Err(tauri_plugin_updater::Error::TargetNotFound(_) | tauri_plugin_updater::Error::TargetsNotFound(_))) => Err(NO_FILE.into()),
         Ok(r) => r.map_err(|e| e.to_string()),
         Err(_) => Err("timed out".into()),
     }
 }
 
+const NO_FILE: &str = "A newer TunRay is out, but it can't update itself here. Download it from TunRay's page on GitHub.";
+
 /// Direct first; if that fails and a server is connected, through TunRay itself.
 async fn find(app: &AppHandle) -> Result<Option<Update>, String> {
     let direct = check_once(app, None).await;
-    if direct.is_ok() {
+    if direct.is_ok() || direct.as_ref().is_err_and(|e| e == NO_FILE) {
         return direct;
     }
-    if let Some(p) = local_proxy(app).await
-        && let Ok(found) = check_once(app, Some(p)).await
-    {
-        return Ok(found);
+    if let Some(p) = local_proxy(app).await {
+        match check_once(app, Some(p)).await {
+            Err(e) if e != NO_FILE => {}
+            r => return r,
+        }
     }
     Err("Couldn't reach GitHub. Check your connection and try again.".into())
 }

@@ -35,6 +35,14 @@ fn start_engine() -> Result<(), String> {
     system::spawn_engine(&bin).map_err(|e| format!("Couldn't start the engine: {e}"))
 }
 
+/// Puts the system proxy back at sign-in, which the engine does.
+#[cfg(unix)]
+pub fn restore_proxy() {
+    if let Some(bin) = engine_path() {
+        let _ = std::process::Command::new(bin).arg("--restore-proxy").status();
+    }
+}
+
 #[tauri::command]
 pub fn get_autostart() -> bool {
     system::autostart()
@@ -319,7 +327,7 @@ mod system {
             let ours = std::fs::read(bundled_engine()?.join(name)).ok()?;
             Some(std::fs::read(Path::new(SERVICE_DIR).join(name)).ok()? == ours)
         };
-        ["tunray-svc", "tunrayd"].iter().all(|n| same(n) == Some(true))
+        Path::new("/Library/LaunchDaemons/app.tunray.svc.plist").exists() && ["tunray-svc", "tunrayd"].iter().all(|n| same(n) == Some(true))
     }
 
     #[cfg(target_os = "macos")]

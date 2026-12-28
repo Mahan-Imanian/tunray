@@ -11,6 +11,7 @@ import { openLink } from './backend'
 import { ago } from './rows'
 import { t } from './i18n'
 import { highlights, takeOutcome, updateActions, useUpdates } from './updates'
+import { vpnServiceReady } from './vpnService'
 import type { Request } from './types'
 
 const SWITCH_CLS = 'data-checked:bg-[var(--accent)]'
@@ -135,7 +136,7 @@ export function UpdateCard() {
   )
 }
 
-export function UpdateOutcome({ call, engineReady }: { call: (req: Request) => Promise<unknown>; engineReady: boolean }) {
+export function UpdateOutcome({ call, engineReady, vpn }: { call: (req: Request) => Promise<unknown>; engineReady: boolean; vpn: boolean }) {
   const u = useUpdates()
   const ready = u != null && engineReady
   useEffect(() => {
@@ -147,10 +148,11 @@ export function UpdateOutcome({ call, engineReady }: { call: (req: Request) => P
         duration: 6000,
         action: { label: t('What’s new'), onClick: () => openLink(`https://github.com/Mahan-Imanian/tunray/releases/tag/v${o.version}`) },
       })
-      if (o.reconnect) void call({ type: 'connect', id: o.reconnect }).catch(() => {})
+      const id = o.reconnect
+      if (id) void (async () => (!vpn || (await vpnServiceReady())) && call({ type: 'connect', id }))().catch(() => {})
     } else {
       toast.error(t('The update to {v} didn’t finish', { v: o.version }), { description: t('TunRay is still on {v}. Try again from Settings › About.', { v: u?.current ?? '' }), duration: ERROR_MS })
     }
-  }, [ready, call, u])
+  }, [ready, call, u, vpn])
   return null
 }
