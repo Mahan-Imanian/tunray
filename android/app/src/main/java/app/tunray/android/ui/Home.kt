@@ -61,6 +61,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -747,10 +748,14 @@ private fun Quick(model: AppModel, h: HomeState, focus: Focus, pick: Pick, title
         }
         val row = rememberLazyListState()
         val first = best.first().id
-        LaunchedEffect(first) { if (h.race != null && !row.isScrollInProgress) row.requestScrollToItem(0) }
+        val fastest = !focus.idle || pick.server != null
+        // A card that comes in before the others stays in view, unless the row was scrolled by hand.
+        val scrolled = remember { booleanArrayOf(false) }
+        LaunchedEffect(row) { snapshotFlow { row.isScrollInProgress }.collect { if (!it) scrolled[0] = row.canScrollBackward } }
+        LaunchedEffect(first, fastest) { if ((h.race != null || !scrolled[0]) && !row.isScrollInProgress) row.requestScrollToItem(0) }
         LazyRow(Modifier.fillMaxWidth(), row, contentPadding = side, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // Connect already goes there while nothing else is picked.
-            if (!focus.idle || pick.server != null) item("fastest") {
+            if (fastest) item("fastest") {
                 QuickCard(Modifier, t("Fastest"), focus.best?.real.answered, t("Fastest server"), { model.use(Pick(focus.scope)) }) { Glyph(R.drawable.ic_bars, size = 24.dp, tint = MaterialTheme.colorScheme.primary) }
             }
             items(best, { it.id }) { server ->

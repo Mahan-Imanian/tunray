@@ -83,6 +83,17 @@ class ServersTest {
     }
 
     @Test
+    fun `Fastest comes first in Quick switch once connected`() {
+        val all = (1..9).map { server("Server $it", 60 + it) }
+        var h by mutableStateOf(app.tunray.android.ui.HomeState(Snapshot(all), Status.Off, app.tunray.android.vpn.Link.Wifi))
+        compose.setContent { TunRayTheme(false) { app.tunray.android.ui.Frame(model) { wide -> app.tunray.android.ui.HomeContent(model, wide, h) } } }
+        compose.waitForIdle()
+        h = h.copy(s = Snapshot(all, conn = Conn(Phase.On, "Server 1", since = System.currentTimeMillis())), status = Status.On)
+        compose.waitForIdle()
+        assertTrue(compose.onNodeWithContentDescription("Fastest server", substring = true).getUnclippedBoundsInRoot().left.value >= 0f)
+    }
+
+    @Test
     fun `a message goes with a tap, a swipe or its button`() {
         var undone = 0
         compose.setContent { TunRayTheme(false) { app.tunray.android.ui.Frame(model.also { it.open(Tab.Rules) }) {} } }
