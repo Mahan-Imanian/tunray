@@ -11,7 +11,7 @@ versions may change behaviour and settings.
 
 - TunRay for Android 7.0 and later, as one APK for every phone. It runs the same engine and Xray 26.11.9 over Android's own VPN, and has subscriptions, links, QR codes, delay and speed tests, group-first recovery, WARP, per-app rules, presets for Iranian, Chinese and Russian sites, a Quick Settings tile, and English, Persian, Russian and Chinese. It has no OpenVPN. It isn't in a release yet. [docs/android.md](docs/android.md) covers it.
 
-## [0.3.0] - 2026-12-28
+## [0.3.0] - 2026-12-29
 
 ### Added
 
