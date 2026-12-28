@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -45,12 +47,15 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -74,6 +79,7 @@ import app.tunray.android.looksLikeSite
 import app.tunray.android.t
 import app.tunray.android.vpn.Tunnel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -209,7 +215,11 @@ private fun WhereTo(rules: List<Rule>) {
     Column(Modifier.bringIntoViewRequester(sight).padding(top = 12.dp), Arrangement.spacedBy(8.dp)) {
         val host = site.trim().substringAfter("://").substringBefore('/').lowercase()
         // The answer comes in under the field, so it has to be above the keyboard too.
-        LaunchedEffect('.' in host) { if ('.' in host) sight.bringIntoView() }
+        val keyboard = WindowInsets.ime
+        val density = LocalDensity.current
+        LaunchedEffect('.' in host) {
+            if ('.' in host) snapshotFlow { keyboard.getBottom(density) }.collectLatest { if (it > 0) { withFrameNanos {}; sight.bringIntoView() } }
+        }
         val hit = rules.firstOrNull { it.enabled && covers(it.match, host) }
         Field(site, t("Where would a site go?"), "example.com", null, plain = true) { site = it }
         if ('.' in host) Prose(
