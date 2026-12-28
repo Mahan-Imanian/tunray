@@ -16,6 +16,8 @@ use crate::killswitch::{Cond, Family, FilterSpec, Firewall, Layer};
 const KILL: &str = "com.apple/100.TunRayKill";
 const GUARD: &str = "com.apple/110.TunRayGuard";
 const GROUP: &str = "_tunray";
+const DIRECT_TEST: &str = "direct test";
+const NO_LOOKUPS: &str = "block return out quick proto { tcp, udp } from any to any port { 53, 853 }\n";
 
 /// pf counts who needs it on. This is TunRay's claim, given back when neither anchor is in use.
 static CLAIM: Mutex<(Option<String>, [bool; 2])> = Mutex::new((None, [false; 2]));
@@ -69,7 +71,17 @@ fn own_passes() -> String {
 
 fn kill_rules(filters: &[FilterSpec]) -> String {
     let mut text = own_passes();
-    for f in filters.iter().filter(|f| f.permit) {
+    let (tested, rest): (Vec<_>, Vec<_>) = filters.iter().filter(|f| f.permit).partition(|f| f.name.ends_with(DIRECT_TEST));
+    pass(&mut text, &tested);
+    // pf stops at the first `quick` match, so the local network's pass would let lookups to the router by the guard.
+    text.push_str(NO_LOOKUPS);
+    pass(&mut text, &rest);
+    text.push_str("block return out quick all\nblock drop in quick all\n");
+    text
+}
+
+fn pass(text: &mut String, filters: &[&FilterSpec]) {
+    for f in filters {
         let (dir, family) = (if f.layer == Layer::Connect { "out" } else { "in" }, if f.family == Family::V4 { "inet" } else { "inet6" });
         let remote = |net: String| if f.layer == Layer::Connect { format!("from any to {net}") } else { format!("from {net} to any") };
         let rule = match f.conds.as_slice() {
@@ -81,9 +93,11 @@ fn kill_rules(filters: &[FilterSpec]) -> String {
             _ => continue,
         };
         text.push_str(&format!("pass {dir} quick {family} {rule}\n"));
+        // Without this, turning the switch on cuts the connections already open on the local network.
+        if matches!(f.conds.as_slice(), [Cond::RemoteV4(..) | Cond::RemoteV6(..)]) {
+            text.push_str(&format!("pass {dir} quick {family} proto tcp {rule} flags A/A no state\n"));
+        }
     }
-    text.push_str("block return out quick all\nblock drop in quick all\n");
-    text
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -97,7 +111,7 @@ pub struct Guard {
 fn guard_rules(g: &Guard) -> String {
     let mut text = own_passes();
     if g.dns {
-        text.push_str("block return out quick proto { tcp, udp } from any to any port { 53, 853 }\n");
+        text.push_str(NO_LOOKUPS);
     }
     if g.ipv6 {
         text.push_str("block return out quick inet6 from any to 2000::/3\n");
@@ -132,7 +146,7 @@ fn direct(filters: &[FilterSpec]) -> Vec<IpAddr> {
         Cond::RemoteV6(a, 128) => Some(IpAddr::V6(*a)),
         _ => None,
     };
-    filters.iter().filter(|f| f.name.ends_with("direct test")).flat_map(|f| f.conds.iter().filter_map(one)).collect()
+    filters.iter().filter(|f| f.name.ends_with(DIRECT_TEST)).flat_map(|f| f.conds.iter().filter_map(one)).collect()
 }
 
 impl Firewall for Pf {
@@ -167,6 +181,8 @@ mod tests {
     fn the_block_comes_last_and_lan_only_when_allowed() {
         let rules = |allow_lan| kill_rules(&filters(&KillPlan { allow_lan, tunnels: vec![7], apps: Vec::new(), direct: vec!["203.0.113.7".parse().unwrap()] }));
         assert!(rules(false).ends_with("block return out quick all\nblock drop in quick all\n"));
+        let (tested, lookups, lan) = (rules(true).find("203.0.113.7"), rules(true).find("port { 53, 853 }"), rules(true).find("192.168.0.0/16"));
+        assert!(tested < lookups && lookups < lan && tested.is_some());
         assert!(!rules(false).contains("192.168.0.0/16") && rules(true).contains("pass out quick inet from any to 192.168.0.0/16"));
     }
 

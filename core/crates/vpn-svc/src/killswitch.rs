@@ -175,6 +175,11 @@ pub trait Firewall: Send {
     fn apply(&mut self, filters: &[FilterSpec]) -> Result<()>;
     /// Removes every filter.
     fn clear(&mut self);
+    /// False when something else took the filters away.
+    #[cfg(target_os = "linux")]
+    fn present(&self) -> bool {
+        true
+    }
 }
 
 /// What a Start with the kill switch needs.
@@ -296,6 +301,17 @@ impl KillSwitch {
         let changed = self.on.is_some();
         self.tunnels = luids;
         Ok(changed)
+    }
+
+    /// Puts the filters back when something else removed them. True when it did.
+    #[cfg(target_os = "linux")]
+    pub fn restore_if_gone(&mut self) -> Result<bool> {
+        let Some(e) = self.on.clone() else { return Ok(false) };
+        if self.fw.present() {
+            return Ok(false);
+        }
+        self.fw.apply(&filters(&self.plan(&e, &self.tunnels)))?;
+        Ok(true)
     }
 
     pub fn release(&mut self) {

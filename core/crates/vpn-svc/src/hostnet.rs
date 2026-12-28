@@ -4,6 +4,7 @@
 
 use std::net::{IpAddr, Ipv4Addr};
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 
 use anyhow::{Context, Result, bail};
 use vpn_core::netenv::is_own;
@@ -154,31 +155,116 @@ pub fn tunnel_resolver(subnet: Ipv4Addr) -> Ipv4Addr {
 
 /// Holds lookups, and IPv6 when the adapter has none, inside the tunnel while a session is up. Dropping it lets go.
 pub struct LeakGuard {
-    adapter: &'static str,
+    id: u64,
 }
 
-impl LeakGuard {
-    /// Lookups go to `resolver` through `adapter`. What can't be held is logged, and the session goes on.
-    pub fn hold(adapter: &'static str, resolver: Ipv4Addr, ipv6: bool) -> Self {
+struct Holding {
+    id: u64,
+    adapter: &'static str,
+    resolver: Ipv4Addr,
+    ipv6: bool,
+    #[cfg(target_os = "linux")]
+    ways_out: Vec<String>,
+}
+
+/// The guard in force and the last id given out. A newer guard takes over the same rules, so an older one that ends
+/// late leaves them alone.
+static HOLDING: Mutex<(u64, Option<Holding>)> = Mutex::new((0, None));
+
+impl Holding {
+    fn apply(&self) {
         let pointed = has_resolver()
-            && match set_dns(adapter, &[resolver.to_string()]) {
+            && match set_dns(self.adapter, &[self.resolver.to_string()]) {
                 Ok(()) => true,
                 Err(e) => {
                     tracing::warn!("the system's resolver couldn't be pointed at the tunnel: {e:#}");
                     false
                 }
             };
-        if let Err(e) = (crate::firewall::Guard { dns: true, ipv6, redirect_dns: (!pointed).then_some(resolver) }).apply() {
+        let guard = crate::firewall::Guard {
+            dns: true,
+            ipv6: self.ipv6,
+            redirect_dns: (!pointed).then_some(self.resolver),
+            #[cfg(target_os = "linux")]
+            forwarded_dns: Some((self.resolver, self.ways_out.clone())),
+        };
+        if let Err(e) = guard.apply() {
             tracing::warn!("traffic outside the tunnel couldn't be held back: {e:#}");
         }
-        Self { adapter }
+    }
+}
+
+/// The adapters with a default route of their own, which lead around the tunnel.
+#[cfg(target_os = "linux")]
+fn ways_out() -> Vec<String> {
+    let mut found: Vec<String> =
+        ["-4", "-6"].iter().filter_map(|f| run("ip", &[f, "route", "show", "default"]).ok()).flat_map(|t| t.lines().filter_map(|l| after(l, "dev").map(str::to_string)).collect::<Vec<_>>()).collect();
+    found.retain(|n| !is_own(n) && !n.contains(['"', '\\', '*']));
+    found.sort();
+    found.dedup();
+    found
+}
+
+/// Xray came back on a new adapter, which took the resolver setting of the old one with it.
+#[cfg(target_os = "linux")]
+pub fn hold_again() {
+    let t0 = std::time::Instant::now();
+    while t0.elapsed() < std::time::Duration::from_secs(10) {
+        {
+            let held = HOLDING.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(h) = &held.1 else { return };
+            if vpn_core::netenv::adapters().unwrap_or_default().iter().any(|a| a.name == h.adapter && a.up) {
+                h.apply();
+                return;
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    tracing::warn!("Xray's new adapter didn't come up, so lookups may fail until VPN mode reconnects");
+}
+
+/// Keeps the guard to the adapters in use, and puts it back when another tool emptied the firewall. True when it did
+/// the latter.
+#[cfg(target_os = "linux")]
+pub fn restore_if_gone() -> bool {
+    let mut held = HOLDING.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(h) = held.1.as_mut() else { return false };
+    let (ways, gone) = (ways_out(), !crate::firewall::Guard::present());
+    // Without a network there is no way around the tunnel either.
+    if gone || (!ways.is_empty() && ways != h.ways_out) {
+        h.ways_out = ways;
+        h.apply();
+    }
+    gone
+}
+
+impl LeakGuard {
+    /// Lookups go to `resolver` through `adapter`. What can't be held is logged, and the session goes on.
+    pub fn hold(adapter: &'static str, resolver: Ipv4Addr, ipv6: bool) -> Self {
+        let mut held = HOLDING.lock().unwrap_or_else(|e| e.into_inner());
+        held.0 += 1;
+        let h = Holding {
+            id: held.0,
+            adapter,
+            resolver,
+            ipv6,
+            #[cfg(target_os = "linux")]
+            ways_out: ways_out(),
+        };
+        h.apply();
+        let id = h.id;
+        held.1 = Some(h);
+        Self { id }
     }
 }
 
 impl Drop for LeakGuard {
     fn drop(&mut self) {
-        unset_dns(self.adapter);
-        crate::firewall::Guard::clear();
+        let mut held = HOLDING.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(h) = held.1.take_if(|h| h.id == self.id) {
+            unset_dns(h.adapter);
+            crate::firewall::Guard::clear();
+        }
     }
 }
 

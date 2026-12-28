@@ -822,6 +822,10 @@ impl Controller {
                         me.gave_up(generation, reason).await;
                         return;
                     }
+                    #[cfg(target_os = "linux")]
+                    Ok(CoreEvent::Started { .. }) => {
+                        tokio::task::spawn_blocking(crate::hostnet::hold_again);
+                    }
                     Ok(_) => {}
                     Err(broadcast::error::RecvError::Lagged(_)) => continue,
                     Err(_) => return,
@@ -936,10 +940,33 @@ impl Controller {
         }
     }
 
+    /// Another tool that empties the firewall, such as a restart of the nftables service, takes TunRay's rules too.
+    #[cfg(target_os = "linux")]
+    fn restore_firewall(&self) {
+        // Bound first: the guard must be gone before the arms run.
+        let r = self.kill().restore_if_gone();
+        match r {
+            Ok(true) => tracing::warn!("something removed the kill switch's rules, so they were set again"),
+            Ok(false) => {}
+            Err(e) => tracing::warn!("the kill switch's rules are gone and couldn't be set again: {e:#}"),
+        }
+        if crate::hostnet::restore_if_gone() {
+            tracing::warn!("something removed the leak guard's rules, so they were set again");
+        }
+    }
+
     /// Keeps the kill switch's adapters current, and ends the block once no client has had the pipe open for
     /// ENGINE_GRACE.
     async fn watch_kill(self: Arc<Self>) {
+        #[cfg(target_os = "linux")]
+        let mut looked = std::time::Instant::now();
         loop {
+            #[cfg(target_os = "linux")]
+            if looked.elapsed() >= Duration::from_secs(5) {
+                looked = std::time::Instant::now();
+                let me = self.clone();
+                let _ = tokio::task::spawn_blocking(move || me.restore_firewall()).await;
+            }
             let released = self.kill().release_if_engine_gone(std::time::Instant::now());
             if released {
                 tracing::warn!("no TunRay app has had the service pipe open for {} s, so the kill switch is off", crate::killswitch::ENGINE_GRACE.as_secs());
