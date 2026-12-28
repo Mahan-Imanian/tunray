@@ -131,7 +131,7 @@ transport, address and port you choose, without looking.
 - The VPN stays open while it moves, so apps don't fall back to your plain
   connection in between.
 - **Settings › Automatic switching** decides which countries and groups TunRay may
-  move to by itself. It never picks your own country unless you allow it, which
+  move to by itself, and which servers **Fastest** may choose. It never picks your own country unless you allow it, which
   leaves out WARP too, since WARP keeps your country. A server you pick yourself
   always connects.
 - When the phone loses its internet or changes networks, TunRay waits for the
