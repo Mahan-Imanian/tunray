@@ -33,6 +33,7 @@ fn start_engine(data: PathBuf, libs: PathBuf, exports: PathBuf, out: mpsc::Sende
     android::set_exports(exports);
     let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).thread_name("tunray").enable_all().build()?;
     let _inside = runtime.enter();
+    vpn_core::decoy::start();
     let daemon = Daemon::new(data, CoreStore::new(libs));
     daemon.start_background();
     let client = Client::new(daemon.clone(), move |line| out.send(line).is_ok());

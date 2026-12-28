@@ -5,7 +5,6 @@
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::os::windows::io::AsRawSocket;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -14,7 +13,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tokio::task::JoinSet;
 
-use super::{NAME, REAL_ADAPTER, Relay, tls, win};
+use super::{NAME, REAL_ADAPTER, Relay, sys, tls};
 
 const COPY: usize = 64 * 1024;
 const CONNECT: Duration = Duration::from_secs(5);
@@ -35,11 +34,12 @@ const HOP_SLACK: Duration = Duration::from_millis(150);
 /// sites on every address of its own.
 const CLOUDFLARE: IpAddr = IpAddr::V4(Ipv4Addr::new(188, 114, 99, 0));
 
-/// Windows' numbers of a connection came with Windows 10 1703. Without them there's no telling when the decoy left.
+/// Whether the system reports on its connections. Without that there's no telling when the decoy left. Windows has it
+/// since Windows 10 1703.
 pub fn supported() -> bool {
     static YES: LazyLock<bool> = LazyLock::new(|| {
         let Ok(l) = std::net::TcpListener::bind("127.0.0.1:0") else { return false };
-        l.local_addr().and_then(std::net::TcpStream::connect).is_ok_and(|s| win::info(s.as_raw_socket()).is_some())
+        l.local_addr().and_then(std::net::TcpStream::connect).is_ok_and(|s| sys::info(sys::raw(&s)).is_some())
     });
     *YES
 }
@@ -168,7 +168,7 @@ async fn index_of(adapter: String) -> Result<Option<u32>> {
     }
     tokio::task::spawn_blocking(move || {
         let name = if adapter == REAL_ADAPTER { crate::netenv::physical_adapter(&crate::netenv::adapters()?) } else { Some(adapter) };
-        name.map(|n| win::adapter_index(&n).with_context(|| format!("no adapter named {n}"))).transpose()
+        name.map(|n| sys::adapter_index(&n).with_context(|| format!("no adapter named {n}"))).transpose()
     })
     .await?
 }
@@ -288,10 +288,10 @@ fn socket(t: Try, ttl: Option<u8>) -> Result<TcpSocket> {
     let v6 = t.to.is_ipv6();
     let s = if v6 { TcpSocket::new_v6() } else { TcpSocket::new_v4() }?;
     if let Some(i) = t.adapter {
-        win::bind_adapter(s.as_raw_socket(), i, v6)?;
+        sys::bind_adapter(sys::raw(&s), i, v6)?;
     }
     if let Some(ttl) = ttl {
-        win::set_ttl(s.as_raw_socket(), ttl, v6)?;
+        sys::set_ttl(sys::raw(&s), ttl, v6)?;
     }
     Ok(s)
 }
@@ -339,7 +339,7 @@ async fn attempt(t: Try, hello: &[u8]) -> Result<(TcpStream, Vec<u8>)> {
         let s = s?;
         let hop = distance(t, &slot, Some(s.local_addr()?.ip())).await.or(hop)?;
         let ttl = hop.hops.checked_sub(hop.margin).filter(|n| *n > 0).context("the server is too near for a decoy")?;
-        win::keep_alive(s.as_raw_socket());
+        sys::keep_alive(sys::raw(&s));
         match say_hello(t, s, hello, ttl).await {
             Ok((s, Heard::Server(first))) => return Ok((s, first)),
             Ok((_, Heard::Decoy)) => {
@@ -360,17 +360,16 @@ async fn attempt(t: Try, hello: &[u8]) -> Result<(TcpStream, Vec<u8>)> {
 }
 
 async fn say_hello(t: Try, s: TcpStream, hello: &[u8], ttl: u8) -> Result<(TcpStream, Heard)> {
-    let info = win::info(s.as_raw_socket()).context("no numbers of the connection")?;
-    let rtt = Duration::from_micros(info.RttUs as u64);
-    let p = tls::plan(hello, NAME, MOST.min(info.Mss as usize)).context("this hello can't be split for a decoy")?;
+    let info = sys::info(sys::raw(&s)).context("no numbers of the connection")?;
+    let p = tls::plan(hello, NAME, MOST.min(info.mss)).context("this hello can't be split for a decoy")?;
     let theirs = tls::session_id(&p.decoy).map(<[u8]>::to_vec);
     let s = Arc::new(s);
     // Held until the bytes are out, even when this attempt is dropped meanwhile.
     let held = s.clone();
-    tokio::task::spawn_blocking(move || win::send_decoy(held.as_raw_socket(), &p.real, p.decoy, &p.tail, ttl, t.to.is_ipv6(), t.settle)).await??;
+    tokio::task::spawn_blocking(move || sys::send_decoy(sys::raw(&held), &p.real, p.decoy, &p.tail, ttl, t.to.is_ipv6(), t.settle)).await??;
     let mut s = Arc::into_inner(s).context("the connection is still in use")?;
     let mut first = Vec::with_capacity(4096);
-    let silent = Duration::from_secs(1).max(4 * rtt);
+    let silent = Duration::from_secs(1).max(4 * info.rtt);
     // The session id is in the first 76 bytes.
     while first.len() < 76 && first.first().is_none_or(|b| *b == 0x16) {
         ensure!(tokio::time::timeout(silent, s.read_buf(&mut first)).await.context("silence after the decoy")?? > 0, "closed after the decoy");
