@@ -6,7 +6,7 @@
 //! itself.
 
 use std::io::{Error, Result};
-use std::os::windows::io::RawSocket;
+use std::os::windows::io::{AsRawSocket, RawSocket};
 use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
@@ -17,6 +17,10 @@ use windows_sys::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
 /// How long the decoy may take to leave.
 const LEAVE: Duration = Duration::from_secs(1);
 const SEND_BUFFER: i32 = 1 << 20;
+
+pub fn raw(s: &impl AsRawSocket) -> RawSocket {
+    s.as_raw_socket()
+}
 
 fn last() -> Error {
     // SAFETY: no arguments.
@@ -70,14 +74,20 @@ pub fn keep_alive(s: RawSocket) {
 }
 
 /// Windows' own numbers of a connection. Windows 10 1703 and later.
-pub fn info(s: RawSocket) -> Option<TCP_INFO_v0> {
+pub struct Info {
+    pub rtt: Duration,
+    pub mss: usize,
+    sent: u64,
+}
+
+pub fn info(s: RawSocket) -> Option<Info> {
     let version = 0u32;
     // SAFETY: plain integers.
     let mut out: TCP_INFO_v0 = unsafe { std::mem::zeroed() };
     let mut n = 0u32;
     // SAFETY: the buffers outlive the call and their sizes are right.
     let r = unsafe { WSAIoctl(s as SOCKET, SIO_TCP_INFO, (&raw const version).cast(), 4, (&raw mut out).cast(), size_of::<TCP_INFO_v0>() as u32, &mut n, std::ptr::null_mut(), None) };
-    (r == 0).then_some(out)
+    (r == 0).then(|| Info { rtt: Duration::from_micros(out.RttUs as u64), mss: out.Mss as usize, sent: out.BytesOut })
 }
 
 /// Memory Windows still sends from. It's freed when Windows is done with it, which closing the socket brings about too.
@@ -153,7 +163,7 @@ pub fn send_decoy(s: RawSocket, real: &[u8], decoy: Vec<u8>, tail: &[u8], low: u
     let until = Instant::now() + LEAVE;
     let left = loop {
         match info(s) {
-            Some(i) if i.BytesOut - before.BytesOut >= n as u64 => break true,
+            Some(i) if i.sent - before.sent >= n as u64 => break true,
             Some(_) if Instant::now() < until => std::thread::sleep(Duration::from_micros(500)),
             _ => break false,
         }

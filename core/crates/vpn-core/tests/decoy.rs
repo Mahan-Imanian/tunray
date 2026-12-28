@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
-#![cfg(windows)]
+#![cfg(any(windows, target_os = "linux", target_os = "android"))]
 //! The decoy against a filter that blocks by name. Needs a Linux VM or WSL that runs `decoy_lab/up.sh` as root:
 //! `DECOY_LAB=<its address> DECOY_CERT=<the printed hash> cargo test --test decoy -- --ignored --nocapture`.
+//! On Linux and Android, `DECOY_XRAY` names the Xray to use, and `decoy_lab/beside.sh` runs the lab next to the test.
 
 use std::time::{Duration, Instant};
 
@@ -17,11 +18,16 @@ fn start() {
     vpn_core::decoy::start();
 }
 
+fn xray() -> std::path::PathBuf {
+    let store = || vpn_core::xray::core::CoreStore::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../cores")).active_binary().unwrap().1;
+    std::env::var_os("DECOY_XRAY").map_or_else(store, Into::into)
+}
+
 #[test]
 fn a_marked_server_goes_through_the_relay_with_its_hello_whole() {
     use vpn_core::xray::config::*;
     start();
-    let relay = vpn_core::decoy::relay().expect("this Windows reports on connections");
+    let relay = vpn_core::decoy::relay().expect("the system reports on its connections");
     let p = vpn_core::parse::parse_link("trojan://pw@cdn.example:443?sni=real.example&type=ws&host=real.example#t").unwrap();
     let marked = Step::Decoy.apply(&p);
     let check = |cfg: &serde_json::Value, tag: &str, adapter: &str| {
@@ -51,7 +57,7 @@ fn a_marked_server_goes_through_the_relay_with_its_hello_whole() {
 #[ignore]
 async fn a_blocked_server_answers_through_the_decoy() {
     let (lab, cert) = (std::env::var("DECOY_LAB").unwrap(), std::env::var("DECOY_CERT").unwrap());
-    let bin = vpn_core::xray::core::CoreStore::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../cores")).active_binary().unwrap().1;
+    let bin = xray();
     let at = |port: u16| {
         let link = format!("vless://1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10@{lab}:{port}?type=tcp&security=tls&sni=blocked.test&fp=chrome&pcs={cert}&encryption=none#lab");
         vpn_core::parse::parse_link(&link).unwrap()
