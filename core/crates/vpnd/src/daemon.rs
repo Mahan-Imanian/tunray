@@ -1761,9 +1761,11 @@ impl Daemon {
         // TunRay may move to the server under test by itself, or disconnect, which ends the test in the service too.
         let ended = {
             let inner = self.inner.lock().await;
-            let live = inner.vpn.as_ref().map(|v| v.0.id.clone());
+            let live = inner.vpn.as_ref().map(|v| &v.0);
             let mut d = self.direct.lock().unwrap_or_else(|e| e.into_inner());
-            let over = d.as_ref().is_some_and(|d| inner.phase == ConnPhase::Off || live.as_ref() == Some(&d.id));
+            // Another server of the list can have the same address.
+            let same = |id: &str, live: &Profile| live.id == id || inner.profiles.iter().any(|p| p.id == id && p.address.eq_ignore_ascii_case(&live.address));
+            let over = d.as_ref().is_some_and(|d| inner.phase == ConnPhase::Off || live.is_some_and(|l| same(&d.id, l)));
             over && d.take().is_some()
         };
         if ended && let Some(link) = self.svc.lock().await.clone().filter(|l| l.alive()) {
@@ -4514,8 +4516,9 @@ impl Daemon {
     /// blocking everything else. The server in use is refused: odd test traffic could get its address blocked.
     pub async fn direct_test(self: &Arc<Self>, id: Option<String>, minutes: Option<u32>) -> Result<Vec<String>> {
         let Some(id) = id else {
-            let was = self.direct.lock().unwrap_or_else(|e| e.into_inner()).take();
-            if was.is_some() {
+            let on = self.direct.lock().unwrap_or_else(|e| e.into_inner()).is_some();
+            if on {
+                // The app keeps showing it as on when the service couldn't be told.
                 self.svc_call(vpn_svc::proto::Request::DirectTest { addresses: Vec::new(), secs: 0 }).await?;
                 self.push_log("info", "app", "The direct test is off".into());
             }
@@ -4529,6 +4532,7 @@ impl Daemon {
             }
             let find = |id: &str| inner.profiles.iter().find(|p| p.id == id).cloned();
             let live = inner.vpn.as_ref().map(|v| v.0.clone()).context("VPN mode isn't on")?;
+                *self.direct.lock().unwrap_or_else(|e| e.into_inner()) = None;
             let entry = vpn_core::chain::dialled(&inner.with_entry(&live));
             (find(&id).context("That server is no longer in your list")?, [live, entry])
         };
