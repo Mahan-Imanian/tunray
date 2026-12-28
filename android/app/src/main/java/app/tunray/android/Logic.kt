@@ -214,14 +214,14 @@ data class Race(val done: Int, val total: Int, val answered: List<Server> = empt
     val over get() = done >= total
 }
 
-fun raceOf(s: Snapshot, since: Long): Race? = s.testing?.takeIf { !it.background && it.kind == "real" && it.total > 1 }?.let { test ->
+fun raceOf(s: Snapshot, since: Long, asked: Set<String> = emptySet()): Race? = s.testing?.takeIf { !it.background && it.kind == "real" && it.total > 1 }?.let { test ->
     val fresh = s.servers.filter { (it.testedAt ?: 0) >= since }
-    Race(test.done, test.total, fresh.filter { it.real?.ok == true }.byDelay(), fresh.filter { it.real?.failed == true }.map { it.id }.toSet(), fresh.sortedBy { it.testedAt }, waitingIn(s, test.total, fresh))
+    Race(test.done, test.total, fresh.filter { it.real?.ok == true }.byDelay(), fresh.filter { it.real?.failed == true }.map { it.id }.toSet(), fresh.sortedBy { it.testedAt }, waitingIn(s, test.total, fresh, asked))
 }
 
-/** The engine only counts a test, so its servers are known when the count fits the whole list or one group. */
-private fun waitingIn(s: Snapshot, total: Int, fresh: List<Server>): List<Server> {
-    val all = if (s.servers.size == total) s.servers else s.servers.groupBy { it.group }.values.singleOrNull { it.size == total } ?: return emptyList()
+/** The engine only counts a test, so its servers are known when the count fits what the app [asked] for, the whole list or one group. */
+private fun waitingIn(s: Snapshot, total: Int, fresh: List<Server>, asked: Set<String>): List<Server> {
+    val all = if (s.servers.size == total) s.servers else if (asked.size == total && fresh.all { it.id in asked }) s.servers.filter { it.id in asked } else s.servers.groupBy { it.group }.values.singleOrNull { it.size == total } ?: return emptyList()
     val seen = fresh.mapTo(HashSet()) { it.id }
     return all.filter { it.id !in seen }.takeIf { it.size + fresh.size == total }.orEmpty()
 }

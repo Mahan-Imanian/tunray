@@ -245,6 +245,7 @@ class AppModel : ViewModel() {
     }
 
     fun test(ids: List<String>?, kind: String = "real") = run {
+        Engine.asked = ids.orEmpty().toSet()
         Engine.request("test") {
             if (ids != null) put("ids", JsonArray(ids.map(::JsonPrimitive)))
             put("kind", kind)

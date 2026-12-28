@@ -116,7 +116,10 @@ class MotionTest {
         }
         var now by mutableStateOf(race(0))
         compose.setContent { TunRayTheme(false) { androidx.compose.foundation.layout.Column(Modifier.requiredSize(328.dp, 92.dp)) { app.tunray.android.ui.RaceHead(now, "Testing ${now.done} of 12"); app.tunray.android.ui.Wheel(now, Modifier.requiredSize(328.dp, 60.dp)) } } }
-        compose.mainClock.advanceTimeBy(200)
+        for (part in 1..3) {
+            compose.mainClock.advanceTimeBy(350)
+            compose.onRoot().captureRoboImage("build/screens/wheel-00-$part.png")
+        }
         for (n in 1..12) {
             compose.runOnUiThread { now = race(n) }
             for (part in 1..2) {

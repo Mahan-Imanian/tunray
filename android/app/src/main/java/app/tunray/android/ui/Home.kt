@@ -166,7 +166,7 @@ fun HomeScreen(model: AppModel, wide: Boolean) {
     LaunchedEffect(status) { if (status == Status.On) while (true) { model.trace(Engine.speeds.value); delay(1000) } else model.trail = emptyList() }
     // A first answer can come before this sees the test begin.
     val since = remember(s.testing == null) { System.currentTimeMillis() - 300 }
-    HomeContent(model, wide, HomeState(s, status, link, broken, home = home, race = remember(s, since) { raceOf(s, since) }, flowing = flowing))
+    HomeContent(model, wide, HomeState(s, status, link, broken, home = home, race = remember(s, since) { raceOf(s, since, Engine.asked) }, flowing = flowing))
 }
 
 /** What the words, the map and the buttons are about: the server in use, or the one Connect would take. */

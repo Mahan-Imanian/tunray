@@ -199,6 +199,17 @@ class LogicTest {
         assertEquals(2, reel.landed)
         reel.take(Race(3, 4, arrived = listOf(s("b", 9), s("a", 5), s("d", 7)), waiting = listOf(s("c"))))
         assertEquals(listOf("a", "b", "d", "c"), reel.cards.map { it.id })
+        // Cards further on stay where they are when one of them answers early.
+        val many = (0 until 26).map { "${Char(97 + it)}" }
+        reel.take(Race(0, 26, waiting = many.map { s(it) }))
+        reel.take(Race(1, 26, arrived = listOf(s("p", 9)), waiting = (many - "p").map { s(it) }))
+        assertEquals("p" + "bcdefghijklmno" + "a" + "qrstuvwxyz", reel.cards.joinToString("") { it.id })
+        // Before the first answer the wheel rolls, and the results start with the card it came to.
+        reel.take(Race(0, 26, waiting = many.map { s(it) }))
+        reel.at.floatValue = 3.2f
+        reel.take(Race(1, 26, arrived = listOf(s("d", 9)), waiting = (many - "d").map { s(it) }))
+        assertEquals("defghijklmnopqrstuvwxyzabc", reel.cards.joinToString("") { it.id })
+        assertEquals(.2f, reel.at.floatValue, .01f)
         // Another test starts from nothing.
         reel.take(Race(1, 2, arrived = listOf(s("x", 3))))
         assertEquals(listOf("x"), reel.cards.map { it.id })
@@ -209,6 +220,8 @@ class LogicTest {
         assertEquals(listOf("2", "3"), raceOf(Snapshot(list, testing = Testing("real", 1, 3)), 1_000)!!.waiting.map { it.id })
         assertEquals(4, raceOf(Snapshot(list, testing = Testing("real", 1, 5)), 1_000)!!.waiting.size)
         assertEquals(0, raceOf(Snapshot(list, testing = Testing("real", 1, 4)), 1_000)!!.waiting.size)
+        // Or when it is what the app asked for.
+        assertEquals(listOf("2", "4", "5"), raceOf(Snapshot(list, testing = Testing("real", 1, 4)), 1_000, setOf("1", "2", "4", "5"))!!.waiting.map { it.id })
     }
 
     @Test fun `likely servers are asked first`() {

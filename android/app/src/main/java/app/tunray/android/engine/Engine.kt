@@ -99,6 +99,9 @@ object Engine {
         if (saved is JsonObject && "routing" in saved) settings.value = saved else loadSettings()
     }
 
+    /** The servers the app last asked to test, since the engine only says how many there are. */
+    @Volatile var asked: Set<String> = emptySet()
+
     /** Asks the engine for something. Before it's up this waits, since it would never hear the question. */
     suspend fun request(type: String, fields: JsonObjectBuilder.() -> Unit = {}): JsonElement {
         if (type != "hello" && !ready.value) {

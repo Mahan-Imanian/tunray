@@ -58,6 +58,7 @@ import app.tunray.android.land
 import app.tunray.android.ms
 import app.tunray.android.t
 import app.tunray.android.unbroken
+import java.util.Collections
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -103,26 +104,61 @@ internal class Reel {
     var landed by mutableIntStateOf(0)
         private set
 
+    /** The card in the middle. Between two cards it is a fraction. */
+    val at = mutableFloatStateOf(0f)
     /** The time of the last frame, in seconds. */
     var clock = 0f
     /** Cards that turn over to another server, with what they showed and when it began. */
     val turned = HashMap<Int, Pair<Server, Float>>()
 
+    /** With enough cards to hide where it joins, the wheel is round. */
+    val round get() = cards.size > 2 * SIGHT + 1
+
+    /** The place in [cards] of a card on the wheel, or -1 where there is none. */
+    fun place(i: Int) = if (i in cards.indices) i else if (round) i.mod(cards.size) else -1
+
     fun take(race: Race) {
-        val before = cards
         val new = race.arrived.associateByTo(LinkedHashMap()) { it.id }
-        val old = cards.take(landed).filter { new.containsKey(it.id) || race.over }.map { new.remove(it.id) ?: it }
-        // A result for a card that is already in sight stays on that card.
-        val next = cards.drop(landed)
-        val line = ArrayList(old)
-        val near = next.take(4).map { it.id }
-        for (card in next) line += new.remove(card.id) ?: new.keys.firstOrNull { it !in near }?.let(new::remove) ?: break
-        line += new.values
-        landed = line.size
+        val fresh = race.done == 0 || !race.over && cards.take(landed).any { it.id !in new }
+        if (fresh && landed > 0) at.floatValue = 0f
+        val wait = race.waiting.associateBy { it.id }
+        val line = ArrayList<Server>()
+        var full = 0
+        if (!fresh) {
+            cards.take(landed).mapTo(line) { new.remove(it.id) ?: it }
+            full = line.size
+            cards.drop(landed).filterTo(line) { it.id in new || it.id in wait }
+            // While nothing had answered the wheel rolled on, so the results start with the card it has come to.
+            val rolled = at.floatValue.roundToInt()
+            if (full == 0 && rolled > 0 && line.size == cards.size && line.isNotEmpty() && new.isNotEmpty()) {
+                Collections.rotate(line, -rolled)
+                at.floatValue -= rolled
+            }
+        }
         val seen = line.mapTo(HashSet()) { it.id }
-        cards = line + race.waiting.filter { it.id !in seen }
-        if (race.done == 0) turned.clear()
-        for (i in cards.indices) if (i in before.indices && i >= landed - 3 && i <= landed + 3 && before[i].id != cards[i].id) turned[i] = before[i] to clock
+        race.waiting.filterTo(line) { it.id !in seen }
+        val before = ArrayList(line)
+        // A result takes the place of the next card, which goes to where that server was. The others stay as they are.
+        val spot = HashMap<String, Int>()
+        line.forEachIndexed { i, card -> spot[card.id] = i }
+        while (new.isNotEmpty()) {
+            val here = line.getOrNull(full)
+            // A server already in sight is left for its own turn as long as there are others.
+            val id = here?.id?.takeIf { it in new } ?: new.keys.firstOrNull { (spot[it] ?: Int.MAX_VALUE) > full + SIGHT } ?: new.keys.first()
+            val card = new.remove(id)!!
+            val from = spot[id]
+            if (from == null) line.add(full, card).also { for (i in full..line.lastIndex) spot[line[i].id] = i }
+            else {
+                if (from != full) line[from] = here!!.also { spot[it.id] = from }
+                line[full] = card
+                spot[id] = full
+            }
+            full++
+        }
+        landed = full
+        cards = line
+        if (fresh) turned.clear()
+        else for (i in cards.indices) if (i in before.indices && abs(i - landed) <= SIGHT && before[i].id != cards[i].id && (before[i].land == null || before[i].land != cards[i].land)) turned[i] = before[i] to clock
     }
 }
 
@@ -136,18 +172,20 @@ internal fun Wheel(race: Race, modifier: Modifier) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val reel = remember { Reel() }
+    val reel = remember { Reel().also { it.take(race); it.at.floatValue = it.landed.toFloat() } }
     remember(race) { reel.also { it.take(race) } }
     val lead = race.answered.firstOrNull()?.id
     val goal = (if (race.over && lead != null) reel.cards.indexOfFirst { it.id == lead } else reel.landed.coerceAtMost(reel.cards.lastIndex)).coerceAtLeast(0).toFloat()
     val goalNow by rememberUpdatedState(goal)
     val over by rememberUpdatedState(race.over)
-    val at = remember { mutableFloatStateOf(goal) }
+    val waits by rememberUpdatedState(race.done == 0)
+    val at = reel.at
     val frame = remember { mutableIntStateOf(0) }
     LaunchedEffect(still, goal) { if (still) at.floatValue = goal }
     LaunchedEffect(still) {
         if (still) return@LaunchedEffect
         var before = 0L
+        var pace = 0f
         while (true) withInfiniteAnimationFrameNanos { now ->
             val dt = if (before == 0L) 0f else ((now - before) / 1e9f).coerceAtMost(.06f)
             before = now
@@ -156,6 +194,12 @@ internal fun Wheel(race: Race, modifier: Modifier) {
                 reel.turned.values.removeAll { reel.clock - it.second > FLIP }
                 frame.intValue++
             }
+            if (waits && reel.round) {
+                pace += (ROLL - pace) * (1 - exp(-dt / .3f))
+                at.floatValue += pace * dt
+                return@withInfiniteAnimationFrameNanos
+            }
+            pace = 0f
             val gap = goalNow - at.floatValue
             // Hundreds of answers at once would only be a blur.
             if (gap > LONGEST) at.floatValue = goalNow - LONGEST
@@ -174,14 +218,16 @@ internal fun Wheel(race: Race, modifier: Modifier) {
         val near = at.floatValue
         val steady = Density(density, 1f)
         val span = ceil(REACH / TURN).toInt()
-        for (i in (near.toInt() - span..near.toInt() + span + 1).filter { it in cards.indices }.sortedByDescending { abs(it - near) }) {
-            val turn = (i - near) * TURN
+        for (on in (near.toInt() - span..near.toInt() + span + 1).sortedByDescending { abs(it - near) }) {
+            val i = reel.place(on)
+            val turn = (on - near) * TURN
+            if (i < 0) continue
             if (abs(turn) >= REACH) continue
             val flip = reel.turned[i]?.let { (old, since) -> old to ((reel.clock - since) / FLIP).coerceIn(0f, 1f) }
             val server = if (flip != null && flip.second < .5f) flip.first else cards[i]
             val done = i < reel.landed && server === cards[i]
             val delay = server.real.answered.takeIf { done }
-            val scale = cos(turn) * .86f + (1 - abs(i - near)).coerceAtLeast(0f) * .2f
+            val scale = cos(turn) * .86f + (1 - abs(on - near)).coerceAtLeast(0f) * .2f
             val side = (if (mirrored) -turn else turn)
             val clear = ((REACH - abs(turn)) * 2).coerceAtMost(1f) * if (done && delay == null) .3f else 1f
             val x = size.width / 2 + sin(side) * (size.width / 2 - 6.dp.toPx())
@@ -224,6 +270,12 @@ internal fun Wheel(race: Race, modifier: Modifier) {
 private const val TURN = .46f
 private const val REACH = 1.5f
 private const val LONGEST = 14f
+
+/** How many cards are seen on each side of the middle one. */
+private const val SIGHT = 3
+
+/** How fast the wheel rolls before the first answer, in cards a second. */
+private const val ROLL = 1.8f
 
 /** How long a card takes to turn over, in seconds. */
 private const val FLIP = .22f
