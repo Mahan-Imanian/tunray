@@ -268,6 +268,15 @@ pub enum Request {
     WatchTraffic {
         on: bool,
     },
+    /// Lets apps reach one saved server outside VPN mode for `minutes`, past the kill switch, to test it on the user's
+    /// own line. Without an id it ends. Never saved, and refused for the server in use. Replies with the server's
+    /// addresses.
+    DirectTest {
+        #[serde(default)]
+        id: Option<String>,
+        #[serde(default)]
+        minutes: Option<u32>,
+    },
     Shutdown,
 }
 
@@ -539,6 +548,16 @@ pub struct ConnView {
     /// The step an OpenVPN start in VPN mode has reached, while connecting. Missing otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stage: Option<StartStage>,
+    /// The server a direct test may reach outside VPN mode. Missing while none runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direct_test: Option<DirectTestView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DirectTestView {
+    pub id: String,
+    /// When it ends, in Unix ms.
+    pub until: u64,
 }
 
 /// A step of an OpenVPN start, shown under the server being connected to.

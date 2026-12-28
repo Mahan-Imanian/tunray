@@ -1104,6 +1104,8 @@ pub struct Daemon {
     /// the block get retried in the background. A Disconnect clears it, under the state lock, so a retry that checks
     /// it can't start VPN mode again after the user disconnected.
     live_under_block: std::sync::atomic::AtomicBool,
+    /// The running direct test. Kept in memory only, so it's off after every start.
+    direct: std::sync::Mutex<Option<DirectTestView>>,
     /// Failed test results not saved during this test run, because the kill switch blocked the test's traffic.
     unsaved_failures: std::sync::atomic::AtomicUsize,
     /// A speed test of the live connection is running.
@@ -1337,6 +1339,7 @@ impl Daemon {
             start_stage: Default::default(),
             block_retry: Default::default(),
             live_under_block: Default::default(),
+            direct: Default::default(),
             unsaved_failures: Default::default(),
             speed_current: Default::default(),
             traffic_watchers: Default::default(),
@@ -1666,6 +1669,7 @@ impl Daemon {
                 traffic: self.traffic.lock().ok().and_then(|t| t.1),
                 exit: (inner.phase == ConnPhase::On).then(|| self.exit_view(s.map(|s| s.profile.id.as_str()).or_else(|| inner.vpn.as_ref().map(|v| v.0.id.as_str())))).flatten(),
                 stage: (inner.phase == ConnPhase::Connecting).then(|| *self.start_stage.lock().unwrap_or_else(|e| e.into_inner())).flatten(),
+                direct_test: self.direct_view(inner),
             },
             warp_scan: self.warp_scan_view(),
             scout: self.scout_view(),
@@ -1754,6 +1758,17 @@ impl Daemon {
     }
 
     pub(crate) async fn broadcast_state(&self) {
+        // TunRay may move to the server under test by itself, or disconnect, which ends the test in the service too.
+        let ended = {
+            let inner = self.inner.lock().await;
+            let live = inner.vpn.as_ref().map(|v| v.0.id.clone());
+            let mut d = self.direct.lock().unwrap_or_else(|e| e.into_inner());
+            let over = d.as_ref().is_some_and(|d| inner.phase == ConnPhase::Off || live.as_ref() == Some(&d.id));
+            over && d.take().is_some()
+        };
+        if ended && let Some(link) = self.svc.lock().await.clone().filter(|l| l.alive()) {
+            tokio::spawn(async move { link.call(vpn_svc::proto::Request::DirectTest { addresses: Vec::new(), secs: 0 }).await });
+        }
         let snap = self.snapshot().await;
         let connecting = snap.conn.phase == ConnPhase::Connecting;
         self.hold_tests.send_if_modified(|h| std::mem::replace(h, connecting) != connecting);
@@ -4530,6 +4545,88 @@ impl Daemon {
         link.call(req).await
     }
 
+    /// The direct test as the app shows it: only while VPN mode and its kill switch run, and not past its end.
+    fn direct_view(&self, inner: &Inner) -> Option<DirectTestView> {
+        let on = inner.vpn.is_some() && inner.settings.kill_switch;
+        self.direct.lock().unwrap_or_else(|e| e.into_inner()).clone().filter(|d| on && now_ms() < d.until)
+    }
+
+    /// Every address of a server, looked up by the service, since Windows' own lookups are blocked.
+    async fn addresses_of(self: &Arc<Self>, p: &Profile) -> Result<Vec<std::net::IpAddr>> {
+        if let Ok(ip) = p.address.parse() {
+            return Ok(vec![ip]);
+        }
+        let v = self.svc_call(vpn_svc::proto::Request::Lookup { names: vec![p.address.clone()] }).await?;
+        let ips: Vec<_> = v["found"].as_object().into_iter().flat_map(|m| m.values()).filter_map(|x| x.as_array()).flatten().filter_map(|ip| ip.as_str()?.parse().ok()).collect();
+        if ips.is_empty() {
+            bail!("The server's address couldn't be looked up");
+        }
+        Ok(ips)
+    }
+
+    /// Lets apps reach one saved server outside VPN mode for a few minutes, or ends that. The kill switch keeps
+    /// blocking everything else. The server in use is refused: odd test traffic could get its address blocked.
+    pub async fn direct_test(self: &Arc<Self>, id: Option<String>, minutes: Option<u32>) -> Result<Vec<String>> {
+        let Some(id) = id else {
+            let was = self.direct.lock().unwrap_or_else(|e| e.into_inner()).take();
+            if was.is_some() {
+                self.svc_call(vpn_svc::proto::Request::DirectTest { addresses: Vec::new(), secs: 0 }).await?;
+                self.push_log("info", "app", "The direct test is off".into());
+            }
+            self.broadcast_state().await;
+            return Ok(Vec::new());
+        };
+        let (profile, live) = {
+            let inner = self.inner.lock().await;
+            if inner.phase != ConnPhase::On || inner.vpn.is_none() || !inner.settings.kill_switch {
+                bail!("A direct test needs VPN mode connected with its kill switch on. Without them nothing blocks it.");
+            }
+            let find = |id: &str| inner.profiles.iter().find(|p| p.id == id).cloned();
+            let live = inner.vpn.as_ref().map(|v| v.0.clone()).context("VPN mode isn't on")?;
+            let entry = vpn_core::chain::dialled(&inner.with_entry(&live));
+            (find(&id).context("That server is no longer in your list")?, [live, entry])
+        };
+        const LIVE: &str = "TunRay is connected through that server, so testing it could cut you off. Pick another one.";
+        if live.iter().any(|l| l.id == profile.id || l.address.eq_ignore_ascii_case(&profile.address)) {
+            bail!(LIVE);
+        }
+        if self.service_version().await.is_none_or(|v| v < vpn_svc::proto::DIRECT_TEST_VERSION) {
+            bail!("A direct test needs a newer TunRay service. Reinstall TunRay to update it.");
+        }
+        let mut ips = self.addresses_of(&profile).await?;
+        for l in &live {
+            // One that can't be compared is refused too.
+            if self.addresses_of(l).await?.iter().any(|ip| ips.contains(ip)) {
+                bail!(LIVE);
+            }
+        }
+        ips.truncate(vpn_svc::proto::MAX_DIRECT_ADDRESSES);
+        let addresses: Vec<String> = ips.iter().map(|ip| ip.to_string()).collect();
+        let secs = minutes.unwrap_or(10).clamp(1, vpn_svc::proto::MAX_DIRECT_SECS / 60) * 60;
+        self.svc_call(vpn_svc::proto::Request::DirectTest { addresses: addresses.clone(), secs }).await?;
+        let until = now_ms() + u64::from(secs) * 1000;
+        *self.direct.lock().unwrap_or_else(|e| e.into_inner()) = Some(DirectTestView { id, until });
+        self.push_log("warning", "app", format!("Apps can reach {} outside VPN mode for {} minutes", profile.name, secs / 60));
+        self.broadcast_state().await;
+        // So the switch in the app goes off with it.
+        let me = self.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(secs.into())).await;
+            let over = {
+                let mut d = me.direct.lock().unwrap_or_else(|e| e.into_inner());
+                let mine = d.as_ref().is_some_and(|d| d.until == until);
+                if mine {
+                    *d = None;
+                }
+                mine
+            };
+            if over {
+                me.broadcast_state().await;
+            }
+        });
+        Ok(addresses)
+    }
+
     /// Sent straight away, with no Status first: a Start this engine sent a moment ago may not show as starting yet,
     /// and the service orders a Stop after every Start it read before it. Stopping an idle service does nothing.
     async fn svc_stop(self: &Arc<Self>) -> Result<()> {
@@ -6573,6 +6670,51 @@ mod kill_switch_tests {
         daemon.blocked.store(false, SeqCst);
         daemon.record_test(result("a", Outcome::Failed { reason: "timed out".into() }), &super::TestKind::Real, false).await;
         assert!(matches!(daemon.inner.lock().await.results.get("a").and_then(|r| r.real.clone()), Some(super::LastResult::Failed { .. })));
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn a_direct_test_is_off_at_start_and_needs_the_kill_switch() {
+        let (d, daemon) = daemon("direct");
+        assert!(daemon.snapshot().await.conn.direct_test.is_none());
+        let e = daemon.direct_test(Some("a".into()), None).await.unwrap_err().to_string();
+        assert!(e.contains("kill switch"), "{e}");
+        // Turning it off when it isn't on does nothing.
+        assert!(daemon.direct_test(None, None).await.unwrap().is_empty());
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn a_direct_test_refuses_the_server_in_use_and_never_shows_past_its_end() {
+        let (d, daemon) = daemon("direct-live");
+        let server =
+            |id: &str, name: &str| super::Profile { id: id.into(), ..vpn_core::parse::import_text(&format!("trojan://pw@203.0.113.7:443?security=tls&sni=x.example#{name}")).profiles.remove(0) };
+        let (live, twin) = (server("live", "one"), server("twin", "two"));
+        {
+            let mut inner = daemon.inner.lock().await;
+            inner.settings.kill_switch = true;
+            inner.settings.vpn_mode = true;
+            inner.phase = super::ConnPhase::On;
+            inner.profiles = vec![live.clone(), twin];
+            inner.vpn = Some((live, 1));
+        }
+        for id in ["live", "twin"] {
+            let e = daemon.direct_test(Some(id.into()), None).await.unwrap_err().to_string();
+            assert!(e.contains("connected through that server"), "{e}");
+        }
+        assert!(daemon.direct_test(Some("gone".into()), None).await.unwrap_err().to_string().contains("no longer"));
+        let set = |until| *daemon.direct.lock().unwrap() = Some(super::DirectTestView { id: "twin".into(), until });
+        set(super::now_ms() + 60_000);
+        assert!(daemon.snapshot().await.conn.direct_test.is_some());
+        set(super::now_ms() - 1);
+        assert!(daemon.snapshot().await.conn.direct_test.is_none());
+        // TunRay moved to the server under test.
+        set(super::now_ms() + 60_000);
+        daemon.inner.lock().await.vpn.as_mut().unwrap().0.id = "twin".into();
+        daemon.broadcast_state().await;
+        assert!(daemon.direct.lock().unwrap().is_none());
         drop(daemon);
         let _ = std::fs::remove_dir_all(&d);
     }

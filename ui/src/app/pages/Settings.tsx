@@ -17,6 +17,7 @@ import { useEdges } from '../useEdges'
 import { useSettings, useShellPrefs } from './useSettings'
 import { Subscriptions } from './Subscriptions'
 import { Switching } from './Switching'
+import { DirectTest } from './DirectTest'
 import { GlobalShortcuts } from './Hotkeys'
 import { BackupRows } from './Backup'
 import logo from '../../assets/tunray.png'
@@ -450,6 +451,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                   </span>
                   <Switch checked={!!settings?.kill_switch && (settings.kill_switch_lan ?? true)} disabled={disabled || !killUsable || !settings?.kill_switch} onCheckedChange={(v) => put({ kill_switch_lan: v })} aria-label={t('Let the local network through')} className={SWITCH_CLS} />
                 </label>
+                <DirectTest ctx={ctx} killOn={killUsable && !!settings?.kill_switch} switchClass={SWITCH_CLS} />
                 <label className="srow">
                   <span>
                     <b>{t('Keep WARP working on every network')}</b>

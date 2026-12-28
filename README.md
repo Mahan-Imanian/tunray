@@ -218,6 +218,8 @@ The [user guide](docs/user-guide.md) covers every setting.
   until it reconnects or you disconnect, and TunRay keeps trying to reconnect.
   Your local network can stay reachable, and the block ends if the TunRay
   service stops.
+  To test one server on your own internet, you can let only that server
+  through for 10 minutes.
 - When a connect fails because of something on this PC, such as a taken port,
   a firewall or a stopped service, the message says what happened and what to
   do next.

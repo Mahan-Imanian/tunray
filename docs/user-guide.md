@@ -417,6 +417,12 @@ With it on:
 - **Let the local network through** (on by default) keeps printers, shared
   folders and other devices on your network reachable while traffic is
   blocked.
+- **Test a server outside VPN mode** (off by default) lets apps reach one server
+  you pick directly on your own internet, for 10 minutes. Everything else stays
+  blocked. It turns off by itself, when you disconnect and when TunRay
+  restarts. It can't be used for the server you're connected through. Any app
+  on this PC can reach that server while it's on, so your real IP address is
+  visible to it.
 - Tests that fail while traffic is blocked aren't saved, since the test's own
   traffic couldn't get out. TunRay says how many results it left out.
 - Turning the kill switch on or off while VPN mode is connected applies at
