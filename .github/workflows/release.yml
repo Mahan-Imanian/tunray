@@ -6,13 +6,19 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  id-token: write
-  attestations: write
-  artifact-metadata: write
+  contents: read
 
 jobs:
+  version:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag names the version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: test "$GITHUB_REF_NAME" = "v$(jq -r .version ui/src-tauri/tauri.conf.json)"
+
   windows:
+    needs: version
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
@@ -41,16 +47,19 @@ jobs:
         working-directory: core
         run: cargo test --workspace
 
+      - name: Install the window's packages
+        working-directory: ui
+        run: |
+          npm install -g npm@11.6.2
+          npm ci
+
       # The updater only accepts installers signed with this key; its public half is in tauri.conf.json.
       - name: Build the installer
         working-directory: ui
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: |
-          npm install -g npm@11.6.2
-          npm ci
-          npx tauri build
+        run: npx tauri build
 
       # The portable build runs from any folder. VPN mode needs the installed service, so it offers App ports and Whole PC.
       - name: Portable zip
@@ -72,39 +81,168 @@ jobs:
           $got = (Get-FileHash $tar -Algorithm SHA256).Hash.ToLower()
           if ($got -ne "4041c709162bec1325abf5aa8cf27a255cc477c634b15ee310411c701fc40a96") { throw "openvpn-2.6.23.tar.gz hash $got does not match the pinned one" }
 
-      - name: Checksums
-        shell: pwsh
-        working-directory: ui/src-tauri/target/release/bundle/nsis
-        run: |
-          # LF line endings, so sha256sum -c works as well as Get-FileHash.
-          $lines = Get-ChildItem *.exe, *.zip, *.tar.gz | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)" }
-          [IO.File]::WriteAllText("$PWD/SHA256SUMS.txt", (($lines -join "`n") + "`n"))
-          Get-Content SHA256SUMS.txt
-
-      # Signed build provenance for the files built here; check one with `gh attestation verify <file> -R Mahan-Imanian/tunray`.
-      - uses: actions/attest@v4
+      - uses: actions/upload-artifact@v4
         with:
-          subject-path: |
+          name: windows
+          retention-days: 1
+          if-no-files-found: error
+          path: |
             ui/src-tauri/target/release/bundle/nsis/*.exe
+            ui/src-tauri/target/release/bundle/nsis/*.exe.sig
             ui/src-tauri/target/release/bundle/nsis/*.zip
+            ui/src-tauri/target/release/bundle/nsis/openvpn-2.6.23.tar.gz
+
+  linux:
+    needs: version
+    strategy:
+      matrix:
+        # The oldest Ubuntu GitHub has, so the packages run on older systems too.
+        os: [ubuntu-22.04, ubuntu-22.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            core
+            ui/src-tauri
+      - run: sudo apt-get update -q && sudo apt-get install -y -q libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm file xdg-utils nftables
+      - run: scripts/fetch-cores.sh
+      - name: Test the engine
+        working-directory: core
+        run: |
+          cargo test --workspace
+          sudo -E "$(which cargo)" test -p vpn-svc --bin tunray-svc -- --ignored accepts_the_rules
+      - name: Install the window's packages
+        working-directory: ui
+        run: |
+          npm install -g npm@11.6.2
+          npm ci
+      - name: Build the packages
+        working-directory: ui
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx tauri build
+      - name: Install the package and start the service
+        run: |
+          sudo apt-get install -y -q ./ui/src-tauri/target/release/bundle/deb/*.deb
+          systemctl is-active tunray-svc.socket
+      - name: Gather the files
+        run: |
+          mkdir out
+          cd ui/src-tauri/target/release/bundle
+          cp deb/*.deb deb/*.deb.sig rpm/*.rpm rpm/*.rpm.sig appimage/*.AppImage appimage/*.AppImage.sig "$GITHUB_WORKSPACE/out/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.os }}
+          retention-days: 1
+          if-no-files-found: error
+          path: out/*
+
+  mac:
+    needs: version
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            core
+            ui/src-tauri
+      - run: scripts/fetch-cores.sh
+      - name: Test the engine
+        working-directory: core
+        run: |
+          cargo test --workspace
+          sudo -E "$(which cargo)" test -p vpn-svc --bin tunray-svc -- --ignored accepts_the_rules
+      - name: Build OpenVPN from its pinned source
+        run: scripts/build-openvpn-macos.sh
+      - name: Install the window's packages
+        working-directory: ui
+        run: |
+          npm install -g npm@11.6.2
+          npm ci
+      - name: Build the app
+        working-directory: ui
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx tauri build --target universal-apple-darwin
+      - name: Check the app and its service
+        run: |
+          app=$(ls -d "$PWD"/ui/src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app)
+          codesign --verify --deep --strict --verbose=2 "$app"
+          sudo "$app/Contents/Resources/engine/tunray-svc" install
+          scripts/mac-check.sh "/Library/Application Support/TunRay/tunrayd"
+          sudo "/Library/Application Support/TunRay/tunray-svc" uninstall
+      # OpenVPN and LZO are GPLv2, so the release carries the sources they were built from here.
+      - name: Gather the files
+        run: |
+          version=$(node -p 'require("./ui/src-tauri/tauri.conf.json").version')
+          bundle=ui/src-tauri/target/universal-apple-darwin/release/bundle
+          mkdir out
+          cp "$bundle"/dmg/*.dmg out/
+          cp "$bundle"/macos/TunRay.app.tar.gz "out/TunRay_${version}_universal.app.tar.gz"
+          cp "$bundle"/macos/TunRay.app.tar.gz.sig "out/TunRay_${version}_universal.app.tar.gz.sig"
+          (cd core/target/openvpn-macos/src && tar czf "$GITHUB_WORKSPACE/out/openvpn-macos-sources.tar.gz" ./*.tar.gz)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          retention-days: 1
+          if-no-files-found: error
+          path: out/*
+
+  release:
+    needs: [windows, linux, mac]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
 
       # The app checks releases/latest/download/latest.json, so only a published release is offered as an update.
       - name: Update manifest
-        shell: pwsh
+        run: node scripts/update-manifest.mjs files "$GITHUB_REPOSITORY" ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+
+      - name: Checksums
+        working-directory: files
         run: |
-          $version = (Get-Content ui/src-tauri/tauri.conf.json | ConvertFrom-Json).version
-          if ("${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}" -ne "v$version") { throw "Tag ${{ github.ref_name }} does not match version $version in tauri.conf.json" }
-          $dir = "ui/src-tauri/target/release/bundle/nsis"
-          $exe = "TunRay_${version}_x64-setup.exe"
-          if (-not (Test-Path "$dir/$exe.sig")) { throw "$exe.sig is missing; is TAURI_SIGNING_PRIVATE_KEY set?" }
-          $manifest = [ordered]@{
-            version = $version
-            notes = (Get-Content docs/release-notes.md -Raw)
-            pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
-            platforms = @{ "windows-x86_64" = @{ signature = (Get-Content "$dir/$exe.sig" -Raw).Trim(); url = "https://github.com/${{ github.repository }}/releases/download/v$version/$exe" } }
-          }
-          $manifest | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8NoBOM "$dir/latest.json"
-          Get-Content "$dir/latest.json"
+          rm ./*.sig
+          sha256sum -- $(ls | grep -vE '^(latest\.json|SHA256SUMS\.txt)$') > /tmp/SHA256SUMS.txt
+          mv /tmp/SHA256SUMS.txt .
+          cat SHA256SUMS.txt latest.json
+
+      # Signed build provenance for the files built here; check one with `gh attestation verify <file> -R Mahan-Imanian/tunray`.
+      - uses: actions/attest@v4
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          subject-path: |
+            files/TunRay*
 
       # A run by hand publishes nothing, so keep its files for a day to test them.
       - uses: actions/upload-artifact@v4
@@ -112,19 +250,12 @@ jobs:
         with:
           name: build
           retention-days: 1
-          path: |
-            ui/src-tauri/target/release/bundle/nsis/*.exe
-            ui/src-tauri/target/release/bundle/nsis/*.zip
-            ui/src-tauri/target/release/bundle/nsis/SHA256SUMS.txt
+          path: files/*
 
       - uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
           draft: true
           body_path: docs/release-notes.md
-          files: |
-            ui/src-tauri/target/release/bundle/nsis/*.exe
-            ui/src-tauri/target/release/bundle/nsis/*.zip
-            ui/src-tauri/target/release/bundle/nsis/openvpn-2.6.23.tar.gz
-            ui/src-tauri/target/release/bundle/nsis/SHA256SUMS.txt
-            ui/src-tauri/target/release/bundle/nsis/latest.json
+          fail_on_unmatched_files: true
+          files: files/*
