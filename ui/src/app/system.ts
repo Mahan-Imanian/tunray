@@ -38,6 +38,7 @@ const ONLY: Partial<Record<System, Record<string, string>>> = {
   linux: {
     'Use Ctrl, Alt or Win together with another key.': 'Use Ctrl, Alt or Super together with another key.',
     'Every app, through a virtual adapter. Needs the TunRay service, which the installer adds.': 'Every app, through a virtual adapter. Needs the TunRay service, which the deb and rpm packages add.',
+    'Reinstall TunRay, or use Whole PC or App ports.': 'Install the deb or rpm package, since the AppImage has no service. Whole PC and App ports work without it.',
     // Linux trays have no tooltip, but can show text.
     'Show speed in the tray tooltip': 'Show speed next to the tray icon',
     'While connected, pointing at the tray icon shows the download and upload speed.': 'While connected, the tray shows the download and upload speed.',

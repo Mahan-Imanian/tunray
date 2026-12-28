@@ -24,7 +24,7 @@ import logo from '../../assets/tunray.png'
 import type { Fragment, Settings as SettingsT } from '../types'
 import { LANGS, setLang, t, useLang } from '../i18n'
 import { SYSTEM } from '../system'
-import { vpnServiceReady } from '../vpnService'
+import { turnOnVpn } from '../vpnService'
 import { setReduceMotion, useReduceMotion } from '../motion'
 import { setThemePref, useThemePref } from '../theme'
 
@@ -352,7 +352,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
   const setMode = async (m: 'ports' | 'system' | 'vpn') => {
     if (blocked && m !== 'vpn') return
     try {
-      if (m === 'vpn') return void ((await vpnServiceReady()) && (await ctx.call({ type: 'set_vpn_mode', enabled: true })))
+      if (m === 'vpn') return void (await turnOnVpn(ctx.call, ctx.snap?.conn.phase === 'on' ? ctx.snap.conn.live_id : null))
       if ((ctx.snap?.conn.system_proxy ?? false) !== (m === 'system')) await ctx.call({ type: 'set_system_proxy', enabled: m === 'system' })
       if (ctx.snap?.conn.vpn_mode) await ctx.call({ type: 'set_vpn_mode', enabled: false })
     } catch {
@@ -873,6 +873,22 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                 </li>
                 <li>
                   <Check size={14} aria-hidden />
+                  <span>{t('After each connect, asks Cloudflare (1.1.1.1) through your server which IP address and country sites see.')}</span>
+                </li>
+                <li>
+                  <Check size={14} aria-hidden />
+                  <span>{t('While a switching rule needs countries and no VPN is on, asks the same over your own internet to learn your country, again when the network changes and every 6 hours.')}</span>
+                </li>
+                <li>
+                  <Check size={14} aria-hidden />
+                  <span>{t('Real tests move about 100 KB through Cloudflare for each server that answers. You can turn this off under Testing.')}</span>
+                </li>
+                <li>
+                  <Check size={14} aria-hidden />
+                  <span>{t('If you have WARP servers, looks for a way through to Cloudflare on its own on a new network or when WARP stops working. You can turn this off under Connection.')}</span>
+                </li>
+                <li>
+                  <Check size={14} aria-hidden />
                   <span>{t('Speed tests download from Cloudflare, or the address you set under Testing, only when you run one.')}</span>
                 </li>
                 <li>
@@ -901,7 +917,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                 </li>
                 <li className="no">
                   <X size={14} aria-hidden />
-                  <span>{t('No IP-lookup services and no analytics.')}</span>
+                  <span>{t('No analytics and no accounts.')}</span>
                 </li>
               </ul>
             </Section>

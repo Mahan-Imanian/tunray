@@ -225,9 +225,9 @@ export function ConnModule(p: {
   const shown: Phase = p.switching ? 'on' : phase
   const blocked = !!p.blocked && phase === 'off' && !p.linkLost
 
-  const title = p.linkLost ? t('Reconnecting to the engine…') : p.serviceLost && phase === 'on' ? t('Checking VPN mode…') : phase === 'connecting' ? (p.switching ? t('Switching…') : t('Connecting…')) : phase === 'on' ? (p.mode === 'ports' ? t('Connected') : t('Protected')) : blocked ? t('Traffic blocked') : t('Not protected')
-  const serverSub = phase === 'connecting' ? (stageLine(p.stage) ?? t('Checking it answers…')) : phase === 'on' ? `${server?.security === 'REALITY' ? 'REALITY' : server?.protocol ?? ''} · ${server?.transport ?? ''} · ${ms(p.verifiedMs ?? server?.delay ?? '–')}` : server ? (server.delay != null ? t('Ready · {ms} ms', { ms: server.delay }) : t('Ready, not tested yet')) : t('Pick a server to connect')
-  const internetSub = phase === 'on' && server ? t('Through {name}', { name: server.name }) : blocked ? t('Blocked by the kill switch') : t('Directly from this PC')
+  const title = p.linkLost ? t('Reconnecting to the engine…') : p.serviceLost && phase === 'on' ? t('Checking VPN mode…') : phase === 'connecting' ? (p.switching ? t('Switching…') : t('Connecting…')) : phase === 'on' ? (p.mode === 'vpn' ? t('Protected') : t('Connected')) : blocked ? t('Traffic blocked') : t('Not protected')
+  const serverSub = p.linkLost ? '' : phase === 'connecting' ? (stageLine(p.stage) ?? t('Checking it answers…')) : phase === 'on' ? `${server?.security === 'REALITY' ? 'REALITY' : server?.protocol ?? ''} · ${server?.transport ?? ''} · ${ms(p.verifiedMs ?? server?.delay ?? '–')}` : server ? (server.delay != null ? t('Ready · {ms} ms', { ms: server.delay }) : server.result === 'failed' ? t('Failed the last test') : t('Ready, not tested yet')) : t('Pick a server to connect')
+  const internetSub = p.linkLost ? '' : phase === 'on' && server ? t('Through {name}', { name: server.name }) : blocked ? t('Blocked by the kill switch') : t('Directly from this PC')
   const mode = p.mode
   const head = (
     <div className="cm-head" aria-live="polite">
@@ -240,8 +240,7 @@ export function ConnModule(p: {
   )
 
   if (p.rail) {
-    // While blocked, the main button lifts the block. A server row still connects.
-    const label = phase === 'on' || blocked ? t('Disconnect') : phase === 'connecting' ? t('Cancel') : t('Connect')
+    const label = phase === 'on' ? t('Disconnect') : phase === 'connecting' ? t('Cancel') : t('Connect')
     const where = [server?.name, MODE_LABEL[mode]].filter(Boolean).join(' · ')
     return (
       <section className={`cm rail ${shown}${blocked ? ' blocked' : ''}`} aria-label={t('Connection')}>
@@ -250,14 +249,19 @@ export function ConnModule(p: {
         {server && <span className="cm-where" title={where}>{server.name}</span>}
         <ModeMenu mode={mode} disabled={p.disabled || phase === 'connecting' || blocked} onMode={p.onMode} />
         <button
-          className={`cm-btn ${phase === 'on' || blocked ? 'stop' : phase === 'connecting' ? 'busy' : 'go'}`}
+          className={`cm-btn ${phase === 'on' ? 'stop' : phase === 'connecting' ? 'busy' : 'go'}`}
           aria-label={label}
-          title={blocked ? t('Disconnect lifts the block, and traffic goes out directly.') : where ? `${label} · ${where}` : label}
-          onClick={phase === 'off' && !blocked ? p.onConnect : p.onDisconnect}
-          disabled={phase === 'off' && !blocked && (p.disabled || !server)}
+          title={where ? `${label} · ${where}` : label}
+          onClick={phase === 'off' ? p.onConnect : p.onDisconnect}
+          disabled={p.linkLost || (phase === 'off' && (p.disabled || !server))}
         >
           {phase === 'connecting' ? <X size={18} aria-hidden /> : <Power size={18} aria-hidden />}
         </button>
+        {blocked && (
+          <button className="cm-lift" onClick={p.onDisconnect} title={t('Disconnect lifts the block, and traffic goes out directly.')}>
+            {t('Disconnect')}
+          </button>
+        )}
       </section>
     )
   }
@@ -276,9 +280,10 @@ export function ConnModule(p: {
         <ConflictRow conflicts={p.conflicts} />
         {head}
         {blocked && <p className="cm-block">{t('The kill switch blocks traffic until VPN mode runs again.')}</p>}
-        <ol className={`route ${phase}`} aria-label={t('Traffic path')}>
+        <ol className={`route ${p.linkLost ? 'off' : phase}`} aria-label={t('Traffic path')}>
           <li>
-            <b>{t('This PC')}</b>
+            <b>{phase === 'on' && mode === 'ports' ? t('Apps you set up') : t('This PC')}</b>
+            {phase === 'on' && mode === 'ports' && !p.linkLost && <small>{t('Other apps go out directly')}</small>}
           </li>
           <li className="srv">
             <b><Fit text={server?.name ?? t('No server')} /></b>
@@ -309,7 +314,7 @@ export function ConnModule(p: {
         ]}
       />
       {phase === 'on' ? (
-        <button className="cm-btn stop" onClick={p.onDisconnect}>
+        <button className="cm-btn stop" onClick={p.onDisconnect} disabled={p.linkLost}>
           <Power size={15} aria-hidden />
           {t('Disconnect')}
         </button>

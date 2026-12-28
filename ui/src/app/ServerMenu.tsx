@@ -8,7 +8,7 @@ import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@/com
 import { Signal } from './controls'
 import { Fit } from './Fit'
 import { ms, t } from './i18n'
-import { keys } from './system'
+import { SYSTEM, keys } from './system'
 import type { Row } from './rows'
 import { canShare } from './share'
 import { useDark } from './theme'
@@ -61,7 +61,8 @@ function RemoveItem({ label, asks, onRemove }: { label: string; asks: boolean; o
   )
 }
 
-const Key = ({ k }: { k: string }) => <span className="mi-key">{k}</span>
+const MAC_KEYS: Record<string, string> = { Del: '⌫', Enter: '↩' }
+const Key = ({ k }: { k: string }) => <span className="mi-key">{(SYSTEM === 'macos' && MAC_KEYS[k]) || k}</span>
 
 export function ServerMenu(p: Props) {
   const dark = useDark()
