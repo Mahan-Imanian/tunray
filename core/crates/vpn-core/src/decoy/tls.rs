@@ -83,14 +83,18 @@ pub fn plan(hello: &[u8], name: &str, most: usize) -> Option<Plan> {
         return None;
     }
     let middle = from + (to - from) / 2;
-    let n = most.min((hello.len() + 2 * HEADER).checked_sub(TAIL_LEAST)?);
+    let most = most.min((hello.len() + 2 * HEADER).checked_sub(TAIL_LEAST)?);
+    let near = (most.saturating_sub(FIRST_LEAST + HEADER) + 1..most).contains(&middle);
+    // Too near the end for a record of its own there, so the first part ends inside the name.
+    let n = if near { middle } else { most };
     let decoy = client_hello(name, n)?;
     // Both cuts in the first part add a header each to it.
     let framed = if middle + FIRST_LEAST + HEADER <= n {
         cut(hello, &[middle, n - HEADER])
+    } else if middle > n {
+        cut(hello, &[n, middle])
     } else {
-        // The name sits at the end of the first part or after it.
-        cut(hello, &[n, middle.max(n + 1)])
+        cut(hello, &[n])
     };
     Some(Plan { real: framed[..n].to_vec(), decoy, tail: framed[n..].to_vec() })
 }
@@ -115,43 +119,52 @@ pub fn client_hello(name: &str, len: usize) -> Option<Vec<u8>> {
     ciphers.iter().for_each(|c| body.extend_from_slice(&c.to_be_bytes()));
     body.extend_from_slice(&[1, 0]);
 
-    let mut e = Vec::new();
-    ext(&mut e, grease[1], &[]);
+    let mut exts: Vec<(u16, Vec<u8>)> = vec![(grease[1], vec![])];
     let n = name.len() as u16;
     let mut sni = (n + 3).to_be_bytes().to_vec();
     sni.push(0);
     sni.extend_from_slice(&n.to_be_bytes());
     sni.extend_from_slice(name.as_bytes());
-    ext(&mut e, 0, &sni);
-    ext(&mut e, 0x0017, &[]);
-    ext(&mut e, 0xff01, &[0]);
+    exts.extend([(0, sni), (0x0017, vec![]), (0xff01, vec![0])]);
     let mut groups = vec![0, 8];
     [grease[2], 0x001d, 0x0017, 0x0018].iter().for_each(|g| groups.extend_from_slice(&g.to_be_bytes()));
-    ext(&mut e, 0x000a, &groups);
-    ext(&mut e, 0x000b, &[1, 0]);
-    ext(&mut e, 0x0023, &[]);
-    ext(&mut e, 0x0010, b"\x00\x0c\x02h2\x08http/1.1");
-    ext(&mut e, 0x0005, &[1, 0, 0, 0, 0]);
-    ext(&mut e, 0x000d, &[0, 16, 4, 3, 8, 4, 4, 1, 5, 3, 8, 5, 5, 1, 8, 6, 6, 1]);
-    ext(&mut e, 0x0012, &[]);
+    exts.extend([
+        (0x000a, groups),
+        (0x000b, vec![1, 0]),
+        (0x0023, vec![]),
+        (0x0010, b"\x00\x0c\x02h2\x08http/1.1".to_vec()),
+        (0x0005, vec![1, 0, 0, 0, 0]),
+        (0x000d, vec![0, 16, 4, 3, 8, 4, 4, 1, 5, 3, 8, 5, 5, 1, 8, 6, 6, 1]),
+        (0x0012, vec![]),
+    ]);
     let mut share = vec![0, 41];
     share.extend_from_slice(&grease[2].to_be_bytes());
     share.extend_from_slice(&[0, 1, 0, 0, 0x1d, 0, 32]);
     share.extend_from_slice(&rng.random::<[u8; 32]>());
-    ext(&mut e, 0x0033, &share);
-    ext(&mut e, 0x002d, &[1, 1]);
+    exts.extend([(0x0033, share), (0x002d, vec![1, 1])]);
     let mut versions = vec![6];
     [grease[3], 0x0304, 0x0303].iter().for_each(|v| versions.extend_from_slice(&v.to_be_bytes()));
-    ext(&mut e, 0x002b, &versions);
-    ext(&mut e, 0x001b, &[2, 0, 2]);
-    ext(&mut e, 0x4469, b"\x00\x03\x02h2");
-    ext(&mut e, if grease[1] == 0xfafa { 0x0a0a } else { grease[1] + 0x1010 }, &[0]);
+    let last = if grease[1] == 0xfafa { 0x0a0a } else { grease[1] + 0x1010 };
+    exts.extend([(0x002b, versions), (0x001b, vec![2, 0, 2]), (0x4469, b"\x00\x03\x02h2".to_vec()), (last, vec![0])]);
 
-    let short = len.checked_sub(HEADER + 4 + body.len() + 2 + e.len())?;
-    if short > 0 {
-        // The padding extension has a header of its own.
-        ext(&mut e, 0x0015, &vec![0; short.checked_sub(4)?]);
-    }
+    // A short one goes without what a server can do without, the least telling first.
+    let mut spare = [last, 0x4469, 0x001b, 0x0012, 0x0005, 0x0023, grease[1], 0x0017, 0xff01, 0x000b, 0x0010].into_iter();
+    let e = loop {
+        let mut e = Vec::new();
+        exts.iter().for_each(|(kind, body)| ext(&mut e, *kind, body));
+        match len.checked_sub(HEADER + 4 + body.len() + 2 + e.len()) {
+            Some(0) => break e,
+            // The padding extension has a header of its own.
+            Some(short @ 4..) => {
+                ext(&mut e, 0x0015, &vec![0; short - 4]);
+                break e;
+            }
+            _ => {
+                let drop = spare.next()?;
+                exts.retain(|(kind, _)| *kind != drop);
+            }
+        }
+    };
     body.extend_from_slice(&(e.len() as u16).to_be_bytes());
     body.extend_from_slice(&e);
     let mut out = vec![0x16, 3, 1];
@@ -181,7 +194,8 @@ mod tests {
 
     #[test]
     fn a_decoy_names_the_other_site_at_any_length() {
-        for len in [500, 900, 1400] {
+        // The shortest go without some extensions.
+        for len in (240..320).chain([500, 900, 1400]) {
             let h = client_hello("decoy.example", len).unwrap();
             assert_eq!((h.len(), record_len(&h)), (len, Some(len)));
             let (a, b) = name_span(&h).unwrap();
@@ -203,6 +217,29 @@ mod tests {
             assert_eq!(body, real[HEADER..], "{len} {most}");
             assert!(ends.contains(&p.real.len()), "a record ends with the decoy");
             assert!(!sent.windows(19).any(|w| w == b"real.server.example"), "the name is cut");
+        }
+    }
+
+    #[test]
+    fn a_short_hello_with_its_name_anywhere_gets_a_decoy() {
+        // About what WARP's sign-up sends: 266 bytes, its extensions in random order.
+        let name = b"api.server.example";
+        for before in 0..179 {
+            let pad = |out: &mut Vec<u8>, n: usize| ext(out, 0x0015, &vec![0; n]);
+            let (mut e, mut body) = (Vec::new(), vec![3u8; 34]);
+            pad(&mut e, before);
+            ext(&mut e, 0, &[&[0, 21, 0, 0, 18], &name[..]].concat());
+            pad(&mut e, 179 - before);
+            body.extend_from_slice(&[0, 0, 2, 0x13, 1, 1, 0]);
+            body.extend_from_slice(&(e.len() as u16).to_be_bytes());
+            body.extend_from_slice(&e);
+            let size = |n: usize| (n as u16).to_be_bytes();
+            let real = [&[0x16, 3, 1], &size(body.len() + 4)[..], &[1, 0], &size(body.len()), &body].concat();
+            assert_eq!(real.len(), 266);
+            let p = plan(&real, super::super::NAME, 1400).unwrap_or_else(|| panic!("no decoy with the name at {before}"));
+            let sent = [p.real, p.tail].concat();
+            assert_eq!(join(&sent).0, real[HEADER..], "{before}");
+            assert!(!sent.windows(name.len()).any(|w| w == name), "{before}: the name is cut");
         }
     }
 
