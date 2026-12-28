@@ -115,7 +115,11 @@ mod system {
 
         /// None when the client went away or runs as another user.
         pub async fn accept(&mut self) -> std::io::Result<Option<Conn>> {
-            let Ok((c, _)) = self.inner.accept().await else { return Ok(None) };
+            let Ok((c, _)) = self.inner.accept().await else {
+                // Out of file descriptors it fails at once every time.
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                return Ok(None);
+            };
             Ok(c.peer_cred().is_ok_and(|p| p.uid() == self.uid).then_some(c))
         }
     }
