@@ -155,7 +155,7 @@ fun ServersContent(model: AppModel, s: Snapshot, status: Status, pick: Pick, wid
 @Composable
 private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick, live: String?, modifier: Modifier, shown: String?, onShow: ((String) -> Unit)?) {
     val since = remember(s.testing == null) { System.currentTimeMillis() - 300 }
-    val race = remember(s, since) { raceOf(s, since) }
+    val race = remember(s, since) { raceOf(s, since, Engine.asked) }
     var query by rememberSaveable { mutableStateOf("") }
     var only by rememberSaveable { mutableStateOf<String?>(null) }
     var closed by rememberSaveable { mutableStateOf(listOf<String>()) }
@@ -405,7 +405,7 @@ internal fun Chip(name: String, on: Boolean, onClick: () -> Unit) {
     val corner by animateDpAsState(if (on) 18.dp else 10.dp, spring(.8f, Spring.StiffnessMedium), label = "corner")
     // The chip is 36dp high and answers to 48.
     Box(Modifier.squish(press).selectable(on, press, null, role = Role.RadioButton, onClick = onClick).heightIn(min = 48.dp).widthIn(min = 48.dp), Alignment.Center) {
-        Box(Modifier.clip(RoundedCornerShape(corner)).background(fill).heightIn(min = 36.dp).widthIn(min = 48.dp).padding(horizontal = 15.dp), Alignment.Center) {
+        Box(Modifier.background(fill, RoundedCornerShape(corner)).heightIn(min = 36.dp).widthIn(min = 48.dp).padding(horizontal = 15.dp), Alignment.Center) {
             Text(name, Modifier.widthIn(max = if (largeText()) 280.dp else 180.dp), if (on) scheme.surface else scheme.onSurface, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -551,7 +551,7 @@ internal fun ServerRow(
     val shape = if (live) RoundedCornerShape(16.dp) else stackedShape(first, last, 16.dp, 4.dp)
     val quiet = if (live) scheme.onPrimaryContainer else scheme.onSurfaceVariant
     Row(
-        modifier.fillMaxWidth().squish(press).clip(shape).background(fill)
+        modifier.fillMaxWidth().squish(press).background(fill, shape)
             .semantics {
                 this.selected = selected ?: picked
                 if (says != null) stateDescription = says

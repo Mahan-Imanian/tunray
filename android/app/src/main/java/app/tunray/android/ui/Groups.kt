@@ -41,7 +41,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -99,7 +98,7 @@ fun stackedShape(first: Boolean, last: Boolean, outer: Dp, inner: Dp): Shape {
 fun JoinedButton(first: Boolean, last: Boolean, outer: Dp, fill: Color, ink: Color, modifier: Modifier, label: String? = null, enabled: Boolean = true, onClick: () -> Unit, content: @Composable () -> Unit) {
     val press = remember { MutableInteractionSource() }
     Row(
-        modifier.focusRing(press).clip(joinedShape(first, last, outer, press)).background(fill).clickable(press, null, enabled, role = Role.Button, onClick = onClick)
+        modifier.focusRing(press).background(fill, joinedShape(first, last, outer, press)).clickable(press, null, enabled, role = Role.Button, onClick = onClick)
             .graphicsLayer { alpha = if (enabled) 1f else .5f }
             .then(if (label == null) Modifier else Modifier.clearAndSetSemantics { contentDescription = label }),
         Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,

@@ -344,7 +344,7 @@ fun <T> Choices(options: List<Pair<T, String>>, selected: T, modifier: Modifier 
             val first = i == 0
             val last = i == options.lastIndex
             Box(
-                slot.focusRing(press).clip(if (column) stackedShape(first, last, 22.dp, round) else joinedShape(first, last, 22.dp, press, round)).background(fill)
+                slot.focusRing(press).background(fill, if (column) stackedShape(first, last, 22.dp, round) else joinedShape(first, last, 22.dp, press, round))
                     .selectable(on, press, null, role = Role.RadioButton) { onPick(value) }.heightIn(min = 48.dp).padding(horizontal = 6.dp, vertical = 8.dp),
                 Alignment.Center,
             ) {
