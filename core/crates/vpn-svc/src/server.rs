@@ -4,14 +4,20 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use anyhow::{Context, Result};
+#[cfg(windows)]
+use anyhow::Context;
+use anyhow::Result;
 use serde_json::{Value, json};
 use tokio::io::{AsyncWriteExt, BufReader};
-use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
+#[cfg(windows)]
+use tokio::net::windows::named_pipe::{NamedPipeServer as Pipe, ServerOptions};
+#[cfg(unix)]
+use tokio::net::{UnixListener, UnixStream as Pipe};
 use tokio::sync::{Semaphore, mpsc};
 use tokio_util::sync::CancellationToken;
 use vpn_svc::PIPE_NAME;
 use vpn_svc::proto::{ClientMessage, Hello, MAX_LINE, PROTOCOL_VERSION, Request, ServerMessage, read_line_capped, validate_start};
+#[cfg(windows)]
 use vpn_svc::secure::{PIPE_SDDL, SecurityAttributes};
 
 use crate::vpn::Controller;
@@ -116,7 +122,7 @@ impl Drop for Counted {
     }
 }
 
-async fn serve_client(ctrl: Arc<Controller>, pipe: NamedPipeServer, _permit: tokio::sync::OwnedSemaphorePermit) {
+async fn serve_client(ctrl: Arc<Controller>, pipe: Pipe, _permit: tokio::sync::OwnedSemaphorePermit) {
     let me = NEXT_CLIENT.fetch_add(1, Ordering::Relaxed);
     let _counted = Counted::new(ctrl.clone());
     let (read, mut write) = tokio::io::split(pipe);
@@ -192,12 +198,51 @@ async fn serve_client(ctrl: Arc<Controller>, pipe: NamedPipeServer, _permit: tok
     let _ = writer.await;
 }
 
-fn create(attrs: &SecurityAttributes, first: bool) -> std::io::Result<NamedPipeServer> {
+#[cfg(windows)]
+fn create(attrs: &SecurityAttributes, first: bool) -> std::io::Result<Pipe> {
     // The attributes outlive the call; CreateNamedPipeW copies the descriptor.
     unsafe { ServerOptions::new().first_pipe_instance(first).reject_remote_clients(true).create_with_security_attributes_raw(PIPE_NAME, attrs.as_ptr() as *mut _) }
 }
 
+/// As on Windows, on the socket the system opened for the service.
+#[cfg(unix)]
+pub async fn run(ctrl: Arc<Controller>, cancel: CancellationToken, idle_exit: bool, listener: UnixListener) -> Result<()> {
+    let slots = Arc::new(Semaphore::new(MAX_CLIENTS));
+    tracing::info!("listening on {PIPE_NAME}");
+    let installed = crate::unixsvc::OwnFile::now();
+    let mut idle_check = tokio::time::interval(std::time::Duration::from_secs(2));
+    loop {
+        tokio::select! {
+            _ = cancel.cancelled() => break,
+            _ = idle_check.tick(), if idle_exit => {
+                if ctrl.idle_exit_due(std::time::Instant::now()) {
+                    tracing::info!("the app is gone, stopping");
+                    break;
+                }
+                // The system starts the new version when the app connects next.
+                if ctrl.unused() && installed.replaced() {
+                    tracing::info!("an update replaced this version, stopping");
+                    break;
+                }
+            }
+            r = listener.accept() => {
+                let Ok((pipe, _)) = r else { continue };
+                let uid = pipe.peer_cred().map(|c| c.uid());
+                if !uid.as_ref().is_ok_and(|u| crate::unixsvc::may_connect(*u)) {
+                    tracing::warn!("refused a connection from user {uid:?}, who isn't using this computer now");
+                    continue;
+                }
+                if let Ok(permit) = slots.clone().try_acquire_owned() {
+                    tokio::spawn(serve_client(ctrl.clone(), pipe, permit));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Serves the pipe until `cancel`. With `idle_exit`, it also returns once the app has been gone for a while.
+#[cfg(windows)]
 pub async fn run(ctrl: Arc<Controller>, cancel: CancellationToken, idle_exit: bool) -> Result<()> {
     let attrs = SecurityAttributes::from_sddl(PIPE_SDDL)?;
     let mut server = create(&attrs, true).with_context(|| format!("{PIPE_NAME} is already in use; is the service already running?"))?;

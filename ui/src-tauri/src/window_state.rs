@@ -111,8 +111,7 @@ pub struct Stored {
 static STORED: Mutex<Option<Stored>> = Mutex::new(None);
 
 fn path() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    base.join("app.tunray.desktop").join("window.json")
+    crate::platform::data_dir().join("window.json")
 }
 
 fn load(g: &mut Option<Stored>) -> &mut Stored {

@@ -1766,7 +1766,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vpn-android"
-version = "0.2.11"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "jni",
@@ -1779,7 +1779,7 @@ dependencies = [
 
 [[package]]
 name = "vpn-core"
-version = "0.2.11"
+version = "0.3.0"
 dependencies = [
  "aes",
  "anyhow",
@@ -1813,8 +1813,9 @@ dependencies = [
 
 [[package]]
 name = "vpn-ipc"
-version = "0.2.11"
+version = "0.3.0"
 dependencies = [
+ "libc",
  "serde",
  "serde_json",
  "windows-sys 0.60.2",
@@ -1822,9 +1823,10 @@ dependencies = [
 
 [[package]]
 name = "vpn-svc"
-version = "0.2.11"
+version = "0.3.0"
 dependencies = [
  "anyhow",
+ "libc",
  "reqwest",
  "serde",
  "serde_json",
@@ -1839,7 +1841,7 @@ dependencies = [
 
 [[package]]
 name = "vpnctl"
-version = "0.2.11"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -1854,11 +1856,12 @@ dependencies = [
 
 [[package]]
 name = "vpnd"
-version = "0.2.11"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
  "futures",
+ "libc",
  "regex",
  "reqwest",
  "serde",

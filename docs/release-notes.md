@@ -1,38 +1,46 @@
-TunRay 0.2.11 sets up Cloudflare WARP with one button, so you can connect without a server of your own. Servers now switch without dropping VPN mode, and when one stops answering TunRay moves to another by itself.
+TunRay 0.3.0 runs on Linux and macOS as well as Windows. Tests now send real data through each server, so one that only looks alive shows up as failed, and TunRay finds a working server faster when yours stops.
 
-- **WARP with one button:** **Add servers › WARP › Set up WARP** tries many addresses, ports and protocols on your own line and adds the ones that work. It took 21 to 42 seconds in 8 runs on a filtered home line in Iran and found a working connection each time. Sites see Cloudflare's IP address but still your country.
-- **A new IP in one click:** when a site has blocked or limited your WARP address, press **New IP** to get another one in the same country.
-- **Switch servers while you stay connected:** in VPN mode the adapter, routes and DNS stay up, and a server that doesn't answer leaves you on the old one. Port, proxy, kill switch and TLS split changes also apply without reconnecting. Hysteria2, WireGuard and OpenVPN servers still start afresh.
-- **Dead servers get replaced:** TunRay notices a stalled server within about 2 seconds of live traffic, races it against up to 5 others and moves to one that answers. It stays in your server's group, leaves it only when nothing there answers for about 8 seconds, and goes back once the group works again.
-- **See where you come out:** the connected server's panel shows the country's flag and the IP address sites see.
-- **Reach a subscription through another server:** pick an **Entry server**, such as WARP, for providers that turn away addresses from your country. A subscription that is empty for now is saved and tried again every 5 minutes.
-- **Closing the window now quits TunRay** and disconnects. Nothing of it keeps running, and the VPN-mode service no longer starts with Windows.
-- **See your speed:** the sidebar shows live download and upload with a 40-second chart. The full list is in the [changelog](https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md).
+- **Linux and Mac (beta):** the same window and engine, with VPN mode, Whole PC, App ports, the kill switch, WARP and OpenVPN. Linux comes as a deb, an rpm and an AppImage for x86_64 and arm64. The Mac app is one file for Apple silicon and Intel.
+- **Tests that catch throttled servers:** each server that answers downloads 64 KB and uploads 32 KB, so one whose data stops after the first few packets fails the test. Results are kept for each network you use.
+- **A working server sooner:** when yours stops answering, TunRay tests its whole group at once and moves to the fastest that answers. It leaves the group only after 10 seconds without an answer from any of it.
+- **You decide where it may move:** **Settings › Automatic switching** takes countries to allow or avoid and which groups to use. TunRay doesn't switch by itself to a server that shows sites your own country, unless you let it.
+- **WARP looks after itself:** TunRay remembers what got through on each network, and looks for another way in the background when WARP stops working.
+- **Find out what a server is good for:** **Check services** opens Telegram, YouTube, Instagram and ChatGPT through it. **Test speed of working** measures every working server in a group with one click.
+- **Fix servers behind Cloudflare:** **Find a clean Cloudflare address…** tries 96 addresses and moves the server to the one you pick.
 
-**Updating:** 0.2.1 and later offer this version themselves. You can also run `winget upgrade MahanImanian.TunRay` once winget has it. 0.2.0 can't update itself, so install it once with the installer below.
+The full list is in the [changelog](https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md).
+
+**Updating:** on Windows, 0.2.1 and later offer this version themselves. You can also run `winget upgrade MahanImanian.TunRay` once winget has it. 0.2.0 can't update itself, so install it once with the installer below.
 
 **Which file do I need?**
 
-| File | What it is |
+| System | File |
 |---|---|
-| `TunRay_0.2.11_x64-setup.exe` | The installer. Most people want this one. It also installs the service VPN mode needs, and it is what updates use. Keep the folder it suggests (Program Files) so VPN mode works. |
-| `TunRay_0.2.11_x64-portable.zip` | Runs from any folder without installing. App ports and Whole PC work, but VPN mode, OpenVPN and the kill switch need the installer. It can't update itself and links to the download instead. |
-| `SHA256SUMS.txt` | Checksums for both. |
-| `latest.json` | Used by updates. You don't need to download it. |
-| `openvpn-2.6.23.tar.gz` | The source code of the OpenVPN that comes with TunRay, published as its GPLv2 licence asks. You don't need it to use TunRay. |
+| Windows 10 and 11, 64-bit | `TunRay_0.3.0_x64-setup.exe`. Keep the folder it suggests (Program Files) so VPN mode works. |
+| Windows, without installing | `TunRay_0.3.0_x64-portable.zip`. App ports and Whole PC only. It can't update itself. |
+| Debian and Ubuntu | `TunRay_0.3.0_amd64.deb`, or `TunRay_0.3.0_arm64.deb` for arm64 |
+| Fedora and openSUSE | `TunRay-0.3.0-1.x86_64.rpm`, or `TunRay-0.3.0-1.aarch64.rpm` for arm64 |
+| Linux, without installing | `TunRay_0.3.0_amd64.AppImage`, or `TunRay_0.3.0_aarch64.AppImage` for arm64. App ports and Whole PC only. |
+| macOS 13.3 or later | `TunRay_0.3.0_universal.dmg` |
 
-Windows 10 and 11, 64-bit. The installer isn't code-signed yet, so Windows may say "Windows protected your PC". Choose **More info**, then **Run anyway**. Updates are checked against TunRay's own update key before they install, and the installer and portable zip each have a build attestation you can check with `gh attestation verify <file> -R Mahan-Imanian/tunray`.
+`SHA256SUMS.txt` has the checksums. `latest.json` and the `.app.tar.gz` file are used by updates. `openvpn-2.6.23.tar.gz` and `openvpn-macos-sources.tar.gz` hold the source code of the OpenVPN that comes with TunRay, as its GPLv2 licence asks.
 
-**Privacy:** setting up WARP registers a key for this PC with Cloudflare and sends it up to about 10 MB of test data from your own line. That happens only when you press the button. After each connect, TunRay asks Cloudflare's `1.1.1.1` through your server which IP address sites see, to show it in the app. The [privacy page](https://mahan-imanian.github.io/tunray/privacy/) lists every connection TunRay makes.
+**Windows:** the installer isn't code-signed yet, so Windows may say "Windows protected your PC". Choose **More info**, then **Run anyway**.
+
+**Linux:** you need systemd, WebKitGTK 4.1 and glibc 2.35 or later, so Ubuntu 22.04 is the oldest Ubuntu that works. [More about Linux](https://github.com/Mahan-Imanian/tunray/blob/main/docs/linux.md)
+
+**macOS:** the app isn't signed with an Apple Developer ID, so macOS stops it the first time. Open **System Settings › Privacy & Security** and choose **Open Anyway**. [More about macOS](https://github.com/Mahan-Imanian/tunray/blob/main/docs/macos.md)
+
+You can check that a file was built here with `gh attestation verify <file> -R Mahan-Imanian/tunray`. The [privacy page](https://mahan-imanian.github.io/tunray/privacy/) lists every connection TunRay makes.
 
 **Known limitations**
 
-- **New IP** was tested on live WARP connections in App ports mode, but not yet in VPN mode. It picks from the small set of addresses Cloudflare gives your country, so some come back.
-- OpenVPN sign-ins from shared configs stop working when the account expires or is in use on too many devices. TunRay tries 3 times, then says so.
-- WARP over WireGuard already changes its address by itself, so **New IP** has nothing to do there.
-- **Stronger split for Cloudflare servers** (called F&F before) passed Xray's config check and a partial live test against a local server. Its first split starts with an empty TLS record, which some servers refuse. It hasn't been run on a filtered network.
-- The IPv6 fallback, the OpenVPN no-traffic message and naming the other VPN were checked in automated tests but haven't been run live yet.
-- While connected, some UDP that Xray sends direct can still leave outside the tunnel (Xray issue #7533).
+- The Linux app has been run in virtual machines with Ubuntu 22.04, Ubuntu 26.04 and Fedora 44. VPN mode hasn't been run on arm64.
+- The Mac app has only been run on GitHub's test machines with macOS 15. Nobody has used it day to day yet, and sleep and Wi-Fi changes are untested.
+- Updating from inside the app hasn't been tried on Linux or macOS yet. If it fails, install the new file over the old one.
+- On Linux and macOS, TunRay asks for your password to set up or update what VPN mode needs.
 - OpenVPN servers work in VPN mode only, with `dev tun` configs.
-- VPN mode is unavailable if TunRay is installed outside Program Files, or next to a VPN whose firewall blocks other adapters.
+- On Windows, VPN mode is unavailable if TunRay is installed outside Program Files, or next to a VPN whose firewall blocks other adapters.
+- On Windows, while the kill switch blocks and the local network is allowed, name lookups can still go to your router, which passes them on to your provider.
+- While connected, some UDP that Xray sends direct can still leave outside the tunnel (Xray issue #7533).
 - The translations haven't been reviewed by native speakers yet.

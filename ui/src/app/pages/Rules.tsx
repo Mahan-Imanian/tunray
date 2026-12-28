@@ -12,6 +12,7 @@ import { activeRules, alwaysDirect, hostOf, matches } from '../match'
 import { ACTION_LABEL, describeMatcher, modeOf, type PageCtx } from './common'
 import { PageHead, RoutePill } from './ui'
 import { t } from '../i18n'
+import { SYSTEM } from '../system'
 import { useDark } from '../theme'
 
 const ACTIONS: RuleAction[] = ['direct', 'proxy', 'block']
@@ -24,7 +25,7 @@ const middle = (s: string, max = 34) => (s.length <= max ? s : `${s.slice(0, Mat
 /** The exe name when the headline doesn't already say it, otherwise the folder the app runs from. */
 const appDetail = (a: RunningApp) => {
   if (squash(a.name) !== squash(a.exe) || !a.path) return a.exe
-  const cut = a.path.lastIndexOf('\\')
+  const cut = Math.max(a.path.lastIndexOf('\\'), a.path.lastIndexOf('/'))
   return middle(cut > 0 ? a.path.slice(0, cut) : a.path)
 }
 
@@ -40,7 +41,7 @@ function Highlight({ text, q }: { text: string; q: string }) {
   )
 }
 
-/** Running apps to pick from, or any .exe on disk. Names are kept exactly, since the engine matches them as written. */
+/** Running apps to pick from, or any program on disk. Names are kept exactly, since the engine matches them as written. */
 function AppPicker({ ctx, onPick, disabled }: { ctx: PageCtx; onPick: (name: string) => void; disabled: boolean }) {
   const dark = useDark()
   const [open, setOpen] = useState(false)
@@ -166,7 +167,7 @@ function AppPicker({ ctx, onPick, disabled }: { ctx: PageCtx; onPick: (name: str
               {apps.length ? <SearchX size={20} /> : <AppWindow size={20} />}
             </span>
             <b>{apps.length ? t('No running app matches “{q}”', { q: q.trim() }) : t('No running apps found')}</b>
-            <small>{apps.length ? t('Try another name, or browse for the file.') : t('Browse for the app file instead.')}</small>
+            <small>{SYSTEM === 'macos' ? t('Open the app first, then look again.') : apps.length ? t('Try another name, or browse for the file.') : t('Browse for the app file instead.')}</small>
           </div>
         ) : (
           <ul ref={list} className="ap-list" role="listbox" id={`${id}-list`} aria-labelledby={`${id}-h`}>
@@ -197,23 +198,26 @@ function AppPicker({ ctx, onPick, disabled }: { ctx: PageCtx; onPick: (name: str
             ))}
           </ul>
         )}
-        <div className="ap-foot">
-          <button type="button" className="ap-browse" onClick={() => file.current?.click()}>
-            <FolderOpen size={18} aria-hidden />
-            {t('Browse for an app')}
-          </button>
-          <input
-            ref={file}
-            type="file"
-            accept=".exe"
-            hidden
-            onChange={(e) => {
-              const f = e.target.files?.[0]
-              e.target.value = ''
-              if (f) pick(f.name)
-            }}
-          />
-        </div>
+        {/* A Mac's file dialog gives the .app folder, not the program in it that rules match. */}
+        {SYSTEM !== 'macos' && (
+          <div className="ap-foot">
+            <button type="button" className="ap-browse" onClick={() => file.current?.click()}>
+              <FolderOpen size={18} aria-hidden />
+              {t('Browse for an app')}
+            </button>
+            <input
+              ref={file}
+              type="file"
+              accept={SYSTEM === 'windows' ? '.exe' : undefined}
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                e.target.value = ''
+                if (f) pick(f.name)
+              }}
+            />
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   )
@@ -222,6 +226,8 @@ function AppPicker({ ctx, onPick, disabled }: { ctx: PageCtx; onPick: (name: str
 export default function Rules({ ctx }: { ctx: PageCtx }) {
   const { settings, save, saving } = useSettings(ctx)
   const [draft, setDraft] = useState('')
+  // Only Windows names end in .exe, so elsewhere a picked app has to be marked as one.
+  const [picked, setPicked] = useState('')
   const [action, setAction] = useState<RuleAction>('direct')
   const [probe, setProbe] = useState('')
   const rules = useMemo(() => settings?.routing.rules ?? [], [settings])
@@ -234,7 +240,7 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
   const add = async () => {
     const text = draft.trim()
     if (!text) return
-    if (await setRules([...rules, { id: '', match: text, action, enabled: true }], ctx.snap?.conn.phase === 'on' ? t('Rule added and applied') : t('Rule added'))) setDraft('')
+    if (await setRules([...rules, { id: '', match: SYSTEM !== 'windows' && text === picked ? `process:${text}` : text, action, enabled: true }], ctx.snap?.conn.phase === 'on' ? t('Rule added and applied') : t('Rule added'))) setDraft('')
   }
 
   // Swaps with the next rule of your own. Preset rules are hidden here and keep their place.
@@ -296,9 +302,16 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
         >
           <label className="field grow labeled">
             <span className="fl">{t('Site, address or app')}</span>
-            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="example.com, 10.0.0.0/8, Telegram.exe" disabled={!settings} />
+            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={`example.com, 10.0.0.0/8${SYSTEM === 'windows' ? ', Telegram.exe' : ''}`} disabled={!settings} />
           </label>
-          <AppPicker ctx={ctx} disabled={!settings} onPick={setDraft} />
+          <AppPicker
+            ctx={ctx}
+            disabled={!settings}
+            onPick={(name) => {
+              setDraft(name)
+              setPicked(name)
+            }}
+          />
           <Choice label={t('What to do')} value={action} onChange={setAction} items={ACTIONS.map((a) => ({ value: a, label: ACTION_LABEL[a] }))} />
           <span className="add-wrap" title={!draft.trim() ? t('Type a site, address or app first') : undefined}>
             <button className="btn primary" type="submit" disabled={!draft.trim() || saving || !settings}>

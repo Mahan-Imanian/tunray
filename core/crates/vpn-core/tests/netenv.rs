@@ -3,7 +3,7 @@
 
 use std::net::Ipv4Addr;
 
-use vpn_core::netenv::{Adapter, ConflictKind, conflicts, pick_tun_subnet};
+use vpn_core::netenv::{Adapter, ConflictKind, OWN_ADAPTER, conflicts, pick_tun_subnet};
 
 fn adapter(name: &str, description: &str, if_type: u32, ip: [u8; 4], prefix: u8) -> Adapter {
     Adapter { luid: 0, name: name.into(), description: description.into(), if_type, up: true, ipv4: vec![(Ipv4Addr::from(ip), prefix)], ipv6: Vec::new(), dialup_vpn: false }
@@ -16,7 +16,7 @@ fn register_5_another_vpn_adapter_is_reported_but_does_not_block_tun() {
             adapter("Wi-Fi", "Intel Wireless-AC 9560", 71, [192, 168, 1, 20], 24),
             adapter("Local Area Connection", "Hotspot Shield WinTun Adapter", 53, [100, 127, 255, 253], 32),
             adapter("vEthernet (WSL)", "Hyper-V Virtual Ethernet Adapter", 6, [172, 22, 16, 1], 20),
-            adapter("TunRay", "Wintun Userspace Tunnel", 53, [172, 19, 0, 1], 30),
+            adapter(OWN_ADAPTER, "Wintun Userspace Tunnel", 53, [172, 19, 0, 1], 30),
         ],
         Some("127.0.0.1:10808"),
     );
@@ -58,14 +58,16 @@ async fn registers_1_to_3_vpn_mode_config_is_valid_xray() {
     use vpn_core::xray::config::{Credentials, LocalInbound, TunOptions, tun_config};
     let cores = vpn_core::xray::core::CoreStore::new(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../cores"));
     let (version, bin) = cores.active_binary().unwrap();
-    cores.verify_wintun(&version).unwrap();
+    if cfg!(windows) {
+        cores.verify_wintun(&version).unwrap();
+    }
     let link = "vless://1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10@203.0.113.10:443?security=reality&type=xhttp&path=%2Fapi&mode=packet-up&sni=cdn.example.net&pbk=q3Jt0JcVbH5mSx2b8tQe3n1ZgKp7rLw9yUa6dFh4XcM&sid=ab12&fp=chrome#t";
     let p = vpn_core::parse::parse_link(link).unwrap();
     let local = LocalInbound { socks_port: 20900, http_port: 20901, creds: Credentials::random(), system_port: None, allow_lan: false, auth: true };
     let cfg = tun_config(&p, &local, &TunOptions::default()).unwrap();
     let tun = &cfg["inbounds"].as_array().unwrap().iter().find(|i| i["tag"] == "in-tun").unwrap()["settings"];
     assert_eq!(tun["autoOutboundsInterface"], "auto", "register 1: Xray's own sockets must bind to the physical adapter");
-    assert_eq!(tun["autoSystemRoutingTable"][0], "0.0.0.0/2", "register 5: leave the default route alone, and beat other VPNs' /1 routes");
+    assert_eq!(tun["autoSystemRoutingTable"][0], if cfg!(target_os = "macos") { "1.0.0.0/8" } else { "0.0.0.0/2" }, "register 5: leave the default route alone, and beat other VPNs' /1 routes");
     assert_eq!(tun["autoSystemWfpBlockLeak"][0], "dns", "register 3: block DNS outside the tunnel");
     let tun_dns = cfg["routing"]["rules"].as_array().unwrap().iter().find(|r| r["inboundTag"] == serde_json::json!(["in-tun"])).unwrap();
     assert_eq!(tun_dns["outboundTag"], "dns-out", "register 2: DNS is answered by Xray, not the packet path");
@@ -156,7 +158,7 @@ fn tests_bind_to_wifi_only_while_another_vpn_is_connected() {
 #[test]
 fn tests_also_go_around_tunrays_own_vpn_mode() {
     let wifi = adapter("Wi-Fi", "Intel(R) Wi-Fi 6 AX200", 71, [192, 168, 1, 20], 24);
-    let ours = adapter("TunRay", "Wintun Userspace Tunnel", 53, [172, 19, 0, 1], 30);
+    let ours = adapter(OWN_ADAPTER, "Wintun Userspace Tunnel", 53, [172, 19, 0, 1], 30);
     assert_eq!(vpn_core::netenv::physical_adapter(&[wifi, ours]), Some("Wi-Fi".into()));
 }
 

@@ -27,15 +27,15 @@ const TEXT: &[(&str, &str)] = &[
     ("vpn_mode", "VPN mode"),
     ("quit", "Quit (disconnects)"),
     ("update", "Restart to update to {version}"),
-    ("tip_on", "TunRay · Protected through {name}"),
+    ("tip_on", "TunRay · Connected through {name}"),
     ("tip_blocked", "TunRay · Blocked until VPN mode reconnects"),
     ("tip_off", "TunRay · Not protected"),
     ("tip_speed", "Down {down} · Up {up}"),
     ("the_server", "the server"),
     ("connected", "Connected to {name}"),
-    ("connected_body", "Protected · {mode}{ms}"),
+    ("connected_body", "{mode}{ms}"),
     ("switched", "Switched to {name}"),
-    ("switched_body", "Still protected · {mode}{ms}"),
+    ("switched_body", "Still connected · {mode}{ms}"),
     ("disconnected", "TunRay disconnected"),
     ("disconnected_body", "Traffic now goes out directly, without the VPN."),
     ("blocking", "TunRay is blocking traffic"),
@@ -292,6 +292,13 @@ fn menu_text(s: &str) -> String {
     short.replace('&', "&&")
 }
 
+fn set_tip(tray: &tauri::tray::TrayIcon, tip: &str) {
+    let _ = tray.set_tooltip(Some(tip));
+    // Linux trays have no tooltip, so the speed goes beside the icon.
+    #[cfg(target_os = "linux")]
+    let _ = tray.set_title(Some(tip.split_once('\n').map_or("", |(_, speed)| speed)));
+}
+
 /// The most UTF-16 units a Windows tray tooltip shows.
 const TIP_MAX: usize = 127;
 
@@ -408,7 +415,7 @@ pub fn refresh(app: &AppHandle, force: bool) {
     };
     if tip_only {
         if let Some(tray) = app.tray_by_id("main") {
-            let _ = tray.set_tooltip(Some(&v.tip));
+            set_tip(&tray, &v.tip);
         }
         return;
     }
@@ -427,7 +434,7 @@ pub fn refresh(app: &AppHandle, force: bool) {
     }
     let Some(tray) = app.tray_by_id("main") else { return forget(&v) };
     let _ = tray.set_menu(Some(menu.clone()));
-    let _ = tray.set_tooltip(Some(&v.tip));
+    set_tip(&tray, &v.tip);
     let icon = if v.on { app.default_window_icon().cloned() } else { tauri::image::Image::from_bytes(include_bytes!("../icons/tray-off.png")).ok() };
     if let Some(icon) = icon {
         let _ = tray.set_icon(Some(icon));
@@ -500,6 +507,15 @@ pub fn sync_traffic(app: &AppHandle) {
     });
 }
 
+/// Until the engine answers again nobody knows whether it's still connected. A block can outlast it.
+pub fn on_engine_gone(app: &AppHandle) {
+    {
+        let c = &mut live().conn;
+        (c.on, c.connecting, c.live) = (false, false, None);
+    }
+    refresh(app, false);
+}
+
 /// The link to the engine opened again, and the new connection watches nothing yet.
 pub fn on_engine_link(app: &AppHandle) {
     *SENT_TRAFFIC.lock().unwrap_or_else(|e| e.into_inner()) = None;
@@ -544,11 +560,16 @@ pub fn set_tray_speed(app: AppHandle, enabled: bool) {
 static TRAY_CONNECT: Mutex<Option<(Instant, String)>> = Mutex::new(None);
 /// VPN mode was picked in the tray. The window opens and turns it on, so its prompts and messages show.
 static WANT_VPN: AtomicBool = AtomicBool::new(false);
+/// The server to connect to once the window has set VPN mode's service up. Only a Mac needs that.
+static WANT_CONNECT: Mutex<Option<(String, bool)>> = Mutex::new(None);
 
 /// The page asks for what the tray left for it.
 #[tauri::command]
-pub fn take_tray_request() -> Option<String> {
-    WANT_VPN.swap(false, Ordering::SeqCst).then(|| "vpn".to_string())
+pub fn take_tray_request() -> Option<Value> {
+    if let Some((id, auto)) = WANT_CONNECT.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        return Some(json!({ "type": "connect", "id": id, "auto": auto }));
+    }
+    WANT_VPN.swap(false, Ordering::SeqCst).then(|| json!({ "type": "vpn" }))
 }
 
 /// A failure notice from the engine. Told only for a connect started in the tray in the last minute.
@@ -567,6 +588,12 @@ pub fn on_notice(app: &AppHandle, ev: &Value) {
 
 /// `auto` is a server TunRay picked, so the engine may take another when it fails or its country breaks the rules.
 fn connect(app: &AppHandle, id: String, auto: bool) {
+    if conn().mode == Mode::Vpn && crate::platform::service_needs_setup() {
+        *WANT_CONNECT.lock().unwrap_or_else(|e| e.into_inner()) = Some((id, auto));
+        crate::show_main(app);
+        let _ = app.emit("tray-request", ());
+        return;
+    }
     *TRAY_CONNECT.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), id.clone()));
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -822,7 +849,7 @@ mod tests {
         e.on = true;
         e.live = Some("a".into());
         let on = view(&l, &e, &[], None, None);
-        assert_eq!((on.toggle.as_str(), on.tip.as_str()), ("Disconnect", "TunRay · Protected through Server a"));
+        assert_eq!((on.toggle.as_str(), on.tip.as_str()), ("Disconnect", "TunRay · Connected through Server a"));
         assert!(on.servers[0].2, "the live server is checked");
         // Blocked: only VPN mode can be picked, and Disconnect lifts the block.
         let blocked = view(&l, &Conn { blocked: true, mode: Mode::Vpn, ..engine_with(vec![]) }, &[], None, None);
@@ -842,7 +869,7 @@ mod tests {
         e.on = true;
         e.live = Some("a".into());
         let on = view(&l, &e, &[], None, Some((2_400, 3_450_000)));
-        assert_eq!(on.tip, "TunRay · Protected through Server a\nDown 3.5 MB/s · Up 2 KB/s");
+        assert_eq!(on.tip, "TunRay · Connected through Server a\nDown 3.5 MB/s · Up 2 KB/s");
         // Only the tooltip changed, so the menu stays as it is.
         let still = view(&l, &e, &[], None, Some((10, 20)));
         assert_eq!(View { tip: on.tip.clone(), ..still }, on);
@@ -862,7 +889,7 @@ mod tests {
         assert!(tip.encode_utf16().count() <= TIP_MAX, "{tip}");
         assert!(tip.ends_with("…\nDown 3.5 MB/s · Up 2 KB/s"), "{tip}");
         // Before, the plain cut at 127 characters took the whole speed line.
-        assert!(tip.lines().next().unwrap().starts_with("TunRay · Protected through xxx"));
+        assert!(tip.lines().next().unwrap().starts_with("TunRay · Connected through xxx"));
     }
 
     #[test]

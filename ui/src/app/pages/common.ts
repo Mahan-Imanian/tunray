@@ -32,6 +32,9 @@ export type PageCtx = {
   clearLogs: () => void
   addServers: () => void
   engineDown: boolean
+  /** The engine stopped answering after it was there, so what the last state says may be over. */
+  linkLost: boolean
+  serviceLost: boolean
   /** Live speeds and totals, while the Overview watches them. */
   traffic: TrafficState
 }
@@ -89,7 +92,7 @@ export function fmtClock(ms: number) {
 }
 
 export function fmtTime(t: number) {
-  return new Date(t).toLocaleTimeString(getLang(), { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', numberingSystem: 'latn' })
+  return new Date(t).toLocaleTimeString(getLang() + '-u-nu-latn', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
 }
 
 export function fmtDuration(ms: number) {

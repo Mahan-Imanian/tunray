@@ -8,9 +8,29 @@ pub mod win;
 
 pub const PROTOCOL_VERSION: u32 = 1;
 
+#[cfg(windows)]
 pub fn pipe_name() -> String {
     let user = std::env::var("USERNAME").unwrap_or_else(|_| "user".into()).replace(|c: char| !c.is_ascii_alphanumeric(), "_");
     format!(r"\\.\pipe\tunray.{user}")
+}
+
+/// The engine's socket, in a folder only this user can open.
+#[cfg(unix)]
+pub fn pipe_name() -> String {
+    let dir = |v: &str| std::env::var(v).ok().filter(|d| d.starts_with('/'));
+    if cfg!(target_os = "macos") {
+        return format!("{}/Library/Application Support/app.tunray.desktop/run/engine.sock", dir("HOME").unwrap_or_default());
+    }
+    match dir("XDG_RUNTIME_DIR") {
+        Some(d) => format!("{d}/tunray/engine.sock"),
+        None => format!("/tmp/tunray-{}/engine.sock", user_id()),
+    }
+}
+
+#[cfg(unix)]
+pub fn user_id() -> u32 {
+    // SAFETY: getuid only returns a number and can't fail.
+    unsafe { libc::getuid() }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

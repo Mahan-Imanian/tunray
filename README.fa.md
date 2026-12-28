@@ -11,13 +11,13 @@
 
 <h1>TunRay: کلاینت فوق‌العاده سریع Xray و OpenVPN</h1>
 
-<p>کلاینت‌های محبوبی مثل v2rayN برای تست سرورها بیش از یک ثانیه وقت می‌گیرند و وقتی سرور را عوض می‌کنید اتصال را قطع می‌کنند. TunRay یک کلاینت سبک ویندوز است که با Rust نوشته شده. ۲۰ سرور را در حدود یک‌دهم ثانیه تست می‌کند، در حدود ۱۵&nbsp;میلی‌ثانیه سرور را عوض می‌کند، حتی وسط تست، و با VLESS، VMess، Trojan، Shadowsocks، Hysteria2، WireGuard، OpenVPN و پراکسی‌های SOCKS5 و HTTP کار می‌کند.</p>
+<p>کلاینت‌های محبوبی مثل v2rayN برای تست سرورها بیش از یک ثانیه وقت می‌گیرند و وقتی سرور را عوض می‌کنید اتصال را قطع می‌کنند. TunRay یک کلاینت سبک برای ویندوز، لینوکس و مک است که با Rust نوشته شده. ۲۰ سرور را در حدود یک‌دهم ثانیه تست می‌کند، در حدود ۱۵&nbsp;میلی‌ثانیه سرور را عوض می‌کند، حتی وسط تست، و با VLESS، VMess، Trojan، Shadowsocks، Hysteria2، WireGuard، OpenVPN و پراکسی‌های SOCKS5 و HTTP کار می‌کند.</p>
 
 [![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Mahan-Imanian/tunray/total?label=downloads&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases)
 [![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-3ec9be)](LICENSE)
-![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-1c1c1e?logo=windows)
+![Windows, Linux and macOS](https://img.shields.io/badge/Windows%20%7C%20Linux%20%7C%20macOS-1c1c1e)
 
 [**دانلود**](https://github.com/Mahan-Imanian/tunray/releases/latest) ·
 [وب‌سایت](https://mahan-imanian.github.io/tunray/) ·
@@ -66,7 +66,10 @@
 |---|---|
 | `TunRay_<version>_x64-setup.exe` | **نصب‌کننده.** برای بیشتر افراد همین مناسب است. سرویس لازم برای حالت VPN را هم نصب می‌کند. |
 | `TunRay_<version>_x64-portable.zip` | نسخهٔ قابل حمل، بدون نصب. حالت‌های «برنامه‌ها» و «کل سیستم» کار می‌کنند؛ حالت VPN به نصب‌کننده نیاز دارد. |
-| `SHA256SUMS.txt` | هش هر دو فایل برای بررسی صحت دانلود. |
+| `TunRay_<version>_amd64.deb`, `TunRay-<version>-1.x86_64.rpm` | **لینوکس (آزمایشی)** برای پردازنده‌های Intel و AMD. برای arm64 فایل‌های `_arm64.deb` یا `.aarch64.rpm` را بگیرید. |
+| `TunRay_<version>_amd64.AppImage` | لینوکس، بدون نصب. حالت VPN و OpenVPN به بستهٔ deb یا rpm نیاز دارند. برای arm64 فایل `_aarch64.AppImage` را بگیرید. |
+| `TunRay_<version>_universal.dmg` | **مک (آزمایشی)**، یک برنامه برای Apple silicon و Intel. |
+| `SHA256SUMS.txt` | هش همهٔ فایل‌ها برای بررسی صحت دانلود. |
 
 یا با winget نصب کنید (همان نصب‌کننده را دانلود می‌کند):
 
@@ -74,11 +77,15 @@
 winget install MahanImanian.TunRay
 ```
 
-نیازمندی‌ها: ویندوز ۱۰ یا ۱۱، ۶۴ بیتی.
+نیازمندی‌ها در ویندوز: ویندوز ۱۰ یا ۱۱، ۶۴ بیتی.
 
 > نصب‌کننده هنوز امضای دیجیتال ندارد، پس ممکن است ویندوز پیام «Windows protected your PC» نشان دهد. روی **More info** و سپس **Run anyway** بزنید. TunRay را فقط از صفحهٔ [Releases](https://github.com/Mahan-Imanian/tunray/releases) همین مخزن دانلود کنید.
 
 برنامهٔ اندروید با همان موتور کار می‌کند. هنوز در نسخه‌های منتشرشده نیست، ولی می‌توانید [خودتان آن را بسازید](docs/android.md). به اندروید ۷ یا بالاتر نیاز دارد.
+
+نسخهٔ لینوکس همان سه حالت، kill switch و پشتیبانی OpenVPN را دارد. این نسخه آزمایشی است و به systemd و glibc 2.35 یا بالاتر نیاز دارد، یعنی اوبونتو ۲۲٫۰۴ یا جدیدتر. [جزئیات (انگلیسی)](docs/linux.md)
+
+نسخهٔ مک برای macOS 13.3 یا بالاتر است. این نسخه آزمایشی است و تا امروز فقط روی مک‌های آزمایشی GitHub اجرا شده است. چون امضای اپل ندارد، بار اول مک جلوی آن را می‌گیرد: در **System Settings › Privacy & Security** روی **Open Anyway** بزنید. [جزئیات (انگلیسی)](docs/macos.md)
 
 ## شروع سریع
 

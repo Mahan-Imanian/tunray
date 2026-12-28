@@ -307,9 +307,21 @@ pub(crate) fn check_settings(next: &mut Settings) -> Result<()> {
 /// The Windows proxy, with `tunrayd --restore-proxy` set to run at the next sign-in while TunRay holds it.
 pub fn proxy_with_sign_in_restore(proxy: SystemProxy) -> SystemProxy {
     match std::env::current_exe() {
-        Ok(exe) => proxy.restore_at_sign_in(vpn_core::sysproxy::RUN_ONCE_KEY, format!("\"{}\" --restore-proxy", exe.display())),
+        Ok(exe) => proxy.restore_at_sign_in(vpn_core::sysproxy::RUN_ONCE_KEY, restore_command(exe)),
         Err(_) => proxy,
     }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn restore_command(exe: PathBuf) -> String {
+    // An AppImage's programs sit in a mount that is gone after a restart, so its own file is named.
+    let program = std::env::var_os("APPIMAGE").map_or(exe, PathBuf::from);
+    vpn_core::unixproxy::sign_in_text(&program, "--restore-proxy")
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn restore_command(exe: PathBuf) -> String {
+    format!("\"{}\" --restore-proxy", exe.display())
 }
 
 /// Goes wherever Windows routes it, which in VPN mode is the tunnel.
@@ -594,7 +606,7 @@ fn local_failure(detail: &str) -> bool {
         "No pinned Xray core",
         "could not secure its data folder",
         "route to the OpenVPN server",
-        "Windows couldn't look up the route",
+        concat!(vpn_core::os_name!(), " couldn't look up the route"),
         vpn_svc::proto::KILL_SWITCH_CHAINED,
         vpn_svc::proto::KILL_SWITCH_OTHER_VPN,
         vpn_svc::proto::KILL_SWITCH_FAILED,
@@ -688,9 +700,9 @@ fn link_lost_transition(waited: std::time::Duration, check: &LinkCheck) -> LinkL
 
 /// Whether Windows reports the service as stopped or not installed.
 async fn service_stopped() -> bool {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     return tokio::task::spawn_blocking(vpn_svc::scm::query).await.is_ok_and(|s| matches!(s, vpn_svc::scm::SvcState::Stopped { .. } | vpn_svc::scm::SvcState::NotInstalled));
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     false
 }
 
@@ -728,7 +740,7 @@ const CAUSES: &[(&str, &[&str])] = &[
     ("adapter_traffic", &[vpn_svc::proto::ADAPTER_TRAFFIC_FAILED]),
     ("tunnel_dns", &["DNS lookups through the VPN adapter failed"]),
     ("lookup_failed", &[vpn_svc::proto::SERVER_LOOKUP_FAILED]),
-    ("routes_elsewhere", &["so VPN mode would not carry", "Windows couldn't look up the route"]),
+    ("routes_elsewhere", &["so VPN mode would not carry", concat!(vpn_core::os_name!(), " couldn't look up the route")]),
     ("adapter_restart", &[vpn_svc::proto::ADAPTER_NEEDS_RESTART]),
     ("adapter_down", &["VPN adapter did not come up", "VPN adapter couldn't be created", "adapter is already up in another process", "No free private subnet"]),
     // The supervisor's "Xray stopped 4 times in 60 s", and the engine's own notice for it.
@@ -1172,6 +1184,11 @@ pub struct Daemon {
     /// What worked with WARP on each network, and the key of the one this PC is on.
     scout: std::sync::Mutex<crate::scout::Memory>,
     net_key: std::sync::Mutex<Option<String>>,
+    /// How often the network changed, and the change `net_key` is up to date with.
+    net_moves: std::sync::atomic::AtomicU64,
+    net_known: std::sync::atomic::AtomicU64,
+    /// Held while finding out which network this is.
+    learning: Mutex<()>,
     /// Test results of the networks the PC isn't on.
     net_results: std::sync::Mutex<net_results::NetResults>,
     /// Made once per install, so a network's key can't be worked back to its router's address without it.
@@ -1291,6 +1308,9 @@ impl Daemon {
             exit: Default::default(),
             scout: std::sync::Mutex::new(scout),
             net_key: Default::default(),
+            net_moves: Default::default(),
+            net_known: Default::default(),
+            learning: Default::default(),
             net_results: std::sync::Mutex::new(net_results),
             net_salt,
             rescuing: Default::default(),
@@ -1383,6 +1403,8 @@ impl Daemon {
     }
 
     pub fn recover(&self) -> Option<String> {
+        #[cfg(target_os = "macos")]
+        vpn_core::macproc::end_orphans(self.cores.root());
         #[cfg(windows)]
         {
             let journal = vpn_core::journal::Journal::new(self.data.join("vpn.journal.json"));
@@ -1395,9 +1417,9 @@ impl Daemon {
             }
         }
         match self.sysproxy.restore() {
-            Ok(true) => Some("Restored your Windows proxy settings after an unexpected stop".into()),
+            Ok(true) => Some(format!("Restored your {} settings after an unexpected stop", vpn_core::SYSTEM_PROXY)),
             Ok(false) => None,
-            Err(e) => Some(format!("Could not restore your Windows proxy settings: {e:#}")),
+            Err(e) => Some(format!("Could not restore your {} settings: {e:#}", vpn_core::SYSTEM_PROXY)),
         }
     }
 
@@ -1770,9 +1792,11 @@ impl Daemon {
         // TunRay may move to the server under test by itself, or disconnect, which ends the test in the service too.
         let ended = {
             let inner = self.inner.lock().await;
-            let live = inner.vpn.as_ref().map(|v| v.0.id.clone());
+            let live = inner.vpn.as_ref().map(|v| &v.0);
             let mut d = self.direct.lock().unwrap_or_else(|e| e.into_inner());
-            let over = d.as_ref().is_some_and(|d| inner.phase == ConnPhase::Off || live.as_ref() == Some(&d.id));
+            // Another server of the list can have the same address.
+            let same = |id: &str, live: &Profile| live.id == id || inner.profiles.iter().any(|p| p.id == id && p.address.eq_ignore_ascii_case(&live.address));
+            let over = d.as_ref().is_some_and(|d| inner.phase == ConnPhase::Off || live.is_some_and(|l| same(&d.id, l)));
             over && d.take().is_some()
         };
         if ended && let Some(link) = self.svc.lock().await.clone().filter(|l| l.alive()) {
@@ -1978,6 +2002,7 @@ impl Daemon {
     }
 
     pub async fn test(self: &Arc<Self>, ids: Option<Vec<String>>, kind: TestKind, concurrency: Option<usize>) -> Result<()> {
+        self.settle_network().await;
         let (profiles, cancel) = {
             let mut inner = self.inner.lock().await;
             let profiles: Vec<Profile> = inner.profiles.iter().filter(|p| ids.as_ref().is_none_or(|ids| ids.contains(&p.id))).cloned().collect();
@@ -2765,6 +2790,7 @@ impl Daemon {
 
     /// Starts a real test of the live server's group, at most 200 servers with the live one first, 4 at a time.
     async fn background_retest(self: &Arc<Self>) {
+        self.settle_network().await;
         let (profiles, cancel) = {
             let mut inner = self.inner.lock().await;
             let live = inner.session.as_ref().map(|s| s.profile.id.clone()).or_else(|| inner.vpn.as_ref().map(|v| v.0.id.clone()));
@@ -2897,7 +2923,7 @@ impl Daemon {
             _ => self.sysproxy.restore().map(|_| ()),
         };
         if let Err(e) = r {
-            self.notice("error", "Could not change the Windows proxy setting", Some(format!("{e:#}")));
+            self.notice("error", format!("Could not change the {} setting", vpn_core::SYSTEM_PROXY), Some(format!("{e:#}")));
         }
     }
 
@@ -3492,7 +3518,8 @@ impl Daemon {
         if self.connect(id.clone(), reopen).await.is_err() {
             return false;
         }
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        // Connects end by themselves. OpenVPN and VPN mode can take longer than half a minute.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
         while std::time::Instant::now() < deadline {
             tokio::time::sleep(std::time::Duration::from_millis(200)).await;
             let inner = self.inner.lock().await;
@@ -3932,6 +3959,7 @@ impl Daemon {
                         && *old != sig
                     {
                         me.reread_home();
+                        me.net_moves.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                         // The WARP scout learns which network this is soon after.
                         next_scout = next_scout.min(now + Duration::from_secs(5));
                         if me.inner.lock().await.phase == ConnPhase::On {
@@ -4016,7 +4044,7 @@ impl Daemon {
         let _ = writeln!(r, "Server names, addresses, hostnames, IDs and IP addresses are removed.\n");
         let _ = writeln!(r, "Engine:        vpnd {}", env!("CARGO_PKG_VERSION"));
         let _ = writeln!(r, "Core:          Xray {} ({})", snap.core.version, if snap.core.verified { "hash verified" } else { "FAILED integrity check" });
-        let _ = writeln!(r, "Windows:       {}", crate::diagnostics::windows_version());
+        let _ = writeln!(r, "{:<15}{}", format!("{}:", vpn_core::OS), crate::diagnostics::system_version());
         let _ = writeln!(r, "Created:       {} ms since 1970 (UTC)", now_ms());
         let _ = writeln!(r, "\n[Connection]");
         let live = snap.conn.live_id.as_ref().and_then(|id| profiles.iter().position(|p| &p.id == id)).map(|i| format!("server {}", i + 1)).unwrap_or_else(|| "none".into());
@@ -4024,14 +4052,14 @@ impl Daemon {
         let mode = if snap.conn.vpn_mode {
             "VPN mode"
         } else if snap.conn.system_proxy {
-            "Whole PC (Windows proxy)"
+            if cfg!(windows) { "Whole PC (Windows proxy)" } else { "Whole PC (system proxy)" }
         } else {
             "App ports"
         };
         let _ = writeln!(r, "Mode:          {mode}");
         let service = tokio::task::spawn_blocking(vpn_svc::scm::query).await.map(|s| s.to_string()).unwrap_or_else(|_| "unknown".into());
         let in_pf = std::env::current_exe().ok().is_some_and(|e| vpn_svc::secure::in_program_files(&e));
-        let _ = writeln!(r, "VPN service:   {service}; installed in Program Files: {}", if in_pf { "yes" } else { "no" });
+        let _ = writeln!(r, "VPN service:   {service}; installed in {}: {}", if cfg!(windows) { "Program Files" } else { "the system" }, if in_pf { "yes" } else { "no" });
         let _ = writeln!(r, "Routing:       {} with {} active rule(s)", snap.routing_mode, snap.rule_count);
         let _ = writeln!(r, "Auto recovery: {}", if settings.auto_switch { "on" } else { "off" });
         let probe_host = url::Url::parse(&settings.probe_url).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
@@ -4579,9 +4607,11 @@ impl Daemon {
     /// blocking everything else. The server in use is refused: odd test traffic could get its address blocked.
     pub async fn direct_test(self: &Arc<Self>, id: Option<String>, minutes: Option<u32>) -> Result<Vec<String>> {
         let Some(id) = id else {
-            let was = self.direct.lock().unwrap_or_else(|e| e.into_inner()).take();
-            if was.is_some() {
+            let on = self.direct.lock().unwrap_or_else(|e| e.into_inner()).is_some();
+            if on {
+                // The app keeps showing it as on when the service couldn't be told.
                 self.svc_call(vpn_svc::proto::Request::DirectTest { addresses: Vec::new(), secs: 0 }).await?;
+                *self.direct.lock().unwrap_or_else(|e| e.into_inner()) = None;
                 self.push_log("info", "app", "The direct test is off".into());
             }
             self.broadcast_state().await;
@@ -6139,6 +6169,13 @@ pub async fn detect_apps() -> Vec<DetectedApp> {
 fn explain_service(state: &vpn_svc::scm::SvcState, err: &anyhow::Error) -> String {
     use vpn_svc::scm::SvcState;
     let in_program_files = std::env::current_exe().ok().is_some_and(|e| vpn_svc::secure::in_program_files(&e));
+    #[cfg(not(windows))]
+    match state {
+        SvcState::NotInstalled if !in_program_files => return "VPN mode needs the installed TunRay. This copy runs without the TunRay service, so it can only use Whole PC and App ports.".into(),
+        SvcState::NotInstalled => return "The TunRay service isn't installed. Install TunRay again to add it.".into(),
+        SvcState::Stopped { .. } | SvcState::Starting => return "The TunRay service is installed but didn't start. Restart this computer. If that doesn't fix it, install TunRay again.".into(),
+        _ => {}
+    }
     match state {
         SvcState::NotInstalled if !in_program_files => {
             "VPN mode needs TunRay installed in Program Files, where Windows protects its files. Run the installer again and keep the folder it suggests.".into()
@@ -6260,7 +6297,7 @@ mod mode_tests {
     #[test]
     fn a_port_that_did_not_open_is_not_blamed_on_the_server() {
         assert!(local_failure("Xray did not open port 7754 within 8000 ms"));
-        assert!(local_failure("Windows has no route to 1.1.1.1 through the VPN adapter, so VPN mode would not carry traffic"));
+        assert!(local_failure(&format!("{} has no route to 1.1.1.1 through the VPN adapter, so VPN mode would not carry traffic", vpn_core::OS)));
         assert!(local_failure("Traffic did not pass through the VPN adapter: DNS lookups through the VPN adapter failed for www.gstatic.com: No such host is known."));
         assert!(!local_failure("connect failed: no route to host"));
         let tun = "Xray stopped while starting (exit code: 0xffffffff). Xray said: [Error] proxy/tun: Interface configuration failed, retrying attempt 15/15 > unable to set DNS > Element not found.";
@@ -6436,7 +6473,7 @@ mod cause_tests {
             (&format!("{}: {}: no answer on port 443 through the tunnel within 3 s", p::QUICK_CHECK_FAILED, p::OVPN_NO_TRAFFIC), "ovpn_no_traffic"),
         ];
         for (error, want) in table {
-            assert_eq!(cause_of(error), Some(*want), "{error}");
+            assert_eq!(cause_of(&error.replace("Windows", vpn_core::OS)), Some(*want), "{error}");
         }
     }
 
@@ -6472,7 +6509,7 @@ mod cause_tests {
             "OpenVPN signed in, but no traffic passed through its tunnel: no answer from 1.1.1.1:53 through the tunnel",
         ];
         for e in blamed {
-            assert!(super::other_vpn_may_block(e), "{e}");
+            assert!(super::other_vpn_may_block(&e.replace("Windows", vpn_core::OS)), "{e}");
         }
         let not_blamed = [
             "Xray did not open port 10808 within 8000 ms, because another app (process 77) listens on it",

@@ -152,7 +152,9 @@ async fn vpn_008_a_core_killed_after_start_is_restarted() {
     let (r, _) = start(bin, config, port).await;
     let s = r.unwrap();
     let first = *s.pid.borrow();
-    let _ = std::process::Command::new("taskkill").args(["/F", "/PID", &first.to_string()]).output();
+    let (kill, args) = if cfg!(windows) { ("taskkill", ["/F", "/PID"].as_slice()) } else { ("kill", ["-9"].as_slice()) };
+    let killed = std::process::Command::new(kill).args(args).arg(first.to_string()).output().unwrap();
+    assert!(killed.status.success(), "the test could not end Xray");
     let mut pid = s.pid.clone();
     let t0 = Instant::now();
     while (*pid.borrow() == first || !*s.running.borrow()) && t0.elapsed() < Duration::from_secs(10) {

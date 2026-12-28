@@ -20,7 +20,9 @@ import { Signal, Tabs } from './controls'
 import { FlagTile } from './Flag'
 import { countryName, getLang, known, mbps, ms, speedReason, t, useLang } from './i18n'
 import { NEEDS_DEVICE_ID, planEnds, updateSubs } from './subsActions'
+import { SYSTEM, ariaKeys, keys } from './system'
 import { Usage } from './Usage'
+import { turnOnVpn, vpnServiceReady } from './vpnService'
 import { Fit } from './Fit'
 import { useRail } from './useNarrow'
 import { ServerMenu } from './ServerMenu'
@@ -597,7 +599,10 @@ export default function VpnApp() {
     // The app's own choice isn't a pick, so the highlight can move on if it fails.
     if (!auto) setSel(id)
     setOptimistic(id)
-    void call({ type: 'connect', id, auto }, { quiet }).catch(() => setOptimistic(null))
+    void (async () => {
+      if (modeOf(conn) === 'vpn' && !(await vpnServiceReady())) return setOptimistic(null)
+      await call({ type: 'connect', id, auto }, { quiet })
+    })().catch(() => setOptimistic(null))
   }
 
   const connect = (id: string, opts: { fromList?: boolean; auto?: boolean } = {}) => {
@@ -757,7 +762,7 @@ export default function VpnApp() {
       anchor.current = sel
     }
     else if (e.key === 'Escape' && multi.size) clearPicks()
-    else if (e.key === 'Delete') {
+    else if (e.key === 'Delete' || (SYSTEM === 'macos' && e.key === 'Backspace')) {
       // A held key repeats, and must not count as the second press that confirms.
       if (e.repeat) return
       if (i >= 0) listRef.current?.reveal(i)
@@ -868,7 +873,7 @@ export default function VpnApp() {
     // Leaving VPN mode would lift the kill switch's block, so that takes a Disconnect first.
     if (conn?.blocked && m !== 'vpn') return void toast.warning(t('Disconnect first to change the mode.'))
     try {
-      if (m === 'vpn') return void (await call({ type: 'set_vpn_mode', enabled: true }))
+      if (m === 'vpn') return void (await turnOnVpn(call, on ? liveId : null))
       if ((conn?.system_proxy ?? false) !== (m === 'system')) await call({ type: 'set_system_proxy', enabled: m === 'system' })
       if (conn?.vpn_mode) await call({ type: 'set_vpn_mode', enabled: false })
     } catch {
@@ -909,10 +914,14 @@ export default function VpnApp() {
   const engineReady = link.connected && snap != null
   useEffect(() => {
     if (!engineReady) return
-    const take = () => void takeTrayRequest().then((r) => r === 'vpn' && setModeRef.current('vpn'))
+    const take = () => void takeTrayRequest().then((r) => {
+      if (r?.type === 'vpn') void setModeRef.current('vpn')
+      else if (r) connectNow.current(r.id, { auto: r.auto })
+    })
     take()
     return onTrayRequest(take)
   }, [engineReady])
+  const linkLost = !link.connected && snap != null
   const engineDown = !link.connected || error != null || (snap != null && !snap.core.verified)
   // A menu opened on one of several picked servers acts on all of them.
   const menuPicks = picks.length > 1 && picks.includes(menuFor ?? '') ? picks.length : 1
@@ -933,12 +942,16 @@ export default function VpnApp() {
     clearLogs,
     addServers: () => setAddOpen(true),
     engineDown,
+    linkLost,
+    serviceLost: conn?.vpn_service === 'lost',
     traffic,
   }
-  const engineMsg = error ?? (snap && !snap.core.verified ? `${t('The Xray engine failed its integrity check.')} ${snap.core.error ?? ''}` : link.error ?? t('Starting the engine…'))
+  // Then the network or the subscription is the likelier fault, so removing them all isn't offered first.
+  const allFailed = !busy && !linkLost && phase === 'off' && servers.length > 1 && servers.some((x) => x.result === 'failed') && servers.every((x) => x.result === 'failed' || x.result === 'unsupported')
+  const engineMsg = error ?? (snap && !snap.core.verified ? `${t('The Xray engine failed its integrity check.')} ${snap.core.error ?? ''}` : link.error ?? (snap ? t('Lost contact with the engine. What you see below may be out of date.') : t('Starting the engine…')))
 
   return (
-    <div className={`hy${dark}`}>
+    <div className={`hy${dark}${linkLost ? ' lost' : ''}`}>
       <button
         className="skip"
         onClick={() => {
@@ -955,7 +968,7 @@ export default function VpnApp() {
         dir={getLang() === 'fa' ? 'rtl' : 'ltr'}
         visibleToasts={3}
         gap={8}
-        offset={24}
+        offset={picks.length ? 72 : 24}
         duration={3200}
         closeButton
         icons={{
@@ -977,12 +990,12 @@ export default function VpnApp() {
           <UpdatePill />
         </div>
         <Tooltip>
-          <TooltipTrigger render={<button className="cmdk-btn" aria-keyshortcuts="Control+K" onClick={() => setPaletteOpen(true)} />}>
+          <TooltipTrigger render={<button className="cmdk-btn" aria-keyshortcuts={ariaKeys('Control+K')} onClick={() => setPaletteOpen(true)} />}>
             <Search size={14} aria-hidden />
             <span>{t('Search or command')}</span>
           </TooltipTrigger>
           <TooltipContent side="bottom">
-            {t('Find a server, a page or an action')} <bdi className="tip-key">Ctrl K</bdi>
+            {t('Find a server, a page or an action')} <bdi className="tip-key">{keys('Ctrl K')}</bdi>
           </TooltipContent>
         </Tooltip>
         <nav aria-label={t('Main')}>
@@ -1045,8 +1058,8 @@ export default function VpnApp() {
           mode={modeOf(conn)}
           conflicts={conflicts}
           disabled={engineDown}
-          linkLost={!link.connected && snap != null}
-          serviceLost={conn?.vpn_service === 'lost'}
+          linkLost={ctx.linkLost}
+          serviceLost={ctx.serviceLost}
           blocked={conn?.blocked}
           stage={conn?.stage}
           compact={page === 'overview'}
@@ -1089,7 +1102,7 @@ export default function VpnApp() {
           <div style={{ flex: 1 }} />
           <label className="search">
             <Search size={15} aria-hidden />
-            <input ref={searchRef} aria-keyshortcuts="Control+F" title={q ? undefined : 'Ctrl F'} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQ('')} placeholder={t('Search servers')} aria-label={t('Search servers')} />
+            <input ref={searchRef} aria-keyshortcuts={ariaKeys('Control+F')} title={q ? undefined : keys('Ctrl F')} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQ('')} placeholder={t('Search servers')} aria-label={t('Search servers')} />
             {q && (
               <>
                 <span className="search-n" aria-hidden>
@@ -1154,7 +1167,7 @@ export default function VpnApp() {
             <TooltipContent>
               {subs.length ? (
                 <>
-                  {t('Download your subscriptions again')} <bdi className="tip-key">Ctrl U</bdi>
+                  {t('Download your subscriptions again')} <bdi className="tip-key">{keys('Ctrl U')}</bdi>
                 </>
               ) : (
                 t('Add a subscription to keep servers up to date')
@@ -1164,12 +1177,12 @@ export default function VpnApp() {
             </>
           )}
           <Tooltip>
-            <TooltipTrigger render={<button className="btn ghost" aria-keyshortcuts="Control+V" onClick={() => !engineDown && setAddOpen(true)} aria-disabled={engineDown} />}>
+            <TooltipTrigger render={<button className="btn ghost" aria-keyshortcuts={ariaKeys('Control+V')} onClick={() => !engineDown && setAddOpen(true)} aria-disabled={engineDown} />}>
               <Plus size={15} aria-hidden />
               {t('Add servers')}
             </TooltipTrigger>
             <TooltipContent>
-              {t('Paste links, add a subscription or import from v2rayN')} <bdi className="tip-key">Ctrl V</bdi>
+              {t('Paste links, add a subscription or import from v2rayN')} <bdi className="tip-key">{keys('Ctrl V')}</bdi>
             </TooltipContent>
           </Tooltip>
         </header>
@@ -1193,6 +1206,35 @@ export default function VpnApp() {
                 )}
               </div>
             )}
+            {allFailed && (
+              <div className="all-failed" role="status">
+                <AlertTriangle size={16} aria-hidden />
+                <span>
+                  <b>{t('None of your servers answered.')}</b> {subs.length ? t('Your network may be blocking them, or your subscription is out of date.') : t('Your network may be blocking them, or they are offline.')}
+                </span>
+                <div className="af-acts">
+                  {subs.length > 0 && (
+                    <button className="btn ghost small" aria-disabled={engineDown} onClick={() => !engineDown && void updateSubs(call, null)}>
+                      {t('Update subscriptions')}
+                    </button>
+                  )}
+                  <button className="btn ghost small" aria-disabled={engineDown} onClick={() => !engineDown && testIds(null)}>
+                    {t('Test again')}
+                  </button>
+                  <button
+                    className="btn ghost small"
+                    aria-disabled={engineDown}
+                    onClick={() => {
+                      if (engineDown) return
+                      setAddSource('warp')
+                      setAddOpen(true)
+                    }}
+                  >
+                    {t('Set up WARP')}
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="row2">
               <Tabs
                 label={t('Show servers')}
@@ -1214,7 +1256,7 @@ export default function VpnApp() {
                   <TooltipContent>{t('Downloads through each working server, one at a time. It counts against your data plan.')}</TooltipContent>
                 </Tooltip>
               )}
-              {failedIds.length > 0 && !busy && (
+              {failedIds.length > 0 && !busy && (!allFailed || failedConfirm) && (
                 <Popover open={failedConfirm} onOpenChange={setFailedConfirm}>
                   <PopoverTrigger
                     render={
@@ -1446,9 +1488,9 @@ export default function VpnApp() {
                       </div>
 
                       {cur.reason && (
-                        <div className="warn" role="note">
+                        <div className={`warn${on && liveId === cur.id ? ' soft' : ''}`} role="note">
                           <AlertTriangle size={16} style={{ flex: 'none', marginTop: 1 }} aria-hidden />
-                          <span>{known(cur.reason).replace(/\.$/, '')}.{cur.result === 'failed' && !cur.reason.includes('(insecure=1)') ? ` ${t('Update the subscription or test again before connecting.')}` : ''}</span>
+                          <span>{known(cur.reason).replace(/\.$/, '')}.{cur.result === 'failed' && !cur.reason.includes('(insecure=1)') ? ` ${on && liveId === cur.id ? t("The last test failed, but you're still connected. Test again, or switch if sites don't load.") : t('Update the subscription or test again before connecting.')}` : ''}</span>
                         </div>
                       )}
 
@@ -1567,6 +1609,7 @@ export default function VpnApp() {
         phase={phase}
         mode={modeOf(conn)}
         fastest={fastestWorking}
+        next={chosen}
         go={setPage}
         connect={(id, opts) => connect(id, opts)}
         disconnect={stop}
@@ -1660,7 +1703,7 @@ export default function VpnApp() {
         }}
         initialSource={addSource} onImport={runImport} onFiles={importFiles} demo={kind === 'demo'} call={call} servers={servers} hasSubs={subs.length > 0} onConnect={connect} />
       <WarpSetupToast servers={servers} selected={selPick} onConnect={connect} onPick={reveal} onOpen={openWarpSetup} />
-      <UpdateOutcome call={call} engineReady={link.connected && snap != null} />
+      <UpdateOutcome call={call} engineReady={link.connected && snap != null} vpn={modeOf(conn) === 'vpn'} />
     </div>
   )
 }

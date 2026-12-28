@@ -9,6 +9,7 @@ import type { Page } from './pages/common'
 import { matchesSearch, type Row } from './rows'
 import type { Mode } from './types'
 import { ms, t } from './i18n'
+import { keys } from './system'
 import { setThemePref, useDark, useThemePref, type ThemePref } from './theme'
 
 type Props = {
@@ -19,6 +20,8 @@ type Props = {
   phase: 'off' | 'connecting' | 'on'
   mode: Mode
   fastest: Row | undefined
+  /** The server the sidebar's Connect would use. */
+  next?: Row
   go: (p: Page) => void
   connect: (id: string, opts?: { auto?: boolean }) => void
   disconnect: () => void
@@ -41,12 +44,12 @@ type Props = {
 }
 
 const pages = (): [Page, string, typeof Server, string][] => [
-  ['overview', t('Overview'), LayoutDashboard, 'Ctrl 1'],
-  ['servers', t('Servers'), Server, 'Ctrl 2'],
-  ['rules', t('Rules'), Route, 'Ctrl 3'],
-  ['activity', t('Activity'), Activity, 'Ctrl 4'],
-  ['logs', t('Logs'), ScrollText, 'Ctrl 5'],
-  ['settings', t('Settings'), Settings2, 'Ctrl 6'],
+  ['overview', t('Overview'), LayoutDashboard, keys('Ctrl 1')],
+  ['servers', t('Servers'), Server, keys('Ctrl 2')],
+  ['rules', t('Rules'), Route, keys('Ctrl 3')],
+  ['activity', t('Activity'), Activity, keys('Ctrl 4')],
+  ['logs', t('Logs'), ScrollText, keys('Ctrl 5')],
+  ['settings', t('Settings'), Settings2, keys('Ctrl 6')],
 ]
 
 const themes = (): [ThemePref, string, typeof Server, string][] => [
@@ -83,9 +86,11 @@ function Commands(p: Props) {
     f()
   }
   const working = useMemo(() => p.servers.filter((s) => s.result === 'ok' || s.result === 'slow').sort((a, b) => (a.delay ?? 1e9) - (b.delay ?? 1e9)), [p.servers])
+  // Working ones first. The others are found by name, since a first look at the list can come before any test.
+  const all = useMemo(() => [...working, ...p.servers.filter((s) => s.result !== 'ok' && s.result !== 'slow' && s.result !== 'unsupported')], [working, p.servers])
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const found = words.length
-    ? working.filter((s) => {
+    ? all.filter((s) => {
         const text = `connect ${t('Connect to {name}', { name: s.name })}`.toLowerCase()
         return words.every((w) => text.includes(w) || matchesSearch(s, w))
       })
@@ -107,6 +112,12 @@ function Commands(p: Props) {
                     </span>
                   </Command.Item>
                 )}
+              {p.phase === 'off' && !p.fastest && p.next && (
+                <Command.Item value="connect next" keywords={[t('Connect')]} onSelect={run(() => p.connect(p.next!.id))}>
+                  <Power size={15} />
+                  {t('Connect to {name}', { name: p.next.name })}
+                </Command.Item>
+              )}
               {p.speedCurrent && (
                 <Command.Item value="test this connection speed download bandwidth" keywords={[t("Test this connection's speed")]} onSelect={run(p.speedCurrent)}>
                   <CircleGauge size={15} />
@@ -171,13 +182,13 @@ function Commands(p: Props) {
               <Command.Item value="add servers paste subscription import" keywords={[t('Add servers')]} onSelect={run(p.addServers)}>
                 <Plus size={15} />
                 {t('Add servers')}
-                <kbd className="cmd-key">Ctrl V</kbd>
+                <kbd className="cmd-key">{keys('Ctrl V')}</kbd>
               </Command.Item>
               {p.subCount > 0 && (
                 <Command.Item value="update subscriptions refresh" keywords={[t('Update subscriptions')]} onSelect={run(p.updateSubs)}>
                   <RefreshCw size={15} />
                   {t('Update subscriptions')}
-                  <kbd className="cmd-key">Ctrl U</kbd>
+                  <kbd className="cmd-key">{keys('Ctrl U')}</kbd>
                 </Command.Item>
               )}
               {shown.map((s) => (
@@ -185,7 +196,7 @@ function Commands(p: Props) {
                   <Gauge size={15} />
                   {p.liveId === s.id ? t('Connected to {name}', { name: s.name }) : t('Connect to {name}', { name: s.name })}
                   <span className="cmd-meta">
-                    {s.protocol} · {ms(s.delay ?? '–')}
+                    {s.protocol} · {s.result === 'ok' || s.result === 'slow' ? ms(s.delay ?? '–') : s.result === 'failed' ? t('failed') : t('not tested')}
                   </span>
                 </Command.Item>
               ))}

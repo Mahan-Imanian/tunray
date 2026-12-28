@@ -43,7 +43,7 @@ a:hover { text-decoration-thickness:2px; }
 h1, h2, h3, p, li, dd, dt, summary, figcaption, label, small, a, button, td, th { text-wrap:balance; }
 h1, h2, h3 { margin:0; font-weight:500; }
 p { margin:0; }
-code { font-family:var(--mono); font-size:.92em; }
+code { font-family:var(--mono); font-size:.92em; overflow-wrap:anywhere; }
 .wrap { max-width:1280px; margin:0 auto; padding:0 var(--gut); }
 .skip { position:absolute; left:-9999px; top:8px; z-index:20; background:var(--fill); color:#fff; padding:10px 16px; border-radius:999px; }
 .skip:focus { left:12px; }

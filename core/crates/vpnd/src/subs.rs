@@ -162,11 +162,13 @@ pub fn name_for(url: &str, taken: &[Subscription]) -> String {
 }
 
 /// Two subscriptions with one name would replace each other's servers at every update, so a later one gets a number.
-/// Lists saved before imports kept names apart can hold such pairs. The renamed one downloads its servers again.
+/// Lists saved before imports kept names apart can hold such pairs. Both download their servers again, the first one first,
+/// since the group they shared can hold the servers of either.
 pub fn split_same_names(subs: &mut [Subscription]) -> usize {
     let mut renamed = 0;
     for i in 1..subs.len() {
-        if subs[..i].iter().any(|s| s.name == subs[i].name) {
+        if let Some(first) = subs[..i].iter().position(|s| s.name == subs[i].name) {
+            subs[first].updated_at = None;
             subs[i].name = vpn_core::apps::free_name(&subs[i].name, |n| subs.iter().any(|s| s.name == n));
             subs[i].updated_at = None;
             renamed += 1;
@@ -250,7 +252,7 @@ mod tests {
         let mut subs = vec![sub("a", "import_sub"), sub("b", "import_sub"), sub("c", "import_sub 2"), sub("d", "Other")];
         assert_eq!(split_same_names(&mut subs), 1);
         assert_eq!(subs.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["import_sub", "import_sub 3", "import_sub 2", "Other"]);
-        assert_eq!(subs.iter().map(|s| s.updated_at.is_none()).collect::<Vec<_>>(), [false, true, false, false], "it downloads again");
+        assert_eq!(subs.iter().map(|s| s.updated_at.is_none()).collect::<Vec<_>>(), [true, true, false, false], "both download again");
         assert_eq!(split_same_names(&mut subs), 0);
     }
 

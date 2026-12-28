@@ -252,11 +252,20 @@ pub fn slept(gap: Duration) -> bool {
     gap > Duration::from_secs(if cfg!(target_os = "android") { 60 } else { 10 })
 }
 
-/// A clock that keeps counting while the machine sleeps. Android stops the usual one.
+/// A clock that keeps counting while the machine sleeps, which only Windows' usual one does.
 pub fn wall_clock() -> Duration {
-    #[cfg(target_os = "android")]
-    return vpn_core::android::since_boot();
-    #[cfg(not(target_os = "android"))]
+    #[cfg(unix)]
+    {
+        #[cfg(any(target_os = "android", target_os = "linux"))]
+        const CLOCK: libc::clockid_t = libc::CLOCK_BOOTTIME;
+        #[cfg(not(any(target_os = "android", target_os = "linux")))]
+        const CLOCK: libc::clockid_t = libc::CLOCK_MONOTONIC;
+        let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+        // SAFETY: `t` is a valid timespec for the call to fill.
+        unsafe { libc::clock_gettime(CLOCK, &mut t) };
+        Duration::new(t.tv_sec as u64, t.tv_nsec as u32)
+    }
+    #[cfg(not(unix))]
     {
         static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
         START.get_or_init(std::time::Instant::now).elapsed()

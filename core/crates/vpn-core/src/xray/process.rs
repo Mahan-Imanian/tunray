@@ -13,6 +13,39 @@ use tokio_util::sync::CancellationToken;
 
 use super::api;
 
+/// Starts a child that the system ends when this program does, even after a crash. Linux ties that to the thread that
+/// started the child, so one thread that never ends starts them all.
+#[cfg(target_os = "linux")]
+fn spawn_tied(mut cmd: Command) -> std::io::Result<Child> {
+    type Job = Box<dyn FnOnce() + Send>;
+    static STARTER: std::sync::OnceLock<std::sync::mpsc::Sender<Job>> = std::sync::OnceLock::new();
+    let starter = STARTER.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel::<Job>();
+        std::thread::spawn(move || rx.into_iter().for_each(|job| job()));
+        tx
+    });
+    // SAFETY: prctl is async-signal-safe and only sets a flag of the new process.
+    unsafe {
+        cmd.pre_exec(|| {
+            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
+            Ok(())
+        });
+    }
+    let rt = tokio::runtime::Handle::current();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let job: Job = Box::new(move || {
+        let _rt = rt.enter();
+        let _ = tx.send(cmd.spawn());
+    });
+    starter.send(job).map_err(|_| std::io::Error::other("the starter thread is gone"))?;
+    rx.recv().map_err(std::io::Error::other)?
+}
+
+#[cfg(not(target_os = "linux"))]
+fn spawn_tied(mut cmd: Command) -> std::io::Result<Child> {
+    cmd.spawn()
+}
+
 pub fn hide_window(cmd: &mut Command) {
     // DETACHED_PROCESS: no console at all. CREATE_NO_WINDOW still starts a hidden conhost.exe.
     #[cfg(windows)]
@@ -117,7 +150,7 @@ fn start_with_tun(bin: &std::path::Path) -> Result<Child> {
 fn start_with(bin: &std::path::Path, mut cmd: Command) -> Result<Child> {
     cmd.args(["run", "-config", "stdin:"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     hide_window(&mut cmd);
-    let child = cmd.spawn().with_context(|| format!("starting {}", bin.display()))?;
+    let child = spawn_tied(cmd).with_context(|| format!("starting {}", bin.display()))?;
     #[cfg(windows)]
     if !job::adopt(&child) {
         tracing::warn!("could not tie Xray to the engine's job object");
@@ -127,30 +160,40 @@ fn start_with(bin: &std::path::Path, mut cmd: Command) -> Result<Child> {
 
 /// Xray processes already started and waiting for a config. From an engine without a console, as the installed one
 /// runs, Windows takes ~250 ms to create each process. Keeping two ready moves that wait off connects, switches and tests.
-static SPARES: std::sync::Mutex<Vec<(PathBuf, Child)>> = std::sync::Mutex::new(Vec::new());
+static SPARES: std::sync::Mutex<Vec<Spare>> = std::sync::Mutex::new(Vec::new());
+/// A process's pipes work only in the runtime that started it.
+struct Spare {
+    bin: PathBuf,
+    runtime: tokio::runtime::Id,
+    child: Child,
+}
+
 /// A phone starts a process much faster, and each one waiting takes about 30 MB there.
 const SPARES_WANTED: usize = if cfg!(target_os = "android") { 0 } else { 2 };
 
 fn take_spare(bin: &std::path::Path) -> Option<Child> {
     let mut spares = SPARES.lock().unwrap_or_else(|e| e.into_inner());
+    let runtime = tokio::runtime::Handle::current().id();
     // A spare that exited, or one for another Xray version, is no use.
-    spares.retain_mut(|(b, c)| b == bin && matches!(c.try_wait(), Ok(None)));
-    spares.pop().map(|(_, c)| c)
+    spares.retain_mut(|s| s.bin == bin && matches!(s.child.try_wait(), Ok(None)));
+    let i = spares.iter().rposition(|s| s.runtime == runtime)?;
+    Some(spares.swap_remove(i).child)
 }
 
 /// Tops the spares back up in the background.
 pub fn prewarm(bin: &std::path::Path) {
     let Ok(handle) = tokio::runtime::Handle::try_current() else { return };
     let bin = bin.to_path_buf();
+    let runtime = handle.id();
     handle.clone().spawn_blocking(move || {
         let _rt = handle.enter();
         loop {
-            let have = SPARES.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|(b, _)| *b == bin).count();
+            let have = SPARES.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|s| s.bin == bin && s.runtime == runtime).count();
             if have >= SPARES_WANTED {
                 return;
             }
             match start_waiting(&bin) {
-                Ok(c) => SPARES.lock().unwrap_or_else(|e| e.into_inner()).push((bin.clone(), c)),
+                Ok(c) => SPARES.lock().unwrap_or_else(|e| e.into_inner()).push(Spare { bin: bin.clone(), runtime, child: c }),
                 Err(_) => return,
             }
         }
@@ -220,7 +263,40 @@ fn listening_pids(port: u16) -> Option<Vec<u32>> {
     None
 }
 
-#[cfg(not(windows))]
+/// 0 stands for a listener whose process belongs to another user, which Linux doesn't name.
+#[cfg(target_os = "linux")]
+fn listening_pids(port: u16) -> Option<Vec<u32>> {
+    let mut inodes = listeners(&std::fs::read_to_string("/proc/net/tcp").ok()?, port);
+    // A listener on every address, IPv6 included, is only in the second table.
+    inodes.extend(listeners(&std::fs::read_to_string("/proc/net/tcp6").unwrap_or_default(), port));
+    if inodes.is_empty() {
+        return Some(Vec::new());
+    }
+    let links: Vec<String> = inodes.iter().map(|i| format!("socket:[{i}]")).collect();
+    let mut pids = Vec::new();
+    for p in std::fs::read_dir("/proc").ok()?.flatten() {
+        let Ok(pid) = p.file_name().to_string_lossy().parse::<u32>() else { continue };
+        let fds = std::fs::read_dir(p.path().join("fd")).into_iter().flatten().flatten();
+        if fds.filter_map(|f| std::fs::read_link(f.path()).ok()).any(|l| links.iter().any(|i| l.as_os_str() == i.as_str())) {
+            pids.push(pid);
+        }
+    }
+    Some(if pids.is_empty() { vec![0] } else { pids })
+}
+
+/// The socket inodes listening on a port, from `/proc/net/tcp`.
+#[cfg(any(target_os = "linux", test))]
+fn listeners(table: &str, port: u16) -> Vec<String> {
+    let at = format!(":{port:04X}");
+    table.lines().skip(1).map(|l| l.split_whitespace().collect::<Vec<_>>()).filter(|f| f.len() > 9 && f[3] == "0A" && f[1].ends_with(&at)).map(|f| f[9].to_string()).collect()
+}
+
+#[cfg(target_os = "macos")]
+fn listening_pids(port: u16) -> Option<Vec<u32>> {
+    Some(crate::macproc::listening_pids(port))
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 fn listening_pids(_port: u16) -> Option<Vec<u32>> {
     None
 }
@@ -268,8 +344,8 @@ async fn port_open(
                 if !open {
                     continue;
                 }
-                // Only Windows can list a port's listeners. TunRay ships for Windows alone.
-                let Some(pid) = xray_pid.filter(|_| cfg!(windows)) else { return Ok(()) };
+                // Android doesn't say who listens.
+                let Some(pid) = xray_pid.filter(|_| cfg!(any(windows, target_os = "linux", target_os = "macos"))) else { return Ok(()) };
                 if last_owner.as_ref().is_some_and(|(at, _)| at.elapsed() < OWNER_RECHECK) {
                     continue;
                 }
@@ -833,7 +909,14 @@ mod port_tests {
         }
     }
 
-    #[cfg(windows)]
+    #[test]
+    fn listeners_are_read_from_linux_tables() {
+        let t = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   0: 0100007F:2A30 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 4242 1 0\n   1: 0100007F:2A30 0100007F:C350 01 00000000:00000000 00:00000000 00000000  1000        0 77 1 0\n";
+        assert_eq!(listeners(t, 10800), ["4242"]);
+        assert!(listeners(t, 50000).is_empty());
+    }
+
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     #[test]
     fn a_listener_is_found_with_its_process() {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

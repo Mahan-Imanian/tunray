@@ -12,7 +12,7 @@ use rusqlite::{Connection, OpenFlags};
 use serde_json::Value;
 
 use super::spec::{Spec, b, list, port, s};
-use super::{Entry, Group, env_dir, name_groups, report_from, singbox, top_level_dirs};
+use super::{Entry, Group, name_groups, report_from, singbox};
 use crate::parse::ImportReport;
 
 #[derive(Debug, Clone)]
@@ -78,7 +78,7 @@ pub fn resolve(p: &Path) -> Option<Install> {
             return Some(Install { name: app_name(p, false), root: p.to_path_buf(), layout: Layout::Json { profiles, groups: base.join("groups") }, note: None });
         }
     }
-    if p.join(r"settings\iblis.leveldb").is_dir() {
+    if p.join("settings").join("iblis.leveldb").is_dir() {
         return Some(Install {
             name: app_name(p, false),
             root: p.to_path_buf(),
@@ -89,7 +89,14 @@ pub fn resolve(p: &Path) -> Option<Install> {
     None
 }
 
+#[cfg(not(windows))]
 pub fn candidate_dirs() -> Vec<PathBuf> {
+    super::unix_data_dirs().iter().flat_map(|d| ["nekoray", "nekobox", "Throne"].map(|n| d.join(n))).collect()
+}
+
+#[cfg(windows)]
+pub fn candidate_dirs() -> Vec<PathBuf> {
+    use super::{env_dir, top_level_dirs};
     let mut v = top_level_dirs(&["nekoray", "nekobox", "throne"]);
     for var in ["APPDATA", "LOCALAPPDATA", "ProgramFiles"] {
         for name in ["nekoray", "nekobox", "Throne"] {

@@ -9,13 +9,13 @@
 
 <h1>TunRay：极速的 Xray 与 OpenVPN 客户端</h1>
 
-<p>v2rayN 等常用客户端测试服务器要花一秒以上，切换服务器时还会断开连接。TunRay 是用 Rust 编写的轻量 Windows 客户端。它约十分之一秒就能测完 20 台服务器，切换只需约 15&nbsp;毫秒（测试中途也一样），支持 VLESS、VMess、Trojan、Shadowsocks、Hysteria2、WireGuard、OpenVPN 以及 SOCKS5 和 HTTP 代理。</p>
+<p>v2rayN 等常用客户端测试服务器要花一秒以上，切换服务器时还会断开连接。TunRay 是用 Rust 编写的轻量客户端，支持 Windows、Linux 和 macOS。它约十分之一秒就能测完 20 台服务器，切换只需约 15&nbsp;毫秒（测试中途也一样），支持 VLESS、VMess、Trojan、Shadowsocks、Hysteria2、WireGuard、OpenVPN 以及 SOCKS5 和 HTTP 代理。</p>
 
 [![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Mahan-Imanian/tunray/total?label=downloads&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases)
 [![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-3ec9be)](LICENSE)
-![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-1c1c1e?logo=windows)
+![Windows, Linux and macOS](https://img.shields.io/badge/Windows%20%7C%20Linux%20%7C%20macOS-1c1c1e)
 
 [**下载**](https://github.com/Mahan-Imanian/tunray/releases/latest) ·
 [网站](https://mahan-imanian.github.io/tunray/) ·
@@ -64,7 +64,10 @@
 |---|---|
 | `TunRay_<version>_x64-setup.exe` | **安装程序。** 大多数人选这个就行，它会一并安装 VPN 模式需要的服务。 |
 | `TunRay_<version>_x64-portable.zip` | 便携版，免安装。「应用」和「整台电脑」模式可以用，VPN 模式和 OpenVPN 需要安装版。 |
-| `SHA256SUMS.txt` | 两个文件的校验值，用来核对下载是否完整。 |
+| `TunRay_<version>_amd64.deb`, `TunRay-<version>-1.x86_64.rpm` | **Linux（测试版）**，适用于 Intel 和 AMD 处理器。arm64 请选 `_arm64.deb` 或 `.aarch64.rpm`。 |
+| `TunRay_<version>_amd64.AppImage` | Linux 免安装版。VPN 模式和 OpenVPN 需要 deb 或 rpm。arm64 请选 `_aarch64.AppImage`。 |
+| `TunRay_<version>_universal.dmg` | **macOS（测试版）**，同时支持 Apple 芯片和 Intel。 |
+| `SHA256SUMS.txt` | 所有文件的校验值，用来核对下载是否完整。 |
 
 也可以用 winget 安装，装的是同一个安装程序：
 
@@ -72,11 +75,15 @@
 winget install MahanImanian.TunRay
 ```
 
-系统要求：Windows 10 或 11，64 位。
+Windows 系统要求：Windows 10 或 11，64 位。
 
 > 安装程序暂时还没有代码签名，Windows 可能会提示「Windows protected your PC」。点 **More info**，再点 **Run anyway** 即可。请只从本仓库的 [Releases](https://github.com/Mahan-Imanian/tunray/releases) 页面下载 TunRay。
 
 Android 应用使用同一个引擎，目前还没有发布，可以[自行构建](docs/android.md)。需要 Android 7.0 或更高版本。
+
+Linux 应用同样有三种模式、断网保护（kill switch）和 OpenVPN 支持。目前是测试版，需要 systemd 和 glibc 2.35 或更高版本，也就是 Ubuntu 22.04 或更新的系统。[详情（英文）](docs/linux.md)
+
+macOS 应用需要 macOS 13.3 或更高版本。目前是测试版，只在 GitHub 的测试用 Mac 上运行过。它没有 Apple 签名，第一次打开会被 macOS 拦下：请到 **System Settings › Privacy & Security** 点 **Open Anyway**。[详情（英文）](docs/macos.md)
 
 ## 快速上手
 

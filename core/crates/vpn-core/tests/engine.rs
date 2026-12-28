@@ -152,7 +152,9 @@ async fn register_8_core_crash_is_restarted() {
     let sup = Supervisor::start(bin.clone(), cfg, SupervisorOptions { ready_port: Some(local.socks_port), ..Default::default() }).await.unwrap();
     let first = *sup.pid.borrow();
     assert!(first > 0);
-    let _ = std::process::Command::new("taskkill").args(["/F", "/PID", &first.to_string()]).output();
+    let (kill, args) = if cfg!(windows) { ("taskkill", ["/F", "/PID"].as_slice()) } else { ("kill", ["-9"].as_slice()) };
+    let killed = std::process::Command::new(kill).args(args).arg(first.to_string()).output().unwrap();
+    assert!(killed.status.success(), "the test could not end Xray");
     let mut pid = sup.pid.clone();
     tokio::time::timeout(Duration::from_secs(10), async {
         loop {
@@ -172,17 +174,18 @@ async fn register_8_core_crash_is_restarted() {
 
 #[tokio::test]
 async fn register_7_bad_core_update_rolls_back() {
-    let Some(_) = xray() else { return };
+    let Some(bin) = xray() else { return };
+    let ours = PathBuf::from(bin.file_name().unwrap());
     let tmp = std::env::temp_dir().join(format!("vpn-core-test-{}", std::process::id()));
     std::fs::create_dir_all(tmp.join("26.11.9")).unwrap();
-    std::fs::copy(cores_dir().join("26.11.9").join("xray.exe"), tmp.join("26.11.9").join("xray.exe")).unwrap();
+    std::fs::copy(&bin, tmp.join("26.11.9").join(&ours)).unwrap();
     let store = CoreStore::new(&tmp);
-    let broken = PathBuf::from(r"C:\Windows\System32\where.exe");
+    let broken = PathBuf::from(if cfg!(windows) { r"C:\Windows\System32\where.exe" } else { "/usr/bin/true" });
     store.stage("99.0.0", &broken, &sha256_file(&broken).unwrap()).unwrap();
     let r = store.activate("99.0.0", |bin| async move { vpn_core::xray::core::version_of(&bin).await.map(|_| ()) }).await;
     assert!(r.is_err(), "a broken core was activated");
     assert_eq!(store.state().unwrap().active, "26.11.9");
-    std::fs::write(tmp.join("26.11.9").join("xray.exe"), b"tampered").unwrap();
+    std::fs::write(tmp.join("26.11.9").join(&ours), b"tampered").unwrap();
     assert!(store.active_binary().is_err(), "a tampered core passed verification");
     let _ = std::fs::remove_dir_all(&tmp);
 }

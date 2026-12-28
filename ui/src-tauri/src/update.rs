@@ -112,8 +112,7 @@ pub struct Updates {
 }
 
 fn prefs_path() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    base.join("app.tunray.desktop").join("updates.json")
+    crate::platform::data_dir().join("updates.json")
 }
 
 fn marker_path() -> PathBuf {
@@ -177,9 +176,12 @@ fn set_phase(app: &AppHandle, phase: Phase) {
     crate::refresh_tray_update(app);
 }
 
-/// The portable zip has no uninstaller next to the exe, and the installer can't update it in place.
+/// A copy that can't update itself. On Windows, the portable zip, which has no uninstaller next to the exe.
 fn portable() -> bool {
-    std::env::current_exe().ok().and_then(|e| e.parent().map(|d| !d.join("uninstall.exe").exists())).unwrap_or(true)
+    if cfg!(windows) {
+        return std::env::current_exe().ok().and_then(|e| e.parent().map(|d| !d.join("uninstall.exe").exists())).unwrap_or(true);
+    }
+    tauri::utils::platform::bundle_type().is_none()
 }
 
 /// Fallback when GitHub is blocked on the direct route but a server is connected.
@@ -215,21 +217,26 @@ async fn check_once(app: &AppHandle, proxy: Option<Url>) -> Result<Option<Update
     match tokio::time::timeout(CHECK_TIMEOUT, updater(app, proxy)?.check()).await {
         // The latest release has no update file (older releases), so there is nothing to offer.
         Ok(Err(tauri_plugin_updater::Error::ReleaseNotFound)) => Ok(None),
+        // It is newer and has no file for this system.
+        Ok(Err(tauri_plugin_updater::Error::TargetNotFound(_) | tauri_plugin_updater::Error::TargetsNotFound(_))) => Err(NO_FILE.into()),
         Ok(r) => r.map_err(|e| e.to_string()),
         Err(_) => Err("timed out".into()),
     }
 }
 
+const NO_FILE: &str = "A newer TunRay is out, but it can't update itself here. Download it from TunRay's page on GitHub.";
+
 /// Direct first; if that fails and a server is connected, through TunRay itself.
 async fn find(app: &AppHandle) -> Result<Option<Update>, String> {
     let direct = check_once(app, None).await;
-    if direct.is_ok() {
+    if direct.is_ok() || direct.as_ref().is_err_and(|e| e == NO_FILE) {
         return direct;
     }
-    if let Some(p) = local_proxy(app).await
-        && let Ok(found) = check_once(app, Some(p)).await
-    {
-        return Ok(found);
+    if let Some(p) = local_proxy(app).await {
+        match check_once(app, Some(p)).await {
+            Err(e) if e != NO_FILE => {}
+            r => return r,
+        }
     }
     Err("Couldn't reach GitHub. Check your connection and try again.".into())
 }
@@ -393,7 +400,7 @@ pub async fn update_check(app: AppHandle) {
     refresh(&app, false).await;
 }
 
-/// If the Windows permission prompt is declined, TunRay keeps running and the update stays ready.
+/// If the system's permission prompt is declined, TunRay keeps running and the update stays ready.
 pub async fn restart(app: &AppHandle) -> Result<(), String> {
     let ups = app.state::<Updates>();
     let Phase::Ready { info } = ups.phase() else { return Err("No update is ready yet.".into()) };
@@ -408,11 +415,24 @@ pub async fn restart(app: &AppHandle) -> Result<(), String> {
     let marker = Marker::Full { version: info.version.clone(), reconnect };
     let _ = std::fs::write(marker_path(), serde_json::to_vec(&marker).unwrap_or_default());
     let _ = app.emit("update-restarting", &info.version);
+    // The Linux and macOS installers wait for the person's password, so they mustn't hold up the app.
+    #[cfg(unix)]
+    let r = match tauri::async_runtime::spawn_blocking(move || u.install(&bytes)).await {
+        Ok(Ok(())) => {
+            crate::stop_engine(app).await;
+            app.restart()
+        }
+        Ok(Err(e)) => Err(e.to_string()),
+        Err(e) => Err(e.to_string()),
+    };
+    #[cfg(windows)]
     let r = u.install(&bytes);
     // Only reached when the installer didn't start, for example when the permission prompt was declined.
     let _ = std::fs::remove_file(marker_path());
     let _ = app.emit("update-state", &ups.phase());
-    r.map_err(|_| "The installer didn't start. If Windows asked for permission, choose Yes to update.".to_string())
+    r.map_err(|_| {
+        if cfg!(windows) { "The installer didn't start. If Windows asked for permission, choose Yes to update." } else { "The update wasn't installed. If you were asked for a password, enter it to update." }.to_string()
+    })
 }
 
 #[tauri::command]

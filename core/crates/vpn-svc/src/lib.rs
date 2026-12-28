@@ -5,12 +5,17 @@
 
 pub mod proto;
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 mod elsewhere;
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub use elsewhere::{client, scm, secure};
 
-#[cfg(windows)]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod unix;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub use unix::{scm, secure};
+
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub mod client;
 #[cfg(windows)]
 pub mod scm;
@@ -19,4 +24,11 @@ pub mod secure;
 
 pub const SERVICE_NAME: &str = "TunRaySvc";
 pub const DISPLAY_NAME: &str = "TunRay VPN mode";
-pub const PIPE_NAME: &str = r"\\.\pipe\tunray.svc";
+/// The service's pipe, or its socket on Linux and macOS.
+pub const PIPE_NAME: &str = if cfg!(windows) {
+    r"\\.\pipe\tunray.svc"
+} else if cfg!(target_os = "macos") {
+    "/var/run/tunray.svc.sock"
+} else {
+    "/run/tunray/svc.sock"
+};
