@@ -84,6 +84,7 @@ impl Daemon {
                 lookups: inner.settings.vpn_mode,
                 flow: None,
                 country: self.country_url(&inner),
+                eager: false,
             };
             (tests, opts, judge)
         };

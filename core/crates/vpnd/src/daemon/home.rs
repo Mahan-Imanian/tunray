@@ -200,6 +200,7 @@ impl Daemon {
                 lookups: vpn,
                 flow: None,
                 country: self.country_url(&inner),
+                eager: false,
             };
             (group.iter().map(|p| inner.ready(&self.pinned(p))).collect::<Vec<_>>(), opts, judge)
         };

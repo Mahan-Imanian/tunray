@@ -2143,6 +2143,7 @@ impl Daemon {
             lookups: test_cfg.4,
             flow: test_cfg.5.then(tester::FlowCheck::default),
             country: test_cfg.7,
+            eager: false,
         };
         let way = Way { opts: &opts, bin: &bin, cancel, around, fresh, ladder: test_cfg.6 };
         if cfg!(target_os = "android") && *kind == TestKind::Real && profiles.len() > 1 {
@@ -2154,17 +2155,14 @@ impl Daemon {
     /// Tests servers, and the ones that failed once more in a calmer round.
     async fn test_twice(self: &Arc<Self>, profiles: &[Profile], kind: &TestKind, way: &Way<'_>) -> (usize, Option<anyhow::Error>) {
         let Way { opts, bin, cancel, around, fresh, ladder } = *way;
-        // On a phone a long list doesn't wait out its slowest servers: they get their full time in the second round.
-        let hasty = TestOptions { timeout: if cfg!(target_os = "android") && profiles.len() > 1 { opts.timeout.min(std::time::Duration::from_secs(4)) } else { opts.timeout }, ..opts.clone() };
-        let (mut ok, retry, _, failed) = self.test_pass(profiles, kind, &hasty, bin, cancel, around, false, fresh).await;
+        let (mut ok, retry, _, failed) = self.test_pass(profiles, kind, opts, bin, cancel, around, |_| true, fresh).await;
         if retry.is_empty() {
             return (ok, failed);
         }
         // A server can miss one round for reasons that aren't its own: a burst of parallel handshakes, a connect or
         // VPN-mode switch changing routes and DNS mid-test. It's only shown as failed if a calmer second try fails too.
         let again: Vec<Profile> = profiles.iter().filter(|p| retry.iter().any(|r| r.id == p.id)).cloned().collect();
-        // On a phone only servers whose port opens get here, so more fit at once.
-        let calm = TestOptions { concurrency: opts.concurrency.min(if cfg!(target_os = "android") { 24 } else { 4 }), ..opts.clone() };
+        let calm = TestOptions { concurrency: opts.concurrency.min(4), ..opts.clone() };
         let mut tested = Vec::new();
         if !cancel.is_cancelled() {
             // Servers a split could change are tried as they are and every other way at once instead.
@@ -2176,12 +2174,12 @@ impl Daemon {
                 _ => (Vec::new(), again),
             };
             if !plain.is_empty() {
-                let (n, _, seen, _) = self.test_pass(&plain, kind, &calm, bin, cancel, around, true, fresh).await;
+                let (n, _, seen, _) = self.test_pass(&plain, kind, &calm, bin, cancel, around, |_| false, fresh).await;
                 ok += n;
                 tested.extend(seen);
             }
             if let (false, Ok(bin)) = (laddered.is_empty(), bin) {
-                let (n, seen) = self.ladder_pass(&laddered, &calm, bin, cancel, around).await;
+                let (n, seen) = self.ladder_pass(&laddered, &calm, bin, cancel, around, false).await;
                 ok += n;
                 tested.extend(seen);
             }
@@ -2200,16 +2198,23 @@ impl Daemon {
         const AT_ONCE: usize = 256;
         let Way { opts, cancel, around, .. } = *way;
         let kind = &TestKind::Real;
+        // The ones that worked last time go first, fastest first, so good answers come in at once.
         let entered: Vec<Profile> = {
             let inner = self.inner.lock().await;
-            profiles.iter().map(|p| inner.with_entry(p)).collect()
+            let mut order: Vec<&Profile> = profiles.iter().collect();
+            order.sort_by_key(|p| match inner.results.get(&p.id).and_then(|r| r.real.as_ref()) {
+                Some(LastResult::Ok { ms, .. }) => *ms,
+                None => u32::MAX - 1,
+                Some(_) => u32::MAX,
+            });
+            order.into_iter().map(|p| inner.with_entry(p)).collect()
         };
-        let (open, silent) = tester::knock(entered, std::time::Duration::from_millis(1200), AT_ONCE, cancel).await;
+        let (open, silent) = tester::knock(entered, std::time::Duration::from_millis(700), AT_ONCE, cancel).await;
         let real = |list: Vec<Profile>| async move {
             if list.is_empty() {
                 return (0, None);
             }
-            self.test_twice(&list, kind, way).await
+            self.test_eager(&list, way).await
         };
         let late = async {
             let again = silent.into_iter().map(|(p, _)| p).collect();
@@ -2225,14 +2230,40 @@ impl Daemon {
         (a + b, first.or(second))
     }
 
+    /// Tests servers whose second try comes on its own, so failures are recorded at once. Only the ones a split could
+    /// change wait for the end, to be tried with each split.
+    async fn test_eager(self: &Arc<Self>, profiles: &[Profile], way: &Way<'_>) -> (usize, Option<anyhow::Error>) {
+        let Way { opts, bin, cancel, around, fresh, ladder } = *way;
+        let opts = TestOptions { eager: true, ..opts.clone() };
+        let laddered: std::collections::HashSet<String> = if ladder {
+            let inner = self.inner.lock().await;
+            profiles.iter().filter(|p| !vpn_core::antifilter::Step::ladder(&inner.with_entry(p), &opts.shaping).is_empty()).map(|p| p.id.clone()).collect()
+        } else {
+            Default::default()
+        };
+        let (mut ok, held, _, failed) = self.test_pass(profiles, &TestKind::Real, &opts, bin, cancel, around, move |id| laddered.contains(id), fresh).await;
+        let mut tested = Vec::new();
+        if let (false, false, Ok(bin)) = (held.is_empty(), cancel.is_cancelled(), bin) {
+            let again: Vec<Profile> = profiles.iter().filter(|p| held.iter().any(|r| r.id == p.id)).cloned().collect();
+            let (n, seen) = self.ladder_pass(&again, &opts, bin, cancel, around, true).await;
+            ok += n;
+            tested = seen;
+        }
+        for r in held.into_iter().filter(|r| !tested.contains(&r.id)) {
+            self.record_test(r, &TestKind::Real, around).await;
+        }
+        (ok, failed)
+    }
+
     /// The second try of servers a split could change: as they are and with each step that changes them, all at once.
     /// The mildest way that works is kept for the server on this network, and none when it works as it is. Returns how
-    /// many worked and the servers it recorded.
-    async fn ladder_pass(self: &Arc<Self>, profiles: &[Profile], opts: &TestOptions, bin: &std::path::Path, cancel: &CancellationToken, around: bool) -> (usize, Vec<String>) {
+    /// many worked and the servers it recorded. With `tried`, they just failed as they are, so only the splits are
+    /// tried and only servers one helps are recorded.
+    async fn ladder_pass(self: &Arc<Self>, profiles: &[Profile], opts: &TestOptions, bin: &std::path::Path, cancel: &CancellationToken, around: bool, tried: bool) -> (usize, Vec<String>) {
         use vpn_core::antifilter::Step;
         let ways: Vec<(Option<Step>, Vec<Profile>)> = {
             let inner = self.inner.lock().await;
-            let mut ways = vec![(None, profiles.iter().map(|p| inner.with_entry(p)).collect::<Vec<_>>())];
+            let mut ways = if tried { vec![] } else { vec![(None, profiles.iter().map(|p| inner.with_entry(p)).collect::<Vec<_>>())] };
             for step in [Step::Split, Step::Ff] {
                 let list: Vec<Profile> = profiles.iter().filter(|p| Step::ladder(&inner.with_entry(p), &opts.shaping).contains(&step)).map(|p| inner.with_entry(&step.apply(p))).collect();
                 if !list.is_empty() {
@@ -2259,7 +2290,7 @@ impl Daemon {
                     r
                 }
                 // Not tested as it is (the run was cancelled or couldn't start): the first try's result stands.
-                None => match runs[0].1.iter().find(|r| r.id == p.id) {
+                None => match runs.iter().find(|(step, _)| step.is_none()).and_then(|(_, got)| got.iter().find(|r| r.id == p.id)) {
                     Some(r) => {
                         let mut r = r.clone();
                         if let (Outcome::Failed { reason }, Some(why)) = (&mut r.outcome, known_reason(p)) {
@@ -2296,7 +2327,7 @@ impl Daemon {
         }
     }
 
-    /// One round of tests. Failures are held back and returned instead of recorded unless `last` is set. Also returns
+    /// One round of tests. Failures of servers `hold` names are held back and returned instead of recorded. Also returns
     /// the servers it recorded.
     #[allow(clippy::too_many_arguments)]
     async fn test_pass(
@@ -2307,7 +2338,7 @@ impl Daemon {
         bin: &Result<PathBuf>,
         cancel: &CancellationToken,
         around: bool,
-        last: bool,
+        hold: impl Fn(&str) -> bool + Send + 'static,
         fresh: bool,
     ) -> (usize, Vec<tester::TestResult>, Vec<String>, Option<anyhow::Error>) {
         let (tx, mut rx) = mpsc::unbounded_channel::<tester::TestResult>();
@@ -2330,7 +2361,7 @@ impl Daemon {
                     if let (Outcome::Failed { reason }, Some(why), TestKind::Real) = (&mut r.outcome, reasons.get(&r.id), &kind) {
                         *reason = why.to_string();
                     }
-                    if !last && matches!(r.outcome, Outcome::Failed { .. }) {
+                    if matches!(r.outcome, Outcome::Failed { .. }) && hold(&r.id) {
                         held.push(r);
                         continue;
                     }
@@ -3563,7 +3594,7 @@ impl Daemon {
         let interface = if vpn { self.outside_adapter().await } else { None };
         // Other groups' servers are tested at the same time, so a group that is down as a whole costs no second wait.
         // Their answers are only used once every try of the group failed.
-        let opts = TestOptions { concurrency: 1, timeout: crate::resilience::TRY_TIMEOUT, probe_url: probe, interface, hold: None, shaping: shaped, lookups: vpn, flow: None, country };
+        let opts = TestOptions { concurrency: 1, timeout: crate::resilience::TRY_TIMEOUT, probe_url: probe, interface, hold: None, shaping: shaped, lookups: vpn, flow: None, country, eager: false };
         let mut refused = std::collections::HashSet::<String>::new();
         let cancel = CancellationToken::new();
         let _stop = cancel.clone().drop_guard();
@@ -4173,9 +4204,7 @@ impl Daemon {
             let vpn_live = inner.vpn.as_ref().filter(|_| inner.phase == ConnPhase::On).map(|v| v.0.id.clone());
             // The log level reaches the core at its next start, so it doesn't count.
             let redial = o.mux != next.mux || shape_changed;
-            let conn_changed = (o.socks_port, o.http_port, o.local_auth, o.allow_lan, o.fixed_ports)
-                != (next.socks_port, next.http_port, next.local_auth, next.allow_lan, next.fixed_ports)
-                || redial;
+            let conn_changed = (o.socks_port, o.http_port, o.local_auth, o.allow_lan, o.fixed_ports) != (next.socks_port, next.http_port, next.local_auth, next.allow_lan, next.fixed_ports) || redial;
             let ports_moved = o.fixed_ports != next.fixed_ports;
             next.settings_rev = o.settings_rev;
             let bypass_changed = o.bypass != next.bypass;

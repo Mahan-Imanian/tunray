@@ -70,6 +70,9 @@ pub struct TestOptions {
     pub flow: Option<FlowCheck>,
     /// Also read which country sites see through each server that answers, from this address (`warp::TRACE_URL`).
     pub country: Option<String>,
+    /// For long lists on a phone: each server gets its second try on its own, without waiting for the others, and a
+    /// silent server gives up its place to the next.
+    pub eager: bool,
 }
 
 impl Default for TestOptions {
@@ -84,6 +87,7 @@ impl Default for TestOptions {
             lookups: false,
             flow: None,
             country: None,
+            eager: false,
         }
     }
 }
@@ -239,9 +243,11 @@ pub async fn tcp_ping_all<F: FnMut(&TestResult)>(profiles: &[Profile], opts: &Te
     out
 }
 
+const NO_REPLY: &str = "No reply in time: blocked, offline or too slow";
+
 fn classify(e: &reqwest::Error) -> String {
     if e.is_timeout() {
-        return "No reply in time: blocked, offline or too slow".into();
+        return NO_REPLY.into();
     }
     let msg = format!("{e:#}").to_lowercase();
     if msg.contains("reset") || msg.contains("eof") || msg.contains("closed") || msg.contains("unexpected") {
@@ -389,12 +395,58 @@ async fn measure(client: &reqwest::Client, url: &str, twice: bool) -> Result<Res
     Ok(Ok(again.map_or(first, |a| a.min(first))))
 }
 
-/// Servers a phone checks for data and country at once, beside the ones whose delay is being measured.
-const FOLLOWING: usize = if cfg!(target_os = "android") { 24 } else { 0 };
+/// In an eager test, the servers waited for at once, beside the ones whose delay is being measured.
+const FOLLOWING: usize = 128;
 
-/// A server's delay, then whether it carries data, with the country it leads to read meanwhile. `turn` is given up
-/// after the delay, so the next server's needn't wait for the rest.
-async fn probe(port: u16, creds: &Credentials, opts: &TestOptions, turn: tokio::sync::SemaphorePermit<'_>) -> (Outcome, Option<String>) {
+/// In an eager test, the servers checked for data and country at once.
+const CHECKED: usize = 24;
+
+/// In an eager test, how long a server can stay silent before its second try starts.
+const SILENT: Duration = Duration::from_secs(2);
+
+/// In an eager test, how long a finished result waits for its country.
+const COUNTRY_GRACE: Duration = Duration::from_millis(400);
+
+/// `measure_delay` with a second try: beside the first when that stays silent, or in a new turn when it fails, so
+/// servers not tried yet go first.
+async fn measure_eager(client: &reqwest::Client, opts: &TestOptions, turn: tokio::sync::SemaphorePermit<'_>, turns: &tokio::sync::Semaphore) -> Result<u32, String> {
+    let read = |r: Result<Result<u32, u16>, reqwest::Error>| match r {
+        Ok(Ok(ms)) => Ok(ms),
+        Ok(Err(code)) => Err(format!("The probe returned HTTP {code}")),
+        Err(e) => Err(classify(&e)),
+    };
+    let mut first = std::pin::pin!(measure_delay(client, &opts.probe_url));
+    let answered = tokio::time::timeout(SILENT, &mut first).await;
+    drop(turn);
+    let Ok(r) = answered else {
+        let second = std::pin::pin!(measure_delay(client, &opts.probe_url));
+        let both = async {
+            match futures::future::select(first, second).await {
+                futures::future::Either::Left((Ok(Ok(ms)), _)) | futures::future::Either::Right((Ok(Ok(ms)), _)) => Ok(ms),
+                futures::future::Either::Left((_, other)) => read(other.await),
+                futures::future::Either::Right((_, other)) => read(other.await),
+            }
+        };
+        return tokio::time::timeout(opts.timeout.saturating_sub(SILENT), both).await.unwrap_or_else(|_| Err(NO_REPLY.into()));
+    };
+    if let Ok(ms) = read(r) {
+        return Ok(ms);
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let _turn = turns.acquire().await;
+    read(measure_delay(client, &opts.probe_url).await)
+}
+
+/// A server's delay, then whether it carries data, with the country it leads to read meanwhile. An eager test gives
+/// up `turn` early, so the next server needn't wait for the rest.
+async fn probe(
+    port: u16,
+    creds: &Credentials,
+    opts: &TestOptions,
+    turn: tokio::sync::SemaphorePermit<'_>,
+    turns: &tokio::sync::Semaphore,
+    checks: &tokio::sync::Semaphore,
+) -> (Outcome, Option<String>) {
     let failed = |reason: String| (Outcome::Failed { reason }, None);
     let proxy = match reqwest::Proxy::all(format!("socks5h://{}:{}@127.0.0.1:{port}", creds.user, creds.pass)) {
         Ok(p) => p,
@@ -404,21 +456,39 @@ async fn probe(port: u16, creds: &Credentials, opts: &TestOptions, turn: tokio::
         Ok(c) => c,
         Err(e) => return failed(e.to_string()),
     };
-    let ms = match measure_delay(&client, &opts.probe_url).await {
-        Ok(Ok(ms)) => ms,
-        Ok(Err(code)) => return failed(format!("The probe returned HTTP {code}")),
-        Err(e) => return failed(classify(&e)),
+    // Otherwise the turn is kept to the end.
+    let (ms, _turn) = if opts.eager {
+        match measure_eager(&client, opts, turn, turns).await {
+            Ok(ms) => (ms, None),
+            Err(reason) => return failed(reason),
+        }
+    } else {
+        match measure_delay(&client, &opts.probe_url).await {
+            Ok(Ok(ms)) => (ms, Some(turn)),
+            Ok(Err(code)) => return failed(format!("The probe returned HTTP {code}")),
+            Err(e) => return failed(classify(&e)),
+        }
     };
-    if cfg!(target_os = "android") {
-        drop(turn);
-    }
     let country = async {
         match &opts.country {
             Some(url) => country_through(port, creds, url).await,
             None => None,
         }
     };
-    tokio::join!(carries(ms, port, creds, opts, proxy, &client), country)
+    if !opts.eager {
+        return tokio::join!(carries(ms, port, creds, opts, proxy, &client), country);
+    }
+    let _check = checks.acquire().await;
+    let carried = async {
+        match carries(ms, port, creds, opts, proxy.clone(), &client).await {
+            Outcome::Failed { .. } => carries(ms, port, creds, opts, proxy, &client).await,
+            outcome => outcome,
+        }
+    };
+    match futures::future::select(std::pin::pin!(carried), std::pin::pin!(country)).await {
+        futures::future::Either::Left((outcome, country)) => (outcome, tokio::time::timeout(COUNTRY_GRACE, country).await.ok().flatten()),
+        futures::future::Either::Right((country, carried)) => (carried.await, country),
+    }
 }
 
 /// Name lookups and a little data each way through a server that answered in `ms`.
@@ -555,8 +625,10 @@ pub(crate) async fn pass(
     };
     let Some((mut child, runnable)) = launch(bin, profiles, &creds, iface, &opts.shaping, cancel, &mut early).await? else { return Ok(results) };
     let turns = tokio::sync::Semaphore::new(opts.concurrency.max(1));
+    let checks = tokio::sync::Semaphore::new(CHECKED);
     let mut stream = futures::stream::iter(runnable)
         .map(|(id, port)| {
+            let checks = &checks;
             let creds = creds.clone();
             let opts = opts.clone();
             let cancel = cancel.clone();
@@ -566,11 +638,11 @@ pub(crate) async fn pass(
                 if let Some(mut hold) = opts.hold.clone() {
                     let _ = tokio::select! { r = hold.wait_for(|h| !*h) => r.map(|_| ()), _ = cancel.cancelled() => Ok(()) };
                 }
-                let (outcome, country) = tokio::select! { o = probe(port, &creds, &opts, turn) => o, _ = cancel.cancelled() => (Outcome::Cancelled, None) };
+                let (outcome, country) = tokio::select! { o = probe(port, &creds, &opts, turn, turns, checks) => o, _ = cancel.cancelled() => (Outcome::Cancelled, None) };
                 TestResult { id, outcome, via_vpn: false, country }
             }
         })
-        .buffer_unordered(opts.concurrency.max(1) + FOLLOWING);
+        .buffer_unordered(opts.concurrency.max(1) + if opts.eager { FOLLOWING } else { 0 });
     while let Some(r) = stream.next().await {
         on_result(&r);
         results.push(r);

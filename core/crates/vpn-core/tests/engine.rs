@@ -206,6 +206,26 @@ async fn real_delay_test_reports_working_and_dead_servers() {
 }
 
 #[tokio::test]
+async fn an_eager_test_gives_silent_servers_one_time_limit_together() {
+    let Some(bin) = xray() else { return };
+    let (_server, good) = local_vless_server(&bin).await;
+    // Takes connections and never says a word.
+    let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = silent.local_addr().unwrap().port();
+    let mute: Vec<_> = (0..12).map(|i| parse_link(&format!("vless://b831381d-6324-4d53-ad4f-8cda48b30811@127.0.0.1:{port}?type=tcp&security=tls&sni=a{i}.example.com#{i}")).unwrap()).collect();
+    let list: Vec<_> = mute.iter().cloned().chain([good.clone()]).collect();
+    // A few at a time: the last server is reached only if the silent ones give up their places.
+    let opts = TestOptions { concurrency: 4, probe_url: format!("http://localhost:{}/", probe_server().await), eager: true, ..Default::default() };
+    let start = std::time::Instant::now();
+    let results = tester::real_delay_all(&bin, &list, &opts, &CancellationToken::new(), |_| {}).await.unwrap();
+    assert!(start.elapsed() < Duration::from_secs(16), "{:?}", start.elapsed());
+    assert_eq!(results.len(), 13);
+    for r in &results {
+        assert_eq!(matches!(r.outcome, Outcome::Ok { .. }), r.id == good.id, "{r:?}");
+    }
+}
+
+#[tokio::test]
 async fn a_server_xray_refuses_does_not_stop_the_rest_of_the_test() {
     let Some(bin) = xray() else { return };
     let (_server, good) = local_vless_server(&bin).await;
