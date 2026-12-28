@@ -120,6 +120,8 @@ pub struct Settings {
     pub http_port: u16,
     pub local_auth: bool,
     pub allow_lan: bool,
+    /// On a phone the ports are random unless this is on, because any app there could look for fixed ones.
+    pub fixed_ports: bool,
     pub mux: bool,
     pub log_level: String,
     /// Windows proxy exceptions, semicolon separated, as Windows writes them.
@@ -178,7 +180,8 @@ impl Settings {
         if cfg!(target_os = "android") {
             self.vpn_mode = false;
             self.system_proxy = false;
-            self.allow_lan = false;
+            self.allow_lan &= self.fixed_ports;
+            self.local_auth |= !self.fixed_ports;
         }
     }
 
@@ -212,6 +215,7 @@ impl Default for Settings {
             sub_via_proxy: true,
             connect_on_launch: "off".into(),
             last_server: None,
+            fixed_ports: false,
             // New installs start in VPN mode. Existing settings files keep their choice.
             vpn_mode: true,
             vpn_dns: "1.1.1.1".into(),
@@ -4140,7 +4144,10 @@ impl Daemon {
             let vpn_live = inner.vpn.as_ref().filter(|_| inner.phase == ConnPhase::On).map(|v| v.0.id.clone());
             // The log level reaches the core at its next start, so it doesn't count.
             let redial = o.mux != next.mux || shape_changed;
-            let conn_changed = (o.socks_port, o.http_port, o.local_auth, o.allow_lan) != (next.socks_port, next.http_port, next.local_auth, next.allow_lan) || redial;
+            let conn_changed = (o.socks_port, o.http_port, o.local_auth, o.allow_lan, o.fixed_ports)
+                != (next.socks_port, next.http_port, next.local_auth, next.allow_lan, next.fixed_ports)
+                || redial;
+            let ports_moved = o.fixed_ports != next.fixed_ports;
             next.settings_rev = o.settings_rev;
             let bypass_changed = o.bypass != next.bypass;
             // The engine owns this. A settings object fetched earlier must not roll it back.
@@ -4182,6 +4189,9 @@ impl Daemon {
             self.apply_routing().await;
         }
         if !conn_changed && self.bypass_dirty.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            if ports_moved {
+                inner.port_fallback = None;
+            }
             self.apply_system_proxy().await;
         }
         if routing_changed && let Ok(mut g) = self.activity.lock() {
@@ -5213,24 +5223,20 @@ impl Daemon {
         {
             (socks, http) = used;
         }
-        if !connected {
+        let hidden = cfg!(target_os = "android") && !s.fixed_ports;
+        if !connected || hidden && inner.port_fallback.is_none() {
             inner.port_fallback = None;
             let busy = |p: u16| std::net::TcpListener::bind(("127.0.0.1", p)).is_err();
-            // Fixed ports would let any app on the phone see that TunRay is running.
-            if (cfg!(target_os = "android") || busy(socks) || busy(http))
+            if (hidden || busy(socks) || busy(http))
                 && let Ok(free) = vpn_core::xray::process::free_ports(2)
             {
-                // Nothing on a phone is set up with these ports by hand, so a new pair goes unnoticed there.
-                let notice = |level, title, detail| {
-                    if !cfg!(target_os = "android") {
-                        self.notice(level, title, detail)
-                    }
-                };
-                notice(
-                    "warning",
-                    "Local ports in use",
-                    Some(format!("Port {socks} or {http} is taken by another app, so this connection uses {} and {}. Pick other ports in Settings to keep them fixed.", free[0], free[1])),
-                );
+                if !hidden {
+                    self.notice(
+                        "warning",
+                        "Local ports in use",
+                        Some(format!("Port {socks} or {http} is taken by another app, so this connection uses {} and {}. Pick other ports in Settings to keep them fixed.", free[0], free[1])),
+                    );
+                }
                 inner.port_fallback = Some(((socks, http), (free[0], free[1])));
                 (socks, http) = (free[0], free[1]);
             }
