@@ -132,15 +132,31 @@ pub fn may_connect(uid: u32) -> bool {
     uid == 0 || present(uid)
 }
 
-/// systemd-logind's own record of the user, which says whether one of their sessions is in use.
+/// systemd-logind's own records of who is signed in. Someone signed in from afar counts only while nobody is at the
+/// computer itself.
 #[cfg(target_os = "linux")]
 fn present(uid: u32) -> bool {
-    std::fs::read_to_string(format!("/run/systemd/users/{uid}")).is_ok_and(|t| is_active(&t))
+    let record = |uid: &str| std::fs::read_to_string(format!("/run/systemd/users/{uid}")).unwrap_or_default();
+    let mine = record(&uid.to_string());
+    is_active(&mine) && (at_seat(&mine) || !others(uid).iter().any(|u| at_seat(&record(u))))
+}
+
+/// Everyone else's accounts, also from a domain. The sign-in screen sits at the seat too and is no person: its account
+/// is a system one, or one of those systemd makes up from 60578 on.
+#[cfg(target_os = "linux")]
+fn others(uid: u32) -> Vec<String> {
+    let names = std::fs::read_dir("/run/systemd/users").into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok());
+    names.filter(|n| n.parse::<u32>().is_ok_and(|u| u != uid && ((1000..60578).contains(&u) || u > 65535))).collect()
 }
 
 #[cfg(target_os = "linux")]
 fn is_active(record: &str) -> bool {
     record.lines().any(|l| l == "STATE=active")
+}
+
+#[cfg(target_os = "linux")]
+fn at_seat(record: &str) -> bool {
+    record.lines().any(|l| l.strip_prefix("ACTIVE_SEATS=").is_some_and(|s| !s.trim().is_empty()))
 }
 
 #[cfg(target_os = "macos")]
@@ -171,6 +187,7 @@ mod tests {
     fn only_a_user_at_the_computer_counts_as_present() {
         assert!(is_active("NAME=a\nSTATE=active\n"));
         assert!(!is_active("NAME=a\nSTATE=lingering\n") && !is_active("NAME=a\nSTATE=online\n"));
+        assert!(at_seat("STATE=active\nACTIVE_SEATS=seat0\n") && !at_seat("STATE=active\nSEATS=seat0\nACTIVE_SEATS=\n"));
         assert!(may_connect(0) && !may_connect(4_000_000));
     }
 }
