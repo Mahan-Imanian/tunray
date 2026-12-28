@@ -212,7 +212,7 @@ internal fun covers(matcher: String, host: String): Boolean {
 private fun WhereTo(rules: List<Rule>) {
     var site by rememberSaveable { mutableStateOf("") }
     val sight = remember { BringIntoViewRequester() }
-    Column(Modifier.bringIntoViewRequester(sight).padding(top = 12.dp), Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.bringIntoViewRequester(sight).padding(vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
         val host = site.trim().substringAfter("://").substringBefore('/').lowercase()
         // The answer comes in under the field, so it has to be above the keyboard too.
         val keyboard = WindowInsets.ime
