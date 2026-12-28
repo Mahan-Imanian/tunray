@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.tunray.android.I18n
+import app.tunray.android.Lang
 import app.tunray.android.countryName
 import app.tunray.android.countryOf
 import app.tunray.android.engine.Engine
@@ -42,6 +44,8 @@ import app.tunray.android.land
 import app.tunray.android.t
 import java.text.Collator
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -124,23 +128,40 @@ fun SwitchingContent(model: AppModel, settings: JsonObject, s: Snapshot) {
             Spacer(Modifier.height(24.dp + roomBelow()))
         }
     }
+    val every = rememberCountries()
+    val all = remember(ask != null, every) { if (ask == null) emptyList() else allCountries(s, every) }
     when (val what = ask) {
         null -> {}
-        Ask.Home -> ListSheet(t("Your country"), t("TunRay reads it over your own internet while no VPN is on. Pick it yourself if this is wrong."), listOf(Item("", t("Automatic"), 0, false)) + allCountries(s), listOf(home.orEmpty()), true, { ask = null }) { set("home", it.first().ifEmpty { null }?.let(::JsonPrimitive) ?: JsonNull) }
+        Ask.Home -> ListSheet(t("Your country"), t("TunRay reads it over your own internet while no VPN is on. Pick it yourself if this is wrong."), listOf(Item("", t("Automatic"), 0, false)) + all, listOf(home.orEmpty()), true, { ask = null }) { set("home", it.first().ifEmpty { null }?.let(::JsonPrimitive) ?: JsonNull) }
         Ask.Groups -> ListSheet(t("Groups to switch to"), null, s.servers.groupBy { it.group }.map { (name, all) -> Item(name, groupName(name), all.size, false) }, list("group_list"), false, { ask = null }) { set("group_list", JsonArray(it.map(::JsonPrimitive))) }
         else -> {
             val key = if (what == Ask.Avoid) "avoid" else "country_list"
-            ListSheet(if (what == Ask.Avoid) t("Countries to never switch to") else t("Countries to switch to"), null, allCountries(s), list(key), false, { ask = null }) { set(key, JsonArray(it.map(::JsonPrimitive))) }
+            ListSheet(if (what == Ask.Avoid) t("Countries to never switch to") else t("Countries to switch to"), null, all, list(key), false, { ask = null }) { set(key, JsonArray(it.map(::JsonPrimitive))) }
         }
     }
 }
 
-/** Every country, the ones the user has servers in first. */
+/** Every country in the order of its names. Naming and sorting them takes seconds on a slow phone, so it is done once, beside the screen. */
 @Composable
-private fun allCountries(s: Snapshot): List<Item> = remember(s.servers, I18n.lang) {
+private fun rememberCountries(): List<Pair<String, String>> {
+    val lang = I18n.lang
+    var made by remember { mutableStateOf(countries.takeIf { it.first == lang }?.second.orEmpty()) }
+    LaunchedEffect(lang) {
+        if (countries.first != lang) countries = lang to withContext(Dispatchers.Default) {
+            val by = Collator.getInstance(I18n.locale)
+            Locale.getISOCountries().map { it to countryName(it) }.sortedBy { by.getCollationKey(it.second) }
+        }
+        made = countries.second
+    }
+    return made
+}
+
+private var countries: Pair<Lang?, List<Pair<String, String>>> = null to emptyList()
+
+/** The ones the user has servers in come first. */
+private fun allCountries(s: Snapshot, all: List<Pair<String, String>>): List<Item> {
     val had = s.servers.mapNotNull { it.country ?: it.land }.groupingBy { it }.eachCount()
-    val by = Collator.getInstance(I18n.locale)
-    Locale.getISOCountries().map { Item(it, countryName(it), had[it] ?: 0, true) }.sortedWith(compareByDescending<Item> { it.count > 0 }.then { a, b -> by.compare(a.label, b.label) })
+    return all.map { (code, name) -> Item(code, name, had[code] ?: 0, true) }.sortedByDescending { it.count > 0 }
 }
 
 @Composable
@@ -149,7 +170,7 @@ private fun ListSheet(title: String, note: String?, items: List<Item>, chosen: L
     var query by remember { mutableStateOf("") }
     val q = query.trim()
     // A country is also found by its cities and its name in another language, as in a server's name.
-    val shown = if (q.isEmpty()) items else items.filter { it.label.contains(q, true) || it.flag && (it.id.equals(q, true) || it.id == countryOf(q)) }
+    val shown = remember(q, items) { if (q.isEmpty()) items else countryOf(q).let { named -> items.filter { it.label.contains(q, true) || it.flag && (it.id.equals(q, true) || it.id == named) } } }
     Sheet(onClose, title, note, if (single) null else ({ MainButton(t("Save"), Modifier.fillMaxWidth()) { onClose(); onSave(picked) } })) {
         if (items.size > 8) SearchField(query, t("Search countries"), t("Search countries"), Modifier.padding(16.dp, 0.dp, 16.dp, 8.dp)) { query = it }
         LazyColumn(Modifier.heightIn(max = 420.dp)) {
