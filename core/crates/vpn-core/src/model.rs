@@ -181,6 +181,9 @@ impl Profile {
             h.update(b"opener:");
             h.update(o.as_bytes());
         }
+        if matches!(self.protocol, Protocol::Masque { .. }) && crate::decoy::marked(self) {
+            h.update(b"decoy");
+        }
         hex::encode(&h.finalize()[..6])
     }
 }

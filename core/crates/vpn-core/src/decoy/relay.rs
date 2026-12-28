@@ -178,6 +178,10 @@ async fn look_up(host: &str, port: u16) -> Result<Vec<SocketAddr>> {
     if let Ok(ip) = host.trim_matches(['[', ']']).parse::<IpAddr>() {
         return Ok(vec![SocketAddr::new(ip, port)]);
     }
+    // WARP's sign-up, whose name some networks give a wrong address for.
+    if host == crate::warp::API_HOST {
+        return Ok(crate::warp::API_ADDRESSES.map(|ip| (ip, port).into()).to_vec());
+    }
     let system = async {
         let found: Vec<IpAddr> = tokio::net::lookup_host((host, port)).await.map_err(|e| e.to_string())?.map(|a| a.ip()).collect();
         let real: Vec<IpAddr> = found.into_iter().filter(|ip| !crate::xray::config::on_local_network(&ip.to_string())).collect();
@@ -202,7 +206,8 @@ type PerAdapter<A, T> = LazyLock<Mutex<HashMap<(Option<u32>, A), T>>>;
 static WORKED: PerAdapter<SocketAddr, Try> = LazyLock::new(Mutex::default);
 
 fn on_cloudflare(ip: IpAddr) -> bool {
-    matches!(ip, IpAddr::V4(ip) if crate::cfscan::in_ranges(ip))
+    // WARP answers on addresses of its own only.
+    matches!(ip, IpAddr::V4(ip) if crate::cfscan::in_ranges(ip) && !matches!(ip.octets(), [162, 159, 192..=199, _]))
 }
 
 /// The ways to try, best first.
@@ -384,8 +389,8 @@ mod tests {
         let own: SocketAddr = "104.16.1.1:443".parse().unwrap();
         let w = ways(None, &[own]);
         assert_eq!(w.iter().map(|t| t.to.ip()).collect::<Vec<_>>(), [CLOUDFLARE, own.ip(), CLOUDFLARE, own.ip()]);
-        // A port Cloudflare doesn't pass on, and a server of its own.
-        for a in ["104.16.1.1:8444", "203.0.113.9:443"] {
+        // A port Cloudflare doesn't pass on, WARP, and a server of its own.
+        for a in ["104.16.1.1:8444", "162.159.198.2:443", "203.0.113.9:443"] {
             assert!(ways(None, &[a.parse().unwrap()]).iter().all(|t| t.to.ip() != CLOUDFLARE), "{a}");
         }
     }

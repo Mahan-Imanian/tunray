@@ -145,7 +145,7 @@ async fn the_automatic_setup_finds_a_way_in() {
     let cancel = Default::default();
     let ipv6 = vpn_core::warp_scan::has_ipv6();
     println!("ipv6={ipv6}");
-    let scan = Scan { bin: &bin, keys: &keys, probe: PROBE, known: &[], interface: set("TUNRAY_WARP_IFACE"), ipv6, cancel: &cancel };
+    let scan = Scan { bin: &bin, keys: &keys, probe: PROBE, known: &[], interface: set("TUNRAY_WARP_IFACE"), ipv6, decoy: false, cancel: &cancel };
     let t0 = std::time::Instant::now();
     let mut last = None;
     let found = scan.run(&mut |p| last = Some((t0.elapsed(), p.clone())).inspect(|(t, p)| println!("{:>6} ms {p:?}", t.as_millis()))).await.expect("the scan");

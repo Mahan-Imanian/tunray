@@ -230,7 +230,7 @@ impl Step {
     /// The steps that would change how `p` is dialled under `s`, mildest first. None for a server with no TLS hello
     /// over TCP, one whose link brings its own splits, and one behind an entry server, where only the entry is seen.
     pub fn ladder(p: &Profile, s: &Shaping) -> Vec<Step> {
-        if !fragment_applies(p) || link_masks(p).is_some() || crate::chain::entry_of(p).is_some() {
+        if !fragment_applies(p) || link_masks(p).is_some() || crate::chain::entry_of(p).is_some() || crate::decoy::marked(p) {
             return Vec::new();
         }
         let ff_on = s.ff && ff_applies(p);

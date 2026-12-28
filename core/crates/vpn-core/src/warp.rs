@@ -53,9 +53,9 @@ pub const GROUP: &str = "WARP";
 const FINGERPRINT: &str = "firefox";
 
 const TIMEOUT: Duration = Duration::from_secs(20);
-const API_HOST: &str = "api.cloudflareclient.com";
+pub(crate) const API_HOST: &str = "api.cloudflareclient.com";
 /// Cloudflare addresses that serve the registration API too, for networks whose DNS gives a wrong one.
-const API_ADDRESSES: [[u8; 4]; 2] = [[188, 114, 98, 7], [162, 159, 135, 1]];
+pub(crate) const API_ADDRESSES: [[u8; 4]; 2] = [[188, 114, 98, 7], [162, 159, 135, 1]];
 /// How long one of those gets to connect.
 const API_CONNECT: Duration = Duration::from_secs(6);
 /// How long one way of registering has before the next is tried beside it.
@@ -158,6 +158,13 @@ pub async fn register_split(bin: &std::path::Path, wireguard: bool) -> Result<Ke
     r
 }
 
+/// New keys straight from this PC, behind a decoy hello, for networks that block the sign-up by its name.
+pub async fn register_decoy(wireguard: bool) -> Result<Keys> {
+    let relay = crate::decoy::relay().context("no decoy relay here")?;
+    let proxy = reqwest::Proxy::all(format!("socks5h://-:{}@127.0.0.1:{}", relay.pass, relay.port))?;
+    register(&reqwest::Client::builder().proxy(proxy).connect_timeout(TIMEOUT).build()?, wireguard).await
+}
+
 /// Registers a new WARP device through `client`, with a WireGuard key or with a MASQUE one.
 pub async fn register(client: &reqwest::Client, wireguard: bool) -> Result<Keys> {
     use rand::RngCore;
@@ -238,6 +245,8 @@ pub struct Options {
     pub opener: bool,
     /// WireGuard's opener is a STUN request, like HTTP/3's, instead of random packets.
     pub stun: bool,
+    /// HTTP/2 starts with a decoy hello for an allowed site (see `decoy`).
+    pub decoy: bool,
     /// The port, one of `WG_PORTS` for WireGuard or of `MASQUE_PORTS` for MASQUE. 0 means the usual one.
     pub port: u16,
     /// Another WARP address than the usual ones, as the automatic setup finds them. Empty for the usual one.
@@ -254,7 +263,7 @@ impl Options {
                 Security::Tls { sni: Some(s), .. } => s.clone(),
                 _ => DEFAULT_SNI.into(),
             };
-            Self { http2: *http2, sni, ipv6: is_v6(&p.address), opener: opener(p).is_some(), port: p.port, ..Default::default() }
+            Self { http2: *http2, sni, ipv6: is_v6(&p.address), opener: opener(p).is_some(), decoy: *http2 && crate::decoy::marked(p), port: p.port, ..Default::default() }
         };
         // The usual endpoint of its kind stays empty. Any other address, also another kind's usual one, is its own.
         let address = if o.endpoint() == p.address { String::new() } else { p.address.clone() };
@@ -303,11 +312,16 @@ impl Options {
         self
     }
 
-    fn mark_opener(&self, p: &mut Profile) {
+    fn mark_start(&self, p: &mut Profile) {
         if self.opener && (self.wireguard || !self.http2) {
             p.extra.insert(OPENER.into(), if self.wireguard && !self.stun { OPENER_NOISE } else { OPENER_STUN }.into());
         } else {
             p.extra.remove(OPENER);
+        }
+        if self.decoy && self.http2 && !self.wireguard {
+            *p = crate::decoy::mark(p);
+        } else {
+            crate::decoy::unmark(p);
         }
     }
 }
@@ -388,7 +402,7 @@ pub fn profile(keys: &Keys, name: &str, o: &Options) -> Profile {
             extra: BTreeMap::new(),
             group: GROUP.into(),
         };
-        o.mark_opener(&mut p);
+        o.mark_start(&mut p);
         p.id = p.compute_id();
         return p;
     }
@@ -403,7 +417,7 @@ pub fn profile(keys: &Keys, name: &str, o: &Options) -> Profile {
         extra: BTreeMap::new(),
         group: GROUP.into(),
     };
-    o.mark_opener(&mut p);
+    o.mark_start(&mut p);
     p.id = p.compute_id();
     p
 }
@@ -477,7 +491,7 @@ pub fn retuned(p: &Profile, o: &Options) -> Option<Profile> {
         let mut out = p.clone();
         out.address = o.endpoint().to_string();
         out.port = o.the_port();
-        o.mark_opener(&mut out);
+        o.mark_start(&mut out);
         out.id = out.compute_id();
         return Some(out);
     }
@@ -492,7 +506,7 @@ pub fn retuned(p: &Profile, o: &Options) -> Option<Profile> {
         _ => None,
     };
     out.security = Security::Tls { sni: Some(sni_or_default(&o.sni)), alpn: Vec::new(), fingerprint, allow_insecure: false };
-    o.mark_opener(&mut out);
+    o.mark_start(&mut out);
     out.id = out.compute_id();
     Some(out)
 }
@@ -694,6 +708,22 @@ mod tests {
             assert_eq!(opener(&back), Some(want));
             assert_eq!(Options::of(&back).unwrap(), o);
         }
+    }
+
+    #[test]
+    fn an_http2_server_keeps_its_decoy() {
+        let k = keys_from(&enrolled(), b"key").unwrap();
+        let on = Options { http2: true, sni: "chatgpt.com".into(), decoy: true, port: PORT, ..Default::default() };
+        let p = profile(&k, "WARP", &on);
+        assert!(crate::decoy::marked(&p));
+        assert_eq!(Options::of(&p).unwrap(), on);
+        let saved: Profile = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
+        assert_eq!(Options::of(&saved).unwrap(), on);
+        let off = retuned(&p, &Options { decoy: false, ..on.clone() }).unwrap();
+        assert!(!crate::decoy::marked(&off) && off.id != p.id);
+        assert_eq!(retuned(&off, &on).unwrap().id, p.id);
+        let h3 = retuned(&p, &Options { http2: false, ..on }).unwrap();
+        assert!(!crate::decoy::marked(&h3), "HTTP/3 has no TLS hello over TCP");
     }
 
     #[test]

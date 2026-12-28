@@ -20,7 +20,7 @@ use crate::Profile;
 /// The site a decoy names. Networks in Iran let it through on Cloudflare's addresses (December 2026).
 pub const NAME: &str = "chatgpt.com";
 
-/// The mark on a server's copy that is dialled with a decoy. Never saved.
+/// The mark on a server that is dialled with a decoy: a copy the engine made, or a saved WARP server set to it.
 const KEY: &str = "tunray.decoy";
 
 pub fn mark(p: &Profile) -> Profile {
@@ -29,14 +29,23 @@ pub fn mark(p: &Profile) -> Profile {
     p
 }
 
+pub fn unmark(p: &mut Profile) {
+    p.extra.remove(KEY);
+}
+
 pub fn marked(p: &Profile) -> bool {
     p.extra.contains_key(KEY)
+}
+
+/// Whether this PC dials a decoy to reach `p`, itself or its entry server.
+pub fn needed(p: &Profile) -> bool {
+    marked(&crate::chain::dialled(p))
 }
 
 /// The marked copy dialled by address, for VPN mode, where the relay can't look a name up.
 pub fn pin(p: &Profile, ip: std::net::IpAddr) -> Profile {
     let mut plain = p.clone();
-    plain.extra.remove(KEY);
+    unmark(&mut plain);
     mark(&crate::xray::config::pin_address(&plain, ip))
 }
 
