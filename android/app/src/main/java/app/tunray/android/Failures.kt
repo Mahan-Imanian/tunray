@@ -30,13 +30,12 @@ fun explain(n: Notice): Message {
     return when (n.kind) {
         "vpn_permission" -> Message(t("Android didn't allow the VPN"), t("Another app may be set as the always-on VPN. Check Android's VPN settings, then connect again."))
         "no_servers" -> Message(t("No servers yet"), t("Add a subscription or a link first."))
-        "none_answered" -> Message(t("No server answered"), t("Your servers may be blocked on this network. Update the subscription, or try another group or network."))
+        "none_answered" -> Message(t("No server answered"), n.amount?.takeIf { it > 0 }?.let(::leftOut) ?: t("Your servers may be blocked on this network. Update the subscription, or try another group or network."))
         "connect_failed" -> Message(t("Couldn't connect to {name}", "name" to name), body, n.detail.takeIf { body == null }, filtered = n.diagnosis == "filtered")
         "switch_failed" -> Message(t("{name} didn't answer", "name" to name), body, filtered = n.diagnosis == "filtered")
         "server_down" -> Message(t("Your server isn't answering"), when {
             n.amount == null || n.diagnosis != "server" -> network ?: t("TunRay is looking for another one.")
-            n.amount == 1L -> t("1 server that worked is left out by your switching rules.")
-            else -> t("{n} servers that worked are left out by your switching rules.", "n" to n.amount)
+            else -> leftOut(n.amount)
         }, filtered = n.diagnosis == "filtered")
         "rules_unmet" -> Message(t("{name} doesn't fit your switching rules", "name" to name), t("No other server that fits them answered, so TunRay stays on it."))
         "trying_next" -> Message(t("Connecting to {name}", "name" to name), t("{name} didn't answer, so TunRay tested your other servers.", "name" to iso(flagged(n.kept.orEmpty()).second)), error = false)
@@ -47,6 +46,8 @@ fun explain(n: Notice): Message {
         else -> Message(t(n.title.ifEmpty { "Something went wrong" }), body ?: n.detail?.let { t(it) }, error = n.level == "error")
     }
 }
+
+private fun leftOut(n: Long) = if (n == 1L) t("1 server that worked is left out by your switching rules.") else t("{n} servers that worked are left out by your switching rules.", "n" to n)
 
 /** The engine's own words for a failed download are technical, so they go below what to do about it. */
 fun importFailed(error: String): Message = if (error.startsWith("Couldn't download it")) {

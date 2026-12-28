@@ -27,9 +27,11 @@ import app.tunray.android.engine.Notice
 import app.tunray.android.engine.Phase
 import app.tunray.android.engine.Snapshot
 import app.tunray.android.fastest
+import app.tunray.android.inGroup
 import app.tunray.android.likelyFirst
 import app.tunray.android.t
 import app.tunray.android.ui.MainActivity
+import app.tunray.android.usable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -199,7 +201,7 @@ open class TunRayVpnService : VpnService() {
             is Choice.Go -> choice.id
             is Choice.Test -> firstToAnswer(choice.ids) ?: run {
                 // While traffic is held the tries go on and on, so only the ones before that say so.
-                if (!Tunnel.held.value) Engine.notices.tryEmit(Notice(level = "error", kind = "none_answered"))
+                if (!Tunnel.held.value) Engine.notices.tryEmit(Notice(level = "error", kind = "none_answered", amount = Engine.state.value.servers.usable().inGroup(group).count { it.byHand && it.real?.ok == true }.toLong()))
                 return false
             }
         }
@@ -238,6 +240,7 @@ open class TunRayVpnService : VpnService() {
         try {
             val since = System.currentTimeMillis()
             val ask: suspend () -> Unit = {
+                Engine.asked = ids.toSet()
                 Engine.request("test") {
                     putJsonArray("ids") { ids.forEach { add(it) } }
                     put("kind", "real")
