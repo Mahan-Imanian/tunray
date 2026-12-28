@@ -810,7 +810,7 @@ export function createDemoBackend(): Backend {
         if (!!v.warp.wireguard !== req.wireguard) throw new Error("That isn't a WARP server")
         v.warp = req.wireguard
           ? { http2: false, sni: '', ipv6: req.ipv6, opener: req.opener, stun: req.opener && req.stun, wireguard: true, port: req.port || 2408, address: req.address }
-          : { http2: req.http2, sni: req.sni.trim() || 'consumer-masque.cloudflareclient.com', ipv6: req.ipv6, opener: req.opener && !req.http2, port: req.port || 443, address: req.address }
+          : { http2: req.http2, sni: req.sni.trim() || 'consumer-masque.cloudflareclient.com', ipv6: req.ipv6, opener: req.opener && !req.http2, decoy: req.decoy, port: req.port || 443, address: req.address }
         v.transport = req.http2 ? 'TCP' : 'UDP'
         pushState()
         return { id: v.id }
