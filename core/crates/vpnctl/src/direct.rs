@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
-//! `vpnctl direct-test`: the Settings switch of the same name, through the running engine's pipe.
+//! `vpnctl direct-test`: the Settings switch of the same name, through the running engine.
 
 use anyhow::{Context, Result, bail};
 use clap::Subcommand;
@@ -23,12 +23,28 @@ pub enum DirectCmd {
     Off,
 }
 
-/// One request on its own connection.
-async fn ask(req: Request) -> Result<Value> {
+/// The running engine, which has to belong to this user.
+#[cfg(windows)]
+async fn engine() -> Result<tokio::net::windows::named_pipe::NamedPipeClient> {
     let pipe = tokio::net::windows::named_pipe::ClientOptions::new().open(vpn_ipc::pipe_name()).context("TunRay isn't running")?;
     if !vpn_ipc::win::pipe_server_is_same_user(&pipe) {
         bail!("The engine's pipe belongs to another user, so it was not trusted");
     }
+    Ok(pipe)
+}
+
+#[cfg(unix)]
+async fn engine() -> Result<tokio::net::UnixStream> {
+    let socket = tokio::net::UnixStream::connect(vpn_ipc::pipe_name()).await.context("TunRay isn't running")?;
+    if !socket.peer_cred().is_ok_and(|p| p.uid() == vpn_ipc::user_id()) {
+        bail!("The engine's socket belongs to another user, so it was not trusted");
+    }
+    Ok(socket)
+}
+
+/// One request on its own connection.
+async fn ask(req: Request) -> Result<Value> {
+    let pipe = engine().await?;
     let (read, mut write) = tokio::io::split(pipe);
     write.write_all(format!("{}\n", serde_json::to_string(&ClientMessage { id: 1, req })?).as_bytes()).await?;
     let mut lines = BufReader::new(read).lines();
