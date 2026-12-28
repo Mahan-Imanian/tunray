@@ -4,16 +4,26 @@
 package app.tunray.android
 
 import android.content.Context
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.tunray.android.engine.Activity
+import app.tunray.android.engine.CleanIp
 import app.tunray.android.engine.Conn
 import app.tunray.android.engine.Core
+import app.tunray.android.engine.Engine
 import app.tunray.android.engine.Exit
 import app.tunray.android.engine.Health
 import app.tunray.android.engine.LogLine
@@ -23,13 +33,12 @@ import app.tunray.android.engine.Preset
 import app.tunray.android.engine.Routing
 import app.tunray.android.engine.Rule
 import app.tunray.android.engine.Server
+import app.tunray.android.engine.ServiceCheck
 import app.tunray.android.engine.Snapshot
 import app.tunray.android.engine.Speeds
 import app.tunray.android.engine.Sub
 import app.tunray.android.engine.SubInfo
 import app.tunray.android.engine.Testing
-import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.unit.dp
 import app.tunray.android.engine.Totals
 import app.tunray.android.engine.WarpLane
 import app.tunray.android.engine.WarpScan
@@ -39,35 +48,27 @@ import app.tunray.android.ui.AppInfo
 import app.tunray.android.ui.AppModel
 import app.tunray.android.ui.AppsContent
 import app.tunray.android.ui.Confirm
-import app.tunray.android.ui.oneColumn
 import app.tunray.android.ui.ExplainVpn
-import app.tunray.android.ui.Sheet
-import app.tunray.android.ui.WarpButton
 import app.tunray.android.ui.Frame
 import app.tunray.android.ui.GroupSheet
 import app.tunray.android.ui.HomeContent
 import app.tunray.android.ui.HomeState
 import app.tunray.android.ui.LogsContent
 import app.tunray.android.ui.OwnSettings
+import app.tunray.android.ui.PickSheet
 import app.tunray.android.ui.RuleSheet
 import app.tunray.android.ui.RulesContent
 import app.tunray.android.ui.ServerSheet
 import app.tunray.android.ui.ServersContent
 import app.tunray.android.ui.SettingsContent
+import app.tunray.android.ui.Sheet
+import app.tunray.android.ui.SubOptions
 import app.tunray.android.ui.Tab
 import app.tunray.android.ui.TunRayTheme
+import app.tunray.android.ui.WarpButton
+import app.tunray.android.ui.oneColumn
 import app.tunray.android.vpn.Link
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.dp
-import app.tunray.android.ui.PickSheet
-import app.tunray.android.ui.SubOptions
-import app.tunray.android.engine.Engine
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import kotlinx.serialization.json.JsonObject
@@ -284,6 +285,20 @@ class ScreensTest(private val name: String, private val size: String, private va
 
     @Test fun sheetSplit() = sheet("sheet-split") { app.tunray.android.ui.SplitSheet(Triple("tlshello", "100-200", "20-10"), {}) {} }
 
+    @Test fun switching() {
+        model.open(Tab.Settings)
+        val rules = kotlinx.serialization.json.Json.parseToJsonElement("""{"switching":{"groups":"any","group_list":[],"countries":"only","country_list":["DE","NL","FI"],"avoid":["RU","CN"],"avoid_home":true,"home":null}}""") as JsonObject
+        shot("switching") { app.tunray.android.ui.SwitchingContent(model, rules, demo.copy(homeCountry = "IR")) }
+    }
+
+    @Test fun sheetServices() = sheet("sheet-services") {
+        app.tunray.android.ui.Sheet({}, "Check services") { app.tunray.android.ui.ServicesFound(listOf(ServiceCheck("telegram", "opens", 212), ServiceCheck("youtube", "opens", 340), ServiceCheck("instagram", "fails"), ServiceCheck("chatgpt", "refused")), null) }
+    }
+
+    @Test fun sheetCleanIp() = sheet("sheet-clean-ip") {
+        app.tunray.android.ui.Sheet({}, "Clean address") { app.tunray.android.ui.CleanFound(listOf(CleanIp("203.0.113.7", 148), CleanIp("203.0.113.90", 171), CleanIp("203.0.113.21", 260)), null, "203.0.113.90") {} }
+    }
+
     @Test fun connection() {
         model.open(Tab.Settings)
         val now = System.currentTimeMillis()
@@ -332,8 +347,10 @@ class ScreensTest(private val name: String, private val size: String, private va
     @Test fun chipConnectsThroughItsServer() {
         var connects = 0
         model.onConnect = { connects++ }
-        app.tunray.android.engine.Engine.state.value = demo
-        compose.setContent { TunRayTheme(dark) { HomeContent(model, false, HomeState(demo, Status.Off, Link.Wifi)) } }
+        // Without the fastest one, so the map is around Germany.
+        val near = demo.copy(servers = demo.servers.filter { it.id != "9" })
+        app.tunray.android.engine.Engine.state.value = near
+        compose.setContent { TunRayTheme(dark) { HomeContent(model, false, HomeState(near, Status.Off, Link.Wifi)) } }
         // As a card, or on a phone on its side only as a pin on the map.
         compose.onAllNodes(androidx.compose.ui.test.hasText("Frankfurt 1") or androidx.compose.ui.test.hasContentDescription("Frankfurt 1", substring = true)).onFirst().performClick()
         assertEquals(1, connects)

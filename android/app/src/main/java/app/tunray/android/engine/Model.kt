@@ -46,6 +46,13 @@ data class Server(
     val port: Int = 0,
     @SerialName("speed_at") val speedAt: Long? = null,
     @SerialName("can_pin") val canPin: Boolean = false,
+    val pinned: Boolean = false,
+    /** Reached through a CDN by its domain, so it can move to a clean Cloudflare address. */
+    val cdn: Boolean = false,
+    /** The country sites see through it, once a test has read it. */
+    val country: String? = null,
+    /** The switching rules leave it out, so only the user connects to it. */
+    @SerialName("by_hand") val byHand: Boolean = false,
 )
 
 @Immutable
@@ -113,6 +120,7 @@ data class Sub(
     @SerialName("user_agent") val userAgent: String? = null,
     val filter: String? = null,
     val entry: String? = null,
+    @SerialName("device_id") val deviceId: Boolean = false,
 )
 
 @Immutable
@@ -147,7 +155,16 @@ data class Snapshot(
     val health: List<Health> = emptyList(),
     val subs: List<Sub> = emptyList(),
     @SerialName("warp_scan") val warpScan: WarpScan? = null,
+    @SerialName("home_country") val homeCountry: String? = null,
 )
+
+@Immutable
+@Serializable
+data class ServiceCheck(val service: String, val reach: String, val ms: Int? = null)
+
+@Immutable
+@Serializable
+data class CleanIp(val ip: String, val ms: Int)
 
 @Immutable
 @Serializable

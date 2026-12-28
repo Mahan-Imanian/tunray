@@ -204,7 +204,7 @@ open class TunRayVpnService : VpnService() {
             }
         }
         return try {
-            Engine.request("connect") { put("id", id) }
+            Engine.request("connect") { put("id", id); if (id != pick.server) put("auto", true) }
             // The reply can overtake the state that shows the connect has begun.
             withTimeoutOrNull(2_000) { Engine.state.first { it.conn.phase == Phase.Connecting || it.conn.liveId == id } }
             settled()

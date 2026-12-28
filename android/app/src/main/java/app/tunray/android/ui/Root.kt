@@ -211,6 +211,7 @@ private fun Screen(where: String, model: AppModel, wide: Boolean) = when (where)
     Page.Activity.name -> ActivityScreen(model)
     Page.Advanced.name -> AdvancedScreen(model)
     Page.Connection.name -> ConnectionScreen(model)
+    Page.Switching.name -> SwitchingScreen(model)
     else -> LicencesScreen(model)
 }
 

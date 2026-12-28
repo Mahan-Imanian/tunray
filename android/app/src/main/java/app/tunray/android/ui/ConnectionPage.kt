@@ -63,7 +63,7 @@ fun ConnectionContent(model: AppModel, s: Snapshot, activity: List<Activity>) = 
     Column(Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = 720.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         SectionTitle(t("Server"), first = true)
         Panel {
-            SettingRow(flagged(live.name).second, trailing = { ServerFlag(live.name, 32.dp) })
+            SettingRow(flagged(live.name).second, trailing = { ServerFlag(live, 32.dp) })
             s.conn.exit?.let { exit -> SettingRow(t("Your address on the internet"), note = iso(exit.ip), trailing = { Glyph(R.drawable.ic_document_duplicate, tint = MaterialTheme.colorScheme.onSurfaceVariant) }) { copy(context, exit.ip) } }
         }
         val answers = s.health.mapNotNull { it.ms }

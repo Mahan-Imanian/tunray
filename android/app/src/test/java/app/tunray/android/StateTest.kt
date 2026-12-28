@@ -48,6 +48,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** An engine that saves settings and imports, and answers when told to. Like the real one, it hears nothing before it starts. */
 private class SlowEngine : Bridge {
@@ -85,6 +86,7 @@ private class SlowEngine : Bridge {
 
 /** Things that overlap: two changes at once, an answer after the screen is gone, a tap before the engine is up. */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = android.app.Application::class, qualifiers = "w400dp-h900dp-port-xhdpi")
 class StateTest {
     @get:Rule val compose = createComposeRule()

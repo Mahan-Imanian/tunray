@@ -170,7 +170,7 @@ fun TopBar(title: String, onBack: (() -> Unit)? = null, max: Dp = 720.dp, action
         Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
     ) {
         if (onBack != null) IconAction(R.drawable.ic_arrow_left, t("Back"), onClick = onBack)
-        Text(title, Modifier.weight(1f).semantics { heading() }, style = if (onBack == null) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(18.sp, if (onBack == null) MaterialTheme.typography.headlineLarge.fontSize else MaterialTheme.typography.headlineSmall.fontSize))
+        Text(title, Modifier.weight(1f).semantics { heading() }, style = if (onBack == null) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineSmall, maxLines = if (onBack == null) 1 else 2, overflow = TextOverflow.Ellipsis, autoSize = WholeWords((if (onBack == null) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineSmall).fontSize.value))
         actions()
     }
 }
@@ -226,7 +226,8 @@ private data class WholeWords(val most: Float) : TextAutoSize {
         while (size > 9f) {
             val l = performLayout(constraints, text, size.sp)
             val broken = (0 until l.lineCount - 1).any { i -> l.getLineEnd(i).let { it in 1 until text.length && text[it - 1].isLetterOrDigit() && text[it].isLetterOrDigit() } }
-            if (!broken && !l.hasVisualOverflow && !l.didOverflowWidth) return size.sp
+            val cut = l.hasVisualOverflow || l.multiParagraph.didExceedMaxLines || l.isLineEllipsized(l.lineCount - 1) || l.getLineEnd(l.lineCount - 1) < text.length
+            if (!broken && !cut) return size.sp
             size -= .5f
         }
         return size.sp

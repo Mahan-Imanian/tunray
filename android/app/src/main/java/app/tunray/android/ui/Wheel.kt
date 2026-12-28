@@ -52,9 +52,9 @@ import androidx.compose.ui.unit.dp
 import app.tunray.android.Prefs
 import app.tunray.android.R
 import app.tunray.android.Race
-import app.tunray.android.countryOf
 import app.tunray.android.engine.Server
 import app.tunray.android.flagged
+import app.tunray.android.land
 import app.tunray.android.ms
 import app.tunray.android.t
 import app.tunray.android.unbroken
@@ -137,7 +137,7 @@ internal fun Wheel(race: Race, modifier: Modifier) {
     val scheme = MaterialTheme.colorScheme
     val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
     val reel = remember { Reel() }
-    remember(race) { reel.take(race) }
+    remember(race) { reel.also { it.take(race) } }
     val lead = race.answered.firstOrNull()?.id
     val goal = (if (race.over && lead != null) reel.cards.indexOfFirst { it.id == lead } else reel.landed.coerceAtMost(reel.cards.lastIndex)).coerceAtLeast(0).toFloat()
     val goalNow by rememberUpdatedState(goal)
@@ -203,7 +203,7 @@ internal fun Wheel(race: Race, modifier: Modifier) {
                 withTransform({ transform(lens) }) {
                     val box = Rect(Offset(-23.dp.toPx(), -17.dp.toPx()), Size(46.dp.toPx(), 34.dp.toPx()))
                     val round = CornerRadius(7.dp.toPx())
-                    val flag = flagOf(context, countryOf(server.name))
+                    val flag = flagOf(context, server.land)
                     if (flag == null) {
                         drawRoundRect(scheme.surfaceContainerHighest, box.topLeft, box.size, round, alpha = clear)
                         val icon = 22.dp.toPx()

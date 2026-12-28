@@ -48,7 +48,8 @@ data class Flowing(val now: Speeds = Speeds(), val trail: List<Speeds> = emptyLi
 @Composable
 internal fun rememberFlowing(model: AppModel): State<Flowing> {
     val now = Engine.speeds.collectAsState()
-    val total = remember { Engine.state.map { it.conn.traffic }.distinctUntilChanged() }.collectAsState(Engine.state.value.conn.traffic)
+    val (totals, first) = remember { Engine.state.map { it.conn.traffic }.distinctUntilChanged() to Engine.state.value.conn.traffic }
+    val total = totals.collectAsState(first)
     return remember(model) { derivedStateOf { Flowing(now.value, model.trail, total.value) } }
 }
 

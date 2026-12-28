@@ -332,5 +332,9 @@
   "Used while Get past site filters is on": "开启“绕过网站过滤”时使用",
   "{speed} up": "上传 {speed}",
   "Set up WARP by hand": "手动设置 WARP",
-  "1 request": "1 个请求"
+  "1 request": "1 个请求",
+  "For providers that limit the number of devices. The id is a random value made on this device for this provider only.": "适用于限制设备数量的服务商。该 ID 是在这台设备上生成的随机值，仅用于这个服务商。",
+  "Moved to a clean address": "已切换到干净的地址",
+  "Which countries and groups TunRay may move to by itself": "TunRay 可以自行切换到哪些国家和分组",
+  "Search": "搜索"
 }

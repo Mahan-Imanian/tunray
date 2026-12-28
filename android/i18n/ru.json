@@ -336,5 +336,9 @@
   "Used while Get past site filters is on": "Работает, когда включён обход фильтров по сайтам",
   "{speed} up": "{speed} отправка",
   "Set up WARP by hand": "Настроить WARP вручную",
-  "1 request": "1 запрос"
+  "1 request": "1 запрос",
+  "For providers that limit the number of devices. The id is a random value made on this device for this provider only.": "Для провайдеров, которые ограничивают число устройств. Это случайное значение, созданное на этом устройстве только для этого провайдера.",
+  "Moved to a clean address": "Переключено на чистый адрес",
+  "Which countries and groups TunRay may move to by itself": "В какие страны и группы TunRay может переходить сам",
+  "Search": "Поиск"
 }

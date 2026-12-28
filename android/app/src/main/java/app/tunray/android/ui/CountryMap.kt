@@ -95,10 +95,10 @@ import app.tunray.android.Race
 import app.tunray.android.Status
 import app.tunray.android.byDelay
 import app.tunray.android.countryName
-import app.tunray.android.countryOf
 import app.tunray.android.engine.Server
 import app.tunray.android.flagged
 import app.tunray.android.iso
+import app.tunray.android.land
 import app.tunray.android.ms
 import app.tunray.android.t
 import app.tunray.android.usable
@@ -133,7 +133,7 @@ private const val NAME = 10
 
 /** The fastest server of each country, the fastest country first. Servers that failed their last test stay off the map. */
 fun spotsOf(map: WorldMap, servers: List<Server>, here: Country?): List<Pair<Country, Server>> =
-    servers.usable().filter { it.real?.failed != true }.byDelay().mapNotNull { s -> map[countryOf(s.name)]?.let { it to s } }.distinctBy { it.first.code }.filter { it.first !== here }
+    servers.usable().filter { it.real?.failed != true }.byDelay().mapNotNull { s -> map[s.land]?.let { it to s } }.distinctBy { it.first.code }.filter { it.first !== here }
 
 /** Centres the country in use, then steps back until a few others are in sight. Without one, all of them and [from] are. [clear] is the part nothing covers, in dp. */
 fun frame(here: Country?, spots: List<Pair<Country, Server>>, clear: Rect, from: Country? = null): Pair<View, List<Spot>> {
@@ -522,8 +522,8 @@ private fun Fan(spots: List<Spot>, race: Race, from: () -> Offset, place: (Count
     val run = pulse(1500, 700)
     val scheme = MaterialTheme.colorScheme
     val line = remember { Line() }
-    val lead = race.answered.firstOrNull()?.let { countryOf(it.name) }
-    val back = remember(race.answered) { race.answered.mapNotNull { countryOf(it.name) }.toSet() }
+    val lead = race.answered.firstOrNull()?.let { it.land }
+    val back = remember(race.answered) { race.answered.mapNotNull { it.land }.toSet() }
     Canvas(Modifier.fillMaxSize()) {
         val a = from() * density
         val dots = Stroke(1.5f.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 6.dp.toPx())), cap = StrokeCap.Round)
@@ -578,7 +578,7 @@ private fun Here(way: Track, alone: Boolean, at: () -> Offset) {
 @Composable
 private fun Label(spot: Spot, race: Race?, modifier: Modifier, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
-    val fresh = race?.answered?.firstOrNull { countryOf(it.name) == spot.country.code }
+    val fresh = race?.answered?.firstOrNull { it.land == spot.country.code }
     val lost = race != null && fresh == null && spot.server.id in race.failed
     val waiting = race != null && fresh == null && !lost
     val lead = fresh != null && race.answered.first() === fresh

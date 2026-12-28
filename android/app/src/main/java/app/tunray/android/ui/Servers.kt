@@ -204,7 +204,7 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
     val bar = @Composable { m: Modifier -> InUse(model, s, status, pick, m) }
     val search = @Composable { m: Modifier ->
         Row(m, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            SearchField(query, t("Search {n} servers", "n" to s.servers.size), t("Search servers"), Modifier.weight(1f), { Sort(order) { order = it } }) { query = it }
+            SearchField(query, if (largeText()) t("Search") else t("Search {n} servers", "n" to s.servers.size), t("Search servers"), Modifier.weight(1f), { Sort(order) { order = it } }) { query = it }
             AddButton { model.adding = true }
         }
     }
@@ -343,7 +343,7 @@ private fun InUse(model: AppModel, s: Snapshot, status: Status, pick: Pick, modi
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
         CompositionLocalProvider(LocalContentColor provides ink) {
-            if (server != null) ServerFlag(server.name, grown(32.dp, 1.25f)) else Glyph(R.drawable.ic_bolt)
+            if (server != null) ServerFlag(server, grown(32.dp, 1.25f)) else Glyph(R.drawable.ic_bolt)
             Column(Modifier.weight(1f)) {
                 Text(name, textAlign = readingSide(), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(Modifier, Arrangement.spacedBy(8.dp)) {
@@ -406,7 +406,7 @@ internal fun Chip(name: String, on: Boolean, onClick: () -> Unit) {
     // The chip is 36dp high and answers to 48.
     Box(Modifier.squish(press).selectable(on, press, null, role = Role.RadioButton, onClick = onClick).heightIn(min = 48.dp).widthIn(min = 48.dp), Alignment.Center) {
         Box(Modifier.clip(RoundedCornerShape(corner)).background(fill).heightIn(min = 36.dp).widthIn(min = 48.dp).padding(horizontal = 15.dp), Alignment.Center) {
-            Text(name, Modifier.widthIn(max = 180.dp), if (on) scheme.surface else scheme.onSurface, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(name, Modifier.widthIn(max = if (largeText()) 280.dp else 180.dp), if (on) scheme.surface else scheme.onSurface, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -562,7 +562,7 @@ internal fun ServerRow(
     ) {
         CompositionLocalProvider(LocalContentColor provides if (live) scheme.onPrimaryContainer else scheme.onSurface) {
             val face = grown(32.dp, 1.25f)
-            if (selected != null) Box(Modifier.size(face), Alignment.Center) { Checkbox(selected, null, Modifier.size(24.dp)) } else ServerFlag(server.name, face)
+            if (selected != null) Box(Modifier.size(face), Alignment.Center) { Checkbox(selected, null, Modifier.size(24.dp)) } else ServerFlag(server, face)
             Column(Modifier.weight(1f)) {
                 Text(unbroken(name), textAlign = readingSide(), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(

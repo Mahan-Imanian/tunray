@@ -25,7 +25,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.tunray.android.R
-import app.tunray.android.countryOf
+import app.tunray.android.engine.Server
+import app.tunray.android.land
 
 private val flags = LruCache<String, ImageBitmap>(96)
 
@@ -45,6 +46,6 @@ fun Flag(country: String?, width: Dp, modifier: Modifier = Modifier, tint: Color
     }
 }
 
-/** The same for a server, by the country in its name. */
+/** The same for a server. */
 @Composable
-fun ServerFlag(name: String, width: Dp, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) = Flag(countryOf(name), width, modifier, tint)
+fun ServerFlag(server: Server, width: Dp, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) = Flag(server.land, width, modifier, tint)

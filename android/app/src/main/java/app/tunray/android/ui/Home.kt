@@ -109,7 +109,6 @@ import app.tunray.android.Status
 import app.tunray.android.byDelay
 import app.tunray.android.bytes
 import app.tunray.android.clock
-import app.tunray.android.countryOf
 import app.tunray.android.digits
 import app.tunray.android.engine.Engine
 import app.tunray.android.engine.Snapshot
@@ -119,7 +118,9 @@ import app.tunray.android.flagged
 import app.tunray.android.inGroup
 import app.tunray.android.iso
 import app.tunray.android.joined
+import app.tunray.android.land
 import app.tunray.android.ms
+import app.tunray.android.open
 import app.tunray.android.planOf
 import app.tunray.android.raceOf
 import app.tunray.android.speed
@@ -177,9 +178,9 @@ private class Focus(h: HomeState, pick: Pick) {
     val shown = if (idle) chosen else live ?: target ?: chosen
     /** Where the fastest is looked for: the picked group, or everywhere once a single server is picked. */
     val scope = if (pick.server == null) pick.group else ""
-    val best = h.s.servers.usable().inGroup(scope).filter { it.real?.ok == true }.byDelay().firstOrNull()
+    val best = h.s.servers.usable().inGroup(scope).open().filter { it.real?.ok == true }.byDelay().firstOrNull()
     val name = shown?.let { flagged(it.name).second }
-    val country = (h.s.conn.exit?.country?.takeIf { h.status == Status.On }) ?: (shown ?: best.takeIf { idle })?.let { countryOf(it.name) }
+    val country = (h.s.conn.exit?.country?.takeIf { h.status == Status.On }) ?: (shown ?: best.takeIf { idle })?.let { it.land }
 }
 
 /** The map with the user's countries, and a panel over its foot with everything a thumb needs. */
@@ -355,7 +356,7 @@ private fun Head(model: AppModel, h: HomeState, focus: Focus, trouble: Boolean, 
             if (delay != null) DelayPill(delay)
         }
         FlowRow(Modifier.heightIn(min = 24.dp), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-            val country = focus.shown?.let { countryOf(it.name) }
+            val country = focus.shown?.let { it.land }
             if (country != null) Flag(country, grown(20.dp))
             State(h, trouble)
             val since = h.s.conn.since
@@ -751,7 +752,7 @@ private fun Quick(model: AppModel, h: HomeState, focus: Focus, pick: Pick, title
                 QuickCard(Modifier, t("Fastest"), focus.best?.real.answered, t("Fastest server"), { model.use(Pick(focus.scope)) }) { Glyph(R.drawable.ic_bolt, size = 24.dp, tint = MaterialTheme.colorScheme.primary) }
             }
             items(best, { it.id }) { server ->
-                QuickCard(Modifier.animateItem(tween(200), spring(.75f, 300f), tween(120)), unbroken(flagged(server.name).second), server.real.answered, null, { model.use(Pick(server.group, server.id)) }) { ServerFlag(server.name, 26.dp) }
+                QuickCard(Modifier.animateItem(tween(200), spring(.75f, 300f), tween(120)), unbroken(flagged(server.name).second), server.real.answered, null, { model.use(Pick(server.group, server.id)) }) { ServerFlag(server, 26.dp) }
             }
         }
     }

@@ -89,6 +89,12 @@ fun List<Server>.ordered(by: Order) = when (by) {
 
 fun List<Server>.byDelay() = sortedWith(compareBy({ if (it.real?.ok == true) 0 else if (it.real == null) 1 else 2 }, { it.real?.ms ?: Int.MAX_VALUE }))
 
+/** The country in its name, or else the one a test found its traffic comes out in. */
+val Server.land: String? get() = countryOf(name) ?: country
+
+/** Servers TunRay may pick by itself. When the switching rules leave none, all of them, since the user asked to connect. */
+fun List<Server>.open() = filter { !it.byHand }.ifEmpty { this }
+
 /** Servers this phone can use. OpenVPN needs the Windows service. */
 fun List<Server>.usable() = filter { !it.vpnOnly }
 
@@ -103,7 +109,7 @@ sealed interface Choice {
 fun choose(servers: List<Server>, pick: Pick, now: Long): Choice {
     val usable = servers.usable()
     pick.server?.let { id -> if (usable.any { it.id == id }) return Choice.Go(id) }
-    val group = usable.inGroup(pick.group).ifEmpty { usable }
+    val group = usable.inGroup(pick.group).ifEmpty { usable }.open()
     if (group.isEmpty()) return Choice.None
     if (group.size == 1) return Choice.Go(group[0].id)
     // An older result that was quicker than the fresh ones is worth another test.

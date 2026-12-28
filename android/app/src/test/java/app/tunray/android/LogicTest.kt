@@ -266,4 +266,19 @@ class LogicTest {
         assertEquals(Choice.Test(listOf("1", "2")), choose(list, Pick(), NOW))
         assertEquals(Choice.Go("1"), choose(listOf(server("1", ms = 60), list[1]), Pick(), NOW))
     }
+
+    @Test
+    fun `the switching rules leave servers out of the fastest`() {
+        val list = listOf(server("1", ms = 40).copy(byHand = true), server("2", ms = 90), server("3", ms = 120))
+        assertEquals(Choice.Go("2"), choose(list, Pick("a"), NOW))
+        assertEquals("a server the user picked still connects", Choice.Go("1"), choose(list, Pick("a", "1"), NOW))
+        assertEquals("with none left the user still gets a connection", Choice.Go("1"), choose(list.map { it.copy(byHand = true) }, Pick("a"), NOW))
+    }
+
+    @Test
+    fun `a server without a country in its name shows the one a test found`() {
+        assertEquals("NL", server("1").copy(country = "NL").land)
+        assertEquals("DE", server("1").copy(name = "Frankfurt 1", country = "NL").land)
+        assertEquals(null, server("1").land)
+    }
 }

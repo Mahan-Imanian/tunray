@@ -72,6 +72,8 @@ private sealed interface Step {
     data object Remove : Step
     data object Trust : Step
     data object Warp : Step
+    data object Services : Step
+    data object CleanIp : Step
     data class Edit(val link: String) : Step
     data class Code(val link: String) : Step
 }
@@ -94,7 +96,7 @@ internal fun ServerPane(model: AppModel, picked: Server, live: Boolean, modifier
     val (_, name) = flagged(server.name)
     Column(modifier.verticalScroll(scroll).padding(vertical = 12.dp)) {
         Column(Modifier.fillMaxWidth().padding(20.dp, 8.dp, 20.dp, 16.dp), Arrangement.spacedBy(4.dp)) {
-            ServerFlag(server.name, 44.dp)
+            ServerFlag(server, 44.dp)
             Text(unbroken(name), Modifier.padding(top = 10.dp).semantics { heading() }, textAlign = readingSide(), style = MaterialTheme.typography.headlineSmall)
             Text(details(server), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
@@ -118,16 +120,21 @@ private fun StepDialog(model: AppModel, server: Server, step: Step, onClose: () 
     Step.Rename -> AskText(t("Rename"), server.name, onClose) { name -> model.run { Engine.request("rename_server") { put("id", server.id); put("name", name) } } }
     is Step.Edit -> AskText(t("Edit link"), step.link, onClose, link = true) { new ->
         model.run {
-            val id = Engine.request("replace_server") { put("id", server.id); put("link", new.trim()) }.jsonPrimitiveOrNull()
-            // The server gets a new id, and the pick follows it.
-            val pick = Prefs.pick.value
-            if (id != null && pick.server == server.id) Prefs.set(pick.copy(server = id))
+            follow(server, Engine.request("replace_server") { put("id", server.id); put("link", new.trim()) }.idOrNull())
         }
     }
     Step.Remove -> Confirm(t("Remove {name}?", "name" to iso(server.name)), if (inUse(server)) t("You're connected to it, so this also disconnects you.") else null, t("Remove"), onClose) { model.run { Engine.request("remove") { put("ids", JsonArray(listOf(JsonPrimitive(server.id)))) } } }
     is Step.Code -> QrDialog(server.name, step.link, onClose)
     Step.Trust -> TrustDialog(model, server, onClose)
     Step.Warp -> WarpByHand(model, server, onClose)
+    Step.Services -> ServicesSheet(server, onClose)
+    Step.CleanIp -> CleanIpSheet(server, { id -> follow(server, id); onClose(); model.say(t("Moved to a clean address")) }, onClose)
+}
+
+/** A changed server gets a new id, and the pick follows it. */
+private fun follow(server: Server, id: String?) {
+    val pick = Prefs.pick.value
+    if (id != null && pick.server == server.id) Prefs.set(pick.copy(server = id))
 }
 
 @Composable
@@ -150,12 +157,15 @@ private fun ServerBody(model: AppModel, server: Server, live: Boolean, onClose: 
             if (live) QuietButton(t("Disconnect"), Modifier.fillMaxWidth(), R.drawable.ic_power, onClick = act { Tunnel.disconnect(context.applicationContext) })
             else MainButton(t("Connect"), Modifier.fillMaxWidth(), R.drawable.ic_power, onClick = act { model.open(Tab.Home); model.use(Pick(server.group, server.id)) })
         }
-        if (server.warp != null || server.canPin) Panel(Modifier.padding(16.dp, 4.dp), fill = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Panel(Modifier.padding(16.dp, 4.dp), fill = MaterialTheme.colorScheme.surfaceContainerHigh) {
         if (server.warp != null) {
             if (live && status == Status.On) SettingRow(t("New IP address"), note = t("Reconnects to WARP for another address"), icon = R.drawable.ic_arrow_path, trailing = {}, onClick = act { model.newWarpIp() })
             SettingRow(t("WARP options"), note = t("Transport, address, port and site name"), icon = R.drawable.ic_adjustments_horizontal, trailing = {}) { onStep(Step.Warp) }
             SettingRow(t("Find what works here"), note = t("Tries the ways into WARP on this network"), icon = R.drawable.ic_cloud, trailing = {}, onClick = act { model.run { Engine.request("scan_warp") { put("id", server.id) } } })
         }
+        SettingRow(t("Check services"), note = t("Opens Telegram, YouTube, Instagram and ChatGPT through this server."), icon = R.drawable.ic_check_circle, trailing = {}) { onStep(Step.Services) }
+        if (server.cdn && !live) SettingRow(t("Find a clean Cloudflare address…"), icon = R.drawable.ic_magnifying_glass, trailing = {}) { onStep(Step.CleanIp) }
+        if (server.pinned && !server.canPin && !live) SettingRow(t("Trust a new certificate…"), icon = R.drawable.ic_shield_check, trailing = {}) { onStep(Step.Trust) }
         if (server.canPin) SettingRow(t("Trust certificate"), note = t("This server's link turns certificate checks off"), icon = R.drawable.ic_shield_check, trailing = {}) { onStep(Step.Trust) }
         }
         Tiles(Modifier.padding(16.dp, 8.dp)) { part ->
@@ -260,7 +270,7 @@ internal fun entryChoices(sub: Sub, subs: List<Sub>, servers: List<Server>): Lis
 }
 
 @Composable
-private fun EntryRow(server: String?, name: String, group: String, on: Boolean, onClick: () -> Unit) = Row(
+private fun EntryRow(server: Server?, name: String, group: String, on: Boolean, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().selectable(on, role = Role.RadioButton, onClick = onClick).heightIn(min = 60.dp).padding(16.dp, 8.dp),
     Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
 ) {
@@ -278,6 +288,7 @@ internal fun SubOptions(model: AppModel, sub: Sub, onClose: () -> Unit) {
     var agent by remember { mutableStateOf(sub.userAgent.orEmpty()) }
     var filter by remember { mutableStateOf(sub.filter.orEmpty()) }
     var entry by remember { mutableStateOf(sub.entry.orEmpty()) }
+    var device by remember { mutableStateOf(sub.deviceId) }
     var choosing by remember { mutableStateOf(false) }
     val state by Engine.state.collectAsState()
     val entries = remember(state.servers, state.subs) { entryChoices(sub, state.subs, state.servers) }
@@ -286,7 +297,7 @@ internal fun SubOptions(model: AppModel, sub: Sub, onClose: () -> Unit) {
             LazyColumn(Modifier.heightIn(max = 480.dp)) {
                 item { EntryRow(null, t("None"), "", entry.isEmpty()) { entry = ""; choosing = false } }
                 items(entries, { it.id }) { s ->
-                    EntryRow(s.name, flagged(s.name).second, groupName(s.group), entry == s.id) { entry = s.id; choosing = false }
+                    EntryRow(s, flagged(s.name).second, groupName(s.group), entry == s.id) { entry = s.id; choosing = false }
                 }
             }
         }
@@ -298,7 +309,7 @@ internal fun SubOptions(model: AppModel, sub: Sub, onClose: () -> Unit) {
         MainButton(t("Save and update"), Modifier.fillMaxWidth(), enabled = !badAgent && !badFilter) {
             onClose()
             model.run {
-                Engine.request("edit_sub") { put("id", sub.id); put("user_agent", agent.trim()); put("filter", filter.trim()); put("entry", entry) }
+                Engine.request("edit_sub") { put("id", sub.id); put("user_agent", agent.trim()); put("filter", filter.trim()); put("entry", entry); put("device_id", device) }
                 model.updateSubs(sub.id)
             }
         }
@@ -317,6 +328,7 @@ internal fun SubOptions(model: AppModel, sub: Sub, onClose: () -> Unit) {
             )
             val chosen = state.servers.firstOrNull { it.id == entry }
             Panel {
+                SwitchRow(t("Send a device id"), device, t("For providers that limit the number of devices. The id is a random value made on this device for this provider only.")) { device = it }
                 SettingRow(t("Entry server"), note = if (entry.isEmpty()) t("None") else chosen?.let { flagged(it.name).second } ?: t("A server that is no longer in your list")) { choosing = true }
             }
         }
@@ -326,4 +338,4 @@ internal fun SubOptions(model: AppModel, sub: Sub, onClose: () -> Unit) {
 private fun inUse(server: Server) = Engine.state.value.conn.let { it.liveId == server.id || it.targetId == server.id }
 
 /** The id in a reply, whether it came bare or as {"id": …}. */
-private fun kotlinx.serialization.json.JsonElement.jsonPrimitiveOrNull() = (this as? JsonPrimitive)?.contentOrNull ?: (this as? kotlinx.serialization.json.JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull
+internal fun kotlinx.serialization.json.JsonElement.idOrNull() = (this as? JsonPrimitive)?.contentOrNull ?: (this as? kotlinx.serialization.json.JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull
