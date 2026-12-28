@@ -171,8 +171,12 @@ pub struct Settings {
     pub settings_rev: u32,
 }
 
-/// Raised when a default changes for files that already exist. 1: the background retest runs every 15 minutes.
-const SETTINGS_REV: u32 = 1;
+/// Raised when a default changes for files that already exist. 1: the background retest runs every 15 minutes. 2: a phone
+/// tests more servers at once.
+const SETTINGS_REV: u32 = 2;
+
+/// How many servers are tested at once. The phone's engine shares one core between them, so more cost it little.
+const AT_ONCE: usize = if cfg!(target_os = "android") { 48 } else { 16 };
 
 impl Settings {
     /// The phone's VPN doesn't need the Windows service: the live core carries it in app-port mode.
@@ -189,6 +193,9 @@ impl Settings {
         if self.settings_rev < 1 && self.retest_minutes == 0 {
             self.retest_minutes = 15;
         }
+        if self.settings_rev < 2 && self.test_concurrency == 16 {
+            self.test_concurrency = AT_ONCE;
+        }
         self.settings_rev = SETTINGS_REV;
     }
 }
@@ -198,7 +205,7 @@ impl Default for Settings {
         Self {
             system_proxy: false,
             routing: Routing::default(),
-            test_concurrency: 16,
+            test_concurrency: AT_ONCE,
             test_timeout_secs: 6,
             probe_url: tester::DEFAULT_PROBE.into(),
             auto_switch: true,
@@ -208,6 +215,7 @@ impl Default for Settings {
             http_port: 10881,
             local_auth: true,
             allow_lan: false,
+            fixed_ports: false,
             mux: false,
             log_level: "warning".into(),
             bypass: vpn_core::sysproxy::BYPASS.into(),
@@ -215,7 +223,6 @@ impl Default for Settings {
             sub_via_proxy: true,
             connect_on_launch: "off".into(),
             last_server: None,
-            fixed_ports: false,
             // New installs start in VPN mode. Existing settings files keep their choice.
             vpn_mode: true,
             vpn_dns: "1.1.1.1".into(),
@@ -398,6 +405,8 @@ fn speed_options(s: &Settings, concurrency: Option<usize>, hold: Option<tokio::s
         hold,
         interface: None,
         shaping: shaping(s),
+        quick: cfg!(target_os = "android"),
+        progress: None,
     }
 }
 
@@ -1633,6 +1642,7 @@ impl Daemon {
                         address: o.address,
                     }),
                     country: judge.read(p),
+                    address: vpn_core::warp::Options::of(p).is_none().then(|| p.address.clone()),
                     by_hand: !judge.likely(p),
                 }
             })
@@ -2144,7 +2154,9 @@ impl Daemon {
     /// Tests servers, and the ones that failed once more in a calmer round.
     async fn test_twice(self: &Arc<Self>, profiles: &[Profile], kind: &TestKind, way: &Way<'_>) -> (usize, Option<anyhow::Error>) {
         let Way { opts, bin, cancel, around, fresh, ladder } = *way;
-        let (mut ok, retry, _, failed) = self.test_pass(profiles, kind, opts, bin, cancel, around, false, fresh).await;
+        // On a phone a long list doesn't wait out its slowest servers: they get their full time in the second round.
+        let hasty = TestOptions { timeout: if cfg!(target_os = "android") && profiles.len() > 1 { opts.timeout.min(std::time::Duration::from_secs(4)) } else { opts.timeout }, ..opts.clone() };
+        let (mut ok, retry, _, failed) = self.test_pass(profiles, kind, &hasty, bin, cancel, around, false, fresh).await;
         if retry.is_empty() {
             return (ok, failed);
         }
@@ -2152,7 +2164,7 @@ impl Daemon {
         // VPN-mode switch changing routes and DNS mid-test. It's only shown as failed if a calmer second try fails too.
         let again: Vec<Profile> = profiles.iter().filter(|p| retry.iter().any(|r| r.id == p.id)).cloned().collect();
         // On a phone only servers whose port opens get here, so more fit at once.
-        let calm = TestOptions { concurrency: opts.concurrency.min(if cfg!(target_os = "android") { 8 } else { 4 }), ..opts.clone() };
+        let calm = TestOptions { concurrency: opts.concurrency.min(if cfg!(target_os = "android") { 24 } else { 4 }), ..opts.clone() };
         let mut tested = Vec::new();
         if !cancel.is_cancelled() {
             // Servers a split could change are tried as they are and every other way at once instead.
@@ -2185,14 +2197,14 @@ impl Daemon {
     /// at once, and only servers whose port opens get the real test. A port that stays silent gets a longer second try
     /// while the others are tested, so the good servers answer within seconds.
     async fn test_reachable(self: &Arc<Self>, profiles: &[Profile], way: &Way<'_>) -> (usize, Option<anyhow::Error>) {
-        const AT_ONCE: usize = 96;
+        const AT_ONCE: usize = 256;
         let Way { opts, cancel, around, .. } = *way;
         let kind = &TestKind::Real;
         let entered: Vec<Profile> = {
             let inner = self.inner.lock().await;
             profiles.iter().map(|p| inner.with_entry(p)).collect()
         };
-        let (open, silent) = tester::knock(entered, std::time::Duration::from_millis(1500), AT_ONCE, cancel).await;
+        let (open, silent) = tester::knock(entered, std::time::Duration::from_millis(1200), AT_ONCE, cancel).await;
         let real = |list: Vec<Profile>| async move {
             if list.is_empty() {
                 return (0, None);
@@ -2365,7 +2377,7 @@ impl Daemon {
 
     async fn record_test(&self, r: tester::TestResult, kind: &TestKind, around: bool) {
         let Some(last) = to_last(&r.outcome) else { return };
-        self.learn_tested(&r).await;
+        let country = self.learn_tested(&r).await;
         let (done, total) = {
             let mut inner = self.inner.lock().await;
             // The kill switch blocks the test's name lookups and the engine's own traffic, so a failure says nothing
@@ -2397,7 +2409,7 @@ impl Daemon {
             });
             t.unwrap_or((0, 0))
         };
-        let _ = self.events.send(Event::TestResult { id: r.id, kind: kind.clone(), result: last, done, total });
+        let _ = self.events.send(Event::TestResult { id: r.id, kind: kind.clone(), result: last, done, total, country });
     }
 
     /// Download speed, one server at a time by default since they share the line. OpenVPN servers run in VPN mode
@@ -2417,6 +2429,7 @@ impl Daemon {
             };
             (speed_options(&inner.settings, concurrency, Some(self.hold_tests.subscribe())), live_ovpn, around)
         };
+        let opts = self.with_progress(opts);
         let profiles: Vec<Profile> = {
             let inner = self.inner.lock().await;
             profiles.iter().map(|p| inner.ready(p)).collect()
@@ -2425,7 +2438,7 @@ impl Daemon {
         let mut ok = 0usize;
         for p in &ovpn {
             let outcome = if live_ovpn.as_deref() == Some(p.id.as_str()) && !cancel.is_cancelled() {
-                tokio::select! { r = Self::measure_current(None, &opts) => r.into(), _ = cancel.cancelled() => tester::SpeedOutcome::Cancelled }
+                tokio::select! { r = Self::measure_current(None, &opts, &p.id) => r.into(), _ = cancel.cancelled() => tester::SpeedOutcome::Cancelled }
             } else if cancel.is_cancelled() {
                 tester::SpeedOutcome::Cancelled
             } else {
@@ -2468,10 +2481,25 @@ impl Daemon {
         (ok + updater.await.unwrap_or(0), failed)
     }
 
+    /// On a phone, whose app shows the speed as it's measured, the speeds of a test go out as events.
+    fn with_progress(&self, mut opts: tester::SpeedOptions) -> tester::SpeedOptions {
+        if cfg!(target_os = "android") {
+            let (tx, mut rx) = mpsc::unbounded_channel::<tester::SpeedNow>();
+            opts.progress = Some(tx);
+            let events = self.events.clone();
+            tokio::spawn(async move {
+                while let Some(n) = rx.recv().await {
+                    let _ = events.send(Event::SpeedNow { id: n.id, bytes_per_sec: n.bytes_per_sec });
+                }
+            });
+        }
+        opts
+    }
+
     /// One download through the live connection: its SOCKS port, or wherever Windows routes it (the tunnel) in VPN mode.
-    async fn measure_current(proxy: Option<String>, opts: &tester::SpeedOptions) -> Result<tester::SpeedSample, String> {
+    async fn measure_current(proxy: Option<String>, opts: &tester::SpeedOptions, id: &str) -> Result<tester::SpeedSample, String> {
         let client = tester::speed_client(proxy.as_deref())?;
-        tester::download_speed(&client, &tester::speed_url(&opts.url, opts.max_bytes), opts.max_bytes, opts.max_time).await
+        tester::download(&client, &tester::speed_url(&opts.url, opts.max_bytes), opts, id).await
     }
 
     /// Saves a speed result. `counted` moves the running test's progress along.
@@ -2535,7 +2563,8 @@ impl Daemon {
             }
             (live, proxy, speed_options(&inner.settings, None, None))
         };
-        let r = Self::measure_current(proxy, &opts).await;
+        let opts = self.with_progress(opts);
+        let r = Self::measure_current(proxy, &opts, live.as_deref().unwrap_or_default()).await;
         self.speed_current.store(false, std::sync::atomic::Ordering::SeqCst);
         let outcome: tester::SpeedOutcome = r.into();
         // A disconnect or switch during the download says nothing about the server it started on.
@@ -4160,6 +4189,9 @@ impl Daemon {
             // Same for VPN mode, which set_vpn_mode owns.
             next.vpn_mode = o.vpn_mode;
             inner.settings = next.clone();
+            if ports_moved {
+                inner.port_fallback = None;
+            }
             // Ways in found with the old split settings say nothing about the new ones.
             if shape_changed {
                 inner.results.values_mut().for_each(|r| r.split = None);
@@ -4189,9 +4221,6 @@ impl Daemon {
             self.apply_routing().await;
         }
         if !conn_changed && self.bypass_dirty.swap(false, std::sync::atomic::Ordering::SeqCst) {
-            if ports_moved {
-                inner.port_fallback = None;
-            }
             self.apply_system_proxy().await;
         }
         if routing_changed && let Ok(mut g) = self.activity.lock() {
@@ -7315,6 +7344,10 @@ mod retest_tests {
         let mut off: Settings = serde_json::from_str(r#"{"retest_minutes":0,"settings_rev":1}"#).unwrap();
         off.upgrade();
         assert_eq!(off.retest_minutes, 0, "turned off after the new default, it stays off");
+        let mut own: Settings = serde_json::from_str(r#"{"test_concurrency":8}"#).unwrap();
+        own.upgrade();
+        assert_eq!((off.test_concurrency, own.test_concurrency), (AT_ONCE, 8), "a number the user picked stays");
+        assert!(!own.fixed_ports);
         drop(daemon);
         let _ = std::fs::remove_dir_all(&d);
     }

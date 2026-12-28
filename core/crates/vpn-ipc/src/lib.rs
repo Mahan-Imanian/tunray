@@ -382,6 +382,9 @@ pub struct ServerView {
     /// The country sites see through it, once read. Two letters, such as DE.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub country: Option<String>,
+    /// Its address, for a guess at its country before that. Not for WARP, whose address says nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
     /// The switching rules leave it out, so only the user connects to it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub by_hand: bool,
@@ -745,6 +748,14 @@ pub enum Event {
         result: LastResult,
         done: usize,
         total: usize,
+        /// The country sites see through it, when the test read it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        country: Option<String>,
+    },
+    /// How fast the running speed test downloads through a server, several times a second. 0 until data arrives.
+    SpeedNow {
+        id: String,
+        bytes_per_sec: u64,
     },
     SpeedResult {
         id: String,

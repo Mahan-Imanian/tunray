@@ -268,10 +268,10 @@ impl Daemon {
         j
     }
 
-    /// The address a test reads countries from, when a rule needs them.
+    /// The address a test reads countries from, when a rule needs them. A phone always does, for the flags in its list.
     pub(super) fn country_url(&self, inner: &Inner) -> Option<String> {
         let url = if cfg!(test) { "http://trace.test/cdn-cgi/trace" } else { warp::TRACE_URL };
-        inner.settings.switching.wants_countries(self.home_country(inner).as_deref()).then(|| url.into())
+        (cfg!(target_os = "android") || inner.settings.switching.wants_countries(self.home_country(inner).as_deref())).then(|| url.into())
     }
 
     /// TunRay moved the connection on its own, or picked its first server when `from` is None.
@@ -298,12 +298,15 @@ impl Daemon {
         }
     }
 
-    /// Keeps the country a test read. WARP's depends on the connection it was tested over, so it says nothing.
-    pub(super) async fn learn_tested(&self, r: &vpn_core::tester::TestResult) {
-        let Some(code) = &r.country else { return };
-        if !self.inner.lock().await.profiles.iter().any(|p| p.id == r.id && is_warp(p)) {
-            self.learn_country(&r.id, code);
+    /// Keeps the country a test read, and returns it. WARP's depends on the connection it was tested over, so it says
+    /// nothing.
+    pub(super) async fn learn_tested(&self, r: &vpn_core::tester::TestResult) -> Option<String> {
+        let code = r.country.as_ref().filter(|c| country::valid(c))?;
+        if self.inner.lock().await.profiles.iter().any(|p| p.id == r.id && is_warp(p)) {
+            return None;
         }
+        self.learn_country(&r.id, code);
+        Some(code.clone())
     }
 
     fn learn_home(&self, code: &str) -> bool {
