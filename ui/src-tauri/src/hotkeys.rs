@@ -207,6 +207,8 @@ fn report(saved: &Hotkeys, refused: &[Action]) -> Value {
         "toggle": saved.toggle,
         "show": saved.show,
         "refused": refused.iter().map(|a| a.name()).collect::<Vec<_>>(),
+        // Wayland gives an app no keys while another one is in front.
+        "wayland": cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some(),
     })
 }
 

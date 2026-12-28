@@ -155,6 +155,7 @@ export function GlobalShortcuts() {
     <div className="hk">
       <h3>{t('Global shortcuts')}</h3>
       <p>{t('These work while another app is in front or TunRay is in the tray. They are off until you set them.')}</p>
+      {hotkeys.wayland && <p role="note">{t('On Wayland most desktops keep these from apps, so they may only work while TunRay is in front. An X11 session runs them everywhere.')}</p>}
       <div className="srows">
         <Row action="toggle" title={t('Connect or disconnect')} desc={t('Connects to the server you used last, or the fastest one, like Connect in the tray menu.')} hotkeys={hotkeys} onChange={setHotkeys} />
         <Row action="show" title={t('Show TunRay')} desc={t('Brings the window to the front, also when TunRay started quietly in the tray.')} hotkeys={hotkeys} onChange={setHotkeys} />

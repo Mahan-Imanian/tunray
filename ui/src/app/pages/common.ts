@@ -32,6 +32,9 @@ export type PageCtx = {
   clearLogs: () => void
   addServers: () => void
   engineDown: boolean
+  /** The engine stopped answering after it was there, so what the last state says may be over. */
+  linkLost: boolean
+  serviceLost: boolean
   /** Live speeds and totals, while the Overview watches them. */
   traffic: TrafficState
 }
