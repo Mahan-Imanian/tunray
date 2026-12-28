@@ -88,11 +88,11 @@ pub async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Val
             }
             Request::ExportLinks { ids } => serde_json::to_value(daemon.export_links(ids).await)?,
             Request::ReplaceServer { id, link } => serde_json::json!({ "id": daemon.replace_server(id, link).await? }),
-            Request::AddWarp { name, http2, sni, ipv6, opener, stun, wireguard, second, port, address } => {
-                serde_json::json!({ "id": daemon.add_warp(name, vpn_core::warp::Options { http2, sni, ipv6, opener, stun, wireguard, second, port, address }.from_old_app()).await? })
+            Request::AddWarp { name, http2, sni, ipv6, opener, stun, decoy, wireguard, second, port, address } => {
+                serde_json::json!({ "id": daemon.add_warp(name, vpn_core::warp::Options { http2, sni, ipv6, opener, stun, decoy, wireguard, second, port, address }.from_old_app()).await? })
             }
-            Request::EditWarp { id, http2, sni, ipv6, opener, stun, wireguard, second, port, address } => {
-                serde_json::json!({ "id": daemon.edit_warp(id, vpn_core::warp::Options { http2, sni, ipv6, opener, stun, wireguard, second, port, address }.from_old_app()).await? })
+            Request::EditWarp { id, http2, sni, ipv6, opener, stun, decoy, wireguard, second, port, address } => {
+                serde_json::json!({ "id": daemon.edit_warp(id, vpn_core::warp::Options { http2, sni, ipv6, opener, stun, decoy, wireguard, second, port, address }.from_old_app()).await? })
             }
             Request::ScanWarp { id } => {
                 daemon.scan_warp(id).await?;

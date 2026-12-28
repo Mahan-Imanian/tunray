@@ -10,6 +10,7 @@ versions may change behaviour and settings.
 ### Added
 
 - Servers blocked by name can connect with a decoy, on Windows 10 (1703) and 11. The network first sees a TLS hello for a site it allows, sent so that it ends before the server, and then lets the real connection through. A TLS server that fails a test is tried this way too, next to the split and F&F, and shows a **decoy** tag where it works. Behind Cloudflare, TunRay also tries the server at an address where the allowed site is known to open. It needs no driver or administrator rights, and in VPN mode it needs the service from this version. The method comes from patterniha and parsa222 (Decoy222 in PattN).
+- WARP uses the decoy too, on Windows 10 (1703) and 11. The WARP search also tries HTTP/2 with a decoy, and a server set up that way keeps it. TunRay asks for WARP keys with a decoy when a direct request gets no answer, next to the split. **Show an allowed site first (decoy)** in a WARP server's settings turns it on by hand.
 - TunRay for Android 7.0 and later, as one APK for every phone. It runs the same engine and Xray 26.11.9 over Android's own VPN, and has subscriptions, links, QR codes, delay and speed tests, group-first recovery, WARP, an entry server for each subscription, local SOCKS5 and HTTP ports, per-app rules, presets for Iranian, Chinese and Russian sites, a Quick Settings tile, and English, Persian, Russian and Chinese. OpenVPN stays on Windows. [docs/android.md](docs/android.md) covers it. It isn't in a release yet.
 
 ## [0.3.0] - 2026-12-29

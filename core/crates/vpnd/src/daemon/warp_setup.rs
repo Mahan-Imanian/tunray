@@ -120,8 +120,8 @@ impl Daemon {
         })))
     }
 
-    /// New WARP keys: straight from this PC, with the TLS hello split when that fails or is slow, then through the live
-    /// connection.
+    /// New WARP keys: straight from this PC, with the TLS hello split and then behind a decoy when that fails or is
+    /// slow, then through the live connection.
     pub(super) async fn warp_keys(&self, wireguard: bool) -> Result<Keys> {
         let split = async {
             let (_, bin) = self.cores.active_binary()?;
@@ -132,7 +132,15 @@ impl Daemon {
             }
             r
         };
-        let direct = match with_backup(warp::API_SLOW * 2, warp::register_direct(wireguard), split).await {
+        let decoy = async {
+            let r = warp::register_decoy(wireguard).await;
+            match &r {
+                Ok(_) => self.push_log("info", "app", "Cloudflare gave WARP keys behind a decoy".into()),
+                Err(e) => tracing::info!("WARP keys behind a decoy failed too: {e:#}"),
+            }
+            r
+        };
+        let direct = match with_backup(warp::API_SLOW * 2, warp::register_direct(wireguard), with_backup(warp::API_SLOW, split, decoy)).await {
             Ok(k) => return Ok(k),
             Err(e) => e,
         };
@@ -221,7 +229,8 @@ impl Daemon {
 
     async fn warp_search(&self, bin: &std::path::Path, keys: &KeySet, probe: &str, interface: Option<String>, ipv6: bool, cancel: &CancellationToken) -> std::result::Result<Vec<Found>, String> {
         let known = self.scout_known();
-        let scan = Scan { bin, keys, probe, known: &known, interface, ipv6, cancel };
+        let decoy = vpn_core::decoy::relay().is_some() && !self.inner.lock().await.decoy_barred();
+        let scan = Scan { bin, keys, probe, known: &known, interface, ipv6, decoy, cancel };
         let mut seen = [(0, 0); 3];
         scan.run(&mut |p| {
             self.warp_step(|v| match p {

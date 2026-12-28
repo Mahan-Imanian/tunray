@@ -592,6 +592,10 @@ older one over it.
 - **Site name the network sees (SNI)**, for HTTP/2 and HTTP/3. A site that's
   allowed where you are, such as `chatgpt.com`, often gets through. Leave it
   empty for Cloudflare's own.
+- **Show an allowed site first (decoy)**, for HTTP/2 on Windows 10 (1703) and
+  11: it helps on networks that block connections by site name. The automatic
+  setup tries it by itself, except while VPN mode runs with the kill switch on.
+  [Censored networks](#censored-networks) says how a decoy works.
 
 If Cloudflare's registration is filtered on your network, connect to any
 working server first and try again: TunRay then asks through that connection.

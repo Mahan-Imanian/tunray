@@ -16,7 +16,7 @@ import { WarpSetup } from './WarpSetup'
 
 type Call = <T>(req: Request, opts?: { quiet?: boolean }) => Promise<T>
 type Family = 'v4' | 'v6' | 'own'
-type Options = { wireguard: boolean; http2: boolean; sni: string; family: Family; address: string; opener: boolean; stun: boolean; port: number }
+type Options = { wireguard: boolean; http2: boolean; sni: string; family: Family; address: string; opener: boolean; stun: boolean; decoy: boolean; port: number }
 type Saved = NonNullable<ServerView['warp']>
 
 /** The ports WARP answers WireGuard on. The first is the usual one. */
@@ -32,7 +32,7 @@ const portFor = (o: Pick<Options, 'wireguard' | 'http2' | 'port'>) => (!o.wiregu
 /** What the engine calls WireGuard's second address. Here it's an address like any other. */
 const WG_SECOND = '188.114.96.1'
 
-const NEW: Options = { wireguard: false, http2: true, sni: 'chatgpt.com', family: 'v4', address: '', opener: true, stun: false, port: MASQUE_PORTS[0] }
+const NEW: Options = { wireguard: false, http2: true, sni: 'chatgpt.com', family: 'v4', address: '', opener: true, stun: false, decoy: false, port: MASQUE_PORTS[0] }
 
 /** What the engine accepts as an SNI: a host name with a dot, not an address. Empty means Cloudflare's own. */
 function sniOk(sni: string) {
@@ -56,13 +56,13 @@ const wrongFields = (o: Options): Field[] => [...(o.family === 'own' && !ipOk(o.
 
 const request = (o: Options) => {
   const address = o.family === 'own' ? o.address.trim() : ''
-  return { wireguard: o.wireguard, http2: o.http2, sni: o.wireguard ? '' : o.sni.trim(), ipv6: address ? address.includes(':') : o.family === 'v6', opener: o.opener, stun: o.wireguard && o.stun, port: portFor(o), address }
+  return { wireguard: o.wireguard, http2: o.http2, sni: o.wireguard ? '' : o.sni.trim(), ipv6: address ? address.includes(':') : o.family === 'v6', opener: o.opener, stun: o.wireguard && o.stun, decoy: !o.wireguard && o.http2 && o.decoy, port: portFor(o), address }
 }
 
 /** HTTP/2 has no opener, so a server moved from it to HTTP/3 gets a new one's default. */
 function optionsOf(w: Saved): Options {
   const address = w.address || (w.second ? WG_SECOND : '')
-  return { wireguard: !!w.wireguard, http2: w.http2, sni: w.sni, family: address ? 'own' : w.ipv6 ? 'v6' : 'v4', address, opener: w.http2 ? NEW.opener : !!w.opener, stun: !!w.stun, port: w.port || portsOf(!!w.wireguard)[0] }
+  return { wireguard: !!w.wireguard, http2: w.http2, sni: w.sni, family: address ? 'own' : w.ipv6 ? 'v6' : 'v4', address, opener: w.http2 ? NEW.opener : !!w.opener, stun: !!w.stun, decoy: !!w.decoy, port: w.port || portsOf(!!w.wireguard)[0] }
 }
 
 /** How a WARP server connects, shared by adding one and changing one. A saved server stays on WireGuard or on MASQUE,
@@ -139,6 +139,15 @@ function WarpFields({ value, onChange, wrong, onWrong, disabled, saved }: { valu
             </p>
           )}
         </>
+      )}
+      {!wireguard && http2 && (
+        <div className="warp-row">
+          <span id="warp-decoy">
+            {t('Show an allowed site first (decoy)')}
+            <small>{t('It helps on networks that block connections by site name. Windows 10 and 11 only.')}</small>
+          </span>
+          <Switch checked={value.decoy} disabled={disabled} onCheckedChange={(decoy) => set({ decoy })} aria-labelledby="warp-decoy" className="data-checked:bg-[var(--accent)]" />
+        </div>
       )}
       {(wireguard || !http2) && (
         <div className="warp-row">

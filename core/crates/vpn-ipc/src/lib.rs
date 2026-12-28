@@ -175,6 +175,9 @@ pub enum Request {
         /// A WireGuard opener that is a STUN request instead of random packets.
         #[serde(default)]
         stun: bool,
+        /// HTTP/2 starts with a decoy hello for an allowed site.
+        #[serde(default)]
+        decoy: bool,
         #[serde(default)]
         wireguard: bool,
         /// Connect to WireGuard's second IPv4 address.
@@ -200,6 +203,9 @@ pub enum Request {
         /// A WireGuard opener that is a STUN request instead of random packets.
         #[serde(default)]
         stun: bool,
+        /// HTTP/2 starts with a decoy hello for an allowed site.
+        #[serde(default)]
+        decoy: bool,
         #[serde(default)]
         wireguard: bool,
         /// Connect to WireGuard's second IPv4 address.
@@ -430,6 +436,9 @@ pub struct WarpView {
     /// WireGuard's opener is a STUN request instead of random packets.
     #[serde(default)]
     pub stun: bool,
+    /// HTTP/2 starts with a decoy hello for an allowed site.
+    #[serde(default)]
+    pub decoy: bool,
     /// WireGuard instead of MASQUE.
     #[serde(default)]
     pub wireguard: bool,

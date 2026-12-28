@@ -61,6 +61,8 @@ pub struct Winner {
     pub sni: String,
     /// "stun", "noise", or empty for none.
     pub opener: String,
+    /// HTTP/2 behind a decoy hello.
+    pub decoy: bool,
     pub last_ok: u64,
     pub ok: u32,
     pub fail: u32,
@@ -70,7 +72,7 @@ impl Winner {
     /// The way in a WARP server takes. None for a server that isn't WARP.
     pub fn of(p: &Profile) -> Option<Self> {
         let o = Options::of(p)?;
-        Some(Self { lane: Lane::of(&o).code().into(), address: p.address.clone(), port: p.port, sni: o.sni, opener: warp::opener(p).unwrap_or_default().into(), ..Default::default() })
+        Some(Self { lane: Lane::of(&o).code().into(), address: p.address.clone(), port: p.port, sni: o.sni, opener: warp::opener(p).unwrap_or_default().into(), decoy: o.decoy, ..Default::default() })
     }
 
     pub fn wireguard(&self) -> bool {
@@ -86,6 +88,7 @@ impl Winner {
             ipv6: self.address.contains(':'),
             opener: !self.opener.is_empty(),
             stun: self.wireguard() && self.opener == warp::OPENER_STUN,
+            decoy: self.decoy,
             port: self.port,
             address: self.address.clone(),
             ..Default::default()
@@ -93,7 +96,7 @@ impl Winner {
     }
 
     pub fn same(&self, o: &Winner) -> bool {
-        (&self.lane, &self.address, self.port, &self.sni, &self.opener) == (&o.lane, &o.address, o.port, &o.sni, &o.opener)
+        (&self.lane, &self.address, self.port, &self.sni, &self.opener, self.decoy) == (&o.lane, &o.address, o.port, &o.sni, &o.opener, o.decoy)
     }
 }
 
@@ -266,6 +269,9 @@ mod tests {
         let mut m = Memory::default();
         let h3 = Winner { opener: warp::OPENER_STUN.into(), ..way(Lane::Http3, "162.159.199.1", 8095) };
         let wg = Winner { opener: warp::OPENER_STUN.into(), ..way(Lane::Wireguard, "162.159.193.7", 7559) };
+        let h2 = Winner { decoy: true, ..way(Lane::Http2, "162.159.198.40", 443) };
+        assert!(!h2.same(&Winner { decoy: false, ..h2.clone() }));
+        m.found("decoy", vec![h2.clone()], 1000);
         m.found("home", vec![h3.clone(), wg.clone()], 1000);
         m.registering(1000, 1);
         let back: Memory = serde_json::from_slice(&serde_json::to_vec(&m).unwrap()).unwrap();
@@ -273,8 +279,8 @@ mod tests {
         assert_eq!(serde_json::from_str::<Memory>("{}").unwrap(), Memory::default(), "an empty file is an empty memory");
         let keys = vpn_core::warp::Keys { private_key: "a".into(), public_key: warp::WG_PEER.into(), address: vec!["172.16.0.2/32".into()], reserved: vec![1, 2, 3] };
         let mkeys = vpn_core::warp::Keys { public_key: "b".into(), reserved: vec![], ..keys.clone() };
-        for (w, k) in [(&h3, &mkeys), (&wg, &keys)] {
-            let p = warp::profile(k, "WARP", &back.best("home", w.wireguard()).unwrap().options());
+        for (net, w, k) in [("home", &h3, &mkeys), ("home", &wg, &keys), ("decoy", &h2, &mkeys)] {
+            let p = warp::profile(k, "WARP", &back.best(net, w.wireguard()).unwrap().options());
             let again = Winner::of(&p).unwrap();
             assert!(again.same(w), "{again:?} {w:?}");
         }

@@ -175,6 +175,15 @@ pub fn round(n: usize, ipv6: bool, rng: &mut impl Rng) -> Vec<Options> {
     out
 }
 
+/// The HTTP/2 tries of a round that start with a decoy hello, few because each address costs its distance first.
+fn decoys(n: usize, rng: &mut impl Rng) -> Vec<Options> {
+    let mut addresses: Vec<String> = H2_RANGES.iter().map(|r| Ipv4Addr::new(r[0], r[1], r[2], rng.random_range(1..255)).to_string()).collect();
+    if n == 0 {
+        addresses.push(String::new());
+    }
+    addresses.into_iter().map(|address| Options { http2: true, sni: crate::decoy::NAME.into(), decoy: true, address, ..Default::default() }).collect()
+}
+
 /// A random host in HTTP/2's IPv6 range, never its first two.
 fn h2_v6_host(rng: &mut impl Rng) -> String {
     let low: u64 = rng.random_range(2..=u64::MAX);
@@ -245,6 +254,8 @@ pub struct Scan<'a> {
     /// The adapter to leave through while a VPN is on, so the result is about this network and not that VPN.
     pub interface: Option<String>,
     pub ipv6: bool,
+    /// Whether a decoy hello can be tried here.
+    pub decoy: bool,
     pub cancel: &'a CancellationToken,
 }
 
@@ -389,8 +400,9 @@ impl Scan<'_> {
     /// The servers one round tries. A lane with enough answers leaves the line to the others.
     fn tries(&self, n: usize, lanes: &[LaneCount; 3], seen: &mut std::collections::HashSet<String>) -> Vec<(Profile, Options)> {
         let mut tries: Vec<(Profile, Options)> = Vec::new();
-        let known = self.known.iter().filter(|o| n == 0 && (self.ipv6 || !o.ipv6)).cloned();
-        for o in known.chain(round(n, self.ipv6, &mut rand::rng())) {
+        let known = self.known.iter().filter(|o| n == 0 && (self.ipv6 || !o.ipv6) && (self.decoy || !o.decoy)).cloned();
+        let decoys = if self.decoy { decoys(n, &mut rand::rng()) } else { Vec::new() };
+        for o in known.chain(round(n, self.ipv6, &mut rand::rng())).chain(decoys) {
             if lanes[Lane::of(&o) as usize].ok >= ENOUGH {
                 continue;
             }
@@ -540,6 +552,23 @@ mod tests {
     }
 
     #[test]
+    fn a_round_adds_http2_tries_behind_a_decoy_where_one_can_be_sent() {
+        let keys = KeySet { wireguard: None, masque: Some(Keys { private_key: "a".into(), public_key: "b".into(), address: vec!["172.16.0.2/32".into()], reserved: vec![] }) };
+        let cancel = CancellationToken::new();
+        let known = [Options { http2: true, sni: "a.example".into(), decoy: true, address: "162.159.198.77".into(), ..Default::default() }];
+        let scan = |decoy| Scan { bin: Path::new(""), keys: &keys, probe: "", known: &known, interface: None, ipv6: false, decoy, cancel: &cancel };
+        let tries = |decoy, n| scan(decoy).tries(n, &Default::default(), &mut Default::default());
+        assert!(tries(false, 0).iter().all(|(p, o)| !o.decoy && !crate::decoy::marked(p)));
+        let first = tries(true, 0);
+        assert_eq!(first[0].1, known[0], "what worked here before goes first");
+        assert_eq!(first.iter().filter(|(_, o)| o.decoy).count(), 4);
+        assert_eq!(tries(true, 1).iter().filter(|(_, o)| o.decoy).count(), 2);
+        for (p, o) in first.iter().filter(|(_, o)| o.decoy) {
+            assert!(crate::decoy::marked(p) && o.http2 && in_ranges(p.address.parse().unwrap()));
+        }
+    }
+
+    #[test]
     fn http3_tries_the_addresses_that_got_through_on_every_port() {
         let mut rng = rand::rng();
         let h3 = |r: Vec<Options>| r.into_iter().filter(|o| Lane::of(o) == Lane::Http3).collect::<Vec<_>>();
@@ -626,7 +655,7 @@ mod tests {
         let known = [Options { wireguard: true, opener: true, address: "188.114.99.100".into(), port: 2371, ..Default::default() }];
         let k = Keys { private_key: "a".into(), public_key: warp::WG_PEER.into(), address: vec!["172.16.0.2/32".into()], reserved: vec![1, 2, 3] };
         let (keys, cancel) = (KeySet { wireguard: Some(k), masque: None }, CancellationToken::new());
-        let scan = Scan { bin: Path::new(""), keys: &keys, probe: "", known: &known, interface: None, ipv6: false, cancel: &cancel };
+        let scan = Scan { bin: Path::new(""), keys: &keys, probe: "", known: &known, interface: None, ipv6: false, decoy: false, cancel: &cancel };
         let mut seen = Default::default();
         assert_eq!(scan.tries(0, &Default::default(), &mut seen)[0].1, known[0]);
         assert!(scan.tries(1, &Default::default(), &mut seen).iter().all(|(_, o)| *o != known[0]), "once is enough");

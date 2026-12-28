@@ -285,8 +285,9 @@ The [user guide](docs/user-guide.md) covers every setting.
 - **Find a clean Cloudflare address…** for servers reached through Cloudflare
   by their domain. TunRay tests the server at 96 random Cloudflare addresses,
   keeping its domain, and moves it to the one you pick from those that worked.
-- WARP keys are asked for again with the TLS hello split when a direct
-  request gets no answer, the way some networks in Iran block WARP's sign-up.
+- WARP keys are asked for again with the TLS hello split, and with a decoy, when
+  a direct request gets no answer, the way some networks in Iran block WARP's
+  sign-up. The WARP search tries HTTP/2 with a decoy too.
 - Links and Xray configs from PattN and Free-Configs keep their own splits
   (`fm`), cipher suites (`cs`), curves (`cp`) and the `unsafe` fingerprint.
 - A default TLS fingerprint (Chrome, Firefox, Safari, Edge, random or Go's own

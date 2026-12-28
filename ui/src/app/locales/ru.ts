@@ -1095,6 +1095,8 @@ const dict: Record<string, string> = {
   'Type a site, address or app first': 'Сначала введите сайт, адрес или приложение',
   "Send random packets first": "Сначала отправлять случайные пакеты",
   "It helps on networks that recognise how a WireGuard connection starts.": "Помогает в сетях, которые распознают начало соединения WireGuard.",
+  "Show an allowed site first (decoy)": "Сначала показывать разрешённый сайт (приманка)",
+  "It helps on networks that block connections by site name. Windows 10 and 11 only.": "Помогает в сетях, которые блокируют соединения по имени сайта. Только для Windows 10 и 11.",
   "WARP doesn't answer on that port": "WARP не отвечает на этом порту",
   "Start like a call (STUN)": "Начинать как звонок (STUN)",
   "Name": "Название",

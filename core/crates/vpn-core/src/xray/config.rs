@@ -393,12 +393,21 @@ fn with_via(cfg: &mut Value, p: &Profile, tag: &str, shaping: &Shaping, iface: O
     Ok(())
 }
 
-/// Sends a marked server's outbound through the decoy relay, which leaves through `adapter`, or as Windows picks.
+/// Sends a marked server's outbound, or its marked entry's, through the decoy relay, which leaves through `adapter`, or
+/// as Windows picks.
 fn with_decoy(cfg: &mut Value, p: &Profile, tag: &str, adapter: Option<&str>) -> Result<(), ConfigError> {
+    if let Some(entry) = crate::chain::entry_of(p) {
+        return with_decoy(cfg, &entry, &format!("{tag}-via"), adapter);
+    }
     if !crate::decoy::marked(p) {
         return Ok(());
     }
-    let relay = crate::decoy::relay().ok_or(ConfigError::NoRelay)?;
+    let relay = match crate::decoy::relay() {
+        Some(r) => r,
+        // A saved WARP server, on a system without the relay. It may well work as it is.
+        None if matches!(p.protocol, Protocol::Masque { .. }) => return Ok(()),
+        None => return Err(ConfigError::NoRelay),
+    };
     let via = format!("{tag}-via");
     let outbounds = cfg["outbounds"].as_array_mut().expect("outbounds");
     if let Some(main) = outbounds.iter_mut().find(|o| o["tag"] == tag) {

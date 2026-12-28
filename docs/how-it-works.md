@@ -465,10 +465,12 @@ Windows 10 1703 and later, with no driver and no administrator rights:
 If the server answers the decoy itself, the TTL goes down by one and the relay
 tries again. For a server on one of Cloudflare's addresses and ports, it tries
 `188.114.99.0` first, then the server's own address, then both again with
-150 ms in step 4. A new try starts after 900 ms without an answer, the first
+150 ms in step 4. WARP's own addresses are
+left as they are. A new try starts after 900 ms without an answer, the first
 answer wins, and the way that worked goes first next time. The kill switch
 lets the service out but not the engine, so while VPN mode runs with it on, the
-engine doesn't test servers with a decoy. A service older than protocol version
+engine doesn't test servers with a decoy. A WARP server over HTTP/2 can have the
+decoy as a setting of its own, also as an entry server. A service older than protocol version
 10 has no relay, and the engine refuses that start with a reason.
 
 `vpn-core/tests/decoy.rs` tests all of it against a filter in a Linux VM or
@@ -516,7 +518,9 @@ it also asks two other Cloudflare addresses with the same host name, 2 seconds
 apart, since some networks block the usual ones. After 4 seconds it asks
 through a throwaway Xray too, whose `freedom` outbound splits the TLS hello
 (`warp::split_relay`), since some networks in Iran block the sign-up by reading
-it. The first answer is used. If they all fail while a session runs, it asks once
+it. 2 seconds later, or as soon as that fails, it asks through the decoy relay
+too, at `188.114.99.0`, `188.114.98.7` and `162.159.135.1`, without looking
+the name up. The first answer is used. If they all fail while a session runs, it asks once
 more through the session's SOCKS port. The server becomes an Xray `masque`
 outbound with `masqueSettings.warp` holding the keys and addresses, at
 `162.159.198.2:443` for HTTP/2 (TLS with ALPN `h2`) or `162.159.198.1:443`
@@ -550,7 +554,8 @@ registered only when there are none or nothing got through with the old ones.
    WireGuard tries (random addresses in WARP's 7 ranges, each on another port,
    with the random-packet opener), 10 HTTP/2 tries (the usual address and random
    ones in `162.159.198.0/24` and `162.159.199.0/24`, half with `chatgpt.com` as
-   the SNI and half with other names) and 8 HTTP/3 tries. A try has 4.5 seconds
+   the SNI and half with other names) and 8 HTTP/3 tries. Where a decoy can be
+   sent, a round has 2 more HTTP/2 tries with one, and the first round 3. A try has 4.5 seconds
    and counts when the test address answers through it. The search ends when 3
    of each kind work, 2 seconds after one kind has 3, or 4 seconds after the
    first answer.
@@ -889,7 +894,9 @@ Xray with the server at 96 addresses from Cloudflare's published IPv4 ranges
 (`cfscan::RANGES`), keeping its domain as SNI and Host, and runs the normal
 real test through each. A server tried or dialled with a decoy gets the
 connections that measure its distance and a TLS hello naming `chatgpt.com`,
-and one behind Cloudflare is also dialled at `188.114.99.0`. Nothing is sent to
+and one behind Cloudflare is also dialled at `188.114.99.0`. A
+request for WARP keys goes there too, and the WARP search sends decoys to WARP's
+own addresses only. Nothing is sent to
 ChatGPT. The names of such servers are looked up by Windows, or over HTTPS as
 above. TunRay makes no other
 requests: no telemetry, accounts or other IP lookups. A subscription download

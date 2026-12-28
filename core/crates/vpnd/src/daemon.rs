@@ -1670,6 +1670,7 @@ impl Daemon {
                         ipv6: o.ipv6,
                         opener: o.opener,
                         stun: o.stun,
+                        decoy: o.decoy,
                         wireguard: o.wireguard,
                         second: o.second,
                         port: o.port,
@@ -2463,7 +2464,8 @@ impl Daemon {
             let mut inner = self.inner.lock().await;
             // The kill switch blocks the test's name lookups and the engine's own traffic, so a failure says nothing
             // about the server. Saving it could get the server removed as failed.
-            let needs_decoy = inner.results.get(&r.id).is_some_and(|r| r.split == Some(vpn_core::antifilter::Step::Decoy));
+            let needs_decoy = inner.results.get(&r.id).is_some_and(|r| r.split == Some(vpn_core::antifilter::Step::Decoy))
+                || inner.profiles.iter().any(|p| p.id == r.id && vpn_core::decoy::needed(&inner.with_entry(p)));
             if matches!(last, LastResult::Failed { .. }) && (self.blocked.load(std::sync::atomic::Ordering::SeqCst) || needs_decoy && inner.decoy_barred()) {
                 self.unsaved_failures.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 if let Some(t) = inner.testing.as_mut() {
@@ -5070,7 +5072,7 @@ impl Daemon {
         let (dns, probe) = (settings.vpn_dns.clone(), settings.probe_url.clone());
         // Asked each time, since the service can be updated while the engine runs.
         let shaped = needs_finalmask(&vpn_core::antifilter::with_shaping(&profile, &shaping(&settings)));
-        let decoy = vpn_core::decoy::marked(&profile);
+        let decoy = vpn_core::decoy::needed(&profile);
         let version =
             if settings.kill_switch || shaped || decoy || is_proxy_server(&profile) || needs_masque_service(&profile) || (settings.fragment && vpn_core::antifilter::fragment_applies(&profile)) {
                 self.svc_call(vpn_svc::proto::Request::Hello).await.and_then(|v| Ok(serde_json::from_value::<vpn_svc::proto::Hello>(v)?.version)).map_err(|e| format!("{e:#}"))
