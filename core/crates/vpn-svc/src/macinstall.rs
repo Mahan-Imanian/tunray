@@ -6,6 +6,7 @@
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
 
 use anyhow::{Context, Result, bail, ensure};
 use vpn_svc::unix::INSTALL_DIR;
@@ -68,8 +69,26 @@ fn copy(from: &Path, to: &Path) -> Result<()> {
 }
 
 fn stop() {
-    // Fails when it isn't loaded, which is fine.
-    let _ = Command::new("/bin/launchctl").args(["bootout", &format!("system/{LABEL}")]).output();
+    let name = format!("system/{LABEL}");
+    // Fails when it isn't loaded, which is fine. It can also return before the old service has ended.
+    let _ = Command::new("/bin/launchctl").args(["bootout", &name]).output();
+    for _ in 0..60 {
+        if !Command::new("/bin/launchctl").args(["print", &name]).output().is_ok_and(|o| o.status.success()) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
+fn start() -> Result<()> {
+    let mut tries = 0;
+    loop {
+        match run("/bin/launchctl", &["bootstrap", "system", PLIST]) {
+            Err(_) if tries < 10 => tries += 1,
+            r => return r,
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
 }
 
 pub fn install() -> Result<()> {
@@ -87,13 +106,21 @@ pub fn install() -> Result<()> {
     if to.exists() {
         std::fs::remove_dir_all(to).with_context(|| format!("replacing {}", to.display()))?;
     }
-    copy(&from, to)?;
+    // The app takes a copy that is there for a finished one, so a setup that failed leaves none.
+    set_up(&from, to).inspect_err(|_| {
+        let _ = std::fs::remove_dir_all(to);
+        let _ = std::fs::remove_file(PLIST);
+    })
+}
+
+fn set_up(from: &Path, to: &Path) -> Result<()> {
+    copy(from, to)?;
     // The kill switch lets TunRay's own programs out by this group, so the engine joins it too.
     let engine = to.join("tunrayd");
     run("/usr/bin/chgrp", &[GROUP, &engine.to_string_lossy()])?;
     std::fs::set_permissions(&engine, std::fs::Permissions::from_mode(0o2755))?;
     std::fs::write(PLIST, plist())?;
-    run("/bin/launchctl", &["bootstrap", "system", PLIST])
+    start()
 }
 
 pub fn uninstall() -> Result<()> {
