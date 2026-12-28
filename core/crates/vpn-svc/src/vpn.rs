@@ -1244,7 +1244,13 @@ impl Controller {
         if let Some(m) = plan.mtu {
             opts.mtu = m;
         }
-        let mut cfg = tun_config(&plan.profile, &local, &opts)?;
+        let mut profile = plan.profile.clone();
+        if vpn_core::decoy::marked(&profile)
+            && let Some(ip) = opts.server_ips.iter().find(|ip| ip.is_ipv4()).or(opts.server_ips.first())
+        {
+            profile = vpn_core::decoy::pin(&profile, *ip);
+        }
+        let mut cfg = tun_config(&profile, &local, &opts)?;
         // Xray's own log goes to stdout only, never to a file.
         cfg["log"] = json!({ "loglevel": "warning" });
         if !direct_ips.is_empty()

@@ -174,7 +174,7 @@ pub fn with_fingerprint(p: &Profile, fp: &str) -> Profile {
 /// written into the server the way a PattN link carries them. A link with its own splits keeps all of its own.
 pub fn with_shaping(p: &Profile, s: &Shaping) -> Profile {
     let mut p = with_fingerprint(p, &s.fingerprint);
-    if s.ff && ff_applies(&p) && link_masks(&p).is_none() {
+    if s.ff && ff_applies(&p) && link_masks(&p).is_none() && !crate::decoy::marked(&p) {
         p.extra.insert("fm".into(), json!({ "tcp": ff_masks() }).to_string());
         p.extra.entry("cs".into()).or_insert_with(|| FF_CIPHERS.into());
         if let Security::Tls { fingerprint, .. } = &mut p.security {
@@ -187,7 +187,8 @@ pub fn with_shaping(p: &Profile, s: &Shaping) -> Profile {
 /// Adds the shaping to an outbound built for `p`. Outbounds of other kinds are left alone. Splits the server's own
 /// link brings win over F&F, and either wins over the plain split, since two sets of splits would undo each other.
 pub fn shape(o: &mut Value, p: &Profile, s: &Shaping) {
-    let has_split = |o: &Value| o["streamSettings"]["finalmask"]["tcp"].as_array().is_some_and(|a| !a.is_empty());
+    // The decoy relay cuts the hello itself and needs it whole.
+    let has_split = |o: &Value| crate::decoy::marked(p) || o["streamSettings"]["finalmask"]["tcp"].as_array().is_some_and(|a| !a.is_empty());
     if s.ff && ff_applies(p) && !has_split(o) {
         o["streamSettings"]["finalmask"]["tcp"] = json!(ff_masks());
         if let Some(t) = o["streamSettings"]["tlsSettings"].as_object_mut() {
@@ -221,6 +222,8 @@ pub enum Step {
     Split,
     /// The F&F preset.
     Ff,
+    /// A decoy hello for an allowed site first, through the loopback relay.
+    Decoy,
 }
 
 impl Step {
@@ -238,6 +241,9 @@ impl Step {
         if ff_applies(p) && !ff_on {
             steps.push(Step::Ff);
         }
+        if ff_applies(p) && crate::decoy::relay().is_some() {
+            steps.push(Step::Decoy);
+        }
         steps
     }
 
@@ -245,6 +251,7 @@ impl Step {
         match self {
             Step::Split => "split",
             Step::Ff => "ff",
+            Step::Decoy => "decoy",
         }
     }
 
@@ -257,6 +264,7 @@ impl Step {
                 p
             }
             Step::Ff => with_shaping(p, &Shaping { ff: true, ..Default::default() }),
+            Step::Decoy => crate::decoy::mark(p),
         }
     }
 }

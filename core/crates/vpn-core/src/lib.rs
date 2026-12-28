@@ -13,6 +13,7 @@ pub mod cfscan;
 pub mod chain;
 pub mod connect;
 pub mod country;
+pub mod decoy;
 pub mod dnscheck;
 pub mod doh;
 pub mod journal;

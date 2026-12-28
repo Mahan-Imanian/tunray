@@ -370,7 +370,7 @@ pub struct ServerView {
     pub speed: Option<SpeedResult>,
     #[serde(default)]
     pub speed_at: Option<u64>,
-    /// "split" or "ff": the way past the filter it connects with on this network, found when it failed as it was.
+    /// "split", "ff" or "decoy": the way past the filter it connects with on this network, found when it failed as it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub split: Option<String>,
     /// A Hysteria2 server that hops between the ports of a port list.

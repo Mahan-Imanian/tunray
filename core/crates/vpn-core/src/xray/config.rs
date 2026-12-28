@@ -13,6 +13,8 @@ pub enum ConfigError {
     /// OpenVPN runs as its own program through the service, never inside Xray.
     #[error("OpenVPN servers work in VPN mode only. Turn on VPN mode to use this server.")]
     OpenVpnNeedsVpnMode,
+    #[error("The decoy relay isn't running")]
+    NoRelay,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -389,10 +391,32 @@ fn with_via(cfg: &mut Value, p: &Profile, tag: &str, shaping: &Shaping, iface: O
     Ok(())
 }
 
+/// Sends a marked server's outbound through the decoy relay, which leaves through `adapter`, or as Windows picks.
+fn with_decoy(cfg: &mut Value, p: &Profile, tag: &str, adapter: Option<&str>) -> Result<(), ConfigError> {
+    if !crate::decoy::marked(p) {
+        return Ok(());
+    }
+    let relay = crate::decoy::relay().ok_or(ConfigError::NoRelay)?;
+    let via = format!("{tag}-via");
+    let outbounds = cfg["outbounds"].as_array_mut().expect("outbounds");
+    if let Some(main) = outbounds.iter_mut().find(|o| o["tag"] == tag) {
+        if let Some(sockopt) = main["streamSettings"]["sockopt"].as_object_mut() {
+            sockopt.remove("interface");
+        }
+        main["streamSettings"]["sockopt"]["dialerProxy"] = json!(via);
+    }
+    let user = json!({ "user": adapter.unwrap_or("-"), "pass": relay.pass });
+    outbounds.push(json!({ "tag": via, "protocol": "socks", "settings": { "servers": [{ "address": "127.0.0.1", "port": relay.port, "users": [user] }] } }));
+    Ok(())
+}
+
 /// Whether a running core can take this server over from another one. Hysteria2 and MASQUE need host routes in VPN
-/// mode, WireGuard brings its own network stack, OpenVPN isn't Xray, and a server behind an entry needs two outbounds.
+/// mode, WireGuard brings its own network stack, OpenVPN isn't Xray, and a server behind an entry or the decoy relay needs
+/// two outbounds.
 pub fn swappable(p: &Profile) -> bool {
-    !matches!(p.protocol, Protocol::Hysteria2 { .. } | Protocol::Wireguard { .. } | Protocol::Masque { .. } | Protocol::OpenVpn { .. }) && crate::chain::entry_of(p).is_none()
+    !matches!(p.protocol, Protocol::Hysteria2 { .. } | Protocol::Wireguard { .. } | Protocol::Masque { .. } | Protocol::OpenVpn { .. })
+        && crate::chain::entry_of(p).is_none()
+        && !crate::decoy::marked(p)
 }
 
 /// The server dialled by address instead of by name, with the name kept wherever the server sees it. For when a
@@ -428,6 +452,7 @@ pub fn pin_address(p: &Profile, ip: std::net::IpAddr) -> Profile {
 pub fn connect_config_tuned(p: &Profile, local: &LocalInbound, routing: &crate::routing::Routing, tuning: &Tuning) -> Result<Value, ConfigError> {
     let mut cfg = assemble(proxy_outbound(p, tuning)?, local, routing, tuning);
     with_via(&mut cfg, p, "proxy", &tuning.shaping, tuning.interface.as_deref())?;
+    with_decoy(&mut cfg, p, "proxy", tuning.interface.as_deref())?;
     if let Some(tun) = &tuning.tun {
         with_phone_tun(&mut cfg, p, tun, routing);
     }
@@ -683,6 +708,7 @@ pub fn tun_config(p: &Profile, local: &LocalInbound, tun: &TunOptions) -> Result
     cfg["dns"] = json!({ "tag": "dns-internal", "servers": servers, "hosts": hosts, "queryStrategy": strategy, "enableParallelQuery": true, "serveStale": true, "serveExpiredTTL": 3600 });
     if tun.proxy_interface.is_none() {
         with_via(&mut cfg, p, "proxy", &Shaping { fragment: tun.fragment.clone(), ..Default::default() }, None)?;
+        with_decoy(&mut cfg, p, "proxy", Some(tun.outbound_interface.as_deref().unwrap_or(crate::decoy::REAL_ADAPTER)))?;
         pin_server(&mut cfg, p, &tun.server_ips);
     }
     if tun.proxy_interface.is_some()
@@ -758,7 +784,7 @@ pub fn test_config_via(profiles: &[Profile], free: &[u16], creds: &Credentials, 
                 }
                 // A server whose entry can't be built can't be reached, so it gets no port.
                 let mut part = json!({ "outbounds": [o] });
-                if with_via(&mut part, p, &out_tag, shaping, iface).is_err() {
+                if with_via(&mut part, p, &out_tag, shaping, iface).and_then(|()| with_decoy(&mut part, p, &out_tag, iface)).is_err() {
                     ports.push((p.id.clone(), None));
                     continue;
                 }

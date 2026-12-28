@@ -36,6 +36,7 @@ pub fn run_console() -> Result<()> {
     // Without administrator rights nothing is set up: no data folder, no journal, no recovery.
     let data = if vpn_core::netenv::is_elevated() { vpn_svc::secure::prepare_data_dir() } else { Err(anyhow::anyhow!("not running as administrator")) };
     runtime()?.block_on(async {
+        vpn_core::decoy::start();
         let ctrl = Controller::new(data);
         tracing::info!("run-console: elevated = {}", ctrl.elevated);
         let cancel = CancellationToken::new();
@@ -81,6 +82,7 @@ fn run_service(data: Result<std::path::PathBuf>) -> Result<()> {
     crate::vpn::AS_SERVICE.store(true, std::sync::atomic::Ordering::Relaxed);
     let rt = runtime()?;
     let r = rt.block_on(async {
+        vpn_core::decoy::start();
         let ctrl = Controller::new(data);
         handle.set_service_status(status(ServiceState::Running, ServiceControlAccept::STOP | ServiceControlAccept::SHUTDOWN, Duration::default(), 0))?;
         let r = crate::server::run(ctrl.clone(), cancel, true).await;

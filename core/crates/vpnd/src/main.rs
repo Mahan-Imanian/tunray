@@ -99,6 +99,7 @@ async fn main() -> Result<()> {
             return Ok(());
         }
     };
+    vpn_core::decoy::start();
     let daemon = Daemon::new(data, CoreStore::new(cores_dir()));
     daemon.start_background();
     if let Some(msg) = daemon.recover() {

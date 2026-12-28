@@ -333,6 +333,9 @@ fn shaping(s: &Settings) -> vpn_core::antifilter::Shaping {
 /// Said when a server's splits or cipher suites would go to a service from before them, which would drop them.
 const FINALMASK_OLD_SERVICE: &str = "This server's TLS split, F&F or cipher suites need a newer TunRay service in VPN mode";
 
+/// Said when a server needs a decoy but the installed service has no relay for it.
+const DECOY_OLD_SERVICE: &str = "This server connects with a decoy on this network, which needs a newer TunRay service in VPN mode";
+
 /// Whether the copy sent to the service carries fields only a newer service passes to Xray.
 fn needs_finalmask(wire: &Profile) -> bool {
     ["fm", "cs", "cp"].iter().any(|k| wire.extra.get(*k).is_some_and(|v| !v.is_empty()))
@@ -598,6 +601,7 @@ fn local_failure(detail: &str) -> bool {
         KILL_SWITCH_OLD_SERVICE,
         FRAGMENT_OLD_SERVICE,
         FINALMASK_OLD_SERVICE,
+        DECOY_OLD_SERVICE,
         PROXY_OLD_SERVICE,
         MASQUE_OLD_SERVICE,
     ]
@@ -699,7 +703,7 @@ const CAUSES: &[(&str, &[&str])] = &[
     ("kill_switch_failed", &[vpn_svc::proto::KILL_SWITCH_FAILED]),
     ("kill_switch_old_service", &[KILL_SWITCH_OLD_SERVICE]),
     ("fragment_old_service", &[FRAGMENT_OLD_SERVICE]),
-    ("finalmask_old_service", &[FINALMASK_OLD_SERVICE]),
+    ("finalmask_old_service", &[FINALMASK_OLD_SERVICE, DECOY_OLD_SERVICE]),
     ("proxy_old_service", &[PROXY_OLD_SERVICE]),
     ("masque_old_service", &[MASQUE_OLD_SERVICE]),
     ("no_ipv6", &[vpn_core::netenv::NO_IPV6]),
@@ -986,6 +990,11 @@ impl Inner {
             Some(step) => self.with_entry(&step.apply(p)),
             None => self.with_entry(p),
         }
+    }
+
+    /// VPN mode's kill switch lets only the service and the cores out, so this process's decoy relay can't reach a server.
+    fn decoy_barred(&self) -> bool {
+        self.vpn.is_some() && self.settings.kill_switch
     }
 
     /// Clears entries whose server is gone, after a subscription update replaced its servers.
@@ -2279,7 +2288,7 @@ impl Daemon {
         let ways: Vec<(Option<Step>, Vec<Profile>)> = {
             let inner = self.inner.lock().await;
             let mut ways = if tried { vec![] } else { vec![(None, profiles.iter().map(|p| inner.with_entry(p)).collect::<Vec<_>>())] };
-            for step in [Step::Split, Step::Ff] {
+            for step in [Step::Split, Step::Ff, Step::Decoy].into_iter().filter(|s| *s != Step::Decoy || !inner.decoy_barred()) {
                 let list: Vec<Profile> = profiles.iter().filter(|p| Step::ladder(&inner.with_entry(p), &opts.shaping).contains(&step)).map(|p| inner.with_entry(&step.apply(p))).collect();
                 if !list.is_empty() {
                     ways.push((Some(step), list));
@@ -2336,6 +2345,7 @@ impl Daemon {
             let how = match step {
                 Some(Step::Split) => "with the TLS split",
                 Some(Step::Ff) => "with F&F",
+                Some(Step::Decoy) => "with a decoy",
                 None => "as it is again",
             };
             self.push_log("info", "app", format!("{} works {how} on this network, so it connects that way here", p.name));
@@ -2428,7 +2438,8 @@ impl Daemon {
             let mut inner = self.inner.lock().await;
             // The kill switch blocks the test's name lookups and the engine's own traffic, so a failure says nothing
             // about the server. Saving it could get the server removed as failed.
-            if matches!(last, LastResult::Failed { .. }) && self.blocked.load(std::sync::atomic::Ordering::SeqCst) {
+            let needs_decoy = inner.results.get(&r.id).is_some_and(|r| r.split == Some(vpn_core::antifilter::Step::Decoy));
+            if matches!(last, LastResult::Failed { .. }) && (self.blocked.load(std::sync::atomic::Ordering::SeqCst) || needs_decoy && inner.decoy_barred()) {
                 self.unsaved_failures.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 if let Some(t) = inner.testing.as_mut() {
                     t.done += 1;
@@ -5029,14 +5040,20 @@ impl Daemon {
         let (dns, probe) = (settings.vpn_dns.clone(), settings.probe_url.clone());
         // Asked each time, since the service can be updated while the engine runs.
         let shaped = needs_finalmask(&vpn_core::antifilter::with_shaping(&profile, &shaping(&settings)));
-        let version = if settings.kill_switch || shaped || is_proxy_server(&profile) || needs_masque_service(&profile) || (settings.fragment && vpn_core::antifilter::fragment_applies(&profile)) {
-            self.svc_call(vpn_svc::proto::Request::Hello).await.and_then(|v| Ok(serde_json::from_value::<vpn_svc::proto::Hello>(v)?.version)).map_err(|e| format!("{e:#}"))
-        } else {
-            Ok(vpn_svc::proto::PROTOCOL_VERSION)
-        };
+        let decoy = vpn_core::decoy::marked(&profile);
+        let version =
+            if settings.kill_switch || shaped || decoy || is_proxy_server(&profile) || needs_masque_service(&profile) || (settings.fragment && vpn_core::antifilter::fragment_applies(&profile)) {
+                self.svc_call(vpn_svc::proto::Request::Hello).await.and_then(|v| Ok(serde_json::from_value::<vpn_svc::proto::Hello>(v)?.version)).map_err(|e| format!("{e:#}"))
+            } else {
+                Ok(vpn_svc::proto::PROTOCOL_VERSION)
+            };
         let (kill, fragment) = match version {
             Ok(v) if shaped && v < vpn_svc::proto::FINALMASK_VERSION => {
                 let e = format!("{FINALMASK_OLD_SERVICE}. Reinstall TunRay to update it.");
+                (Err(e.clone()), Err(e))
+            }
+            Ok(v) if decoy && v < vpn_svc::proto::DECOY_VERSION => {
+                let e = format!("{DECOY_OLD_SERVICE}. Reinstall TunRay to update it.");
                 (Err(e.clone()), Err(e))
             }
             Ok(v) => (proxy_server_check(&profile, v).and_then(|_| kill_options(&settings, v)), fragment_for_start(&settings, &profile, v)),
