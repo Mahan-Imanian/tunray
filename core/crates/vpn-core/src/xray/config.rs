@@ -196,6 +196,8 @@ pub fn outbound(p: &Profile, tag: &str) -> Result<Value, ConfigError> {
                     "peers": [{ "publicKey": peer_public_key, "endpoint": if p.address.contains(':') { format!("[{}]:{}", p.address, p.port) } else { format!("{}:{}", p.address, p.port) } }],
                     "reserved": reserved.clone().unwrap_or_default(),
                     "mtu": mtu.unwrap_or(1420),
+                    // As root on Linux, Xray makes a wg0 adapter of its own, which looks like another VPN to the kill switch.
+                    "noKernelTun": cfg!(target_os = "linux"),
                 },
             });
             if let Some(mask) = crate::warp::opener_mask(p) {
