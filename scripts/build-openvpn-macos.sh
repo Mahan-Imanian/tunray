@@ -10,7 +10,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 dest=${1:-$root/core/cores}
 version=$(sed -nE 's/^pub const VERSION: &str = "([0-9.]+)".*/\1/p' "$root/core/crates/vpn-core/src/openvpn.rs")
 work=${OPENVPN_BUILD_DIR:-$root/core/target/openvpn-macos}
-export MACOSX_DEPLOYMENT_TARGET=12.0
+export MACOSX_DEPLOYMENT_TARGET=13.3
 jobs=$(sysctl -n hw.ncpu)
 mkdir -p "$work/src"
 

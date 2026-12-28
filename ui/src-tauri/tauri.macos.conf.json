@@ -8,7 +8,7 @@
     "externalBin": null,
     "resources": null,
     "macOS": {
-      "minimumSystemVersion": "12.0",
+      "minimumSystemVersion": "13.3",
       "signingIdentity": "-",
       "files": {
         "Resources/engine": "binaries/macos",
