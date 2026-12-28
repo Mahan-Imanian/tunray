@@ -30,6 +30,9 @@ Download from [Releases](https://github.com/Mahan-Imanian/tunray/releases/latest
 |---|---|
 | `TunRay_<version>_x64-setup.exe` | You want everything, including VPN mode. Installs for all users and asks for administrator rights once. |
 | `TunRay_<version>_x64-portable.zip` | You can't install software. App ports and Whole PC work, but VPN mode and OpenVPN need the installer. |
+| `TunRay_<version>_amd64.deb`, `TunRay-<version>-1.x86_64.rpm` | You use Linux on an Intel or AMD PC. Everything works, including VPN mode. For arm64, take `_arm64.deb` or `.aarch64.rpm`. See [TunRay for Linux](linux.md). |
+| `TunRay_<version>_amd64.AppImage` | You use Linux and don't want to install a package. VPN mode and OpenVPN need the deb or rpm. |
+| `TunRay_<version>_universal.dmg` | You use a Mac with macOS 13.3 or later. See [TunRay for macOS](macos.md). |
 | `SHA256SUMS.txt` | You want to check a download. |
 
 Check a download in PowerShell and compare the result with the matching line

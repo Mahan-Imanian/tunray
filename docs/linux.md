@@ -1,7 +1,8 @@
 # TunRay for Linux
 
 The Linux app is the same window, engine and pinned Xray build as TunRay for
-Windows. It isn't in a release yet, so for now you build it yourself.
+Windows. It's a beta. Get it from
+[Releases](https://github.com/Mahan-Imanian/tunray/releases/latest).
 
 It has been run on virtual machines with Ubuntu 22.04, Ubuntu 26.04 and Fedora 44
 with KDE Plasma. On arm64 it was installed and opened, but VPN mode hasn't been
@@ -53,8 +54,11 @@ firewall rules stay as they are.
 
 ## Different from Windows
 
-- In-app updates start with the first release that has Linux files. They ask for
-  your password. Until then, install a new package over the old one.
+- In-app updates of the deb and rpm packages ask for your password. Updating
+  from inside the app hasn't been tried on Linux yet. If it fails, install the
+  new package over the old one.
+- On Wayland, the desktop may not pass global shortcuts to TunRay while another
+  window is in front.
 - GNOME shows tray icons only with an extension such as AppIndicator. Ubuntu has
   it switched on.
 - A service managed by something other than systemd isn't supported, so there is

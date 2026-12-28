@@ -1,7 +1,9 @@
 # TunRay for macOS
 
 The Mac app is the same window, engine and pinned Xray version as TunRay for
-Windows, in one app for Apple silicon and Intel. It needs macOS 12 or later.
+Windows, in one app for Apple silicon and Intel. It needs macOS 13.3 or
+later. It's a beta. Get the `.dmg` from
+[Releases](https://github.com/Mahan-Imanian/tunray/releases/latest).
 
 > [!IMPORTANT]
 > The Mac app has only been run on GitHub's test machines, with macOS 15 on Apple
@@ -24,7 +26,8 @@ time. Open **System Settings › Privacy & Security** and choose **Open Anyway**
 
 ## Different from Windows
 
-- In-app updates start with the first release that has Mac files.
+- Updating from inside the app hasn't been tried on a Mac yet. If it fails,
+  download the new `.dmg` and replace the app.
 - OpenVPN is built from the same pinned source as the Windows one, with OpenSSL,
   LZO and LZ4 built in.
 - The kill switch uses macOS's own firewall, pf. **Test a server outside VPN

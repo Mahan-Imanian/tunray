@@ -9,13 +9,13 @@
 
 <h1>TunRay: невероятно быстрый клиент Xray и OpenVPN</h1>
 
-<p>Популярным клиентам вроде v2rayN нужно больше секунды, чтобы проверить серверы, а при смене сервера они обрывают соединение. TunRay: лёгкий клиент для Windows, написанный на Rust. Он проверяет 20 серверов примерно за десятую долю секунды, переключается примерно за 15&nbsp;мс, даже посреди проверки, и работает с VLESS, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, OpenVPN, а также с прокси SOCKS5 и HTTP.</p>
+<p>Популярным клиентам вроде v2rayN нужно больше секунды, чтобы проверить серверы, а при смене сервера они обрывают соединение. TunRay: лёгкий клиент для Windows, Linux и macOS, написанный на Rust. Он проверяет 20 серверов примерно за десятую долю секунды, переключается примерно за 15&nbsp;мс, даже посреди проверки, и работает с VLESS, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, OpenVPN, а также с прокси SOCKS5 и HTTP.</p>
 
 [![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Mahan-Imanian/tunray/total?label=downloads&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases)
 [![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-3ec9be)](LICENSE)
-![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-1c1c1e?logo=windows)
+![Windows, Linux and macOS](https://img.shields.io/badge/Windows%20%7C%20Linux%20%7C%20macOS-1c1c1e)
 
 [**Скачать**](https://github.com/Mahan-Imanian/tunray/releases/latest) ·
 [Сайт](https://mahan-imanian.github.io/tunray/) ·
@@ -64,7 +64,10 @@
 |---|---|
 | `TunRay_<version>_x64-setup.exe` | **Установщик.** Большинству нужен именно он. Заодно он ставит службу, без которой не работает режим VPN. |
 | `TunRay_<version>_x64-portable.zip` | Портативная версия, без установки. Режимы «Порты» и «Весь ПК» работают, а для режима VPN и OpenVPN нужен установщик. |
-| `SHA256SUMS.txt` | Контрольные суммы обоих файлов, чтобы проверить загрузку. |
+| `TunRay_<version>_amd64.deb`, `TunRay-<version>-1.x86_64.rpm` | **Linux (бета)** для процессоров Intel и AMD. Для arm64 возьмите `_arm64.deb` или `.aarch64.rpm`. |
+| `TunRay_<version>_amd64.AppImage` | Linux без установки. Для режима VPN и OpenVPN нужен пакет deb или rpm. Для arm64 возьмите `_aarch64.AppImage`. |
+| `TunRay_<version>_universal.dmg` | **macOS (бета)**, одно приложение для Apple silicon и Intel. |
+| `SHA256SUMS.txt` | Контрольные суммы всех файлов, чтобы проверить загрузку. |
 
 Или установите через winget, он скачает тот же установщик:
 
@@ -72,15 +75,15 @@
 winget install MahanImanian.TunRay
 ```
 
-Требования: Windows 10 или 11, 64-бит.
+Требования для Windows: Windows 10 или 11, 64-бит.
 
 > У установщика пока нет цифровой подписи, поэтому Windows может показать «Windows protected your PC». Нажмите **More info**, затем **Run anyway**. Скачивайте TunRay только со страницы [Releases](https://github.com/Mahan-Imanian/tunray/releases) этого репозитория.
 
 Приложение для Android работает на том же движке. В выпусках его пока нет, но его можно [собрать самому](docs/android.md). Нужен Android 7.0 или новее.
 
-В приложении для Linux те же три режима, kill switch и поддержка OpenVPN. В выпусках его тоже пока нет, но его можно [собрать самому](docs/linux.md) как deb, rpm или AppImage.
+В приложении для Linux те же три режима, kill switch и поддержка OpenVPN. Это бета-версия. Нужны systemd и glibc 2.35 или новее, то есть Ubuntu 22.04 или новее. [Подробнее (на английском)](docs/linux.md)
 
-Приложение для macOS 12 и новее тоже ещё не вышло. Пока его запускали только на тестовых Mac от GitHub, но его можно [собрать самому](docs/macos.md).
+Приложение для macOS работает на macOS 13.3 и новее. Это бета-версия, и пока её запускали только на тестовых Mac от GitHub. У неё нет подписи Apple, поэтому в первый раз macOS её не откроет: зайдите в **System Settings › Privacy & Security** и нажмите **Open Anyway**. [Подробнее (на английском)](docs/macos.md)
 
 ## Быстрый старт
 
