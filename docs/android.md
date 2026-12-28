@@ -30,12 +30,13 @@ Android asks you to allow installs from the app you open the APK with.
   in each. Tap a flag to connect there. The country comes from the flag, the
   country, the city or the country code in a server's name, and while you're
   connected from the place your traffic leaves the internet. When a name gives no
-  country, a test reads it through the server.
+  country, TunRay looks the server's IPv4 address up in a table inside the app, and
+  a test reads the country through the server.
 - The map also shows the state of the connection:
   - Testing: a line goes out to every country with servers. It turns solid when a
     server there answers, and the fastest one so far is filled. Below the map
-    the servers go past as flags on a wheel, each with its delay, and in the end
-    the wheel stops on the fastest.
+    signal bars reach up until the test is over, next to the fastest server so
+    far.
   - Connecting: a light goes along the way to the server.
   - Connected: the way closes, and teal spreads over the map from the server.
   - Reconnecting: the way breaks near the server and turns amber.
@@ -50,7 +51,8 @@ Android asks you to allow installs from the app you open the APK with.
   second tap within half a second does nothing, so a double tap can't cancel.
 - Under the map are the server, the time connected, the address other sites see,
   and the download and upload speed of the last seconds. Tap a speed for the
-  checks of this connection, the data it used and the sites used most.
+  checks of this connection, the data it used and the sites used most. When a
+  connection took less than three seconds, TunRay says how long.
 - **Test all**, **Speed test**, **Update** and **Apps** are one tap each. While
   you use a WARP server, **New IP** takes the place of **Update**.
 - **Quick switch** has your fastest servers, with **Fastest** first unless
@@ -77,9 +79,12 @@ transport, address and port you choose, without looking.
   time first.
 - **Speed test:** once connected, the button on Home tests the connection in use.
   Otherwise it tests your fastest servers.
+- While a test runs, the bars of every server that waits keep reaching up. A
+  server that answers takes its place in the list at once, the fastest first.
+  Nothing moves while your finger is on the list.
 - The bar at the top of **Servers** shows the server in use and connects or
   disconnects.
-- **Test all** tests the delay of every server, and **Test speed** the download
+- **Test all** tests the delay of every server, and **Speed** the download
   speed of the ones that answered. Before it tests the speed of several servers
   it says how much data that can use.
 - The search field looks in names, groups and protocols, and the arrows in it
@@ -116,6 +121,12 @@ transport, address and port you choose, without looking.
   it on and connects.
 - **Default TLS fingerprint**, also there, sets which browser your TLS servers see,
   for links that name none.
+- **Settings › Your subscriptions** lists them with what is left of each, and
+  adds, updates and changes them.
+- **Settings › Local ports** opens a SOCKS5 and an HTTP port for other apps, with
+  a password unless you turn that off, and can share them with devices on the
+  same Wi-Fi or hotspot. It's off at first.
+- **Settings › Privacy** says what TunRay sends, to whom and when.
 - On a tablet, a server's details stay open next to the list.
 - **Settings › Activity** lists the sites your apps reached, and can show only
   those that went one way. Tap one to send it direct, through the server, or
@@ -206,8 +217,7 @@ except for the update check, which the Android app doesn't have.
   in the README work.
 - No automatic updates.
 - No rules for single programs. **Apps** decides per app instead.
-- No firewall kill switch, fixed local ports, access for other devices on the
-  network, tray or keyboard shortcuts.
+- No firewall kill switch, tray or keyboard shortcuts.
 
 ## How it works
 
@@ -235,7 +245,8 @@ cd android
 ```
 
 The map and the flags are in the repo. `scripts/android-world.mjs` builds them
-again and lists the packages it needs.
+again and lists the packages it needs. `scripts/android-places.mjs` does the same
+for the table that gives a server its country.
 
 The APK is in `android/app/build/outputs/apk/release/`. Without
 `android/key.properties` it's signed with the local debug key, which is fine for
