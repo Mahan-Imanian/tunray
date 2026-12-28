@@ -3,6 +3,8 @@
 *.gif binary
 *.ico binary
 *.woff2 binary
+*.webp binary
+*.bin binary
 Cargo.lock linguist-generated
 package-lock.json linguist-generated
 design/** linguist-documentation

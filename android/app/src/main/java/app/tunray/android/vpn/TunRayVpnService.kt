@@ -1,0 +1,390 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
+package app.tunray.android.vpn
+
+import android.app.PendingIntent
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.net.VpnService
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.util.Log
+import androidx.compose.runtime.snapshotFlow
+import androidx.core.app.ServiceCompat
+import app.tunray.android.App
+import app.tunray.android.AppMode
+import app.tunray.android.Backoff
+import app.tunray.android.Choice
+import app.tunray.android.I18n
+import app.tunray.android.Pick
+import app.tunray.android.Prefs
+import app.tunray.android.choose
+import app.tunray.android.engine.Engine
+import app.tunray.android.engine.EngineError
+import app.tunray.android.engine.Notice
+import app.tunray.android.engine.Phase
+import app.tunray.android.engine.Snapshot
+import app.tunray.android.fastest
+import app.tunray.android.inGroup
+import app.tunray.android.likelyFirst
+import app.tunray.android.t
+import app.tunray.android.ui.MainActivity
+import app.tunray.android.usable
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+
+/**
+ * Opens Android's VPN interface and keeps it for as long as the user wants to be connected. Xray carries the traffic
+ * and the engine picks and replaces servers behind the same interface.
+ */
+open class TunRayVpnService : VpnService() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var tun: ParcelFileDescriptor? = null
+    /** Connecting, or staying connected. Null once a disconnect was asked for. */
+    private var work: Job? = null
+        set(value) {
+            field = value
+            busy = value != null
+        }
+    /** The last disconnect, until it's done. */
+    private var ending: Job? = null
+    private var lastStart = 0
+
+    override fun onCreate() {
+        super.onCreate()
+        Tunnel.readGuard = ::readGuard
+        scope.launch {
+            combine(Tunnel.status, Engine.state, snapshotFlow { I18n.lang }) { status, s, lang ->
+                listOf(status, s.conn.liveId ?: s.conn.targetId, s.conn.since, s.conn.exit, lang)
+            }
+                .distinctUntilChanged()
+                .collect { if (work != null) showNotification() }
+        }
+        scope.launch {
+            combine(Prefs.appMode, Prefs.apps) { mode, apps -> mode to apps }.distinctUntilChanged().drop(1).collect { reopen() }
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStart = startId
+        readGuard()
+        if (!showNotification()) {
+            finish()
+            return START_NOT_STICKY
+        }
+        when (intent?.action) {
+            DISCONNECT -> {
+                finish()
+                if (Tunnel.guard.value == Guard.Strict) Engine.notices.tryEmit(Notice(level = "warning", title = "Android keeps apps off the internet until TunRay connects"))
+                return START_NOT_STICKY
+            }
+            // Android restarted the service after ending the app.
+            null -> if (!Prefs.wanted) {
+                finish()
+                return START_NOT_STICKY
+            }
+        }
+        // Anything else is the app's own Connect, or Android starting an always-on VPN.
+        Prefs.wanted = true
+        Notify.clearFailed(this)
+        val before = work
+        val leaving = ending
+        work = scope.launch(start = CoroutineStart.LAZY) {
+            // One at a time: a disconnect still under way would close the interface this connect opens.
+            before?.cancelAndJoin()
+            leaving?.join()
+            run()
+        }.also { it.start() }
+        return START_STICKY
+    }
+
+    private fun readGuard() {
+        if (Build.VERSION.SDK_INT >= 29) Tunnel.guard.value = if (!isAlwaysOn) Guard.Off else if (isLockdownEnabled) Guard.Strict else Guard.On
+    }
+
+    /** What apps can do once the VPN is gone. */
+    private fun after() = if (Tunnel.guard.value == Guard.Strict) t("Android keeps apps off the internet until TunRay connects") else t("Apps use your internet directly")
+
+    /** From Android 14 this is refused once another VPN app has taken over. */
+    private fun showNotification(): Boolean {
+        val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED else 0
+        return runCatching {
+            ServiceCompat.startForeground(this, Notify.ID, Notify.connection(this, Tunnel.status.value, Engine.state.value), type)
+        }.isSuccess
+    }
+
+    /** Connects, and connects again when the connection ends without the user asking for it. */
+    private suspend fun run() {
+        Tunnel.held.value = false
+        Tunnel.choosing.value = true
+        val broken = combine(Engine.ready, App.broken) { ready, broken -> ready to broken }.first { (ready, broken) -> ready || broken != null }.second
+        if (broken != null) {
+            unseen(t("The engine behind the connection didn't start."))
+            finish()
+            return
+        }
+        if (tun == null && !openInterface()) {
+            Engine.notices.tryEmit(Notice(level = "error", kind = "vpn_permission"))
+            unseen(t("Android didn't let TunRay start the VPN. Open TunRay and connect there."))
+            finish()
+            return
+        }
+        val wait = Backoff()
+        // The engine can find a way in by itself, such as a new WARP connection, and that one is kept.
+        var byItself = false
+        while (true) {
+            waitForNetwork()
+            val network = NetworkWatch.changes.value
+            val started = if (byItself) settled() else connectOnce(retry = wait.tries > 0)
+            if (started == null) {
+                unseen(t("Add your servers to start"))
+                finish()
+                return
+            }
+            if (started) {
+                wait.reset()
+                Engine.state.first { it.conn.phase == Phase.Off }
+            }
+            // Off without a disconnect: the connect failed, or the connection broke in a way the engine gave up on.
+            if (wait.tries >= QUICK_RETRIES) {
+                if (!Prefs.holdTraffic.value) break
+                Tunnel.held.value = true
+            }
+            Tunnel.choosing.value = true
+            // A new network is a new chance, so it isn't kept waiting.
+            withTimeoutOrNull(wait.next()) {
+                combine(NetworkWatch.changes, Engine.state) { now, s -> now != network || s.conn.phase != Phase.Off }.first { it }
+            }
+            byItself = Engine.state.value.conn.phase != Phase.Off
+            if (NetworkWatch.changes.value != network) wait.reset()
+        }
+        finish()
+        unseen(after())
+    }
+
+    /** After a restart the phone can take a while to get online, and trying before that only uses up the attempts. */
+    private suspend fun waitForNetwork() {
+        Tunnel.choosing.value = true
+        NetworkWatch.link.first { it != Link.None }
+    }
+
+    /** True once connected, false when it failed, and null when there is nothing to connect to. */
+    private suspend fun connectOnce(retry: Boolean): Boolean? {
+        val s = Engine.state.value
+        val pick = Prefs.pick.value
+        // After a failure the picked server's whole group is tried, so one dead server doesn't end it.
+        val group = if (retry) s.servers.firstOrNull { it.id == pick.server }?.group ?: pick.group else pick.group
+        val id = when (val choice = choose(s.servers, if (retry) Pick(group) else pick, if (retry) Long.MAX_VALUE else System.currentTimeMillis())) {
+            Choice.None -> {
+                Engine.notices.tryEmit(Notice(level = "error", kind = "no_servers"))
+                return null
+            }
+            is Choice.Go -> choice.id
+            is Choice.Test -> firstToAnswer(choice.ids) ?: run {
+                // While traffic is held the tries go on and on, so only the ones before that say so.
+                if (!Tunnel.held.value) Engine.notices.tryEmit(Notice(level = "error", kind = "none_answered", amount = Engine.state.value.servers.usable().inGroup(group).count { it.byHand && it.real?.ok == true }.toLong()))
+                return false
+            }
+        }
+        return try {
+            Engine.request("connect") { put("id", id); if (id != pick.server) put("auto", true) }
+            // The reply can overtake the state that shows the connect has begun.
+            withTimeoutOrNull(2_000) { Engine.state.first { it.conn.phase == Phase.Connecting || it.conn.liveId == id } }
+            settled()
+        } catch (e: EngineError) {
+            if (!Tunnel.held.value) Engine.notices.tryEmit(Notice(level = "error", title = e.message.orEmpty()))
+            false
+        } finally {
+            Tunnel.choosing.value = false
+        }
+    }
+
+    /** Waits for the connect under way, and says whether it ended connected. */
+    private suspend fun settled(): Boolean {
+        val end = Engine.state.first { it.conn.phase != Phase.Connecting && (it.conn.phase == Phase.On || it.conn.targetId == null) }
+        val on = end.conn.phase == Phase.On
+        if (on) Tunnel.held.value = false
+        return on
+    }
+
+    /** The servers that did best last time are asked first. A few of them answer sooner than a long list does. */
+    private suspend fun firstToAnswer(ids: List<String>): String? {
+        val order = likelyFirst(Engine.state.value.servers, ids)
+        val head = order.take(FIRST_WAVE)
+        return askThese(head, HEAD_LIMIT_MS) ?: order.drop(FIRST_WAVE).ifEmpty { null }?.let { askThese(it, TEST_LIMIT_MS) }
+    }
+
+    /** Tests these servers at once and takes the fastest of those that answer first. */
+    private suspend fun askThese(ids: List<String>, limit: Long): String? {
+        Tunnel.choosing.value = true
+        var done = false
+        try {
+            val since = System.currentTimeMillis()
+            val ask: suspend () -> Unit = {
+                Engine.asked = ids.toSet()
+                Engine.request("test") {
+                    putJsonArray("ids") { ids.forEach { add(it) } }
+                    put("kind", "real")
+                }
+            }
+            try {
+                ask()
+            } catch (_: EngineError) {
+                // Another test, such as a speed test, holds the line. Connecting matters more, so it gives way.
+                runCatching { Engine.request("cancel_test") }
+                withTimeoutOrNull(3_000) { Engine.state.first { it.testing == null } }
+                try {
+                    ask()
+                } catch (_: EngineError) {
+                    done = true
+                    return ids.firstOrNull()
+                }
+            }
+            fun answered(s: Snapshot) = s.servers.filter { (it.testedAt ?: 0) >= since }
+            withTimeoutOrNull(limit) {
+                Engine.state.first { s -> fastest(answered(s), ids) != null || (s.testing == null && answered(s).count { it.id in ids } >= ids.size) }
+                delay(SETTLE_MS)
+            }
+            return fastest(answered(Engine.state.value), ids)?.id
+        } finally {
+            // Also when the user cancels: a test left running would hold up the next connect.
+            if (!done && Engine.state.value.testing != null) withContext(NonCancellable) { runCatching { withTimeoutOrNull(3_000) { Engine.request("cancel_test") } } }
+        }
+    }
+
+    /** The interface with the current app rules, or null when Android refuses it. */
+    internal open fun establish(): ParcelFileDescriptor? {
+        val b = Builder()
+            .setSession("TunRay")
+            .setMtu(MTU)
+            .addAddress("172.19.0.1", 30)
+            .addRoute("0.0.0.0", 0)
+            // IPv6 goes into the tunnel too, so it can't leak around it.
+            .addAddress("fd00:7475:6e72::1", 126)
+            .addRoute("::", 0)
+            .addDnsServer("172.19.0.2")
+            .setConfigureIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+        if (Build.VERSION.SDK_INT >= 29) b.setMetered(false)
+        // An app uninstalled since it was picked can't be unticked in the list, so it leaves the list here.
+        val gone = Prefs.apps.value.filter { runCatching { packageManager.getApplicationInfo(it, 0) }.isFailure }.toSet()
+        if (gone.isNotEmpty()) Prefs.setApps(Prefs.apps.value - gone)
+        val apps = Prefs.apps.value - packageName
+        if (Prefs.appMode.value == AppMode.Only && apps.any { runCatching { b.addAllowedApplication(it) }.isSuccess }) {
+            apps.forEach { runCatching { b.addAllowedApplication(it) } }
+        } else {
+            // TunRay stays outside, so its own connections to servers don't loop back in.
+            b.addDisallowedApplication(packageName)
+            if (Prefs.appMode.value == AppMode.Except) {
+                for (app in apps) try {
+                    b.addDisallowedApplication(app)
+                } catch (_: PackageManager.NameNotFoundException) {
+                    // Uninstalled since it was picked.
+                }
+            }
+        }
+        return runCatching { b.establish() }.onFailure { Log.w("TunRay", "the VPN interface didn't open", it) }.getOrNull()
+    }
+
+    private fun openInterface(): Boolean {
+        val next = establish() ?: return false
+        Engine.bridge.setTun(next.fd, MTU, false)
+        tun?.close()
+        tun = next
+        return true
+    }
+
+    /** Changed app rules need a new interface. Android swaps it in without a gap. */
+    private fun reopen() {
+        if (tun == null) return
+        if (openInterface() && Engine.state.value.conn.phase != Phase.Off) Engine.bridge.reopen()
+    }
+
+    /** Disconnects for good. A Connect that comes in before it's done keeps the service and the interface. */
+    private fun finish() {
+        Prefs.wanted = false
+        val running = work
+        work = null
+        running?.cancel()
+        Tunnel.held.value = false
+        Tunnel.choosing.value = false
+        val before = ending
+        ending = scope.launch {
+            before?.join()
+            // Asked for every time: the state can be a moment behind a connect that has only just begun.
+            if (Engine.ready.value) runCatching { withTimeoutOrNull(STOP_LIMIT_MS) { Engine.request("disconnect") } }
+            if (work != null) return@launch
+            closeInterface()
+            ServiceCompat.stopForeground(this@TunRayVpnService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            stopSelfResult(lastStart)
+        }
+    }
+
+    private fun closeInterface() {
+        Engine.bridge.setTun(-1, 0, false)
+        tun?.close()
+        tun = null
+    }
+
+    /** Another VPN took over, or the user turned TunRay off in Android's settings. */
+    override fun onRevoke() {
+        val why = t("Another VPN app took over, so TunRay disconnected")
+        Engine.notices.tryEmit(Notice(level = "error", title = why))
+        unseen(why)
+        finish()
+    }
+
+    /** The tile and a restart connect with the app closed, so a reason they failed goes where it can be seen. */
+    private fun unseen(why: String) {
+        if (!MainActivity.visible) Notify.failed(this, why)
+    }
+
+    override fun onDestroy() {
+        Tunnel.readGuard = null
+        Tunnel.guard.value = Guard.Unknown
+        // Ended by Android with a connection still up: the engine must not go on without the interface.
+        if (tun != null && Engine.ready.value) App.scope.launch { runCatching { Engine.request("disconnect") } }
+        if (tun != null) closeInterface()
+        work = null
+        Tunnel.held.value = false
+        Tunnel.choosing.value = false
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val CONNECT = "app.tunray.android.CONNECT"
+        const val DISCONNECT = "app.tunray.android.DISCONNECT"
+        private const val MTU = 1500
+        private const val TEST_LIMIT_MS = 15_000L
+        private const val FIRST_WAVE = 16
+        private const val HEAD_LIMIT_MS = 5_000L
+        /** After the first answer, how long a faster one may still come in. */
+        private const val SETTLE_MS = 350L
+        /** The interface closes after this long even if the engine doesn't answer. */
+        private const val STOP_LIMIT_MS = 5_000L
+        /** Tries after the first before TunRay says it failed. With "Block traffic" on it goes on after that. */
+        private const val QUICK_RETRIES = 3
+        /** A service is connecting or connected, whatever the engine says so far. */
+        @Volatile var busy = false
+            private set
+    }
+}

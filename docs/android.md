@@ -1,0 +1,242 @@
+# TunRay for Android
+
+The Android app runs the same Rust engine as TunRay for Windows, and the same
+pinned Xray build. The screens are made for phones and tablets.
+
+## What you need
+
+- Android 7.0 or later.
+- Servers of your own, a subscription, or Cloudflare WARP. TunRay comes with no
+  servers.
+
+One APK works on every phone: it holds arm64-v8a, armeabi-v7a, x86_64 and x86.
+Android asks you to allow installs from the app you open the APK with.
+
+## First steps
+
+1. Copy a subscription address or links from your provider, open TunRay and
+   press **Paste from the clipboard**. **Other ways to add servers** scans a QR
+   code or opens pictures and files, several at once. Links, files and pictures
+   of codes shared to TunRay from another app work too, and TunRay asks before
+   it adds them.
+2. Press **Connect** to use the server or group you picked last, or the fastest
+   server if you picked none. **Servers** has the whole list.
+3. The first time, Android asks whether TunRay may set up a VPN. The map on Home
+   turns from grey to teal once you're connected.
+
+## Home
+
+- The map shows the countries of your servers with the delay of the fastest one
+  in each. Tap a flag to connect there. The country comes from the flag, the
+  country, the city or the country code in a server's name, and while you're
+  connected from the place your traffic leaves the internet. When a name gives no
+  country, a test reads it through the server.
+- The map also shows the state of the connection:
+  - Testing: a line goes out to every country with servers. It turns solid when a
+    server there answers, and the fastest one so far is filled. Below the map
+    the servers go past as flags on a wheel, each with its delay, and in the end
+    the wheel stops on the fastest.
+  - Connecting: a light goes along the way to the server.
+  - Connected: the way closes, and teal spreads over the map from the server.
+  - Reconnecting: the way breaks near the server and turns amber.
+  - Disconnected: the teal drains away, and there is no way to the server.
+  - Failed or blocked: the way is red, with a cross in it.
+- The way starts in the country your phone is in. TunRay takes that from the
+  mobile network or the SIM, needs no permission for it and never sends it. A
+  phone with neither shows the pins and the colours, without the lines.
+- Nothing on the map moves while you stay connected or disconnected. With
+  **Reduce motion** on, the pictures of the other states stand still too.
+- **Connect** has a row of its own and stays in the same place in every state. A
+  second tap within half a second does nothing, so a double tap can't cancel.
+- Under the map are the server, the time connected, the address other sites see,
+  and the download and upload speed of the last seconds. Tap a speed for the
+  checks of this connection, the data it used and the sites used most.
+- **Test all**, **Speed test**, **Update** and **Apps** are one tap each. While
+  you use a WARP server, **New IP** takes the place of **Update**.
+- **Quick switch** has your fastest servers, with **Fastest** first unless
+  **Connect** already goes there. Phones with a low screen show only the row of
+  servers, or leave it out. Where it is left out, **Fastest** takes the place of
+  **Apps**, which is also under **Rules**.
+- The pill at the top shows what is left of your plan when your provider says.
+- If no server answers, the four buttons become ways out: update your
+  subscriptions and connect again, choose another server, look for a WARP
+  connection, or pick apps. Tap the message to read all of it.
+- On a wide tablet the server list stays beside the map.
+
+For Cloudflare WARP, open **Add servers** and pick **Free WARP from
+Cloudflare**. The first screen offers the same when you have no servers yet.
+While it looks, a line runs from the phone to Cloudflare for each kind of
+connection, with how many addresses it tried. A line turns solid once that kind
+works, and shows the best delay. **Set it up by hand** adds a WARP server with the
+transport, address and port you choose, without looking.
+
+## Testing and managing servers
+
+- **Test all** tries each server's port before the full test, so servers that are
+  gone don't hold up the rest. **Fastest** asks the servers that did well last
+  time first.
+- **Speed test:** once connected, the button on Home tests the connection in use.
+  Otherwise it tests your fastest servers.
+- The bar at the top of **Servers** shows the server in use and connects or
+  disconnects.
+- **Test all** tests the delay of every server, and **Test speed** the download
+  speed of the ones that answered. Before it tests the speed of several servers
+  it says how much data that can use.
+- The search field looks in names, groups and protocols, and the arrows in it
+  sort by delay, speed or name, or keep the provider's order.
+- The row under it shows all, working or untested servers, the ones that gave no
+  answer, or one group. **No answer** can also remove those servers. While one
+  group is shown, **Fastest** and the tests are for that group.
+- Tap a server to connect to it. While connected, TunRay moves to it. On a wide
+  tablet a tap shows its details, with **Connect** below them.
+- Long-press a server to select several, or choose **Select all** in a group's
+  menu. You can then test their delay or
+  speed, copy their links, or remove them together.
+- A server's menu shows its last delay and speed, and lets you copy its link,
+  show it as a QR code for another phone, share it, edit it, or trust its
+  certificate when its link turns certificate checks off. **Check services** opens
+  Telegram, YouTube, Instagram and ChatGPT through the server and says which work.
+  A server behind Cloudflare can move to a Cloudflare address that works better on
+  your network. WARP servers can
+  get a new IP address, look again for a way in on this network, or have their
+  transport, address, port and site name changed by hand.
+- A subscription shows what is left of its data and days, with a button that
+  updates it. Its menu changes its address, User-Agent, name filter, device id and
+  entry server (another server its connections go through first), copies its address,
+  opens the provider's support or website links when it has them, and can remove
+  it while keeping its servers.
+- **Settings › Advanced** sets the background retest interval, how many servers
+  are tested at once and how long they get, how much a speed test downloads, how
+  long it may take and from where, the test address, whether a test also checks
+  that data flows (about 100 KB per working server), how **Get past site
+  filters** splits a message, multiplexing, and how much the engine logs.
+- **Settings › Get past site filters** splits the first TLS message, which can
+  help where a network filters by site name. When a connection fails on such a
+  network, the main button on Home becomes **Get past the filter**, which turns
+  it on and connects.
+- **Default TLS fingerprint**, also there, sets which browser your TLS servers see,
+  for links that name none.
+- On a tablet, a server's details stay open next to the list.
+- **Settings › Activity** lists the sites your apps reached, and can show only
+  those that went one way. Tap one to send it direct, through the server, or
+  block it.
+- **Settings › Connection health** shows the last check, the average delay, the
+  missed checks and the data used by this connection.
+
+## Staying connected
+
+- When your server stops answering, TunRay tests its whole group at once and
+  moves to the fastest that answers. Another group takes over only when nothing
+  in yours does, and TunRay goes back once your group works again.
+- The VPN stays open while it moves, so apps don't fall back to your plain
+  connection in between.
+- **Settings › Automatic switching** decides which countries and groups TunRay may
+  move to by itself, and which servers **Fastest** may choose. It never picks your own country unless you allow it, which
+  leaves out WARP too, since WARP keeps your country. A server you pick yourself
+  always connects.
+- When the phone loses its internet or changes networks, TunRay waits for the
+  new one and checks the connection.
+- **Keep WARP working on every network** remembers which WARP addresses and
+  ports got through on each network and looks for new ones when they stop.
+
+Some phones close apps in the background to save power. If that happens, open
+**Settings › Battery** and let TunRay run without limits.
+
+On Android 9 with a network cable, Android can turn Ethernet off when a VPN
+starts and leave it off. TunRay then says it is waiting for the internet.
+Unplug the cable and plug it in again; it can take two tries.
+
+## Rules
+
+- **Apps:** every app uses the VPN, only the apps you pick, or all except those.
+  **Tick the Iranian apps on this device** marks the installed banking, payment and government apps
+  TunRay knows, so they can see your real connection.
+- **Sites:** presets for Iranian, Chinese and Russian sites, a short ad block
+  list, and your own rules: direct, through the server, or blocked. Each rule has its own
+  switch. Your own rules can move up and down, since the first match wins, and
+  **Where would a site go?** shows which rule a site meets.
+
+## If the connection ends
+
+TunRay tries again a few times, and at once when the phone changes networks. If
+that doesn't work, traffic goes out directly again, as it does after you
+disconnect.
+
+- **Block traffic if the connection ends** keeps the VPN open without a server.
+  TunRay goes on trying, and apps get no internet until it's back or you
+  disconnect.
+- Android's own **Always-on VPN** with **Block connections without VPN** is
+  stronger, because Android enforces it even when TunRay isn't running. The row
+  in Settings opens that page, and from Android 10 it shows whether the setting
+  is on while TunRay is running. While it's on and TunRay is disconnected, apps
+  have no internet.
+
+## Quick settings, restarts and notifications
+
+- Add the TunRay tile to Quick Settings to connect and disconnect from there.
+  From Android 13, **Settings › Add the Quick Settings tile** does it for you.
+  On a locked phone, disconnecting asks for the unlock first (for the
+  notification's button, from Android 12).
+  It changes as soon as you tap it and follows the connection while the panel
+  is open.
+- **When the app opens** can connect to the last server or the fastest one by
+  itself, once Android has allowed the VPN.
+- **Connect when the device starts** uses the server or group you picked last.
+- While connected, a notification in TunRay's colour shows the server, where
+  your traffic leaves the internet and how long you've been connected. It has
+  **Disconnect** and **Servers** buttons, and **Connect again** when traffic is
+  blocked.
+
+## Your data
+
+Servers, rules and settings stay in the app's private storage. TunRay turns off
+Android's cloud backup for them, because they hold your server passwords.
+**Save a backup** asks where to put one file that you can restore on another
+phone or in TunRay for Windows, and back, with or without the settings. That file holds the passwords in plain
+text.
+
+The app has no account, analytics or ads. It makes the same network requests as
+the Windows engine, listed in [How TunRay works](how-it-works.md#network-requests),
+except for the update check, which the Android app doesn't have.
+
+## Different from Windows
+
+- The VPN covers the phone. There is no Whole PC or App ports mode.
+- No OpenVPN servers. Links, subscriptions and configs for every other protocol
+  in the README work.
+- No automatic updates.
+- No rules for single programs. **Apps** decides per app instead.
+- No firewall kill switch, fixed local ports, access for other devices on the
+  network, tray or keyboard shortcuts.
+
+## How it works
+
+Android's `VpnService` opens the network interface. The app passes it to the
+engine, and only the running Xray gets it. Xray is a separate program inside the
+APK, started and replaced by the engine, so moving to another server doesn't
+close the VPN. TunRay itself is left out of the VPN, and its connections to your
+servers go out directly.
+
+The interface carries IPv4 and IPv6, so IPv6 can't go around the VPN. Name
+lookups go through the server.
+
+## Building
+
+You need JDK 17, the Android SDK with platform 37.2 and build tools 37.0.0, NDK
+r28c, Go 1.27 and Rust with the four Android targets.
+
+```bash
+scripts/build-xray-android.sh        # Xray for the four CPU types, from pinned source
+scripts/build-engine-android.sh      # the Rust engine for the same four
+scripts/stage-android.sh             # puts both into the project and checks them
+cd android
+./gradlew testDebugUnitTest lintDebug
+./gradlew assembleRelease
+```
+
+The map and the flags are in the repo. `scripts/android-world.mjs` builds them
+again and lists the packages it needs.
+
+The APK is in `android/app/build/outputs/apk/release/`. Without
+`android/key.properties` it's signed with the local debug key, which is fine for
+testing. An app signed with another key can't update it.

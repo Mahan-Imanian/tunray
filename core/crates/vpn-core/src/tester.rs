@@ -180,6 +180,46 @@ pub async fn tcp_ping(p: &Profile, timeout: Duration) -> Outcome {
     }
 }
 
+/// Whether the first thing a connection to this server does is open a TCP port. The others talk over UDP.
+pub fn dials_tcp(p: &Profile) -> bool {
+    use crate::model::{Protocol, Security, Transport};
+    let p = &crate::chain::dialled(p);
+    let http3 = matches!(&p.security, Security::Tls { alpn, .. } if alpn.iter().any(|a| a == "h3"));
+    match &p.protocol {
+        Protocol::Hysteria2 { .. } | Protocol::Wireguard { .. } | Protocol::OpenVpn { .. } => false,
+        Protocol::Masque { http2, .. } => *http2,
+        _ => !http3 && !matches!(p.transport, Transport::Kcp { .. } | Transport::Udp),
+    }
+}
+
+/// Splits servers into those worth a real test and those whose port doesn't open, with the reason. A closed port
+/// settles it in a moment, while a real test of a dead server takes its whole timeout.
+pub async fn knock(profiles: Vec<Profile>, timeout: Duration, concurrency: usize, cancel: &CancellationToken) -> (Vec<Profile>, Vec<(Profile, String)>) {
+    let mut stream = futures::stream::iter(profiles.into_iter().enumerate())
+        .map(|(i, p)| async move {
+            if !dials_tcp(&p) {
+                return (i, p, None);
+            }
+            let outcome = tokio::select! { o = tcp_ping(&p, timeout) => o, _ = cancel.cancelled() => Outcome::Cancelled };
+            let closed = match outcome {
+                // Xray looks names up its own way, so a failed lookup here proves nothing.
+                Outcome::Failed { reason } if reason.starts_with("No answer") => Some(reason),
+                _ => None,
+            };
+            (i, p, closed)
+        })
+        .buffer_unordered(concurrency.max(1));
+    let (mut open, mut closed) = (Vec::new(), Vec::new());
+    while let Some((i, p, reason)) = stream.next().await {
+        match reason {
+            None => open.push((i, p)),
+            Some(why) => closed.push((p, why)),
+        }
+    }
+    open.sort_by_key(|(i, _)| *i);
+    (open.into_iter().map(|(_, p)| p).collect(), closed)
+}
+
 pub async fn tcp_ping_all<F: FnMut(&TestResult)>(profiles: &[Profile], opts: &TestOptions, cancel: &CancellationToken, mut on_result: F) -> Vec<TestResult> {
     let mut stream = futures::stream::iter(profiles.iter().cloned())
         .map(|p| {
@@ -558,7 +598,8 @@ async fn launch(
         checked = true;
         profiles.retain(|p| runnable.iter().any(|(id, _)| *id == p.id));
         let bad = rejected(bin, &profiles, creds, shaping).await;
-        if bad.is_empty() {
+        // Nothing wrong with the servers: another app may have taken one of the ports. New ones, once.
+        if bad.is_empty() && !e.to_string().contains("stopped while starting") {
             return Err(e);
         }
         for (id, reason) in &bad {
@@ -845,6 +886,26 @@ mod delay_tests {
             }
         });
         (url, n)
+    }
+
+    #[tokio::test]
+    async fn a_closed_port_is_found_without_a_real_test() {
+        use super::{CancellationToken, Duration, dials_tcp, knock};
+        let link = |l: &str| crate::parse::parse_link(l).unwrap();
+        let open = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let shut = {
+            let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            l.local_addr().unwrap().port()
+        };
+        let a = link(&format!("trojan://pw@127.0.0.1:{}?sni=a.example#a", open.local_addr().unwrap().port()));
+        let b = link(&format!("trojan://pw@127.0.0.1:{shut}?sni=b.example#b"));
+        // QUIC says nothing about a TCP port, so it always gets the real test.
+        let c = link(&format!("hysteria2://pw@127.0.0.1:{shut}?sni=c.example#c"));
+        assert!(dials_tcp(&a) && !dials_tcp(&c));
+        let (go, closed) = knock(vec![b.clone(), a.clone(), c.clone()], Duration::from_secs(5), 8, &CancellationToken::new()).await;
+        assert_eq!(go.iter().map(|p| &p.id).collect::<Vec<_>>(), [&a.id, &c.id]);
+        assert_eq!(closed.len(), 1);
+        assert_eq!(closed[0].0.id, b.id);
     }
 
     #[tokio::test]

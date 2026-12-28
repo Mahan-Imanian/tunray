@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
+package app.tunray.android.vpn
+
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import app.tunray.android.I18n
+import app.tunray.android.R
+import app.tunray.android.iso
+import app.tunray.android.Status
+import app.tunray.android.engine.Snapshot
+import app.tunray.android.t
+import app.tunray.android.ui.MainActivity
+import java.util.Locale
+
+object Notify {
+    const val ID = 1
+    private const val FAILED = 2
+    private const val CHANNEL = "connection"
+
+    fun createChannels(context: Context) {
+        if (Build.VERSION.SDK_INT < 26) return
+        val channel = NotificationChannel(CHANNEL, t("Connection"), NotificationManager.IMPORTANCE_LOW).apply {
+            setShowBadge(false)
+            description = t("Shows while TunRay is connected.")
+        }
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+    }
+
+    /** A connect that failed while nobody was looking at the app, such as after a restart. */
+    @SuppressLint("MissingPermission")
+    fun failed(context: Context, why: String = t("Apps use your internet directly")) {
+        val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val notification = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_mark)
+            .setContentTitle(t("TunRay couldn't connect"))
+            .setContentText(why)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(why))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        // Without the permission Android drops it.
+        runCatching { NotificationManagerCompat.from(context).notify(FAILED, notification) }
+    }
+
+    fun clearFailed(context: Context) = NotificationManagerCompat.from(context).cancel(FAILED)
+
+    fun connection(context: Context, status: Status, s: Snapshot): Notification {
+        val server = s.servers.firstOrNull { it.id == (s.conn.liveId ?: s.conn.targetId) }
+        val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val servers = PendingIntent.getActivity(
+            context, 3, Intent(context, MainActivity::class.java).setAction(MainActivity.SERVERS).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE,
+        )
+        fun service(code: Int, action: String) =
+            PendingIntent.getService(context, code, Intent(context, TunRayVpnService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
+        val title = when (status) {
+            Status.On -> t("Connected")
+            Status.Reconnecting -> t("Reconnecting")
+            Status.Blocked -> t("Traffic is blocked")
+            Status.Connecting, Status.Off -> t("Connecting")
+        }
+        val where = server?.let { listOf(it.name, it.group).filter(String::isNotBlank).joinToString(" · ") }
+        val exit = s.conn.exit?.takeIf { status == Status.On }?.let { e ->
+            listOfNotNull(e.country?.let { Locale.Builder().setRegion(it).build().getDisplayCountry(I18n.locale) }, iso(e.ip)).joinToString(" · ")
+        }
+        val text = when {
+            status == Status.Blocked -> t("TunRay keeps trying to reconnect. Disconnect to let traffic out.")
+            where != null -> where
+            NetworkWatch.link.value == Link.None -> t("Waiting for the internet to come back")
+            else -> t("Finding the fastest server")
+        }
+        return NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_mark)
+            .setLargeIcon(logo(context))
+            .setContentTitle(title)
+            .setContentText(text)
+            .setSubText(exit)
+            // The exit already shows in the header, so the body keeps to the server.
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            // The logo's teal, filled in while connected, so the shade says it at a glance.
+            .setColor(BRAND)
+            .setColorized(status == Status.On)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setShowWhen(status == Status.On)
+            .apply {
+                if (status == Status.On && s.conn.since != null) {
+                    setUsesChronometer(true)
+                    setWhen(s.conn.since)
+                }
+                if (status == Status.Blocked) addAction(R.drawable.ic_power_mini, t("Connect again"), service(2, TunRayVpnService.CONNECT))
+                // On a locked phone this asks for the unlock first.
+                addAction(
+                    NotificationCompat.Action.Builder(R.drawable.ic_x_mark, if (status == Status.Blocked) t("Let traffic out") else t("Disconnect"), service(1, TunRayVpnService.DISCONNECT))
+                        .setAuthenticationRequired(true).build(),
+                )
+                if (status != Status.Blocked) addAction(R.drawable.ic_server_stack, t("Servers"), servers)
+            }
+            .build()
+    }
+
+    private const val BRAND = 0xFF119A90.toInt()
+    private var logo: Bitmap? = null
+
+    private fun logo(context: Context): Bitmap? = logo ?: runCatching { BitmapFactory.decodeResource(context.resources, R.drawable.logo) }.getOrNull()?.also { logo = it }
+}

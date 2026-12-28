@@ -64,11 +64,20 @@ pub struct Tuning {
     pub shaping: Shaping,
     /// Loopback port where Xray serves its traffic counters. Live connections only, never tests.
     pub metrics_port: Option<u16>,
+    /// Also carry the phone's VPN interface, on Android. The live core only: tests and trials never get it.
+    pub tun: Option<PhoneTun>,
+}
+
+/// The interface the Android app opened, as Xray needs to know it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PhoneTun {
+    pub mtu: u16,
+    pub ipv6: bool,
 }
 
 impl Default for Tuning {
     fn default() -> Self {
-        Self { mux: false, log_level: "warning".into(), interface: None, ctl: None, shaping: Shaping::default(), metrics_port: None }
+        Self { mux: false, log_level: "warning".into(), interface: None, ctl: None, shaping: Shaping::default(), metrics_port: None, tun: None }
     }
 }
 
@@ -419,7 +428,67 @@ pub fn pin_address(p: &Profile, ip: std::net::IpAddr) -> Profile {
 pub fn connect_config_tuned(p: &Profile, local: &LocalInbound, routing: &crate::routing::Routing, tuning: &Tuning) -> Result<Value, ConfigError> {
     let mut cfg = assemble(proxy_outbound(p, tuning)?, local, routing, tuning);
     with_via(&mut cfg, p, "proxy", &tuning.shaping, tuning.interface.as_deref())?;
+    if let Some(tun) = &tuning.tun {
+        with_phone_tun(&mut cfg, p, tun, routing);
+    }
     Ok(cfg)
+}
+
+pub fn has_tun(cfg: &Value) -> bool {
+    cfg["inbounds"].as_array().is_some_and(|l| l.iter().any(|i| i["protocol"] == "tun"))
+}
+
+/// The resolver the phone's VPN interface names. It only exists inside the tunnel, so Android can't quietly move lookups
+/// to a public resolver's encrypted port, where neither Xray's cache nor the Activity list would see them.
+pub const PHONE_DNS: &str = "172.19.0.2";
+
+/// Adds the phone's VPN interface to a core, with the same DNS as VPN mode on Windows: lookups from apps are answered
+/// by Xray and go out through the server. The server's own name is left to the phone's DNS, which TunRay reaches
+/// outside the VPN, so a server that stopped answering can't stop the lookup of the next one.
+fn with_phone_tun(cfg: &mut Value, p: &Profile, tun: &PhoneTun, routing: &crate::routing::Routing) {
+    let push = |cfg: &mut Value, key: &str, v: Value| cfg[key].as_array_mut().expect("a list").push(v);
+    push(
+        cfg,
+        "inbounds",
+        json!({ "tag": "in-tun", "protocol": "tun", "settings": { "name": "tun0", "mtu": tun.mtu },
+                "sniffing": { "enabled": true, "destOverride": ["http", "tls", "quic"], "routeOnly": true } }),
+    );
+    push(cfg, "outbounds", json!({ "tag": "dns-out", "protocol": "dns" }));
+    let mut servers: Vec<Value> = TUN_DNS.iter().map(|s| json!({ "address": s, "timeoutMs": DNS_TIMEOUT_MS })).collect();
+    let names: Vec<String> = std::iter::once(p.address.clone())
+        .chain(crate::chain::entry_of(p).map(|e| e.address))
+        .filter(|a| a.trim_matches(['[', ']']).parse::<std::net::IpAddr>().is_err())
+        .map(|a| format!("full:{a}"))
+        .collect();
+    if !names.is_empty() {
+        servers.insert(0, json!({ "address": "localhost", "domains": names, "skipFallback": true }));
+    }
+    let hosts: serde_json::Map<String, Value> = DOH_HOSTS.iter().map(|(name, ips)| (name.to_string(), json!(ips))).collect();
+    cfg["dns"] = json!({ "tag": "dns-internal", "servers": servers, "hosts": hosts, "queryStrategy": if tun.ipv6 { "UseIP" } else { "UseIPv4" }, "enableParallelQuery": true, "serveStale": true, "serveExpiredTTL": 3600 });
+    // The answers give the Activity list its names: apps connect to the addresses.
+    cfg["log"]["dnsLog"] = json!(true);
+    let ctl = cfg["routing"]["rules"].as_array().and_then(|r| r.first()).filter(|r| **r == ctl_rule()).cloned();
+    cfg["routing"]["rules"] = ctl.into_iter().chain(phone_rules(routing)).collect();
+}
+
+/// The rules of a core that carries the phone's VPN: DNS first, the local network directly, then the user's rules.
+pub fn phone_rules(routing: &crate::routing::Routing) -> Vec<Value> {
+    let local: Vec<&str> = ["127.0.0.0/8", "::1/128"].into_iter().chain(LAN_RANGES.iter().copied()).collect();
+    [
+        json!({ "type": "field", "inboundTag": ["in-tun"], "network": "udp", "port": "53", "outboundTag": "dns-out" }),
+        json!({ "type": "field", "inboundTag": ["dns-internal"], "outboundTag": "proxy" }),
+        json!({ "type": "field", "ip": [PHONE_DNS], "port": "53", "outboundTag": "dns-out" }),
+        json!({ "type": "field", "ip": [PHONE_DNS], "outboundTag": "block" }),
+        json!({ "type": "field", "ip": local, "outboundTag": "direct" }),
+    ]
+    .into_iter()
+    .chain(routing.xray_rules())
+    .collect()
+}
+
+/// The rules for a live core, whichever kind it is.
+pub fn live_rules_for(routing: &crate::routing::Routing, tuning_tun: bool) -> Vec<Value> {
+    if tuning_tun { phone_rules(routing) } else { proxy_rules(routing) }
 }
 
 /// The local ports apps use.
@@ -750,6 +819,42 @@ mod tests {
         let c = tun(NAMED, &["2001:db8::1"]);
         assert_eq!(c["dns"]["hosts"]["srv.example.net"], json!(["2001:db8::1"]));
         assert_eq!(c["outbounds"][0]["streamSettings"]["sockopt"]["domainStrategy"], "UseIPv6");
+    }
+
+    fn phone(link: &str, routing: &crate::routing::Routing, ipv6: bool) -> Value {
+        let p = crate::parse::parse_link(link).unwrap();
+        let tuning = Tuning { tun: Some(PhoneTun { mtu: 1500, ipv6 }), ..Default::default() };
+        connect_config_tuned(&p, &LocalInbound::loopback(10880, 10881, Credentials::random()), routing, &tuning).unwrap()
+    }
+
+    #[test]
+    fn a_phone_core_takes_the_vpn_interface_and_answers_its_lookups() {
+        let c = phone(NAMED, &Default::default(), false);
+        assert!(has_tun(&c));
+        assert_eq!(c["dns"]["queryStrategy"], "UseIPv4");
+        assert_eq!(phone(NAMED, &Default::default(), true)["dns"]["queryStrategy"], "UseIP");
+        // The server's own name never goes through the server.
+        assert_eq!(c["dns"]["servers"][0], json!({ "address": "localhost", "domains": ["full:srv.example.net"], "skipFallback": true }));
+        let by_ip = phone("ss://YWVzLTEyOC1nY206cHc@198.51.100.7:8388#n", &Default::default(), false);
+        assert_ne!(by_ip["dns"]["servers"][0]["address"], "localhost");
+        let p = crate::parse::parse_link(NAMED).unwrap();
+        let local = LocalInbound::loopback(10880, 10881, Credentials::random());
+        assert!(!has_tun(&connect_config_tuned(&p, &local, &Default::default(), &Tuning::default()).unwrap()));
+    }
+
+    #[test]
+    fn phone_rules_answer_dns_first_and_keep_the_users_rules_last() {
+        let rules = phone_rules(&Default::default());
+        let tags: Vec<&str> = rules.iter().take(5).map(|r| r["outboundTag"].as_str().unwrap()).collect();
+        assert_eq!(tags, ["dns-out", "proxy", "dns-out", "block", "direct"]);
+        assert!(rules[4]["ip"].as_array().unwrap().contains(&json!("192.168.0.0/16")));
+        let iranian = crate::routing::Routing {
+            rules: vec![crate::routing::Rule { id: "1".into(), matcher: "domain:ir".into(), action: crate::routing::Action::Direct, enabled: true, preset: None }],
+            ..Default::default()
+        };
+        assert_eq!(phone_rules(&iranian)[..5], rules[..5]);
+        assert!(phone_rules(&iranian).len() > rules.len());
+        assert_eq!(phone(NAMED, &iranian, false)["routing"]["rules"], Value::Array(phone_rules(&iranian)));
     }
 
     const UUID: &str = "1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10";

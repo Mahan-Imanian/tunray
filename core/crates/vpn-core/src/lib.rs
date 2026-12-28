@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
+// Parts for the Windows proxy and app icons have no use on the phone.
+#![cfg_attr(target_os = "android", allow(dead_code))]
+
+#[cfg(any(target_os = "android", test))]
+pub mod android;
 pub mod antifilter;
 pub mod apps;
 pub mod certpin;

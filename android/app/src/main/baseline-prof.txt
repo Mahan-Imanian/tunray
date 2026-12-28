@@ -1,0 +1,2 @@
+HSPLapp/tunray/android/**->**(**)**
+Lapp/tunray/android/**;

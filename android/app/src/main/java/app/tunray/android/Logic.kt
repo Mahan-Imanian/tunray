@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+
+package app.tunray.android
+
+import androidx.compose.runtime.Immutable
+import app.tunray.android.engine.Conn
+import app.tunray.android.engine.Health
+import app.tunray.android.engine.Phase
+import app.tunray.android.engine.Server
+import app.tunray.android.engine.Snapshot
+import app.tunray.android.engine.Sub
+import java.util.Locale
+
+/** An address range must not be wider than its address. Anything else after a slash is a page of a site. */
+private fun rangeFits(text: String): Boolean {
+    val address = text.substringBefore('/')
+    val bits = text.substringAfter('/', "").toIntOrNull() ?: return true
+    return when {
+        Regex("""^[\d.]+$""").matches(address) -> bits <= 32
+        Regex("""^[\da-f:]+$""", RegexOption.IGNORE_CASE).matches(address) && ':' in address -> bits <= 128
+        else -> true
+    }
+}
+
+/** Something a rule can match: a site, an address or a range. The engine has the last word. */
+fun looksLikeSite(text: String) = rangeFits(text.trim()) && Regex("""^(https?://|domain:|full:|keyword:)?[\p{L}\p{N}.*_:/?=&%\[\]-]*[\p{L}\p{N}][\p{L}\p{N}.*_:/?=&%\[\]-]*$""", RegexOption.IGNORE_CASE).matches(text.trim())
+
+/** A test result older than this says little about the server now. */
+const val FRESH_MS = 10 * 60_000L
+
+/** What the connection is doing, as the app names it. */
+enum class Status { Off, Connecting, On, Reconnecting, Blocked }
+
+/**
+ * The engine keeps its phase on "on" while it looks for a server that answers, and reports each missed check as a
+ * health point without a time.
+ */
+fun statusOf(conn: Conn, health: List<Health>, held: Boolean, choosing: Boolean = false): Status = when (conn.phase) {
+    // Held traffic stays "blocked" while TunRay tries again by itself, until a server really answers.
+    Phase.Off -> if (held) Status.Blocked else if (choosing) Status.Connecting else Status.Off
+    Phase.Connecting -> if (conn.liveId != null) Status.Reconnecting else if (held) Status.Blocked else Status.Connecting
+    Phase.On -> if (health.isNotEmpty() && health.last().ms == null) Status.Reconnecting else Status.On
+}
+
+/** How long to wait before each new try: quickly at first, then less and less often. */
+class Backoff(private val first: Long = 500, private val most: Long = 120_000) {
+    var tries = 0
+        private set
+
+    fun next(): Long = (first shl tries.coerceAtMost(20)).coerceAtMost(most).also { tries++ }
+
+    fun reset() {
+        tries = 0
+    }
+}
+
+/** What is left of a plan: bytes, the part of it from 0 to 1, and whole days. Null where the provider doesn't say. */
+data class Plan(val left: Long?, val part: Float?, val days: Long?)
+
+fun planOf(sub: Sub?, now: Long): Plan? {
+    val info = sub?.info ?: return null
+    val total = info.total?.takeIf { it > 0 }
+    val left = total?.let { (it - (info.upload ?: 0) - (info.download ?: 0)).coerceAtLeast(0) }
+    val days = info.expire?.takeIf { it > 0 }?.let { Math.floorDiv(it * 1000 - now, 86_400_000L) }
+    return if (left == null && days == null) null else Plan(left, left?.let { it.toFloat() / total }, days)
+}
+
+fun List<Server>.inGroup(group: String) = if (group.isEmpty()) this else filter { it.group == group }
+
+/** Working servers first, the fastest on top, then the untested, then the failed. */
+enum class Order { Delay, Speed, Name, Given }
+
+enum class Show { All, Working, Untested, Failed }
+
+fun Server.shows(show: Show) = when (show) {
+    Show.All -> true
+    Show.Working -> real?.ok == true
+    Show.Untested -> real == null
+    Show.Failed -> real?.result == "failed"
+}
+
+fun List<Server>.ordered(by: Order) = when (by) {
+    Order.Delay -> byDelay()
+    Order.Speed -> sortedWith(compareBy({ if (it.speed?.bytesPerSec != null) 0 else 1 }, { -(it.speed?.bytesPerSec ?: 0) })).let { list -> list.filter { it.speed?.bytesPerSec != null } + list.filter { it.speed?.bytesPerSec == null }.byDelay() }
+    Order.Name -> sortedBy { it.name.lowercase() }
+    Order.Given -> this
+}
+
+fun List<Server>.byDelay() = sortedWith(compareBy({ if (it.real?.ok == true) 0 else if (it.real == null) 1 else 2 }, { it.real?.ms ?: Int.MAX_VALUE }))
+
+/** The country in its name, or else the one a test found its traffic comes out in. */
+val Server.land: String? get() = countryOf(name) ?: country
+
+/** Servers TunRay may pick by itself. When the switching rules leave none, all of them, since the user asked to connect. */
+fun List<Server>.open() = filter { !it.byHand }.ifEmpty { this }
+
+/** Servers this phone can use. OpenVPN needs the Windows service. */
+fun List<Server>.usable() = filter { !it.vpnOnly }
+
+sealed interface Choice {
+    data class Go(val id: String) : Choice
+    /** Nothing recent to go by: test these and take the fastest that answers. */
+    data class Test(val ids: List<String>) : Choice
+    data object None : Choice
+}
+
+/** The server a tap on Connect should use. */
+fun choose(servers: List<Server>, pick: Pick, now: Long): Choice {
+    val usable = servers.usable()
+    pick.server?.let { id -> if (usable.any { it.id == id }) return Choice.Go(id) }
+    val group = usable.inGroup(pick.group).ifEmpty { usable }.open()
+    if (group.isEmpty()) return Choice.None
+    if (group.size == 1) return Choice.Go(group[0].id)
+    // An older result that was quicker than the fresh ones is worth another test.
+    val best = group.filter { it.real?.ok == true }.sortedByDescending { it.testedAt ?: 0 }.minByOrNull { it.real?.ms ?: Int.MAX_VALUE }
+    return if (best != null && now - (best.testedAt ?: 0) < FRESH_MS) Choice.Go(best.id) else Choice.Test(group.map { it.id })
+}
+
+/** The fastest of these that answered its last test. */
+fun fastest(servers: List<Server>, ids: Collection<String>): Server? =
+    servers.filter { it.id in ids && it.real?.ok == true }.minByOrNull { it.real?.ms ?: Int.MAX_VALUE }
+
+/** The order to try servers in: the quickest known ones, then those never tested, then those that failed. */
+fun likelyFirst(servers: List<Server>, ids: Collection<String>): List<String> {
+    val wanted = ids.toSet()
+    return servers.filter { it.id in wanted }.sortedBy { s -> s.real?.let { if (it.ok) it.ms ?: 0 else Int.MAX_VALUE } ?: (Int.MAX_VALUE - 1) }.map { it.id }
+}
+
+@Immutable
+data class Group(val name: String, val servers: List<Server>, val sub: Sub?)
+
+/** Groups in the order their first server appears, with the subscription that fills them. */
+fun groupsOf(s: Snapshot): List<Group> {
+    val by = s.servers.groupBy { it.group }
+    val filled = by.map { (name, list) -> Group(name, list, s.subs.firstOrNull { it.name == name }) }
+    return filled + s.subs.filter { it.name !in by }.map { Group(it.name, emptyList(), it) }
+}
+
+fun Server.matches(query: String): Boolean {
+    val q = query.trim()
+    return q.isEmpty() || listOf(name, group, protocol, transport, security).any { it.contains(q, ignoreCase = true) }
+}
+
+/** "VLESS · REALITY · TCP", without the parts that say nothing. */
+fun Server.kind(parts: Int = 3) = listOf(protocol, security, transport).filter { it.isNotBlank() && !it.equals("none", true) }.distinctBy { it.uppercase() }.take(parts).joinToString(" · ")
+
+/** Bytes with three digits at most. Latin digits in every language, as elsewhere in the app. */
+fun bytes(n: Long): String {
+    val units = arrayOf("B", "KB", "MB", "GB", "TB")
+    var v = n.toDouble()
+    var i = 0
+    while (v >= 999.5 && i < units.lastIndex) {
+        v /= 1000
+        i++
+    }
+    return if (i == 0 || v >= 99.95) "%.0f %s".format(Locale.ROOT, v, unit(units[i])) else "%.1f %s".format(Locale.ROOT, v, unit(units[i]))
+}
+
+/** Earlier times are missing data, not real dates (the start of 2020). */
+const val SANE_TIME = 1_577_836_800_000L
+
+/** Live throughput in the same unit as speed tests. */
+fun speed(n: Long): String {
+    val bits = n * 8
+    return if (bits < 1_000_000) "${bits / 1000} ${unit("Kbps")}" else "${mbps(n)} ${unit("Mbps")}"
+}
+
+/** Megabits a second, the unit speed tests use. */
+fun mbps(bytesPerSec: Long): String {
+    val m = bytesPerSec * 8 / 1_000_000.0
+    return if (m >= 100) "%.0f".format(Locale.ROOT, m) else "%.1f".format(Locale.ROOT, m)
+}
+
+fun clock(ms: Long): String {
+    val s = (ms / 1000).coerceAtLeast(0)
+    return "%02d:%02d:%02d".format(Locale.ROOT, s / 3600, s / 60 % 60, s % 60)
+}
+
+fun ago(at: Long, now: Long): String {
+    val m = (now - at) / 60_000
+    return when {
+        m < 1 -> t("just now")
+        m < 60 -> t("{n} min ago", "n" to m)
+        m < 48 * 60 -> t("{n} h ago", "n" to m / 60)
+        else -> t("{n} days ago", "n" to m / (60 * 24))
+    }
+}
+
+/** A share link, a subscription address or a config, as far as the app can tell before the engine reads it. */
+fun looksImportable(text: String): Boolean {
+    val s = text.trim()
+    if (s.isEmpty()) return false
+    val first = s.lineSequence().first().trim()
+    return Regex("""^(vless|vmess|trojan|ss|socks|http|https|hysteria2|hy2|wireguard)://\S+""", RegexOption.IGNORE_CASE).containsMatchIn(first) ||
+        (s.startsWith("{") && s.contains("outbounds")) || s.contains("proxies:") ||
+        (s.length > 60 && Regex("""^[A-Za-z0-9+/=_\-\s]+$""").matches(s))
+}
+
+/** One http(s) address on its own is a subscription. */
+fun subscriptionUrl(text: String) = text.trim().takeIf { Regex("""^https?://\S+$""", RegexOption.IGNORE_CASE).matches(it) && !it.contains('@') }
+
+private val iranian = setOf("com.farsitel.bazaar", "cab.snapp.passenger", "taxi.tapsi.passenger", "com.sheypoor.mobile")
+
+/** Apps made for Iran, which often refuse connections from abroad. Most use an `ir.` package name. */
+fun iranianApps(id: String) = id.startsWith("ir.") || id in iranian
+
+/**
+ * A test of several servers while it runs. [answered] has those with an answer since it began, the fastest first, and
+ * [arrived] every result as it came in. [waiting] has the others, when it's known which servers are in the test.
+ */
+@Immutable
+data class Race(val done: Int, val total: Int, val answered: List<Server> = emptyList(), val failed: Set<String> = emptySet(), val arrived: List<Server> = answered, val waiting: List<Server> = emptyList()) {
+    val over get() = done >= total
+}
+
+fun raceOf(s: Snapshot, since: Long, asked: Set<String> = emptySet()): Race? = s.testing?.takeIf { !it.background && it.kind == "real" && it.total > 1 }?.let { test ->
+    val fresh = s.servers.filter { (it.testedAt ?: 0) >= since }
+    Race(test.done, test.total, fresh.filter { it.real?.ok == true }.byDelay(), fresh.filter { it.real?.failed == true }.map { it.id }.toSet(), fresh.sortedBy { it.testedAt }, waitingIn(s, test.total, fresh, asked))
+}
+
+/** The engine only counts a test, so its servers are known when the count fits what the app [asked] for, the whole list or one group. */
+private fun waitingIn(s: Snapshot, total: Int, fresh: List<Server>, asked: Set<String>): List<Server> {
+    val all = if (s.servers.size == total) s.servers else if (asked.size == total && fresh.all { it.id in asked }) s.servers.filter { it.id in asked } else s.servers.groupBy { it.group }.values.singleOrNull { it.size == total } ?: return emptyList()
+    val seen = fresh.mapTo(HashSet()) { it.id }
+    return all.filter { it.id !in seen }.takeIf { it.size + fresh.size == total }.orEmpty()
+}

@@ -33,6 +33,13 @@ The installer and the portable zip carry these programs, unchanged, as separate 
 - Licence: the Wintun prebuilt binaries licence, which allows redistributing the unmodified DLL. Source and licence:
   <https://www.wintun.net/>.
 
+### Xray-core 26.11.9 for Android
+
+- What: `libxray.so` in the Android app, a separate program that TunRay starts. The arm64-v8a and x86_64 files are Xray's
+  own release builds. Xray publishes none for armeabi-v7a and x86, so TunRay builds those two, unchanged, from the same
+  commit (676eaf66f8f05d4d558ee7a74b4736623d3feeb9) with `scripts/build-xray-android.sh`.
+- Licence: Mozilla Public License 2.0. Source: <https://github.com/XTLS/Xray-core>.
+
 ## Code and fonts built into the app
 
 ### UI components
@@ -63,7 +70,19 @@ with these exceptions:
   `lightningcss` (build time only). They are used unchanged. Their source is on crates.io and npm.
 - `r-efi` offers MIT, Apache-2.0 or LGPL-2.1-or-later. TunRay uses it under MIT or Apache-2.0.
 
-The country flags are from [flag-icons](https://github.com/lipis/flag-icons) 7.9.0, MIT License, Copyright (c) 2013
+The Android app also contains:
+
+- Jetpack Compose, Material 3, CameraX and the other AndroidX libraries, Kotlin, kotlinx.coroutines and
+  kotlinx.serialization, all under the Apache License 2.0.
+- [ZXing](https://github.com/zxing/zxing) core 3.5.4, for QR codes, under the Apache License 2.0.
+- Icons from [Heroicons](https://heroicons.com) 2.2.0, copyright Tailwind Labs, Inc. (MIT), converted to Android
+  drawables, and the Manrope and Vazirmatn fonts (SIL Open Font License 1.1).
+- A map made from [Natural Earth](https://www.naturalearthdata.com) data (public domain), taken from
+  [world-atlas](https://github.com/topojson/world-atlas) 2.0.2, Copyright 2013-2019 Michael Bostock (ISC).
+- Country flags from [flag-icons](https://github.com/lipis/flag-icons) 7.10.0, Copyright (c) 2013 Panayiotis Lipiridis
+  (MIT), converted to small pictures.
+
+The country flags in the Windows app are from [flag-icons](https://github.com/lipis/flag-icons) 7.9.0, MIT License, Copyright (c) 2013
 Panayiotis Lipiridis.
 
 `core/Cargo.lock`, `ui/src-tauri/Cargo.lock` and `ui/package-lock.json` list every package and version.

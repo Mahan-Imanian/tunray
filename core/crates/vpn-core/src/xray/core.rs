@@ -5,9 +5,19 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 
+#[cfg(not(target_os = "android"))]
 pub const PINNED: &[(&str, &str)] = &[("26.11.9", "1ca7a2cf61ba2c5d20b21a80d405b57933939751081cb289f07bd8ddf7cc3185")];
+/// Xray's own Android builds for the 64-bit phones. It publishes none for 32-bit ones, so those two are built from the
+/// same release with `scripts/build-xray-android.sh`.
+#[cfg(all(target_os = "android", target_arch = "aarch64"))]
+pub const PINNED: &[(&str, &str)] = &[("26.11.9", "dbfe83c136ebb58635f5ad4e21d1df077473aa6fc4bfa1b7ee193516d0af8255")];
+#[cfg(all(target_os = "android", target_arch = "x86_64"))]
+pub const PINNED: &[(&str, &str)] = &[("26.11.9", "63ba44d391e1bfd4061fad9584ed171671b5928b91128001bf4921e8cb9b46aa")];
+#[cfg(all(target_os = "android", target_arch = "arm"))]
+pub const PINNED: &[(&str, &str)] = &[("26.11.9", "0bbbd05f66046d4cc7f090104ade286b0ff1b2911f0aa4f22ac667ef79e4332f")];
+#[cfg(all(target_os = "android", target_arch = "x86"))]
+pub const PINNED: &[(&str, &str)] = &[("26.11.9", "84caa07f0b58fc5ac76bbfcc9af6669bc72fb8535daf2a2b97afe40edaf97b66")];
 
 /// Wintun 0.14.1, signed by WireGuard LLC. Xray loads it from its own folder for VPN mode.
 pub const WINTUN_SHA256: &str = "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce";
@@ -22,9 +32,20 @@ pub struct CoreStore {
     root: PathBuf,
 }
 
+/// Read in pieces, since Xray is over 30 MB. ring uses the processor's own SHA instructions, on phones too.
 pub fn sha256_file(path: &Path) -> Result<String> {
-    let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-    Ok(hex::encode(Sha256::digest(&bytes)))
+    use std::io::Read;
+    let mut file = std::fs::File::open(path).with_context(|| format!("reading {}", path.display()))?;
+    let mut sum = ring::digest::Context::new(&ring::digest::SHA256);
+    let mut piece = vec![0; 256 * 1024];
+    loop {
+        match file.read(&mut piece) {
+            Ok(0) => return Ok(hex::encode(sum.finish())),
+            Ok(n) => sum.update(&piece[..n]),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
+        }
+    }
 }
 
 type HashCache = std::collections::HashMap<PathBuf, (std::time::SystemTime, u64, String)>;
@@ -55,6 +76,10 @@ impl CoreStore {
     }
 
     pub fn binary(&self, version: &str) -> PathBuf {
+        // Android only runs programs from the folder it unpacked the app's libraries to.
+        if cfg!(target_os = "android") {
+            return self.root.join("libxray.so");
+        }
         self.root.join(version).join(if cfg!(windows) { "xray.exe" } else { "xray" })
     }
 

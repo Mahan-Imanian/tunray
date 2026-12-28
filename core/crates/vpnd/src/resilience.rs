@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use vpn_core::model::{Profile, Protocol, Security};
+#[cfg(any(not(target_os = "android"), test))]
 use vpn_core::netenv::Adapter;
 use vpn_core::xray::stats::Counters;
 
@@ -234,6 +235,7 @@ pub fn grace(recent_ms: &[u32]) -> Duration {
 /// adapters that are down are ignored, so an idle virtual adapter can't trigger a reconnect.
 /// TunRay's own adapter is left out. VPN mode recreating it isn't a network change, and counting it would make every
 /// reconnect trigger another.
+#[cfg(any(not(target_os = "android"), test))]
 pub fn network_signature(adapters: &[Adapter]) -> String {
     let mut parts: Vec<String> = adapters
         .iter()
@@ -244,9 +246,21 @@ pub fn network_signature(adapters: &[Adapter]) -> String {
     parts.join(";")
 }
 
-/// A one-second tick that arrives much later than that means the machine was asleep.
+/// A one-second tick that arrives much later than that means the machine was asleep. A phone naps all the time with the
+/// screen off, so only a longer sleep counts there.
 pub fn slept(gap: Duration) -> bool {
-    gap > Duration::from_secs(10)
+    gap > Duration::from_secs(if cfg!(target_os = "android") { 60 } else { 10 })
+}
+
+/// A clock that keeps counting while the machine sleeps. Android stops the usual one.
+pub fn wall_clock() -> Duration {
+    #[cfg(target_os = "android")]
+    return vpn_core::android::since_boot();
+    #[cfg(not(target_os = "android"))]
+    {
+        static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        START.get_or_init(std::time::Instant::now).elapsed()
+    }
 }
 
 /// No move to a faster server within this long of connecting or of the last move, so the connection doesn't hop.
@@ -482,7 +496,7 @@ mod tests {
     #[test]
     fn a_long_gap_between_ticks_means_sleep() {
         assert!(!slept(Duration::from_millis(1200)));
-        assert!(slept(Duration::from_secs(45)));
+        assert!(slept(Duration::from_secs(75)));
     }
 
     const MIN: u64 = 60_000;

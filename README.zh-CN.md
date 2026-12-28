@@ -76,6 +76,8 @@ winget install MahanImanian.TunRay
 
 > 安装程序暂时还没有代码签名，Windows 可能会提示「Windows protected your PC」。点 **More info**，再点 **Run anyway** 即可。请只从本仓库的 [Releases](https://github.com/Mahan-Imanian/tunray/releases) 页面下载 TunRay。
 
+Android 应用使用同一个引擎，目前还没有发布，可以[自行构建](docs/android.md)。需要 Android 7.0 或更高版本。
+
 ## 快速上手
 
 1. **添加服务器。** 在程序里任意位置按 <kbd>Ctrl</kbd> <kbd>V</kbd>，就能粘贴分享链接、订阅地址或二维码截图。.ovpn 文件可以直接拖进窗口。点「添加服务器」还能从 v2rayN、NekoRay 或手机导入。

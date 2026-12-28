@@ -6,6 +6,8 @@
   subscriptions, rules, local ports, shortcuts and where your data lives.
 - [Troubleshooting](troubleshooting.md): what to do when a test, connection,
   VPN mode or subscription doesn't work.
+- [TunRay for Android](android.md): what the phone app does, how it differs from
+  Windows, and how to build it.
 
 ## How it's built
 

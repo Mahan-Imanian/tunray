@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+# Copyright 2026 Mahan Imanian. See LICENSE.
+#
+# Xray for the four Android CPU types, into $XRAY_ANDROID (or core/cores-android). The 64-bit ones are Xray's own
+# release builds. Xray publishes none for 32-bit phones, so those two are built from the same commit.
+# Needs Go 1.27 and $NDK pointing at NDK r28c. scripts/stage-android.sh checks the results against the pinned sums.
+set -euo pipefail
+version=26.11.9
+commit=676eaf66f8f05d4d558ee7a74b4736623d3feeb9
+cd "$(dirname "$0")/.."
+out=${XRAY_ANDROID:-core/cores-android}
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+for pair in arm64-v8a:arm64-v8a amd64:x86_64; do
+  curl -fsSL -o "$work/xray.zip" "https://github.com/XTLS/Xray-core/releases/download/v$version/Xray-android-${pair%%:*}.zip"
+  unzip -p "$work/xray.zip" xray > "$out/xray-${pair##*:}"
+done
+
+git clone -q --depth 1 --branch "v$version" https://github.com/XTLS/Xray-core "$work/src"
+cd "$work/src"
+[ "$(git rev-parse HEAD)" = "$commit" ] || { echo "v$version isn't the commit this was pinned to" >&2; exit 1; }
+tools=$(echo "$NDK"/toolchains/llvm/prebuilt/*/bin)
+ext=; case "$(uname -s)" in MINGW*|MSYS*) ext=.cmd ;; esac
+build() {
+  CGO_ENABLED=1 GOOS=android GOTOOLCHAIN=local GOARCH=$1 GOARM=$2 CC="$tools/$3$ext" go build -o "$out/xray-$4" -trimpath -buildvcs=false \
+    -gcflags="all=-l=4" -ldflags="-X github.com/xtls/xray-core/core.build=$commit -s -w -buildid= -checklinkname=0 -extldflags=-Wl,--pack-dyn-relocs=android" ./main
+}
+build arm 7 armv7a-linux-androideabi24-clang armeabi-v7a
+build 386 "" i686-linux-android24-clang x86
+sha256sum "$out"/xray-*

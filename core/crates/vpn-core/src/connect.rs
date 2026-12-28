@@ -18,6 +18,8 @@ pub struct Session {
     pub supervisor: Supervisor,
     /// Loopback port of this core's traffic counters.
     pub metrics_port: Option<u16>,
+    /// It carries the phone's VPN interface.
+    pub tun: bool,
 }
 
 impl Session {
@@ -47,7 +49,7 @@ impl Session {
 
     /// Applies new rules to the running core, without dropping the connection.
     pub async fn set_routing(&self, routing: &Routing) -> Result<()> {
-        self.supervisor.set_rules(crate::xray::config::proxy_rules(routing)).await
+        self.supervisor.set_rules(crate::xray::config::live_rules_for(routing, self.tun)).await
     }
 }
 
@@ -148,7 +150,7 @@ async fn open_once(bin: &std::path::Path, profile: &Profile, probe_url: &str, lo
     let verified = verify_retry(&socks_url_of(&local), probe_url, 3, timeout).await;
     tracing::debug!("open_on: xray ready {ready} ms, verified at {} ms", t0.elapsed().as_millis());
     match verified {
-        Ok(ms) => Ok(Session { profile: profile.clone(), local, verified_ms: ms, supervisor, metrics_port: tuning.metrics_port }),
+        Ok(ms) => Ok(Session { profile: profile.clone(), local, verified_ms: ms, supervisor, metrics_port: tuning.metrics_port, tun: tuning.tun.is_some() }),
         Err(e) => {
             supervisor.stop().await;
             bail!("{} did not answer: {e:#}", profile.name)
@@ -161,13 +163,14 @@ pub async fn start_on(bin: &std::path::Path, profile: &Profile, local: LocalInbo
     let tuning = with_api(tuning, &local);
     let config = connect_config_tuned(profile, &local, routing, &tuning)?;
     let supervisor = Supervisor::start(bin.to_path_buf(), config, SupervisorOptions { ready_port: Some(local.socks_port), ..Default::default() }).await?;
-    Ok(Session { profile: profile.clone(), local, verified_ms, supervisor, metrics_port: tuning.metrics_port })
+    Ok(Session { profile: profile.clone(), local, verified_ms, supervisor, metrics_port: tuning.metrics_port, tun: tuning.tun.is_some() })
 }
 
 /// Whether the server still answers when dialled this way, from a throwaway core on spare ports.
 pub async fn prove(bin: &std::path::Path, profile: &Profile, probe_url: &str, tuning: &Tuning) -> Result<u32> {
     let free = free_ports(2)?;
-    let trial = open_on(bin, profile, probe_url, LocalInbound::loopback(free[0], free[1], Credentials::random()), &Routing::default(), tuning).await?;
+    let tuning = Tuning { tun: None, ..tuning.clone() };
+    let trial = open_on(bin, profile, probe_url, LocalInbound::loopback(free[0], free[1], Credentials::random()), &Routing::default(), &tuning).await?;
     let ms = trial.verified_ms;
     trial.stop().await;
     Ok(ms)
@@ -185,7 +188,15 @@ pub async fn swap(core: &LiveHandle, from: &Profile, next: &Profile, local: &Loc
 
 pub enum SwitchOutcome {
     Switched(Session),
-    KeptCurrent { current: Session, error: anyhow::Error },
+    KeptCurrent {
+        current: Session,
+        error: anyhow::Error,
+    },
+    /// Android only: the old core is gone and no core could take the VPN over. The trial still runs.
+    Lost {
+        trial: Session,
+        error: anyhow::Error,
+    },
 }
 
 pub async fn switch(bin: &std::path::Path, current: Session, next: &Profile, probe_url: &str) -> SwitchOutcome {
@@ -209,7 +220,8 @@ pub async fn switch_on(bin: &std::path::Path, current: Session, next: &Profile, 
         Ok(p) => LocalInbound::loopback(p[0], p[1], local.creds.clone()),
         Err(error) => return SwitchOutcome::KeptCurrent { current, error },
     };
-    let trial = match open_on(bin, next, probe_url, spare, routing, tuning).await {
+    // The trial never carries the phone's VPN: the live core still does.
+    let trial = match open_on(bin, next, probe_url, spare, routing, &Tuning { tun: None, ..tuning.clone() }).await {
         Ok(s) => s,
         Err(error) => return SwitchOutcome::KeptCurrent { current, error },
     };
@@ -221,7 +233,8 @@ pub async fn switch_on(bin: &std::path::Path, current: Session, next: &Profile, 
                 trial.stop().await;
                 SwitchOutcome::Switched(s)
             }
-            Err(_) => SwitchOutcome::Switched(trial),
+            Err(_) if tuning.tun.is_none() => SwitchOutcome::Switched(trial),
+            Err(error) => SwitchOutcome::Lost { trial, error },
         };
     }
     // The old Xray can take a moment to release its ports, so taking them back is retried briefly.
@@ -237,5 +250,21 @@ pub async fn switch_on(bin: &std::path::Path, current: Session, next: &Profile, 
         }
     }
     // The fixed ports could not be taken back (another app grabbed one): keep the proven trial.
+    if tuning.tun.is_some() {
+        // The trial doesn't carry the VPN, so any free ports do.
+        let ms = trial.verified_ms;
+        let r = async {
+            let free = free_ports(2)?;
+            start_on(bin, next, LocalInbound { socks_port: free[0], http_port: free[1], system_port: None, ..local }, routing, tuning, ms).await
+        }
+        .await;
+        return match r {
+            Ok(s) => {
+                trial.stop().await;
+                SwitchOutcome::Switched(s)
+            }
+            Err(error) => SwitchOutcome::Lost { trial, error },
+        };
+    }
     SwitchOutcome::Switched(trial)
 }

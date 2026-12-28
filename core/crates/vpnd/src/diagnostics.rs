@@ -110,6 +110,9 @@ pub fn windows_version() -> String {
 }
 
 pub fn downloads_dir() -> PathBuf {
+    #[cfg(target_os = "android")]
+    return vpn_core::android::exports();
+    #[cfg(not(target_os = "android"))]
     std::env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join("Downloads")).filter(|p| p.exists()).unwrap_or_else(std::env::temp_dir)
 }
 
