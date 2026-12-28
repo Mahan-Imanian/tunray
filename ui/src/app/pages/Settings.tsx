@@ -788,7 +788,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                 <label className="srow">
                   <span>
                     <b>{t('Find a split that works on its own')}</b>
-                    <small>{t('When a TLS server fails a test, it is tried again with the split and with F&F. What works is kept for that server on this network and used when it connects. Servers whose link sets its own split are left as they are.')}</small>
+                    <small>{t('When a TLS server fails a test, it is tried again with the split, with F&F and, on Windows 10 and 11, with a decoy that shows the network an allowed site first. What works is kept for that server on this network and used when it connects. Servers whose link sets its own split are left as they are.')}</small>
                   </span>
                   <Switch checked={settings?.try_splits ?? true} disabled={disabled} onCheckedChange={(v) => put({ try_splits: v })} aria-label={t('Find a split that works on its own')} className={SWITCH_CLS} />
                 </label>

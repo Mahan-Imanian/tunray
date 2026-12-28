@@ -29,8 +29,8 @@ export type ServerView = {
   speed_at?: number | null
   /** A Hysteria2 server that hops between the ports of a port list. */
   hops_ports?: boolean
-  /** How it gets past the filter on this network, found after it failed without it: the TLS split or F&F. */
-  split?: 'split' | 'ff' | null
+  /** How it gets past the filter on this network, found after it failed without it: the TLS split, F&F or a decoy. */
+  split?: 'split' | 'ff' | 'decoy' | null
   /** A TLS server whose link turns certificate checks off (insecure=1), so its certificate can be trusted instead. */
   can_pin?: boolean
   pinned?: boolean
@@ -228,7 +228,7 @@ export type Settings = {
   warp_scout?: boolean
   /** Real tests also move a little data each way, and fail servers whose data stalls. */
   check_flow?: boolean
-  /** A server that fails a real test is tried again with the TLS split and F&F, and what works is kept for it on that network. */
+  /** A server that fails a real test is tried again with the TLS split, F&F and a decoy, and what works is kept for it on that network. */
   try_splits?: boolean
   last_server?: string | null
   presets?: Preset[]

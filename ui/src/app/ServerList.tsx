@@ -100,7 +100,11 @@ const ServerRow = memo(function ServerRow({ s, index, count, top, active, select
         {s.security !== 'none' && <i>{s.security}</i>}
         <i>{s.transport}</i>
         {s.hops_ports && <i title={t('Changes port every few seconds, which makes it harder to block')}>{t('port hopping')}</i>}
-        {s.split && <i title={t('It failed on this network as it was, so it connects with its TLS hello split here')}>{s.split === 'ff' ? 'F&F' : t('split')}</i>}
+        {s.split === 'decoy' ? (
+          <i title={t('It failed on this network as it was, so the network is shown an allowed site first here')}>{t('decoy')}</i>
+        ) : (
+          s.split && <i title={t('It failed on this network as it was, so it connects with its TLS hello split here')}>{s.split === 'ff' ? 'F&F' : t('split')}</i>
+        )}
       </span>
       {/* For the mouse only: Enter connects from the keyboard, and an option can't hold a button for screen readers. */}
       <span className="act" aria-hidden>
