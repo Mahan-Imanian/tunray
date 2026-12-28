@@ -1162,6 +1162,11 @@ pub struct Daemon {
     /// What worked with WARP on each network, and the key of the one this PC is on.
     scout: std::sync::Mutex<crate::scout::Memory>,
     net_key: std::sync::Mutex<Option<String>>,
+    /// How often the network changed, and the change `net_key` is up to date with.
+    net_moves: std::sync::atomic::AtomicU64,
+    net_known: std::sync::atomic::AtomicU64,
+    /// Held while finding out which network this is.
+    learning: Mutex<()>,
     /// Test results of the networks the PC isn't on.
     net_results: std::sync::Mutex<net_results::NetResults>,
     /// Made once per install, so a network's key can't be worked back to its router's address without it.
@@ -1281,6 +1286,9 @@ impl Daemon {
             exit: Default::default(),
             scout: std::sync::Mutex::new(scout),
             net_key: Default::default(),
+            net_moves: Default::default(),
+            net_known: Default::default(),
+            learning: Default::default(),
             net_results: std::sync::Mutex::new(net_results),
             net_salt,
             rescuing: Default::default(),
@@ -1971,6 +1979,7 @@ impl Daemon {
     }
 
     pub async fn test(self: &Arc<Self>, ids: Option<Vec<String>>, kind: TestKind, concurrency: Option<usize>) -> Result<()> {
+        self.settle_network().await;
         let (profiles, cancel) = {
             let mut inner = self.inner.lock().await;
             let profiles: Vec<Profile> = inner.profiles.iter().filter(|p| ids.as_ref().is_none_or(|ids| ids.contains(&p.id))).cloned().collect();
@@ -2706,6 +2715,7 @@ impl Daemon {
 
     /// Starts a real test of the live server's group, at most 200 servers with the live one first, 4 at a time.
     async fn background_retest(self: &Arc<Self>) {
+        self.settle_network().await;
         let (profiles, cancel) = {
             let mut inner = self.inner.lock().await;
             let live = inner.session.as_ref().map(|s| s.profile.id.clone()).or_else(|| inner.vpn.as_ref().map(|v| v.0.id.clone()));
@@ -3874,6 +3884,7 @@ impl Daemon {
                         && *old != sig
                     {
                         me.reread_home();
+                        me.net_moves.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                         // The WARP scout learns which network this is soon after.
                         next_scout = next_scout.min(now + Duration::from_secs(5));
                         if me.inner.lock().await.phase == ConnPhase::On {
@@ -4521,6 +4532,7 @@ impl Daemon {
             if on {
                 // The app keeps showing it as on when the service couldn't be told.
                 self.svc_call(vpn_svc::proto::Request::DirectTest { addresses: Vec::new(), secs: 0 }).await?;
+                *self.direct.lock().unwrap_or_else(|e| e.into_inner()) = None;
                 self.push_log("info", "app", "The direct test is off".into());
             }
             self.broadcast_state().await;
@@ -4533,7 +4545,6 @@ impl Daemon {
             }
             let find = |id: &str| inner.profiles.iter().find(|p| p.id == id).cloned();
             let live = inner.vpn.as_ref().map(|v| v.0.clone()).context("VPN mode isn't on")?;
-                *self.direct.lock().unwrap_or_else(|e| e.into_inner()) = None;
             let entry = vpn_core::chain::dialled(&inner.with_entry(&live));
             (find(&id).context("That server is no longer in your list")?, [live, entry])
         };
