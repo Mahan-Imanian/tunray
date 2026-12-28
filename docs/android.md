@@ -29,8 +29,8 @@ Android asks you to allow installs from the app you open the APK with.
 - The map shows the countries of your servers with the delay of the fastest one
   in each. Tap a flag to connect there. The country comes from the flag, the
   country, the city or the country code in a server's name, and while you're
-  connected from the place your traffic leaves the internet. A server whose name
-  gives no country isn't on the map.
+  connected from the place your traffic leaves the internet. When a name gives no
+  country, a test reads it through the server.
 - The map also shows the state of the connection:
   - Testing: a line goes out to every country with servers. It turns solid when a
     server there answers, and the fastest one so far is filled. Below the map
@@ -94,17 +94,21 @@ transport, address and port you choose, without looking.
   speed, copy their links, or remove them together.
 - A server's menu shows its last delay and speed, and lets you copy its link,
   show it as a QR code for another phone, share it, edit it, or trust its
-  certificate when its link turns certificate checks off. WARP servers can
+  certificate when its link turns certificate checks off. **Check services** opens
+  Telegram, YouTube, Instagram and ChatGPT through the server and says which work.
+  A server behind Cloudflare can move to a Cloudflare address that works better on
+  your network. WARP servers can
   get a new IP address, look again for a way in on this network, or have their
   transport, address, port and site name changed by hand.
 - A subscription shows what is left of its data and days, with a button that
-  updates it. Its menu changes its address, User-Agent, name filter and entry
-  server (another server its connections go through first), copies its address,
+  updates it. Its menu changes its address, User-Agent, name filter, device id and
+  entry server (another server its connections go through first), copies its address,
   opens the provider's support or website links when it has them, and can remove
   it while keeping its servers.
 - **Settings › Advanced** sets the background retest interval, how many servers
   are tested at once and how long they get, how much a speed test downloads, how
-  long it may take and from where, the test address, how **Get past site
+  long it may take and from where, the test address, whether a test also checks
+  that data flows (about 100 KB per working server), how **Get past site
   filters** splits a message, multiplexing, and how much the engine logs.
 - **Settings › Get past site filters** splits the first TLS message, which can
   help where a network filters by site name. When a connection fails on such a
@@ -126,6 +130,10 @@ transport, address and port you choose, without looking.
   in yours does, and TunRay goes back once your group works again.
 - The VPN stays open while it moves, so apps don't fall back to your plain
   connection in between.
+- **Settings › Automatic switching** decides which countries and groups TunRay may
+  move to by itself. It never picks your own country unless you allow it, which
+  leaves out WARP too, since WARP keeps your country. A server you pick yourself
+  always connects.
 - When the phone loses its internet or changes networks, TunRay waits for the
   new one and checks the connection.
 - **Keep WARP working on every network** remembers which WARP addresses and
