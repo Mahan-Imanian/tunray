@@ -1095,6 +1095,8 @@ const dict: Record<string, string> = {
   'Type a site, address or app first': 'اول یک سایت، نشانی یا برنامه بنویسید',
   "Send random packets first": "اول چند بستهٔ تصادفی بفرست",
   "It helps on networks that recognise how a WireGuard connection starts.": "در شبکه‌هایی کمک می‌کند که شروع اتصال WireGuard را تشخیص می‌دهند.",
+  "Show an allowed site first (decoy)": "اول یک سایت مجاز نشان بده (طعمه)",
+  "It helps on networks that block connections by site name. Windows 10 and 11 only.": "در شبکه‌هایی کمک می‌کند که اتصال را از روی نام سایت می‌بندند. فقط در ویندوز 10 و 11.",
   "WARP doesn't answer on that port": "WARP روی این پورت پاسخ نمی‌دهد",
   "Start like a call (STUN)": "شروع شبیه تماس (STUN)",
   "Name": "نام",

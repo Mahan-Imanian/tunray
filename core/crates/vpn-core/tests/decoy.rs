@@ -47,10 +47,67 @@ fn a_marked_server_goes_through_the_relay_with_its_hello_whole() {
     check(&connect_config_tuned(&marked, &local, &Default::default(), &tuning).unwrap(), "proxy", "-");
     check(&tun_config(&marked, &local, &TunOptions { fragment: shaping.fragment.clone(), ..Default::default() }).unwrap(), "proxy", vpn_core::decoy::REAL_ADAPTER);
 
+    // A WARP server set to a decoy, on its own and as an entry.
+    let keys = vpn_core::warp::Keys { private_key: "a".into(), public_key: "b".into(), address: vec!["172.16.0.2/32".into()], reserved: vec![] };
+    let warp = vpn_core::warp::profile(&keys, "WARP", &vpn_core::warp::Options { http2: true, decoy: true, ..Default::default() });
+    let behind = vpn_core::chain::attach(&p, &warp);
+    assert!(vpn_core::decoy::needed(&warp) && vpn_core::decoy::needed(&behind) && !vpn_core::decoy::needed(&p));
+    for (server, tag) in [(&warp, "proxy"), (&behind, "proxy-via")] {
+        check(&connect_config_tuned(server, &local, &Default::default(), &tuning).unwrap(), tag, "-");
+        check(&tun_config(server, &local, &TunOptions::default()).unwrap(), tag, vpn_core::decoy::REAL_ADAPTER);
+    }
+
     assert!(swappable(&p) && !swappable(&marked), "two outbounds can't be swapped in place");
     assert!(!vpn_core::antifilter::with_shaping(&marked, &shaping).extra.contains_key("fm"));
+    assert!(Step::ladder(&warp, &Shaping::default()).is_empty(), "it has its decoy already");
     let pinned = vpn_core::decoy::pin(&marked, "203.0.113.7".parse().unwrap());
     assert!(vpn_core::decoy::marked(&pinned) && pinned.address == "203.0.113.7");
+}
+
+/// WARP's outbound against the filter. The lab isn't WARP, so nothing connects: server.py prints what the filter saw
+/// and that a hello got through behind it.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore]
+async fn warp_sends_its_hello_behind_the_decoy() {
+    let lab = std::env::var("DECOY_LAB").unwrap();
+    let bin = vpn_core::xray::core::CoreStore::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../cores")).active_binary().unwrap().1;
+    start();
+    use base64::Engine;
+    let (private, public) = vpn_core::warp::new_key().unwrap();
+    let text = |k: &[u8]| base64::engine::general_purpose::STANDARD.encode(k);
+    let keys = vpn_core::warp::Keys { private_key: text(&private), public_key: text(&public), address: vec!["172.16.0.2/32".into()], reserved: vec![] };
+    for decoy in [false, true] {
+        let o = vpn_core::warp::Options { http2: true, sni: "blocked.test".into(), decoy, address: lab.clone(), ..Default::default() };
+        let mut p = vpn_core::warp::profile(&keys, "WARP", &o);
+        p.port = 4443;
+        println!("decoy {decoy}: {:?}", vpn_core::connect::prove(&bin, &p, "http://probe.test/generate_204", &Default::default()).await.map_err(|e| format!("{e:#}")));
+    }
+}
+
+/// The short hello of WARP's sign-up against the filter. The lab answers it with VLESS, so past TLS it's no HTTP.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore]
+async fn a_short_hello_gets_through() {
+    let lab: std::net::IpAddr = std::env::var("DECOY_LAB").unwrap().parse().unwrap();
+    start();
+    let relay = vpn_core::decoy::relay().unwrap();
+    let to = || reqwest::Client::builder().danger_accept_invalid_certs(true).timeout(Duration::from_secs(8)).resolve("blocked.test", (lab, 4443).into());
+    let get = async |c: reqwest::ClientBuilder| format!("{:?}", c.build().unwrap().get("https://blocked.test:4443/").send().await.unwrap_err());
+    println!("as it is: {}", get(to().no_proxy()).await);
+    let through = get(to().proxy(reqwest::Proxy::all(format!("socks5://-:{}@127.0.0.1:{}", relay.pass, relay.port)).unwrap())).await;
+    println!("decoy: {through}");
+    assert!(through.contains("Parse"), "it got an answer inside TLS");
+}
+
+/// Asks Cloudflare for WARP keys.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore]
+async fn warp_gives_keys_behind_the_decoy() {
+    start();
+    let started = Instant::now();
+    let keys = vpn_core::warp::register_decoy(false).await.map(|_| "keys");
+    println!("{keys:?} in {:?}", started.elapsed());
+    keys.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread")]

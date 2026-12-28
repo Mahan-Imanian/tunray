@@ -37,7 +37,7 @@ export type ServerView = {
   cdn?: boolean
   /** A Cloudflare WARP MASQUE server: HTTP/2 over TCP or HTTP/3 over QUIC, the TLS name the network sees, WARP's
    * IPv6 address instead of its IPv4 one, and a STUN request ahead of HTTP/3. */
-  warp?: { http2: boolean; sni: string; ipv6?: boolean; opener?: boolean; stun?: boolean; wireguard?: boolean; second?: boolean; port?: number; address?: string } | null
+  warp?: { http2: boolean; sni: string; ipv6?: boolean; opener?: boolean; stun?: boolean; decoy?: boolean; wireguard?: boolean; second?: boolean; port?: number; address?: string } | null
   /** The country sites see through it, once read. */
   country?: string
   /** The switching rules leave it out, so only the user connects to it. */
@@ -290,8 +290,8 @@ export type Request =
   | { type: 'update_subs'; ids: string[] | null }
   | { type: 'edit_sub'; id: string; name?: string | null; url?: string | null; auto?: boolean | null; user_agent?: string | null; filter?: string | null; entry?: string | null; device_id?: boolean | null }
   | { type: 'remove_sub'; id: string; servers: boolean }
-  | { type: 'add_warp'; name: string; http2: boolean; sni: string; ipv6: boolean; opener: boolean; stun: boolean; wireguard: boolean; port: number; address: string }
-  | { type: 'edit_warp'; id: string; http2: boolean; sni: string; ipv6: boolean; opener: boolean; stun: boolean; wireguard: boolean; port: number; address: string }
+  | { type: 'add_warp'; name: string; http2: boolean; sni: string; ipv6: boolean; opener: boolean; stun: boolean; decoy: boolean; wireguard: boolean; port: number; address: string }
+  | { type: 'edit_warp'; id: string; http2: boolean; sni: string; ipv6: boolean; opener: boolean; stun: boolean; decoy: boolean; wireguard: boolean; port: number; address: string }
   /** `id`: a WARP server to repair. */
   | { type: 'scan_warp'; id?: string }
   | { type: 'cancel_warp_scan' }

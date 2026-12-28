@@ -1095,6 +1095,8 @@ const dict: Record<string, string> = {
   'Type a site, address or app first': '请先输入网站、地址或应用',
   "Send random packets first": "先发送随机数据包",
   "It helps on networks that recognise how a WireGuard connection starts.": "适用于能识别 WireGuard 连接开头的网络。",
+  "Show an allowed site first (decoy)": "先显示一个允许的网站（诱饵）",
+  "It helps on networks that block connections by site name. Windows 10 and 11 only.": "适用于按网站名称封锁连接的网络。仅限 Windows 10 和 11。",
   "WARP doesn't answer on that port": "WARP 不在该端口应答",
   "Start like a call (STUN)": "以通话方式开始 (STUN)",
   "Name": "名称",
