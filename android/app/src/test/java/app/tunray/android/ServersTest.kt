@@ -7,7 +7,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Bundle
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,11 +14,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
@@ -31,7 +33,8 @@ import app.tunray.android.engine.Server
 import app.tunray.android.engine.Snapshot
 import app.tunray.android.engine.Testing
 import app.tunray.android.ui.AppModel
-import app.tunray.android.ui.LocalMessages
+import app.tunray.android.ui.LocalNotes
+import app.tunray.android.ui.NotesHost
 import app.tunray.android.ui.Page
 import app.tunray.android.ui.ServersContent
 import app.tunray.android.ui.Sheet
@@ -76,18 +79,29 @@ class ServersTest {
         assertTrue(compose.onNodeWithText("Added 1 server").getUnclippedBoundsInRoot().bottom < compose.onNodeWithText(t("Connect")).getUnclippedBoundsInRoot().top)
     }
 
-    private fun top(name: String) = compose.onNodeWithText(name).getUnclippedBoundsInRoot().top
+    private fun row(name: String) = compose.onNode(hasText(name) and hasClickAction())
 
-    @Test fun `rows stay where they are until the test is over`() {
-        var s by mutableStateOf(Snapshot(listOf(server("one", 100), server("two", 200)), testing = Testing("real", 0, 2)))
+    private fun top(name: String) = row(name).getUnclippedBoundsInRoot().top
+
+    @Test fun `rows change places as results come in`() {
+        val then = System.currentTimeMillis() + 1_000
+        val (a, b, c) = listOf(server("one", 100), server("two", 200), server("three", 300))
+        var s by mutableStateOf(Snapshot(listOf(a, b, c), testing = Testing("real", 0, 3)))
         compose.setContent { TunRayTheme(false) { ServersContent(model, s, Status.Off, Pick()) } }
         assertTrue(top("one") < top("two"))
-        s = s.copy(servers = listOf(server("one", 900), server("two", 50)), testing = Testing("real", 2, 2))
+        s = s.copy(servers = listOf(a, b, server("three", 250).copy(testedAt = then)), testing = Testing("real", 1, 3))
         compose.waitForIdle()
-        assertTrue("moved during the test", top("one") < top("two"))
-        s = s.copy(testing = null)
+        assertTrue("a result goes above the ones still waiting", top("three") < top("one"))
+        s = s.copy(servers = listOf(a, server("two", 50).copy(testedAt = then), s.servers[2]), testing = Testing("real", 2, 3))
         compose.waitForIdle()
-        assertTrue("not sorted after it", top("two") < top("one"))
+        assertTrue("a faster one goes above it", top("two") < top("three"))
+        row("three").performTouchInput { down(center) }
+        s = s.copy(servers = listOf(server("one", 10).copy(testedAt = then), s.servers[1], s.servers[2]), testing = Testing("real", 3, 3))
+        compose.waitForIdle()
+        assertTrue("moved under a finger", top("two") < top("one"))
+        row("three").performTouchInput { cancel() }
+        compose.waitForIdle()
+        assertTrue(top("one") < top("two"))
     }
 
     @Test fun `a tap on a server connects and shows it on Home`() {
@@ -95,7 +109,7 @@ class ServersTest {
         model.onConnect = { connects++ }
         val s = Snapshot(listOf(server("one", 100), server("two", 200)))
         app.tunray.android.engine.Engine.state.value = s
-        compose.setContent { TunRayTheme(false) { Column { SnackbarHost(model.snackbar); ServersContent(model, s, Status.Off, Pick()) } } }
+        compose.setContent { TunRayTheme(false) { Column { NotesHost(model.notes, true); ServersContent(model, s, Status.Off, Pick()) } } }
         compose.onNodeWithText("two").performClick()
         assertEquals(Pick("A", "two"), Prefs.pick.value)
         assertEquals(1, connects)
@@ -184,7 +198,7 @@ class ServersTest {
     }
 
     @Test fun `a message shows on the open sheet`() {
-        compose.setContent { TunRayTheme(false) { CompositionLocalProvider(LocalMessages provides model.snackbar) { Sheet({}, "Menu") {} } } }
+        compose.setContent { TunRayTheme(false) { CompositionLocalProvider(LocalNotes provides model.notes) { Sheet({}, "Menu") {} } } }
         model.say("Renamed")
         compose.waitForIdle()
         compose.onNodeWithText("Renamed").assertExists()

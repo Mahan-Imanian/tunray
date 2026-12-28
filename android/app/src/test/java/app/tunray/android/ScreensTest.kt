@@ -131,6 +131,12 @@ class ScreensTest(private val name: String, private val size: String, private va
             n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(out)
             out.firstOrNull()?.takeIf { l -> l.multiParagraph.didExceedMaxLines || (0 until l.lineCount).any(l::isLineEllipsized) }?.layoutInput?.text?.text
         }
+        val short = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes().mapNotNull { n ->
+            val out = mutableListOf<TextLayoutResult>()
+            n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(out)
+            out.firstOrNull()?.takeIf { l -> l.lineCount > 1 && (l.getLineRight(l.lineCount - 1) - l.getLineLeft(l.lineCount - 1)) < .35f * (0 until l.lineCount).maxOf { l.getLineRight(it) - l.getLineLeft(it) } }?.layoutInput?.text?.text
+        }
+        if (short.isNotEmpty()) java.io.File("build/screens/short.txt").appendText(short.joinToString("") { "$name-$screen: $it\n" })
         if (cut.isNotEmpty()) java.io.File("build/screens/cut.txt").appendText(cut.joinToString("") { "$name-$screen: $it\n" })
         assertEquals("$name-$screen", emptyList<String>(), bad)
     }
@@ -155,16 +161,16 @@ class ScreensTest(private val name: String, private val size: String, private va
     }
 
     @Test fun homeTesting() = shot("home-testing") {
-        HomeContent(model, it, HomeState(demo.copy(conn = Conn(Phase.Connecting), testing = Testing("real", 3, 5)), Status.Connecting, Link.Wifi, home = "IR", race = Race(3, 5, demo.servers.take(2), setOf("4"), listOf(demo.servers[1], demo.servers[3], demo.servers[0]), listOf(demo.servers[2], demo.servers[7]))))
+        HomeContent(model, it, HomeState(demo.copy(conn = Conn(Phase.Connecting), testing = Testing("real", 3, 5)), Status.Connecting, Link.Wifi, home = "IR", race = Race(3, 5, demo.servers.take(2), setOf("4"))))
     }
 
     @Test fun homeTestAll() = shot("home-test-all") {
-        HomeContent(model, it, HomeState(demo.copy(conn = Conn(Phase.On, "1", traffic = Totals(1, 1)), testing = Testing("real", 4, 9)), Status.On, Link.Wifi, home = "IR", race = Race(4, 9, listOf(demo.servers[5], demo.servers[0], demo.servers[1], demo.servers[2]), arrived = listOf(demo.servers[2], demo.servers[0], demo.servers[1], demo.servers[5]), waiting = listOf(demo.servers[4], demo.servers[7], demo.servers[8]))))
+        HomeContent(model, it, HomeState(demo.copy(conn = Conn(Phase.On, "1", traffic = Totals(1, 1)), testing = Testing("real", 4, 9)), Status.On, Link.Wifi, home = "IR", race = Race(4, 9, listOf(demo.servers[5], demo.servers[0], demo.servers[1], demo.servers[2]))))
     }
 
     @Test fun homeTestOver() = shot("home-test-over") {
         val answered = listOf(demo.servers[8], demo.servers[5], demo.servers[0], demo.servers[1], demo.servers[2])
-        HomeContent(model, it, HomeState(demo, Status.Off, Link.Wifi, home = "IR", race = Race(7, 7, answered, arrived = answered.reversed())))
+        HomeContent(model, it, HomeState(demo, Status.Off, Link.Wifi, home = "IR", race = Race(7, 7, answered)))
     }
 
     @Test fun homeReconnecting() = shot("home-reconnecting") {
@@ -187,6 +193,50 @@ class ScreensTest(private val name: String, private val size: String, private va
     }
 
     @Test fun sheetSpeed() = sheet("sheet-speed") { app.tunray.android.ui.SpeedSheet((1..42).map { "$it" }, true, {}) {} }
+
+    @Test fun serversSpeed() {
+        model.open(Tab.Servers)
+        Engine.asked = setOf("1", "2", "3", "4", "8")
+        Engine.speedNow.value = app.tunray.android.engine.LiveSpeed("3", 3_900_000)
+        val now = System.currentTimeMillis()
+        val list = demo.servers.map { s -> when (s.id) { "1" -> s.copy(speedAt = now + 1); "2" -> s.copy(speedAt = now + 2); else -> s } }
+        shot("servers-speed") { ServersContent(model, demo.copy(servers = list, testing = Testing("speed", 2, 5)), Status.Off, Pick("Alpha"), it) }
+        Engine.speedNow.value = null
+    }
+
+    @Test fun notes() {
+        model.open(Tab.Servers)
+        model.notes.show(app.tunray.android.ui.Note(t("You're on the fastest server"), tone = app.tunray.android.ui.Tone.Good, icon = R.drawable.ic_bars))
+        shot("note") { ServersContent(model, demo, Status.Off, Pick("Alpha"), it) }
+    }
+
+    @Test fun noteUndo() {
+        model.open(Tab.Rules)
+        model.undoable(t("Rule removed")) {}
+        shot("note-undo") { RulesContent(model, Routing(), presets, AppMode.All, 0) }
+    }
+
+    @Test fun noteFailed() {
+        model.notes.show(app.tunray.android.ui.Note(t("No server answered"), t("Your servers may be blocked on this network. Update the subscription, or try another group or network."), app.tunray.android.ui.Tone.Bad))
+        shot("note-failed") { HomeContent(model, it, HomeState(demo, Status.Off, Link.Wifi, home = "IR")) }
+    }
+
+    @Test fun subscriptions() {
+        model.open(Tab.Settings)
+        val more = Sub("s2", "Second provider", "https://sub.example.org/x", System.currentTimeMillis() - 86_400_000, count = 40, auto = false, entry = "6", filter = "DE|NL")
+        shot("subscriptions") { app.tunray.android.ui.SubsContent(model, demo.copy(subs = listOf(demo.subs[0].copy(url = "https://panel.example.com/sub"), more))) }
+    }
+
+    @Test fun ports() {
+        model.open(Tab.Settings)
+        val s = JsonObject(mapOf("fixed_ports" to JsonPrimitive(true), "allow_lan" to JsonPrimitive(true)))
+        shot("ports") { app.tunray.android.ui.PortsContent(model, s, Conn(Phase.On, "1", socks = "127.0.0.1:10880", http = "127.0.0.1:10881", auth = "user:made-up"), "192.0.2.8") }
+    }
+
+    @Test fun privacy() {
+        model.open(Tab.Settings)
+        shot("privacy") { app.tunray.android.ui.PrivacyScreen(model) }
+    }
 
     @Test fun servers() {
         model.open(Tab.Servers)

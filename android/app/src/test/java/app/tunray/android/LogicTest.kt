@@ -188,42 +188,6 @@ class LogicTest {
         assertEquals("C", other.servers[1].name)
     }
 
-    @Test fun `the wheel keeps results in the order they came`() {
-        fun s(id: String, ms: Int? = null) = Server(id, id, real = ms?.let { Outcome("ok", it) })
-        val reel = app.tunray.android.ui.Reel()
-        reel.take(Race(0, 4, waiting = listOf(s("a"), s("b"), s("c"), s("d"))))
-        assertEquals(0, reel.landed)
-        // The answer of a card in sight lands on that card, though another came first.
-        reel.take(Race(2, 4, arrived = listOf(s("b", 9), s("a", 5)), waiting = listOf(s("c"), s("d"))))
-        assertEquals(listOf("a", "b", "c", "d"), reel.cards.map { it.id })
-        assertEquals(2, reel.landed)
-        reel.take(Race(3, 4, arrived = listOf(s("b", 9), s("a", 5), s("d", 7)), waiting = listOf(s("c"))))
-        assertEquals(listOf("a", "b", "d", "c"), reel.cards.map { it.id })
-        // Cards further on stay where they are when one of them answers early.
-        val many = (0 until 26).map { "${Char(97 + it)}" }
-        reel.take(Race(0, 26, waiting = many.map { s(it) }))
-        reel.take(Race(1, 26, arrived = listOf(s("p", 9)), waiting = (many - "p").map { s(it) }))
-        assertEquals("p" + "bcdefghijklmno" + "a" + "qrstuvwxyz", reel.cards.joinToString("") { it.id })
-        // Before the first answer the wheel rolls, and the results start with the card it came to.
-        reel.take(Race(0, 26, waiting = many.map { s(it) }))
-        reel.at.floatValue = 3.2f
-        reel.take(Race(1, 26, arrived = listOf(s("d", 9)), waiting = (many - "d").map { s(it) }))
-        assertEquals("defghijklmnopqrstuvwxyzabc", reel.cards.joinToString("") { it.id })
-        assertEquals(.2f, reel.at.floatValue, .01f)
-        // Another test starts from nothing.
-        reel.take(Race(1, 2, arrived = listOf(s("x", 3))))
-        assertEquals(listOf("x"), reel.cards.map { it.id })
-    }
-
-    @Test fun `servers still to come are known only when the count fits`() {
-        val list = (1..5).map { Server("$it", "$it", if (it < 4) "A" else "B", testedAt = if (it == 1) 2_000L else 1L, real = Outcome("ok", 5)) }
-        assertEquals(listOf("2", "3"), raceOf(Snapshot(list, testing = Testing("real", 1, 3)), 1_000)!!.waiting.map { it.id })
-        assertEquals(4, raceOf(Snapshot(list, testing = Testing("real", 1, 5)), 1_000)!!.waiting.size)
-        assertEquals(0, raceOf(Snapshot(list, testing = Testing("real", 1, 4)), 1_000)!!.waiting.size)
-        // Or when it is what the app asked for.
-        assertEquals(listOf("2", "4", "5"), raceOf(Snapshot(list, testing = Testing("real", 1, 4)), 1_000, setOf("1", "2", "4", "5"))!!.waiting.map { it.id })
-    }
-
     @Test fun `likely servers are asked first`() {
         val servers = listOf(Server("dead", "d", real = Outcome("failed")), Server("new", "n"), Server("slow", "s", real = Outcome("ok", 400)), Server("quick", "q", real = Outcome("ok", 60)), Server("other", "o"))
         assertEquals(listOf("quick", "slow", "new", "dead"), likelyFirst(servers, listOf("dead", "new", "slow", "quick")))
@@ -293,5 +257,64 @@ class LogicTest {
         assertEquals("NL", server("1").copy(country = "NL").land)
         assertEquals("DE", server("1").copy(name = "Frankfurt 1", country = "NL").land)
         assertEquals(null, server("1").land)
+    }
+
+    @Test fun `an address gives its country, before a name or a test does`() {
+        assertEquals(1L * 256 * 256 * 256 + 2, literal("1.0.0.2"))
+        assertEquals(listOf(null, null, null), listOf("example.com", "1.2.3", "1.2.3.256").map(::literal))
+        // Two countries: 5 to 9 is DE, 300 to 301 is NL.
+        val table = byteArrayOf(2) + "DENL".toByteArray() + byteArrayOf(5, 4, 0, (290 % 128 + 128).toByte(), 2, 1, 1)
+        assertEquals(mapOf(5L to "DE", 9L to "DE", 300L to "NL"), countriesIn(table, listOf(4, 5, 9, 10, 299, 300, 302)))
+        assertEquals("FI", server("1").copy(near = "FI").land)
+        assertEquals("NL", server("1").copy(country = "NL", near = "FI").land)
+    }
+
+    @Test fun `the table in the app knows large networks`() {
+        val table = java.io.File("src/main/assets/places.bin").readBytes()
+        val at = listOf("8.8.8.8", "168.119.0.1", "10.0.0.1").associateWith { literal(it)!! }
+        val found = countriesIn(table, at.values)
+        assertEquals(listOf("US", "DE", null), at.values.map { found[it] })
+    }
+
+    @Test fun `a line of traffic flows without a jump`() {
+        val drift = app.tunray.android.ui.Drift()
+        drift.take(1, 60_000f)
+        assertEquals(0f, drift.behind)
+        drift.take(2, 1_000_000f)
+        assertEquals("a burst doesn't change the height at once", 60_000f, drift.most)
+        var last = drift.behind
+        repeat(60) {
+            drift.step(1 / 60f, 1_000_000f)
+            assertTrue(last - drift.behind in 0f..0.03f)
+            last = drift.behind
+        }
+        assertTrue(drift.behind < .2f && drift.most > 900_000f)
+    }
+
+    @Test fun `a speed keeps its unit when asked to`() {
+        assertEquals("400 Kbps", speed(50_000))
+        assertEquals("0.4 Mbps", speed(50_000, true))
+    }
+
+    @Test fun `a name filter counts what it keeps`() {
+        val names = listOf("Germany 1", "NL 2", "France")
+        assertEquals(listOf(3, 2, 1, null), listOf("", "germany|nl", "!germany|nl", "(").map { app.tunray.android.ui.keptBy(it, names) })
+    }
+
+    @Test fun `servers under test are known only when the count fits`() {
+        val list = (1..5).map { Server("$it", "$it", if (it < 4) "A" else "B", testedAt = if (it == 1) 2_000L else 1L, real = Outcome("ok", 5)) }
+        fun wait(done: Int, total: Int, asked: Set<String> = emptySet()) = underTest(Snapshot(list, testing = Testing("real", done, total)), 1_000, asked)
+        assertEquals(setOf("2", "3"), wait(1, 3))
+        assertEquals(4, wait(1, 5).size)
+        assertEquals(emptySet<String>(), wait(1, 4))
+        assertEquals("or when it is what the app asked for", setOf("2", "4", "5"), wait(1, 4, setOf("1", "2", "4", "5")))
+    }
+
+    @Test fun `results rise to their place while a test runs`() {
+        val list = listOf(server("dead").copy(real = Outcome("failed")), server("new"), server("slow").copy(real = Outcome("ok", 400)), server("wait").copy(real = Outcome("ok", 10)), server("quick").copy(real = Outcome("ok", 60)))
+        assertEquals(listOf("quick", "slow", "wait", "new", "dead"), list.ranked(Order.Delay, setOf("wait"), null).map { it.id })
+        assertEquals("the one in use stays on top", listOf("slow", "quick", "wait", "new", "dead"), list.ranked(Order.Delay, setOf("wait"), "slow").map { it.id })
+        val sped = listOf(server("a").copy(speed = Outcome("ok", bytesPerSec = 5)), server("b"), server("c").copy(speed = Outcome("ok", bytesPerSec = 9)), server("d"))
+        assertEquals(listOf("c", "a", "d", "b"), sped.ranked(Order.Speed, setOf("d"), null).map { it.id })
     }
 }
