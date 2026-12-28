@@ -50,8 +50,9 @@ check says nothing and the delay stands. Failover races and the look back at a
 group that was left skip the check, since they need the fastest answer.
 
 A TLS or REALITY server over TCP that fails the first try gets its second
-try three ways at once, each in its own Xray: as it is, with the plain split
-of the TLS hello, and with F&F for TLS servers (`antifilter::Step`). Only
+try several ways at once, each in its own Xray: as it is, with the plain split
+of the TLS hello, and for TLS servers with F&F and with a decoy
+(`antifilter::Step`). Only
 ways that change how it's dialled under the current settings run. The first
 that works in that order is saved with the server's result, and from then on
 every core gets the server that way (`Inner::ready`): tests, connects,
@@ -437,6 +438,41 @@ masks with known settings (`packets`, `length`, `delay`, `lengths`, `delays`,
 other cores. `cs` becomes `cipherSuites` and `cp` becomes `curvePreferences`.
 One set of splits goes on a connection: the link's own, then F&F, then
 **Split the TLS hello**.
+
+**A decoy** (`vpn-core/src/decoy`) is for networks that block a server by the
+name in its TLS hello. The method is patterniha's and parsa222's, Decoy222 in
+PattN. TunRay has its own implementation of it beside an unchanged Xray, on
+Windows 10 1703 and later, with no driver and no administrator rights:
+
+1. Xray dials through a SOCKS outbound (`sockopt.dialerProxy`) to a relay on
+   loopback, inside the engine, or inside the service in VPN mode. The relay
+   has a random password and passes on nothing but connections that start with
+   a TLS hello.
+2. While the relay's connection opens, 32 more connections to the same
+   address, with TTLs from 1 to 32, find how many hops away the server is. If
+   none gets there, TTLs 33 to 64 are tried. The answer is kept in memory for
+   6 hours.
+3. The relay cuts the real hello into TLS records, so that one ends at the
+   length of the decoy, a hello for `chatgpt.com`, and the real name is in two
+   records.
+4. With a send buffer of 0, Windows sends straight from the relay's memory. It
+   sends the decoy with a TTL 2 hops short of the server. Once Windows counts
+   the bytes as sent, and 30 ms later, the relay writes the first part of the
+   real hello over them, puts the TTL back and sends the rest in 3 packets.
+5. The server reports the first part as missing, and Windows sends that memory
+   again, now with the real bytes.
+
+If the server answers the decoy itself, the TTL goes down by one and the relay
+tries again. For a server on one of Cloudflare's addresses and ports, it tries
+`188.114.99.0` first, then the server's own address, then both again with
+150 ms in step 4. A new try starts after 900 ms without an answer, the first
+answer wins, and the way that worked goes first next time. The kill switch
+lets the service out but not the engine, so while VPN mode runs with it on, the
+engine doesn't test servers with a decoy. A service older than protocol version
+10 has no relay, and the engine refuses that start with a reason.
+
+`vpn-core/tests/decoy.rs` tests all of it against a filter in a Linux VM or
+WSL (`decoy_lab/up.sh`).
 
 **Default TLS fingerprint** fills `tlsSettings.fingerprint` for TLS servers
 whose link names none, when a config is built. It is never saved to the
@@ -851,7 +887,11 @@ following redirects; 403 and 451 count as refusing the country
 (`tester::check_services`). **Find a clean Cloudflare address** starts one
 Xray with the server at 96 addresses from Cloudflare's published IPv4 ranges
 (`cfscan::RANGES`), keeping its domain as SNI and Host, and runs the normal
-real test through each. It makes no other
+real test through each. A server tried or dialled with a decoy gets the
+connections that measure its distance and a TLS hello naming `chatgpt.com`,
+and one behind Cloudflare is also dialled at `188.114.99.0`. Nothing is sent to
+ChatGPT. The names of such servers are looked up by Windows, or over HTTPS as
+above. TunRay makes no other
 requests: no telemetry, accounts or other IP lookups. A subscription download
 carries a device id only when **Send a device id** is on for it.
 

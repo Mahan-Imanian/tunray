@@ -476,12 +476,22 @@ filter them. Leave them off unless servers fail only on such a network.
 
 - **Find a split that works on its own** (on by default): when a TLS or
   REALITY server fails a test, its second try runs as it is, with **Split the
-  TLS hello** and, for TLS servers, with F&F, all at once. The first of those
-  that works, in that order, is kept for that server on this network and used
-  whenever it connects there, and the server shows a **split** or **F&F** tag.
+  TLS hello** and, for TLS servers, with F&F and a decoy, all at once. The
+  first of those that works, in that order, is kept for that server on this
+  network and used whenever it connects there, and the server shows a
+  **split**, **F&F** or **decoy** tag.
   A later test that finds it working as it is clears it. Servers whose link
   brings its own splits, and servers behind an entry server, are left as they
   are.
+
+A **decoy** helps where the network blocks a server by its name. TunRay first
+sends a TLS hello for `chatgpt.com`, which networks in Iran let through on
+Cloudflare's addresses as of December 2026. It is made to end before the
+server, so only the network sees it, and the real connection follows. It works
+for TLS servers over TCP on Windows 10 (1703) and 11, without a driver or
+administrator rights. VPN mode needs the TunRay service from the same version.
+While VPN mode runs with the kill switch on, servers aren't tried with a
+decoy, because the kill switch blocks those tests.
 
 Links from PattN, PattNG and Free-Configs keep the splits (`fm`), cipher
 suites (`cs`), curves (`cp`) and `unsafe` fingerprint they carry, and so do
