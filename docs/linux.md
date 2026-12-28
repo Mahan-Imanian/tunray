@@ -48,6 +48,9 @@ firewall rules stay as they are.
   machines and a shared hotspot.
 - The block ends if the service itself is killed, as on Windows, so a crash can't
   leave the PC without internet for good.
+- **Settings › Connection › Test a server outside VPN mode** opens one server's
+  addresses for 10 minutes and nothing else, as on Windows. Its firewall rules
+  are checked, but it hasn't been tried with a real server on Linux yet.
 
 ## Different from Windows
 

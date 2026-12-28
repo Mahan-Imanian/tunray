@@ -27,7 +27,9 @@ time. Open **System Settings › Privacy & Security** and choose **Open Anyway**
 - In-app updates start with the first release that has Mac files.
 - OpenVPN is built from the same pinned source as the Windows one, with OpenSSL,
   LZO and LZ4 built in.
-- The kill switch uses macOS's own firewall, pf.
+- The kill switch uses macOS's own firewall, pf. **Test a server outside VPN
+  mode** opens one server's addresses in it for 10 minutes. It hasn't been
+  tried on a Mac yet.
 
 ## Where things are
 
