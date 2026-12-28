@@ -64,21 +64,36 @@ mod local {
 
     /// The key file: 32 bytes for the cipher and 32 for the check, made on first use.
     fn key(dir: &Path) -> Result<[u8; 64]> {
+        static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
         let path = dir.join("secret.key");
         let mut key = [0u8; 64];
-        if let Ok(mut f) = std::fs::File::open(&path) {
-            f.read_exact(&mut key)?;
-            return Ok(key);
+        match std::fs::read(&path) {
+            Ok(bytes) if bytes.len() == key.len() => {
+                key.copy_from_slice(&bytes);
+                return Ok(key);
+            }
+            // Cut short by a power loss. Nothing can be read with it any more.
+            Ok(_) => std::fs::remove_file(&path)?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.into()),
         }
         std::fs::create_dir_all(dir)?;
         rand::fill(&mut key[..]);
-        match std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&path) {
-            Ok(mut f) => f.write_all(&key)?,
-            // Another thread made it first.
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => std::fs::File::open(&path)?.read_exact(&mut key)?,
-            Err(e) => return Err(e.into()),
+        // Written whole beside its place first, so nobody ever reads half a key.
+        let new = dir.join(format!("secret.{:016x}.new", rand::random::<u64>()));
+        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&new)?;
+        let placed = f.write_all(&key).and_then(|()| f.sync_all()).and_then(|()| std::fs::hard_link(&new, &path));
+        let _ = std::fs::remove_file(&new);
+        match placed {
+            Ok(()) => Ok(key),
+            // Another program made it first.
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                std::fs::File::open(&path)?.read_exact(&mut key)?;
+                Ok(key)
+            }
+            Err(e) => Err(e.into()),
         }
-        Ok(key)
     }
 
     fn check(key: &[u8; 64], data: &[u8]) -> Hmac<Sha256> {
@@ -127,6 +142,8 @@ mod local {
             let p = protect(&a, "hunter2 with spaces").unwrap();
             assert!(is_protected(&p) && !p.contains("hunter2"));
             assert_eq!(unprotect(&a, &p).unwrap(), "hunter2 with spaces");
+            std::fs::create_dir_all(&b).unwrap();
+            std::fs::write(b.join("secret.key"), "half").unwrap();
             assert!(unprotect(&b, &p).is_err() && unprotect(&a, "plain").is_err());
             use std::os::unix::fs::PermissionsExt;
             assert_eq!(std::fs::metadata(a.join("secret.key")).unwrap().permissions().mode() & 0o777, 0o600);
