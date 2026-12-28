@@ -23,13 +23,10 @@ private fun rangeFits(text: String): Boolean {
     }
 }
 
-/** Something a rule can match: a site, an address or a range. The engine has the last word. */
 fun looksLikeSite(text: String) = rangeFits(text.trim()) && Regex("""^(https?://|domain:|full:|keyword:)?[\p{L}\p{N}.*_:/?=&%\[\]-]*[\p{L}\p{N}][\p{L}\p{N}.*_:/?=&%\[\]-]*$""", RegexOption.IGNORE_CASE).matches(text.trim())
 
-/** A test result older than this says little about the server now. */
 const val FRESH_MS = 10 * 60_000L
 
-/** What the connection is doing, as the app names it. */
 enum class Status { Off, Connecting, On, Reconnecting, Blocked }
 
 /**
@@ -68,7 +65,6 @@ fun planOf(sub: Sub?, now: Long): Plan? {
 
 fun List<Server>.inGroup(group: String) = if (group.isEmpty()) this else filter { it.group == group }
 
-/** Working servers first, the fastest on top, then the untested, then the failed. */
 enum class Order { Delay, Speed, Name, Given }
 
 enum class Show { All, Working, Untested, Failed }
@@ -89,8 +85,8 @@ fun List<Server>.ordered(by: Order) = when (by) {
 
 fun List<Server>.byDelay() = sortedWith(compareBy({ if (it.real?.ok == true) 0 else if (it.real == null) 1 else 2 }, { it.real?.ms ?: Int.MAX_VALUE }))
 
-/** The country in its name, or else the one a test found its traffic comes out in. */
-val Server.land: String? get() = countryOf(name) ?: country
+/** The country in its name, or else the one a test found its traffic comes out in, or else the one it stands in. */
+val Server.land: String? get() = countryOf(name) ?: country ?: near
 
 /** Servers TunRay may pick by itself. When the switching rules leave none, all of them, since the user asked to connect. */
 fun List<Server>.open() = filter { !it.byHand }.ifEmpty { this }
@@ -100,24 +96,20 @@ fun List<Server>.usable() = filter { !it.vpnOnly }
 
 sealed interface Choice {
     data class Go(val id: String) : Choice
-    /** Nothing recent to go by: test these and take the fastest that answers. */
     data class Test(val ids: List<String>) : Choice
     data object None : Choice
 }
 
-/** The server a tap on Connect should use. */
 fun choose(servers: List<Server>, pick: Pick, now: Long): Choice {
     val usable = servers.usable()
     pick.server?.let { id -> if (usable.any { it.id == id }) return Choice.Go(id) }
     val group = usable.inGroup(pick.group).ifEmpty { usable }.open()
     if (group.isEmpty()) return Choice.None
     if (group.size == 1) return Choice.Go(group[0].id)
-    // An older result that was quicker than the fresh ones is worth another test.
     val best = group.filter { it.real?.ok == true }.sortedByDescending { it.testedAt ?: 0 }.minByOrNull { it.real?.ms ?: Int.MAX_VALUE }
     return if (best != null && now - (best.testedAt ?: 0) < FRESH_MS) Choice.Go(best.id) else Choice.Test(group.map { it.id })
 }
 
-/** The fastest of these that answered its last test. */
 fun fastest(servers: List<Server>, ids: Collection<String>): Server? =
     servers.filter { it.id in ids && it.real?.ok == true }.minByOrNull { it.real?.ms ?: Int.MAX_VALUE }
 
@@ -130,7 +122,6 @@ fun likelyFirst(servers: List<Server>, ids: Collection<String>): List<String> {
 @Immutable
 data class Group(val name: String, val servers: List<Server>, val sub: Sub?)
 
-/** Groups in the order their first server appears, with the subscription that fills them. */
 fun groupsOf(s: Snapshot): List<Group> {
     val by = s.servers.groupBy { it.group }
     val filled = by.map { (name, list) -> Group(name, list, s.subs.firstOrNull { it.name == name }) }
@@ -160,10 +151,10 @@ fun bytes(n: Long): String {
 /** Earlier times are missing data, not real dates (the start of 2020). */
 const val SANE_TIME = 1_577_836_800_000L
 
-/** Live throughput in the same unit as speed tests. */
-fun speed(n: Long): String {
+/** Live throughput in the same unit as speed tests. With [mega] a small one is in megabits too, so the unit doesn't flip to and fro. */
+fun speed(n: Long, mega: Boolean = false): String {
     val bits = n * 8
-    return if (bits < 1_000_000) "${bits / 1000} ${unit("Kbps")}" else "${mbps(n)} ${unit("Mbps")}"
+    return if (!mega && bits < 1_000_000) "${bits / 1000} ${unit("Kbps")}" else "${mbps(n)} ${unit("Mbps")}"
 }
 
 /** Megabits a second, the unit speed tests use. */
@@ -197,26 +188,45 @@ fun looksImportable(text: String): Boolean {
         (s.length > 60 && Regex("""^[A-Za-z0-9+/=_\-\s]+$""").matches(s))
 }
 
-/** One http(s) address on its own is a subscription. */
 fun subscriptionUrl(text: String) = text.trim().takeIf { Regex("""^https?://\S+$""", RegexOption.IGNORE_CASE).matches(it) && !it.contains('@') }
 
 private val iranian = setOf("com.farsitel.bazaar", "cab.snapp.passenger", "taxi.tapsi.passenger", "com.sheypoor.mobile")
 
-/** Apps made for Iran, which often refuse connections from abroad. Most use an `ir.` package name. */
 fun iranianApps(id: String) = id.startsWith("ir.") || id in iranian
 
-/**
- * A test of several servers while it runs. [answered] has those with an answer since it began, the fastest first, and
- * [arrived] every result as it came in. [waiting] has the others, when it's known which servers are in the test.
- */
-@Immutable
-data class Race(val done: Int, val total: Int, val answered: List<Server> = emptyList(), val failed: Set<String> = emptySet(), val arrived: List<Server> = answered, val waiting: List<Server> = emptyList()) {
+/** A test of several servers: the ones that answered, the fastest first, and the ones that didn't. */
+data class Race(val done: Int, val total: Int, val answered: List<Server> = emptyList(), val failed: Set<String> = emptySet(), val speed: Boolean = false) {
     val over get() = done >= total
+    val best get() = answered.firstOrNull()
 }
 
-fun raceOf(s: Snapshot, since: Long, asked: Set<String> = emptySet()): Race? = s.testing?.takeIf { !it.background && it.kind == "real" && it.total > 1 }?.let { test ->
+private fun asked(s: Snapshot, kind: String) = s.testing?.takeIf { !it.background && it.kind == kind && it.total > 1 }
+
+fun raceOf(s: Snapshot, since: Long): Race? = asked(s, "real")?.let { test ->
     val fresh = s.servers.filter { (it.testedAt ?: 0) >= since }
-    Race(test.done, test.total, fresh.filter { it.real?.ok == true }.byDelay(), fresh.filter { it.real?.failed == true }.map { it.id }.toSet(), fresh.sortedBy { it.testedAt }, waitingIn(s, test.total, fresh, asked))
+    Race(test.done, test.total, fresh.filter { it.real?.ok == true }.byDelay(), fresh.filter { it.real?.failed == true }.map { it.id }.toSet())
+}
+
+fun speedRaceOf(s: Snapshot, since: Long): Race? = asked(s, "speed")?.let { test ->
+    Race(test.done, test.total, s.servers.filter { (it.speedAt ?: 0) >= since && it.speed?.bytesPerSec != null }.sortedByDescending { it.speed?.bytesPerSec }, speed = true)
+}
+
+/** The servers of the test that runs which have no result yet. */
+fun underTest(s: Snapshot, since: Long, asked: Set<String>): Set<String> {
+    val test = s.testing?.takeIf { !it.background } ?: return emptySet()
+    return waitingIn(s, test.total, s.servers.filter { ((if (test.kind == "speed") it.speedAt else it.testedAt) ?: 0) >= since }, asked).mapTo(HashSet()) { it.id }
+}
+
+/** The order of the list while a test runs: results rise to their place, then the servers still [waiting], then the rest. The one in use stays on top. */
+fun List<Server>.ranked(by: Order, waiting: Set<String>, live: String?): List<Server> {
+    if (by == Order.Name || by == Order.Given) return ordered(by)
+    val list = ordered(by)
+    fun done(s: Server) = if (by == Order.Speed) s.speed?.bytesPerSec != null else s.real?.ok == true
+    val (wait, rest) = list.partition { it.id in waiting }
+    val (first, last) = rest.partition(::done)
+    val out = first + wait + last
+    val top = if (by == Order.Delay) out.firstOrNull { it.id == live } else null
+    return if (top == null) out else listOf(top) + (out - top)
 }
 
 /** The engine only counts a test, so its servers are known when the count fits what the app [asked] for, the whole list or one group. */

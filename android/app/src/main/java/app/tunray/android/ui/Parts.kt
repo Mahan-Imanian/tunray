@@ -66,6 +66,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,6 +80,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -136,7 +138,6 @@ import kotlinx.coroutines.launch
 fun Glyph(@DrawableRes icon: Int, modifier: Modifier = Modifier, size: Dp = 24.dp, tint: Color = LocalContentColor.current) =
     Icon(painterResource(icon), null, modifier.size(grown(size)), tint)
 
-/** Icons grow with the text beside them, up to half again. */
 @Composable
 fun grown(size: Dp, most: Float = 1.5f) = size * LocalDensity.current.fontScale.coerceIn(1f, most)
 
@@ -152,19 +153,20 @@ fun copy(context: Context, text: String, secret: Boolean = false) {
     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
 }
 
-/** A round button of its own, on the screens the menu leads to. */
+/** Running text. Its lines are filled, unless that leaves a last line of a word or two: then all of them come out equally long. */
 @Composable
-fun RoundAction(@DrawableRes icon: Int, label: String, onClick: () -> Unit) {
-    val press = remember { MutableInteractionSource() }
-    Box(Modifier.squish(press).size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainer).clickable(press, null, role = Role.Button, onClick = onClick), Alignment.Center) {
-        Icon(painterResource(icon), label, Modifier.size(grown(22.dp, 1.25f)))
-    }
+fun Prose(text: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified, textAlign: TextAlign? = null, overflow: TextOverflow = TextOverflow.Clip, maxLines: Int = Int.MAX_VALUE, style: TextStyle = MaterialTheme.typography.bodyMedium) {
+    var even by remember(text) { mutableStateOf(false) }
+    Text(text, modifier, color, textAlign = textAlign, overflow = overflow, maxLines = maxLines, style = if (even) style.copy(lineBreak = balanced) else style, onTextLayout = { l ->
+        if (!even && l.lineCount > 1) {
+            fun wide(i: Int) = l.getLineRight(i) - l.getLineLeft(i)
+            even = wide(l.lineCount - 1) < .5f * (0 until l.lineCount).maxOf(::wide)
+        }
+    })
 }
 
-/** The title row of a screen, with a way back on inner pages. */
 @Composable
 fun TopBar(title: String, onBack: (() -> Unit)? = null, max: Dp = 720.dp, actions: @Composable RowScope.() -> Unit = {}) {
-    // On a wide screen the title lines up with the column below it.
     Row(
         Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = max).fillMaxWidth().heightIn(min = if (onBack == null) 56.dp else 64.dp).padding(start = if (onBack == null) 20.dp else 4.dp, end = if (onBack == null) 16.dp else 8.dp),
         Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
@@ -187,7 +189,6 @@ fun Panel(modifier: Modifier = Modifier, fill: Color = if (LocalOnSheet.current)
 @Composable
 fun Modifier.cell(): Modifier = LocalCell.current?.let { clip(RoundedCornerShape(4.dp)).background(it) } ?: this
 
-/** Set inside a sheet, whose own ground is lighter than the screen's. */
 val LocalOnSheet = staticCompositionLocalOf { false }
 
 /** A text field that is a filled pill, for searching a list. [end] holds what belongs to the list, such as its order. */
@@ -219,11 +220,10 @@ fun SearchField(query: String, hint: String, label: String, modifier: Modifier =
 fun Fit(text: String, style: TextStyle, modifier: Modifier = Modifier, lines: Int = 2) =
     Text(text, modifier, LocalContentColor.current, style = style, textAlign = TextAlign.Center, maxLines = lines, autoSize = WholeWords(style.fontSize.value))
 
-/** The largest size, half a step at a time, at which the text fits and every line ends between words. */
-private data class WholeWords(val most: Float) : TextAutoSize {
+internal data class WholeWords(val most: Float, val least: Float = 9f) : TextAutoSize {
     override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit {
         var size = most
-        while (size > 9f) {
+        while (size > least) {
             val l = performLayout(constraints, text, size.sp)
             val broken = (0 until l.lineCount - 1).any { i -> l.getLineEnd(i).let { it in 1 until text.length && text[it - 1].isLetterOrDigit() && text[it].isLetterOrDigit() } }
             val cut = l.hasVisualOverflow || l.multiParagraph.didExceedMaxLines || l.isLineEllipsized(l.lineCount - 1) || l.getLineEnd(l.lineCount - 1) < text.length
@@ -234,15 +234,12 @@ private data class WholeWords(val most: Float) : TextAutoSize {
     }
 }
 
-/** What the menu covers at the bottom, for a list to leave free at its end. */
 @Composable
 fun roomBelow() = LocalRoom.current.calculateBottomPadding()
 
-/** Wide enough for two columns of rows. */
 @Composable
 fun roomy() = LocalWindowInfo.current.containerDpSize.width >= 960.dp
 
-/** Two columns side by side where there is room, one after the other elsewhere. */
 @Composable
 fun TwoColumns(first: @Composable ColumnScope.() -> Unit, second: @Composable ColumnScope.(alone: Boolean) -> Unit) {
     if (roomy()) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(24.dp)) {
@@ -254,11 +251,12 @@ fun TwoColumns(first: @Composable ColumnScope.() -> Unit, second: @Composable Co
     }
 }
 
-/** One of several, picked from a sheet. */
 @Composable
 fun <T> PickSheet(title: String, note: String?, options: List<Pair<T, String>>, selected: T, onClose: () -> Unit, onPick: (T) -> Unit) = Sheet(onClose, title, note) {
+    val feel = rememberFeel()
     for ((value, label) in options) Row(
         Modifier.fillMaxWidth().selectable(value == selected, role = Role.RadioButton) {
+            if (value != selected) feel.step()
             onClose()
             onPick(value)
         }.heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 4.dp),
@@ -300,7 +298,7 @@ fun SettingRow(
         }
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, color = color)
-            if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (note != null) Prose(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (trailing != null) trailing() else if (onClick != null && !danger) Glyph(R.drawable.ic_chevron_right_mini, size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -308,8 +306,9 @@ fun SettingRow(
 
 @Composable
 fun SwitchRow(title: String, checked: Boolean, note: String? = null, enabled: Boolean = true, @DrawableRes icon: Int? = null, onChange: (Boolean) -> Unit) {
+    val feel = rememberFeel()
     Row(
-        Modifier.fillMaxWidth().cell().toggleable(checked, enabled, Role.Switch, onValueChange = onChange).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().cell().toggleable(checked, enabled, Role.Switch) { feel.switch(it); onChange(it) }.heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
     ) {
         val ink = if (enabled) 1f else .38f
@@ -321,7 +320,7 @@ fun SwitchRow(title: String, checked: Boolean, note: String? = null, enabled: Bo
         }
         Column(Modifier.weight(1f).alpha(ink), Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
-            if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (note != null) Prose(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked, null, enabled = enabled, colors = SwitchDefaults.colors(uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest))
     }
@@ -334,6 +333,7 @@ fun largeText() = LocalDensity.current.fontScale > 1.4f
 /** Two to four choices side by side, or stacked when a word would not fit. Long labels wrap between words. */
 @Composable
 fun <T> Choices(options: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, onPick: (T) -> Unit) {
+    val feel = rememberFeel()
     val scheme = MaterialTheme.colorScheme
     val choices: @Composable (Boolean, Modifier) -> Unit = { column, slot ->
         options.forEachIndexed { i, (value, label) ->
@@ -345,7 +345,7 @@ fun <T> Choices(options: List<Pair<T, String>>, selected: T, modifier: Modifier 
             val last = i == options.lastIndex
             Box(
                 slot.focusRing(press).background(fill, if (column) stackedShape(first, last, 22.dp, round) else joinedShape(first, last, 22.dp, press, round))
-                    .selectable(on, press, null, role = Role.RadioButton) { onPick(value) }.heightIn(min = 48.dp).padding(horizontal = 6.dp, vertical = 8.dp),
+                    .selectable(on, press, null, role = Role.RadioButton) { if (!on) feel.step(); onPick(value) }.heightIn(min = 48.dp).padding(horizontal = 6.dp, vertical = 8.dp),
                 Alignment.Center,
             ) {
                 Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, color = if (on) scheme.surface else scheme.onSurface)
@@ -470,11 +470,9 @@ fun Modifier.hug(lines: Array<TextLayoutResult?>) = layout { item, room ->
     layout(width, p.height) { p.place((width - p.width) / 2, 0) }
 }
 
-/** Where lines start on this screen, for names whose own direction may differ from it. */
 @Composable
 fun readingSide() = if (LocalLayoutDirection.current == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left
 
-/** Text that is always left to right, such as an address, set at the reading side of the screen. */
 @Composable
 fun Ltr(text: String, modifier: Modifier = Modifier, style: TextStyle, color: Color = Color.Unspecified, overflow: TextOverflow = TextOverflow.Ellipsis) {
     Text(
@@ -497,7 +495,8 @@ fun delayColor(o: Outcome?): Color = when {
 
 /** A test result as bars and a number, so it doesn't rest on colour alone. */
 @Composable
-fun Delay(o: Outcome?, modifier: Modifier = Modifier, bars: Boolean = true, style: TextStyle = MaterialTheme.typography.titleSmall) {
+fun Delay(o: Outcome?, modifier: Modifier = Modifier, bars: Boolean = true, style: TextStyle = MaterialTheme.typography.titleSmall, beat: State<Float>? = null) {
+    if (beat != null) return Bars(null, modifier.semantics { contentDescription = t("Testing…") }, beat = beat, width = 28.dp)
     val text = when {
         o == null -> t("Not tested")
         o.ok -> iso(ms(o.ms ?: 0))
@@ -525,6 +524,15 @@ fun Modifier.fadeEnd(scroll: ScrollState, color: Color = MaterialTheme.colorSche
     }
 }
 
+/** Fades what scrolls away at the top, so it slides under what stands there and isn't cut off. [gone] is how far it went, in pixels. */
+@Composable
+fun Modifier.fadeStart(color: Color = MaterialTheme.colorScheme.background, gone: () -> Float): Modifier = drawWithContent {
+    drawContent()
+    val h = 20.dp.toPx()
+    val part = (gone() / h).coerceIn(0f, 1f)
+    if (part > 0) drawRect(Brush.verticalGradient(listOf(color, color.copy(alpha = 0f)), 0f, h), size = Size(size.width, h), alpha = part)
+}
+
 /** Fades the end of a row that scrolls sideways while there is more of it. */
 fun Modifier.fadeSide(scroll: ScrollState) = fadeSide { (scroll.maxValue - scroll.value).toFloat() }
 
@@ -540,7 +548,6 @@ fun Modifier.fadeSide(more: () -> Float) = graphicsLayer { compositingStrategy =
     drawRect(Brush.horizontalGradient(listOf(Color.Black, clear), from, to), blendMode = BlendMode.DstIn)
 }
 
-/** Something that went wrong, and what to do about it. */
 @Composable
 fun Problem(m: Message, modifier: Modifier = Modifier, onClose: (() -> Unit)? = null) = Surface(
     modifier.fillMaxWidth(), MaterialTheme.shapes.large, MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer,
@@ -549,28 +556,39 @@ fun Problem(m: Message, modifier: Modifier = Modifier, onClose: (() -> Unit)? = 
         Glyph(R.drawable.ic_exclamation_circle_mini, size = 20.dp)
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
             Text(m.title, style = MaterialTheme.typography.titleSmall)
-            m.body?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            m.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            m.body?.let { Prose(it, style = MaterialTheme.typography.bodySmall) }
+            m.detail?.let { Prose(it, style = MaterialTheme.typography.bodySmall) }
         }
         if (onClose != null) IconAction(R.drawable.ic_x_mark, t("Dismiss"), onClick = onClose)
     }
 }
 
-/** A colour for words on a tint of itself, dark enough to read in the light theme. */
 @Composable
 fun onTint(color: Color) = if (LocalInk.current.dark) color else lerp(color, MaterialTheme.colorScheme.onSurface, .35f)
 
-/** An empty list says why it's empty and offers the next step. */
+/** Server rows one behind the other, where a list has nothing to show yet. */
+@Composable
+private fun Rows(@DrawableRes icon: Int) = Box(Modifier.padding(bottom = 16.dp).size(224.dp, 84.dp)) {
+    val scheme = MaterialTheme.colorScheme
+    Box(Modifier.align(Alignment.TopCenter).size(168.dp, 44.dp).background(scheme.surfaceContainerLow, RoundedCornerShape(16.dp)))
+    Box(Modifier.align(Alignment.TopCenter).padding(top = 12.dp).size(196.dp, 48.dp).background(scheme.surfaceContainer, RoundedCornerShape(18.dp)))
+    Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(56.dp).background(scheme.surfaceContainerHighest, RoundedCornerShape(20.dp)).padding(horizontal = 18.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        Glyph(icon, tint = scheme.primary)
+        Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
+            for (part in listOf(.7f, .4f)) Box(Modifier.fillMaxWidth(part).height(6.dp).background(scheme.onSurface.copy(alpha = if (part > .5f) .22f else .12f), CircleShape))
+        }
+        Bars(null)
+    }
+}
+
 @Composable
 fun Empty(@DrawableRes icon: Int, title: String, note: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
     // A phone on its side has room for the words and the button only.
     val low = LocalWindowInfo.current.containerDpSize.height < 480.dp
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp, if (low) 8.dp else 40.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-        if (!low) Box(Modifier.padding(bottom = 8.dp).size(64.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape), Alignment.Center) {
-            Glyph(icon, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-        }
+        if (!low) Rows(icon)
         Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-        Text(note, Modifier.widthIn(max = 360.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+        Prose(note, Modifier.widthIn(max = 360.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
         if (action != null) Box(Modifier.padding(top = 12.dp)) { action() }
     }
 }

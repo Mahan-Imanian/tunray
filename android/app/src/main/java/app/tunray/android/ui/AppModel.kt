@@ -4,9 +4,7 @@
 package app.tunray.android.ui
 
 import android.os.Bundle
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +15,7 @@ import app.tunray.android.Choice
 import app.tunray.android.Message
 import app.tunray.android.Pick
 import app.tunray.android.Prefs
+import app.tunray.android.R
 import app.tunray.android.Status
 import app.tunray.android.choose
 import app.tunray.android.engine.Engine
@@ -53,22 +52,19 @@ import kotlinx.serialization.json.put
 
 enum class Tab { Home, Servers, Rules, Settings }
 
-enum class Page { Apps, Logs, Activity, Licences, Advanced, Connection, Switching }
+enum class Page { Apps, Logs, Activity, Licences, Advanced, Connection, Switching, Subs, Ports, Privacy }
 
-/** Where the user is in the app, and what its buttons do. */
 class AppModel : ViewModel() {
     var tab by mutableStateOf(Tab.Home)
         private set
     val pages = mutableStateListOf<Page>()
     var adding by mutableStateOf(false)
-    /** Text another app sent, waiting for a yes. */
     var offer by mutableStateOf<String?>(null)
     /** Set while the app explains the VPN question, before Android asks it. */
     var explainVpn by mutableStateOf<(() -> Unit)?>(null)
     /** The last thing that went wrong, shown on Home until the next try. */
     var problem by mutableStateOf<Message?>(null)
 
-    /** The last speed test of the live connection, for the server it ran through. */
     var speedNow by mutableStateOf<SpeedNow?>(null)
     var speedTesting by mutableStateOf(false)
         private set
@@ -80,19 +76,26 @@ class AppModel : ViewModel() {
     /** The speeds of the last seconds, for the lines on Home. */
     var trail by mutableStateOf(emptyList<Speeds>())
 
-    fun trace(now: Speeds) {
-        trail = (trail + now).takeLast(TRAIL)
+    private var traced = 0L
+
+    /** Takes what a second brought. Traffic comes in bursts, so each step goes only part of the way and the line stays calm. */
+    fun trace(now: Speeds, at: Long = SystemClock.uptimeMillis()) {
+        val last = trail.lastOrNull()?.takeIf { at - traced < 4_000 }
+        fun ease(from: Long, to: Long) = (from + (to - from) * .45).toLong().let { if (it < 1_000) 0 else it }
+        trail = if (last == null) listOf(now) else (trail + Speeds(ease(last.up, now.up), ease(last.down, now.down))).takeLast(TRAIL)
+        traced = at
     }
 
-    /** The start of the last connection the phone answered with a tap of its own. */
     var celebrated: Long? = null
+
+    /** When the connection being made was asked for, and how long the last one took. */
+    var asked = 0L
+    var took by mutableStateOf<Long?>(null)
     var busy by mutableStateOf(false)
         private set
-    /** Why the last import failed, shown next to the button that started it. */
     var importProblem by mutableStateOf<Message?>(null)
-    val snackbar = SnackbarHostState()
+    val notes = Notes()
 
-    /** Messages end with the activity that shows them. */
     var scope: CoroutineScope = App.scope
 
     var onConnect: () -> Unit = {}
@@ -135,14 +138,12 @@ class AppModel : ViewModel() {
     /** Uses this server now, connected or not. */
     fun use(pick: Pick) {
         Prefs.set(pick)
-        // The server in use stays connected.
         val s = Engine.state.value
         if (pick.server != null && s.conn.liveId == pick.server && statusOf(s.conn, s.health, Tunnel.held.value, Tunnel.choosing.value) == Status.On) return
-        if (pick.server == null && Tunnel.status.value == Status.On && choose(s.servers, pick, System.currentTimeMillis()) == Choice.Go(s.conn.liveId.orEmpty())) return say(t("You're on the fastest server"))
+        if (pick.server == null && Tunnel.status.value == Status.On && choose(s.servers, pick, System.currentTimeMillis()) == Choice.Go(s.conn.liveId.orEmpty())) return say(Note(t("You're on the fastest server"), tone = Tone.Good, icon = R.drawable.ic_bars))
         connect()
     }
 
-    /** Adds what was copied, or opens the sheet where it can be fixed. */
     fun paste(text: String?) {
         if (!text.isNullOrBlank() && looksImportable(text)) return import(text)
         adding = true
@@ -155,36 +156,25 @@ class AppModel : ViewModel() {
         adding = true
     }
 
-    /** Set when the add sheet should open on the WARP search. */
     var wantsWarp = false
 
-    fun say(text: String) {
-        // A snackbar would sit under the open sheet, so the sheet shows it instead.
-        if (adding) {
-            importProblem = Message(text)
-            return
-        }
-        scope.launch {
-            snackbar.currentSnackbarData?.dismiss()
-            snackbar.showSnackbar(text)
-        }
+    fun say(text: String, tone: Tone = Tone.Plain) = say(Note(text, tone = tone))
+
+    fun say(note: Note) {
+        // It would sit under the open sheet, so the sheet shows it instead.
+        if (adding) importProblem = Message(note.title, note.body) else scope.launch { notes.show(note) }
     }
 
-    /** The same with a way back, for something that was just removed. */
     fun undoable(text: String, undo: () -> Unit) {
-        scope.launch {
-            snackbar.currentSnackbarData?.dismiss()
-            if (snackbar.showSnackbar(text, t("Undo"), duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) undo()
-        }
+        scope.launch { notes.show(Note(text, icon = R.drawable.ic_trash, undo = undo)) }
     }
 
-    /** Runs a request and shows what went wrong, if anything did. */
     fun run(work: suspend () -> Unit) {
         App.scope.launch {
             try {
                 work()
             } catch (e: EngineError) {
-                say(t(e.message ?: "Something went wrong"))
+                say(t(e.message ?: "Something went wrong"), Tone.Bad)
             }
         }
     }
@@ -225,20 +215,18 @@ class AppModel : ViewModel() {
                         s.duplicates > 0 -> t("These servers are already in your list")
                         else -> t("No server links found there")
                     },
+                    Tone.Good,
                 )
                 if (s.added > 0) {
                     // One test at a time: with another running, the engine adds these to it.
                     if (s.ids.isNotEmpty() && (Engine.settings.value["test_after_import"] as? JsonPrimitive)?.booleanOrNull != false) test(s.ids)
-                    // A live connection stays with its own group.
                     if (Tunnel.status.value == Status.Off) s.group?.let { Prefs.set(Pick(it)) }
-                    // The first servers lead to the button that uses them.
                     open(if (first) Tab.Home else Tab.Servers)
                 }
             } catch (e: EngineError) {
                 importProblem = importFailed(e.message.orEmpty())
             } finally {
                 busy = false
-                // A paste from Home has no sheet open to say why it failed.
                 if (importProblem != null) adding = true
             }
         }
@@ -252,13 +240,11 @@ class AppModel : ViewModel() {
         }
     }
 
-    /** Shows a result on Home. */
-    fun showSpeed(now: SpeedNow) {
+    internal fun showSpeed(now: SpeedNow) {
         speedNow = now
         speedShown = true
     }
 
-    /** Downloads through the live connection and keeps the speed it reached. */
     fun testConnection() {
         if (speedTesting) return
         val live = Engine.state.value.conn.liveId
@@ -270,12 +256,12 @@ class AppModel : ViewModel() {
                 val r = Engine.request("speed_test_current").jsonObject
                 val bps = r["bytes_per_sec"]?.jsonPrimitive?.longOrNull
                 if (r["result"]?.jsonPrimitive?.contentOrNull == "ok" && bps != null) {
-                    speedNow = SpeedNow(live, bps, System.currentTimeMillis())
+                    showSpeed(SpeedNow(live, bps, System.currentTimeMillis()))
                     held = true
                 }
-                else say(t(r["reason"]?.jsonPrimitive?.contentOrNull ?: "The speed test didn't finish"))
+                else say(t(r["reason"]?.jsonPrimitive?.contentOrNull ?: "The speed test didn't finish"), Tone.Bad)
             } catch (e: EngineError) {
-                say(t(e.message ?: "The speed test didn't finish"))
+                say(t(e.message ?: "The speed test didn't finish"), Tone.Bad)
             } finally {
                 speedTesting = false
             }
@@ -284,7 +270,6 @@ class AppModel : ViewModel() {
         }
     }
 
-    /** Reconnects a live WARP server for another IP address, and says what came of it. */
     fun newWarpIp() = run {
         val r = Engine.request("new_warp_ip").jsonObject
         val ip = r["ip"]?.jsonPrimitive?.contentOrNull.orEmpty()
@@ -296,10 +281,10 @@ class AppModel : ViewModel() {
                 "unread" -> t("Reconnected, but the new IP address couldn't be checked")
                 else -> t("Something went wrong")
             },
+            if (r["result"]?.jsonPrimitive?.contentOrNull == "changed") Tone.Good else Tone.Plain,
         )
     }
 
-    /** Gets new servers from the provider, then tries again with them. */
     fun updateAndConnect(id: String?) {
         if (updating) return
         updating = true
@@ -316,7 +301,6 @@ class AppModel : ViewModel() {
         }
     }
 
-    /** Turns on the setting that gets past filters on site names, then connects. */
     fun passFilters() = run {
         Engine.setSettings { put("fragment", true) }
         connect()
@@ -333,6 +317,7 @@ class AppModel : ViewModel() {
         say(
             if (failed != null) t("{name} didn't update: {error}", "name" to iso(failed.name), "error" to t(failed.error.orEmpty()))
             else joined(t("Updated. {added} new, {removed} gone.", "added" to done.sumOf { it.added }, "removed" to done.sumOf { it.removed }), done.sumOf { it.filtered }.let { if (it > 0) t("Your filter left out {n}.", "n" to it) else "" }),
+            if (failed != null) Tone.Bad else Tone.Good,
         )
     }
 

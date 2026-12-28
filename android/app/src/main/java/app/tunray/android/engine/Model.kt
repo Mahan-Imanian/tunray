@@ -49,11 +49,16 @@ data class Server(
     val pinned: Boolean = false,
     /** Reached through a CDN by its domain, so it can move to a clean Cloudflare address. */
     val cdn: Boolean = false,
-    /** The country sites see through it, once a test has read it. */
     val country: String? = null,
+    val address: String? = null,
+    @Transient val near: String? = null,
     /** The switching rules leave it out, so only the user connects to it. */
     @SerialName("by_hand") val byHand: Boolean = false,
 )
+
+/** How fast the server under a speed test is so far. */
+@Immutable
+data class LiveSpeed(val id: String, val bytesPerSec: Long)
 
 @Immutable
 @Serializable
@@ -80,6 +85,10 @@ data class Conn(
     val since: Long? = null,
     val traffic: Totals? = null,
     val exit: Exit? = null,
+    /** The local ports as "127.0.0.1:port", and "user:password" for them. */
+    val socks: String? = null,
+    val http: String? = null,
+    val auth: String? = null,
 )
 
 @Immutable
@@ -191,7 +200,6 @@ data class Activity(val host: String, val port: Int = 0, val outbound: String = 
 @Immutable
 @Serializable
 data class LogLine(val at: Long, val level: String, val source: String, val line: String) {
-    /** Tells lines apart in a list, also two that say the same. */
     @Transient val no = count.incrementAndGet()
 
     companion object {

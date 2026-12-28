@@ -67,10 +67,8 @@ private val one = Regex("""(^|[^\d.,])1 (server|subscription|link|site|rule|app|
 
 private val context = Regex("""@\w+$""")
 
-/** Finished texts. A screen asks for the same ones every time it's drawn, and working them out takes several searches. */
 private val kept = Lang.entries.map { ConcurrentHashMap<String, String>() }
 
-/** The text in the app's language, with `{name}` filled in. A key may end in @context. */
 fun t(text: String, vararg vars: Pair<String, Any>): String {
     // Also tells Compose to draw the text again when the language changes.
     val said = kept[I18n.lang.ordinal]
@@ -123,10 +121,8 @@ private fun persianDigits(text: String) =
 
 private val flag = Regex("""([\x{1F1E6}-\x{1F1FF}]) """)
 
-/** A server's name with its flag kept on the same line. */
 fun unbroken(name: String) = name.replace(flag, "$1\u00A0")
 
-/** Units keep their Latin names, except in Russian, which has its own. */
 fun unit(name: String) = if (I18n.lang != Lang.Ru) name else when (name) {
     "B" -> "Б"
     "KB" -> "КБ"
@@ -141,11 +137,9 @@ fun unit(name: String) = if (I18n.lang != Lang.Ru) name else when (name) {
 
 fun ms(n: Int) = "$n ${unit("ms")}"
 
-/** A count that stands alone, in the digits of the language. */
 fun digits(n: Int) = if (I18n.lang == Lang.Fa) n.toString().map { '۰' + (it - '0') }.joinToString("") else n.toString()
 
 /** Keeps an address, a server name or a number with its unit in its own direction inside a Persian sentence. */
 fun iso(text: String) = if (I18n.rtl) "\u2068$text\u2069" else text
 
-/** Sentences one after another. Chinese puts no space between them. */
 fun joined(vararg sentences: String) = sentences.filter { it.isNotEmpty() }.joinToString(if (I18n.lang == Lang.Zh) "" else " ")

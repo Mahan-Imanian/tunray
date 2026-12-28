@@ -110,28 +110,22 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Where the map looks: a point on it, and how many dp one of its units takes. */
 data class View(val x: Float, val y: Float, val zoom: Float)
 
 /** A country with servers. [nudge] moves its label off whatever is already there, in dp. */
 data class Spot(val country: Country, val server: Server, val nudge: Offset)
 
-/** Dp for each radian of longitude, for a map with room and for a low one. */
 private const val NEAR = 660f
 private const val NEAR_LOW = 520f
 private const val RADIAN = (2 * PI).toFloat() / World.SIZE
 private val label = Size(74f, 48f)
 
-/** Where a label may stand around its country's dot, the best place first. */
 private val nudges = listOf(Offset(0f, -29f), Offset(0f, 29f), Offset(-52f, 0f), Offset(52f, 0f), Offset(-46f, -28f), Offset(46f, -28f), Offset(-46f, 28f), Offset(46f, 28f))
 
-/** The lowest map, in dp, with room for pins, labels and names. */
 private const val LOW = 72f
 
-/** The size of a country's name on the map, in sp. */
 private const val NAME = 10
 
-/** The fastest server of each country, the fastest country first. Servers that failed their last test stay off the map. */
 fun spotsOf(map: WorldMap, servers: List<Server>, here: Country?): List<Pair<Country, Server>> =
     servers.usable().filter { it.real?.failed != true }.byDelay().mapNotNull { s -> map[s.land]?.let { it to s } }.distinctBy { it.first.code }.filter { it.first !== here }
 
@@ -176,7 +170,6 @@ private fun place(view: View, spots: List<Pair<Country, Server>>, clear: Rect, p
     return placed
 }
 
-/** Between two views, higher up on the way when they are far apart. */
 private fun glide(from: View, to: View, part: Float): View {
     val dx = wrapped(to.x - from.x)
     val dy = to.y - from.y
@@ -185,7 +178,6 @@ private fun glide(from: View, to: View, part: Float): View {
     return View(from.x + dx * part, from.y + dy * part, exp(ln(from.zoom) + (ln(to.zoom) - ln(from.zoom)) * part - rise))
 }
 
-/** A country's name on the map: where its middle goes, in dp from the middle of the clear part. */
 private class Name(val text: TextLayoutResult, val at: Offset)
 
 /**
@@ -215,7 +207,6 @@ fun nameSpots(map: WorldMap, view: View, here: Country?, from: Country?, ends: L
     }
     fun free(box: Rect) = box.left >= clear.left && box.right <= clear.right && box.top >= clear.top && box.bottom <= clear.bottom - 4 &&
         taken.none { it.overlaps(box.inflate(3f)) } &&
-        // The raised country also covers a little of what lies below it.
         !Region(raised).op((box.left - 4).toInt(), (box.top - 11).toInt(), (box.right + 4).toInt(), (box.bottom + 4).toInt(), Region.Op.INTERSECT)
     val out = mutableListOf<Pair<Country, Rect>>()
     for (c in map.countries.filter { it.code != "--" && it !== here && it.box.width * view.zoom > 34 && clear.inflate(20f).contains(at(it)) }.sortedByDescending { it.box.width * it.box.height }) {
@@ -231,7 +222,6 @@ fun nameSpots(map: WorldMap, view: View, here: Country?, from: Country?, ends: L
     return out
 }
 
-/** A point on the bent way between two places. */
 private fun along(a: Offset, b: Offset, part: Float): Offset {
     val c = bend(a, b)
     val rest = 1 - part
@@ -240,7 +230,6 @@ private fun along(a: Offset, b: Offset, part: Float): Offset {
 
 private fun bend(a: Offset, b: Offset) = (a + b) / 2f - Offset(0f, (b - a).getDistance() * .16f)
 
-/** What the way to the server looks like. */
 private enum class Track { None, Reaching, Open, Broken, Cut }
 
 /**
@@ -262,7 +251,6 @@ fun CountryMap(servers: List<Server>, here: String?, home: String?, race: Race?,
         status == Status.Reconnecting -> Track.Broken
         else -> Track.None
     }
-    // The colour of a live connection spreads from the server once the way there is closed, and drains back into it.
     val tide = animateFloatAsState(if (live) 1f else 0f, tween(if (still) 250 else if (live) 700 else 400, if (live && !still) 300 else 0, FastOutSlowInEasing), label = "tide")
     val rise by animateFloatAsState(if (way == Track.None) .3f else if (live) 1f else .6f, if (still) snap() else spring(.55f, 180f), label = "rise")
     val bad = ink.failed
@@ -352,7 +340,6 @@ fun CountryMap(servers: List<Server>, here: String?, home: String?, race: Race?,
             land(true)
         }
         Canvas(Modifier.fillMaxSize()) {
-            // Light falls on the middle and leaves the edges.
             drawRect(Brush.radialGradient(.35f to ink.shade.copy(alpha = 0f), 1f to ink.shade, center = middle, radius = size.maxDimension * .72f))
             val tone = lerp(ink.rest.name, ink.live.name, tide.value)
             names?.takeIf { it.first == view }?.second?.forEach { n -> drawText(n.text, tone, middle + n.at * density - Offset(n.text.size.width / 2f, n.text.size.height / 2f), settled()) }
@@ -405,7 +392,6 @@ private class Reach(val at: Offset, val radius: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) = Outline.Rounded(RoundRect(Rect(at, radius), CornerRadius(radius)))
 }
 
-/** One bent line on the map, kept between frames. */
 internal class Line {
     private val path = Path()
     private val part = Path()
@@ -492,7 +478,6 @@ private fun Route(way: Track, from: () -> Offset, to: () -> Offset, color: Color
                 for (x in listOf(gap - half, gap + half)) drawCircle(color, 3.5f.dp.toPx(), line.point(x))
                 if (run != null) {
                     val head = start + (gap - half - start) * run.value
-                    // It gets no further than the break.
                     if (run.value < 1f) comet(line, head, start, gap - half, color)
                 }
             }
@@ -516,7 +501,6 @@ private fun Route(way: Track, from: () -> Offset, to: () -> Offset, color: Color
     }
 }
 
-/** Lines to every country under test, with one light that goes out along those still waiting. An answer closes a line, and the fastest stands out. */
 @Composable
 private fun Fan(spots: List<Spot>, race: Race, from: () -> Offset, place: (Country) -> Offset) {
     val run = pulse(1500, 700)
@@ -574,7 +558,6 @@ private fun Here(way: Track, alone: Boolean, at: () -> Offset) {
     }
 }
 
-/** A country's flag and delay. A tap uses its fastest server. During a test it waits for its answer, and the fastest is filled. */
 @Composable
 private fun Label(spot: Spot, race: Race?, modifier: Modifier, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
@@ -589,7 +572,6 @@ private fun Label(spot: Spot, race: Race?, modifier: Modifier, onClick: () -> Un
     val name = flagged(spot.server.name).second
     val said = if (delay != null) iso(name) + ", " + iso(ms(delay)) else iso(name)
     val still by Prefs.reduceMotion.collectAsState()
-    // An answer lands on its country: the label springs up and a ring runs out from it.
     val pop = remember { Animatable(1f) }
     LaunchedEffect(fresh != null) {
         if (fresh == null || still) return@LaunchedEffect

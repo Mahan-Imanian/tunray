@@ -8,12 +8,10 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,10 +19,10 @@ import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,10 +32,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,18 +47,18 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -66,17 +68,18 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.tunray.android.Prefs
 import app.tunray.android.engine.Outcome
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.roundToInt
 
-/** The space between parts that belong together, and the corners they turn to each other. */
 val JOIN = 2.dp
 private val INNER = 8.dp
 
-/** One part of a connected row: round where the row ends, nearly square where it goes on. A press rounds the inner corners. */
 @Composable
 fun joinedShape(first: Boolean, last: Boolean, outer: Dp, press: InteractionSource? = null, inner: Dp = INNER): Shape {
     val pressed = press?.collectIsPressedAsState()?.value == true
@@ -86,7 +89,6 @@ fun joinedShape(first: Boolean, last: Boolean, outer: Dp, press: InteractionSour
     return RoundedCornerShape(topStart = a, bottomStart = a, topEnd = b, bottomEnd = b)
 }
 
-/** The same from top to bottom. */
 fun stackedShape(first: Boolean, last: Boolean, outer: Dp, inner: Dp): Shape {
     val a = if (first) outer else inner
     val b = if (last) outer else inner
@@ -105,22 +107,22 @@ fun JoinedButton(first: Boolean, last: Boolean, outer: Dp, fill: Color, ink: Col
     ) { CompositionLocalProvider(LocalContentColor provides ink) { content() } }
 }
 
-/** How well a server answers, as four bars. */
 @Composable
-fun Bars(ms: Int?, modifier: Modifier = Modifier, ink: Color = MaterialTheme.colorScheme.primary) {
+fun Bars(ms: Int?, modifier: Modifier = Modifier, ink: Color = MaterialTheme.colorScheme.primary, beat: State<Float>? = null, width: Dp = 22.dp) {
     val full = barsOf(ms)
+    val up = animateFloatAsState(full.toFloat(), tween(320, easing = Ease), label = "bars")
     val fill = if (full == 1) LocalInk.current.slow else ink
     val rest = LocalContentColor.current.copy(alpha = .16f)
-    Canvas(modifier.size(grown(22.dp), grown(14.dp))) {
+    Canvas(modifier.size(grown(width), grown(width * 14 / 22))) {
         val w = size.width * 4 / 22
         repeat(4) { i ->
             val h = size.height * (5 + 3 * i) / 14
-            drawRoundRect(if (i < full) fill else rest, Offset(i * w * 1.5f, size.height - h), Size(w, h), CornerRadius(w / 2))
+            val on = if (beat == null) (up.value - i).coerceIn(0f, 1f) else (1 - cos(2 * PI.toFloat() * (beat.value - i * .12f))) / 2
+            drawRoundRect(lerp(rest, fill, on), Offset(i * w * 1.5f, size.height - h), Size(w, h), CornerRadius(w / 2))
         }
     }
 }
 
-/** Slower than this gets the colour of a warning. */
 const val SLOW = 600
 
 internal fun barsOf(ms: Int?) = when {
@@ -133,30 +135,10 @@ internal fun barsOf(ms: Int?) = when {
 
 internal val Outcome?.answered get() = this?.takeIf { it.ok }?.ms
 
-/** A part for each server under test. With [done] null, a light runs along one bar, or lies still with less motion. */
+/** Bars that keep reaching up, for anything the app is working on. */
 @Composable
-fun StepsBar(done: Int?, total: Int, fill: Color = MaterialTheme.colorScheme.primary, height: Dp = 8.dp) {
-    val still by Prefs.reduceMotion.collectAsState()
-    val track = MaterialTheme.colorScheme.surfaceContainerHighest
-    val run = if (done == null && !still) rememberInfiniteTransition(label = "wait").animateFloat(-.3f, 1f, infiniteRepeatable(tween(1300, easing = LinearEasing)), label = "run") else null
-    val part by animateFloatAsState((done ?: 0).toFloat() / total.coerceAtLeast(1), tween(250, easing = Ease), label = "done")
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    Canvas(Modifier.fillMaxWidth().height(height).then(if (rtl) Modifier.graphicsLayer { scaleX = -1f } else Modifier)) {
-        val round = CornerRadius(size.height / 2)
-        // More servers than this no longer read as separate parts.
-        if (done != null && total <= 12) {
-            val gap = 4.dp.toPx()
-            val w = (size.width - gap * (total - 1)) / total
-            repeat(total) { i -> drawRoundRect(if (i < done) fill else track, Offset(i * (w + gap), 0f), Size(w, size.height), round) }
-        } else {
-            drawRoundRect(track, cornerRadius = round)
-            if (done != null) drawRoundRect(fill, size = Size(size.width * part, size.height), cornerRadius = round)
-            else clipRect { drawRoundRect(fill, Offset(size.width * (run?.value ?: .35f), 0f), Size(size.width * .3f, size.height), round) }
-        }
-    }
-}
+fun Reaching(width: Dp = 22.dp, color: Color = MaterialTheme.colorScheme.primary) = Bars(null, ink = color, beat = rememberBeat(true), width = width)
 
-/** How much of a plan is left, from 0 to 1. */
 @Composable
 fun Ring(left: Float, size: Dp = 20.dp) {
     val low = left <= .1f
@@ -171,48 +153,93 @@ fun Ring(left: Float, size: Dp = 20.dp) {
     }
 }
 
-/** The last seconds of traffic as one smooth line. It moves on as each second arrives, and lies still while next to nothing flows. */
+/**
+ * The last seconds of traffic as one smooth line. It flows on at an even pace, one second behind, and its height eases to
+ * a new scale, so neither a late second nor a sudden burst makes it jump. It lies still while next to nothing flows.
+ */
 @Composable
 fun Trail(values: List<Long>, color: Color, modifier: Modifier) {
+    val calm by Prefs.reduceMotion.collectAsState()
     val still = values.size < 2 || values.max() < QUIET / 8
-    val shift = remember { Animatable(0f) }
-    LaunchedEffect(values) {
-        if (still) return@LaunchedEffect
-        shift.snapTo(1f)
-        shift.animateTo(0f, tween(400, easing = Ease))
+    val flow = remember { Drift() }
+    val top = maxOf(values.maxOrNull() ?: 0, QUIET).toFloat()
+    remember(values) { flow.apply { take(values.size, top) } }
+    LaunchedEffect(values, calm) {
+        if (still || calm) return@LaunchedEffect flow.settle(top)
+        var before = 0L
+        while (flow.moves(top)) withInfiniteAnimationFrameNanos { time ->
+            flow.step(if (before == 0L) 0f else ((time - before) / 1e9f).coerceAtMost(.1f), top)
+            before = time
+        }
     }
     val shape = remember { Path() }
     Canvas(modifier) {
         val line = 2.dp.toPx()
         val floor = size.height - line * 1.5f
         // A quiet connection draws a low line, not its noise at full height.
-        val most = maxOf(values.maxOrNull() ?: 0, QUIET).toFloat()
-        val step = size.width / (TRAIL - 2)
-        val y = { v: Long -> floor - v / most * (floor - line * 2) }
+        val most = flow.most
+        val step = size.width / (TRAIL - 4)
+        val y = { v: Long -> floor - (v / most).coerceAtMost(1f) * (floor - line * 2) }
         val list = if (still) List(TRAIL) { 0L } else List((TRAIL - values.size).coerceAtLeast(0)) { 0L } + values.takeLast(TRAIL)
         shape.rewind()
+        val end = size.width + if (still) 0f else flow.behind * step
         list.forEachIndexed { i, v ->
-            val x = (i - 1) * step
+            val x = end - (list.lastIndex - i) * step
             if (i == 0) shape.moveTo(x, y(v)) else {
                 val mid = x - step / 2
                 shape.cubicTo(mid, y(list[i - 1]), mid, y(v), x, y(v))
             }
         }
         clipRect {
-            translate(left = shift.value * step) {
-                drawPath(shape, color, style = Stroke(line, cap = StrokeCap.Round))
-                shape.lineTo(size.width, size.height)
-                shape.lineTo(-step, size.height)
-                shape.close()
-                drawPath(shape, color.copy(alpha = .14f))
-            }
+            drawPath(shape, color, style = Stroke(line, cap = StrokeCap.Round))
+            shape.lineTo(end, size.height)
+            shape.lineTo(end - list.lastIndex * step, size.height)
+            shape.close()
+            drawPath(shape, Brush.verticalGradient(listOf(color.copy(alpha = .26f), color.copy(alpha = .03f))))
         }
+    }
+}
+
+/** Where a [Trail] is: how many seconds of it are still to flow in, and the speed at its top. */
+internal class Drift {
+    var behind by mutableFloatStateOf(0f)
+        private set
+    var most by mutableFloatStateOf(0f)
+        private set
+    private var known = 0
+
+    /** Another second came in. The first look at a line that is already there shows it as it is. */
+    fun take(size: Int, top: Float) {
+        if (known == 0) most = top
+        if (known > 0) behind = (behind + 1).coerceAtMost(2f)
+        known = size
+    }
+
+    fun settle(top: Float) {
+        behind = 0f
+        most = top
+    }
+
+    fun moves(top: Float) = behind > 0 || abs(most - top) > top * .005f
+
+    fun step(dt: Float, top: Float) {
+        // Seconds don't come exactly on time. A line that falls behind flows a little faster instead of jumping.
+        behind = (behind - dt * (.7f + .35f * behind.coerceAtLeast(.6f))).coerceAtLeast(0f)
+        most += (top - most) * (1 - exp(-dt / .4f))
     }
 }
 
 /** How many seconds [Trail] shows. */
 const val TRAIL = 24
 private const val QUIET = 60_000L
+
+/** A speed that glides to its new value instead of jumping there. [text] writes it. */
+@Composable
+fun rememberGliding(value: Long, text: (Long) -> String): State<String> {
+    val at = animateFloatAsState(value.toFloat(), tween(850, easing = LinearEasing), label = "speed")
+    val write by rememberUpdatedState(text)
+    return remember { derivedStateOf { write(at.value.toLong()) } }
+}
 
 /** A number whose changed digits roll. It's read out by what holds it, and moves without being laid out again. */
 @Composable
@@ -251,11 +278,10 @@ fun Rolling(text: String, style: TextStyle, modifier: Modifier = Modifier) {
     })
 }
 
-/** An icon over a word, for a row of actions. */
 @Composable
-fun ActionFace(@DrawableRes icon: Int, text: String, tint: Color) = Column(
+fun ActionFace(@DrawableRes icon: Int, text: String, tint: Color, working: Boolean = false) = Column(
     Modifier.padding(horizontal = 4.dp, vertical = 6.dp), Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
 ) {
-    Glyph(icon, size = 22.dp, tint = tint)
+    if (working) Box(Modifier.size(grown(22.dp)), Alignment.Center) { Reaching() } else Glyph(icon, size = 22.dp, tint = tint)
     Fit(text, MaterialTheme.typography.labelSmall)
 }

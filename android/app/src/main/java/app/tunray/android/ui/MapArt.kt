@@ -53,7 +53,6 @@ internal class Scene(val shot: Shot, val raised: Raised?) {
 internal class Raised(val at: Offset, val face: ImageBitmap, val light: ImageBitmap, val edge: ImageBitmap, val shadow: ImageBitmap)
 
 internal object MapArt {
-    /** Where pictures are painted. Tests paint in place. */
     var painter: CoroutineContext = Dispatchers.Default
 
     private val scenes = ArrayDeque<Scene>()
@@ -71,7 +70,6 @@ internal object MapArt {
         return scene
     }
 
-    /** The scene with one of its two pictures. Asking again for the other adds it. */
     fun paint(map: WorldMap, shot: Shot, ink: Ink, live: Boolean): Scene {
         val scene = kept(shot) ?: keep(Scene(shot, shot.country?.let { map[it] }?.let { raise(it, shot) }))
         if (scene.of(live) == null) {
@@ -87,7 +85,6 @@ internal object MapArt {
         synchronized(this) { worlds[ink.dark to live] }?.let { return it }
         val look = if (live) ink.live else ink.rest
         val zoom = WORLD / World.SIZE
-        // Lines as thick as on a near map would fill whole countries here.
         val image = picture(IntSize(WORLD, (WORLD * LOWEST).toInt()), look.sea) { land(map, look, zoom, 1f, Offset(World.SIZE / 2, 0f), Offset(WORLD / 2f, 0f), .12f) }
         synchronized(this) { worlds[ink.dark to live] = image }
         return image
@@ -119,7 +116,6 @@ internal object MapArt {
                 scale(scale, scale, Offset.Zero)
                 translate(shift - left, -upper)
             }) {
-                // Water gets lighter in steps towards the land, as on a sea chart.
                 for ((wide, tone) in listOf(34f to .3f, 19f to .6f, 8f to 1f)) {
                     val line = Stroke(wide * px, join = StrokeJoin.Round)
                     for (c in countries) drawPath(c.path, lerp(look.sea, look.shallow, tone), style = line)
@@ -162,11 +158,9 @@ internal object MapArt {
     }
 
     private const val WORLD = 1024
-    /** How far down the world goes, as a part of its width. */
     private const val LOWEST = .72f
 }
 
-/** The short way round the world. */
 internal fun wrapped(x: Float) = if (x > World.SIZE / 2) x - World.SIZE else if (x < -World.SIZE / 2) x + World.SIZE else x
 
 /** Places a picture taken from [shot] where it belongs while the map is at [now]. */

@@ -23,8 +23,6 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -35,7 +33,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -52,9 +49,6 @@ import androidx.compose.ui.unit.dp
 import app.tunray.android.shows
 import app.tunray.android.t
 
-/** The messages of the screen below a sheet. */
-val LocalMessages = staticCompositionLocalOf<SnackbarHostState?> { null }
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Sheet(onClose: () -> Unit, title: String, note: String? = null, footer: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) = ModalBottomSheet(
@@ -66,22 +60,20 @@ fun Sheet(onClose: () -> Unit, title: String, note: String? = null, footer: (@Co
     Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp), Arrangement.spacedBy(2.dp)) {
             Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (note != null) Prose(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         val scroll = rememberScrollState()
         Column(Modifier.fillMaxWidth().weight(1f, fill = false).fadeEnd(scroll, MaterialTheme.colorScheme.surfaceContainerLow).verticalScroll(scroll)) {
             content()
             Spacer(Modifier.height(12.dp))
         }
-        // The action that keeps the change stays in sight, however long the rest is.
         if (footer != null) Box(Modifier.fillMaxWidth().padding(16.dp, 8.dp, 16.dp, 12.dp)) { footer() }
     }
-    LocalMessages.current?.let { SnackbarHost(it, Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) }
+    LocalNotes.current?.let { NotesHost(it, false, Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) }
     }
     }
 }
 
-/** For links, addresses and patterns, which a keyboard must neither correct nor capitalise. */
 val exact = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, KeyboardType.Uri, ImeAction.Done)
 
 /** [link] is for an address or a server link: left to right, over several lines, and typed as it is. */
@@ -96,7 +88,6 @@ fun AskText(title: String, start: String, onClose: () -> Unit, link: Boolean = f
         title = { Text(title, style = MaterialTheme.typography.titleLarge) },
         text = {
             OutlinedTextField(
-                // A link is one line however it's pasted.
                 text, { text = if (link) it.replace("\n", "") else it }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = !link, maxLines = if (link) 6 else 1, shape = RoundedCornerShape(12.dp),
                 textStyle = if (link) MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr, lineBreak = LineBreak.Simple) else LocalTextStyle.current,
                 keyboardOptions = if (link) exact else KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions { if (text.isNotBlank()) save() },
@@ -128,7 +119,7 @@ fun AskNumber(title: String, start: Int, range: IntRange, onClose: () -> Unit, o
         title = { Text(title, style = MaterialTheme.typography.titleLarge) },
         text = {
             OutlinedTextField(
-                text, { text = it.filter(Char::isDigit).take(4) }, Modifier.fillMaxWidth(), singleLine = true, isError = number == null, shape = RoundedCornerShape(12.dp),
+                text, { text = it.filter(Char::isDigit).take(5) }, Modifier.fillMaxWidth(), singleLine = true, isError = number == null, shape = RoundedCornerShape(12.dp),
                 supportingText = { Text(t("From {least} to {most}", "least" to range.first, "most" to range.last)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions { if (number != null) { onClose(); onSave(number) } },

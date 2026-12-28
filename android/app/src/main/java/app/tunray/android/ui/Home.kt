@@ -46,7 +46,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -74,11 +73,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -130,6 +127,7 @@ import app.tunray.android.usable
 import app.tunray.android.vpn.Link
 import app.tunray.android.vpn.NetworkWatch
 import app.tunray.android.vpn.Tunnel
+import java.util.Locale
 import kotlinx.coroutines.delay
 
 /** Everything Home shows, so tests can render it without an engine. */
@@ -144,7 +142,6 @@ data class HomeState(
     val trail: List<Speeds> = emptyList(),
     /** The country the phone is in, as two letters. It's only drawn on the map. */
     val home: String? = null,
-    /** The test of several servers that is running, if any. */
     val race: Race? = null,
     /** The live numbers in a running app, in place of [speeds] and [trail]. */
     val flowing: State<Flowing>? = null,
@@ -163,27 +160,33 @@ fun HomeScreen(model: AppModel, wide: Boolean) {
     val broken by App.broken.collectAsState()
     val flowing = rememberFlowing(model)
     val home = rememberCountry(link)
-    LaunchedEffect(status) { if (status == Status.On) while (true) { model.trace(Engine.speeds.value); delay(1000) } else model.trail = emptyList() }
+    LaunchedEffect(status) {
+        if (status != Status.On) model.trail = emptyList()
+        if (status == Status.Connecting) model.asked = SystemClock.elapsedRealtime()
+        if (status == Status.On && model.asked > 0) {
+            model.took = SystemClock.elapsedRealtime() - model.asked
+            model.asked = 0
+            delay(4000)
+        }
+        model.took = null
+    }
     // A first answer can come before this sees the test begin.
     val since = remember(s.testing == null) { System.currentTimeMillis() - 300 }
-    HomeContent(model, wide, HomeState(s, status, link, broken, home = home, race = remember(s, since) { raceOf(s, since, Engine.asked) }, flowing = flowing))
+    HomeContent(model, wide, HomeState(s, status, link, broken, home = home, race = remember(s, since) { raceOf(s, since) }, flowing = flowing))
 }
 
-/** What the words, the map and the buttons are about: the server in use, or the one Connect would take. */
 private class Focus(h: HomeState, pick: Pick) {
     val live = h.s.servers.firstOrNull { it.id == h.s.conn.liveId }
     private val target = h.s.servers.firstOrNull { it.id == h.s.conn.targetId }
     val idle = h.status == Status.Off || h.status == Status.Blocked
     val chosen = h.s.servers.firstOrNull { it.id == pick.server }
     val shown = if (idle) chosen else live ?: target ?: chosen
-    /** Where the fastest is looked for: the picked group, or everywhere once a single server is picked. */
     val scope = if (pick.server == null) pick.group else ""
     val best = h.s.servers.usable().inGroup(scope).open().filter { it.real?.ok == true }.byDelay().firstOrNull()
     val name = shown?.let { flagged(it.name).second }
     val country = (h.s.conn.exit?.country?.takeIf { h.status == Status.On }) ?: (shown ?: best.takeIf { idle })?.let { it.land }
 }
 
-/** The map with the user's countries, and a panel over its foot with everything a thumb needs. */
 @Composable
 fun HomeContent(model: AppModel, wide: Boolean, h: HomeState) {
     Answer(model, h)
@@ -208,7 +211,6 @@ fun HomeContent(model: AppModel, wide: Boolean, h: HomeState) {
             }
         }
         if (low) {
-            // On its side a phone shows the map beside the panel.
             Row(Modifier.fillMaxSize().padding(start = start)) {
                 Foot(model, h, focus, pick, none, failed, true, false, Modifier.weight(.58f).fillMaxHeight(), PaddingValues(16.dp, top + 12.dp, 16.dp, bottom + 12.dp))
                 map(Modifier.weight(.42f).fillMaxHeight(), 0.dp)
@@ -234,10 +236,8 @@ fun HomeContent(model: AppModel, wide: Boolean, h: HomeState) {
     }
 }
 
-/** How far the panel reaches over the map, which is also how round it is. */
 private val LAP = 28.dp
 
-/** A fine line round the top of the panel. In the light theme land and panel are nearly the same colour. */
 private fun Modifier.edge(color: Color) = drawWithContent {
     drawContent()
     val r = LAP.toPx()
@@ -251,19 +251,23 @@ private fun Modifier.over(by: Dp) = layout { item, room ->
     layout(p.width, (p.height - lap).coerceAtLeast(0)) { p.place(0, -lap) }
 }
 
-/** The phone answers a connection made just now with one tap of its own, not one Home finds again on return. */
 @Composable
 private fun Answer(model: AppModel, h: HomeState) {
-    val haptics = LocalHapticFeedback.current
+    val feel = rememberFeel()
     val since = h.s.conn.since
+    // A failure is felt when it happens, not again on every return to Home.
+    val known = remember { arrayOf(model.problem) }
+    LaunchedEffect(model.problem) {
+        if (model.problem != null && model.problem != known[0]) feel.refused()
+        known[0] = model.problem
+    }
     LaunchedEffect(since, h.status) {
         if (h.status != Status.On || since == null || since == model.celebrated) return@LaunchedEffect
         model.celebrated = since
-        if (System.currentTimeMillis() - since < 5_000) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        if (System.currentTimeMillis() - since < 5_000) feel.done()
     }
 }
 
-/** The logo, what is left of the plan, and the way to add servers. */
 @Composable
 private fun TopRow(model: AppModel, h: HomeState, pick: Pick, modifier: Modifier, mark: Boolean) = Capped(1.3f) {
     Row(modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
@@ -298,7 +302,7 @@ internal fun PlanWords(plan: Plan, strong: Boolean) {
     }
 }
 
-private fun daysWords(days: Long) = when {
+internal fun daysWords(days: Long) = when {
     days < 0 -> t("expired")
     days == 0L -> t("Last day")
     else -> t("{n} days", "n" to days)
@@ -332,14 +336,13 @@ private fun Foot(model: AppModel, h: HomeState, focus: Focus, pick: Pick, none: 
             MainRow(model, h, focus, Modifier.padding(side))
         } else {
             words()
-            MainRow(model, h, focus, Modifier.padding(side))
             Actions(model, h, focus, pick, failed, quick, Modifier.padding(side))
+            MainRow(model, h, focus, Modifier.padding(side))
             rest()
         }
     }
 }
 
-/** The server's name, what the connection is doing, and how fast the server answers. */
 @Composable
 private fun Head(model: AppModel, h: HomeState, focus: Focus, trouble: Boolean, modifier: Modifier) {
     val press = remember { MutableInteractionSource() }
@@ -349,7 +352,7 @@ private fun Head(model: AppModel, h: HomeState, focus: Focus, trouble: Boolean, 
             val style = MaterialTheme.typography.headlineLarge
             Text(
                 focus.name?.let(::unbroken) ?: t("Fastest server"), Modifier.weight(1f).semantics { heading() }, style = style, textAlign = readingSide(),
-                maxLines = if (largeText() || narrow) 2 else 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(20.sp, style.fontSize),
+                maxLines = if ((largeText() || narrow) && (focus.name?.length ?: 99) > 14) 2 else 1, overflow = TextOverflow.Ellipsis, autoSize = WholeWords(style.fontSize.value, 18f),
             )
             val shown = focus.shown ?: focus.best.takeIf { focus.idle }
             val delay = if (h.status == Status.On) h.s.health.lastOrNull()?.ms ?: h.s.conn.verifiedMs else shown?.real.answered.takeIf { focus.idle }
@@ -358,9 +361,11 @@ private fun Head(model: AppModel, h: HomeState, focus: Focus, trouble: Boolean, 
         FlowRow(Modifier.heightIn(min = 24.dp), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             val country = focus.shown?.let { it.land }
             if (country != null) Flag(country, grown(20.dp))
-            State(h, trouble)
+            // The time it took is told where it says something for the connection.
+            val took = model.took?.takeIf { h.status == Status.On && it < 3000 }
+            State(h, trouble, took)
             val since = h.s.conn.since
-            if (h.status == Status.On && since != null) Clock(since)
+            if (h.status == Status.On && since != null && took == null) Clock(since)
             if (h.status == Status.On) h.s.conn.exit?.let { Text(iso(it.ip), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium.tabular, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
@@ -378,7 +383,6 @@ private fun DelayPill(delay: Int) {
     }
 }
 
-/** A number that rolls, with its unit after it, small. */
 @Composable
 private fun Figure(value: String, style: TextStyle, color: Color = LocalContentColor.current) = CompositionLocalProvider(LocalContentColor provides color, LocalLayoutDirection provides LayoutDirection.Ltr) {
     Row(Modifier, Arrangement.spacedBy(4.dp)) {
@@ -387,8 +391,18 @@ private fun Figure(value: String, style: TextStyle, color: Color = LocalContentC
     }
 }
 
+/** A speed that glides from second to second, with its unit after it, small. */
 @Composable
-private fun State(h: HomeState, trouble: Boolean) {
+private fun Gliding(value: Long, mega: Boolean, style: TextStyle) = CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+    val said by rememberGliding(value) { speed(it, mega) }
+    Row(Modifier, Arrangement.spacedBy(4.dp)) {
+        Text(said.substringBefore(' '), Modifier.alignByBaseline(), style = style.tabular, maxLines = 1, softWrap = false)
+        Text(said.substringAfter(' ', ""), Modifier.alignByBaseline(), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+    }
+}
+
+@Composable
+private fun State(h: HomeState, trouble: Boolean, took: Long?) {
     val scheme = MaterialTheme.colorScheme
     val color by animateColorAsState(
         when {
@@ -397,10 +411,10 @@ private fun State(h: HomeState, trouble: Boolean) {
             h.status == Status.Reconnecting -> LocalInk.current.slow
             else -> scheme.onSurfaceVariant
         },
-        tween(250, easing = Ease), label = "state",
+        tween(180, easing = Ease), label = "state",
     )
     // Only the state is read out when it changes. The clock beside it changes every second.
-    val said = statusName(h.status)
+    val said = if (took == null) statusName(h.status) else t("Connected in {n} s", "n" to iso("%.1f".format(Locale.US, maxOf(took, 100) / 1000f)))
     if (h.status != Status.On) StateMark(h.status, trouble, color)
     AnimatedContent(said, Modifier.clearAndSetSemantics { text = AnnotatedString(said); liveRegion = LiveRegionMode.Polite }, label = "status", transitionSpec = { fadeIn(tween(200, 60)) togetherWith fadeOut(tween(100)) using SizeTransform(clip = false) }) {
         Text(it, color = color, style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
@@ -410,22 +424,16 @@ private fun State(h: HomeState, trouble: Boolean) {
 /** A shape for each state without a connection, so its colour isn't the only sign. */
 @Composable
 private fun StateMark(status: Status, trouble: Boolean, color: Color) {
+    if (status == Status.Connecting || status == Status.Reconnecting) return Reaching(18.dp, color)
     Canvas(Modifier.size(grown(12.dp))) {
         val line = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
         val r = size.width / 2 - line.width / 2
-        when {
-            status == Status.Connecting || status == Status.Reconnecting -> {
-                drawCircle(color, r, style = line)
-                drawArc(color, 90f, 180f, true)
-            }
-            trouble -> {
-                val a = size.width * .2f
-                val b = size.width * .8f
-                drawLine(color, Offset(a, a), Offset(b, b), line.width, StrokeCap.Round)
-                drawLine(color, Offset(b, a), Offset(a, b), line.width, StrokeCap.Round)
-            }
-            else -> drawCircle(color, r, style = line)
-        }
+        if (trouble) {
+            val a = size.width * .2f
+            val b = size.width * .8f
+            drawLine(color, Offset(a, a), Offset(b, b), line.width, StrokeCap.Round)
+            drawLine(color, Offset(b, a), Offset(a, b), line.width, StrokeCap.Round)
+        } else drawCircle(color, r, style = line)
     }
 }
 
@@ -461,7 +469,7 @@ private fun Middle(model: AppModel, h: HomeState, focus: Focus, problem: Message
         h.status == Status.Off -> 3
         else -> 4
     }
-    AnimatedContent(kind, modifier.fillMaxWidth(), { fadeIn(tween(220, 60, Ease)) togetherWith fadeOut(tween(100)) using null }, label = "middle") { now ->
+    AnimatedContent(kind, modifier.fillMaxWidth(), { fadeIn(tween(160, 40, Ease)) togetherWith fadeOut(tween(80)) using null }, label = "middle") { now ->
         when (now) {
             0 -> Trouble(model, problem ?: return@AnimatedContent)
             1 -> SpeedCard(model, h)
@@ -473,14 +481,12 @@ private fun Middle(model: AppModel, h: HomeState, focus: Focus, problem: Message
     }
 }
 
-/** How high the slot under the name is. */
 private val SLOT = 92.dp
 
 @Composable
 private fun Card(modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(20.dp), content: @Composable BoxScope.() -> Unit) =
     Box(modifier.heightIn(min = SLOT).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer), content = content)
 
-/** Two cards side by side, or one over the other at large text. */
 @Composable
 private fun Pair(first: @Composable (Modifier, Shape) -> Unit, second: @Composable (Modifier, Shape) -> Unit) {
     if (largeText()) Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(JOIN)) {
@@ -504,9 +510,10 @@ private fun Traffic(h: HomeState, onOpen: () -> Unit) {
 
 @Composable
 private fun Flow(label: String, icon: Int, now: Long, total: Long?, trail: List<Long>, color: Color, modifier: Modifier, shape: Shape) {
-    val said = listOfNotNull(label, speed(now), total?.let { t("{size} in total", "size" to bytes(it)) }).joinToString(", ")
+    // One unit for the whole line, so the number doesn't change its shape with every second.
+    val mega = maxOf(now, trail.maxOrNull() ?: 0) * 8 >= 1_000_000
+    val said = listOfNotNull(label, speed(now, mega), total?.let { t("{size} in total", "size" to bytes(it)) }).joinToString(", ")
     Card(modifier.clearAndSetSemantics { contentDescription = said }, shape) {
-        // At large text the number needs this room.
         if (!largeText()) Trail(trail, color, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(36.dp))
         Column(Modifier.padding(14.dp, 12.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
@@ -515,7 +522,7 @@ private fun Flow(label: String, icon: Int, now: Long, total: Long?, trail: List<
                 Text(label, Modifier.weight(1f), quiet, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
                 if (total != null && !largeText() && LocalWindowInfo.current.containerDpSize.width >= 400.dp) Text(iso(bytes(total)), color = quiet, style = MaterialTheme.typography.labelSmall.tabular, maxLines = 1, softWrap = false)
             }
-            Figure(speed(now), MaterialTheme.typography.headlineSmall)
+            Gliding(now, mega, MaterialTheme.typography.headlineSmall)
         }
     }
 }
@@ -526,19 +533,20 @@ private fun Idle(model: AppModel, focus: Focus) = Pair(
     { m, s -> Fact(t("Your internet"), null, t("Direct, no VPN"), m, s) },
     { m, s ->
         val best = focus.best
-        if (best == null) Fact(t("Fastest now"), R.drawable.ic_bolt, t("Not tested"), m, s)
-        else Fact(t("Fastest now"), R.drawable.ic_bolt, unbroken(flagged(best.name).second), m, s) { model.use(Pick(best.group, best.id)) }
+        val bars = @Composable { Bars(best?.real.answered, Modifier.padding(end = 2.dp), width = 16.dp) }
+        if (best == null) Fact(t("Fastest now"), bars, t("Not tested"), m, s)
+        else Fact(t("Fastest now"), bars, unbroken(flagged(best.name).second), m, s) { model.use(Pick(best.group, best.id)) }
     },
 )
 
 @Composable
-private fun Fact(label: String, icon: Int?, value: String, modifier: Modifier, shape: Shape, onClick: (() -> Unit)? = null) {
+private fun Fact(label: String, sign: (@Composable () -> Unit)?, value: String, modifier: Modifier, shape: Shape, onClick: (() -> Unit)? = null) {
     val press = remember { MutableInteractionSource() }
     Card(modifier.then(if (onClick == null) Modifier else Modifier.squish(press).clickable(press, null, onClickLabel = t("Connect"), role = Role.Button, onClick = onClick)).semantics(mergeDescendants = true) {}, shape) {
         Column(Modifier.padding(14.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
             Row(Modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                 val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-                if (icon != null) Glyph(icon, size = 16.dp, tint = quiet)
+                sign?.invoke()
                 Text(label, color = quiet, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Text(value, textAlign = readingSide(), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -546,33 +554,26 @@ private fun Fact(label: String, icon: Int?, value: String, modifier: Modifier, s
     }
 }
 
-/** What is being waited for. */
 @Composable
 private fun Progress(h: HomeState, focus: Focus) {
     val (title, note) = waiting(h, focus)
-    // Where the map shows a light on its way, nothing else moves.
-    val routed = h.home != null && focus.country != null && h.home != focus.country
     Card(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-        Column(Modifier.padding(16.dp, 14.dp).align(Alignment.CenterStart)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            Text(note, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
-            if (!routed) Spacer(Modifier.height(12.dp))
-            if (!routed) StepsBar(null, 1, if (h.status == Status.Reconnecting) LocalInk.current.slow else MaterialTheme.colorScheme.primary)
+        Row(Modifier.fillMaxWidth().heightIn(min = SLOT).padding(20.dp, 12.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
+            Reaching(48.dp, if (h.status == Status.Reconnecting) LocalInk.current.slow else MaterialTheme.colorScheme.primary)
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Prose(note, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
 
-/** A test while it runs: how far it is, the fastest answer so far, and every answer where it came in. */
 @Composable
 private fun Racing(race: Race) {
-    val title = t("Testing {done} of {total}", "done" to race.done, "total" to race.total)
-    val lead = race.answered.firstOrNull()
-    val said = if (lead == null) title else joined(title, t("Fastest now") + ": " + iso(flagged(lead.name).second) + ", " + iso(ms(lead.real.answered ?: 0)))
+    val title = if (race.over) t("Fastest") else race.title()
+    val said = race.best?.let { joined(title, t("Fastest now") + ": " + iso(flagged(it.name).second) + ", " + iso(race.result(it))) } ?: title
     Card(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = said }) {
-        Column(Modifier.padding(top = 7.dp), Arrangement.spacedBy(3.dp)) {
-            Box(Modifier.padding(horizontal = 16.dp)) { RaceHead(race, title) }
-            Wheel(race, Modifier.fillMaxWidth().height(60.dp))
-        }
+        Row(Modifier.fillMaxWidth().heightIn(min = SLOT).padding(20.dp, 12.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) { Testing(race, 48.dp) }
     }
 }
 
@@ -603,7 +604,7 @@ private fun Trouble(model: AppModel, problem: Message) {
             Glyph(R.drawable.ic_exclamation_circle_mini, size = 22.dp)
             Column(Modifier.weight(1f)) {
                 Text(problem.title, style = MaterialTheme.typography.titleMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                if (body.isNotEmpty()) Text(body, style = MaterialTheme.typography.bodySmall, maxLines = 8, overflow = TextOverflow.Ellipsis)
+                if (body.isNotEmpty()) Prose(body, style = MaterialTheme.typography.bodySmall, maxLines = 8, overflow = TextOverflow.Ellipsis)
             }
             Glyph(R.drawable.ic_chevron_right_mini, size = 20.dp)
         }
@@ -632,11 +633,11 @@ private fun SpeedCard(model: AppModel, h: HomeState) {
         if (!largeText() && flow.trail.size > 1) Trail(flow.trail.map { it.down }, MaterialTheme.colorScheme.primary, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp))
         Column(Modifier.padding(16.dp, 12.dp)) {
             Row(Modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-                Glyph(R.drawable.ic_rocket_launch, size = 16.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Glyph(R.drawable.ic_chevron_double_down, size = 16.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             // Nothing has arrived yet, which isn't a speed of zero.
-            if (model.speedTesting && bytes < 12_500) Text("…", style = MaterialTheme.typography.headlineLarge) else Figure(speed(bytes), MaterialTheme.typography.headlineLarge)
+            if (model.speedTesting && bytes < 12_500) Box(Modifier.heightIn(min = 40.dp), Alignment.Center) { Reaching(36.dp) } else Gliding(bytes, true, MaterialTheme.typography.headlineLarge)
         }
     }
 }
@@ -647,9 +648,11 @@ private fun MainRow(model: AppModel, h: HomeState, focus: Focus, modifier: Modif
     val scheme = MaterialTheme.colorScheme
     val high = if (LocalWindowInfo.current.containerDpSize.height < 800.dp) 60.dp else 68.dp
     val filter = focus.idle && h.broken == null && canPass(model)
-    val fill by animateColorAsState(if (focus.idle) scheme.primary else scheme.surfaceContainerHighest, tween(250, easing = Ease), label = "main")
-    val ink by animateColorAsState(if (focus.idle) scheme.onPrimary else scheme.onSurface, tween(250, easing = Ease), label = "main ink")
+    val fill by animateColorAsState(if (focus.idle) scheme.primary else scheme.surfaceContainerHighest, tween(180, easing = Ease), label = "main")
+    val ink by animateColorAsState(if (focus.idle) scheme.onPrimary else scheme.onSurface, tween(180, easing = Ease), label = "main ink")
+    val feel = rememberFeel()
     val press = steady(focus.idle) {
+        feel.press()
         // Connecting the same way would only fail again on a network that filters.
         if (filter) model.passFilters() else if (focus.idle) model.connect() else model.onDisconnect()
     }
@@ -671,9 +674,8 @@ internal fun steady(does: Any, onClick: () -> Unit): () -> Unit {
     return { if (SystemClock.uptimeMillis() - turned[0] >= 350) onClick() }
 }
 
-private class Action(val icon: Int, val text: String, val label: String = text, val enabled: Boolean = true, val onClick: () -> Unit)
+private class Action(val icon: Int, val text: String, val label: String = text, val enabled: Boolean = true, val working: Boolean = false, val onClick: () -> Unit)
 
-/** The four things people do most, one tap each. After a failure they are the ways out of it. */
 @Composable
 private fun Actions(model: AppModel, h: HomeState, focus: Focus, pick: Pick, failed: Boolean, quick: Boolean, modifier: Modifier) {
     var speeds by remember { mutableStateOf<List<String>?>(null) }
@@ -684,7 +686,7 @@ private fun Actions(model: AppModel, h: HomeState, focus: Focus, pick: Pick, fai
         val warp = Action(R.drawable.ic_cloud, "WARP", t("Find a WARP connection")) { model.findWarp() }
         // Quick switch starts with the fastest server. Without that row its button is here, and the apps stay under Rules.
         val apps = if (quick || s.servers.usable().size < 2) Action(R.drawable.ic_squares_2x2, t("Apps@list")) { model.pages += Page.Apps }
-        else Action(R.drawable.ic_bolt, t("Fastest"), t("Fastest server")) { model.use(Pick(focus.scope)) }
+        else Action(R.drawable.ic_bars, t("Fastest"), t("Fastest server")) { model.use(Pick(focus.scope)) }
         val testing = s.testing?.takeIf { !it.background }
         // The test before a connection belongs to it. Cancel stops both.
         val busy = h.status == Status.Connecting || h.status == Status.Reconnecting
@@ -693,17 +695,17 @@ private fun Actions(model: AppModel, h: HomeState, focus: Focus, pick: Pick, fai
         else Action(R.drawable.ic_signal, t("Test all"), t("Test servers")) { model.test(null) }
         if (it) listOf(
             if (canPass(model)) Action(R.drawable.ic_power, t("Try again"), t("Connect again")) { model.connect() }
-            else if (canUpdate(s, pick)) Action(R.drawable.ic_arrow_path, if (model.updating) t("Updating…") else t("Update"), if (sub != null) t("Update {name}", "name" to iso(sub.name)) else t("Update your subscriptions"), !model.updating) { model.updateAndConnect(sub?.id) }
+            else if (canUpdate(s, pick)) Action(R.drawable.ic_arrow_path, if (model.updating) t("Updating…") else t("Update"), if (sub != null) t("Update {name}", "name" to iso(sub.name)) else t("Update your subscriptions"), !model.updating, model.updating) { model.updateAndConnect(sub?.id) }
             else test,
             servers, warp,
             if (h.status == Status.Blocked) Action(R.drawable.ic_power, t("Disconnect"), t("Disconnect and let traffic out")) { model.onDisconnect() } else apps,
         ) else listOf(
             test,
-            Action(R.drawable.ic_rocket_launch, if (model.speedTesting) t("Testing…") else t("Speed test"), t("Test speed"), !busy && !model.speedTesting && testing == null) {
+            Action(R.drawable.ic_chevron_double_down, if (model.speedTesting) t("Testing…") else t("Speed test"), t("Test speed"), !busy && !model.speedTesting && testing == null, model.speedTesting) {
                 if (h.status == Status.On) model.testConnection() else quickest(s).let { ids -> if (ids.size > 1) speeds = ids else if (ids.isNotEmpty()) model.test(ids, "speed") }
             },
             if (h.status == Status.On && focus.live?.warp != null) Action(R.drawable.ic_arrow_path, t("New IP"), t("New IP address")) { model.newWarpIp() }
-            else if (s.subs.isNotEmpty()) s.subs.any { x -> x.updating }.let { updating -> Action(R.drawable.ic_arrow_path, if (updating) t("Updating…") else t("Update"), t("Update your subscriptions"), !updating) { model.updateSubs(null) } }
+            else if (s.subs.isNotEmpty()) s.subs.any { x -> x.updating }.let { updating -> Action(R.drawable.ic_arrow_path, if (updating) t("Updating…") else t("Update"), t("Update your subscriptions"), !updating, updating) { model.updateSubs(null) } }
             else warp,
             apps,
         )
@@ -714,7 +716,7 @@ private fun Actions(model: AppModel, h: HomeState, focus: Focus, pick: Pick, fai
         Row(modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(JOIN)) {
             all.forEachIndexed { i, a ->
                 JoinedButton(i == 0, i == all.lastIndex, 20.dp, MaterialTheme.colorScheme.surfaceContainer, LocalContentColor.current, Modifier.weight(1f).fillMaxHeight().heightIn(min = high), a.label, a.enabled, a.onClick) {
-                    ActionFace(a.icon, a.text, MaterialTheme.colorScheme.onSurfaceVariant)
+                    ActionFace(a.icon, a.text, MaterialTheme.colorScheme.onSurfaceVariant, a.working)
                 }
             }
         }
@@ -725,7 +727,6 @@ private fun Actions(model: AppModel, h: HomeState, focus: Focus, pick: Pick, fai
 /** The servers worth a speed test, the quickest first: the ones that answered, or all of them while none is tested. */
 internal fun quickest(s: Snapshot) = s.servers.usable().let { all -> all.filter { it.real?.ok == true }.byDelay().ifEmpty { all } }.map { it.id }
 
-/** The quickest servers other than this one, each one tap from a connection. */
 @Composable
 private fun Quick(model: AppModel, h: HomeState, focus: Focus, pick: Pick, titled: Boolean, side: PaddingValues) {
     val here = (focus.shown ?: focus.best)?.id
@@ -742,14 +743,13 @@ private fun Quick(model: AppModel, h: HomeState, focus: Focus, pick: Pick, title
                 }
             }
         }
-        // During a test the cards change places as answers come in, and the row stays with the fastest.
         val row = rememberLazyListState()
         val first = best.first().id
         LaunchedEffect(first) { if (h.race != null && !row.isScrollInProgress) row.requestScrollToItem(0) }
         LazyRow(Modifier.fillMaxWidth(), row, contentPadding = side, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // Connect already goes there while nothing else is picked.
             if (!focus.idle || pick.server != null) item("fastest") {
-                QuickCard(Modifier, t("Fastest"), focus.best?.real.answered, t("Fastest server"), { model.use(Pick(focus.scope)) }) { Glyph(R.drawable.ic_bolt, size = 24.dp, tint = MaterialTheme.colorScheme.primary) }
+                QuickCard(Modifier, t("Fastest"), focus.best?.real.answered, t("Fastest server"), { model.use(Pick(focus.scope)) }) { Glyph(R.drawable.ic_bars, size = 24.dp, tint = MaterialTheme.colorScheme.primary) }
             }
             items(best, { it.id }) { server ->
                 QuickCard(Modifier.animateItem(tween(200), spring(.75f, 300f), tween(120)), unbroken(flagged(server.name).second), server.real.answered, null, { model.use(Pick(server.group, server.id)) }) { ServerFlag(server, 26.dp) }
@@ -783,7 +783,6 @@ private fun Capped(most: Float, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalDensity provides Density(density.density, minOf(density.fontScale, most)), content = content)
 }
 
-/** The network filters by site name, and the setting against that is still off. */
 @Composable
 private fun canPass(model: AppModel): Boolean {
     val settings by Engine.settings.collectAsState()
@@ -804,9 +803,9 @@ private fun Start(model: AppModel, s: Snapshot, low: Boolean, modifier: Modifier
                 Text(t("Paste a subscription or links from your provider, or scan a QR code."), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
             }
             Panel {
-                SettingRow(t("Other ways to add servers"), note = t("QR code, picture, file or typing"), icon = R.drawable.ic_qr_code) { model.adding = true }
                 if (s.warpScan?.let { it.running && !it.background } == true) Box(Modifier.cell().padding(16.dp, 10.dp)) { WarpButton(model, s, Modifier.fillMaxWidth()) }
                 else SettingRow(t("No servers?"), note = t("Find a WARP connection"), icon = R.drawable.ic_cloud) { model.findWarp() }
+                SettingRow(t("Other ways to add servers"), note = t("QR code, picture, file or typing"), icon = R.drawable.ic_qr_code) { model.adding = true }
             }
         }
         Capped(1.3f) { MainButton(if (model.busy) t("Adding…") else t("Paste from the clipboard"), Modifier.fillMaxWidth().heightIn(min = if (low) 56.dp else 68.dp), R.drawable.ic_clipboard, !model.busy) { model.paste(clipboard(context)) } }

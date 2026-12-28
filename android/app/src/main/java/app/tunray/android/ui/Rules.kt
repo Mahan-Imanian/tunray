@@ -24,17 +24,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,7 +82,6 @@ fun routingOf(settings: JsonObject): Routing = settings["routing"]?.let { runCat
 
 fun presetsOf(settings: JsonObject): List<Preset> = settings["presets"]?.let { runCatching { json.decodeFromJsonElement<List<Preset>>(it) }.getOrNull() }.orEmpty()
 
-/** The rules with a preset switched on or off. */
 fun withPreset(rules: List<Rule>, p: Preset, on: Boolean): List<Rule> {
     val others = rules.filter { it.preset != p.id }
     return if (on) others + p.matchers.map { Rule(match = it, action = p.action, preset = p.id) } else others
@@ -107,7 +109,6 @@ fun RulesContent(model: AppModel, routing: Routing, presets: List<Preset>, mode:
             SectionTitle(t("Apps@list"), first = true)
             Panel {
                 SettingRow(
-                    // With nothing ticked the choice has no effect yet.
                     when (if (apps == 0) AppMode.All else mode) {
                         AppMode.All -> t("Every app uses TunRay")
                         AppMode.Only -> t("Apps using TunRay: {n}", "n" to apps)
@@ -120,7 +121,7 @@ fun RulesContent(model: AppModel, routing: Routing, presets: List<Preset>, mode:
             Choices(listOf("rules" to t("Use the rules below"), "global" to t("Everything through the server")), routing.mode) { mode -> model.routing { it.copy(mode = mode) } }
             Spacer(Modifier.height(12.dp))
             if (routing.mode != "rules") {
-                Text(
+                Prose(
                     t("Every site goes through the server. Your rules are kept for when you turn them back on."), Modifier.padding(4.dp, 0.dp, 4.dp, 24.dp),
                     MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
                 )
@@ -138,7 +139,7 @@ fun RulesContent(model: AppModel, routing: Routing, presets: List<Preset>, mode:
             SectionTitle(t("Your own rules"), first = alone)
             Panel {
                 if (own.isEmpty()) {
-                    Text(
+                    Prose(
                         t("Send one site straight to the internet, through the server, or nowhere. The first rule that matches wins."),
                         Modifier.fillMaxWidth().cell().padding(16.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
                     )
@@ -150,7 +151,7 @@ fun RulesContent(model: AppModel, routing: Routing, presets: List<Preset>, mode:
                 SettingRow(t("Add a rule"), trailing = { Glyph(R.drawable.ic_plus, tint = MaterialTheme.colorScheme.onSurfaceVariant) }) { adding = true }
             }
             if (routing.rules.isNotEmpty()) WhereTo(routing.rules)
-            Text(
+            Prose(
                 t("Addresses on your own network, such as your router, always go direct.").let { if (own.size > 1) joined(t("The first rule that matches wins."), it) else it }, Modifier.padding(4.dp, 12.dp, 4.dp, 24.dp),
                 MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
             )
@@ -204,11 +205,14 @@ internal fun covers(matcher: String, host: String): Boolean {
 @Composable
 private fun WhereTo(rules: List<Rule>) {
     var site by rememberSaveable { mutableStateOf("") }
-    Column(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp)) {
+    val sight = remember { BringIntoViewRequester() }
+    Column(Modifier.bringIntoViewRequester(sight).padding(top = 12.dp), Arrangement.spacedBy(8.dp)) {
         val host = site.trim().substringAfter("://").substringBefore('/').lowercase()
+        // The answer comes in under the field, so it has to be above the keyboard too.
+        LaunchedEffect('.' in host) { if ('.' in host) sight.bringIntoView() }
         val hit = rules.firstOrNull { it.enabled && covers(it.match, host) }
         Field(site, t("Where would a site go?"), "example.com", null, plain = true) { site = it }
-        if ('.' in host) Text(
+        if ('.' in host) Prose(
             if (hit == null) t("No rule matches, so it goes through the server.") else actionName(hit.action) + " · " + iso(hit.match.substringAfter(':')),
             Modifier.padding(horizontal = 4.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium,
         )
@@ -242,7 +246,7 @@ internal fun RuleSheet(rule: Rule?, onClose: () -> Unit, onRemove: (() -> Unit)?
             OutlinedTextField(
                 site, { site = it; wrong = false }, Modifier.fillMaxWidth(), keyboardOptions = exact, label = { Text(t("Site or address range")) }, placeholder = { Text("example.com") }, singleLine = true,
                 isError = wrong,
-                supportingText = { Text(if (wrong) t("Enter a site such as example.com, or a range such as 10.0.0.0/8") else t("A site covers its subdomains too. 10.0.0.0/8 works as well.")) },
+                supportingText = { Prose(if (wrong) t("Enter a site such as example.com, or a range such as 10.0.0.0/8") else t("A site covers its subdomains too. 10.0.0.0/8 works as well."), style = LocalTextStyle.current) },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr), shape = RoundedCornerShape(12.dp),
             )
             Choices(listOf("direct" to t("Direct"), "proxy" to t("Through the server"), "block" to t("Block")), action) { action = it }
@@ -304,7 +308,7 @@ fun AppsContent(model: AppModel, list: List<AppInfo>?) {
         LazyColumn(Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = 720.dp), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, roomBelow() + 24.dp)) {
             item("mode") {
                 Choices(listOf(AppMode.All to t("All apps"), AppMode.Only to t("Only these"), AppMode.Except to t("All but these")), mode) { Prefs.set(it) }
-                Text(
+                Prose(
                     when (mode) {
                         AppMode.All -> t("Every app's traffic goes through TunRay.")
                         AppMode.Only -> if (picked.isEmpty()) t("Pick at least one app. Until then, every app uses TunRay.") else t("The ticked apps use TunRay. Everything else goes direct.")
@@ -315,7 +319,7 @@ fun AppsContent(model: AppModel, list: List<AppInfo>?) {
             }
             if (mode == AppMode.All) return@LazyColumn
             if (list == null) {
-                item("wait") { Box(Modifier.fillMaxWidth().padding(40.dp), Alignment.Center) { CircularProgressIndicator() } }
+                item("wait") { Box(Modifier.fillMaxWidth().padding(40.dp), Alignment.Center) { Reaching(40.dp) } }
                 return@LazyColumn
             }
             item("search") {

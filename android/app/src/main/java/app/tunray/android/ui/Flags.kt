@@ -7,6 +7,7 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -30,22 +31,26 @@ import app.tunray.android.land
 
 private val flags = LruCache<String, ImageBitmap>(96)
 
-/** A country's flag from the app's own drawings. */
 internal fun flagOf(context: Context, code: String?): ImageBitmap? = if (code == null) null else flags[code]
     ?: runCatching { context.assets.open("flags/${code.lowercase()}.webp").use(BitmapFactory::decodeStream).asImageBitmap() }.getOrNull()?.also { flags.put(code, it) }
 
-/** A country's flag, flat and with soft corners, or the sign for a server when there is none. [width] sets its size. */
+/** A country's flag, flat and with soft corners, or the same shape with a globe while the country isn't known. [width] sets its size. */
 @Composable
-fun Flag(country: String?, width: Dp, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+fun Flag(country: String?, width: Dp, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant, unknown: Int = R.drawable.ic_globe_alt) {
     val context = LocalContext.current
     val image = remember(country) { flagOf(context, country) }
     Box(modifier.size(width, width * .75f), Alignment.Center) {
-        if (image == null) return@Box Glyph(R.drawable.ic_server_stack, size = width * .7f / grown(1.dp).value, tint = tint)
         val shape = RoundedCornerShape(width * .14f)
+        if (image == null) {
+            Box(Modifier.size(width, width * .75f).background(tint.copy(alpha = .13f), shape), Alignment.Center) { Glyph(unknown, size = width * .54f / grown(1.dp).value, tint = tint) }
+            return@Box
+        }
         Image(image, null, Modifier.size(width, width * .75f).clip(shape).border(1.dp, LocalInk.current.flagEdge, shape), contentScale = ContentScale.Crop)
     }
 }
 
-/** The same for a server. */
 @Composable
-fun ServerFlag(server: Server, width: Dp, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) = Flag(server.land, width, modifier, tint)
+fun ServerFlag(server: Server, width: Dp, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) = Flag(server.land, width, modifier, tint, signOf(server))
+
+/** What stands on a server's card while its country isn't known. */
+internal fun signOf(server: Server) = if (server.warp != null) R.drawable.ic_cloud else R.drawable.ic_globe_alt

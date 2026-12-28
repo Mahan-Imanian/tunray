@@ -5,7 +5,9 @@ package app.tunray.android.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -14,6 +16,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -43,7 +47,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LocalContentColor
@@ -52,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -64,6 +68,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -82,8 +88,10 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import app.tunray.android.Group
 import app.tunray.android.Order
 import app.tunray.android.Pick
@@ -106,13 +114,15 @@ import app.tunray.android.iso
 import app.tunray.android.kind
 import app.tunray.android.matches
 import app.tunray.android.mbps
-import app.tunray.android.ordered
 import app.tunray.android.planOf
 import app.tunray.android.raceOf
+import app.tunray.android.ranked
 import app.tunray.android.shows
 import app.tunray.android.speed
+import app.tunray.android.speedRaceOf
 import app.tunray.android.t
 import app.tunray.android.unbroken
+import app.tunray.android.underTest
 import app.tunray.android.unit
 import app.tunray.android.vpn.Tunnel
 import kotlinx.coroutines.flow.map
@@ -155,7 +165,10 @@ fun ServersContent(model: AppModel, s: Snapshot, status: Status, pick: Pick, wid
 @Composable
 private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick, live: String?, modifier: Modifier, shown: String?, onShow: ((String) -> Unit)?) {
     val since = remember(s.testing == null) { System.currentTimeMillis() - 300 }
-    val race = remember(s, since) { raceOf(s, since, Engine.asked) }
+    val race = rememberRace(remember(s, since) { raceOf(s, since) ?: speedRaceOf(s, since) })
+    val waiting = remember(s, since) { underTest(s, since, Engine.asked) }
+    val beat = rememberBeat(waiting.isNotEmpty())
+    var held by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var only by rememberSaveable { mutableStateOf<String?>(null) }
     var closed by rememberSaveable { mutableStateOf(listOf<String>()) }
@@ -171,15 +184,16 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
     // Servers and groups that went away can't stay picked.
     LaunchedEffect(groups) { if (only != null && groups.none { it.name == only }) only = null }
     LaunchedEffect(s.servers) { if (picked.isNotEmpty()) picked = picked.filter { id -> s.servers.any { it.id == id } }.toSet() }
-    val places = places(s, order)
+    val places = places(s, order, waiting, if (status == Status.On) live else null, held)
     val found = remember(groups, places, query, show, only) {
         groups.filter { only == null || it.name == only }.map { g -> g to g.servers.filter { it.matches(query) && it.shows(show) }.sortedBy { places[it.id] ?: Int.MAX_VALUE } }
             .filter { (g, list) -> list.isNotEmpty() || query.isBlank() && show == Show.All && g.sub != null }
     }
     val failed = remember(s.servers, live) { s.servers.count { it.real?.result == "failed" && it.id != live } }
     val room = LocalRoom.current.calculateBottomPadding()
-    // Another choice of servers starts at its top.
     val listState = rememberSaveable(show, order, query, only, saver = LazyListState.Saver) { LazyListState() }
+    // The list would follow its first row to a new place. While results come in it stays where it's being read.
+    remember(places) { places.also { if (listState.firstVisibleItemIndex > 0 && !listState.isScrollInProgress) listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) } }
 
     var asking by remember { mutableStateOf<List<String>?>(null) }
     fun startSpeed(ids: List<String>) {
@@ -195,7 +209,6 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
     val low = LocalWindowInfo.current.containerDpSize.height < 480.dp
     // A tap connects, as it does on Home, and Home shows how it goes.
     val use = { to: Pick ->
-        // Beside its details a server shows its state where it is.
         if (onShow == null) model.open(Tab.Home)
         model.use(to)
     }
@@ -223,7 +236,7 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
                         if (links.isEmpty()) model.say(t("This server has no share link"))
                         else {
                             copy(context, links.joinToString("\n"), secret = true)
-                            if (android.os.Build.VERSION.SDK_INT < 33) model.say(t("Copied {n} links", "n" to links.size))
+                            if (android.os.Build.VERSION.SDK_INT < 33) model.say(t("Copied {n} links", "n" to links.size), Tone.Good)
                             picked = emptySet()
                         }
                     }
@@ -238,16 +251,14 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
             }
             return@Column
         }
-        // On its side a phone has one row for both, and the rest is for servers.
         if (low && s.servers.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(12.dp, 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             if (picked.isEmpty()) bar(Modifier.weight(if (largeText()) 1.35f else 1f))
             search(Modifier.weight(1.2f))
-        } else search(side.padding(top = 8.dp))
+        } else search(side.padding(top = 8.dp, bottom = 8.dp))
         val head: @Composable () -> Unit = {
-            if (s.servers.isNotEmpty()) Chips(s.servers, groups, show, only, Modifier.fillMaxWidth().padding(top = 8.dp)) { to, group -> show = to; only = group }
+            if (s.servers.isNotEmpty()) Chips(s.servers, groups, show, only, Modifier.fillMaxWidth()) { to, group -> show = to; only = group }
             val running = s.testing?.takeIf { !it.background }
-            // A running test takes the place of the buttons, so the rows below stay where they are.
-            if (running != null) TestProgress(running, race, side.padding(vertical = 4.dp)) { model.run { Engine.request("cancel_test") } }
+            if (running != null || race != null) TestProgress(running, race, side.padding(vertical = 4.dp)) { model.run { Engine.request("cancel_test") } }
             else if (s.servers.isNotEmpty()) Tests(
                 side.padding(vertical = 4.dp), within, pick.server == null && pick.group == only.orEmpty(),
                 onBest = { use(Pick(only.orEmpty())) }, onDelay = { model.test(within?.servers?.map { it.id }) }, onSpeed = { speedTest(listed) },
@@ -262,8 +273,8 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
         Box(Modifier.weight(1f).fillMaxWidth()) {
             // Read through derivedStateOf, so scrolling only recomposes when the answer flips.
             val atTop by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
-            LazyColumn(Modifier.fillMaxSize(), listState, PaddingValues(bottom = room + 24.dp)) {
-                item("tools", "tools") { Column { head() } }
+            LazyColumn(Modifier.fillMaxSize().holding { held = it }.fadeStart { if (listState.firstVisibleItemIndex > 0) Float.MAX_VALUE else listState.firstVisibleItemScrollOffset.toFloat() }, listState, PaddingValues(bottom = room + 24.dp)) {
+                item("tools", "tools") { Column(Modifier.animateContentSize(tween(180, easing = Ease))) { head() } }
                 if (show == Show.Failed && failed > 0) item("clear", "clear") {
                     QuietButton(t("Remove {n} not answering", "n" to failed), side.padding(top = 8.dp), R.drawable.ic_trash, danger = true) { removingFailed = true }
                 }
@@ -277,8 +288,8 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
                         val selecting = picked.isNotEmpty()
                         ServerRow(
                             server, if (live == server.id) status else null, pick.server == server.id, i == 0, i == list.lastIndex,
-                            Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null).then(side).padding(bottom = if (i == list.lastIndex) 0.dp else JOIN),
-                            order == Order.Speed, if (selecting) server.id in picked else null, shown == server.id, onShow != null,
+                            Modifier.zIndex((((server.testedAt ?: 0) - since).coerceAtLeast(0) / 1000f)).animateItem(null, spring(.9f, 380f, IntOffset.VisibilityThreshold), null).then(side).padding(bottom = if (i == list.lastIndex) 0.dp else JOIN),
+                            order == Order.Speed, beat.takeIf { server.id in waiting }, s.testing?.kind == "speed", if (selecting) server.id in picked else null, shown == server.id, onShow != null,
                             onSelect = { picked = picked.toggle(server.id) },
                             onMenu = { if (onShow != null) onShow(server.id) else menuServer = server },
                         ) {
@@ -316,23 +327,35 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
 /** The first few names, so it's clear what goes. */
 private fun names(servers: List<Server>) = servers.take(5).joinToString("\n") { iso(flagged(it.name).second) } + if (servers.size > 5) "\n" + t("and {n} more", "n" to servers.size - 5) else ""
 
-/** Where each server stands. While a test runs this stays as it was, so rows don't move under a finger. */
+/** Where each server stands. It follows a test the user started as results come in, but never moves a row under a finger. */
 @Composable
-private fun places(s: Snapshot, order: Order): Map<String, Int> {
-    val before = remember { arrayOf(s.servers) }
-    if (s.testing == null || before[0].size != s.servers.size) before[0] = s.servers
-    val servers = before[0]
-    return remember(servers, order) { servers.ordered(order).withIndex().associate { (i, it) -> it.id to i } }
+private fun places(s: Snapshot, order: Order, waiting: Set<String>, live: String?, held: Boolean): Map<String, Int> {
+    val shown = remember(order) { arrayOf(emptyMap<String, Int>()) }
+    val now = remember(s.servers, order, waiting, live) { s.servers.ranked(order, waiting, live).withIndex().associate { (i, it) -> it.id to i } }
+    if (shown[0].size != now.size || !held && s.testing?.background != true) shown[0] = now
+    return shown[0]
 }
 
-/** The server in use, or the one Connect would take, with the button for it. A tap elsewhere on it opens Home. */
+/** Tells while a finger is on this, without taking the touch. */
+private fun Modifier.holding(onChange: (Boolean) -> Unit) = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(false, PointerEventPass.Initial)
+        onChange(true)
+        try {
+            do { val event = awaitPointerEvent(PointerEventPass.Final) } while (event.changes.any { it.pressed })
+        } finally {
+            onChange(false)
+        }
+    }
+}
+
 @Composable
 private fun InUse(model: AppModel, s: Snapshot, status: Status, pick: Pick, modifier: Modifier) {
     val scheme = MaterialTheme.colorScheme
     val idle = status == Status.Off || status == Status.Blocked
     val server = s.servers.firstOrNull { it.id == if (idle) pick.server else s.conn.liveId ?: s.conn.targetId ?: pick.server }
     val on = status == Status.On
-    val fill by animateColorAsState(if (on) scheme.primaryContainer else scheme.surfaceContainer, tween(250, easing = Ease), label = "bar")
+    val fill by animateColorAsState(if (on) scheme.primaryContainer else scheme.surfaceContainer, tween(180, easing = Ease), label = "bar")
     val ink = if (on) scheme.onPrimaryContainer else scheme.onSurface
     val press = remember { MutableInteractionSource() }
     val inner = remember { MutableInteractionSource() }
@@ -343,9 +366,9 @@ private fun InUse(model: AppModel, s: Snapshot, status: Status, pick: Pick, modi
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
         CompositionLocalProvider(LocalContentColor provides ink) {
-            if (server != null) ServerFlag(server, grown(32.dp, 1.25f)) else Glyph(R.drawable.ic_bolt)
+            if (server != null) ServerFlag(server, grown(32.dp, 1.25f)) else Glyph(R.drawable.ic_bars)
             Column(Modifier.weight(1f)) {
-                Text(name, textAlign = readingSide(), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(name, textAlign = readingSide(), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = WholeWords(MaterialTheme.typography.titleMedium.fontSize.value, 12f))
                 Row(Modifier, Arrangement.spacedBy(8.dp)) {
                     Text(statusName(status), color = if (on) ink else if (status == Status.Blocked) scheme.error else scheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                     val since = s.conn.since
@@ -363,7 +386,7 @@ private fun InUse(model: AppModel, s: Snapshot, status: Status, pick: Pick, modi
 }
 
 @Composable
-private fun AddButton(onClick: () -> Unit) {
+internal fun AddButton(onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
     Box(
         Modifier.squish(press).size(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(press, null, role = Role.Button, onClick = onClick).clearAndSetSemantics { contentDescription = t("Add servers") },
@@ -371,7 +394,6 @@ private fun AddButton(onClick: () -> Unit) {
     ) { Glyph(R.drawable.ic_plus) }
 }
 
-/** What the list is sorted by. */
 @Composable
 private fun Sort(order: Order, onOrder: (Order) -> Unit) = Box {
     var open by remember { mutableStateOf(false) }
@@ -382,7 +404,6 @@ private fun Sort(order: Order, onOrder: (Order) -> Unit) = Box {
     }
 }
 
-/** What the list shows: every server, the ones in one state, or one group. */
 @Composable
 private fun Chips(servers: List<Server>, groups: List<Group>, show: Show, only: String?, modifier: Modifier, onPick: (Show, String?) -> Unit) {
     val scroll = rememberScrollState()
@@ -403,7 +424,6 @@ internal fun Chip(name: String, on: Boolean, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
     val fill by animateColorAsState(if (on) scheme.onSurface else scheme.surfaceContainer, tween(180, easing = Ease), label = "chip")
     val corner by animateDpAsState(if (on) 18.dp else 10.dp, spring(.8f, Spring.StiffnessMedium), label = "corner")
-    // The chip is 36dp high and answers to 48.
     Box(Modifier.squish(press).selectable(on, press, null, role = Role.RadioButton, onClick = onClick).heightIn(min = 48.dp).widthIn(min = 48.dp), Alignment.Center) {
         Box(Modifier.background(fill, RoundedCornerShape(corner)).heightIn(min = 36.dp).widthIn(min = 48.dp).padding(horizontal = 15.dp), Alignment.Center) {
             Text(name, Modifier.widthIn(max = if (largeText()) 280.dp else 180.dp), if (on) scheme.surface else scheme.onSurface, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -428,13 +448,13 @@ private fun Tests(modifier: Modifier, within: Group?, best: Boolean, onBest: () 
                 }
             }
             JoinedButton(true, false, 24.dp, if (best) scheme.primaryContainer else scheme.surfaceContainerHigh, if (best) scheme.onPrimaryContainer else scheme.onSurface, part.semantics { selected = best }, if (named != null) t("Fastest in {name}", "name" to named) else t("Fastest server"), onClick = onBest) {
-                face(R.drawable.ic_bolt, t("Fastest"), if (best) scheme.onPrimaryContainer else scheme.primary)
+                face(R.drawable.ic_bars, t("Fastest"), if (best) scheme.onPrimaryContainer else scheme.primary)
             }
             JoinedButton(false, false, 24.dp, scheme.surfaceContainerHigh, scheme.onSurface, part, if (named != null) t("Test this group") else t("Test servers"), onClick = onDelay) {
                 face(R.drawable.ic_signal, if (named != null) t("Test") else t("Test all"), scheme.primary)
             }
             JoinedButton(false, true, 24.dp, scheme.surfaceContainerHigh, scheme.onSurface, part, t("Test speed"), onClick = onSpeed) {
-                face(R.drawable.ic_rocket_launch, t("Test speed"), scheme.primary)
+                face(R.drawable.ic_chevron_double_down, t("Speed"), scheme.primary)
             }
         }
     }
@@ -458,25 +478,21 @@ internal fun SpeedSheet(ids: List<String>, tested: Boolean, onClose: () -> Unit,
 
 private const val FEW = 5
 
-/** A test while it runs: its fastest answer and all the others on a scale of delays. Only its button stops it, so a stray tap doesn't. */
+/** A test while it runs, in place of its buttons. Only the button at its end stops it, so a stray tap doesn't. */
 @Composable
-private fun TestProgress(test: Testing, race: Race?, modifier: Modifier, onStop: () -> Unit) {
+private fun TestProgress(test: Testing?, race: Race?, modifier: Modifier, onStop: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val title = if (test.total > 0) t("Testing {done} of {total}", "done" to test.done, "total" to test.total) else t("Testing…")
-    Row(modifier.clip(RoundedCornerShape(24.dp)).background(scheme.surfaceContainerHigh).padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(vertical = 10.dp).semantics(mergeDescendants = true) { if (test.total > 0) progressBarRangeInfo = ProgressBarRangeInfo(test.done.toFloat() / test.total, 0f..1f) }, Arrangement.spacedBy(4.dp)) {
-            if (race == null) Text(title, style = MaterialTheme.typography.titleSmall.tabular, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            else {
-                RaceHead(race, title)
-                Wheel(race, Modifier.fillMaxWidth().height(58.dp))
-            }
-            if (race == null) StepsBar(test.done, test.total, height = 4.dp)
-        }
-        IconAction(R.drawable.ic_x_mark, t("Stop"), onClick = onStop)
+    val now = race ?: Race(test?.done ?: 0, test?.total ?: 0)
+    Row(
+        modifier.clip(RoundedCornerShape(24.dp)).background(scheme.surfaceContainerHigh).heightIn(min = 68.dp).padding(start = 18.dp, end = if (test == null) 18.dp else 4.dp)
+            .semantics { if (now.total > 0) progressBarRangeInfo = ProgressBarRangeInfo(now.done.toFloat() / now.total, 0f..1f) },
+        Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+    ) {
+        Testing(now, 36.dp)
+        if (test != null) IconAction(R.drawable.ic_x_mark, t("Stop"), onClick = onStop)
     }
 }
 
-/** A group's name with what is left of its plan. A long press on it opens its menu, as the button at the end does. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun GroupHead(g: Group, open: Boolean, modifier: Modifier, onToggle: () -> Unit, onUpdate: () -> Unit, onMenu: () -> Unit) {
@@ -492,7 +508,6 @@ private fun GroupHead(g: Group, open: Boolean, modifier: Modifier, onToggle: () 
         }
         val note = @Composable { GroupNote(g) }
         val whole = Modifier.weight(1f).squish(press).combinedClickable(press, null, onClickLabel = if (open) t("Collapse") else t("Expand"), role = Role.Button, onLongClickLabel = t("More for {name}", "name" to name), onLongClick = onMenu, onClick = onToggle).heightIn(min = 48.dp).padding(horizontal = 4.dp)
-        // Beside each other where there is room, and one over the other on a narrow phone or at large text.
         if (largeText() || LocalWindowInfo.current.containerDpSize.width < 400.dp) Column(whole.padding(vertical = 4.dp), Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
             title(Modifier)
             note()
@@ -502,7 +517,7 @@ private fun GroupHead(g: Group, open: Boolean, modifier: Modifier, onToggle: () 
         }
         val quiet = MaterialTheme.colorScheme.onSurfaceVariant
         if (g.sub != null) {
-            if (g.sub.updating) Box(Modifier.size(48.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
+            if (g.sub.updating) Box(Modifier.size(48.dp), Alignment.Center) { Reaching() }
             else IconAction(R.drawable.ic_arrow_path, t("Update {name}", "name" to name), tint = quiet, onClick = onUpdate)
         }
         IconAction(R.drawable.ic_ellipsis_vertical, t("More for {name}", "name" to name), tint = quiet, onClick = onMenu)
@@ -537,13 +552,12 @@ internal fun quota(sub: Sub?): Pair<Long, Long>? {
 @Composable
 internal fun ServerRow(
     server: Server, state: Status?, picked: Boolean, first: Boolean, last: Boolean, modifier: Modifier = Modifier,
-    bySpeed: Boolean = false, selected: Boolean? = null, shown: Boolean = false, pane: Boolean = false, onSelect: (() -> Unit)? = null, onMenu: (() -> Unit)? = null, onPick: () -> Unit,
+    bySpeed: Boolean = false, beat: State<Float>? = null, measuring: Boolean = false, selected: Boolean? = null, shown: Boolean = false, pane: Boolean = false, onSelect: (() -> Unit)? = null, onMenu: (() -> Unit)? = null, onPick: () -> Unit,
 ) {
     val says = if (state != null) statusName(state) else if (server.vpnOnly) t("Windows only") else null
     val press = remember { MutableInteractionSource() }
     val scheme = MaterialTheme.colorScheme
     val (_, name) = remember(server.name) { flagged(server.name) }
-    // At large text and on the narrowest phones the result goes under the name, which needs the whole width.
     val narrow = LocalWindowInfo.current.containerDpSize.width < 350.dp
     val large = largeText() || narrow
     val live = state != null
@@ -569,9 +583,9 @@ internal fun ServerRow(
                     says ?: if (picked && !live) t("Your choice") else server.kind(2),
                     style = MaterialTheme.typography.labelMedium, maxLines = if (large) 2 else 1, overflow = TextOverflow.Ellipsis, color = if (picked && !live) scheme.primary else quiet,
                 )
-                if (!server.vpnOnly && large) Value(server, bySpeed, quiet, false)
+                if (!server.vpnOnly && large) Value(server, bySpeed, beat, measuring, quiet, false)
             }
-            if (!server.vpnOnly && !large) Value(server, bySpeed, quiet, true)
+            if (!server.vpnOnly && !large) Value(server, bySpeed, beat, measuring, quiet, true)
             if (selected == null && onMenu != null) IconAction(R.drawable.ic_ellipsis_vertical, t("More for {name}", "name" to iso(name)), Modifier.width(44.dp), tint = quiet, onClick = onMenu)
             else Spacer(Modifier.size(2.dp))
         }
@@ -580,15 +594,19 @@ internal fun ServerRow(
 
 /** Delay and speed, the one the list is sorted by first and larger. [column] puts them over each other. */
 @Composable
-private fun Value(server: Server, bySpeed: Boolean, quiet: Color, column: Boolean) {
-    val speed = server.speed?.bytesPerSec?.let { iso("${mbps(it)}\u00a0${unit("Mbps")}") }
+private fun Value(server: Server, bySpeed: Boolean, beat: State<Float>?, measuring: Boolean, quiet: Color, column: Boolean) {
+    val now by remember(server.id) { Engine.speedNow.map { live -> live?.takeIf { it.id == server.id }?.bytesPerSec } }.collectAsState(null)
+    val speed = (now?.takeIf { it > 0 } ?: server.speed?.bytesPerSec?.takeIf { beat == null || !measuring })?.let { iso("${mbps(it)}\u00a0${unit("Mbps")}") }
     val second = MaterialTheme.typography.labelMedium.tabular
     val both = @Composable {
-        if (bySpeed && speed != null) {
-            Text(speed, style = MaterialTheme.typography.titleSmall.tabular, maxLines = 1)
+        if (beat != null && measuring) {
+            if (speed == null) Delay(null, beat = beat) else Text(speed, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall.tabular, maxLines = 1)
+            if (server.real != null) Delay(server.real, bars = false, style = second)
+        } else if (bySpeed && speed != null) {
+            Text(speed, color = if (now != null) MaterialTheme.colorScheme.primary else Color.Unspecified, style = MaterialTheme.typography.titleSmall.tabular, maxLines = 1)
             Delay(server.real, bars = false, style = second)
         } else {
-            Delay(server.real)
+            Delay(server.real, beat = beat)
             if (speed != null) Text(speed, style = second, color = quiet, maxLines = 1)
         }
     }
@@ -609,7 +627,7 @@ private fun Picking(n: Int, onClose: () -> Unit, onDelay: () -> Unit, onSpeed: (
         IconAction(R.drawable.ic_x_mark, t("Cancel"), onClick = onClose)
         Text(t("{n} selected", "n" to n), Modifier.weight(1f).padding(start = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleLarge.tabular, maxLines = 1)
         IconAction(R.drawable.ic_signal, t("Test delay"), onClick = onDelay)
-        IconAction(R.drawable.ic_bolt, t("Test speed"), onClick = onSpeed)
+        IconAction(R.drawable.ic_chevron_double_down, t("Test speed"), onClick = onSpeed)
         IconAction(R.drawable.ic_document_duplicate, t("Copy links"), onClick = onCopy)
         IconAction(R.drawable.ic_trash, t("Remove"), tint = MaterialTheme.colorScheme.error, onClick = onRemove)
     }

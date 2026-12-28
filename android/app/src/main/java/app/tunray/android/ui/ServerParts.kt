@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,14 +61,12 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-/** Equal tiles side by side, or one under the other when large text would cut them. */
 @Composable
 internal fun Tiles(modifier: Modifier = Modifier, content: @Composable (part: Modifier) -> Unit) {
     if (largeText()) Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { content(Modifier.fillMaxWidth()) }
     else Row(modifier.fillMaxWidth().height(IntrinsicSize.Max), Arrangement.spacedBy(8.dp)) { content(Modifier.weight(1f).fillMaxHeight()) }
 }
 
-/** The two numbers people look at first: how quickly it answers and how fast it downloads. */
 @Composable
 internal fun Results(server: Server, testing: String?, onDelay: () -> Unit, onSpeed: () -> Unit, modifier: Modifier = Modifier) = Tiles(modifier) { part ->
     val now = System.currentTimeMillis()
@@ -105,7 +102,6 @@ internal fun Results(server: Server, testing: String?, onDelay: () -> Unit, onSp
     )
 }
 
-/** A result that is also its own test button: tap it to measure again. */
 @Composable
 private fun Stat(label: String, value: String, note: String, color: androidx.compose.ui.graphics.Color?, modifier: Modifier, running: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
@@ -117,7 +113,7 @@ private fun Stat(label: String, value: String, note: String, color: androidx.com
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (running) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+            if (running) Reaching(18.dp)
             else Glyph(R.drawable.ic_arrow_path, size = 16.dp, tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
         }
         Text(value, style = MaterialTheme.typography.titleMedium.tabular, color = color ?: MaterialTheme.colorScheme.onSurface, maxLines = 1)
@@ -125,7 +121,6 @@ private fun Stat(label: String, value: String, note: String, color: androidx.com
     }
 }
 
-/** One of three equal ways to pass a server on. */
 @Composable
 internal fun ShareTile(text: String, @DrawableRes icon: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
@@ -139,7 +134,6 @@ internal fun ShareTile(text: String, @DrawableRes icon: Int, modifier: Modifier 
     }
 }
 
-/** The link as a QR code, for another phone to scan. */
 @Composable
 internal fun QrDialog(name: String, link: String, onClose: () -> Unit) {
     val image = remember(link) {
@@ -159,14 +153,13 @@ internal fun QrDialog(name: String, link: String, onClose: () -> Unit) {
                     Modifier.widthIn(max = 280.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)).semantics { contentDescription = t("QR code") },
                     filterQuality = FilterQuality.None,
                 )
-                Text(t("Scan it in TunRay on another phone. Anyone with this code can use the server."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Prose(t("Scan it in TunRay on another phone. Anyone with this code can use the server."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
         confirmButton = { TextButton(onClose) { Text(t("Done")) } },
     )
 }
 
-/** Trusts the certificate a server shows now, for links that turn certificate checks off. */
 @Composable
 internal fun TrustDialog(model: AppModel, server: Server, onClose: () -> Unit) {
     var sha by remember { mutableStateOf<String?>(null) }
@@ -187,13 +180,13 @@ internal fun TrustDialog(model: AppModel, server: Server, onClose: () -> Unit) {
                 when {
                     error != null -> Text(error!!, color = MaterialTheme.colorScheme.error)
                     sha == null -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.padding(2.dp).widthIn(max = 18.dp), strokeWidth = 2.dp)
-                        Text(t("Reading the certificate…"), style = MaterialTheme.typography.bodySmall)
+                        Reaching()
+                        Prose(t("Reading the certificate…"), style = MaterialTheme.typography.bodySmall)
                     }
                     else -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(t("SHA-256 fingerprint"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(sha!!.chunked(2).joinToString(":"), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
-                        Text(
+                        Prose(
                             t("Trust it only if you expect this server to use its own certificate. If someone on the network was in the way just now, this is their certificate. To be sure, compare it with the fingerprint your provider gives."),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

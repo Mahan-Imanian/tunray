@@ -6,6 +6,7 @@ package app.tunray.android.engine
 import android.content.Context
 import android.system.Os
 import app.tunray.android.App
+import app.tunray.android.Places
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -35,19 +36,20 @@ import kotlinx.serialization.json.put
 
 class EngineError(message: String) : Exception(message)
 
-/** The one engine of the process: its state as flows, and its requests as suspending calls. */
 object Engine {
     val state = MutableStateFlow(Snapshot())
     val ready = MutableStateFlow(false)
     /** The engine's settings as it sent them. Saved back whole, so fields this app doesn't know survive. */
     val settings = MutableStateFlow(JsonObject(emptyMap()))
     val speeds = MutableStateFlow(Speeds())
-    /** Download speeds of the last minute, oldest first. */
+    /** The same as they come, once a second, also when nothing changed. */
+    val traffic = MutableSharedFlow<Speeds>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val downHistory = MutableStateFlow<List<Long>>(emptyList())
+    /** The server whose speed is measured right now, and how fast it is so far. */
+    val speedNow = MutableStateFlow<LiveSpeed?>(null)
     val activity = MutableStateFlow<List<Activity>>(emptyList())
     val logs = MutableStateFlow<List<LogLine>>(emptyList())
     val notices = MutableSharedFlow<Notice>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-    /** A server got a new id: old to new. */
     val moved = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     internal var bridge: Bridge = NativeBridge
@@ -74,6 +76,9 @@ object Engine {
         )
         started = true
     }
+
+    /** More addresses have a country now. See [Places]. */
+    fun placed() = state.update { it.after(it) }
 
     /** Asks for the first state, after [start]. */
     suspend fun hello() {
@@ -135,7 +140,7 @@ object Engine {
             if (message["ok"]?.jsonPrimitive?.contentOrNull == "true") {
                 if (id == helloId) {
                     try {
-                        state.value = json.decodeFromJsonElement(data)
+                        state.value = json.decodeFromJsonElement<Snapshot>(data).after(Snapshot())
                     } catch (e: IllegalArgumentException) {
                         reply.completeExceptionally(e)
                         return
@@ -162,8 +167,15 @@ object Engine {
                     downHistory.value = emptyList()
                 }
             }
-            "test_result" -> result(e) { s, r -> if (e["kind"]?.jsonPrimitive?.content == "real") s.copy(real = r, testedAt = System.currentTimeMillis()) else s }
-            "speed_result" -> result(e) { s, r -> s.copy(speed = r, speedAt = System.currentTimeMillis()) }
+            "test_result" -> {
+                val country = e["country"]?.jsonPrimitive?.contentOrNull
+                result(e) { s, r -> if (e["kind"]?.jsonPrimitive?.content == "real") s.copy(real = r, testedAt = System.currentTimeMillis(), country = country ?: s.country) else s }
+            }
+            "speed_now" -> speedNow.value = LiveSpeed(e.getValue("id").jsonPrimitive.content, e.getValue("bytes_per_sec").jsonPrimitive.long)
+            "speed_result" -> {
+                result(e) { s, r -> s.copy(speed = r, speedAt = System.currentTimeMillis()) }
+                speedNow.value = null
+            }
             "warp_scan" -> {
                 val scan: WarpScan = json.decodeFromJsonElement(e.getValue("scan"))
                 state.update { it.copy(warpScan = scan) }
@@ -186,6 +198,7 @@ object Engine {
             "traffic" -> {
                 val now = Speeds(e.getValue("up_per_sec").jsonPrimitive.long, e.getValue("down_per_sec").jsonPrimitive.long)
                 speeds.value = now
+                traffic.tryEmit(now)
                 downHistory.update { (it + now.down).takeLast(60) }
                 val totals: Totals = json.decodeFromJsonElement(e)
                 state.update { it.copy(conn = it.conn.copy(traffic = totals)) }
@@ -213,12 +226,14 @@ object Engine {
  */
 internal fun Snapshot.after(old: Snapshot): Snapshot {
     val before = old.servers.associateBy { it.id }
-    val now = servers.map { s -> before[s.id]?.takeIf { it.same(s) } ?: s }
+    val now = servers.map { new ->
+        val s = if (new.near == null && new.address != null) Places.of(new.address)?.let { new.copy(near = it) } ?: new else new
+        before[s.id]?.takeIf { it.same(s) } ?: s
+    }
     val whole = now.size == old.servers.size && now.indices.all { now[it] === old.servers[it] }
     return copy(servers = if (whole) old.servers else now, subs = if (subs == old.subs) old.subs else subs, health = if (health == old.health) old.health else health)
 }
 
-/** The app notes the time of a result itself, a moment after the engine did. */
 private fun Server.same(other: Server): Boolean {
     fun near(a: Long?, b: Long?) = a == b || a != null && b != null && abs(a - b) < 3_000
     return near(testedAt, other.testedAt) && near(speedAt, other.speedAt) && copy(testedAt = other.testedAt, speedAt = other.speedAt) == other

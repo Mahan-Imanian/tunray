@@ -13,10 +13,8 @@ enum class Theme { System, Light, Dark }
 /** Which apps use the VPN. Android takes a list of one kind only, so it's either one. */
 enum class AppMode { All, Only, Except }
 
-/** The server to connect to: one of them, or the best of a group. An empty group means any. */
 data class Pick(val group: String = "", val server: String? = null)
 
-/** What to do when the app is opened. */
 enum class OnOpen { Nothing, Last, Fastest }
 
 /** Choices that belong to the phone app and not to the engine. */

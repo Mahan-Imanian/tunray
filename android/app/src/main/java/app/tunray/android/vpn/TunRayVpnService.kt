@@ -121,7 +121,6 @@ open class TunRayVpnService : VpnService() {
         if (Build.VERSION.SDK_INT >= 29) Tunnel.guard.value = if (!isAlwaysOn) Guard.Off else if (isLockdownEnabled) Guard.Strict else Guard.On
     }
 
-    /** What apps can do once the VPN is gone. */
     private fun after() = if (Tunnel.guard.value == Guard.Strict) t("Android keeps apps off the internet until TunRay connects") else t("Apps use your internet directly")
 
     /** From Android 14 this is refused once another VPN app has taken over. */
@@ -218,7 +217,6 @@ open class TunRayVpnService : VpnService() {
         }
     }
 
-    /** Waits for the connect under way, and says whether it ended connected. */
     private suspend fun settled(): Boolean {
         val end = Engine.state.first { it.conn.phase != Phase.Connecting && (it.conn.phase == Phase.On || it.conn.targetId == null) }
         val on = end.conn.phase == Phase.On
@@ -226,14 +224,12 @@ open class TunRayVpnService : VpnService() {
         return on
     }
 
-    /** The servers that did best last time are asked first. A few of them answer sooner than a long list does. */
     private suspend fun firstToAnswer(ids: List<String>): String? {
         val order = likelyFirst(Engine.state.value.servers, ids)
         val head = order.take(FIRST_WAVE)
         return askThese(head, HEAD_LIMIT_MS) ?: order.drop(FIRST_WAVE).ifEmpty { null }?.let { askThese(it, TEST_LIMIT_MS) }
     }
 
-    /** Tests these servers at once and takes the fastest of those that answer first. */
     private suspend fun askThese(ids: List<String>, limit: Long): String? {
         Tunnel.choosing.value = true
         var done = false

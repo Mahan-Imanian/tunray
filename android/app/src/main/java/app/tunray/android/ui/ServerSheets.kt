@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -66,7 +67,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-/** What a server's menu can lead to. */
 private sealed interface Step {
     data object Rename : Step
     data object Remove : Step
@@ -87,7 +87,6 @@ internal fun ServerSheet(model: AppModel, picked: Server, live: Boolean, onClose
     }
 }
 
-/** The same beside the list, where there is room for both. */
 @Composable
 internal fun ServerPane(model: AppModel, picked: Server, live: Boolean, modifier: Modifier = Modifier) {
     val server = now(picked)
@@ -98,7 +97,7 @@ internal fun ServerPane(model: AppModel, picked: Server, live: Boolean, modifier
         Column(Modifier.fillMaxWidth().padding(20.dp, 8.dp, 20.dp, 16.dp), Arrangement.spacedBy(4.dp)) {
             ServerFlag(server, 44.dp)
             Text(unbroken(name), Modifier.padding(top = 10.dp).semantics { heading() }, textAlign = readingSide(), style = MaterialTheme.typography.headlineSmall)
-            Text(details(server), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            Prose(details(server), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
         ServerBody(model, server, live, {}) { step = it }
     }
@@ -128,10 +127,9 @@ private fun StepDialog(model: AppModel, server: Server, step: Step, onClose: () 
     Step.Trust -> TrustDialog(model, server, onClose)
     Step.Warp -> WarpByHand(model, server, onClose)
     Step.Services -> ServicesSheet(server, onClose)
-    Step.CleanIp -> CleanIpSheet(server, { id -> follow(server, id); onClose(); model.say(t("Moved to a clean address")) }, onClose)
+    Step.CleanIp -> CleanIpSheet(server, { id -> follow(server, id); onClose(); model.say(t("Moved to a clean address"), Tone.Good) }, onClose)
 }
 
-/** A changed server gets a new id, and the pick follows it. */
 private fun follow(server: Server, id: String?) {
     val pick = Prefs.pick.value
     if (id != null && pick.server == server.id) Prefs.set(pick.copy(server = id))
@@ -142,7 +140,6 @@ private fun ServerBody(model: AppModel, server: Server, live: Boolean, onClose: 
     val state by Engine.state.collectAsState()
     val context = LocalContext.current
     val status by Tunnel.status.collectAsState()
-    // Every way to pass the server on needs its link first.
     fun withLink(then: (String) -> Unit) = model.run {
         val links = Engine.request("export_links") { put("ids", JsonArray(listOf(JsonPrimitive(server.id)))) }.jsonObject["links"]?.jsonArray.orEmpty()
         val link = links.firstOrNull()?.jsonPrimitive?.content
@@ -152,7 +149,7 @@ private fun ServerBody(model: AppModel, server: Server, live: Boolean, onClose: 
     if (!server.vpnOnly) {
         Results(server, state.testing?.takeIf { !it.background }?.kind, { model.test(listOf(server.id)) }, { model.test(listOf(server.id), "speed") }, Modifier.padding(16.dp, 4.dp, 16.dp, 12.dp))
         val why = server.real?.takeIf { it.failed }?.reason ?: server.speed?.takeIf { it.failed }?.reason
-        if (why != null) Text(t(why), Modifier.padding(20.dp, 0.dp, 20.dp, 12.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        if (why != null) Prose(t(why), Modifier.padding(20.dp, 0.dp, 20.dp, 12.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         Column(Modifier.padding(16.dp, 0.dp, 16.dp, 8.dp)) {
             if (live) QuietButton(t("Disconnect"), Modifier.fillMaxWidth(), R.drawable.ic_power, onClick = act { Tunnel.disconnect(context.applicationContext) })
             else MainButton(t("Connect"), Modifier.fillMaxWidth(), R.drawable.ic_power, onClick = act { model.open(Tab.Home); model.use(Pick(server.group, server.id)) })
@@ -174,7 +171,7 @@ private fun ServerBody(model: AppModel, server: Server, live: Boolean, onClose: 
                     copy(context, link, secret = true)
                     onClose()
                     // Android 13 and later show their own notice for a copy.
-                    if (android.os.Build.VERSION.SDK_INT < 33) model.say(t("Link copied"))
+                    if (android.os.Build.VERSION.SDK_INT < 33) model.say(t("Link copied"), Tone.Good)
                 }
             }
             ShareTile(t("QR code"), R.drawable.ic_qr_code, part) { withLink { onStep(Step.Code(it)) } }
@@ -197,8 +194,18 @@ internal fun GroupSheet(model: AppModel, g: Group, onSelect: () -> Unit = {}, on
     var moving by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
     var options by remember { mutableStateOf(false) }
+    var entering by remember { mutableStateOf(false) }
     val sub = g.sub
     val context = LocalContext.current
+    if (entering && sub != null) {
+        EntrySheet(model, sub, sub.entry.orEmpty(), onClose) { id ->
+            if (id != sub.entry.orEmpty()) model.run {
+                Engine.request("edit_sub") { put("id", sub.id); put("entry", id) }
+                model.updateSubs(sub.id)
+            }
+        }
+        return
+    }
     if (options && sub != null) {
         SubOptions(model, sub, onClose)
         return
@@ -212,7 +219,6 @@ internal fun GroupSheet(model: AppModel, g: Group, onSelect: () -> Unit = {}, on
         return
     }
     if (removing && sub != null && g.servers.isNotEmpty()) {
-        // A subscription can go on its own, leaving its servers as a plain group.
         Sheet(onClose, t("Remove {name}?", "name" to iso(groupName(g.name)))) {
             Panel(Modifier.padding(horizontal = 16.dp)) {
             SettingRow(t("Remove the subscription and its servers"), note = t("Its {n} servers go too.", "n" to g.servers.size), icon = R.drawable.ic_trash, danger = true, trailing = {}) {
@@ -243,6 +249,9 @@ internal fun GroupSheet(model: AppModel, g: Group, onSelect: () -> Unit = {}, on
         if (g.servers.isNotEmpty()) SettingRow(t("Select all"), note = t("To test, copy or remove several at once"), icon = R.drawable.ic_check_circle, trailing = {}, onClick = act(onSelect))
         if (sub != null) {
             SettingRow(t("Update now"), icon = R.drawable.ic_arrow_path, trailing = {}, onClick = act { model.updateSubs(sub.id) })
+            val now by Engine.state.collectAsState()
+            val entry = now.servers.firstOrNull { it.id == sub.entry }
+            SettingRow(t("Entry server"), note = if (sub.entry.isNullOrEmpty()) t("Reach its servers through WARP or another server") else entry?.let { flagged(it.name).second } ?: t("A server that is no longer in your list"), icon = if (entry != null && entry.warp == null) R.drawable.ic_link else R.drawable.ic_cloud) { entering = true }
             SwitchRow(t("Update automatically"), sub.auto, icon = R.drawable.ic_clock) { on -> model.run { Engine.request("edit_sub") { put("id", sub.id); put("auto", on) } } }
             SettingRow(t("Rename"), icon = R.drawable.ic_pencil, trailing = {}) { renaming = true }
             SettingRow(t("Change address"), note = t("Your provider gave you a new subscription address"), icon = R.drawable.ic_document_text, trailing = {}) { moving = true }
@@ -250,7 +259,6 @@ internal fun GroupSheet(model: AppModel, g: Group, onSelect: () -> Unit = {}, on
             SettingRow(t("Copy the address"), icon = R.drawable.ic_document_duplicate, trailing = {}, onClick = act {
                 copy(context, sub.url, secret = true)
             })
-            // Links the provider put in the subscription itself.
             sub.info?.supportUrl?.takeIf { it.startsWith("http") || it.startsWith("tg:") }?.let { url ->
                 SettingRow(t("Provider support"), icon = R.drawable.ic_information_circle, trailing = {}, onClick = act { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) } })
             }
@@ -278,11 +286,32 @@ private fun EntryRow(server: Server?, name: String, group: String, on: Boolean, 
     if (server != null) ServerFlag(server, 32.dp)
     Column(Modifier.weight(1f)) {
         Text(unbroken(name), textAlign = readingSide(), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (group.isNotEmpty()) Text(group, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        if (group.isNotEmpty()) Prose(group, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
 }
 
-/** How a subscription is downloaded and which of its servers stay. */
+@Composable
+private fun EntrySheet(model: AppModel, sub: Sub, entry: String, onClose: () -> Unit, onPick: (String) -> Unit) {
+    val state by Engine.state.collectAsState()
+    val entries = remember(state.servers, state.subs) { entryChoices(sub, state.subs, state.servers) }
+    Sheet(onClose, t("Entry server"), t("Its servers are reached through this server, for servers that are blocked where you are. Pick a WARP server for providers that turn away addresses from your country. Some apps call it the previous proxy.")) {
+        LazyColumn(Modifier.heightIn(max = 480.dp)) {
+            item { EntryRow(null, t("None"), "", entry.isEmpty()) { onClose(); onPick("") } }
+            items(entries, { it.id }) { s -> EntryRow(s, flagged(s.name).second, groupName(s.group), entry == s.id) { onClose(); onPick(s.id) } }
+            if (entries.none { it.warp != null }) item { SettingRow(t("Find a WARP connection"), icon = R.drawable.ic_cloud) { onClose(); model.findWarp() } }
+        }
+    }
+}
+
+/** How many of [names] a filter keeps, or null when it isn't a pattern. A ! in front drops what matches. */
+internal fun keptBy(filter: String, names: List<String>): Int? {
+    val text = filter.trim()
+    if (text.isEmpty()) return names.size
+    val drop = text.startsWith('!')
+    val pattern = runCatching { Regex(text.removePrefix("!"), RegexOption.IGNORE_CASE) }.getOrNull() ?: return null
+    return names.count { pattern.containsMatchIn(it) != drop }
+}
+
 @Composable
 internal fun SubOptions(model: AppModel, sub: Sub, onClose: () -> Unit) {
     var agent by remember { mutableStateOf(sub.userAgent.orEmpty()) }
@@ -291,20 +320,11 @@ internal fun SubOptions(model: AppModel, sub: Sub, onClose: () -> Unit) {
     var device by remember { mutableStateOf(sub.deviceId) }
     var choosing by remember { mutableStateOf(false) }
     val state by Engine.state.collectAsState()
-    val entries = remember(state.servers, state.subs) { entryChoices(sub, state.subs, state.servers) }
-    if (choosing) {
-        Sheet({ choosing = false }, t("Entry server"), t("Its servers are reached through this server, for servers that are blocked where you are. Pick a WARP server for providers that turn away addresses from your country. Some apps call it the previous proxy.")) {
-            LazyColumn(Modifier.heightIn(max = 480.dp)) {
-                item { EntryRow(null, t("None"), "", entry.isEmpty()) { entry = ""; choosing = false } }
-                items(entries, { it.id }) { s ->
-                    EntryRow(s, flagged(s.name).second, groupName(s.group), entry == s.id) { entry = s.id; choosing = false }
-                }
-            }
-        }
-        return
-    }
+    val names = remember(state.servers) { state.servers.filter { it.group == sub.name }.map { it.name } }
+    if (choosing) return EntrySheet(model, sub, entry, { choosing = false }) { entry = it }
     val badAgent = agent.length > 200 || agent.any { it.code !in 32..126 }
-    val badFilter = filter.isNotBlank() && runCatching { Regex(filter.removePrefix("!")) }.isFailure
+    val kept = remember(filter, names) { keptBy(filter, names) }
+    val badFilter = kept == null
     val save = @Composable {
         MainButton(t("Save and update"), Modifier.fillMaxWidth(), enabled = !badAgent && !badFilter) {
             onClose()
@@ -323,7 +343,7 @@ internal fun SubOptions(model: AppModel, sub: Sub, onClose: () -> Unit) {
             )
             OutlinedTextField(
                 filter, { filter = it }, Modifier.fillMaxWidth(), keyboardOptions = exact.copy(keyboardType = KeyboardType.Text), label = { Text(t("Only keep servers whose name matches")) }, placeholder = { Text("Germany|NL") }, singleLine = true, isError = badFilter,
-                supportingText = { Text(if (badFilter) t("That name filter isn't a pattern TunRay can read") else t("A regular expression, case ignored. Start it with ! to drop the servers that match instead. Leave it empty to keep them all.")) },
+                supportingText = { Prose(if (badFilter) t("That name filter isn't a pattern TunRay can read") else if (filter.isNotBlank() && names.isNotEmpty()) t("Keeps {kept} of the {total} servers in your list now.", "kept" to kept, "total" to names.size) else t("A regular expression, case ignored. Start it with ! to drop the servers that match instead. Leave it empty to keep them all."), style = LocalTextStyle.current) },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr), shape = RoundedCornerShape(12.dp),
             )
             val chosen = state.servers.firstOrNull { it.id == entry }

@@ -3,7 +3,6 @@
 
 package app.tunray.android.vpn
 
-import app.tunray.android.engine.Sub
 import android.content.Context
 import android.content.Intent
 import android.net.VpnService
@@ -11,10 +10,11 @@ import android.util.Log
 import androidx.compose.runtime.snapshotFlow
 import androidx.core.content.ContextCompat
 import app.tunray.android.I18n
+import app.tunray.android.Pick
 import app.tunray.android.Prefs
 import app.tunray.android.Status
-import app.tunray.android.Pick
 import app.tunray.android.engine.Engine
+import app.tunray.android.engine.Sub
 import app.tunray.android.statusOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,7 +26,6 @@ import kotlinx.coroutines.launch
 /** Android's always-on VPN setting for TunRay. Strict also blocks apps while TunRay isn't connected. */
 enum class Guard { Unknown, Off, On, Strict }
 
-/** The VPN as the rest of the app sees it: its status, and starting and stopping it. */
 object Tunnel {
     /** The connection is gone and the interface keeps apps off the internet, whether or not TunRay is trying again. */
     val held = MutableStateFlow(false)

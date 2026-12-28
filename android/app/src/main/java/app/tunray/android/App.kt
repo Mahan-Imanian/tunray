@@ -38,10 +38,10 @@ class App : Application() {
             }
         }
         Tunnel.watch(this, scope)
+        Places.start(this, scope)
     }
 
     companion object {
-        /** Lives as long as the process. */
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         /** Why the engine didn't start, if it didn't. */
         val broken = MutableStateFlow<String?>(null)

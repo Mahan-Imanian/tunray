@@ -53,7 +53,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/** A list to choose from: countries, or the user's groups. */
 private enum class Ask { Home, Countries, Avoid, Groups }
 
 private class Item(val id: String, val label: String, val count: Int, val flag: Boolean)
@@ -65,7 +64,6 @@ fun SwitchingScreen(model: AppModel) {
     SwitchingContent(model, settings, state)
 }
 
-/** Where TunRay may move the connection by itself. */
 @Composable
 fun SwitchingContent(model: AppModel, settings: JsonObject, s: Snapshot) {
     val rules = settings["switching"] as? JsonObject ?: JsonObject(emptyMap())
@@ -87,7 +85,7 @@ fun SwitchingContent(model: AppModel, settings: JsonObject, s: Snapshot) {
     Column(Modifier.fillMaxSize()) {
         TopBar(t("Automatic switching"), { model.back() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).align(Alignment.CenterHorizontally).widthIn(max = 720.dp).padding(horizontal = 16.dp)) {
-            Text(t("Where TunRay may take your connection when it changes the server by itself. A server you pick yourself always connects."), Modifier.padding(4.dp, 0.dp, 4.dp, 12.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            Prose(t("Where TunRay may take your connection when it changes the server by itself. A server you pick yourself always connects."), Modifier.padding(4.dp, 0.dp, 4.dp, 12.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             Panel {
                 SwitchRow(t("Never switch to my own country"), avoidHome, t("Skips servers that show sites the country you're in. That includes WARP, which keeps your country. A server you connected to yourself in your own country stays allowed.")) { set("avoid_home", JsonPrimitive(it)) }
                 if (avoidHome) SettingRow(
@@ -120,7 +118,7 @@ fun SwitchingContent(model: AppModel, settings: JsonObject, s: Snapshot) {
             }
             if (s.servers.isNotEmpty()) {
                 val open = s.servers.count { !it.byHand }
-                Text(
+                Prose(
                     (if (open > 0) t("TunRay can pick {n} of your {total} servers by itself right now.", "n" to open, "total" to s.servers.size) else t("None of your servers fits these rules, so TunRay won't pick one by itself.")) + " " + t("Test your servers to read the country of each."),
                     Modifier.padding(4.dp, 16.dp), if (open > 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
                 )
@@ -158,7 +156,6 @@ private fun rememberCountries(): List<Pair<String, String>> {
 
 private var countries: Pair<Lang?, List<Pair<String, String>>> = null to emptyList()
 
-/** The ones the user has servers in come first. */
 private fun allCountries(s: Snapshot, all: List<Pair<String, String>>): List<Item> {
     val had = s.servers.mapNotNull { it.country ?: it.land }.groupingBy { it }.eachCount()
     return all.map { (code, name) -> Item(code, name, had[code] ?: 0, true) }.sortedByDescending { it.count > 0 }
@@ -169,7 +166,6 @@ private fun ListSheet(title: String, note: String?, items: List<Item>, chosen: L
     var picked by remember { mutableStateOf(chosen) }
     var query by remember { mutableStateOf("") }
     val q = query.trim()
-    // A country is also found by its cities and its name in another language, as in a server's name.
     val shown = remember(q, items) { if (q.isEmpty()) items else countryOf(q).let { named -> items.filter { it.label.contains(q, true) || it.flag && (it.id.equals(q, true) || it.id == named) } } }
     Sheet(onClose, title, note, if (single) null else ({ MainButton(t("Save"), Modifier.fillMaxWidth()) { onClose(); onSave(picked) } })) {
         if (items.size > 8) SearchField(query, t("Search countries"), t("Search countries"), Modifier.padding(16.dp, 0.dp, 16.dp, 8.dp)) { query = it }
@@ -186,7 +182,7 @@ private fun ListSheet(title: String, note: String?, items: List<Item>, chosen: L
                     if (item.flag) Flag(item.id, 32.dp)
                     Column(Modifier.weight(1f)) {
                         Text(item.label, style = MaterialTheme.typography.bodyLarge)
-                        if (item.count > 0) Text(if (item.count == 1) t("1 server") else t("{n} servers", "n" to item.count), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (item.count > 0) Prose(if (item.count == 1) t("1 server") else t("{n} servers", "n" to item.count), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (single) RadioButton(on, null) else Checkbox(on, null)
                 }

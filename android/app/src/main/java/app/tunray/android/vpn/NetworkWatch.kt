@@ -27,7 +27,6 @@ enum class Link { None, Wifi, Cellular, Ethernet, Other }
 /** Tells the engine which network the phone is on. TunRay itself is outside its VPN, so it sees the real one. */
 object NetworkWatch {
     val link = MutableStateFlow(Link.None)
-    /** Goes up with every network the phone moves to. */
     val changes = MutableStateFlow(0)
 
     private lateinit var manager: ConnectivityManager
@@ -67,7 +66,6 @@ object NetworkWatch {
         }
 
         override fun onLost(network: Network) {
-            // The phone has moved on already.
             if (network != now) return
             now = null
             caps = null

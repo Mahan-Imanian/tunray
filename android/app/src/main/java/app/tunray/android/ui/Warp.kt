@@ -84,14 +84,13 @@ fun WarpButton(model: AppModel, s: Snapshot, modifier: Modifier = Modifier, onDo
                     val found = scan?.stage == "done" && scan.found.isNotEmpty()
                     if (found && onDone != null) {
                         MainButton(t("Done"), Modifier.fillMaxWidth()) { onDone() }
-                        // What it found can always be searched for again, on this network or a better one.
                         QuietButton(t("Search again"), Modifier.fillMaxWidth(), R.drawable.ic_arrow_path) { model.run { Engine.request("scan_warp") } }
                     } else {
                         QuietButton(if (scan?.stage == "failed") t("Try again") else t("Find a WARP connection"), Modifier.fillMaxWidth(), R.drawable.ic_cloud) {
                             model.run { Engine.request("scan_warp") }
                         }
                     }
-                    if (scan?.stage == "failed") Text(if (scan.error == "keys") noKeys(s.servers.any { it.warp == null }) else t("Nothing got through on this network. Try again later, or on another network."), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    if (scan?.stage == "failed") Prose(if (scan.error == "keys") noKeys(s.servers.any { it.warp == null }) else t("Nothing got through on this network. Try again later, or on another network."), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     if (found && scan != null) Panel {
                         for (f in scan.found) {
                             val server = s.servers.firstOrNull { it.id == f.id } ?: continue
@@ -102,7 +101,7 @@ fun WarpButton(model: AppModel, s: Snapshot, modifier: Modifier = Modifier, onDo
                             }
                         }
                     }
-                    if (found) Text(t("Found {n} that work", "n" to scan.found.size), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                    if (found) Prose(t("Found {n} that work", "n" to scan.found.size), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                 }
             }
         }
@@ -137,7 +136,6 @@ private fun noKeys(others: Boolean) =
     if (others) t("WARP needs keys from Cloudflare, and this network blocks that step or your internet is down. Connect to one of your servers first, then try again.")
     else t("WARP needs keys from Cloudflare, and this network blocks that step or your internet is down. Set WARP up once on another network, such as a phone hotspot. TunRay keeps the keys, so it can look again here.")
 
-/** Four steps, the current one half lit. */
 @Composable
 private fun StepBar(step: Int) {
     val done = MaterialTheme.colorScheme.primary
@@ -208,7 +206,6 @@ private fun wayName(lane: String) = when (lane) {
     else -> "HTTP/3"
 }
 
-/** A kind of connection with its best answer, or with how many tries it has had. */
 @Composable
 private fun WayName(lane: WarpLane, dim: Boolean, modifier: Modifier) {
     val scheme = MaterialTheme.colorScheme

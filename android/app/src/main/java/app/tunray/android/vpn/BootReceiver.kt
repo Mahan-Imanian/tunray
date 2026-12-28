@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.Intent
 import app.tunray.android.Prefs
 
-/** Connects after the phone starts, when the user turned that on, and after an update that cut a connection. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val due = when (intent.action) {

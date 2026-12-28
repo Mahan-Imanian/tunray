@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -76,7 +75,6 @@ import kotlinx.serialization.json.put
 
 private enum class Way { Pick, Scan, Type, Warp, WarpByHand }
 
-/** One place for every way to bring servers in. */
 @Composable
 fun AddSheet(model: AppModel) {
     val context = LocalContext.current
@@ -120,24 +118,26 @@ fun AddSheet(model: AppModel) {
     when (way) {
         Way.Pick -> Sheet(close, t("Add servers"), t("Subscriptions, share links, Clash and sing-box configs all work.")) {
             if (model.busy) {
-                Box(Modifier.fillMaxWidth().padding(40.dp), Alignment.Center) { CircularProgressIndicator() }
+                Box(Modifier.fillMaxWidth().padding(40.dp), Alignment.Center) { Reaching(40.dp) }
                 return@Sheet
             }
             model.importProblem?.let { Problem(it, Modifier.padding(16.dp, 4.dp, 16.dp, 8.dp)) { model.importProblem = null } }
             Panel(Modifier.padding(horizontal = 16.dp)) {
+            // Free servers come first until there are some, and then the way most servers come in.
+            val used = s.servers.any { it.warp != null }
+            val free = @Composable { SettingRow(t("Free WARP from Cloudflare"), note = t("Finds a WARP connection that works on this network"), icon = R.drawable.ic_cloud, trailing = {}, onClick = { warp() }) }
+            if (!used) free()
             SettingRow(t("Paste from the clipboard"), note = t("A subscription address or one or more links"), icon = R.drawable.ic_clipboard, trailing = {}, onClick = {
                 val text = clipboard(context)
                 if (text.isNullOrBlank()) model.say(t("The clipboard is empty")) else if (!looksImportable(text)) way = Way.Type else model.import(text, close)
             })
+            if (used) free()
             SettingRow(t("Scan a QR code"), icon = R.drawable.ic_qr_code, trailing = {}, onClick = { camera.launch(Manifest.permission.CAMERA) })
             SettingRow(t("Open a picture of a QR code"), icon = R.drawable.ic_photo, trailing = {}, onClick = {
                 photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             })
             SettingRow(t("Open a file"), icon = R.drawable.ic_folder_open, trailing = {}, onClick = { file.launch(arrayOf("*/*")) })
             SettingRow(t("Type or edit it"), icon = R.drawable.ic_pencil, trailing = {}, onClick = { way = Way.Type })
-            SettingRow(t("Free WARP from Cloudflare"), note = t("Finds a WARP connection that works on this network"), icon = R.drawable.ic_cloud, trailing = {}, onClick = {
-                warp()
-            })
             }
         }
         Way.Warp -> Sheet(close, t("Free WARP from Cloudflare"), t("TunRay tries many ways in at once and keeps the fastest that carries data.")) {
@@ -206,13 +206,11 @@ fun clipboard(context: Context): String? =
 
 private const val MAX_FILE = 8 * 1024 * 1024
 
-/** What another app shared: the codes in its pictures and the text of its files. */
 internal fun readShared(context: Context, uris: List<Uri>): String = uris.take(20).mapNotNull { uri ->
     if (context.contentResolver.getType(uri)?.startsWith("image/") == true) readPhoto(context, uri)
     else readFile(context, uri)?.let { Base64.decode(it.second, Base64.NO_WRAP).decodeToString() }
 }.joinToString("\n")
 
-/** The file's name and its content as base64. */
 private fun readFile(context: Context, uri: Uri): Pair<String, String>? = runCatching {
     val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "file"
     val data = context.contentResolver.openInputStream(uri)!!.use { input ->
@@ -241,7 +239,6 @@ internal fun decode(source: LuminanceSource): String? {
     return null
 }
 
-/** Every code in a picture, one per line. */
 private fun decodeAll(source: LuminanceSource): String? {
     val several = runCatching { QRCodeMultiReader().decodeMultiple(BinaryBitmap(HybridBinarizer(source)), mapOf(DecodeHintType.TRY_HARDER to true)) }.getOrNull().orEmpty()
     return several.map { it.text }.distinct().takeIf { it.size > 1 }?.joinToString("\n") ?: decode(source)

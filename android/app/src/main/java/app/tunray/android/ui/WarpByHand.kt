@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -46,7 +47,6 @@ internal fun siteNameOk(text: String): Boolean {
     return s.split('.').all { Regex("[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?").matches(it) }
 }
 
-/** Whether it looks like an IP address. The engine has the last word. */
 internal fun ipOk(text: String): Boolean {
     val s = text.trim()
     if (':' in s) return Regex("[0-9a-fA-F:]{3,39}").matches(s) && s.split(':').size <= 8
@@ -128,6 +128,6 @@ private fun Label(text: String) = Text(text, style = MaterialTheme.typography.ti
 @Composable
 internal fun Field(value: String, label: String, hint: String, wrong: String?, plain: Boolean = false, modifier: Modifier = Modifier, onChange: (String) -> Unit) = OutlinedTextField(
     value, onChange, modifier.fillMaxWidth(), label = { Text(label) }, placeholder = { Text(hint) }, singleLine = true, isError = wrong != null,
-    supportingText = wrong?.let { { Text(it) } }, keyboardOptions = if (plain) exact else androidx.compose.foundation.text.KeyboardOptions.Default,
+    supportingText = wrong?.let { { Prose(it, style = LocalTextStyle.current) } }, keyboardOptions = if (plain) exact else androidx.compose.foundation.text.KeyboardOptions.Default,
     textStyle = MaterialTheme.typography.bodyLarge.let { if (plain) it.copy(textDirection = TextDirection.Ltr) else it }, shape = RoundedCornerShape(12.dp),
 )

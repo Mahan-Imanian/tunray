@@ -37,7 +37,6 @@ import app.tunray.android.Prefs
 import app.tunray.android.R
 import app.tunray.android.Theme
 
-/** The four steps of surface: the ground, sheets over it, cards, and buttons on cards. */
 private val dark = darkColorScheme(
     primary = Color(0xFF5AD8C6), onPrimary = Color(0xFF00201C),
     primaryContainer = Color(0xFF103F3A), onPrimaryContainer = Color(0xFFB5F2E7),
@@ -65,7 +64,6 @@ private val light = lightColorScheme(
     inverseSurface = Color(0xFF0D1A18), inverseOnSurface = Color(0xFFF5FAF8), inversePrimary = Color(0xFF5AD8C6),
 )
 
-/** Colours outside Material's roles: a slow or doubtful result, and the map on Home. */
 @Immutable
 data class Ink(val dark: Boolean, val slow: Color, val live: MapInk, val rest: MapInk, val failed: Color, val pinEdge: Color, val flagEdge: Color, val shade: Color)
 
@@ -102,8 +100,7 @@ private fun variable(font: Int) = if (Build.VERSION.SDK_INT < 26) FontFamily(Fon
 private val manrope by lazy { variable(R.font.manrope) }
 private val vazirmatn by lazy { variable(R.font.vazirmatn) }
 
-/** Titles and labels get lines of even length. Running text fills its lines, and tidy() keeps its last words together. */
-private val balanced = LineBreak(LineBreak.Strategy.Balanced, LineBreak.Strictness.Strict, LineBreak.WordBreak.Default)
+internal val balanced = LineBreak(LineBreak.Strategy.Balanced, LineBreak.Strictness.Strict, LineBreak.WordBreak.Default)
 private val filled = LineBreak(LineBreak.Strategy.HighQuality, LineBreak.Strictness.Strict, LineBreak.WordBreak.Default)
 
 private fun type(lang: Lang): Typography {
@@ -112,7 +109,6 @@ private fun type(lang: Lang): Typography {
         Lang.Zh -> FontFamily.Default
         else -> manrope
     }
-    // Vazirmatn draws larger and sits taller than Roboto at the same size.
     val grow = if (lang == Lang.Fa) 1.12f else 1f
     fun style(family: FontFamily, size: Int, line: Int, weight: Int, spacing: TextUnit = 0.sp, breaks: LineBreak = balanced) = TextStyle(
         fontFamily = family, fontSize = size.sp, lineHeight = (line * grow).sp, fontWeight = FontWeight(weight),
@@ -130,7 +126,7 @@ private fun type(lang: Lang): Typography {
         titleLarge = style(face, 18, 24, 750, (-0.01).em),
         titleMedium = style(face, 16, 22, 700),
         titleSmall = style(face, 14, 20, 700),
-        bodyLarge = style(face, 16, 22, 500, breaks = filled),
+        bodyLarge = style(face, 16, 22, 500),
         bodyMedium = style(face, 14, 20, 500, breaks = filled),
         bodySmall = style(face, 13, 18, 500, breaks = filled),
         labelLarge = style(face, 14, 20, 700),

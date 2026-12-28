@@ -101,7 +101,6 @@ private val notCountries = setOf("WS", "TV", "IP", "ID", "SS", "CF", "LA", "AI",
 /** Codes that are also words count only beside a number or a separator, as in NO-1. */
 private val alsoWords = setOf("AM", "AS", "AT", "BE", "DO", "IN", "IS", "IT", "ME", "MY", "NO", "SO", "TO")
 private val capitals = Regex("""(?<![A-Za-z0-9])(?:[A-Z]{2}|USA)(?![A-Za-z])""")
-/** Names such as de1.example or nl-ams-02. */
 private val small = Regex("""^([a-z]{2})(?:[-_]|\d)""")
 private val notLetters = Regex("""[^\p{L}\p{M}]+""")
 private val spaces = Regex("""\s{2,}""")
@@ -164,8 +163,6 @@ private fun fromWords(name: String): String? {
 /** The flag in a server's name, and the name without it. */
 fun flagged(name: String): Pair<String?, String> = named(name).let { it.flag to it.name }
 
-/** The country a server's name gives, as two letters. */
 fun countryOf(name: String): String? = named(name).country
 
-/** A country in the app's language. */
 fun countryName(code: String): String = Locale.Builder().setLanguage(I18n.locale.language).setRegion(code).build().let { it.getDisplayCountry(it) }

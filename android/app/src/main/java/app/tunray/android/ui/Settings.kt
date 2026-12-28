@@ -101,19 +101,18 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-/** A setting with a few choices, its title and what it does above them. */
 @Composable
 internal fun <T> Pick(title: String, note: String, value: T, options: List<Pair<T, String>>, onPick: (T) -> Unit) =
     Column(Modifier.fillMaxWidth().cell().padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Prose(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         // A value set elsewhere, such as on Windows, stays shown in its place.
         Choices(if (options.any { it.first == value }) options else options + (value to value.toString()), value, onPick = onPick)
     }
 
-private fun JsonObject.flag(key: String, or: Boolean = false) = (this[key] as? JsonPrimitive)?.booleanOrNull ?: or
+internal fun JsonObject.flag(key: String, or: Boolean = false) = (this[key] as? JsonPrimitive)?.booleanOrNull ?: or
 fun JsonObject.number(key: String, or: Int = 0) = (this[key] as? JsonPrimitive)?.intOrNull ?: or
 private fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
 
@@ -151,7 +150,7 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
     val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.run {
             val data = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(uri)!!.use { it.readBytes() } }.getOrNull() }
-            if (data == null) model.say(t("That file couldn't be read")) else restoring = Base64.encodeToString(data, Base64.NO_WRAP)
+            if (data == null) model.say(t("That file couldn't be read"), Tone.Bad) else restoring = Base64.encodeToString(data, Base64.NO_WRAP)
         }
     }
     val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -161,7 +160,7 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
                 // The engine's copy holds passwords too, so it doesn't stay behind.
                 try { runCatching { context.contentResolver.openOutputStream(uri, "wt")!!.use { out -> made.inputStream().use { it.copyTo(out) } } }.isSuccess } finally { made.delete() }
             }
-            model.say(if (saved) t("Backup saved") else t("The backup couldn't be saved there"))
+            if (saved) model.say(t("Backup saved"), Tone.Good) else model.say(t("The backup couldn't be saved there"), Tone.Bad)
         }
     }
 
@@ -207,6 +206,7 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
             }
             SectionTitle(t("Subscriptions"))
             Panel {
+                SettingRow(t("Your subscriptions"), note = t("Plan, updates and the server each one goes through"), icon = R.drawable.ic_rectangle_stack) { model.pages += Page.Subs }
                 Column(Modifier.fillMaxWidth().cell().padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp)) {
                     Text(t("Update automatically"), style = MaterialTheme.typography.bodyLarge)
                     val hours = s.number("sub_auto_hours", 12)
@@ -226,6 +226,7 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
             Spacer(Modifier.height(12.dp))
             Panel {
                 SettingRow(t("Automatic switching"), note = t("Which countries and groups TunRay may move to by itself"), icon = R.drawable.ic_map_pin) { model.pages += Page.Switching }
+                SettingRow(t("Local ports"), note = t("Use the connection as a proxy, also from other devices"), icon = R.drawable.ic_link) { model.pages += Page.Ports }
                 SettingRow(t("Advanced"), note = t("Testing and TLS options"), icon = R.drawable.ic_adjustments_horizontal) { model.pages += Page.Advanced }
             }
             SectionTitle(t("Backup"))
@@ -248,6 +249,7 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
             Panel {
                 SettingRow("TunRay " + BuildConfig.VERSION_NAME, note = t("Free to use and share. Not for products that compete with it."), icon = R.drawable.ic_information_circle)
                 SettingRow(iso("Xray $core"), note = if (verified) t("Matches the pinned SHA-256 hash") else broken?.let { t("Failed the integrity check: {error}", "error" to it) } ?: t("Failed the integrity check"), icon = R.drawable.ic_shield_check)
+                SettingRow(t("Privacy"), note = t("What the app does on its own, in plain words."), icon = R.drawable.ic_lock_closed) { model.pages += Page.Privacy }
                 SettingRow(t("Licences"), icon = R.drawable.ic_document_text) { model.pages += Page.Licences }
             }
             }
@@ -267,7 +269,7 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
             model.say(joined(
                 t("{servers} servers, {subs} subscriptions and {rules} rules added", "servers" to r.number("servers_added"), "subs" to r.number("subs_added"), "rules" to r.number("rules_added")),
                 r.number("duplicates").let { if (it > 0) "· " + t("{n} were already there", "n" to it) else "" },
-            ))
+            ), Tone.Good)
         }
     }
     replacing?.let { data ->
@@ -293,17 +295,16 @@ private fun addTile(context: Context, model: AppModel) {
         ComponentName(context, QuickTile::class.java), "TunRay", Icon.createWithResource(context, R.drawable.ic_mark), context.mainExecutor,
     ) { answer ->
         when (answer) {
-            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> model.say(t("Tile added"))
+            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> model.say(t("Tile added"), Tone.Good)
             StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> model.say(t("The tile is already there"))
         }
     }
 }
 
 private fun open(context: Context, model: AppModel, action: String) {
-    runCatching { context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { model.say(t("This device doesn't have that settings page")) }
+    runCatching { context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { model.say(t("This device doesn't have that settings page"), Tone.Bad) }
 }
 
-/** Hands a report the engine wrote to another app, to keep or send. */
 private fun shareFile(context: Context, reply: JsonObject) {
     val file = File(reply.getValue("path").jsonPrimitive.content)
     val uri = FileProvider.getUriForFile(context, "app.tunray.android.files", file)
@@ -337,7 +338,7 @@ fun LogsContent(model: AppModel, logs: List<LogLine>) {
                 IconAction(R.drawable.ic_document_duplicate, t("Copy without addresses")) {
                     val text = logs.joinToString("\n") { "${time.format(Date(it.at))} ${it.level} ${it.source} ${account.replace(address.replace(it.line, "x.x.x.x"), "<id>")}" }
                     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("TunRay", text))
-                    model.say(t("Copied, with IP addresses hidden"))
+                    model.say(t("Copied, with IP addresses hidden"), Tone.Good)
                 }
                 IconAction(R.drawable.ic_trash, t("Clear")) { clearing = true }
             }
@@ -367,7 +368,7 @@ fun LogsContent(model: AppModel, logs: List<LogLine>) {
                             else -> ""
                         }
                         Text(iso(time.format(Date(l.at))) + " · " + l.source + level, style = MaterialTheme.typography.labelSmall.tabular, color = color)
-                        Text(t(l.line), style = MaterialTheme.typography.bodySmall)
+                        Prose(t(l.line), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -398,7 +399,7 @@ fun ActivityContent(model: AppModel, list: List<Activity>) = Column(Modifier.fil
                 val routing = routingOf(Engine.settings.value)
                 val rest = routing.rules.filterNot { it.preset == null && it.match.removePrefix("domain:") == host }
                 model.setting { put("routing", json.encodeToJsonElement(routing.copy(rules = listOf(Rule(match = host, action = action)) + rest))) }
-                model.say(t("Rule added for {site}", "site" to iso(host)))
+                model.say(t("Rule added for {site}", "site" to iso(host)), Tone.Good)
             }
             Panel(Modifier.padding(horizontal = 16.dp)) {
             SettingRow(t("Always direct"), note = t("Skips the server for {site}", "site" to iso(host)), icon = R.drawable.ic_arrow_path, trailing = {}) { rule("direct") }
@@ -426,7 +427,7 @@ fun ActivityContent(model: AppModel, list: List<Activity>) = Column(Modifier.fil
             for ((w, name) in listOf("proxy" to t("Server"), "direct" to t("Direct"), "block" to t("Blocked"))) counts[w]?.let { n -> Chip("$name  ${iso(n.toString())}", way == w) { way = w } }
         }
         val shown = list.filter { (way.isEmpty() || wayOf(it) == way) && (query.isBlank() || it.host.contains(query.trim(), ignoreCase = true)) }
-        Text(t("Tap a site to make a rule for it."), Modifier.align(Alignment.CenterHorizontally).widthIn(max = 720.dp).fillMaxWidth().padding(20.dp, 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Prose(t("Tap a site to make a rule for it."), Modifier.align(Alignment.CenterHorizontally).widthIn(max = 720.dp).fillMaxWidth().padding(20.dp, 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyColumn(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 720.dp), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, roomBelow() + 24.dp), verticalArrangement = Arrangement.spacedBy(JOIN)) {
         itemsIndexed(shown, { _, it -> "${it.host}:${it.port} ${it.outbound}" }) { i, a ->
             Row(Modifier.fillMaxWidth().clip(stackedShape(i == 0, i == shown.lastIndex, 20.dp, 4.dp)).background(MaterialTheme.colorScheme.surfaceContainer).clickable(onClickLabel = t("Make a rule")) { site = a }.heightIn(min = 64.dp).padding(16.dp, 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -441,7 +442,7 @@ fun ActivityContent(model: AppModel, list: List<Activity>) = Column(Modifier.fil
                 Column(Modifier.weight(1f)) {
                     // A long address may only break after a dot.
                     Ltr(a.host.replace(".", ".\u200B"), Modifier.fillMaxWidth(), MaterialTheme.typography.bodyLarge, overflow = TextOverflow.StartEllipsis)
-                    Text(listOfNotNull(requests(a.count), a.port.takeIf { it > 0 && it != 443 }?.let { t("Port {port}", "port" to iso(it.toString())) }, a.last.takeIf { it > SANE_TIME }?.let { ago(it, System.currentTimeMillis()) }).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Prose(listOfNotNull(requests(a.count), a.port.takeIf { it > 0 && it != 443 }?.let { t("Port {port}", "port" to iso(it.toString())) }, a.last.takeIf { it > SANE_TIME }?.let { ago(it, System.currentTimeMillis()) }).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (below) tag()
                 }
                 if (!below) tag()
@@ -472,7 +473,6 @@ fun AdvancedScreen(model: AppModel) {
     AdvancedContent(model, settings)
 }
 
-/** What few people need to change: how servers are tested, and how TLS looks from outside. */
 @Composable
 fun AdvancedContent(model: AppModel, s: JsonObject) {
     var prints by remember { mutableStateOf(false) }
@@ -498,7 +498,7 @@ fun AdvancedContent(model: AppModel, s: JsonObject) {
                 val probe = s.text("probe_url")
                 Column(Modifier.fillMaxWidth().cell().padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp)) {
                     Text(t("Test address"), style = MaterialTheme.typography.bodyLarge)
-                    Text(t("A tiny page fetched through each server to see if it answers. If one is blocked where you are, pick another."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Prose(t("A tiny page fetched through each server to see if it answers. If one is blocked where you are, pick another."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val custom = probe.isNotEmpty() && probes.none { it.first == probe }
                     Choices(probes + ("" to t("Custom")), if (custom) "" else probe) { url -> if (url.isEmpty()) customProbe = true else model.setting { put("probe_url", url) } }
                     if (custom) Text(iso(probe), style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -554,9 +554,8 @@ fun AdvancedContent(model: AppModel, s: JsonObject) {
 
 private const val CLOUDFLARE = "https://speed.cloudflare.com/__down?bytes={bytes}"
 
-/** What a setting is at now, at the end of its row. */
 @Composable
-private fun Now(text: String) = Text(text, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall.tabular, maxLines = 1, softWrap = false)
+internal fun Now(text: String) = Text(text, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall.tabular, maxLines = 1, softWrap = false)
 
 /** "a-b" or "a", whole numbers, a no more than b. */
 internal fun rangeOf(text: String): Pair<Int, Int>? {

@@ -3,7 +3,8 @@
 
 package app.tunray.android.engine
 
-/** What the app tells the engine. Tests put their own in place of the real one. */
+
+
 interface Bridge {
     fun send(line: String)
     fun setTun(fd: Int, mtu: Int, ipv6: Boolean)
@@ -25,7 +26,6 @@ object Native {
     }
 
     interface Sink {
-        /** One reply or event, as a JSON line. */
         fun onLine(line: String)
     }
 

@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.tunray.android.R
 import app.tunray.android.engine.CleanIp
 import app.tunray.android.engine.Engine
 import app.tunray.android.engine.EngineError
@@ -39,15 +38,14 @@ private val SERVICES = mapOf("telegram" to "Telegram", "youtube" to "YouTube", "
 
 @Composable
 private fun Busy(text: String) = Row(Modifier.padding(20.dp, 12.dp, 20.dp, 24.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
-    Text(text, style = MaterialTheme.typography.bodyMedium)
+    Reaching()
+    Prose(text, style = MaterialTheme.typography.bodyMedium)
 }
 
 @Composable
 private fun Line(text: String, wrong: Boolean = false) =
-    Text(text, Modifier.padding(20.dp, 8.dp, 20.dp, 20.dp), if (wrong) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+    Prose(text, Modifier.padding(20.dp, 8.dp, 20.dp, 20.dp), if (wrong) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
 
-/** Opens a few services people care about through one server and says which work. */
 @Composable
 internal fun ServicesSheet(server: Server, onClose: () -> Unit) {
     var got by remember { mutableStateOf<List<ServiceCheck>?>(null) }
@@ -71,11 +69,16 @@ internal fun ServicesFound(got: List<ServiceCheck>?, error: String?) {
             "opens" -> t("Opens, {ms}", "ms" to iso(ms(c.ms ?: 0)))
             "refused" -> t("Refuses this country")
             else -> t("Doesn't open")
+        }, trailing = {
+            when (c.reach) {
+                "opens" -> Bars(c.ms, width = 28.dp)
+                "refused" -> Glyph(R.drawable.ic_exclamation_circle_mini, tint = LocalInk.current.slow)
+                else -> Glyph(R.drawable.ic_x_mark, tint = MaterialTheme.colorScheme.error)
+            }
         })
     }
 }
 
-/** Tests a server behind Cloudflare at other Cloudflare addresses, and moves it to the one the user picks. Its domain stays. */
 @Composable
 internal fun CleanIpSheet(server: Server, onMoved: (String) -> Unit, onClose: () -> Unit) {
     var found by remember { mutableStateOf<List<CleanIp>?>(null) }
@@ -116,7 +119,10 @@ internal fun CleanFound(found: List<CleanIp>?, error: String?, moving: String?, 
     if (found.isEmpty()) return@Column Line(t("It worked at none of them. The server may not be behind Cloudflare, or it's down. Try again later."))
     Panel(Modifier.padding(16.dp, 0.dp, 16.dp, 16.dp)) {
         for (f in found) SettingRow(iso(f.ip), note = iso(ms(f.ms)), trailing = {
-            if (moving == f.ip) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp) else Text(t("Use"), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+            Row(Modifier, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                if (moving == f.ip) Reaching(28.dp) else Bars(f.ms, width = 28.dp)
+                Text(t("Use"), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+            }
         }, onClick = { if (moving == null) onUse(f.ip) })
     }
 }

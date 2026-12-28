@@ -15,13 +15,13 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -33,11 +33,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -48,7 +50,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -100,37 +101,37 @@ private fun tabs() = listOf(
 fun Root(model: AppModel) {
     // A connection that came up, from anywhere, answers the last problem, so it doesn't come back after a disconnect.
     LaunchedEffect(model) { Tunnel.status.collect { if (it == Status.On) model.problem = null } }
+    LaunchedEffect(model) { Engine.traffic.collect { model.trace(it) } }
     LaunchedEffect(model) {
         Engine.notices.collect { n ->
-            // Home and the server list already show that a connection began, ended or came back.
             if (n.level in setOf("info", "success") && n.kind == null) return@collect
             val m = explain(n)
             val stays = m.error && n.kind != "sub_expiring" && n.kind != "sub_quota"
             if (stays) model.problem = m
-            // Home shows a problem in place. Other screens get a short message.
-            if (!stays || model.tab != Tab.Home) model.say(listOfNotNull(m.title, m.body).joinToString("\n"))
+            if (!stays || model.tab != Tab.Home) model.say(Note(m.title, m.body, if (n.level == "error") Tone.Bad else Tone.Plain))
         }
     }
     BackHandler(model.pages.isNotEmpty() || model.tab != Tab.Home) {
         if (model.pages.isNotEmpty()) model.back() else model.open(Tab.Home)
     }
-    // Going back to a screen finds it where it was left.
     val kept = rememberSaveableStateHolder()
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Frame(model) { wide ->
         AnimatedContent(
             model.pages.lastOrNull()?.name ?: model.tab.name,
-            // Tabs to the right and pages deeper in come from the end side; going back comes from the start.
             transitionSpec = {
                 val forward = depth(targetState) >= depth(initialState)
                 val sign = (if (forward) 1 else -1) * (if (rtl) -1 else 1)
-                (fadeIn(tween(220, 40, Ease)) + slideInHorizontally(tween(340, easing = Ease)) { it * sign / 12 }) togetherWith
-                    (fadeOut(tween(110)) + slideOutHorizontally(tween(340, easing = Ease)) { -it * sign / 16 })
+                (fadeIn(tween(160, 30, Ease)) + slideInHorizontally(tween(240, easing = Ease)) { it * sign / 12 }) togetherWith
+                    (fadeOut(tween(80)) + slideOutHorizontally(tween(240, easing = Ease)) { -it * sign / 16 })
             },
             label = "page",
-        ) { where -> kept.SaveableStateProvider(where) { Box(Modifier.oneColumn(wide, where)) { Screen(where, model, wide) } } }
+        ) { where ->
+            val room = if (where != Tab.Home.name && typing()) LocalRoom.current.above() else LocalRoom.current
+            kept.SaveableStateProvider(where) { CompositionLocalProvider(LocalRoom provides room) { Box(Modifier.oneColumn(wide, where)) { Screen(where, model, wide) } } }
+        }
     }
-    if (model.adding) CompositionLocalProvider(LocalMessages provides model.snackbar) { AddSheet(model) }
+    if (model.adding) CompositionLocalProvider(LocalNotes provides model.notes) { AddSheet(model) }
     model.offer?.let { Offer(model, it) }
     model.explainVpn?.let { next ->
         ExplainVpn({ model.explainVpn = null }) {
@@ -147,19 +148,24 @@ fun Root(model: AppModel) {
  */
 @Composable
 fun Modifier.oneColumn(wide: Boolean, where: String): Modifier {
-    // Home draws to the edges of the screen and keeps its own distance from them.
     if (where == Tab.Home.name) return this
     val room = LocalRoom.current
     val side = LocalLayoutDirection.current
-    val inner = padding(room.calculateStartPadding(side), room.calculateTopPadding(), room.calculateEndPadding(side), 0.dp)
+    val inner = imePadding().padding(room.calculateStartPadding(side), room.calculateTopPadding(), room.calculateEndPadding(side), 0.dp)
     val whole = where == Tab.Servers.name || roomy() && Tab.entries.any { it.name == where }
     return if (wide && !whole) inner.widthIn(max = 732.dp).padding(start = 12.dp) else inner
 }
 
-/** What the system bars and the menu cover at each side of a screen. */
+/** The keyboard is up. It covers the menu, so a screen ends at the keyboard and has nothing below it to stay clear of. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun typing() = WindowInsets.isImeVisible
+
+@Composable
+private fun PaddingValues.above(): PaddingValues = LocalLayoutDirection.current.let { PaddingValues(calculateStartPadding(it), calculateTopPadding(), calculateEndPadding(it), 0.dp) }
+
 val LocalRoom = staticCompositionLocalOf { PaddingValues(0.dp) }
 
-/** The navigation around a screen: a bar at the bottom of a phone, or at the side of anything wider. */
 @Composable
 fun Frame(model: AppModel, content: @Composable (wide: Boolean) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -173,14 +179,13 @@ fun Frame(model: AppModel, content: @Composable (wide: Boolean) -> Unit) {
         val room = if (rail) {
             PaddingValues(safe.calculateStartPadding(side) + RAIL, safe.calculateTopPadding(), safe.calculateEndPadding(side), safe.calculateBottomPadding())
         } else {
-            // With the keyboard up the menu is behind it, so nothing has to stay clear of it.
-            val keys = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
-            PaddingValues(safe.calculateStartPadding(side), safe.calculateTopPadding(), safe.calculateEndPadding(side), if (keys > 0.dp) keys else safe.calculateBottomPadding() + bar)
+            PaddingValues(safe.calculateStartPadding(side), safe.calculateTopPadding(), safe.calculateEndPadding(side), WindowInsets.systemBars.asPaddingValues().calculateBottomPadding() + bar)
         }
-        CompositionLocalProvider(LocalRoom provides room, LocalMessages provides model.snackbar, LocalContentColor provides MaterialTheme.colorScheme.onBackground) { content(wide) }
+        CompositionLocalProvider(LocalRoom provides room, LocalNotes provides model.notes, LocalContentColor provides MaterialTheme.colorScheme.onBackground) { content(wide) }
         val home = model.tab == Tab.Home && model.pages.isEmpty()
+        val typing = typing()
         // Home has its main button at the bottom, so messages come in under the top bar there.
-        SnackbarHost(model.snackbar, (if (home) Modifier.align(Alignment.TopCenter).padding(room).padding(top = 64.dp) else Modifier.align(Alignment.BottomCenter).padding(room)).widthIn(max = 600.dp))
+        NotesHost(model.notes, home, if (home) Modifier.align(Alignment.TopCenter).padding(room).padding(top = 56.dp) else Modifier.align(Alignment.BottomCenter).imePadding().padding(if (typing) room.above() else room))
         val navigation = WindowInsets.navigationBars.asPaddingValues()
         val fill = MaterialTheme.colorScheme.surfaceContainer
         if (rail) {
@@ -212,6 +217,9 @@ private fun Screen(where: String, model: AppModel, wide: Boolean) = when (where)
     Page.Advanced.name -> AdvancedScreen(model)
     Page.Connection.name -> ConnectionScreen(model)
     Page.Switching.name -> SwitchingScreen(model)
+    Page.Subs.name -> SubsScreen(model)
+    Page.Ports.name -> PortsScreen(model)
+    Page.Privacy.name -> PrivacyScreen(model)
     else -> LicencesScreen(model)
 }
 
@@ -229,13 +237,7 @@ private fun labelSize(room: Dp): TextUnit {
     }
 }
 
-/** Where a screen sits: tabs in their order, any page past them all. */
 private fun depth(where: String) = Tab.entries.indexOfFirst { it.name == where }.takeIf { it >= 0 } ?: Tab.entries.size
-
-/** The same artwork as the Windows icon. */
-@Composable
-fun Mark(modifier: Modifier = Modifier, size: Dp = 36.dp) =
-    Image(painterResource(R.drawable.logo), null, modifier.size(size))
 
 @Composable
 private fun TabItem(info: TabInfo, on: Boolean, size: TextUnit, modifier: Modifier, onClick: () -> Unit) {
@@ -249,7 +251,6 @@ private fun TabItem(info: TabInfo, on: Boolean, size: TextUnit, modifier: Modifi
     ) {
         Box(
             Modifier.size(grown(56.dp, 1.25f), grown(32.dp, 1.25f)).drawBehind {
-                // The pill grows from its middle.
                 val room = this.size
                 val w = room.width * (.5f + .5f * shown)
                 drawRoundRect(back, Offset((room.width - w) / 2, 0f), Size(w, room.height), CornerRadius(room.height / 2), alpha = shown.coerceIn(0f, 1f))

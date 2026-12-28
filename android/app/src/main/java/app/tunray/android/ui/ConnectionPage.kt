@@ -4,7 +4,10 @@
 package app.tunray.android.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -25,6 +29,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.tunray.android.R
@@ -33,6 +38,7 @@ import app.tunray.android.bytes
 import app.tunray.android.engine.Activity
 import app.tunray.android.engine.Engine
 import app.tunray.android.engine.Health
+import app.tunray.android.engine.Outcome
 import app.tunray.android.engine.Phase
 import app.tunray.android.engine.Snapshot
 import app.tunray.android.engine.json
@@ -50,7 +56,6 @@ fun ConnectionScreen(model: AppModel) {
     ConnectionContent(model, s, activity)
 }
 
-/** How the connection is doing: its checks, what went through it, and the sites used most. */
 @Composable
 fun ConnectionContent(model: AppModel, s: Snapshot, activity: List<Activity>) = Column(Modifier.fillMaxSize()) {
     val context = LocalContext.current
@@ -61,19 +66,10 @@ fun ConnectionContent(model: AppModel, s: Snapshot, activity: List<Activity>) = 
         return@Column
     }
     Column(Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = 720.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-        SectionTitle(t("Server"), first = true)
         Panel {
+            Checks(s.health, Modifier.fillMaxWidth().cell())
             SettingRow(flagged(live.name).second, trailing = { ServerFlag(live, 32.dp) })
             s.conn.exit?.let { exit -> SettingRow(t("Your address on the internet"), note = iso(exit.ip), trailing = { Glyph(R.drawable.ic_document_duplicate, tint = MaterialTheme.colorScheme.onSurfaceVariant) }) { copy(context, exit.ip) } }
-        }
-        val answers = s.health.mapNotNull { it.ms }
-        SectionTitle(t("Checks"))
-        Panel {
-            val last = s.health.lastOrNull()
-            SettingRow(t("Last check"), note = if (last == null) t("None yet") else listOf(last.ms?.let { iso(ms(it)) } ?: t("No answer"), ago(last.at, System.currentTimeMillis())).joinToString(" · "))
-            if (answers.isNotEmpty()) SettingRow(t("Average delay"), note = iso(ms(answers.average().toInt())))
-            if (s.health.isNotEmpty()) SettingRow(t("Missed checks"), note = t("{n} of {total}", "n" to s.health.size - answers.size, "total" to s.health.size))
-            if (answers.size > 2) Delays(s.health.takeLast(40), Modifier.fillMaxWidth().cell().padding(16.dp).height(64.dp))
         }
         s.conn.traffic?.let { total ->
             SectionTitle(t("Data used by this connection"))
@@ -91,20 +87,49 @@ fun ConnectionContent(model: AppModel, s: Snapshot, activity: List<Activity>) = 
     }
 }
 
-/** Each check as a bar, taller when it took longer. One without an answer is a full bar in red. */
+/** The last check large, every check before it as a bar, and what they come to. */
+@Composable
+private fun Checks(checks: List<Health>, modifier: Modifier) = Column(modifier.padding(16.dp), Arrangement.spacedBy(16.dp)) {
+    val type = MaterialTheme.typography
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    val last = checks.lastOrNull()
+    val answers = checks.mapNotNull { it.ms }
+    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(t("Last check"), color = quiet, style = type.labelMedium)
+            FlowRow(Modifier, Arrangement.spacedBy(10.dp)) {
+                Text(if (last == null) t("None yet") else last.ms?.let { iso(ms(it)) } ?: t("No answer"), Modifier.alignByBaseline(), delayColor(last?.let { Outcome(if (it.ms == null) "failed" else "ok", it.ms) }), style = type.headlineLarge.tabular)
+                if (last != null) Text(ago(last.at, System.currentTimeMillis()), Modifier.alignByBaseline(), quiet, style = type.labelMedium)
+            }
+        }
+        Bars(last?.ms, width = 44.dp)
+    }
+    if (checks.isEmpty()) return@Column
+    Delays(checks.takeLast(SLOTS), Modifier.fillMaxWidth().height(56.dp))
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) {
+        for ((label, value) in listOf(t("Average delay") to if (answers.isEmpty()) "–" else iso(ms(answers.average().toInt())), t("Missed checks") to t("{n} of {total}", "n" to checks.size - answers.size, "total" to checks.size)))
+            Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+                Text(label, color = quiet, style = type.labelMedium)
+                Text(value, style = type.titleMedium.tabular)
+            }
+    }
+}
+
+private const val SLOTS = 30
+
+/** Each check as a bar, taller when it took longer. One without an answer is a full bar in red, and a dot waits for each one to come. */
 @Composable
 private fun Delays(checks: List<Health>, modifier: Modifier) {
     val scheme = MaterialTheme.colorScheme
     val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
     Canvas(modifier) {
-        val most = checks.mapNotNull { it.ms }.max().coerceAtLeast(1)
-        val step = size.width / checks.size.coerceAtLeast(12)
-        val wide = (step * .62f).coerceAtMost(14.dp.toPx())
-        checks.asReversed().forEachIndexed { i, c ->
-            // The newest is at the end of the line.
-            val x = if (mirrored) i * step else size.width - i * step - wide
-            val tall = size.height * (c.ms?.let { .12f + .88f * it / most } ?: 1f)
-            drawRoundRect(if (c.ms == null) scheme.error else scheme.primary, Offset(x, size.height - tall), Size(wide, tall), CornerRadius(wide / 2))
+        val most = (checks.mapNotNull { it.ms }.maxOrNull() ?: 1).coerceAtLeast(1)
+        val wide = size.width / (SLOTS * 1.6f - .6f)
+        repeat(SLOTS) { i ->
+            val c = checks.getOrNull(checks.lastIndex - i)
+            val x = if (mirrored) i * wide * 1.6f else size.width - i * wide * 1.6f - wide
+            val tall = if (c == null) wide else size.height * (c.ms?.let { .12f + .88f * it / most } ?: 1f)
+            drawRoundRect(if (c == null) scheme.outlineVariant else if (c.ms == null) scheme.error else scheme.primary, Offset(x, size.height - tall), Size(wide, tall), CornerRadius(wide / 2))
         }
     }
 }
