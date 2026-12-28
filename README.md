@@ -278,8 +278,8 @@ The [user guide](docs/user-guide.md) covers every setting.
   a test is tried again as it is and with the split, TLS ones also with F&F and a decoy. What works is
   kept for that server on that network and used when it connects, shown as a
   **split**, **F&F** or **decoy** tag. On by default.
-- **Decoy** for networks that block a server by its name, on Windows 10 (1703)
-  and 11. The network sees a TLS hello for a site it allows, and the real
+- **Decoy** for networks that block a server by its name, on Windows 10 (1703),
+  Windows 11 and Linux. The network sees a TLS hello for a site it allows, and the real
   connection follows. No driver or administrator rights. The method comes from
   patterniha and parsa222 (Decoy222 in PattN).
 - **Find a clean Cloudflare address…** for servers reached through Cloudflare

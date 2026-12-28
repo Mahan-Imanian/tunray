@@ -491,10 +491,11 @@ A **decoy** helps where the network blocks a server by its name. TunRay first
 sends a TLS hello for `chatgpt.com`, which networks in Iran let through on
 Cloudflare's addresses as of December 2026. It is made to end before the
 server, so only the network sees it, and the real connection follows. It works
-for TLS servers over TCP on Windows 10 (1703) and 11, without a driver or
-administrator rights. VPN mode needs the TunRay service from the same version.
-While VPN mode runs with the kill switch on, servers aren't tried with a
-decoy, because the kill switch blocks those tests.
+for TLS servers over TCP on Windows 10 (1703), Windows 11 and Linux, without a
+driver or administrator rights. macOS has no way to send one. VPN mode needs the
+TunRay service from the same version. On Windows, servers aren't tried with a
+decoy while VPN mode runs with the kill switch on, because the kill switch
+blocks those tests.
 
 Links from PattN, PattNG and Free-Configs keep the splits (`fm`), cipher
 suites (`cs`), curves (`cp`) and `unsafe` fingerprint they carry, and so do
@@ -592,9 +593,10 @@ older one over it.
 - **Site name the network sees (SNI)**, for HTTP/2 and HTTP/3. A site that's
   allowed where you are, such as `chatgpt.com`, often gets through. Leave it
   empty for Cloudflare's own.
-- **Show an allowed site first (decoy)**, for HTTP/2 on Windows 10 (1703) and
-  11: it helps on networks that block connections by site name. The automatic
-  setup tries it by itself, except while VPN mode runs with the kill switch on.
+- **Show an allowed site first (decoy)**, for HTTP/2 on Windows 10 (1703),
+  Windows 11 and Linux: it helps on networks that block connections by site
+  name. The automatic setup tries it by itself, except on Windows while VPN mode
+  runs with the kill switch on.
   [Censored networks](#censored-networks) says how a decoy works.
 
 If Cloudflare's registration is filtered on your network, connect to any

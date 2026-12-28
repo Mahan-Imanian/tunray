@@ -442,7 +442,8 @@ One set of splits goes on a connection: the link's own, then F&F, then
 **A decoy** (`vpn-core/src/decoy`) is for networks that block a server by the
 name in its TLS hello. The method is patterniha's and parsa222's, Decoy222 in
 PattN. TunRay has its own implementation of it beside an unchanged Xray, on
-Windows 10 1703 and later, with no driver and no administrator rights:
+Windows 10 1703 and later and on Linux, with no driver and no administrator
+rights:
 
 1. Xray dials through a SOCKS outbound (`sockopt.dialerProxy`) to a relay on
    loopback, inside the engine, or inside the service in VPN mode. The relay
@@ -455,21 +456,26 @@ Windows 10 1703 and later, with no driver and no administrator rights:
 3. The relay cuts the real hello into TLS records, so that one ends at the
    length of the decoy, a hello for `chatgpt.com`, and the real name is in two
    records.
-4. With a send buffer of 0, Windows sends straight from the relay's memory. It
-   sends the decoy with a TTL 2 hops short of the server. Once Windows counts
-   the bytes as sent, and 30 ms later, the relay writes the first part of the
-   real hello over them, puts the TTL back and sends the rest in 3 packets.
-5. The server reports the first part as missing, and Windows sends that memory
-   again, now with the real bytes.
+4. The system sends the decoy straight from the relay's memory, with a TTL
+   2 hops short of the server. Windows does that with a send buffer of 0, and
+   Linux when the memory reaches the socket through a pipe (`vmsplice` and
+   `splice`). Once the system counts the bytes as sent, and 30 ms later, the
+   relay writes the first part of the real hello over them, puts the TTL back
+   and sends the rest in 3 packets.
+5. The server reports the first part as missing, and the system sends that
+   memory again, now with the real bytes.
+
+macOS copies what it sends and would send the decoy again, so there's no relay
+there.
 
 If the server answers the decoy itself, the TTL goes down by one and the relay
 tries again. For a server on one of Cloudflare's addresses and ports, it tries
 `188.114.99.0` first, then the server's own address, then both again with
 150 ms in step 4. WARP's own addresses are
 left as they are. A new try starts after 900 ms without an answer, the first
-answer wins, and the way that worked goes first next time. The kill switch
-lets the service out but not the engine, so while VPN mode runs with it on, the
-engine doesn't test servers with a decoy. A WARP server over HTTP/2 can have the
+answer wins, and the way that worked goes first next time. On Windows the
+kill switch lets the service out but not the engine, so while VPN mode runs with
+it on, the engine doesn't test servers with a decoy. On Linux it lets both out. A WARP server over HTTP/2 can have the
 decoy as a setting of its own, also as an entry server. A service older than protocol version
 10 has no relay, and the engine refuses that start with a reason.
 
@@ -897,7 +903,7 @@ connections that measure its distance and a TLS hello naming `chatgpt.com`,
 and one behind Cloudflare is also dialled at `188.114.99.0`. A
 request for WARP keys goes there too, and the WARP search sends decoys to WARP's
 own addresses only. Nothing is sent to
-ChatGPT. The names of such servers are looked up by Windows, or over HTTPS as
+ChatGPT. The names of such servers are looked up by the system, or over HTTPS as
 above. TunRay makes no other
 requests: no telemetry, accounts or other IP lookups. A subscription download
 carries a device id only when **Send a device id** is on for it.
