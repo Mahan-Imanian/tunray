@@ -8,6 +8,7 @@ import { Switch } from '@/components/ui/switch'
 import { Choice } from './controls'
 import { getLang, known, t } from './i18n'
 import { ago } from './rows'
+import { SYSTEM } from './system'
 import type { Request, ScoutView, ServerView, WarpLaneId } from './types'
 import { Picker } from './Picker'
 import { useDark } from './theme'
@@ -140,7 +141,7 @@ function WarpFields({ value, onChange, wrong, onWrong, disabled, saved }: { valu
           )}
         </>
       )}
-      {!wireguard && http2 && (
+      {!wireguard && http2 && SYSTEM !== 'macos' && (
         <div className="warp-row">
           <span id="warp-decoy">
             {t('Show an allowed site first (decoy)')}
