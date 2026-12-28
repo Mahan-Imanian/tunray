@@ -4,7 +4,7 @@
 //! which macOS' own rules already read, so /etc/pf.conf stays untouched. TunRay's programs are known by their group.
 
 use std::io::Write;
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
@@ -121,11 +121,31 @@ impl Guard {
 
 #[derive(Default)]
 #[cfg_attr(test, allow(dead_code))]
-pub struct Pf;
+pub struct Pf {
+    /// Addresses a direct test may reach.
+    open: Vec<IpAddr>,
+}
+
+fn direct(filters: &[FilterSpec]) -> Vec<IpAddr> {
+    let one = |c: &Cond| match c {
+        Cond::RemoteV4(a, 32) => Some(IpAddr::V4(*a)),
+        Cond::RemoteV6(a, 128) => Some(IpAddr::V6(*a)),
+        _ => None,
+    };
+    filters.iter().filter(|f| f.name.ends_with("direct test")).flat_map(|f| f.conds.iter().filter_map(one)).collect()
+}
 
 impl Firewall for Pf {
     fn apply(&mut self, filters: &[FilterSpec]) -> Result<()> {
-        load(KILL, 0, &kill_rules(filters))
+        load(KILL, 0, &kill_rules(filters))?;
+        let now = direct(filters);
+        // pf lets a connection it knows go on after its rule is gone.
+        for ip in std::mem::replace(&mut self.open, now).iter().filter(|ip| !self.open.contains(ip)) {
+            if let Err(e) = pfctl(&["-k", if ip.is_ipv4() { "0.0.0.0/0" } else { "::/0" }, "-k", &ip.to_string()], "") {
+                tracing::warn!("connections of a direct test may still be open: {e:#}");
+            }
+        }
+        Ok(())
     }
 
     fn clear(&mut self) {
@@ -145,7 +165,7 @@ mod tests {
 
     #[test]
     fn the_block_comes_last_and_lan_only_when_allowed() {
-        let rules = |allow_lan| kill_rules(&filters(&KillPlan { allow_lan, tunnels: vec![7], apps: Vec::new() }));
+        let rules = |allow_lan| kill_rules(&filters(&KillPlan { allow_lan, tunnels: vec![7], apps: Vec::new(), direct: vec!["203.0.113.7".parse().unwrap()] }));
         assert!(rules(false).ends_with("block return out quick all\nblock drop in quick all\n"));
         assert!(!rules(false).contains("192.168.0.0/16") && rules(true).contains("pass out quick inet from any to 192.168.0.0/16"));
     }
@@ -154,7 +174,7 @@ mod tests {
     #[test]
     #[ignore]
     fn pf_accepts_the_rules() {
-        let kill = |allow_lan| kill_rules(&filters(&KillPlan { allow_lan, tunnels: vec![7], apps: Vec::new() }));
+        let kill = |allow_lan| kill_rules(&filters(&KillPlan { allow_lan, tunnels: vec![7], apps: Vec::new(), direct: vec!["203.0.113.7".parse().unwrap()] }));
         let guard = guard_rules(&Guard { dns: true, ipv6: true, redirect_dns: None });
         for text in [kill(false), kill(true), guard] {
             let text = text.replace(GROUP, "wheel");
@@ -162,6 +182,15 @@ mod tests {
                 panic!("{e:#}\n{text}");
             }
         }
+    }
+
+    #[test]
+    fn a_direct_test_opens_one_address() {
+        let plan = |direct| filters(&KillPlan { allow_lan: true, tunnels: vec![7], apps: Vec::new(), direct });
+        let ip: IpAddr = "203.0.113.7".parse().unwrap();
+        assert!(kill_rules(&plan(vec![ip])).contains("pass out quick inet from any to 203.0.113.7/32\n"));
+        assert_eq!(direct(&plan(vec![ip])), [ip]);
+        assert!(direct(&plan(Vec::new())).is_empty());
     }
 
     #[test]
