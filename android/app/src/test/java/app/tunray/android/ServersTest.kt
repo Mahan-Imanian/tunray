@@ -98,6 +98,12 @@ class ServersTest {
             compose.onNodeWithText("Rule removed").assertDoesNotExist()
         }
         assertEquals(0, undone)
+        model.open(Tab.Home)
+        show()
+        compose.onNodeWithText("Rule removed").performTouchInput { swipe(center, Offset(center.x, -4f)) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Rule removed").assertDoesNotExist()
+        assertEquals(0, undone)
         show()
         compose.onNodeWithText("Undo").performClick()
         compose.waitForIdle()

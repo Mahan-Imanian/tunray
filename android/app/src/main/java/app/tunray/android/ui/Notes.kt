@@ -155,7 +155,8 @@ private fun NoteCard(note: Note, top: Boolean, open: State<Float>, inside: Modif
             .background(fill)
             .pointerInput(note) { detectTapGestures { onGone() } }
             .pointerInput(note) {
-                val far = 48.dp.toPx()
+                // The top edge is close, so a swipe up has little room.
+                val far = 16.dp.toPx()
                 val track = VelocityTracker()
                 var past = false
                 // Kept here because a snap reaches the animation only at its next frame.
@@ -168,7 +169,7 @@ private fun NoteCard(note: Note, top: Boolean, open: State<Float>, inside: Modif
                     onDragStart = { held = true; past = false; moved = at.value; track.resetTracking() }, onDragCancel = ::back,
                     onDragEnd = {
                         val v = track.calculateVelocity()
-                        if (moved.getDistance() > far || hypot(v.x, v.y) > 700.dp.toPx() && v.x * moved.x + v.y * moved.y > 0) scope.launch {
+                        if (moved.getDistance() > far || hypot(v.x, v.y) > 300.dp.toPx() && v.x * moved.x + v.y * moved.y > 0) scope.launch {
                             val way = if (moved.getDistance() > 1f) moved / moved.getDistance() else Offset(0f, 1f)
                             at.animateTo(moved + way * 240.dp.toPx(), tween(150))
                             onGone()
