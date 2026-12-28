@@ -3433,7 +3433,8 @@ impl Daemon {
         if self.connect(id.clone(), reopen).await.is_err() {
             return false;
         }
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        // Connects end by themselves. OpenVPN and VPN mode can take longer than half a minute.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
         while std::time::Instant::now() < deadline {
             tokio::time::sleep(std::time::Duration::from_millis(200)).await;
             let inner = self.inner.lock().await;
