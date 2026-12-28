@@ -9,10 +9,15 @@ versions may change behaviour and settings.
 
 ### Added
 
+- TunRay for Android 7.0 and later, as one APK for every phone. It runs the same engine and Xray 26.11.9 over Android's own VPN, and has subscriptions, links, QR codes, delay and speed tests, group-first recovery, WARP, per-app rules, presets for Iranian, Chinese and Russian sites, a Quick Settings tile, and English, Persian, Russian and Chinese. It has no OpenVPN. It isn't in a release yet. [docs/android.md](docs/android.md) covers it.
+
+## [0.3.0] - 2026-12-28
+
+### Added
+
 - **Settings › Connection › Test a server outside VPN mode** lets apps reach one server directly for 10 minutes while the kill switch blocks everything else. It's off by default, turns itself off, and can't be used for the server you're connected through.
-- TunRay for Android 7.0 and later, as one APK for every phone. It runs the same engine and Xray 26.11.9 over Android's own VPN, and has subscriptions, links, QR codes, delay and speed tests, group-first recovery, WARP, per-app rules, presets for Iranian, Chinese and Russian sites, a Quick Settings tile, and English, Persian, Russian and Chinese. OpenVPN stays on Windows. [docs/android.md](docs/android.md) covers it. It isn't in a release yet.
-- TunRay for Linux, as a deb, an rpm and an AppImage for x86_64 and arm64. The packages have all three modes, the kill switch and OpenVPN. The AppImage has App ports and Whole PC, since VPN mode needs a service that only a package can install. [docs/linux.md](docs/linux.md) covers it. It isn't in a release yet.
-- TunRay for macOS 12 and later, one app for Apple silicon and Intel, with all three modes, the kill switch and OpenVPN. So far it has only been run on GitHub's test machines. [docs/macos.md](docs/macos.md) covers it. It isn't in a release yet.
+- TunRay for Linux, as a deb, an rpm and an AppImage for x86_64 and arm64. The packages have all three modes, the kill switch and OpenVPN. The AppImage has App ports and Whole PC, since VPN mode needs a service that only a package can install. This is a beta. [docs/linux.md](docs/linux.md) covers it.
+- TunRay for macOS 13.3 and later, one app for Apple silicon and Intel, with all three modes, the kill switch and OpenVPN. So far it has only been run on GitHub's test machines. This is a beta. [docs/macos.md](docs/macos.md) covers it.
 - **Settings › Automatic switching** decides where TunRay may move when it changes the server by itself: any country, the same country or only the ones you list, countries to never use, and which groups. TunRay reads the country through a server before it moves there, since a name doesn't prove it.
 - TunRay keeps WARP working by itself. It remembers what gets through on each network, keyed by a salted hash that never leaves the PC, and sets your WARP servers to it when you join that network again. When every server fails or a WARP connect fails, it looks for a new way in the background, at most once every 10 minutes per network, and shows a message when it finds one. A new network gets one look while you're disconnected, and the saved WARP is checked every 6 hours. Metered connections only get a look after a failure. It reuses the saved WARP keys and registers at most 2 new ones a day. **Settings › Keep WARP working on every network** turns it off, and **WARP settings…** shows when this network was last checked and what works.
 - The WARP search tries what gets through on mobile networks in Iran: HTTP/3 on 162.159.198.2, 162.159.199.1 and 2606:4700:103::1 and ::2, on ports 8095, 1701, 4500, 4443, 8443, 500 and 443, mostly with the STUN opener. HTTP/2 tries random IPv6 addresses in 2606:4700:103::/64 with `www.chess.com`. WireGuard tries 54 ports and can start with a STUN opener too. HTTP/3 now gets 8 tries a round instead of 2.
@@ -48,6 +53,9 @@ versions may change behaviour and settings.
 - The traffic and health charts place points by time and show the top value and the time span.
 - The narrow sidebar names the connection mode under its icon. Small text is at least 12 px, keyboard focus is marked in a neutral colour, and the app follows Windows contrast themes.
 - Saving after a test or a setting change no longer holds up other work.
+- When none of your servers answers, a message above the list offers to update your subscriptions, test again or set up WARP.
+- When the window loses contact with the engine, the last known state turns grey instead of still showing as connected.
+- Ctrl+K finds servers that haven't been tested or failed their last test too.
 
 - When the live server stops answering, TunRay tests its whole group at once, up to 64 servers, and moves to the fastest that answers. While none does, it tries them all again every 2 seconds, and another group's server, WARP included, takes over only after 10 seconds without an answer from the group. Waking from sleep and changing networks work the same way.
 - After a move to another group, TunRay first checks the old group after 5 seconds instead of 20 and goes back once it answers twice, 3 seconds apart.
@@ -76,6 +84,9 @@ versions may change behaviour and settings.
 - **Check a site** on the Rules page matches IPv6 ranges and names in other scripts, and rules for names such as `пример.рф` reach Xray in the form connections use.
 - Persian texts use the same digits as the numbers next to them.
 - **Test this server** no longer stays on "Testing…" when the test couldn't start.
+- When TunRay changes the server by itself, a slow connect gets up to 2 minutes. Before, it gave up after 30 seconds, which is too short for some OpenVPN servers.
+- The tray no longer says you're connected after the engine has stopped.
+- While the kill switch blocks the internet, the sidebar's main button connects and a separate one turns the block off.
 - The server panel keeps its sign-in row once a password is saved, so it can be changed there.
 
 ## [0.2.11] - 2026-12-17
@@ -480,7 +491,8 @@ versions may change behaviour and settings.
   multiplexing and log detail.
 - A diagnostics report with addresses, names and IDs removed.
 
-[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.11...HEAD
+[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.11...v0.3.0
 [0.2.11]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.10...v0.2.11
 [0.2.10]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.9...v0.2.10
 [0.2.9]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.8...v0.2.9
