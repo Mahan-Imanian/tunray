@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TunRay: an extremely fast Xray and OpenVPN client for Windows (VLESS, REALITY, XHTTP)</title>
-<meta name="description" content="TunRay is a free, source-available Xray and OpenVPN client for Windows 10 and 11. Connect through your own VLESS REALITY, XHTTP, Trojan, Shadowsocks, VMess and OpenVPN servers, with real delay tests, subscriptions, seamless switching and VPN mode.">
+<title>TunRay: an extremely fast Xray and OpenVPN client for Windows, Linux and Mac</title>
+<meta name="description" content="TunRay is a free, source-available Xray and OpenVPN client for Windows, Linux and macOS. Connect through your own VLESS REALITY, XHTTP, Trojan, Shadowsocks, VMess and OpenVPN servers, with real delay tests, subscriptions, seamless switching and VPN mode.">
 <link rel="canonical" href="https://mahan-imanian.github.io/tunray/">
 <meta name="google-site-verification" content="v50Q_t5BNE69pk3U5leuJHCk3TZLjVQtMEb7UAj-GRE">
 <meta name="msvalidate.01" content="AD0B4A086D7C8B14D4E25E6BA8791D13">
@@ -14,14 +14,14 @@
 <link rel="icon" type="image/png" href="assets/icon-128.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="TunRay">
-<meta property="og:title" content="TunRay: an extremely fast Xray and OpenVPN client for Windows">
+<meta property="og:title" content="TunRay: an extremely fast Xray and OpenVPN client">
 <meta property="og:description" content="Connect through your own VLESS REALITY, XHTTP and OpenVPN servers. Real delay tests, subscriptions, seamless switching and VPN mode.">
 <meta property="og:url" content="https://mahan-imanian.github.io/tunray/">
 <meta property="og:image" content="https://mahan-imanian.github.io/tunray/assets/social-preview.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="TunRay: an extremely fast Xray and OpenVPN client for Windows">
+<meta name="twitter:title" content="TunRay: an extremely fast Xray and OpenVPN client">
 <meta name="twitter:description" content="Connect through your own VLESS REALITY, XHTTP and OpenVPN servers, with real tests and seamless switching.">
 <meta name="twitter:image" content="https://mahan-imanian.github.io/tunray/assets/social-preview.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -36,11 +36,11 @@
   "@type": "SoftwareApplication",
   "name": "TunRay",
   "applicationCategory": "UtilitiesApplication",
-  "operatingSystem": "Windows 10, Windows 11",
-  "description": "A fast Xray and OpenVPN client for Windows. Connect through your own VLESS REALITY, XHTTP, Trojan, Shadowsocks, VMess and OpenVPN servers, with real delay tests, subscriptions, seamless switching and VPN mode.",
+  "operatingSystem": "Windows 10, Windows 11, Linux, macOS 13.3 or later",
+  "description": "A fast Xray and OpenVPN client for Windows, Linux and macOS. Connect through your own VLESS REALITY, XHTTP, Trojan, Shadowsocks, VMess and OpenVPN servers, with real delay tests, subscriptions, seamless switching and VPN mode.",
   "url": "https://mahan-imanian.github.io/tunray/",
   "downloadUrl": "https://github.com/Mahan-Imanian/tunray/releases/latest",
-  "softwareVersion": "0.2.11",
+  "softwareVersion": "0.3.0",
   "license": "https://polyformproject.org/licenses/shield/1.0.0",
   "image": "https://mahan-imanian.github.io/tunray/assets/social-preview.png",
   "screenshot": "https://mahan-imanian.github.io/tunray/screenshots/menu.png",
@@ -65,7 +65,7 @@
   "mainEntity": [
     { "@type": "Question", "name": "Does TunRay come with servers?", "acceptedAnswer": { "@type": "Answer", "text": "No. TunRay connects through servers you already have: your own, or from a provider that gives you share links, a subscription or OpenVPN .ovpn files." } },
     { "@type": "Question", "name": "How is TunRay different from v2rayN or NekoRay?", "acceptedAnswer": { "@type": "Answer", "text": "It uses the same Xray engine, so your links work as they are. TunRay tests every server with a real request, connects only once a request gets through, switches servers on the same local ports, and recovers on its own. It can import your servers from v2rayN, NekoRay and Throne." } },
-    { "@type": "Question", "name": "Does TunRay work on Windows 10?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. TunRay runs on 64-bit Windows 10 and Windows 11. On Windows 10 the installer downloads Microsoft Edge WebView2 if it is missing." } },
+    { "@type": "Question", "name": "Which systems does TunRay run on?", "acceptedAnswer": { "@type": "Answer", "text": "64-bit Windows 10 and 11, Linux on x86_64 and arm64 (Ubuntu 22.04 or newer, Fedora and similar), and macOS 13.3 or later. The Linux and Mac apps are in beta. On Windows 10 the installer downloads Microsoft Edge WebView2 if it is missing." } },
     { "@type": "Question", "name": "Which mode should I use?", "acceptedAnswer": { "@type": "Answer", "text": "Whole PC for browsers and most apps, App ports when only one or two apps should use the connection, and VPN mode for games and apps that ignore proxy settings. OpenVPN servers always run in VPN mode." } },
     { "@type": "Question", "name": "Does TunRay collect any data?", "acceptedAnswer": { "@type": "Answer", "text": "No. There are no accounts or telemetry. TunRay talks only to your servers, your subscription addresses, the test address you choose and, after each connect, Cloudflare's 1.1.1.1 through your server, to show the IP address sites see. In VPN mode, name lookups go through your server to public DNS resolvers. It checks GitHub for a new version when it opens and every 6 hours, and you can turn that off." } }
   ]
@@ -361,17 +361,17 @@
   <div class="hero">
     <canvas class="rays" data-rays="hero" aria-hidden="true"></canvas>
     <div class="wrap">
-      <a class="release" href="https://github.com/Mahan-Imanian/tunray/releases/tag/v0.2.11"><b>0.2.11</b><span class="rel-t">One-click WARP and live switching</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 3.5 10.5 8 6 12.5"/></svg></a>
-      <h1>An extremely fast Xray and OpenVPN client for Windows</h1>
+      <a class="release" href="https://github.com/Mahan-Imanian/tunray/releases/tag/v0.3.0"><b>0.3.0</b><span class="rel-t">Now on Linux and Mac</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 3.5 10.5 8 6 12.5"/></svg></a>
+      <h1>An extremely fast Xray and OpenVPN client</h1>
       <p class="lede">Built in Rust, TunRay finds your fastest server in a blink and switches before you notice. Works with VLESS, REALITY, Hysteria2, WireGuard, OpenVPN and more.</p>
       <div class="actions">
         <a class="btn fill" href="https://github.com/Mahan-Imanian/tunray/releases/latest">
-          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.1 10.4 4v7.2H3V5.1Zm0 13.8 7.4 1.1v-7.1H3v6Zm8.2 1.2L21 21.5v-8.6h-9.8v7.2Zm0-16.2v7.3H21V2.5l-9.8 1.4Z"/></svg>
-          Download for Windows
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>
+          Download TunRay
         </a>
         <a class="btn soft" href="https://github.com/Mahan-Imanian/tunray">View the source</a>
       </div>
-      <p class="small">Free for Windows&nbsp;10 and&nbsp;11, 64-bit. Source available under <a href="https://github.com/Mahan-Imanian/tunray/blob/main/LICENSE">PolyForm Shield&nbsp;1.0.0</a>.</p>
+      <p class="small">Free for Windows&nbsp;10 and&nbsp;11, <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/linux.md">Linux</a> and <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/macos.md">macOS&nbsp;13.3</a> or later. Linux and Mac are in beta. Source available under <a href="https://github.com/Mahan-Imanian/tunray/blob/main/LICENSE">PolyForm Shield&nbsp;1.0.0</a>.</p>
 
       <div class="showcase">
         <div class="tilt">
@@ -541,9 +541,11 @@
         <li><h3>Choose who uses it</h3><p>VPN for every app, Whole PC for the Windows proxy, or App ports for the apps you choose.</p></li>
       </ol>
       <div class="notes">
-        <p><b>Two downloads.</b> The <code>x64-setup.exe</code> installer is the one most people want. The <code>x64-portable.zip</code> runs from any folder, but VPN mode and OpenVPN need the installer. <code>SHA256SUMS.txt</code> lets you check either one.</p>
-        <p><b>Or use winget.</b> <code>winget install MahanImanian.TunRay</code> downloads the same installer.</p>
+        <p><b>On Windows.</b> The <code>x64-setup.exe</code> installer is the one most people want. The <code>x64-portable.zip</code> runs from any folder, but VPN mode and OpenVPN need the installer. <code>SHA256SUMS.txt</code> lets you check any download.</p>
         <p><b>SmartScreen may warn you.</b> The installer isn't code-signed yet, so Windows will probably say "Windows protected your PC". Choose More info, then Run anyway. Releases are built by GitHub Actions from the tagged source.</p>
+        <p><b>On Linux (beta).</b> Take the <code>.deb</code> for Debian and Ubuntu or the <code>.rpm</code> for Fedora and openSUSE. The <code>.AppImage</code> runs without installing, but has no VPN mode or OpenVPN.</p>
+        <p><b>On a Mac (beta).</b> Take the <code>.dmg</code>. The app isn't signed with an Apple Developer ID, so macOS stops it the first time. Open System Settings › Privacy &amp; Security and choose Open Anyway.</p>
+        <p><b>With winget on Windows.</b> <code>winget install MahanImanian.TunRay</code> downloads the same Windows installer.</p>
       </div>
     </div>
   </section>
@@ -554,14 +556,14 @@
         <h2 id="faq-h">It stays on your PC</h2>
         <ul class="facts">
           <li><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>No accounts and no telemetry</li>
-          <li><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>OpenVPN passwords kept encrypted for your Windows account</li>
+          <li><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>OpenVPN passwords kept encrypted</li>
           <li><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>Diagnostics reports remove server names, addresses and IPs</li>
         </ul>
       </div>
       <div>
         <details><summary>Does TunRay come with servers?<span class="tog"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" d="M8 3v10M3 8h10"/></svg></span></summary><p>No. It connects through servers you already have: your own, or from a provider that gives you share links, a subscription or OpenVPN files.</p></details>
         <details><summary>How is it different from v2rayN or NekoRay?<span class="tog"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" d="M8 3v10M3 8h10"/></svg></span></summary><p>It uses the same Xray engine, so your links work as they are.</p><p>TunRay tests every server with a real request, connects only once a request gets through, switches on the same local ports, and recovers on its own. It can import your servers from v2rayN, NekoRay and Throne.</p><p><a href="compare/">Full comparison with v2rayN and Throne</a> · <a href="migrate/">How to switch</a></p></details>
-        <details><summary>Does it work on Windows 10?<span class="tog"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" d="M8 3v10M3 8h10"/></svg></span></summary><p>Yes, on 64-bit Windows&nbsp;10 and Windows&nbsp;11. On Windows&nbsp;10 the installer downloads Microsoft Edge WebView2 if it's missing.</p></details>
+        <details><summary>Which systems does it run on?<span class="tog"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" d="M8 3v10M3 8h10"/></svg></span></summary><p>64-bit Windows&nbsp;10 and&nbsp;11, Linux on x86_64 and arm64 (Ubuntu&nbsp;22.04 or newer, Fedora and similar), and macOS&nbsp;13.3 or later. The Linux and Mac apps are in beta.</p><p>On Windows&nbsp;10 the installer downloads Microsoft Edge WebView2 if it's missing.</p></details>
         <details><summary>Which mode should I use?<span class="tog"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" d="M8 3v10M3 8h10"/></svg></span></summary><p>Whole PC for browsers and most apps, App ports when only one or two apps should use the connection, and VPN mode for games and apps that ignore proxy settings. OpenVPN servers always run in VPN mode.</p></details>
         <details><summary>Does it collect any data?<span class="tog"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" d="M8 3v10M3 8h10"/></svg></span></summary><p>No. There are no accounts or telemetry.</p><p>TunRay talks only to your servers, your subscription addresses, the test address you choose and, after each connect, Cloudflare's 1.1.1.1 through your server, to show the IP address sites see; when a connection fails it also checks the test address and 1.1.1.1 directly once, to tell you where the problem is. In VPN mode, name lookups go through your server to public DNS resolvers.</p><p>It checks GitHub for a new version when it opens and every 6&nbsp;hours, and you can turn that off.</p><p><a href="privacy/">Every connection TunRay makes</a></p></details>
       </div>
@@ -572,9 +574,9 @@
     <div class="closing">
       <canvas class="rays" data-rays="closing" aria-hidden="true"></canvas>
       <h2>Find out which of your servers work</h2>
-      <p>TunRay&nbsp;0.2.11 for Windows&nbsp;10 and&nbsp;11</p>
+      <p>TunRay&nbsp;0.3.0 for Windows, Linux and Mac</p>
       <div class="actions">
-        <a class="btn fill" href="https://github.com/Mahan-Imanian/tunray/releases/latest">Download for Windows</a>
+        <a class="btn fill" href="https://github.com/Mahan-Imanian/tunray/releases/latest">Download TunRay</a>
         <a class="btn soft" href="https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md">What's new</a>
       </div>
     </div>

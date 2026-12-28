@@ -1,13 +1,13 @@
 # TunRay
 
-> TunRay is a desktop client for 64-bit Windows 10 and 11 that connects through your own Xray and OpenVPN servers. It is built on Xray-core and OpenVPN, with a Rust engine and a Tauri 2 window. It does not include servers. Source available under PolyForm Shield 1.0.0 (not an OSI open-source licence). Current version: 0.2.11.
+> TunRay is a desktop client for 64-bit Windows 10 and 11, Linux and macOS 13.3 or later that connects through your own Xray and OpenVPN servers. It is built on Xray-core and OpenVPN, with a Rust engine and a Tauri 2 window. It does not include servers. Source available under PolyForm Shield 1.0.0 (not an OSI open-source licence). Current version: 0.3.0. The Linux and Mac apps are in beta.
 
 - Protocols: VLESS (Vision, REALITY, XHTTP), VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, Cloudflare WARP (set up with one button), and OpenVPN (in VPN mode).
-- Modes: VPN (every app, through a virtual adapter and a Windows service), Whole PC (Windows system proxy) and App ports (local SOCKS5 and HTTP ports).
+- Modes: VPN (every app, through a virtual adapter and a system service), Whole PC (system proxy) and App ports (local SOCKS5 and HTTP ports).
 - Adds servers from share links, base64 lists, subscription addresses, Clash (Mihomo) and sing-box configs, QR codes and .ovpn files, and reads servers from v2rayN, NekoRay and Throne on the same PC.
 - Tests every server with a real request through Xray, switches servers on the same local ports, and reconnects after sleep or network changes.
 - No accounts, analytics or telemetry. It checks GitHub for updates, which can be turned off.
-- Install: GitHub Releases installer or portable zip, or `winget install MahanImanian.TunRay`. Not Linux, macOS or ARM64.
+- Install: GitHub Releases installer or portable zip, or `winget install MahanImanian.TunRay`. On Linux: a deb, an rpm or an AppImage, for x86_64 and arm64. On macOS: one dmg for Apple silicon and Intel. Not Windows on ARM.
 
 ## Pages
 
