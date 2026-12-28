@@ -63,6 +63,9 @@ Android asks you to allow installs from the app you open the APK with.
 - If no server answers, the four buttons become ways out: update your
   subscriptions and connect again, choose another server, look for a WARP
   connection, or pick apps. Tap the message to read all of it.
+- Short messages unfold from the logo here, and rise out of the menu on the other
+  pages. A tap or a swipe sends one away, and the color behind **Undo** shows how
+  long you can still take a change back.
 - On a wide tablet the server list stays beside the map.
 
 For Cloudflare WARP, open **Add servers** and pick **Free WARP from
@@ -78,7 +81,10 @@ transport, address and port you choose, without looking.
   gone don't hold up the rest. **Fastest** asks the servers that did well last
   time first.
 - **Speed test:** once connected, the button on Home tests the connection in use.
-  Otherwise it tests your fastest servers.
+  Otherwise it tests your fastest servers. A speedometer follows the speed, on a
+  scale up to 1000 Mbps.
+- A server that doesn't answer gets a second try on its own, while the other
+  servers go on.
 - While a test runs, the bars of every server that waits keep reaching up. A
   server that answers takes its place in the list at once, the fastest first.
   Nothing moves while your finger is on the list.
