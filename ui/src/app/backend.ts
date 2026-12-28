@@ -138,11 +138,13 @@ export async function setTraySpeed(enabled: boolean) {
   await invoke('set_tray_speed', { enabled })
 }
 
-/** Asks the shell for what the tray left for the window: 'vpn' when VPN mode was picked there. */
-export async function takeTrayRequest(): Promise<string | null> {
+export type TrayRequest = { type: 'vpn' } | { type: 'connect'; id: string; auto: boolean }
+
+/** Asks the shell for what the tray left for the window: VPN mode, or a connect that needs its service set up first. */
+export async function takeTrayRequest(): Promise<TrayRequest | null> {
   if (!isTauri) return null
   const { invoke } = await import('@tauri-apps/api/core')
-  return invoke<string | null>('take_tray_request').catch(() => null)
+  return invoke<TrayRequest | null>('take_tray_request').catch(() => null)
 }
 
 /** Calls back when the tray leaves something for the window. */
@@ -164,7 +166,7 @@ export function onTrayRequest(cb: () => void): () => void {
 
 export type HotkeyAction = 'toggle' | 'show'
 /** The saved global shortcuts, like "Ctrl+Alt+V", and those Windows refused at start because another app has them. */
-export type Hotkeys = { toggle: string | null; show: string | null; refused: HotkeyAction[] }
+export type Hotkeys = { toggle: string | null; show: string | null; refused: HotkeyAction[]; wayland?: boolean }
 
 // The browser preview keeps them in memory. Only the shell can register real ones.
 let demoHotkeys: Hotkeys = { toggle: null, show: null, refused: [] }

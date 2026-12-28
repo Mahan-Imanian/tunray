@@ -150,6 +150,7 @@ async fn run(app: AppHandle) {
         writer.abort();
         *engine.tx.lock().await = None;
         engine.connected.store(false, Ordering::Relaxed);
+        tray::on_engine_gone(&app);
         for (_, w) in pending.lock().await.drain() {
             let _ = w.send(json!({ "ok": false, "data": "The engine stopped" }));
         }
@@ -386,6 +387,12 @@ async fn stop_engine(app: &AppHandle) {
 
 fn main() {
     START.get_or_init(std::time::Instant::now);
+    // An AppImage's engine can only be named through the AppImage itself.
+    #[cfg(unix)]
+    if std::env::args().any(|a| a == "--restore-proxy") {
+        platform::restore_proxy();
+        return;
+    }
     // WebKitGTK draws a blank window without working 3D drivers (VMs, some GPUs) unless this renderer is off.
     #[cfg(target_os = "linux")]
     if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
@@ -502,6 +509,10 @@ fn main() {
             #[cfg(target_os = "macos")]
             if matches!(e, RunEvent::Exit) && _app.state::<Engine>().connected.load(Ordering::Relaxed) {
                 tauri::async_runtime::block_on(stop_engine(_app));
+            }
+            #[cfg(target_os = "macos")]
+            if let RunEvent::Reopen { has_visible_windows: false, .. } = e {
+                show_main(_app);
             }
             // Unloading the window must not end the app. Only Quit in the tray does.
             if let RunEvent::ExitRequested { api, code: None, .. } = e {
