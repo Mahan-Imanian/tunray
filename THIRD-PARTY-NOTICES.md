@@ -81,6 +81,9 @@ The Android app also contains:
   [world-atlas](https://github.com/topojson/world-atlas) 2.0.2, Copyright 2013-2019 Michael Bostock (ISC).
 - Country flags from [flag-icons](https://github.com/lipis/flag-icons) 7.10.0, Copyright (c) 2013 Panayiotis Lipiridis
   (MIT), converted to small pictures.
+- A table of the country each IPv4 address is in, made from
+  [geo-whois-asn-country](https://github.com/sapics/ip-location-db) 2.3.2026061719 (CC0 1.0) and
+  [iptoasn.com](https://iptoasn.com) data (public domain).
 
 The country flags in the Windows app are from [flag-icons](https://github.com/lipis/flag-icons) 7.9.0, MIT License, Copyright (c) 2013
 Panayiotis Lipiridis.
