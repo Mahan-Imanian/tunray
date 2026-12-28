@@ -631,7 +631,7 @@ private fun SpeedCard(model: AppModel, h: HomeState) {
     val said = label + ", " + speed(bytes)
     Card(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = said; if (!model.speedTesting) liveRegion = LiveRegionMode.Polite }) {
         val dial = !largeText()
-        if (dial && flow.trail.size > 1) Trail(flow.trail.map { it.down }, MaterialTheme.colorScheme.primary, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp))
+        if (dial && flow.trail.size > 1) Trail(flow.trail.map { it.down }, MaterialTheme.colorScheme.primary, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(end = 92.dp).height(28.dp))
         if (dial) Box(Modifier.align(Alignment.CenterEnd).padding(end = 16.dp)) { Gauge(bytes, 64.dp) }
         Column(Modifier.padding(16.dp, 12.dp).padding(end = if (dial) 76.dp else 0.dp)) {
             Row(Modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
