@@ -115,7 +115,21 @@ fn time_zone() -> Option<String> {
 fn zone_country(zone: &str) -> Option<&'static str> {
     Some(match zone.trim_end_matches('\0') {
         "Iran Standard Time" | "Asia/Tehran" | "Iran" => "IR",
-        "Russian Standard Time" | "Kaliningrad Standard Time" | "Ekaterinburg Standard Time" | "Omsk Standard Time" | "N. Central Asia Standard Time" | "Europe/Moscow" | "Europe/Kaliningrad" | "Europe/Samara" | "Europe/Volgograd" | "Asia/Yekaterinburg" | "Asia/Omsk" | "Asia/Novosibirsk" | "Asia/Krasnoyarsk" | "Asia/Irkutsk" | "Asia/Vladivostok" => "RU",
+        "Russian Standard Time"
+        | "Kaliningrad Standard Time"
+        | "Ekaterinburg Standard Time"
+        | "Omsk Standard Time"
+        | "N. Central Asia Standard Time"
+        | "Europe/Moscow"
+        | "Europe/Kaliningrad"
+        | "Europe/Samara"
+        | "Europe/Volgograd"
+        | "Asia/Yekaterinburg"
+        | "Asia/Omsk"
+        | "Asia/Novosibirsk"
+        | "Asia/Krasnoyarsk"
+        | "Asia/Irkutsk"
+        | "Asia/Vladivostok" => "RU",
         "Belarus Standard Time" | "Europe/Minsk" => "BY",
         "Turkey Standard Time" | "Europe/Istanbul" => "TR",
         "Pakistan Standard Time" | "Asia/Karachi" => "PK",
