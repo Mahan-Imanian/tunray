@@ -80,11 +80,11 @@ Android asks you to allow installs from the app you open the APK with.
 
 For Cloudflare WARP, open **Add servers** and pick **Free WARP from
 Cloudflare**. The first screen offers the same when you have no servers yet.
-TunRay asks first whether to **Scan automatically** or **Set it up by hand**.
-While it looks, you see the fastest answer so far and a row for each kind of
-connection. Every address it tries is a tick in its row, tall when it answered,
-and the fastest kind moves to the top. Below it are the four steps, how many addresses answered so far and a
-sentence about what the search found out. You can close the panel: the search goes
+Choose **Scan automatically** or **Set it up by hand**.
+The search is drawn as a tunnel being built towards Cloudflare. Every address it
+tries lays a panel in the wall, a teal one when it answered. The way out comes
+closer with each step, and the fastest answer stands in it.
+You can close the panel: the search goes
 on, Home shows it, and a message tells you how it ended. When a WARP server
 doesn't connect and TunRay looks for another way in by itself, Home shows that
 too. **Set it up by hand** adds a WARP server with the

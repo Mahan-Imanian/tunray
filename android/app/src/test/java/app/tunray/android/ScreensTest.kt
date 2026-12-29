@@ -276,7 +276,7 @@ class ScreensTest(private val name: String, private val size: String, private va
             WarpLane("http2", List(12) { it == 7 }, 188),
             WarpLane("http3", List(8) { false }),
         )
-        Sheet({}, t("Free WARP from Cloudflare"), t("TunRay tries many ways in at once and keeps the fastest that carries data.")) {
+        Sheet({}, t("Free WARP from Cloudflare")) {
             WarpButton(model, Snapshot(warpScan = WarpScan("search", lanes = lanes, startedAt = System.currentTimeMillis() - 14_000)), androidx.compose.ui.Modifier.padding(horizontal = 16.dp))
         }
     }
@@ -285,6 +285,12 @@ class ScreensTest(private val name: String, private val size: String, private va
         val lanes = listOf(WarpLane("wireguard", List(19) { it % 4 == 1 }, 96), WarpLane("http2", List(12) { it == 7 }, 188), WarpLane("http3", List(8) { false }))
         Sheet({}, t("Free WARP from Cloudflare")) {
             WarpButton(model, Snapshot(warpScan = WarpScan("confirm", lanes = lanes, startedAt = System.currentTimeMillis() - 31_000)), androidx.compose.ui.Modifier.padding(horizontal = 16.dp))
+        }
+    }
+
+    @Test fun warpFailed() = sheet("warp-failed") {
+        app.tunray.android.ui.Sheet({}, t("Free WARP from Cloudflare")) {
+            app.tunray.android.ui.WarpTunnel(WarpScan("failed", lanes = listOf(WarpLane("wireguard", List(30) { false }), WarpLane("http2", List(30) { false }), WarpLane("http3", List(30) { false }))), androidx.compose.ui.Modifier.padding(horizontal = 16.dp))
         }
     }
 

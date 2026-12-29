@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -71,7 +72,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-private enum class Way { Pick, Scan, Type, WarpHow, Warp, WarpByHand }
+private enum class Way { Pick, Scan, Type, Warp, WarpByHand }
 
 @Composable
 fun AddSheet(model: AppModel) {
@@ -83,10 +84,8 @@ fun AddSheet(model: AppModel) {
         model.importProblem = null
     }
 
-    // The engine's own background scan doesn't count.
-    val searching = s.warpScan?.let { it.running && !it.background } == true
     val warp = {
-        way = if (searching) Way.Warp else Way.WarpHow
+        way = Way.Warp
         model.importProblem = null
     }
     LaunchedEffect(model.wantsWarp) {
@@ -138,19 +137,9 @@ fun AddSheet(model: AppModel) {
             SettingRow(t("Type or edit it"), icon = R.drawable.ic_pencil, trailing = {}, onClick = { way = Way.Type })
             }
         }
-        Way.WarpHow -> Sheet(close, t("Free WARP from Cloudflare"), t("How do you want to set it up?")) {
-            Panel(Modifier.padding(horizontal = 16.dp)) {
-                SettingRow(t("Scan automatically"), note = t("TunRay tries many ways in at once and keeps the fastest that carries data."), icon = R.drawable.ic_magnifying_glass) {
-                    way = Way.Warp
-                    model.run { Engine.request("scan_warp") }
-                }
-                SettingRow(t("Set it up by hand"), note = t("Choose the transport, address and port yourself"), icon = R.drawable.ic_adjustments_vertical) { way = Way.WarpByHand }
-            }
-        }
-        Way.Warp -> Sheet(close, t("Free WARP from Cloudflare"), t("TunRay tries many ways in at once and keeps the fastest that carries data.")) {
+        Way.Warp -> Sheet(close, t("Free WARP from Cloudflare")) {
             model.importProblem?.let { Problem(it, Modifier.padding(16.dp, 0.dp, 16.dp, 12.dp)) { model.importProblem = null } }
-            WarpButton(model, s, Modifier.padding(horizontal = 16.dp), onDone = close)
-            if (!searching) QuietButton(t("Set it up by hand"), Modifier.fillMaxWidth().padding(16.dp, 8.dp), R.drawable.ic_adjustments_vertical) { way = Way.WarpByHand }
+            WarpButton(model, s, Modifier.padding(horizontal = 16.dp), byHand = { way = Way.WarpByHand }, onDone = close)
         }
         Way.WarpByHand -> WarpByHand(model, null, close)
         Way.Type -> Sheet(close, t("Links or subscription address")) { TypeIn(model, remember { clipboard(context)?.takeIf(::looksImportable).orEmpty() }, close) }

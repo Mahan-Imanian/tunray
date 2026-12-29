@@ -172,7 +172,7 @@ class MotionTest {
     }
 
     @Test
-    fun `every try is a tick and the fastest kind moves up`() {
+    fun `every try lays a panel and the first answer stands in the way out`() {
         compose.mainClock.autoAdvance = false
         var tries by mutableStateOf(0)
         val began = System.currentTimeMillis() - 5_000
