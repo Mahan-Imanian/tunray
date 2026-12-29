@@ -65,11 +65,19 @@ export function Row({ stack, children, ...p }: RowText & { stack?: boolean; chil
   )
 }
 
+/** The whole row flips the switch. A label would press the help button, since that comes first in it. */
 export function Toggle({ checked, onChange, disabled, ...p }: RowText & { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
-    <label className={`srow${p.nested ? ' nested' : ''}`} id={p.id && `set-${p.id}`} aria-disabled={p.off || undefined}>
+    <div
+      className={`srow${p.nested ? ' nested' : ''}`}
+      id={p.id && `set-${p.id}`}
+      aria-disabled={p.off || undefined}
+      onClick={(e) => {
+        if (!disabled && e.currentTarget.contains(e.target as Node) && !(e.target as Element).closest('button, [role=switch], input')) onChange(!checked)
+      }}
+    >
       <RowName {...p} />
       <Switch checked={checked} disabled={disabled} onCheckedChange={onChange} aria-label={p.title} />
-    </label>
+    </div>
   )
 }

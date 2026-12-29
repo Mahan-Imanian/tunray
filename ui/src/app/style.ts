@@ -1535,7 +1535,7 @@ export const CSS = `
 .hy .srow-v { color:var(--t2); }
 .hy .srow.found::after { content:""; position:absolute; inset:0; border-radius:12px; background:var(--ink-14); pointer-events:none; animation:set-found 1.6s var(--md-ease) both; }
 @keyframes set-found { 40% { opacity:1; } to { opacity:0; } }
-.hy .help-btn { position:relative; width:22px; height:22px; margin-block:-1px; padding:0; flex:none; display:grid; place-items:center; border:0; border-radius:50%; background:none; color:var(--t3); cursor:pointer; transition:background-color .15s, color .15s; }
+.hy .help-btn { position:relative; width:24px; height:24px; margin-block:-2px; padding:0; flex:none; display:grid; place-items:center; border:0; border-radius:50%; background:none; color:var(--t3); cursor:pointer; transition:background-color .15s, color .15s; }
 .hy .help-btn:hover, .hy .help-btn[data-popup-open] { background:var(--fg-08); color:var(--t1); }
 .hy-dlg.help-pop { width:320px; padding:12px 14px !important; border-radius:10px !important; background:var(--pop) !important; box-shadow:0 12px 32px var(--sh-50), 0 0 0 1px var(--fg-09) !important; }
 .help-pop p { margin:0; font-size:13px; line-height:19px; color:var(--t1); text-wrap:pretty; }
