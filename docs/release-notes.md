@@ -39,7 +39,7 @@ You can check that a file was built here with `gh attestation verify <file> -R M
 - The Linux app has been run in virtual machines with Ubuntu 22.04, Ubuntu 26.04 and Fedora 44. VPN mode hasn't been run on arm64.
 - The Mac app has only been run on GitHub's test machines with macOS 15. Nobody has used it day to day yet, and sleep and Wi-Fi changes are untested.
 - Decoys passed against a filter built for testing, on Windows 11 and Ubuntu 22.04. They haven't been tried on a real filtered network yet. Windows needs version 1703 or later, and macOS has no way to send one.
-- Updating from inside the app hasn't been tried on Linux or macOS yet. If it fails, install the new file over the old one.
+- Updating from inside the app works with the deb and the AppImage on Ubuntu 22.04. It hasn't been tried with the rpm or on macOS yet. If it fails, install the new file over the old one.
 - On Linux and macOS, TunRay asks for your password to set up or update what VPN mode needs.
 - OpenVPN servers work in VPN mode only, with `dev tun` configs.
 - On Windows, VPN mode is unavailable if TunRay is installed outside Program Files, or next to a VPN whose firewall blocks other adapters.

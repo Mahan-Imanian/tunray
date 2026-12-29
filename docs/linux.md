@@ -54,9 +54,11 @@ firewall rules stay as they are.
 
 ## Different from Windows
 
-- In-app updates of the deb and rpm packages ask for your password. Updating
-  from inside the app hasn't been tried on Linux yet. If it fails, install the
-  new package over the old one.
+- In-app updates of the deb and rpm packages ask for your password. The AppImage
+  replaces its own file, which keeps its old name, so the name can show an older
+  version than the one inside. The deb and the AppImage were updated this way on
+  Ubuntu 22.04. The rpm hasn't been tried. If an update fails, install the new
+  package over the old one.
 - On Wayland, the desktop may not pass global shortcuts to TunRay while another
   window is in front.
 - GNOME shows tray icons only with an extension such as AppIndicator. Ubuntu has

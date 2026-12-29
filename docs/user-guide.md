@@ -817,8 +817,9 @@ the tray menu.
 
 Click either one when it suits you. TunRay closes, installs the update and
 opens again in a few seconds, then reconnects to the server you were on.
-Windows asks for permission because TunRay installs for all users; if you say
-no, nothing changes and the update stays ready.
+Windows asks for permission because TunRay installs for all users, and Linux
+asks for your password for the deb and rpm packages. If you say no, nothing
+changes and the update stays ready.
 
 If GitHub is blocked on your network and you are connected, the check and the
 download go through your server. **Settings › About** shows where the update
