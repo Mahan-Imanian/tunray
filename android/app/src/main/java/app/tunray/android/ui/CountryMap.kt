@@ -38,19 +38,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathMeasure
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -235,15 +231,15 @@ fun CountryMap(servers: List<Server>, here: String?, home: String?, race: Race?,
         status == Status.Reconnecting -> Track.Broken
         else -> Track.None
     }
-    val tide = animateFloatAsState(if (live) 1f else 0f, tween(if (still) 250 else if (live) 700 else 400, if (live && !still) 300 else 0, FastOutSlowInEasing), label = "tide")
-    val rise by animateFloatAsState(if (way == Track.None) .3f else if (live) 1f else .6f, if (still) snap() else spring(.55f, 180f), label = "rise")
+    val tide = animateFloatAsState(if (live) 1f else 0f, tween(if (still) 250 else if (live) CALM else 700, easing = FastOutSlowInEasing), label = "tide")
+    val rise by animateFloatAsState(if (way == Track.None) .3f else if (live) 1f else .6f, if (still) snap() else spring(1f, 60f), label = "rise")
     val bad = ink.failed
     val warn = if (way == Track.Broken) .6f else 0f
     // The country takes on colour while TunRay reaches for it.
     val made = if (live) 1f else if (way == Track.Reaching) .55f else 0f
-    val top by ease(if (failed) lerp(bad, Color.White, .18f) else lerp(lerp(ink.rest.top, ink.live.top, made), ink.slow, warn))
-    val lit by ease(if (failed) bad else lerp(lerp(ink.rest.here, ink.live.here, made), ink.slow, warn))
-    val side by ease(if (failed) lerp(bad, Color.Black, .45f) else lerp(lerp(ink.rest.side, ink.live.side, made), lerp(ink.slow, Color.Black, .5f), warn))
+    val top by ease(if (failed) lerp(bad, Color.White, .18f) else lerp(lerp(ink.rest.top, ink.live.top, made), ink.slow, warn), if (live) CALM else 450)
+    val lit by ease(if (failed) bad else lerp(lerp(ink.rest.here, ink.live.here, made), ink.slow, warn), if (live) CALM else 450)
+    val side by ease(if (failed) lerp(bad, Color.Black, .45f) else lerp(lerp(ink.rest.side, ink.live.side, made), lerp(ink.slow, Color.Black, .5f), warn), if (live) CALM else 450)
     val nameStyle = MaterialTheme.typography.labelSmall.copy(fontSize = NAME.sp, lineHeight = (NAME + 2).sp, letterSpacing = if (I18n.lang == Lang.Fa || I18n.lang == Lang.Zh) 0.sp else .08.em)
     val fonts = LocalFontFamilyResolver.current
     BoxWithConstraints(modifier.clipToBounds().background(ink.rest.sea)) {
@@ -319,17 +315,11 @@ fun CountryMap(servers: List<Server>, here: String?, home: String?, race: Race?,
             }
             scene?.let { drawScene(it, live, v, middle, shown.value) }
         }
-        // Each of the two is one picture on its own layer, so the colour can spread without anything being painted again.
+        // Each of the two is one picture on its own layer, so one can fade into the other without anything being painted again.
         val dry by remember { derivedStateOf { tide.value >= 1f } }
         val wet by remember { derivedStateOf { tide.value > 0f } }
         if (!dry) Canvas(Modifier.fillMaxSize()) { land(false) }
-        if (wet) Canvas(Modifier.fillMaxSize().graphicsLayer {
-            if (still) alpha = tide.value
-            else if (tide.value < 1f) {
-                clip = true
-                shape = Reach(pin(), tide.value * size.maxDimension * 1.25f)
-            }
-        }) {
+        if (wet) Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = tide.value }) {
             drawRect(ink.live.sea)
             land(true)
         }
@@ -345,8 +335,6 @@ fun CountryMap(servers: List<Server>, here: String?, home: String?, race: Race?,
             val shade = if (ink.dark) .34f else .13f
             if (shown.value < 1f) last?.let { drawRaised(it, v, middle, rise, top, lit, side, shade, 1 - shown.value) }
             scene?.let { drawRaised(it, v, middle, rise, top, lit, side, shade, shown.value) }
-            // The edge of the colour as it spreads.
-            if (live && !still && tide.value in .001f..<1f) drawCircle(ink.live.top.copy(alpha = .5f * (1 - tide.value)), tide.value * size.maxDimension * 1.25f, pin(), style = Stroke(1.5f.dp.toPx()))
             val sea = lerp(ink.rest.sea, ink.live.sea, tide.value)
             val fade = coveredTop.toPx() * 1.15f
             drawRect(Brush.verticalGradient(0f to sea.copy(alpha = .94f), 1f to sea.copy(alpha = 0f), endY = fade), size = Size(size.width, fade))
@@ -370,12 +358,10 @@ fun CountryMap(servers: List<Server>, here: String?, home: String?, race: Race?,
 }
 
 @Composable
-private fun ease(to: Color) = animateColorAsState(to, tween(450, easing = Ease), label = "map")
+private fun ease(to: Color, ms: Int) = animateColorAsState(to, tween(ms, easing = FastOutSlowInEasing), label = "map")
 
-/** A circle round [at], which is all a layer shows. */
-private class Reach(val at: Offset, val radius: Float) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) = Outline.Rounded(RoundRect(Rect(at, radius), CornerRadius(radius)))
-}
+/** The map warms to its colour this slowly once connected, so nothing on it flashes. */
+private const val CALM = 1200
 
 internal class Line {
     private val path = Path()
