@@ -122,6 +122,13 @@ class ServersTest {
         assertEquals(1, undone)
     }
 
+    @Test
+    fun `a server says how it gets past the filter`() {
+        for ((split, word) in listOf(null to null, "split" to "split", "ff" to "F&F", "decoy" to "decoy")) assertEquals(word, server("a", 1).copy(split = split).way())
+        val read = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<Server>("""{"id":"a","name":"A","split":"decoy"}""")
+        assertEquals("decoy", read.split)
+    }
+
     private fun row(name: String) = compose.onNode(hasText(name) and hasClickAction())
 
     private fun top(name: String) = row(name).getUnclippedBoundsInRoot().top

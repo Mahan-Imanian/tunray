@@ -356,5 +356,7 @@
   "A server's flag comes from a table inside the app. A test also asks Cloudflare, through the server, which country websites see.": "服务器的国旗来自应用内置的表。测试时还会通过该服务器向 Cloudflare 查询网站看到的国家。",
   "Reach its servers through WARP or another server": "通过 WARP 或其他服务器连接其服务器",
   "Waiting for the first answer": "正在等待第一个结果",
-  "Connected in {n} s": "{n} 秒内已连接"
+  "Connected in {n} s": "{n} 秒内已连接",
+  "When a TLS server fails a test, it is tried again with the split, with F&F and with a decoy that shows the network an allowed site first. What works is kept for that server on this network and used when it connects. Servers whose link sets its own split are left as they are.": "TLS 服务器测试失败时，会再用拆分、F&F 和诱饵各试一次，诱饵会先让网络看到一个允许访问的网站。可用的方式会为这台服务器在当前网络上保存下来，并在连接时使用。链接里自带拆分设置的服务器保持不变。",
+  "It helps on networks that block connections by site name.": "适用于按网站名称封锁连接的网络。"
 }

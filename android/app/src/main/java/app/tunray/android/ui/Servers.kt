@@ -125,6 +125,7 @@ import app.tunray.android.unbroken
 import app.tunray.android.underTest
 import app.tunray.android.unit
 import app.tunray.android.vpn.Tunnel
+import app.tunray.android.way
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -580,7 +581,7 @@ internal fun ServerRow(
             Column(Modifier.weight(1f)) {
                 Text(unbroken(name), textAlign = readingSide(), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
-                    says ?: if (picked && !live) t("Your choice") else server.kind(2),
+                    says ?: if (picked && !live) t("Your choice") else listOfNotNull(server.kind(2), server.way()).joinToString(" · "),
                     style = MaterialTheme.typography.labelMedium, maxLines = if (large) 2 else 1, overflow = TextOverflow.Ellipsis, color = if (picked && !live) scheme.primary else quiet,
                 )
                 if (!server.vpnOnly && large) Value(server, bySpeed, beat, measuring, quiet, false)

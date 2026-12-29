@@ -112,7 +112,11 @@ private fun now(picked: Server): Server {
 }
 
 private fun details(server: Server) =
-    listOfNotNull(server.kind(3).takeIf { it.isNotEmpty() }?.let(::iso), server.port.takeIf { it > 0 }?.let { t("Port {port}", "port" to iso(it.toString())) }, if (server.vpnOnly) t("OpenVPN servers work in TunRay for Windows only") else null).joinToString(" · ")
+    listOfNotNull(server.kind(3).takeIf { it.isNotEmpty() }?.let(::iso), server.port.takeIf { it > 0 }?.let { t("Port {port}", "port" to iso(it.toString())) }, if (server.vpnOnly) t("OpenVPN servers work in TunRay for Windows only") else null).joinToString(" · ") + when (server.split) {
+        null -> ""
+        "decoy" -> "\n" + t("It failed on this network as it was, so the network is shown an allowed site first here")
+        else -> "\n" + t("It failed on this network as it was, so it connects with its TLS hello split here")
+    }
 
 @Composable
 private fun StepDialog(model: AppModel, server: Server, step: Step, onClose: () -> Unit) = when (step) {

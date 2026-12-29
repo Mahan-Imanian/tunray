@@ -360,5 +360,7 @@
   "A server's flag comes from a table inside the app. A test also asks Cloudflare, through the server, which country websites see.": "Флаг сервера берётся из таблицы внутри приложения. Тест также спрашивает у Cloudflare через сам сервер, какую страну видят сайты.",
   "Reach its servers through WARP or another server": "Подключаться к её серверам через WARP или другой сервер",
   "Waiting for the first answer": "Ждём первый ответ",
-  "Connected in {n} s": "Подключено за {n} с"
+  "Connected in {n} s": "Подключено за {n} с",
+  "When a TLS server fails a test, it is tried again with the split, with F&F and with a decoy that shows the network an allowed site first. What works is kept for that server on this network and used when it connects. Servers whose link sets its own split are left as they are.": "Если TLS-сервер не прошёл проверку, его проверяют ещё раз с разделением, с F&F и с приманкой, которая сначала показывает сети разрешённый сайт. Сработавший способ запоминается для этого сервера в этой сети и используется при подключении. Серверы, в ссылке которых уже задано своё разделение, не меняются.",
+  "It helps on networks that block connections by site name.": "Помогает в сетях, которые блокируют соединения по имени сайта."
 }

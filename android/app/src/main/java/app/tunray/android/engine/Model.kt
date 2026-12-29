@@ -51,6 +51,8 @@ data class Server(
     val cdn: Boolean = false,
     val country: String? = null,
     val address: String? = null,
+    /** "split", "ff" or "decoy": how it gets past the filter on this network, found when it failed as it was. */
+    val split: String? = null,
     @Transient val near: String? = null,
     /** The switching rules leave it out, so only the user connects to it. */
     @SerialName("by_hand") val byHand: Boolean = false,

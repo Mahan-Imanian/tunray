@@ -316,6 +316,7 @@ class ScreensTest(private val name: String, private val size: String, private va
 
     @Test fun sheetAdd() = sheet("sheet-add") { AddSheet(model) }
 
+    @Test fun sheetServerDecoy() = sheet("sheet-server-decoy") { ServerSheet(model, demo.servers[2], false) {} }
     @Test fun sheetServer() = sheet("sheet-server") { ServerSheet(model, demo.servers[0], false) {} }
 
     @Test fun sheetGroup() = sheet("sheet-group") { GroupSheet(model, groupsOf(demo)[0]) {} }
@@ -441,7 +442,7 @@ class ScreensTest(private val name: String, private val size: String, private va
 
         private val demo = Snapshot(
             servers = listOf(
-                server("1", "🇩🇪 Frankfurt 1", "Alpha", 143).copy(speed = Outcome("ok", bytesPerSec = 5_300_000), speedAt = System.currentTimeMillis() - 600_000, port = 443), server("2", "🇳🇱 Amsterdam", "Alpha", 212).copy(speed = Outcome("ok", bytesPerSec = 2_100_000)), server("3", "🇫🇮 Helsinki with a name that does not fit on one line", "Alpha", 980, "Trojan", "TLS", "WS"),
+                server("1", "🇩🇪 Frankfurt 1", "Alpha", 143).copy(speed = Outcome("ok", bytesPerSec = 5_300_000), speedAt = System.currentTimeMillis() - 600_000, port = 443), server("2", "🇳🇱 Amsterdam", "Alpha", 212).copy(speed = Outcome("ok", bytesPerSec = 2_100_000)), server("3", "🇫🇮 Helsinki with a name that does not fit on one line", "Alpha", 980, "Trojan", "TLS", "WS").copy(split = "decoy"),
                 server("4", "🇹🇷 Istanbul", "Alpha", -1), server("5", "سرور تهران", "Alpha", null),
                 server("6", "WARP", "WARP", 96, "WireGuard", "", ""), server("7", "Home", "", 2400, "VMess", "", "gRPC"), server("8", "Sweden 04", "Alpha", null), server("9", "🇮🇷 Tehran 2", "Alpha", 61),
             ),

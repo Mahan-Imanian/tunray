@@ -137,6 +137,14 @@ fun Server.matches(query: String): Boolean {
 /** "VLESS · REALITY · TCP", without the parts that say nothing. */
 fun Server.kind(parts: Int = 3) = listOf(protocol, security, transport).filter { it.isNotBlank() && !it.equals("none", true) }.distinctBy { it.uppercase() }.take(parts).joinToString(" · ")
 
+/** How a server gets past the filter on this network, in a word. */
+fun Server.way() = when (split) {
+    null -> null
+    "decoy" -> t("decoy")
+    "ff" -> "F&F"
+    else -> t("split")
+}
+
 /** Bytes with three digits at most. Latin digits in every language, as elsewhere in the app. */
 fun bytes(n: Long): String {
     val units = arrayOf("B", "KB", "MB", "GB", "TB")

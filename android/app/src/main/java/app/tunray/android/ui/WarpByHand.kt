@@ -68,6 +68,7 @@ internal fun WarpByHand(model: AppModel, server: Server?, onClose: () -> Unit) {
     var site by remember { mutableStateOf(old?.word("sni") ?: "chatgpt.com") }
     var opener by remember { mutableStateOf(old == null || old.on("http2") || old.on("opener")) }
     var port by remember { mutableStateOf(old?.number("port")?.takeIf { it > 0 } ?: if (way == "wg") wireguardPorts[0] else masquePorts[0]) }
+    var decoy by remember { mutableStateOf(old?.on("decoy") == true) }
     var ports by remember { mutableStateOf(false) }
     val wireguard = way == "wg"
     val stun = old?.on("stun") == true
@@ -90,6 +91,7 @@ internal fun WarpByHand(model: AppModel, server: Server?, onClose: () -> Unit) {
                     put("ipv6", if (own.isNotEmpty()) ':' in own else family == Family.V6)
                     put("opener", opener)
                     put("stun", wireguard && stun)
+                    put("decoy", way == "h2" && decoy)
                     put("port", if (way == "h2") masquePorts[0] else port)
                     put("address", own)
                 }
@@ -110,7 +112,8 @@ internal fun WarpByHand(model: AppModel, server: Server?, onClose: () -> Unit) {
             Choices(listOf(Family.V4 to "IPv4", Family.V6 to "IPv6", Family.Own to t("Other")), family) { family = it }
             if (family == Family.Own) Field(address, t("IP address"), if (wireguard) "188.114.97.7" else "162.159.198.40", if (badAddress && address.isNotEmpty()) t("The address must be an IP address, such as 188.114.97.7") else null, plain = true) { address = it }
             if (!wireguard) Field(site, t("Site name the network sees (SNI)"), t("Cloudflare's own"), if (badSite) t("The SNI must be a domain name, such as chatgpt.com") else null, plain = true) { site = it }
-            if (way != "h2") Panel {
+            if (way == "h2") Panel { SwitchRow(t("Show an allowed site first (decoy)"), decoy, t("It helps on networks that block connections by site name.")) { decoy = it } }
+            else Panel {
                 SettingRow(t("Port"), note = iso(port.toString())) { ports = true }
                 SwitchRow(
                     if (wireguard && !stun) t("Send random packets first") else t("Start like a call (STUN)"), opener,

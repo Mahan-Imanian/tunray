@@ -512,7 +512,7 @@ fun AdvancedContent(model: AppModel, s: JsonObject) {
             Panel {
                 val split = splitOf(s)
                 SettingRow(t("How to split"), note = t("Used while Get past site filters is on") + " · " + iso("${split.first}, ${split.second}, ${split.third}")) { asking = "split" }
-                SwitchRow(t("Find a split that works on its own"), s.flag("try_splits", true), t("When a TLS server fails a test, it is tried again with the split and with F&F. What works is kept for that server on this network and used when it connects. Servers whose link sets its own split are left as they are.")) { on -> model.setting { put("try_splits", on) } }
+                SwitchRow(t("Find a split that works on its own"), s.flag("try_splits", true), t("When a TLS server fails a test, it is tried again with the split, with F&F and with a decoy that shows the network an allowed site first. What works is kept for that server on this network and used when it connects. Servers whose link sets its own split are left as they are.")) { on -> model.setting { put("try_splits", on) } }
                 SwitchRow(t("Stronger split for Cloudflare servers"), s.flag("ff"), t("Leave it off unless servers fail only on this network")) { on -> model.setting { put("ff", on) } }
                 val print = s.text("default_fingerprint")
                 SettingRow(t("Default TLS fingerprint"), note = fingerprints().firstOrNull { it.first == print }?.second ?: print, icon = R.drawable.ic_finger_print) { prints = true }
