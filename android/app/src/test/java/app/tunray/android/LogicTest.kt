@@ -255,7 +255,8 @@ class LogicTest {
     @Test
     fun `a server without a country in its name shows the one a test found`() {
         assertEquals("NL", server("1").copy(country = "NL").land)
-        assertEquals("DE", server("1").copy(name = "Frankfurt 1", country = "NL").land)
+        assertEquals("what a test read beats the name", "NL", server("1").copy(name = "Frankfurt 1", country = "NL").land)
+        assertEquals("DE", server("1").copy(name = "Frankfurt 1", near = "NL").land)
         assertEquals(null, server("1").land)
     }
 

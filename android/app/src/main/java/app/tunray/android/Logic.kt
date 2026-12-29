@@ -86,8 +86,8 @@ fun List<Server>.ordered(by: Order) = when (by) {
 
 fun List<Server>.byDelay() = sortedWith(compareBy({ if (it.real?.ok == true) 0 else if (it.real == null) 1 else 2 }, { it.real?.ms ?: Int.MAX_VALUE }))
 
-/** The country in its name, or else the one a test found its traffic comes out in, or else the one it stands in. */
-val Server.land: String? get() = countryOf(name) ?: country ?: near
+/** The country sites see it in, once a test has read it. Until then the one in its name, or else the one it stands in. */
+val Server.land: String? get() = country ?: countryOf(name) ?: near
 
 /** Servers TunRay may pick by itself. When the switching rules leave none, all of them, since the user asked to connect. */
 fun List<Server>.open() = filter { !it.byHand }.ifEmpty { this }

@@ -8,6 +8,7 @@ import android.graphics.Region
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -131,7 +132,6 @@ fun spotsOf(map: WorldMap, servers: List<Server>, here: Country?): List<Pair<Cou
 
 /** Centres the country in use, then steps back until a few others are in sight. Without one, all of them and [from] are. [clear] is the part nothing covers, in dp. */
 fun frame(here: Country?, spots: List<Pair<Country, Server>>, clear: Rect, from: Country? = null): Pair<View, List<Spot>> {
-    val centre = clear.center
     if (here == null) {
         if (spots.isEmpty()) return View(World.SIZE * .56f, World.SIZE * .42f, clear.width * 1.1f / World.SIZE) to emptyList()
         val all = spots.map { it.first.middle } + listOfNotNull(from?.middle)
@@ -139,17 +139,22 @@ fun frame(here: Country?, spots: List<Pair<Country, Server>>, clear: Rect, from:
         val ys = all.map { it.y }
         val zoom = minOf(clear.width * .62f / (xs.max() - xs.min() + 1), clear.height * .6f / (ys.max() - ys.min() + 1), NEAR_LOW * RADIAN).coerceAtLeast(clear.width / World.SIZE)
         val view = View((xs.max() + xs.min()) / 2, (ys.max() + ys.min()) / 2, zoom)
-        return view to place(view, spots, clear, from?.let { centre + Offset(it.middle.x - view.x, it.middle.y - view.y) * view.zoom }, Size.Zero)
+        return view to around(view, null, spots, clear, from)
     }
     val near = if (clear.height > 180) NEAR else NEAR_LOW
     val whole = minOf(clear.width * .6f / here.box.width, clear.height * .66f / here.box.height)
     val start = whole.coerceIn(clear.width * 1.1f / World.SIZE, near * RADIAN)
     val tries = listOf(1f, .8f, .64f, .5f, .38f).map { step ->
         val view = View(here.middle.x, here.middle.y, start * step)
-        view to place(view, spots, clear, centre, here.box * view.zoom)
+        view to around(view, here, spots, clear, null)
     }
     return tries.firstOrNull { it.second.size >= minOf(2, spots.size) } ?: tries.maxBy { it.second.size }
 }
+
+/** The countries that have room for a label in [view]. */
+private fun around(view: View, here: Country?, spots: List<Pair<Country, Server>>, clear: Rect, from: Country?): List<Spot> =
+    if (here != null) place(view, spots, clear, clear.center, here.box * view.zoom)
+    else place(view, spots, clear, from?.let { clear.center + Offset(it.middle.x - view.x, it.middle.y - view.y) * view.zoom }, Size.Zero)
 
 private fun place(view: View, spots: List<Pair<Country, Server>>, clear: Rect, pin: Offset?, raised: Size): List<Spot> {
     val taken = mutableListOf<Rect>()
@@ -170,11 +175,18 @@ private fun place(view: View, spots: List<Pair<Country, Server>>, clear: Rect, p
     return placed
 }
 
+/** How far apart two places are on the screen, in dp. */
+private fun apart(from: View, to: View) = maxOf(abs(wrapped(to.x - from.x)), abs(to.y - from.y)) * minOf(from.zoom, to.zoom)
+
+/** What the map looks at, and where on the screen that is, in dp. */
+private data class Aim(val view: View, val at: Offset)
+
+private fun glide(from: Aim, to: Aim, part: Float) = Aim(glide(from.view, to.view, part), from.at + (to.at - from.at) * part)
+
 private fun glide(from: View, to: View, part: Float): View {
     val dx = wrapped(to.x - from.x)
     val dy = to.y - from.y
-    val far = maxOf(abs(dx), abs(dy)) * minOf(from.zoom, to.zoom)
-    val rise = (far / 500f).coerceIn(0f, 1.4f) * 4 * part * (1 - part)
+    val rise = (apart(from, to) / 500f).coerceIn(0f, 1.4f) * 4 * part * (1 - part)
     return View(from.x + dx * part, from.y + dy * part, exp(ln(from.zoom) + (ln(to.zoom) - ln(from.zoom)) * part - rise))
 }
 
@@ -255,9 +267,11 @@ fun CountryMap(servers: List<Server>, here: String?, home: String?, race: Race?,
     val rise by animateFloatAsState(if (way == Track.None) .3f else if (live) 1f else .6f, if (still) snap() else spring(.55f, 180f), label = "rise")
     val bad = ink.failed
     val warn = if (way == Track.Broken) .6f else 0f
-    val top by ease(if (failed) lerp(bad, Color.White, .18f) else lerp((if (live) ink.live else ink.rest).top, ink.slow, warn))
-    val lit by ease(if (failed) bad else lerp((if (live) ink.live else ink.rest).here, ink.slow, warn))
-    val side by ease(if (failed) lerp(bad, Color.Black, .45f) else lerp((if (live) ink.live else ink.rest).side, lerp(ink.slow, Color.Black, .5f), warn))
+    // The country takes on colour while TunRay reaches for it.
+    val made = if (live) 1f else if (way == Track.Reaching) .55f else 0f
+    val top by ease(if (failed) lerp(bad, Color.White, .18f) else lerp(lerp(ink.rest.top, ink.live.top, made), ink.slow, warn))
+    val lit by ease(if (failed) bad else lerp(lerp(ink.rest.here, ink.live.here, made), ink.slow, warn))
+    val side by ease(if (failed) lerp(bad, Color.Black, .45f) else lerp(lerp(ink.rest.side, ink.live.side, made), lerp(ink.slow, Color.Black, .5f), warn))
     val nameStyle = MaterialTheme.typography.labelSmall.copy(fontSize = NAME.sp, lineHeight = (NAME + 2).sp, letterSpacing = if (I18n.lang == Lang.Fa || I18n.lang == Lang.Zh) 0.sp else .08.em)
     val fonts = LocalFontFamilyResolver.current
     BoxWithConstraints(modifier.clipToBounds().background(ink.rest.sea)) {
@@ -268,8 +282,12 @@ fun CountryMap(servers: List<Server>, here: String?, home: String?, race: Race?,
         // Answers change the order of the servers, so during a test the map keeps to the places it began with.
         val held = remember(race != null) { servers }
         val known = if (race != null) held else servers
-        val (view, spots) = remember(map, known, country, clear, from, race != null) { frame(country, spotsOf(map, known, country), clear, from.takeIf { race != null }) }
         val fan = race != null && country == null
+        val others = remember(map, known, country) { spotsOf(map, known, country) }
+        // Every test changes the servers. The map only moves for another country, or for more of them while it shows them all.
+        val all = if (country == null) others.map { it.first.code }.toSet() else null
+        val view = remember(map, country, clear, from, fan, all) { frame(country, others, clear, from.takeIf { fan }).first }
+        val spots = remember(view, others, clear, from, fan) { around(view, country, others, clear, from.takeIf { fan }) }
         val density = LocalDensity.current.density
         val shot = Shot(view, clear, IntSize(constraints.maxWidth, constraints.maxHeight), density, ink.dark, country?.code)
         var scene by remember { mutableStateOf(MapArt.kept(shot)) }
@@ -301,23 +319,27 @@ fun CountryMap(servers: List<Server>, here: String?, home: String?, race: Race?,
                     .map { (c, box) -> Name(write(c.code), box.center - clear.center) }
             }
         }
-        var before by remember { mutableStateOf(view) }
-        var to by remember { mutableStateOf(view) }
+        val aim = Aim(view, clear.center)
+        var before by remember { mutableStateOf(aim) }
+        var to by remember { mutableStateOf(aim) }
         val part = remember { Animatable(1f) }
-        LaunchedEffect(view) {
-            if (view == to) return@LaunchedEffect
-            before = glide(before, to, part.value)
-            to = view
+        LaunchedEffect(aim) {
+            if (aim == to) return@LaunchedEffect
+            val moving = part.value < 1f
+            val start = glide(before, to, part.value)
             part.snapTo(if (still) 1f else 0f)
-            part.animateTo(1f, tween(1100, easing = FastOutSlowInEasing))
+            before = start
+            to = aim
+            // A map that is still on its way keeps its pace and only slows down at the end.
+            part.animateTo(1f, tween((550 + apart(start.view, view)).coerceAtMost(1500f).toInt(), easing = if (moving) LinearOutSlowInEasing else FastOutSlowInEasing))
         }
         val now = { if (part.value >= 1f) to else glide(before, to, part.value) }
         val settled = { ((part.value - .6f) / .4f).coerceIn(0f, 1f) }
-        fun place(c: Country) = now().let { v -> clear.center + Offset(wrapped(c.middle.x - v.x), c.middle.y - v.y) * v.zoom }
-        val pin = { (country?.let(::place) ?: clear.center) * density }
-        val middle = clear.center * density
+        fun place(c: Country) = now().let { (v, at) -> at + Offset(wrapped(c.middle.x - v.x), c.middle.y - v.y) * v.zoom }
+        val pin = { (country?.let(::place) ?: now().at) * density }
         fun DrawScope.land(live: Boolean) {
-            val v = now()
+            val (v, at) = now()
+            val middle = at * density
             val whole = scene?.takeIf { it.shot.view == v && it.of(live) != null && shown.value >= 1f }
             if (whole == null) {
                 worlds?.let { drawWorld(if (live) it.second else it.first, v, middle) }
@@ -340,12 +362,14 @@ fun CountryMap(servers: List<Server>, here: String?, home: String?, race: Race?,
             land(true)
         }
         Canvas(Modifier.fillMaxSize()) {
+            val middle = now().at * density
             drawRect(Brush.radialGradient(.35f to ink.shade.copy(alpha = 0f), 1f to ink.shade, center = middle, radius = size.maxDimension * .72f))
             val tone = lerp(ink.rest.name, ink.live.name, tide.value)
             names?.takeIf { it.first == view }?.second?.forEach { n -> drawText(n.text, tone, middle + n.at * density - Offset(n.text.size.width / 2f, n.text.size.height / 2f), settled()) }
         }
         Canvas(Modifier.fillMaxSize()) {
-            val v = now()
+            val (v, at) = now()
+            val middle = at * density
             val shade = if (ink.dark) .34f else .13f
             if (shown.value < 1f) last?.let { drawRaised(it, v, middle, rise, top, lit, side, shade, 1 - shown.value) }
             scene?.let { drawRaised(it, v, middle, rise, top, lit, side, shade, shown.value) }
@@ -356,7 +380,7 @@ fun CountryMap(servers: List<Server>, here: String?, home: String?, race: Race?,
             drawRect(Brush.verticalGradient(0f to sea.copy(alpha = .94f), 1f to sea.copy(alpha = 0f), endY = fade), size = Size(size.width, fade))
         }
         val scheme = MaterialTheme.colorScheme
-        if (from != null && country != null) Route(way, { place(from) * density }, pin, if (way == Track.Cut) bad else if (way == Track.Broken) ink.slow else if (live) scheme.primary else scheme.onSurfaceVariant)
+        if (from != null && country != null) Route(way, { place(from) * density }, pin, if (way == Track.Cut) bad else if (way == Track.Broken) ink.slow else if (live || way == Track.Reaching) scheme.primary else scheme.onSurfaceVariant)
         // Large text can leave only a strip of the map, with no room for pins.
         if (clear.height < LOW) return@BoxWithConstraints
         if (from != null && fan) Fan(spots, race, { place(from) }, ::place)
@@ -539,7 +563,8 @@ private fun Fan(spots: List<Spot>, race: Race, from: () -> Offset, place: (Count
 private fun Here(way: Track, alone: Boolean, at: () -> Offset) {
     val wave = pulse(1500, 700, alone && (way == Track.Reaching || way == Track.Broken))
     val ink = LocalInk.current
-    val ring = if (ink.dark) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+    val scheme = MaterialTheme.colorScheme
+    val ring = if (ink.dark) Color.White else scheme.onSurfaceVariant
     val core = when (way) {
         Track.Cut -> ink.failed
         Track.Open -> Color(0xFF00594E)
@@ -550,7 +575,7 @@ private fun Here(way: Track, alone: Boolean, at: () -> Offset) {
         val c = at()
         if (way == Track.Reaching || way == Track.Broken) {
             val w = wave?.value ?: .35f
-            drawCircle((if (way == Track.Broken) ink.slow else ring).copy(alpha = .7f * (1 - w)), 9.dp.toPx() + 26.dp.toPx() * w, c, style = Stroke(1.5f.dp.toPx()))
+            drawCircle((if (way == Track.Broken) ink.slow else if (way == Track.Reaching) scheme.primary else ring).copy(alpha = .7f * (1 - w)), 9.dp.toPx() + 26.dp.toPx() * w, c, style = Stroke(1.5f.dp.toPx()))
         }
         for (i in 3 downTo 1) drawCircle(Color.Black.copy(alpha = .12f), (9 + i * 1.5f).dp.toPx(), c + Offset(0f, 2.dp.toPx()))
         drawCircle(Color.White, 9.dp.toPx(), c)
