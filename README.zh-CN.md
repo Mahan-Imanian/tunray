@@ -21,6 +21,7 @@
 [网站](https://mahan-imanian.github.io/tunray/) ·
 [使用指南（英文）](docs/user-guide.md) ·
 [故障排查（英文）](docs/troubleshooting.md) ·
+[赞助](https://github.com/sponsors/Mahan-Imanian) ·
 [English](README.md) ·
 [فارسی](README.fa.md) ·
 [Русский](README.ru.md)
@@ -137,6 +138,10 @@ macOS 应用需要 macOS 13.3 或更高版本。目前是测试版，只在 GitH
 ## 帮助与反馈
 
 遇到问题，先看[故障排查](docs/troubleshooting.md)（英文）。报告问题请[提交 issue](https://github.com/Mahan-Imanian/tunray/issues/new/choose)，并附上 **设置 › 帮助 › 保存报告** 生成的诊断报告。报告会去掉服务器名称、地址、ID 和 IP 地址。请不要在 issue 里贴服务器链接或订阅地址。
+
+## 支持 TunRay
+
+TunRay 可以免费使用。如果它对你有帮助，欢迎通过 [GitHub Sponsors](https://github.com/sponsors/Mahan-Imanian) 或 [Buy Me a Coffee](https://buymeacoffee.com/mahan.imanian) 支持后续开发。
 
 ## 许可证
 

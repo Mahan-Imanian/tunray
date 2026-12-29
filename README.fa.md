@@ -23,6 +23,7 @@
 [وب‌سایت](https://mahan-imanian.github.io/tunray/) ·
 [راهنمای کامل (انگلیسی)](docs/user-guide.md) ·
 [رفع مشکل (انگلیسی)](docs/troubleshooting.md) ·
+[حمایت مالی](https://github.com/sponsors/Mahan-Imanian) ·
 [English](README.md) ·
 [中文](README.zh-CN.md) ·
 [Русский](README.ru.md)
@@ -142,6 +143,10 @@ winget install MahanImanian.TunRay
 ## کمک و گزارش مشکل
 
 اگر چیزی کار نمی‌کند، اول [راهنمای رفع مشکل](docs/troubleshooting.md) را ببینید. برای گزارش مشکل، [یک issue باز کنید](https://github.com/Mahan-Imanian/tunray/issues/new/choose) و گزارش عیب‌یابی را از **تنظیمات › راهنما › ذخیرهٔ گزارش** پیوست کنید. این گزارش نام سرورها، آدرس‌ها، شناسه‌ها و آدرس‌های IP را حذف می‌کند. لطفاً لینک سرور یا آدرس اشتراک را در issue نگذارید.
+
+## حمایت از TunRay
+
+استفاده از TunRay رایگان است. اگر به کارتان آمده، میتوانید از طریق [GitHub Sponsors](https://github.com/sponsors/Mahan-Imanian) یا [Buy Me a Coffee](https://buymeacoffee.com/mahan.imanian) از ادامه توسعه آن حمایت کنید.
 
 ## مجوز
 

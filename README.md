@@ -22,6 +22,7 @@
 [User guide](docs/user-guide.md) ·
 [Troubleshooting](docs/troubleshooting.md) ·
 [Changelog](CHANGELOG.md) ·
+[Sponsor](https://github.com/sponsors/Mahan-Imanian) ·
 [فارسی](README.fa.md) ·
 [中文](README.zh-CN.md) ·
 [Русский](README.ru.md)
@@ -47,6 +48,7 @@
 - [Known Limitations](#known-limitations)
 - [Building from Source](#building-from-source)
 - [Contributing](#contributing)
+- [Support TunRay](#support-tunray)
 - [License](#license)
 
 ## Why TunRay?
@@ -565,6 +567,12 @@ subscription addresses or keys into issues: **Settings › Help › Save report*
 writes a diagnostics file with those removed. Security problems go through
 [private reporting](https://github.com/Mahan-Imanian/tunray/security/advisories/new)
 (see [SECURITY.md](SECURITY.md)).
+
+## Support TunRay
+
+TunRay is free to use. If it helps you, you can support its development through
+[GitHub Sponsors](https://github.com/sponsors/Mahan-Imanian) or
+[Buy Me a Coffee](https://buymeacoffee.com/mahan.imanian).
 
 ## Credits
 
