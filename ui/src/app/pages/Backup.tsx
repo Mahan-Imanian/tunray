@@ -4,7 +4,6 @@
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { FileDown, FileUp, Loader2 } from 'lucide-react'
-import { Switch } from '@/components/ui/switch'
 import { Choice } from '../controls'
 import { revealReport } from '../backend'
 import { base64Of } from '../importing'
@@ -12,8 +11,8 @@ import { isKnown, known, t } from '../i18n'
 import { engineText, notify } from '../notify'
 import type { RestoreMode, RestoreReport } from '../types'
 import type { PageCtx } from './common'
+import { Row, Toggle } from './SettingsParts'
 
-const SWITCH_CLS = 'data-checked:bg-[var(--accent)]'
 // The engine refuses more. Checked here too, so a wrong pick isn't read and sent first.
 const MAX_BYTES = 20 * 1024 * 1024
 
@@ -99,21 +98,13 @@ export function BackupRows({ ctx, onRestored }: { ctx: PageCtx; onRestored: () =
 
   return (
     <div className="srows">
-      <div className="srow">
-        <span>
-          <b>{t('Save a backup')}</b>
-          <small>{t("Your servers, subscriptions, rules and settings in one file in your Downloads folder. It holds your servers' passwords and keys in plain text, like share links, so keep it private. OpenVPN passwords and the local-port password are left out.")}</small>
-        </span>
+      <Row id="backup" title={t('Save a backup')} desc={t('One file in your Downloads folder. Keep it private, since it holds your passwords.')} help={t("Your servers, subscriptions, rules and settings in one file in your Downloads folder. It holds your servers' passwords and keys in plain text, like share links, so keep it private. OpenVPN passwords and the local-port password are left out.")}>
         <button className="btn ghost wrap" disabled={disabled} onClick={() => void save()}>
           {busy === 'save' ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <FileDown size={14} aria-hidden />}
           {busy === 'save' ? t('Saving…') : t('Save a backup')}
         </button>
-      </div>
-      <div className="srow">
-        <span>
-          <b>{t('When restoring')}</b>
-          <small>{mode === 'merge' ? t("Add brings in the servers, subscriptions and rules you don't have yet, and keeps everything else.") : t('Replace swaps your servers, subscriptions and rules for the ones in the file, and disconnects you first.')}</small>
-        </span>
+      </Row>
+      <Row title={t('When restoring')} desc={mode === 'merge' ? t("Add brings in the servers, subscriptions and rules you don't have yet, and keeps everything else.") : t('Replace swaps your servers, subscriptions and rules for the ones in the file, and disconnects you first.')}>
         <Choice
           label={t('When restoring')}
           value={mode}
@@ -127,19 +118,9 @@ export function BackupRows({ ctx, onRestored }: { ctx: PageCtx; onRestored: () =
             { value: 'replace', label: t('Replace') },
           ]}
         />
-      </div>
-      <label className="srow">
-        <span>
-          <b>{t('Also restore settings')}</b>
-          <small>{t('Ports, tests, censorship and the other settings come from the file too. The connection mode stays as it is.')}</small>
-        </span>
-        <Switch checked={withSettings} disabled={disabled} onCheckedChange={setWithSettings} aria-label={t('Also restore settings')} className={SWITCH_CLS} />
-      </label>
-      <div className="srow">
-        <span>
-          <b>{t('Restore from a file')}</b>
-          <small>{t('A file saved with Save a backup, from this PC or another one.')}</small>
-        </span>
+      </Row>
+      <Toggle title={t('Also restore settings')} desc={t('Ports, tests, censorship and the other settings come from the file too. The connection mode stays as it is.')} checked={withSettings} disabled={disabled} onChange={setWithSettings} />
+      <Row id="restore" title={t('Restore from a file')} desc={t('A file saved with Save a backup, from this PC or another one.')}>
         <button className="btn ghost wrap" disabled={disabled} onClick={() => picker.current?.click()}>
           {busy === 'restore' ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <FileUp size={14} aria-hidden />}
           {busy === 'restore' ? t('Restoring…') : t('Restore from a file…')}
@@ -155,7 +136,7 @@ export function BackupRows({ ctx, onRestored }: { ctx: PageCtx; onRestored: () =
             void picked(f)
           }}
         />
-      </div>
+      </Row>
       {pending && (
         <div className="srow col backup-confirm" role="alertdialog" aria-labelledby="backup-confirm-q">
           <span>
