@@ -25,7 +25,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -73,7 +72,6 @@ import app.tunray.android.land
 import app.tunray.android.ms
 import app.tunray.android.t
 import kotlin.math.roundToInt
-import kotlinx.coroutines.withContext
 
 /** Which side of its country a pin lies on. Its tip is always on the country itself. */
 enum class Side(internal val turn: Float) { Up(0f), Down(180f), Left(-90f), Right(90f) }
@@ -161,21 +159,9 @@ internal fun Coin(server: Server, size: Dp, modifier: Modifier = Modifier) {
     Canvas(modifier.size(size)) { coin(flag, sign, center, this.size.minDimension / 2, edge, quiet) }
 }
 
-/** The shape of a country standing out of a card, as the one in use does on the map. */
-@Composable
-internal fun Shape(country: Country, size: Dp, top: Color, side: Color, modifier: Modifier) {
-    val px = with(LocalDensity.current) { size.roundToPx() }
-    val image by produceState(MapArt.shape(country.code, px), country, px) { if (value == null) value = withContext(MapArt.painter) { MapArt.shape(country, px) } }
-    Canvas(modifier.size(size)) {
-        val shape = image ?: return@Canvas
-        for (i in 3 downTo 1) drawImage(shape, Offset(0f, i.dp.toPx()), colorFilter = ColorFilter.tint(side))
-        drawImage(shape, colorFilter = ColorFilter.tint(top))
-    }
-}
-
 /** Goes round once in [ms]. Null with less motion. */
 @Composable
-private fun round(ms: Int, on: Boolean): State<Float>? {
+internal fun round(ms: Int, on: Boolean): State<Float>? {
     val still by Prefs.reduceMotion.collectAsState()
     return if (still || !on) null else rememberInfiniteTransition(label = "round").animateFloat(0f, 360f, infiniteRepeatable(tween(ms, easing = LinearEasing)), label = "round")
 }

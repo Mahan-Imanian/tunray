@@ -92,6 +92,13 @@ val Server.land: String? get() = country ?: countryOf(name) ?: near
 /** Servers TunRay may pick by itself. When the switching rules leave none, all of them, since the user asked to connect. */
 fun List<Server>.open() = filter { !it.byHand }.ifEmpty { this }
 
+/** What Quick switch offers: the fastest server of each country, then others while there is room. */
+fun quickOf(servers: List<Server>, without: Set<String>): List<Server> {
+    val open = servers.usable().filter { it.id !in without && it.real?.failed != true }.byDelay()
+    val first = open.distinctBy { if (it.warp != null) it.id else it.land ?: it.id }.take(8)
+    return (first + (open - first.toSet()).take(8 - first.size)).byDelay()
+}
+
 /** Servers this phone can use. OpenVPN needs the Windows service. */
 fun List<Server>.usable() = filter { !it.vpnOnly }
 

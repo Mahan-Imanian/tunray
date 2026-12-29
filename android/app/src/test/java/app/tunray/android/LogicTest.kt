@@ -322,4 +322,25 @@ class LogicTest {
         val sped = listOf(server("a").copy(speed = Outcome("ok", bytesPerSec = 5)), server("b"), server("c").copy(speed = Outcome("ok", bytesPerSec = 9)), server("d"))
         assertEquals(listOf("c", "a", "d", "b"), sped.ranked(Order.Speed, setOf("d"), null).map { it.id })
     }
+
+    @Test
+    fun `every WARP server has a country`() {
+        val warp = kotlinx.serialization.json.JsonObject(emptyMap())
+        val all = Snapshot(listOf(Server("a", "WARP", warp = warp), Server("b", "WARP 2", warp = warp), Server("c", "Mine")), homeCountry = "TR")
+        assertEquals(listOf("TR", "TR", null), all.after(Snapshot()).servers.map { it.land })
+        // A country a test read counts for the others too.
+        val read = all.copy(servers = all.servers.map { if (it.id == "b") it.copy(country = "DE") else it })
+        assertEquals(listOf("DE", "DE", null), read.after(all.after(Snapshot())).servers.map { it.land })
+    }
+
+    @Test
+    fun `Quick switch names every country before it repeats one`() {
+        fun at(id: String, land: String, ms: Int) = Server(id, id, country = land, real = Outcome("ok", ms))
+        val many = (1..9).map { at("de$it", "DE", 50 + it) } + at("nl", "NL", 300) + at("fi", "FI", 400)
+        val shown = quickOf(many, setOf("de1")).map { it.id }
+        assertEquals(8, shown.size)
+        assertEquals("de2", shown.first())
+        assertTrue(shown.containsAll(listOf("nl", "fi")))
+        assertFalse("de1" in shown)
+    }
 }

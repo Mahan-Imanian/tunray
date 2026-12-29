@@ -157,28 +157,6 @@ internal object MapArt {
         )
     }
 
-    private val shapes = LinkedHashMap<Pair<String, Int>, ImageBitmap>()
-
-    @Synchronized
-    fun shape(code: String, px: Int): ImageBitmap? = shapes[code to px]
-
-    /** One country alone, [px] wide and high, as a shape that takes its colour when it's drawn. */
-    fun shape(country: Country, px: Int): ImageBitmap {
-        shape(country.code, px)?.let { return it }
-        val zoom = px * .94f / maxOf(country.box.width, country.box.height)
-        val image = picture(IntSize(px, px), null) {
-            withTransform({
-                translate(px / 2f - country.middle.x * zoom, px / 2f - country.middle.y * zoom)
-                scale(zoom, zoom, Offset.Zero)
-            }) { drawPath(country.path, Color.White) }
-        }
-        synchronized(this) {
-            shapes[country.code to px] = image
-            if (shapes.size > 24) shapes.remove(shapes.keys.first())
-        }
-        return image
-    }
-
     private const val WORLD = 1024
     private const val LOWEST = .72f
 }

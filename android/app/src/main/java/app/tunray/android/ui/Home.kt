@@ -3,14 +3,18 @@
 
 package app.tunray.android.ui
 
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.border
+import app.tunray.android.countryName
+import app.tunray.android.quickOf
 import android.os.SystemClock
 import app.tunray.android.engine.Server
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -44,7 +48,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -70,6 +73,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -85,7 +89,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -97,6 +100,7 @@ import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -693,8 +697,8 @@ private fun MainRow(model: AppModel, h: HomeState, focus: Focus, modifier: Modif
     val scheme = MaterialTheme.colorScheme
     val high = if (LocalWindowInfo.current.containerDpSize.height < 800.dp) 60.dp else 68.dp
     val filter = focus.idle && h.broken == null && canPass(model)
-    val fill by animateColorAsState(if (focus.idle) scheme.primary else scheme.surfaceContainerHighest, tween(180, easing = Ease), label = "main")
-    val ink by animateColorAsState(if (focus.idle) scheme.onPrimary else scheme.onSurface, tween(180, easing = Ease), label = "main ink")
+    val fill by animateColorAsState(if (focus.idle) scheme.primary else scheme.surfaceContainerHighest, tween(400, easing = FastOutSlowInEasing), label = "main")
+    val ink by animateColorAsState(if (focus.idle) scheme.onPrimary else scheme.onSurface, tween(400, easing = FastOutSlowInEasing), label = "main ink")
     val feel = rememberFeel()
     val press = steady(focus.idle) {
         if (focus.idle) feel.press() else feel.release()
@@ -749,7 +753,7 @@ private fun Actions(model: AppModel, h: HomeState, focus: Focus, pick: Pick, fai
             Action(R.drawable.ic_speedometer, if (model.speedTesting) t("Testing…") else t("Speed test"), t("Test speed"), !busy && !model.speedTesting && testing == null, model.speedTesting) {
                 if (h.status == Status.On) model.testConnection() else quickest(s).let { ids -> if (ids.size > 1) speeds = ids else if (ids.isNotEmpty()) model.test(ids, "speed") }
             },
-            if (h.status == Status.On && focus.live?.warp != null) Action(R.drawable.ic_arrow_path, t("New IP"), t("New IP address")) { model.newWarpIp() }
+            if (h.status == Status.On && focus.live?.warp != null) Action(R.drawable.ic_arrow_path_rounded_square, t("New IP"), t("New IP address")) { model.newWarpIp() }
             else if (s.subs.isNotEmpty()) s.subs.any { x -> x.updating }.let { updating -> Action(R.drawable.ic_arrow_path, if (updating) t("Updating…") else t("Update"), t("Update your subscriptions"), !updating, updating) { model.updateSubs(null) } }
             else warp,
             apps,
@@ -776,8 +780,9 @@ internal fun quickest(s: Snapshot) = s.servers.usable().let { all -> all.filter 
 @Composable
 private fun Quick(model: AppModel, h: HomeState, focus: Focus, pick: Pick, titled: Boolean, side: PaddingValues) {
     val here = (focus.shown ?: focus.best)?.id
-    val best = remember(h.s.servers, here) { h.s.servers.usable().filter { it.id != here && it.real?.failed != true }.byDelay().take(8) }
-    if (best.isEmpty()) return
+    val fastest = !focus.idle || pick.server != null
+    val best = remember(h.s.servers, here, fastest, focus.best) { quickOf(h.s.servers, setOfNotNull(here, focus.best?.id.takeIf { fastest })) }
+    if (best.isEmpty() && (!fastest || focus.best == null || focus.best.id == here)) return
     Column {
         if (titled) Row(Modifier.fillMaxWidth().padding(side).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(t("Quick switch"), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
@@ -790,70 +795,72 @@ private fun Quick(model: AppModel, h: HomeState, focus: Focus, pick: Pick, title
             }
         }
         val row = rememberLazyListState()
-        val first = best.first().id
-        val fastest = !focus.idle || pick.server != null
+        val first = best.firstOrNull()?.id
         // A card that comes in before the others stays in view, unless the row was scrolled by hand.
         val scrolled = remember { booleanArrayOf(false) }
         LaunchedEffect(row) { snapshotFlow { row.isScrollInProgress }.collect { if (!it) scrolled[0] = row.canScrollBackward } }
         LaunchedEffect(first, fastest) { if ((h.race != null || !scrolled[0]) && !row.isScrollInProgress) row.requestScrollToItem(0) }
-        LazyRow(Modifier.fillMaxWidth(), row, contentPadding = side, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // The first coin lines up with the panels above it.
+        val apart = (HOP - coinSize(titled)) / 2
+        LazyRow(Modifier.fillMaxWidth(), row, contentPadding = LocalLayoutDirection.current.let { way -> PaddingValues(start = side.calculateStartPadding(way) - apart, end = side.calculateEndPadding(way) - apart) }) {
             // Connect already goes there while nothing else is picked.
             if (fastest) item("fastest") {
-                QuickCard(Modifier, focus.best, titled, true) { model.use(Pick(focus.scope)) }
+                Hop(Modifier, focus.best, t("Fastest"), h.race, titled, true) { model.use(Pick(focus.scope)) }
             }
-            items(best, { it.id }) { server ->
-                QuickCard(Modifier.animateItem(tween(200), spring(.75f, 300f), tween(120)), server, titled, false) { model.use(Pick(server.group, server.id)) }
+            itemsIndexed(best, { _, server -> server.id }) { i, server ->
+                // A country is named once. More servers in it go by their own names.
+                val place = server.land?.takeIf { land -> server.warp == null && best.indexOfFirst { it.land == land && it.warp == null } == i }
+                Hop(Modifier.animateItem(tween(200), spring(.75f, 300f), tween(120)), server, place?.let(::countryName) ?: unbroken(flagged(server.name).second), h.race, titled, false) { model.use(Pick(server.group, server.id)) }
             }
         }
     }
 }
 
-/** One tap away: the country rises out of the card as it does on the map, under the same coin. [lead] is the fastest of all. */
+/** The least width of a place in Quick switch. A longer name takes more. */
+private val HOP = 76.dp
+
+private fun coinSize(tall: Boolean) = if (tall) 56.dp else 48.dp
+
+/** A place one tap away, as the coin it is on the map, with its delay hanging from it. [lead] is the fastest of all. */
 @Composable
-private fun QuickCard(modifier: Modifier, server: Server?, tall: Boolean, lead: Boolean, onClick: () -> Unit) {
+private fun Hop(modifier: Modifier, server: Server?, name: String, race: Race?, tall: Boolean, lead: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val ink = LocalInk.current
     val press = remember { MutableInteractionSource() }
     val feel = rememberFeel()
+    val waiting = race != null && !race.speed && !race.over && if (lead) race.answered.isEmpty() else race.answered.none { it.id == server?.id } && server?.id !in race.failed
     val delay = server?.real.answered
-    val answer = delay?.let { iso(ms(it)) } ?: t("Not tested")
-    val shape = RoundedCornerShape(if (tall) 24.dp else 20.dp)
-    val fill = if (lead) scheme.primaryContainer else scheme.surfaceContainer
-    val words = if (lead) scheme.onPrimaryContainer else scheme.onSurface
-    val quiet = if (lead) scheme.onPrimaryContainer.copy(alpha = .8f) else scheme.onSurfaceVariant
-    val country = server?.let { World.map?.get(it.land) }
-    val top = lerp(fill, if (lead) scheme.primary else ink.live.here, if (ink.dark) .34f else .2f)
-    val name = if (lead) t("Fastest") else server?.name?.let { unbroken(flagged(it).second) }.orEmpty()
-    val sign = @Composable { size: Dp ->
-        if (lead) Box(Modifier.size(size).clip(CircleShape).background(scheme.primary), Alignment.Center) { Glyph(R.drawable.ic_bars, size = size * .58f, tint = scheme.onPrimary) }
-        else if (server != null) Coin(server, size)
-    }
-    val said = @Composable {
-        Column {
-            Text(name, Modifier.widthIn(max = 170.dp), words, style = type.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (delay != null) CompositionLocalProvider(LocalContentColor provides words) { Bars(delay, Modifier.padding(end = 6.dp), if (lead) scheme.onPrimaryContainer else scheme.primary, width = 14.dp) }
-                Text(answer, color = if (!lead && (delay ?: 0) >= SLOW) ink.slow else quiet, style = type.labelMedium.tabular, maxLines = 1)
+    val size = coinSize(tall)
+    val turn = round(1100, waiting)
+    val edge = scheme.primary
+    Column(
+        modifier.widthIn(HOP, 124.dp).squish(press).clickable(press, null, onClickLabel = t("Connect"), role = Role.Button) { feel.press(); onClick() }.padding(vertical = 4.dp)
+            .clearAndSetSemantics { contentDescription = joined(if (lead) t("Fastest server") else server?.let { iso(flagged(it.name).second) }.orEmpty(), delay?.let { iso(ms(it)) } ?: t("Not tested")) },
+        Arrangement.spacedBy(if (tall) 6.dp else 4.dp), Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(size + 8.dp, size + 14.dp), Alignment.TopCenter) {
+            Box(
+                Modifier.size(size + 8.dp).drawBehind {
+                    if (turn != null) drawArc(edge, turn.value, 100f, false, Offset(1.dp.toPx(), 1.dp.toPx()), Size(this.size.width - 2.dp.toPx(), this.size.height - 2.dp.toPx()), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+                },
+                Alignment.Center,
+            ) {
+                if (lead) Box(Modifier.size(size).clip(CircleShape).background(scheme.primary), Alignment.Center) { Glyph(R.drawable.ic_bars, size = size * .44f, tint = scheme.onPrimary) }
+                else if (server != null) Coin(server, size)
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                delay != null && !waiting, Modifier.align(Alignment.BottomCenter).wrapContentSize(unbounded = true),
+                enter = scaleIn(spring(.6f, 420f), .5f) + fadeIn(tween(90)), exit = scaleOut(tween(110), .6f) + fadeOut(tween(110)),
+            ) {
+                Text(
+                    iso(ms(delay ?: 0)),
+                    Modifier.border(1.dp, ink.pinEdge, CircleShape).padding(1.dp).background(if (ink.dark) scheme.surfaceContainerHighest else Color.White, CircleShape).padding(horizontal = 7.dp, vertical = 1.dp),
+                    if ((delay ?: 0) >= SLOW) ink.slow else scheme.onSurface, style = type.labelSmall.tabular, maxLines = 1, softWrap = false,
+                )
             }
         }
-    }
-    Box(
-        modifier.squish(press).clip(shape).background(fill).clickable(press, null, onClickLabel = t("Connect"), role = Role.Button) { feel.press(); onClick() }
-            .clearAndSetSemantics { contentDescription = joined(if (lead) t("Fastest server") else name, answer) },
-    ) {
-        Box(Modifier.matchParentSize()) {
-            val place = Modifier.align(if (tall) Alignment.TopEnd else Alignment.CenterEnd).offset(if (tall) 10.dp else 14.dp, if (tall) (-6).dp else 0.dp).wrapContentSize(unbounded = true)
-            if (country != null) Shape(country, if (tall) 80.dp else 68.dp, top, lerp(top, ink.live.side, if (lead) .4f else .3f), place)
-            else if (server != null) Icon(painterResource(signOf(server)), null, place.size(if (tall) 80.dp else 68.dp), top)
-        }
-        if (tall) Column(Modifier.widthIn(min = 148.dp).padding(12.dp), Arrangement.spacedBy(16.dp)) {
-            sign(32.dp)
-            said()
-        } else Row(Modifier.widthIn(min = 132.dp).heightIn(min = 64.dp).padding(start = 12.dp, end = 62.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            sign(32.dp)
-            said()
-        }
+        Text(name, Modifier.padding(horizontal = 7.dp), if (lead) scheme.primary else scheme.onSurface, textAlign = TextAlign.Center, style = type.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -886,7 +893,7 @@ private fun Start(model: AppModel, s: Snapshot, low: Boolean, modifier: Modifier
             Panel {
                 if (s.warpScan?.let { it.running && !it.background } == true) Box(Modifier.cell().padding(16.dp, 10.dp)) { WarpButton(model, s, Modifier.fillMaxWidth()) }
                 else SettingRow(t("No servers?"), note = t("Find a WARP connection"), icon = R.drawable.ic_cloud) { model.findWarp() }
-                SettingRow(t("Other ways to add servers"), note = t("QR code, picture, file or typing"), icon = R.drawable.ic_qr_code) { model.adding = true }
+                SettingRow(t("Other ways to add servers"), note = t("QR code, picture, file or typing"), icon = R.drawable.ic_plus) { model.adding = true }
             }
         }
         Capped(1.3f) { MainButton(if (model.busy) t("Adding…") else t("Paste from the clipboard"), Modifier.fillMaxWidth().heightIn(min = if (low) 56.dp else 68.dp), R.drawable.ic_clipboard, !model.busy) { model.paste(clipboard(context)) } }
