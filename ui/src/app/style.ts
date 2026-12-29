@@ -1469,12 +1469,13 @@ export const CSS = `
 :is(.hy, .hy-dlg) .choice button:disabled { cursor:default; }
 :is(.hy, .hy-dlg) .choice button:focus-visible { outline:2px solid var(--t1); outline-offset:-2px; }
 .hy .cm .choice.full { grid-template-columns:repeat(3, minmax(0,1fr)) !important; gap:2px; padding:0; border-radius:0 !important; }
-.hy .cm .choice.full button { height:54px !important; min-width:0; padding:0 2px !important; border-radius:6px; font-size:12px; line-height:14px; }
+.hy .cm .choice.full button { height:54px !important; min-width:0; padding:0 1px !important; border-radius:6px; font-size:12px; line-height:14px; }
 .hy .cm .choice.full button:first-child { border-start-start-radius:16px; border-end-start-radius:16px; }
 .hy .cm .choice.full button:last-child { border-start-end-radius:16px; border-end-end-radius:16px; }
 .hy .cm .choice.full button[aria-checked="true"] { border-radius:16px; }
 .hy .cm .choice .seg { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; min-width:0; }
 .hy .cm .choice .seg > span { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+:root:not([dir=rtl]) .hy .cm .choice .seg > span { letter-spacing:-.02em; }
 .hy .cm .choice.full button svg { color:var(--t2); }
 .hy .cm .choice.full button[aria-checked="true"] svg { color:var(--on-pick); }
 :is(.hy, .hy-dlg) [data-slot=switch] { width:46px !important; height:26px !important; flex:none; border:0 !important; border-radius:999px !important; background:var(--sw-off) !important; box-shadow:inset 0 0 0 1.5px var(--sw-edge) !important; cursor:pointer; transition:background-color .18s var(--md-ease), box-shadow .18s !important; }
