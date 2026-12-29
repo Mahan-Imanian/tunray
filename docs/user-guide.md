@@ -398,9 +398,13 @@ Pick one in the sidebar:
 
 | Mode | What goes through the server | Notes |
 |---|---|---|
-| **VPN** | Every app, through a virtual network adapter. | The default for new installs. Needs the installer (it runs through the TunRay service). Next to another VPN it goes through that VPN, unless its firewall blocks other adapters. DNS is answered through the server, and DNS outside the tunnel is blocked. The optional [kill switch](#kill-switch) also blocks other traffic while VPN mode is down. |
+| **VPN** | Every app, through a virtual network adapter. | Picked each time TunRay opens. Needs the installer (it runs through the TunRay service). Next to another VPN it goes through that VPN, unless its firewall blocks other adapters. DNS is answered through the server, and DNS outside the tunnel is blocked. The optional [kill switch](#kill-switch) also blocks other traffic while VPN mode is down. |
 | **Whole PC** | Apps that follow the Windows proxy setting: browsers and most apps. | The previous proxy setting comes back on disconnect, after a crash on the next start, and after Windows shut down with it on at your next sign-in. It carries TCP only, so WebRTC, calls and most games go out directly, and Store apps need an exemption (see [Troubleshooting](troubleshooting.md)). |
 | **Apps** | Only apps you point at the local SOCKS5 or HTTP port. | See [Local ports](#local-ports). |
+
+TunRay picks VPN mode each time it opens. To keep the mode you used last, turn
+off **Settings › Connection › Open in VPN mode**. Without the TunRay service,
+as in the portable version, it always keeps the last mode.
 
 If another VPN is connected, TunRay shows its name in the sidebar. App ports
 and Whole PC still work. VPN mode works too unless that VPN's firewall or kill

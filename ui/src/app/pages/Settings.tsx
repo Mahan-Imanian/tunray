@@ -22,6 +22,7 @@ import { BackupRows } from './Backup'
 import { Group, Row, Rows, Toggle } from './SettingsParts'
 import { PAGE_NAME, openSettingsAt, useSettingsAt, type At, type SettingsPage } from './settingsIndex'
 import logo from '../../assets/tunray.png'
+import coffee from '../../assets/buy-me-a-coffee.png'
 import type { Fragment, Settings as SettingsT } from '../types'
 import { countryName, LANGS, setLang, t, useLang } from '../i18n'
 import { SYSTEM } from '../system'
@@ -392,7 +393,7 @@ const ON: Glide['ease'] = [0.25, 0.5, 0.25, 1]
 type Track = (id: SettingsPage, by?: Glide) => void
 
 /** The list of sections. It keeps the current one itself, so scrolling redraws the list and not the page. */
-function SectionList({ now, start, track }: { now: Record<SettingsPage, string | null>; start: SettingsPage; track: RefObject<Track> }) {
+function SectionList({ now, start, track }: { now: Record<SettingsPage, ReactNode>; start: SettingsPage; track: RefObject<Track> }) {
   const lang = useLang()
   const reduceMotion = useReduceMotion()
   const [{ here, by }, setAt] = useState<{ here: SettingsPage; by?: Glide }>({ here: start })
@@ -645,6 +646,16 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
           </div>
           <p className="set-note">{blocked ? t('Disconnect first to change the mode.') : modes.find(([id]) => id === mode)?.[3]}</p>
           {mode !== 'vpn' && (otherVpn || vpnMissing) && <p className="set-note">{MODE_LABEL.vpn}: {modes[2][3]}</p>}
+          <Rows>
+            <Toggle
+              id="openvpnmode"
+              title={t('Open in VPN mode')}
+              desc={t('TunRay picks VPN mode each time it opens. Off keeps the mode you used last.')}
+              checked={settings?.open_in_vpn ?? true}
+              disabled={disabled || vpnMissing}
+              onChange={(v) => put({ open_in_vpn: v })}
+            />
+          </Rows>
         </Group>
         <Group title={t('Kill switch')}>
           <Rows>
@@ -1084,6 +1095,16 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
         <div id="set-update">
           <UpdateCard />
         </div>
+        <div className="donate" id="set-donate">
+          <span className="donate-t">
+            <b>{t('Support TunRay')}</b>
+            <small>{t('If TunRay helps you, you can buy its developer a coffee.')}</small>
+            <small>{t('The page opens in your browser.')}</small>
+          </span>
+          <button type="button" className="bmc" title="buymeacoffee.com/mahan.imanian" onClick={() => openLink('https://buymeacoffee.com/mahan.imanian')}>
+            <img src={coffee} alt={t('Buy me a coffee')} width={196} height={55} />
+          </button>
+        </div>
         <Group>
           <Rows>
             <Row title={t('Created by')}>
@@ -1103,14 +1124,18 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
     ),
   }
   const rules = settings?.switching
-  // What each section is set to, shown under its name in the list.
-  const now: Record<SettingsPage, string | null> = {
-    general: `${{ system: t('System'), light: t('Light'), dark: t('Dark') }[theme]} · ${LANGS.find((l) => l.id === lang)?.name}`,
+  // One value for each section, shown under its name in the list.
+  const now: Record<SettingsPage, ReactNode> = {
+    general: { system: t('System'), light: t('Light'), dark: t('Dark') }[theme],
     connection: MODE_LABEL[mode],
-    ports: settings && `${settings.socks_port} · ${settings.http_port}`,
-    switching: settings && (settings.auto_switch === false ? t('Off') : rules?.countries === 'same' ? t('Same country') : rules?.countries === 'only' ? rules.country_list.map((c) => countryName(c) ?? c).join(', ') || t('Only these') : t('Any country')),
+    ports: settings && (
+      <span className="nt-two">
+        <span>{settings.socks_port}</span> <span>{settings.http_port}</span>
+      </span>
+    ),
+    switching: settings && (settings.auto_switch === false ? t('Off') : rules?.countries === 'same' ? t('Same country') : rules?.countries === 'only' ? (rules.country_list.length === 1 && countryName(rules.country_list[0])) || t('Only these') : t('Any country')),
     subscriptions: subs.length === 1 ? subs[0].name : subs.length ? t('{n} subscriptions', { n: subs.length }) : t('Not set'),
-    testing: settings && `${t('{n} at once', { n: settings.test_concurrency })} · ${secs(settings.test_timeout_secs)}`,
+    testing: settings && t('{n} at once', { n: settings.test_concurrency }),
     censorship: settings && (settings.fragment || settings.ff ? t('For every server') : (settings.try_splits ?? true) ? t('Automatic') : t('Off')),
     engine: core ? `Xray ${core.version}` : t('Engine not reached'),
     privacy: t('On this PC'),

@@ -224,6 +224,8 @@ export type Settings = {
   retest_minutes?: number
   /** After a background retest, move to a server that answered much faster. */
   switch_to_faster?: boolean
+  /** Pick VPN mode each time TunRay opens. Off keeps the mode used last. */
+  open_in_vpn?: boolean
   /** Look for WARP connections that work on each network on its own, and keep the WARP servers set to them. */
   warp_scout?: boolean
   /** Real tests also move a little data each way, and fail servers whose data stalls. */

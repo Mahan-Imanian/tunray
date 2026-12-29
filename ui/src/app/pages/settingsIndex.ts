@@ -27,6 +27,7 @@ export const settingsList = (): { id: string; page: SettingsPage; name: string; 
   { id: 'motion', page: 'general', name: t('Reduce motion'), words: 'reduce motion animations' },
   { id: 'launch', page: 'general', name: t('When the app opens'), words: 'when the app opens connect on launch start' },
   { id: 'mode', page: 'connection', name: t('Who uses the connection'), words: 'connection mode vpn proxy whole pc app ports' },
+  { id: 'openvpnmode', page: 'connection', name: t('Open in VPN mode'), words: 'open start default vpn mode' },
   { id: 'killswitch', page: 'connection', name: t('Block traffic if VPN mode drops'), words: 'kill switch block traffic' },
   { id: 'warp', page: 'connection', name: t('Keep WARP working on every network'), words: 'warp cloudflare' },
   { id: 'socks', page: 'ports', name: t('SOCKS5 port'), words: 'socks5 port proxy' },
@@ -56,6 +57,7 @@ export const settingsList = (): { id: string; page: SettingsPage; name: string; 
   { id: 'restore', page: 'privacy', name: t('Restore from a file'), words: 'restore import backup' },
   { id: 'hotkeys', page: 'keyboard', name: t('Global shortcuts'), words: 'global shortcuts hotkeys keyboard' },
   { id: 'update', page: 'about', name: t('Version and updates'), words: 'version update about' },
+  { id: 'donate', page: 'about', name: t('Support TunRay'), words: 'donate donation support buy me a coffee' },
 ]
 
 /** What Settings was last asked to show. `row` is set when it was one setting. */
