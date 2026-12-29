@@ -167,6 +167,8 @@ pub struct Settings {
     pub connect_on_launch: String,
     pub last_server: Option<String>,
     pub vpn_mode: bool,
+    /// Pick VPN mode each time TunRay opens. Off keeps the mode used last.
+    pub open_in_vpn: bool,
     /// DNS server the VPN adapter hands out. Xray answers it through the proxy.
     pub vpn_dns: String,
     /// Remove servers that failed once a full real test finishes, if any server worked.
@@ -260,6 +262,7 @@ impl Default for Settings {
             last_server: None,
             // New installs start in VPN mode. Existing settings files keep their choice.
             vpn_mode: true,
+            open_in_vpn: true,
             vpn_dns: "1.1.1.1".into(),
             remove_failed_after_test: false,
             test_after_import: true,
@@ -1123,6 +1126,8 @@ pub struct Daemon {
     routing_kick: tokio::sync::Notify,
     /// One rules update at a time, so an older set can't land after a newer one.
     routing_lock: Mutex<()>,
+    /// VPN mode was picked at this start, over the mode used last.
+    moved_to_vpn: std::sync::atomic::AtomicBool,
     /// Bumped by every connect and disconnect, so an overtaken connect throws its result away instead of reconnecting.
     conn_gen: std::sync::atomic::AtomicU64,
     /// Ends the connect that's running when the user cancels it, instead of letting it finish and then undoing it.
@@ -1321,6 +1326,8 @@ impl Daemon {
         let mut settings: Settings = store.load(SETTINGS, &mut unreadable).unwrap_or_default();
         settings.routing.refresh_presets();
         settings.upgrade();
+        let moved_to_vpn = settings.open_in_vpn && !settings.vpn_mode;
+        settings.vpn_mode |= settings.open_in_vpn;
         settings.fit_platform();
         let mut subs: Vec<Subscription> = store.load(SUBSCRIPTIONS, &mut unreadable).unwrap_or_default();
         subs::split_same_names(&mut subs);
@@ -1416,6 +1423,7 @@ impl Daemon {
             traffic_busy: Default::default(),
             traffic: Default::default(),
             svc_version: Default::default(),
+            moved_to_vpn: moved_to_vpn.into(),
             last_switch: Default::default(),
             auto_pick: Default::default(),
             retest_last: Default::default(),
@@ -4751,10 +4759,19 @@ impl Daemon {
         Ok(())
     }
 
+    /// VPN mode can't run without the service, so a start that picked it goes back to the mode used last.
+    async fn service_found(&self, ok: bool) {
+        let mut inner = self.inner.lock().await;
+        inner.vpn_service = if ok { "ready" } else { "missing" };
+        if self.moved_to_vpn.swap(false, std::sync::atomic::Ordering::SeqCst) && !ok {
+            inner.settings.vpn_mode = false;
+        }
+    }
+
     /// Returns the server of a VPN-mode session the service still runs from before this engine started.
     async fn check_service(self: &Arc<Self>) -> Option<String> {
         let ok = self.svc_call(vpn_svc::proto::Request::Hello).await.is_ok();
-        self.inner.lock().await.vpn_service = if ok { "ready" } else { "missing" };
+        self.service_found(ok).await;
         let mut left = None;
         // The kill switch can still block from before this engine started, say after a crash.
         if ok && let Ok(v) = self.svc_call(vpn_svc::proto::Request::Status).await {
@@ -6770,6 +6787,26 @@ mod kill_switch_tests {
         std::fs::create_dir_all(&d).unwrap();
         let daemon = super::Daemon::new(d.clone(), vpn_core::xray::core::CoreStore::new(d.join("cores")));
         (d, daemon)
+    }
+
+    #[tokio::test]
+    async fn opening_picks_vpn_mode_unless_told_to_keep_the_last_mode() {
+        let (d, first) = daemon("open-mode");
+        drop(first);
+        // The saved mode, whether the service is there, and the mode after opening.
+        for (saved, service, vpn) in [
+            (r#"{"vpn_mode":false}"#, true, true),
+            (r#"{"vpn_mode":false}"#, false, false),
+            (r#"{"vpn_mode":true}"#, false, true),
+            (r#"{"vpn_mode":false,"open_in_vpn":false}"#, true, false),
+            (r#"{"vpn_mode":true,"open_in_vpn":false}"#, true, true),
+        ] {
+            std::fs::write(d.join(super::SETTINGS), saved).unwrap();
+            let daemon = super::Daemon::new(d.clone(), vpn_core::xray::core::CoreStore::new(d.join("cores")));
+            daemon.service_found(service).await;
+            assert_eq!(daemon.inner.lock().await.settings.vpn_mode, vpn, "{saved} with service {service}");
+        }
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     // Nothing here reaches the service: these only set the engine's own flags.
