@@ -22,6 +22,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -259,6 +260,16 @@ class ServersTest {
         model.back()
         assertEquals(Tab.Settings, model.tab)
         assertTrue(model.pages.isEmpty())
+    }
+
+    @Test fun `WARP asks how before it does anything`() {
+        compose.setContent { TunRayTheme(false) { app.tunray.android.ui.Frame(model) { if (model.adding) app.tunray.android.ui.AddSheet(model) } } }
+        model.findWarp()
+        compose.waitForIdle()
+        compose.onNodeWithText("Scan automatically").assertExists()
+        compose.onNodeWithText(t("Set it up by hand")).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithText(t("Set up WARP by hand")).assertExists()
     }
 
     @Test fun `a new activity finds the open sheet and the offer`() {

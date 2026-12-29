@@ -140,11 +140,15 @@ data class WarpScan(
     val stage: String,
     val error: String? = null,
     val background: Boolean = false,
+    /** The server that didn't connect, when the search looks for another way in for it. */
+    val repair: String? = null,
     val found: List<WarpFound> = emptyList(),
     val lanes: List<WarpLane> = emptyList(),
     @SerialName("started_at") val startedAt: Long = 0,
 ) {
     val running get() = stage in setOf("keys", "search", "confirm", "upload")
+    val tried get() = lanes.sumOf { it.tries.size }
+    val best get() = lanes.filter { it.bestMs != null }.minByOrNull { it.bestMs ?: 0 }
 }
 
 /** One kind of WARP connection the scan tries: every address so far, and whether it answered. */

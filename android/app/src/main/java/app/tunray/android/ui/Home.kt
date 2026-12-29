@@ -495,7 +495,11 @@ private fun Middle(model: AppModel, h: HomeState, focus: Focus, problem: Message
         if (closing) delay(CLOSED)
         closing = false
     }
+    val scan = h.s.warpScan?.takeIf { it.running && (h.status == Status.Off || h.status == Status.Blocked) && (!it.background || it.repair != null && problem != null) }
+    val searched = remember { arrayOf(scan) }
+    if (scan != null) searched[0] = scan
     val kind = when {
+        scan != null -> 6
         problem != null -> 0
         model.speedShown && h.status == Status.On -> 1
         // Once a server is being connected to, its way is worth more than who won the test.
@@ -512,12 +516,17 @@ private fun Middle(model: AppModel, h: HomeState, focus: Focus, problem: Message
             2 -> Traffic(h) { model.pages += Page.Connection }
             3 -> Idle(model, focus)
             5 -> Racing(race ?: return@AnimatedContent)
+            6 -> {
+                val press = remember { MutableInteractionSource() }
+                val shown = scan ?: searched[0] ?: return@AnimatedContent
+                Card(Modifier.fillMaxWidth().then(if (shown.background) Modifier else Modifier.squish(press).clickable(press, null, role = Role.Button) { model.findWarp() })) { Searching(shown) }
+            }
             else -> Progress(h, focus)
         }
     }
 }
 
-private val SLOT = 92.dp
+internal val SLOT = 92.dp
 
 private const val CLOSED = 1600L
 
@@ -596,7 +605,8 @@ private fun Fact(label: String, sign: (@Composable () -> Unit)?, value: String, 
 @Composable
 private fun Progress(h: HomeState, focus: Focus) {
     val made = h.status == Status.On
-    val (title, note) = if (made) t("Your traffic goes through {name}", "name" to (focus.name ?: t("Fastest server"))) to null else waiting(h, focus)
+    val began = remember(focus.shown?.id) { System.currentTimeMillis() }
+    val (title, note) = if (made) t("Your traffic goes through {name}", "name" to (focus.name ?: t("Fastest server"))) to null else waiting(h, focus, secondsSince(began))
     val way = when {
         made -> Links.Made
         h.link == Link.None -> Links.Offline
@@ -624,7 +634,7 @@ private fun Racing(race: Race) {
     }
 }
 
-private fun waiting(h: HomeState, focus: Focus): Pair<String, String> {
+private fun waiting(h: HomeState, focus: Focus, seconds: Long): Pair<String, String> {
     val testing = h.s.testing?.takeIf { !it.background && it.kind == "real" && it.total > 1 }
     val hold = t("Apps using the VPN wait until it's back.")
     return when {
@@ -632,6 +642,11 @@ private fun waiting(h: HomeState, focus: Focus): Pair<String, String> {
         h.status == Status.Reconnecting -> (focus.shown?.group?.takeIf { it.isNotEmpty() }?.let { t("Trying every server in {name}", "name" to iso(groupName(it))) } ?: t("Trying your other servers")) to hold
         testing != null -> t("Testing {done} of {total}", "done" to testing.done, "total" to testing.total) to t("Then the fastest one connects")
         focus.shown == null -> t("Finding the fastest server") to t("Then the fastest one connects")
+        focus.shown.warp != null -> t("Opening a way to Cloudflare") to when {
+            seconds < 5 -> t("This takes a few seconds")
+            seconds < 11 -> t("Still waiting for Cloudflare to answer.")
+            else -> t("If this way stays closed, TunRay looks for another by itself.")
+        }
         else -> t("Checking that the server answers") to t("This takes a few seconds")
     }
 }

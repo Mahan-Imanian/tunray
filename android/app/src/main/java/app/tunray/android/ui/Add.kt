@@ -71,7 +71,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-private enum class Way { Pick, Scan, Type, Warp, WarpByHand }
+private enum class Way { Pick, Scan, Type, WarpHow, Warp, WarpByHand }
 
 @Composable
 fun AddSheet(model: AppModel) {
@@ -83,11 +83,11 @@ fun AddSheet(model: AppModel) {
         model.importProblem = null
     }
 
+    // The engine's own background scan doesn't count.
+    val searching = s.warpScan?.let { it.running && !it.background } == true
     val warp = {
-        way = Way.Warp
+        way = if (searching) Way.Warp else Way.WarpHow
         model.importProblem = null
-        // The engine's own background scan doesn't count: the user asked for one of their own.
-        if (s.warpScan?.let { it.running && !it.background } != true) model.run { Engine.request("scan_warp") }
     }
     LaunchedEffect(model.wantsWarp) {
         if (model.wantsWarp) {
@@ -138,10 +138,19 @@ fun AddSheet(model: AppModel) {
             SettingRow(t("Type or edit it"), icon = R.drawable.ic_pencil, trailing = {}, onClick = { way = Way.Type })
             }
         }
+        Way.WarpHow -> Sheet(close, t("Free WARP from Cloudflare"), t("How do you want to set it up?")) {
+            Panel(Modifier.padding(horizontal = 16.dp)) {
+                SettingRow(t("Scan automatically"), note = t("TunRay tries many ways in at once and keeps the fastest that carries data."), icon = R.drawable.ic_magnifying_glass) {
+                    way = Way.Warp
+                    model.run { Engine.request("scan_warp") }
+                }
+                SettingRow(t("Set it up by hand"), note = t("Choose the transport, address and port yourself"), icon = R.drawable.ic_adjustments_vertical) { way = Way.WarpByHand }
+            }
+        }
         Way.Warp -> Sheet(close, t("Free WARP from Cloudflare"), t("TunRay tries many ways in at once and keeps the fastest that carries data.")) {
             model.importProblem?.let { Problem(it, Modifier.padding(16.dp, 0.dp, 16.dp, 12.dp)) { model.importProblem = null } }
             WarpButton(model, s, Modifier.padding(horizontal = 16.dp), onDone = close)
-            if (s.warpScan?.let { it.running && !it.background } != true) QuietButton(t("Set it up by hand"), Modifier.fillMaxWidth().padding(16.dp, 8.dp), R.drawable.ic_adjustments_horizontal) { way = Way.WarpByHand }
+            if (!searching) QuietButton(t("Set it up by hand"), Modifier.fillMaxWidth().padding(16.dp, 8.dp), R.drawable.ic_adjustments_vertical) { way = Way.WarpByHand }
         }
         Way.WarpByHand -> WarpByHand(model, null, close)
         Way.Type -> Sheet(close, t("Links or subscription address")) { TypeIn(model, remember { clipboard(context)?.takeIf(::looksImportable).orEmpty() }, close) }

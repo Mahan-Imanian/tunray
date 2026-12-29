@@ -288,6 +288,11 @@ class ScreensTest(private val name: String, private val size: String, private va
         }
     }
 
+    @Test fun homeWarpRepair() {
+        model.problem = Message("WARP didn't connect", "Nothing answered.")
+        shot("home-warp-repair") { HomeContent(model, it, HomeState(demo.copy(warpScan = WarpScan("search", background = true, repair = "6", lanes = listOf(WarpLane("http2", List(5) { false })), startedAt = System.currentTimeMillis())), Status.Off, Link.Wifi, home = "IR")) }
+    }
+
     @Test fun dialogRemove() = sheet("dialog-remove") { Confirm(t("Remove {name}?", "name" to "Alpha"), t("Its {n} servers go too.", "n" to 5), t("Remove"), {}) {} }
 
     @Test fun apps() {
@@ -334,6 +339,7 @@ class ScreensTest(private val name: String, private val size: String, private va
     }
 
     @Test fun sheetAdd() = sheet("sheet-add") { AddSheet(model) }
+    @Test fun sheetWarp() = sheet("sheet-warp") { AddSheet(model.also { it.findWarp() }) }
 
     @Test fun sheetServerDecoy() = sheet("sheet-server-decoy") { ServerSheet(model, demo.servers[2], false) {} }
     @Test fun sheetServer() = sheet("sheet-server") { ServerSheet(model, demo.servers[0], false) {} }
@@ -424,8 +430,8 @@ class ScreensTest(private val name: String, private val size: String, private va
     @Test fun chipConnectsThroughItsServer() {
         var connects = 0
         model.onConnect = { connects++ }
-        // Without the fastest one, so the map is around Germany.
-        val near = demo.copy(servers = demo.servers.filter { it.id != "9" })
+        // Without the two fastest, so the map is around Germany.
+        val near = demo.copy(servers = demo.servers.filter { it.id != "9" && it.warp == null })
         app.tunray.android.engine.Engine.state.value = near
         compose.setContent { TunRayTheme(dark) { HomeContent(model, false, HomeState(near, Status.Off, Link.Wifi)) } }
         // As a card, or on a phone on its side only as a pin on the map.
@@ -470,7 +476,7 @@ class ScreensTest(private val name: String, private val size: String, private va
             servers = listOf(
                 server("1", "🇩🇪 Frankfurt 1", "Alpha", 143).copy(speed = Outcome("ok", bytesPerSec = 5_300_000), speedAt = System.currentTimeMillis() - 600_000, port = 443), server("2", "🇳🇱 Amsterdam", "Alpha", 212).copy(speed = Outcome("ok", bytesPerSec = 2_100_000)), server("3", "🇫🇮 Helsinki with a name that does not fit on one line", "Alpha", 980, "Trojan", "TLS", "WS").copy(split = "decoy"),
                 server("4", "🇹🇷 Istanbul", "Alpha", -1), server("5", "سرور تهران", "Alpha", null),
-                server("6", "WARP", "WARP", 96, "WireGuard", "", ""), server("7", "Home", "", 2400, "VMess", "", "gRPC"), server("8", "Sweden 04", "Alpha", null), server("9", "🇮🇷 Tehran 2", "Alpha", 61),
+                server("6", "WARP", "WARP", 96, "WireGuard", "", "").copy(warp = kotlinx.serialization.json.JsonObject(emptyMap()), near = "IR"), server("7", "Home", "", 2400, "VMess", "", "gRPC"), server("8", "Sweden 04", "Alpha", null), server("9", "🇮🇷 Tehran 2", "Alpha", 61),
             ),
             subs = listOf(Sub("s", "Alpha", updatedAt = System.currentTimeMillis() - 2 * 3_600_000, count = 5, info = SubInfo(2_000_000_000, 38_000_000_000, 100_000_000_000, System.currentTimeMillis() / 1000 + 12 * 86_400 + 60))),
             core = Core("26.11.9"),

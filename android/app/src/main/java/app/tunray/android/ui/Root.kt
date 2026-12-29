@@ -133,6 +133,7 @@ fun Root(model: AppModel) {
             kept.SaveableStateProvider(where) { CompositionLocalProvider(LocalRoom provides room) { Box(Modifier.oneColumn(wide, where)) { Screen(where, model, wide) } } }
         }
         if (model.adding) AddSheet(model)
+        TellWarp(model)
         model.offer?.let { Offer(model, it) }
         model.explainVpn?.let { next ->
             ExplainVpn({ model.explainVpn = null }) {

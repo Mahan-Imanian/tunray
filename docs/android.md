@@ -38,9 +38,9 @@ Android asks you to allow installs from the app you open the APK with.
     signal bars reach up until the test is over, next to the fastest server so
     far.
   - Connecting: a light goes along the way to the server.
-  - Connected: the way closes, and teal spreads over the map from the server.
+  - Connected: the way closes, and the map slowly turns teal.
   - Reconnecting: the way breaks near the server and turns amber.
-  - Disconnected: the teal drains away, and there is no way to the server.
+  - Disconnected: the teal fades out, and there is no way to the server.
   - Failed or blocked: the way is red, with a cross in it.
 - The way starts in the country your phone is in. TunRay takes that from the
   mobile network or the SIM, needs no permission for it and never sends it. A
@@ -51,7 +51,8 @@ Android asks you to allow installs from the app you open the APK with.
   small one with the flag and the delay, and a tap connects to the fastest server
   there. Where there's no room for the delay, only the flag shows.
 - The map shows the country sites see a server in, once a test has read it. Until
-  then it goes by the server's name or address.
+  then it goes by the server's name or address. A WARP server shows the country
+  read through another WARP server, or else the one your phone is in.
 - While TunRay connects, a card shows your phone, the server and the internet. A
   light runs along the links between them, they fill up when traffic gets
   through, and the first one breaks when the connection is lost.
@@ -64,24 +65,30 @@ Android asks you to allow installs from the app you open the APK with.
 - **Test all**, **Speed test**, **Update** and **Apps** are one tap each. While
   you use a WARP server, **New IP** takes the place of **Update**.
 - **Quick switch** has your fastest servers, with **Fastest** first unless
-  **Connect** already goes there. Each card shows the shape of the server's
-  country. Phones with a low screen show only the row of
-  servers, or leave it out. Where it is left out, **Fastest** takes the place of
+  **Connect** already goes there. Each one is the flag of its country with the
+  delay under it. Every country comes once before a second server of the same
+  country, which goes by its own name. Phones with a low screen show only the row
+  of flags, or leave it out. Where it is left out, **Fastest** takes the place of
   **Apps**, which is also under **Rules**.
 - The pill at the top shows what is left of your plan when your provider says.
 - If no server answers, the four buttons become ways out: update your
   subscriptions and connect again, choose another server, look for a WARP
   connection, or pick apps. Tap the message to read all of it.
-- Short messages unfold from the logo here, and rise out of the menu on the other
+- Short messages unfold from the logo here and fold back into it, and rise out of the menu on the other
   pages. A tap or a swipe sends one away, and the color behind **Undo** shows how
   long you can still take a change back.
 - On a wide tablet the server list stays beside the map.
 
 For Cloudflare WARP, open **Add servers** and pick **Free WARP from
 Cloudflare**. The first screen offers the same when you have no servers yet.
-While it looks, a line runs from the phone to Cloudflare for each kind of
-connection, with how many addresses it tried. A line turns solid once that kind
-works, and shows the best delay. **Set it up by hand** adds a WARP server with the
+TunRay asks first whether to **Scan automatically** or **Set it up by hand**.
+While it looks, you see the fastest answer so far and a row for each kind of
+connection. Every address it tries is a tick in its row, tall when it answered,
+and the fastest kind moves to the top. Below it are the four steps, how many addresses answered so far and a
+sentence about what the search found out. You can close the panel: the search goes
+on, Home shows it, and a message tells you how it ended. When a WARP server
+doesn't connect and TunRay looks for another way in by itself, Home shows that
+too. **Set it up by hand** adds a WARP server with the
 transport, address and port you choose, without looking.
 
 ## Testing and managing servers

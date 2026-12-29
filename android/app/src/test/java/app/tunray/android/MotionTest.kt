@@ -162,12 +162,29 @@ class MotionTest {
                 model.open(place)
                 model.notes.show(app.tunray.android.ui.Note("Backup saved", tone = app.tunray.android.ui.Tone.Good))
             }
-            for ((i, ms) in listOf(64L, 80, 100, 160, 400, 2_300, 90).withIndex()) {
+            for ((i, ms) in listOf(64L, 80, 100, 160, 400, 1_810, 80, 80, 80, 80, 80, 80, 80).withIndex()) {
                 compose.mainClock.advanceTimeBy(ms)
                 compose.onRoot().captureRoboImage("build/screens/message-${place.name.lowercase()}-$i.png")
             }
             compose.mainClock.advanceTimeBy(1000)
             assertEquals(null, model.notes.now)
+        }
+    }
+
+    @Test
+    fun `every try is a tick and the fastest kind moves up`() {
+        compose.mainClock.autoAdvance = false
+        var tries by mutableStateOf(0)
+        val began = System.currentTimeMillis() - 5_000
+        compose.setContent {
+            val lanes = listOf(0, 1, 2).map { app.tunray.android.engine.WarpLane(listOf("wireguard", "http2", "http3")[it], List(tries) { n -> it == 1 && n == 3 }, if (it == 1 && tries > 3) 142 else null) }
+            TunRayTheme(true) { app.tunray.android.ui.WarpButton(AppModel(), Snapshot(warpScan = app.tunray.android.engine.WarpScan("search", lanes = lanes, startedAt = began))) }
+        }
+        compose.mainClock.advanceTimeBy(600)
+        for (i in 0..7) {
+            compose.runOnUiThread { tries = i }
+            compose.mainClock.advanceTimeBy(260)
+            compose.onRoot().captureRoboImage("build/screens/warp-try-$i.png")
         }
     }
 
