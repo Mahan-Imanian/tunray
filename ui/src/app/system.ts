@@ -30,7 +30,7 @@ const ELSEWHERE: Record<string, string> = {
   'TunRay closes, installs the update and opens again. Windows may ask for permission first.': 'TunRay closes, installs the update and opens again. You may be asked for your password first.',
   'This OpenVPN server asks for a username and password. TunRay keeps the password encrypted for your Windows account.':
     'This OpenVPN server asks for a username and password. TunRay keeps the password encrypted for your account on this PC.',
-  'How the app looks. System follows the light or dark setting in Windows.': "How the app looks. System follows this PC's light or dark setting.",
+  'System follows the light or dark setting in Windows.': "System follows this PC's light or dark setting.",
   'Turns off the animations in the app. The Windows setting for animations is not used.': "Turns off the animations in the app. The system's setting for animations is not used.",
 }
 
