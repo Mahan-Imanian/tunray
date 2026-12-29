@@ -358,5 +358,6 @@
   "Waiting for the first answer": "در انتظار اولین پاسخ",
   "Connected in {n} s": "در {n} ثانیه وصل شد",
   "When a TLS server fails a test, it is tried again with the split, with F&F and with a decoy that shows the network an allowed site first. What works is kept for that server on this network and used when it connects. Servers whose link sets its own split are left as they are.": "وقتی یک سرور TLS در تست ناموفق است، دوباره با تکه کردن، با F&F و با طعمه امتحان میشود که اول یک سایت مجاز را به شبکه نشان میدهد. روشی که کار کند برای همان سرور در این شبکه نگه داشته میشود و هنگام اتصال به کار میرود. سرورهایی که لینکشان تکه کردن خودش را دارد دست نمیخورند.",
-  "It helps on networks that block connections by site name.": "در شبکه‌هایی کمک میکند که اتصال را از روی نام سایت میبندند."
+  "It helps on networks that block connections by site name.": "در شبکه‌هایی کمک میکند که اتصال را از روی نام سایت میبندند.",
+  "A server that your network blocks may be tried with a decoy: your network sees the name chatgpt.com first. Nothing is sent to ChatGPT.": "سروری که شبکهٔ شما میبندد ممکن است با طعمه امتحان شود: شبکهٔ شما اول نام chatgpt.com را میبیند. چیزی برای ChatGPT فرستاده نمیشود."
 }

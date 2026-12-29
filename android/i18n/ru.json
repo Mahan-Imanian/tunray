@@ -362,5 +362,6 @@
   "Waiting for the first answer": "Ждём первый ответ",
   "Connected in {n} s": "Подключено за {n} с",
   "When a TLS server fails a test, it is tried again with the split, with F&F and with a decoy that shows the network an allowed site first. What works is kept for that server on this network and used when it connects. Servers whose link sets its own split are left as they are.": "Если TLS-сервер не прошёл проверку, его проверяют ещё раз с разделением, с F&F и с приманкой, которая сначала показывает сети разрешённый сайт. Сработавший способ запоминается для этого сервера в этой сети и используется при подключении. Серверы, в ссылке которых уже задано своё разделение, не меняются.",
-  "It helps on networks that block connections by site name.": "Помогает в сетях, которые блокируют соединения по имени сайта."
+  "It helps on networks that block connections by site name.": "Помогает в сетях, которые блокируют соединения по имени сайта.",
+  "A server that your network blocks may be tried with a decoy: your network sees the name chatgpt.com first. Nothing is sent to ChatGPT.": "Сервер, который блокирует ваша сеть, может проверяться с приманкой: сначала сеть видит имя chatgpt.com. В ChatGPT ничего не отправляется."
 }
