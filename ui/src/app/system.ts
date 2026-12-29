@@ -50,9 +50,9 @@ const ONLY: Partial<Record<System, Record<string, string>>> = {
     'Use Ctrl, Alt or Win together with another key.': 'Use Control, Option or Command together with another key.',
     'Opens quietly in the tray when you sign in.': 'Opens quietly in the menu bar.',
     'Every app, through a virtual adapter. Needs the TunRay service, which the installer adds.': 'Every app, through a virtual adapter. It asks for your password once, to set up its service.',
-    // macOS can't send a decoy.
     'When a TLS server fails a test, it is tried again with the split, with F&F and, on Windows 10 and 11, with a decoy that shows the network an allowed site first. What works is kept for that server on this network and used when it connects. Servers whose link sets its own split are left as they are.':
-      'When a TLS server fails a test, it is tried again with the split and with F&F. What works is kept for that server on this network and used when it connects. Servers whose link sets its own split are left as they are.',
+      'When a TLS server fails a test, it is tried again with the split, with F&F and with a decoy that shows the network an allowed site first. What works is kept for that server on this network and used when it connects. Servers whose link sets its own split are left as they are. The decoy needs the service that VPN mode sets up.',
+    'It helps on networks that block connections by site name. Windows 10 and 11 only.': 'It helps on networks that block connections by site name. It needs the service that VPN mode sets up.',
   },
 }
 
