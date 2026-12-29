@@ -90,11 +90,13 @@ try {
   const servers = (await state()).servers
   check('WARP is found', servers.length > 0, `${scan?.warp_scan?.stage}, ${servers.length} servers`)
   if (!servers.length) throw new Error('nothing to connect to')
-  const id = servers[0].id
+  // By name, since a server's id changes with its link.
+  const idOf = (s, name) => s.servers.find((x) => x.name === name)?.id
+  const now = async (name) => ({ id: idOf(await state(), name) })
   await picture('servers-light')
 
   const up = async () => {
-    await ask('connect', { id })
+    await ask('connect', await now(servers[0].name))
     return until((s) => s.conn.phase === 'on', 45)
   }
   const down = async () => {
@@ -110,21 +112,19 @@ try {
   if (on) check('App ports carries traffic', warped(`-x socks5h://${on.conn.auth ? on.conn.auth + '@' : ''}${on.conn.socks}`))
   check('App ports leaves other apps alone', trace().includes('warp=off'))
   if (servers[1]) {
-    await ask('connect', { id: servers[1].id })
-    on = await until((s) => s.conn.phase === 'on' && s.conn.live_id === servers[1].id, 45)
+    await ask('connect', await now(servers[1].name))
+    on = await until((s) => s.conn.phase === 'on' && s.conn.live_id === idOf(s, servers[1].name), 45)
     check('App ports works with the second server', on && warped(`-x socks5h://${on.conn.auth ? on.conn.auth + '@' : ''}${on.conn.socks}`), servers[1].name)
   }
   await down()
 
   // A decoy, which only the service can send. The network has to see it end before the server.
   await ask('add_warp', { name: 'Decoy', http2: true, sni: '', ipv6: false, opener: false, stun: false, decoy: true, wireguard: false, port: 443, address: '' }, 90)
-  // By name, since a server's id changes with its link.
-  const hidden = (s) => s.servers.find((x) => x.name === 'Decoy')?.id
   const decoyed = async (mode) => {
     const seen = join(out, `decoy-${mode.replaceAll(' ', '-')}.txt`)
     sh(`sudo -b tcpdump -ni ${card} -s 0 -v -A 'tcp dst port 443' > "${seen}" 2>/dev/null; sleep 2`)
-    await ask('connect', { id: hidden(await state()) })
-    const live = await until((s) => s.conn.phase === 'on' && s.conn.live_id === hidden(s), 45)
+    await ask('connect', await now('Decoy'))
+    const live = await until((s) => s.conn.phase === 'on' && s.conn.live_id === idOf(s, 'Decoy'), 45)
     const through = live && warped(mode === 'App ports' ? `-x socks5h://${live.conn.auth ? live.conn.auth + '@' : ''}${live.conn.socks}` : '')
     sh('sleep 1; sudo pkill tcpdump; sleep 1')
     const packets = said(`cat "${seen}"`).split(/^(?=.*\bIP \(tos)/m)
@@ -165,8 +165,8 @@ try {
   await ask('set_settings', { settings: { ...usual, log_level: 'debug' } })
   await nap(4)
   if (servers[1]) {
-    await ask('connect', { id: servers[1].id })
-    const switched = (await until((s) => s.conn.phase === 'on' && s.conn.live_id === servers[1].id, 45)) && warped()
+    await ask('connect', await now(servers[1].name))
+    const switched = (await until((s) => s.conn.phase === 'on' && s.conn.live_id === idOf(s, servers[1].name), 45)) && warped()
     check('switching keeps it up', switched, servers[1].name)
     if (!switched) console.log(await lines(150))
   }
