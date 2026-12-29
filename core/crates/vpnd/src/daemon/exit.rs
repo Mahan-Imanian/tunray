@@ -61,7 +61,7 @@ impl Daemon {
 
     async fn read_exit(self: &Arc<Self>, connection: (String, u64)) {
         let mut exit = None;
-        for wait in [0, 2, 6] {
+        for wait in [0, 2, 6, 15, 40] {
             tokio::time::sleep(Duration::from_secs(wait)).await;
             let proxy = {
                 let inner = self.inner.lock().await;

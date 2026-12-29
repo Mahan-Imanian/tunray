@@ -299,10 +299,10 @@ impl Daemon {
     }
 
     /// Keeps the country a test read, and returns it. WARP's depends on the connection it was tested over, so it says
-    /// nothing.
+    /// nothing where another VPN may carry the test. On a phone the tests always go around the VPN.
     pub(super) async fn learn_tested(&self, r: &vpn_core::tester::TestResult) -> Option<String> {
         let code = r.country.as_ref().filter(|c| country::valid(c))?;
-        if self.inner.lock().await.profiles.iter().any(|p| p.id == r.id && is_warp(p)) {
+        if !cfg!(target_os = "android") && self.inner.lock().await.profiles.iter().any(|p| p.id == r.id && is_warp(p)) {
             return None;
         }
         self.learn_country(&r.id, code);
