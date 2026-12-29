@@ -392,7 +392,7 @@ const ON: Glide['ease'] = [0.25, 0.5, 0.25, 1]
 type Track = (id: SettingsPage, by?: Glide) => void
 
 /** The list of sections. It keeps the current one itself, so scrolling redraws the list and not the page. */
-function SectionList({ now, start, track }: { now: Record<SettingsPage, string | null>; start: SettingsPage; track: RefObject<Track> }) {
+function SectionList({ now, start, track }: { now: Record<SettingsPage, ReactNode>; start: SettingsPage; track: RefObject<Track> }) {
   const lang = useLang()
   const reduceMotion = useReduceMotion()
   const [{ here, by }, setAt] = useState<{ here: SettingsPage; by?: Glide }>({ here: start })
@@ -1113,14 +1113,18 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
     ),
   }
   const rules = settings?.switching
-  // What each section is set to, shown under its name in the list.
-  const now: Record<SettingsPage, string | null> = {
-    general: `${{ system: t('System'), light: t('Light'), dark: t('Dark') }[theme]} · ${LANGS.find((l) => l.id === lang)?.name}`,
+  // One value for each section, shown under its name in the list.
+  const now: Record<SettingsPage, ReactNode> = {
+    general: { system: t('System'), light: t('Light'), dark: t('Dark') }[theme],
     connection: MODE_LABEL[mode],
-    ports: settings && `${settings.socks_port} · ${settings.http_port}`,
-    switching: settings && (settings.auto_switch === false ? t('Off') : rules?.countries === 'same' ? t('Same country') : rules?.countries === 'only' ? rules.country_list.map((c) => countryName(c) ?? c).join(', ') || t('Only these') : t('Any country')),
+    ports: settings && (
+      <span className="nt-two">
+        <span>{settings.socks_port}</span> <span>{settings.http_port}</span>
+      </span>
+    ),
+    switching: settings && (settings.auto_switch === false ? t('Off') : rules?.countries === 'same' ? t('Same country') : rules?.countries === 'only' ? (rules.country_list.length === 1 && countryName(rules.country_list[0])) || t('Only these') : t('Any country')),
     subscriptions: subs.length === 1 ? subs[0].name : subs.length ? t('{n} subscriptions', { n: subs.length }) : t('Not set'),
-    testing: settings && `${t('{n} at once', { n: settings.test_concurrency })} · ${secs(settings.test_timeout_secs)}`,
+    testing: settings && t('{n} at once', { n: settings.test_concurrency }),
     censorship: settings && (settings.fragment || settings.ff ? t('For every server') : (settings.try_splits ?? true) ? t('Automatic') : t('Off')),
     engine: core ? `Xray ${core.version}` : t('Engine not reached'),
     privacy: t('On this PC'),

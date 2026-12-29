@@ -1544,6 +1544,7 @@ export const CSS = `
 .hy .set-nav .nt > * { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; transition:color .15s; }
 .hy .set-nav b { font-size:13px; line-height:18px; font-weight:600; }
 .hy .set-nav small { font-size:12px; line-height:16px; color:var(--t2); font-variant-numeric:tabular-nums; unicode-bidi:plaintext; text-align:start; }
+.hy .set-nav .nt-two { display:flex; gap:12px; }
 .hy .set-nav button[aria-current] :is(svg, small) { color:var(--accent-ink); }
 .hy .set-scroll { flex:1; min-width:0; overflow:auto; scrollbar-gutter:stable; overflow-anchor:none; }
 .hy .set-col { max-width:760px; margin:0 auto; padding:20px 28px 64px; }
