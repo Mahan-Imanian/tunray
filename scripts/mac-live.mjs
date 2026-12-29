@@ -117,14 +117,14 @@ try {
   await down()
 
   // A decoy, which only the service can send. The network has to see it end before the server.
-  const known = new Set((await state()).servers.map((s) => s.id))
   await ask('add_warp', { name: 'Decoy', http2: true, sni: '', ipv6: false, opener: false, stun: false, decoy: true, wireguard: false, port: 443, address: '' }, 90)
-  const hidden = (await state()).servers.find((s) => !known.has(s.id))
+  // By name, since a server's id changes with its link.
+  const hidden = (s) => s.servers.find((x) => x.name === 'Decoy')?.id
   const decoyed = async (mode) => {
     const seen = join(out, `decoy-${mode.replaceAll(' ', '-')}.txt`)
     sh(`sudo -b tcpdump -ni ${card} -s 0 -v -A 'tcp dst port 443' > "${seen}" 2>/dev/null; sleep 2`)
-    await ask('connect', { id: hidden.id })
-    const live = await until((s) => s.conn.phase === 'on' && s.conn.live_id === hidden.id, 45)
+    await ask('connect', { id: hidden(await state()) })
+    const live = await until((s) => s.conn.phase === 'on' && s.conn.live_id === hidden(s), 45)
     const through = live && warped(mode === 'App ports' ? `-x socks5h://${live.conn.auth ? live.conn.auth + '@' : ''}${live.conn.socks}` : '')
     sh('sleep 1; sudo pkill tcpdump; sleep 1')
     const packets = said(`cat "${seen}"`).split(/^(?=.*\bIP \(tos)/m)
