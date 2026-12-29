@@ -70,7 +70,7 @@ fun UpdateRows(model: AppModel, update: Update, auto: Boolean) {
         is Update.Ready -> update.version
         else -> null
     }
-    if (new != null) SettingRow(t("What’s new in {v}", "v" to new), icon = R.drawable.ic_document_text, trailing = {}) {
+    if (new != null) SettingRow(t("What’s new in {v}", "v" to new), icon = R.drawable.ic_newspaper, trailing = {}) {
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, "${BuildConfig.RELEASES}/tag/v$new".toUri())) }.onFailure { model.say(t("This device can't open web pages"), Tone.Bad) }
     }
     SwitchRow(

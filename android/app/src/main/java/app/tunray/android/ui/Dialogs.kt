@@ -50,7 +50,7 @@ fun AskText(title: String, start: String, onClose: () -> Unit, link: Boolean = f
 
 @Composable
 fun Confirm(title: String, note: String?, yes: String, onClose: () -> Unit, danger: Boolean = true, onYes: () -> Unit) =
-    Ask(title, note, yes, onClose, { onClose(); onYes() }, icon = if (danger) R.drawable.ic_trash else R.drawable.ic_arrow_down_tray, danger = danger)
+    Ask(title, note, yes, onClose, { onClose(); onYes() }, icon = if (danger) R.drawable.ic_trash else R.drawable.ic_archive_box_arrow_down, danger = danger)
 
 /** A whole number within [range]. */
 @Composable

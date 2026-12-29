@@ -112,7 +112,7 @@ private fun SubCard(model: AppModel, sub: Sub, entry: Server?, onOpen: () -> Uni
         if (sub.error != null) Text(t(sub.error), Modifier.padding(end = 12.dp), scheme.error, style = type.labelMedium)
         else if (notes.isNotEmpty()) Text(notes.joinToString(" · "), Modifier.padding(end = 12.dp), scheme.onSurfaceVariant, style = type.labelMedium)
         if (!sub.entry.isNullOrEmpty()) Row(Modifier.clip(CircleShape).background(scheme.primaryContainer).padding(start = 10.dp, top = 6.dp, end = 14.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Glyph(if (entry?.warp != null) R.drawable.ic_cloud else R.drawable.ic_link, size = 16.dp, tint = scheme.onPrimaryContainer)
+            Glyph(if (entry?.warp != null) R.drawable.ic_cloud else R.drawable.ic_arrow_right_end_on_rectangle, size = 16.dp, tint = scheme.onPrimaryContainer)
             Text(t("through {name}", "name" to iso(entry?.let { flagged(it.name).second } ?: "?")), color = scheme.onPrimaryContainer, style = type.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

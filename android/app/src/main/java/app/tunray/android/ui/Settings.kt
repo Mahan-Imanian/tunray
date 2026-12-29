@@ -185,14 +185,14 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
                     Guard.Strict -> t("On. Apps get no internet whenever TunRay isn't connected.")
                     Guard.On -> t("On. Android starts TunRay by itself.")
                     else -> t("Android's own setting: it starts TunRay and can block everything outside it")
-                }, icon = R.drawable.ic_key) {
+                }, icon = R.drawable.ic_shield_check) {
                     open(context, model, Settings.ACTION_VPN_SETTINGS)
                 }
-                SettingRow(t("Battery"), note = if (own.unlimited) t("TunRay may run in the background without limits") else t("If your device closes TunRay in the background, let it run without limits"), icon = R.drawable.ic_bolt) {
+                SettingRow(t("Battery"), note = if (own.unlimited) t("TunRay may run in the background without limits") else t("If your device closes TunRay in the background, let it run without limits"), icon = R.drawable.ic_battery_100) {
                     open(context, model, Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
                 }
                 if (Build.VERSION.SDK_INT >= 33) {
-                    SettingRow(t("Add the Quick Settings tile"), note = t("Connect and disconnect by swiping down from the top of the screen"), icon = R.drawable.ic_squares_2x2, trailing = {}) { addTile(context, model) }
+                    SettingRow(t("Add the Quick Settings tile"), note = t("Connect and disconnect by swiping down from the top of the screen"), icon = R.drawable.ic_squares_plus, trailing = {}) { addTile(context, model) }
                 }
             }
             SectionTitle(t("Appearance"))
@@ -228,21 +228,21 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
             }
             Spacer(Modifier.height(12.dp))
             Panel {
-                SettingRow(t("Automatic switching"), note = t("Which countries and groups TunRay may move to by itself"), icon = R.drawable.ic_map_pin) { model.pages += Page.Switching }
-                SettingRow(t("Local ports"), note = t("Use the connection as a proxy, also from other devices"), icon = R.drawable.ic_link) { model.pages += Page.Ports }
+                SettingRow(t("Automatic switching"), note = t("Which countries and groups TunRay may move to by itself"), icon = R.drawable.ic_arrows_right_left) { model.pages += Page.Switching }
+                SettingRow(t("Local ports"), note = t("Use the connection as a proxy, also from other devices"), icon = R.drawable.ic_computer_desktop) { model.pages += Page.Ports }
                 SettingRow(t("Advanced"), note = t("Testing and TLS options"), icon = R.drawable.ic_adjustments_horizontal) { model.pages += Page.Advanced }
             }
             SectionTitle(t("Backup"))
             Panel {
-                SettingRow(t("Save a backup"), note = t("Servers, subscriptions and rules in one file. Anyone with the file can use your servers."), icon = R.drawable.ic_arrow_down_tray) {
+                SettingRow(t("Save a backup"), note = t("Servers, subscriptions and rules in one file. Anyone with the file can use your servers."), icon = R.drawable.ic_archive_box_arrow_down) {
                     saveBackup.launch("tunray-backup-${SimpleDateFormat("yyyyMMdd-HHmm", Locale.ROOT).format(Date())}.json")
                 }
-                SettingRow(t("Restore a backup"), note = t("Also takes a file from TunRay for Windows"), icon = R.drawable.ic_arrow_up_tray) { pickBackup.launch(arrayOf("*/*")) }
+                SettingRow(t("Restore a backup"), note = t("Also takes a file from TunRay for Windows"), icon = R.drawable.ic_arrow_uturn_left) { pickBackup.launch(arrayOf("*/*")) }
             }
             SectionTitle(t("Help"))
             Panel {
-                SettingRow(t("Connection health"), note = t("Checks, data used and the sites used most"), icon = R.drawable.ic_signal) { model.pages += Page.Connection }
-                SettingRow(t("Activity"), note = t("Sites your apps reached this session. It stays on this device."), icon = R.drawable.ic_clock) { model.pages += Page.Activity }
+                SettingRow(t("Connection health"), note = t("Checks, data used and the sites used most"), icon = R.drawable.ic_health) { model.pages += Page.Connection }
+                SettingRow(t("Activity"), note = t("Sites your apps reached this session. It stays on this device."), icon = R.drawable.ic_globe_alt) { model.pages += Page.Activity }
                 SettingRow(t("Logs"), icon = R.drawable.ic_command_line) { model.pages += Page.Logs }
                 SettingRow(t("Diagnostics report"), note = t("Addresses and server details are removed"), icon = R.drawable.ic_document_magnifying_glass) {
                     model.run { shareFile(context, Engine.request("save_diagnostics").jsonObject) }
@@ -251,9 +251,9 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
             SectionTitle(t("About"))
             Panel {
                 UpdateRows(model, update, own.autoUpdate)
-                SettingRow(iso("Xray $core"), note = if (verified) t("Matches the pinned SHA-256 hash") else broken?.let { t("Failed the integrity check: {error}", "error" to it) } ?: t("Failed the integrity check"), icon = R.drawable.ic_shield_check)
+                SettingRow(iso("Xray $core"), note = if (verified) t("Matches the pinned SHA-256 hash") else broken?.let { t("Failed the integrity check: {error}", "error" to it) } ?: t("Failed the integrity check"), icon = R.drawable.ic_cpu_chip)
                 SettingRow(t("Privacy"), note = t("What the app does on its own, in plain words."), icon = R.drawable.ic_lock_closed) { model.pages += Page.Privacy }
-                SettingRow(t("Licences"), note = t("Free to use and share. Not for products that compete with it."), icon = R.drawable.ic_document_text) { model.pages += Page.Licences }
+                SettingRow(t("Licences"), note = t("Free to use and share. Not for products that compete with it."), icon = R.drawable.ic_scale) { model.pages += Page.Licences }
             }
             }
             Spacer(Modifier.height(24.dp + roomBelow()))
@@ -283,7 +283,7 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
             Panel(Modifier.padding(horizontal = 16.dp)) {
             SwitchRow(t("Also restore settings"), withSettings, t("Rules come back either way")) { withSettings = it }
             SettingRow(t("Add to what's here"), icon = R.drawable.ic_plus, trailing = {}, onClick = { restore(data, "merge") })
-            SettingRow(t("Replace everything"), note = t("Your current servers, subscriptions and rules are removed"), icon = R.drawable.ic_arrow_path, danger = true, onClick = { restoring = null; replacing = data })
+            SettingRow(t("Replace everything"), note = t("Your current servers, subscriptions and rules are removed"), icon = R.drawable.ic_arrow_uturn_left, danger = true, onClick = { restoring = null; replacing = data })
             }
         }
     }
@@ -405,9 +405,9 @@ fun ActivityContent(model: AppModel, list: List<Activity>) = Column(Modifier.fil
                 model.say(t("Rule added for {site}", "site" to iso(host)), Tone.Good)
             }
             Panel(Modifier.padding(horizontal = 16.dp)) {
-            SettingRow(t("Always direct"), note = t("Skips the server for {site}", "site" to iso(host)), icon = R.drawable.ic_arrow_path, trailing = {}) { rule("direct") }
-            SettingRow(t("Always through the server"), icon = R.drawable.ic_shield_check, trailing = {}) { rule("proxy") }
-            SettingRow(t("Block"), icon = R.drawable.ic_x_mark, danger = true, trailing = {}) { rule("block") }
+            SettingRow(t("Always direct"), note = t("Skips the server for {site}", "site" to iso(host)), icon = R.drawable.ic_arrow_long_right, trailing = {}) { rule("direct") }
+            SettingRow(t("Always through the server"), icon = R.drawable.ic_server_stack, trailing = {}) { rule("proxy") }
+            SettingRow(t("Block"), icon = R.drawable.ic_no_symbol, danger = true, trailing = {}) { rule("block") }
             SettingRow(t("Copy the address"), icon = R.drawable.ic_document_duplicate, trailing = {}) {
                 site = null
                 context.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("TunRay", a.host))
@@ -419,7 +419,7 @@ fun ActivityContent(model: AppModel, list: List<Activity>) = Column(Modifier.fil
     TopBar(t("Activity"), model::back) {
         if (list.isNotEmpty()) IconAction(R.drawable.ic_trash, t("Clear")) { clearing = true }
     }
-    if (list.isEmpty()) Empty(R.drawable.ic_clock, t("Nothing yet"), t("Connect, and the sites your apps open show up here."))
+    if (list.isEmpty()) Empty(R.drawable.ic_globe_alt, t("Nothing yet"), t("Connect, and the sites your apps open show up here."))
     else {
         if (list.size > 8) SearchField(query, t("Search sites"), t("Search sites"), Modifier.align(Alignment.CenterHorizontally).widthIn(max = 720.dp).padding(horizontal = 16.dp).padding(bottom = 4.dp)) { query = it }
         var way by rememberSaveable { mutableStateOf("") }

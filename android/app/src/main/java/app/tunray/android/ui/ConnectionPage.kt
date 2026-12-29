@@ -62,7 +62,7 @@ fun ConnectionContent(model: AppModel, s: Snapshot, activity: List<Activity>) = 
     TopBar(t("Connection health"), model::back)
     val live = s.servers.firstOrNull { it.id == s.conn.liveId }
     if (s.conn.phase != Phase.On || live == null) {
-        Empty(R.drawable.ic_signal, t("Not connected"), t("Connect, and its checks and data use show up here."))
+        Empty(R.drawable.ic_health, t("Not connected"), t("Connect, and its checks and data use show up here."))
         return@Column
     }
     Column(Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = 720.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {

@@ -160,14 +160,14 @@ private fun ServerBody(model: AppModel, server: Server, live: Boolean, onClose: 
         }
         Panel(Modifier.padding(16.dp, 4.dp), fill = MaterialTheme.colorScheme.surfaceContainerHigh) {
         if (server.warp != null) {
-            if (live && status == Status.On) SettingRow(t("New IP address"), note = t("Reconnects to WARP for another address"), icon = R.drawable.ic_arrow_path, trailing = {}, onClick = act { model.newWarpIp() })
-            SettingRow(t("WARP options"), note = t("Transport, address, port and site name"), icon = R.drawable.ic_adjustments_horizontal, trailing = {}) { onStep(Step.Warp) }
+            if (live && status == Status.On) SettingRow(t("New IP address"), note = t("Reconnects to WARP for another address"), icon = R.drawable.ic_arrow_path_rounded_square, trailing = {}, onClick = act { model.newWarpIp() })
+            SettingRow(t("WARP options"), note = t("Transport, address, port and site name"), icon = R.drawable.ic_adjustments_vertical, trailing = {}) { onStep(Step.Warp) }
             SettingRow(t("Find what works here"), note = t("Tries the ways into WARP on this network"), icon = R.drawable.ic_cloud, trailing = {}, onClick = act { model.run { Engine.request("scan_warp") { put("id", server.id) } } })
         }
-        SettingRow(t("Check services"), note = t("Opens Telegram, YouTube, Instagram and ChatGPT through this server."), icon = R.drawable.ic_check_circle, trailing = {}) { onStep(Step.Services) }
-        if (server.cdn && !live) SettingRow(t("Find a clean Cloudflare address…"), icon = R.drawable.ic_magnifying_glass, trailing = {}) { onStep(Step.CleanIp) }
-        if (server.pinned && !server.canPin && !live) SettingRow(t("Trust a new certificate…"), icon = R.drawable.ic_shield_check, trailing = {}) { onStep(Step.Trust) }
-        if (server.canPin) SettingRow(t("Trust certificate"), note = t("This server's link turns certificate checks off"), icon = R.drawable.ic_shield_check, trailing = {}) { onStep(Step.Trust) }
+        SettingRow(t("Check services"), note = t("Opens Telegram, YouTube, Instagram and ChatGPT through this server."), icon = R.drawable.ic_play_circle, trailing = {}) { onStep(Step.Services) }
+        if (server.cdn && !live) SettingRow(t("Find a clean Cloudflare address…"), icon = R.drawable.ic_sparkles, trailing = {}) { onStep(Step.CleanIp) }
+        if (server.pinned && !server.canPin && !live) SettingRow(t("Trust a new certificate…"), icon = R.drawable.ic_check_badge, trailing = {}) { onStep(Step.Trust) }
+        if (server.canPin) SettingRow(t("Trust certificate"), note = t("This server's link turns certificate checks off"), icon = R.drawable.ic_check_badge, trailing = {}) { onStep(Step.Trust) }
         }
         Tiles(Modifier.padding(16.dp, 8.dp)) { part ->
             ShareTile(t("Copy link"), R.drawable.ic_document_duplicate, part) {
@@ -185,9 +185,9 @@ private fun ServerBody(model: AppModel, server: Server, live: Boolean, onClose: 
         }
     }
     Panel(Modifier.padding(16.dp, 4.dp), fill = MaterialTheme.colorScheme.surfaceContainerHigh) {
-    SettingRow(t("Copy the name"), icon = R.drawable.ic_document_duplicate, trailing = {}, onClick = act { copy(context, server.name) })
-    SettingRow(t("Rename"), icon = R.drawable.ic_pencil, trailing = {}) { onStep(Step.Rename) }
-    if (!server.vpnOnly) SettingRow(t("Edit link"), note = t("Change the address, port or password"), icon = R.drawable.ic_document_text, trailing = {}) { withLink { onStep(Step.Edit(it)) } }
+    SettingRow(t("Copy the name"), icon = R.drawable.ic_clipboard_document, trailing = {}, onClick = act { copy(context, server.name) })
+    SettingRow(t("Rename"), icon = R.drawable.ic_tag, trailing = {}) { onStep(Step.Rename) }
+    if (!server.vpnOnly) SettingRow(t("Edit link"), note = t("Change the address, port or password"), icon = R.drawable.ic_pencil_square, trailing = {}) { withLink { onStep(Step.Edit(it)) } }
     SettingRow(t("Remove"), icon = R.drawable.ic_trash, danger = true) { onStep(Step.Remove) }
     }
 }
@@ -250,24 +250,24 @@ internal fun GroupSheet(model: AppModel, g: Group, onSelect: () -> Unit = {}, on
         fun act(work: () -> Unit) = { onClose(); work() }
         Panel(Modifier.padding(horizontal = 16.dp)) {
         if (g.servers.isNotEmpty()) SettingRow(t("Test this group"), icon = R.drawable.ic_signal, trailing = {}, onClick = act { model.test(g.servers.map { it.id }) })
-        if (g.servers.isNotEmpty()) SettingRow(t("Select all"), note = t("To test, copy or remove several at once"), icon = R.drawable.ic_check_circle, trailing = {}, onClick = act(onSelect))
+        if (g.servers.isNotEmpty()) SettingRow(t("Select all"), note = t("To test, copy or remove several at once"), icon = R.drawable.ic_list_bullet, trailing = {}, onClick = act(onSelect))
         if (sub != null) {
             SettingRow(t("Update now"), icon = R.drawable.ic_arrow_path, trailing = {}, onClick = act { model.updateSubs(sub.id) })
             val now by Engine.state.collectAsState()
             val entry = now.servers.firstOrNull { it.id == sub.entry }
-            SettingRow(t("Entry server"), note = if (sub.entry.isNullOrEmpty()) t("Reach its servers through WARP or another server") else entry?.let { flagged(it.name).second } ?: t("A server that is no longer in your list"), icon = if (entry != null && entry.warp == null) R.drawable.ic_link else R.drawable.ic_cloud) { entering = true }
+            SettingRow(t("Entry server"), note = if (sub.entry.isNullOrEmpty()) t("Reach its servers through WARP or another server") else entry?.let { flagged(it.name).second } ?: t("A server that is no longer in your list"), icon = if (entry != null && entry.warp == null) R.drawable.ic_arrow_right_end_on_rectangle else R.drawable.ic_cloud) { entering = true }
             SwitchRow(t("Update automatically"), sub.auto, icon = R.drawable.ic_clock) { on -> model.run { Engine.request("edit_sub") { put("id", sub.id); put("auto", on) } } }
-            SettingRow(t("Rename"), icon = R.drawable.ic_pencil, trailing = {}) { renaming = true }
-            SettingRow(t("Change address"), note = t("Your provider gave you a new subscription address"), icon = R.drawable.ic_document_text, trailing = {}) { moving = true }
-            SettingRow(t("Options"), note = t("User-Agent and which servers to keep"), icon = R.drawable.ic_cog_6_tooth, trailing = {}) { options = true }
+            SettingRow(t("Rename"), icon = R.drawable.ic_tag, trailing = {}) { renaming = true }
+            SettingRow(t("Change address"), note = t("Your provider gave you a new subscription address"), icon = R.drawable.ic_link, trailing = {}) { moving = true }
+            SettingRow(t("Options"), note = t("User-Agent and which servers to keep"), icon = R.drawable.ic_wrench_screwdriver, trailing = {}) { options = true }
             SettingRow(t("Copy the address"), icon = R.drawable.ic_document_duplicate, trailing = {}, onClick = act {
                 copy(context, sub.url, secret = true)
             })
             sub.info?.supportUrl?.takeIf { it.startsWith("http") || it.startsWith("tg:") }?.let { url ->
-                SettingRow(t("Provider support"), icon = R.drawable.ic_information_circle, trailing = {}, onClick = act { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) } })
+                SettingRow(t("Provider support"), icon = R.drawable.ic_lifebuoy, trailing = {}, onClick = act { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) } })
             }
             sub.info?.webPageUrl?.takeIf { it.startsWith("http") }?.let { url ->
-                SettingRow(t("Provider website"), icon = R.drawable.ic_share, trailing = {}, onClick = act { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) } })
+                SettingRow(t("Provider website"), icon = R.drawable.ic_arrow_top_right_on_square, trailing = {}, onClick = act { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) } })
             }
         }
         SettingRow(t("Remove"), icon = R.drawable.ic_trash, danger = true) { removing = true }

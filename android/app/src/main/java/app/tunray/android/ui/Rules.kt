@@ -120,7 +120,7 @@ fun RulesContent(model: AppModel, routing: Routing, presets: List<Preset>, mode:
                         AppMode.Only -> t("Apps using TunRay: {n}", "n" to apps)
                         AppMode.Except -> t("Apps outside TunRay: {n}", "n" to apps)
                     },
-                    note = t("Choose apps that use the VPN, or apps that go around it"), icon = if (apps == 0 || mode == AppMode.All) R.drawable.ic_device_phone_mobile else R.drawable.ic_squares_2x2,
+                    note = t("Choose apps that use the VPN, or apps that go around it"), icon = R.drawable.ic_squares_2x2,
                 ) { model.pages += Page.Apps }
             }
             SectionTitle(t("Sites"))
