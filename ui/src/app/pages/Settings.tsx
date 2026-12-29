@@ -385,12 +385,19 @@ function PrivacyFacts() {
   )
 }
 
+/** How long the page takes to reach a section and how it moves. The mark in the list uses the same, so both arrive together. */
+type Glide = { duration: number; ease: [number, number, number, number] }
+const SOFT: Glide['ease'] = [0.45, 0, 0.15, 1]
+const ON: Glide['ease'] = [0.25, 0.5, 0.25, 1]
+type Track = (id: SettingsPage, by?: Glide) => void
+
 /** The list of sections. It keeps the current one itself, so scrolling redraws the list and not the page. */
-function SectionList({ now, start, track }: { now: Record<SettingsPage, string | null>; start: SettingsPage; track: RefObject<(id: SettingsPage) => void> }) {
+function SectionList({ now, start, track }: { now: Record<SettingsPage, string | null>; start: SettingsPage; track: RefObject<Track> }) {
   const lang = useLang()
-  const [here, setHere] = useState(start)
+  const reduceMotion = useReduceMotion()
+  const [{ here, by }, setAt] = useState<{ here: SettingsPage; by?: Glide }>({ here: start })
   useLayoutEffect(() => {
-    track.current = setHere
+    track.current = (id, by) => setAt((was) => (was.here === id ? was : { here: id, by }))
   }, [track])
   // In a narrow window the sections are one row that scrolls sideways.
   const row = useRef<HTMLElement>(null)
@@ -398,13 +405,21 @@ function SectionList({ now, start, track }: { now: Record<SettingsPage, string |
   useEffect(() => {
     const el = row.current
     const cur = el?.querySelector<HTMLElement>('[aria-current]')
-    if (el && cur && el.scrollWidth > el.clientWidth) el.scrollTo({ left: cur.offsetLeft - el.offsetLeft - (el.clientWidth - cur.offsetWidth) / 2, behavior: 'smooth' })
+    if (el && cur && el.scrollWidth > el.clientWidth) {
+      const left = cur.offsetLeft - (el.clientWidth - cur.offsetWidth) / 2
+      if (reduceMotion) el.scrollLeft = left
+      else {
+        const run = animate(el.scrollLeft, left, { ...(by ?? { duration: 0.3, ease: SOFT }), onUpdate: (x) => (el.scrollLeft = x) })
+        return () => run.stop()
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new section moves the row
   }, [here])
   return (
     <nav className="set-nav" ref={row} aria-label={t('Settings sections')}>
       {NAV.map(([id, Icon]) => (
         <button key={id} type="button" aria-current={here === id ? 'location' : undefined} onClick={() => openSettingsAt(id)}>
-          {here === id && <motion.span layoutId="set-at" layoutDependency={here} className="at" transition={{ type: 'spring', visualDuration: 0.25, bounce: 0 }} />}
+          {here === id && <motion.span layoutId="set-at" layoutDependency={here} className="at" transition={reduceMotion ? { duration: 0 } : (by ?? { type: 'spring', visualDuration: 0.3, bounce: 0 })} />}
           <Icon size={18} aria-hidden />
           <span className="nt">
             <b>{PAGE_NAME[id]()}</b>
@@ -441,7 +456,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
   const disabled = !settings || ctx.engineDown
   const killUsable = mode === 'vpn' && !vpnMissing
 
-  const track = useRef<(id: SettingsPage) => void>(() => {})
+  const track = useRef<Track>(() => {})
   // Where the page was sent. The list shows that section until the page is scrolled away from there.
   const sent = useRef<number | null>(null)
   const glide = useRef<{ stop: () => void } | null>(null)
@@ -494,12 +509,14 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
     if (!to) return
     const top = to.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop
     const goal = Math.max(0, Math.min(root.scrollHeight - root.clientHeight, el ? top - (root.clientHeight - el.offsetHeight) / 2 : at.page === 'general' ? 0 : top - 20))
+    // A second click during a glide carries on moving, where a start from rest would look like a stop.
+    const by: Glide = { duration: Math.min(0.9, 0.45 + Math.abs(goal - root.scrollTop) / 12000), ease: glide.current ? ON : SOFT }
     glide.current?.stop()
     glide.current = null
     sent.current = goal
-    track.current(at.page)
+    track.current(at.page, by)
     if (first || reduceMotion) root.scrollTop = goal
-    else glide.current = animate(root.scrollTop, goal, { duration: Math.min(0.6, 0.3 + Math.abs(goal - root.scrollTop) / 12000), ease: [0.2, 0, 0, 1], onUpdate: (y) => (root.scrollTop = y), onComplete: () => (glide.current = null) })
+    else glide.current = animate(root.scrollTop, goal, { ...by, onUpdate: (y) => (root.scrollTop = y), onComplete: () => (glide.current = null) })
     if (!el) return
     el.classList.add('found')
     const done = setTimeout(() => el.classList.remove('found'), 1600)

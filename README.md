@@ -333,6 +333,8 @@ The [user guide](docs/user-guide.md) covers every setting.
 - "Open in app" links from a provider's page (`hiddify://`, `clash://`,
   `sing-box://` and others) can be pasted like any other link.
 - Search finds servers by country when their name has a flag or a country code.
+- Sort the server list by delay, speed or name. Numbers in names count as numbers,
+  so "Server 100" and "Server 20" land in the right order.
 - Back up your servers, subscriptions, rules and settings to one file and
   restore it on another PC, adding to your list or replacing it. The file
   holds server passwords in plain text. OpenVPN passwords are left out.
