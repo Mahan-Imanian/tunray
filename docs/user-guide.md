@@ -141,6 +141,13 @@ the provider's version at the subscription's next update.
 with a real request through Xray. A server whose port answers but whose traffic
 is blocked shows as failed, not as working.
 
+You can test another group, or single servers, while a test runs. The new test
+starts straight away and shares the test slots with the first. The button next
+to **Test group** shows the progress of all of them together, and a click on it
+stops them. A delay test also goes ahead of a running speed test, which then
+carries on with the servers it has left. A speed test you start during another
+test waits for it, since the two would share your line.
+
 - The list ranks itself fastest first while the test runs. Outside a test,
   servers only move when you change the sort. Connecting or switching leaves
   them where they are.
@@ -191,10 +198,9 @@ default, every 15 minutes.
 - It tests the group of the server you're using, at most 200 servers with
   the live one first, 4 at a time, so it stays light next to your connection.
   The first run comes one interval after you connect.
-- The progress shows on the test button and on the Overview as "Retesting in
-  the background". Clicking the button stops it. A test you start yourself
-  takes over: a real test joins the run, and any other test stops it and
-  starts right after. Disconnecting stops it too.
+- The progress shows next to **Test group**, and a click on it stops the run.
+  Disconnecting stops it too. A test you start yourself takes its place at
+  full speed.
 - It never runs while another test, a speed test or a recovery is running,
   or while the kill switch blocks traffic. Servers are never removed after a
   background run, even with **Remove failed servers after a test** on.

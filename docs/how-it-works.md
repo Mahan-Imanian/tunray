@@ -41,6 +41,14 @@ traffic and beside another VPN, where a direct connection says nothing about
 the server. Background retests leave it out too and stay at 4 servers at a
 time.
 
+A second real test starts beside the one running, in its own Xray. Both take
+their turns from one pool the size of Servers at once, and a test never queues
+for more turns than that, so a later one gets every other turn from the start.
+Servers still waiting for their result aren't tested twice. A real test asked
+for during a speed test cancels the download in progress, runs, and then the
+speed test goes on with the servers it has left. The ports an Xray is given
+aren't given to another one for 20 seconds.
+
 While a test runs, the list ranks servers fastest first as results arrive.
 A server is only marked failed if a second, calmer try fails too. Outside a
 test, servers keep their place, also when you connect or switch, until you
@@ -697,9 +705,8 @@ The background retest, when it's on, is checked every 30 seconds. Once a full
 interval has passed since connecting or since the last run, and no test,
 speed test, recovery or kill-switch block is going on, it starts a real test
 of the live server's group: the live server first, at most 200 servers, 4 at a
-time, through the same tester as a test you start. If the user starts a test
-of the same kind, it joins the run and the run becomes theirs. Another kind
-cancels it and starts after it. After a background run, with Move to a much
+time, through the same tester as a test you start. If the user starts a test,
+it cancels the run and starts after it. After a background run, with Move to a much
 faster server on, the engine compares the run's real-delay results. It moves
 to the fastest server that passed when the live server also passed and took
 at least twice as long and at least 150 ms longer, and no connect or switch

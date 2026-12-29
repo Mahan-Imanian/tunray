@@ -56,7 +56,8 @@
 - **Switches before you notice.** Changing servers drops the connection for
   around 15 milliseconds. In v2rayN it's about three quarters of a second.
 - **Does several things at once.** Keep browsing while every server is tested,
-  switch in the middle of a test and change rules without reconnecting.
+  test another group beside it, switch in the middle of a test and change
+  rules without reconnecting.
   Switching during a full test still drops the connection for only about 15 ms.
 - **Bring your servers along.** Import everything from v2rayN, NekoRay or
   Throne in a few clicks. Those apps stay exactly as they were.
