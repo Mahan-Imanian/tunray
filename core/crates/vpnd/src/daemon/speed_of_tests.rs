@@ -12,6 +12,102 @@ use super::{Daemon, LastResult, TestKind};
 
 const TIMEOUT: u64 = 3;
 
+/// A daemon with these servers, tested without VPN mode, and its folder.
+async fn daemon(tag: &str, list: &[vpn_core::Profile]) -> (std::sync::Arc<Daemon>, std::path::PathBuf) {
+    let dir = std::env::temp_dir().join(format!("tunray-test-{tag}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let cores = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../cores");
+    let daemon = Daemon::new(dir.clone(), vpn_core::xray::core::CoreStore::new(cores));
+    {
+        let mut inner = daemon.inner.lock().await;
+        inner.settings.vpn_mode = false;
+        inner.settings.check_flow = false;
+        inner.settings.test_timeout_secs = TIMEOUT;
+        inner.settings.probe_url = "http://probe.test/generate_204".into();
+        inner.settings.speed_url = "http://probe.test/file".into();
+        inner.profiles = list.to_vec();
+    }
+    (daemon, dir)
+}
+
+/// Waits until `done` holds, and says how long that took.
+async fn until(daemon: &Daemon, done: impl Fn(&super::Inner) -> bool) -> Duration {
+    let start = Instant::now();
+    while !done(&*daemon.inner.lock().await) {
+        assert!(start.elapsed() < Duration::from_secs(60), "it never happened");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    start.elapsed()
+}
+
+fn works(inner: &super::Inner, id: &str) -> bool {
+    matches!(inner.results.get(id).and_then(|r| r.real.as_ref()), Some(LastResult::Ok { .. }))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_second_group_is_tested_beside_the_first() {
+    // More than are tested at once, and none ever answers.
+    let silent = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = silent.local_addr().unwrap().port();
+    let mut list: Vec<_> = (0..150)
+        .map(|i| vpn_core::parse::parse_link(&format!("vless://b831381d-6324-4d53-ad4f-8cda48b30811@127.0.0.1:{port}?type=tcp&security=tls&sni=b{i}.example.com#{i}")).unwrap())
+        .collect();
+    let first: Vec<String> = list.iter().map(|p| p.id.clone()).collect();
+    let mut second = Vec::new();
+    for i in 0..5 {
+        let (p, _) = server(&format!("good{i}"), "second", 20).await;
+        second.push(p.id.clone());
+        list.push(p);
+    }
+    let (daemon, dir) = daemon("groups", &list).await;
+    daemon.test(Some(first), TestKind::Real, None).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    daemon.test(Some(second.clone()), TestKind::Real, None).await.unwrap();
+    let took = until(&daemon, |i| second.iter().all(|id| works(i, id))).await;
+    {
+        let inner = daemon.inner.lock().await;
+        let t = inner.testing.as_ref().expect("the first group is still being tested");
+        assert_eq!(t.total, 155);
+        assert!(t.waiting.len() > 20, "{}", t.waiting.len());
+        eprintln!("the second group took {took:?} with {} of the first still waiting", t.waiting.len());
+    }
+    assert!(took < Duration::from_secs(4), "{took:?}");
+    // A server that is done can be tested again while the rest of the run goes on.
+    daemon.test(Some(second[..1].to_vec()), TestKind::Real, None).await.unwrap();
+    assert_eq!(daemon.inner.lock().await.testing.as_ref().unwrap().total, 156);
+    daemon.cancel_test().await;
+    until(&daemon, |i| i.testing.is_none()).await;
+    drop(daemon);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_speed_test_makes_way_for_a_delay_test_and_goes_on_after_it() {
+    let (slow_a, _a) = server("a", "g", 3000).await;
+    let (slow_b, _b) = server("b", "g", 3000).await;
+    let (good, _c) = server("good", "h", 20).await;
+    let (daemon, dir) = daemon("pause", &[slow_a.clone(), slow_b.clone(), good.clone()]).await;
+    let mut events = daemon.events.subscribe();
+    daemon.test(Some(vec![slow_a.id.clone(), slow_b.id.clone()]), TestKind::Speed, None).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    daemon.test(Some(vec![good.id.clone()]), TestKind::Real, None).await.unwrap();
+    let took = until(&daemon, |i| works(i, &good.id)).await;
+    assert!(took < Duration::from_secs(4), "{took:?}");
+    until(&daemon, |i| i.testing.is_none()).await;
+    let inner = daemon.inner.lock().await;
+    assert!([&slow_a, &slow_b].iter().all(|p| inner.results.get(&p.id).is_some_and(|r| r.speed.is_some())), "the speed test went on");
+    drop(inner);
+    let mut ended = Vec::new();
+    while let Ok(e) = events.try_recv() {
+        if let vpn_ipc::Event::TestFinished { kind, cancelled, .. } = e {
+            ended.push((kind, cancelled));
+        }
+    }
+    assert_eq!(ended, [(TestKind::Real, false), (TestKind::Speed, false)]);
+    drop(daemon);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn dead_servers_do_not_hold_up_a_test() {
     let (good, _up) = server("good", "g", 20).await;
@@ -26,18 +122,7 @@ async fn dead_servers_do_not_hold_up_a_test() {
     let mut list: Vec<_> = (0..30).map(|i| dead(port, i)).chain((0..30).map(|i| dead(closed, i))).collect();
     list.push(good.clone());
 
-    let dir = std::env::temp_dir().join(format!("tunray-test-speed-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let cores = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../cores");
-    let daemon = Daemon::new(dir.clone(), vpn_core::xray::core::CoreStore::new(cores));
-    {
-        let mut inner = daemon.inner.lock().await;
-        inner.settings.vpn_mode = false;
-        inner.settings.check_flow = false;
-        inner.settings.test_timeout_secs = TIMEOUT;
-        inner.settings.probe_url = "http://probe.test/generate_204".into();
-        inner.profiles = list.clone();
-    }
+    let (daemon, dir) = daemon("speed", &list).await;
     let start = Instant::now();
     daemon.test(None, TestKind::Real, None).await.unwrap();
     let mut first_good = None;

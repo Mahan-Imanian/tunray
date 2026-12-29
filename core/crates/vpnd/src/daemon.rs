@@ -47,18 +47,48 @@ struct Testing {
     total: usize,
     started_at: u64,
     cancel: CancellationToken,
-    /// Every server this run has tested or will test, so a joining request doesn't test one twice.
+    /// Every server this run has tested or will test.
     planned: std::collections::HashSet<String>,
-    /// Servers from requests that joined this run. They're tested after the current batch, in the same tester, so
-    /// two testers never pick the same free ports.
-    queue: Vec<Profile>,
-    /// A request that couldn't join (this run was cancelled): it starts as a fresh run when this one ends.
-    next: Option<NextTest>,
+    /// The ones without a result yet, so a joining request doesn't test one twice.
+    waiting: std::collections::HashSet<String>,
+    /// Servers from requests that joined this run. Delay tests of them start at once, beside the ones running.
+    /// Speed tests share the line, so theirs wait for the ones before.
+    queue: Vec<(Vec<Profile>, Option<usize>)>,
+    /// Tells the run that `queue` has something.
+    joined: Arc<tokio::sync::Notify>,
+    /// The turns of all its delay tests together.
+    turns: Arc<tokio::sync::Semaphore>,
+    /// Requests that couldn't join. They start as fresh runs when this one ends, in this order.
+    next: Vec<NextTest>,
+    /// A speed run that a delay test cut short. The servers still waiting are measured after that test.
+    paused: bool,
     /// Servers whose real test failed in this run and was saved, for the removal after a test.
     failed: std::collections::HashSet<String>,
-    /// Set for a run the engine started on its own schedule: the server that was live then. A request from the user
-    /// that joins the run clears it, so the run is the user's from then on.
+    /// Set for a run the engine started on its own schedule: the server that was live then. The user's own
+    /// tests cancel such a run.
     background: Option<String>,
+}
+
+impl Testing {
+    fn new(kind: TestKind, ids: impl IntoIterator<Item = String>, turns: usize) -> Self {
+        let planned: std::collections::HashSet<String> = ids.into_iter().collect();
+        Self {
+            kind,
+            done: 0,
+            total: planned.len(),
+            started_at: now_ms(),
+            cancel: CancellationToken::new(),
+            waiting: planned.clone(),
+            planned,
+            queue: Vec::new(),
+            joined: Default::default(),
+            turns: Arc::new(tokio::sync::Semaphore::new(turns.max(1))),
+            next: Vec::new(),
+            paused: false,
+            failed: Default::default(),
+            background: None,
+        }
+    }
 }
 
 struct NextTest {
@@ -72,7 +102,9 @@ enum TestJoin {
     Start,
     Join,
     AfterCancelled,
-    Busy,
+    /// A speed run makes way for a delay test, which takes seconds, and goes on after it.
+    Pause,
+    After,
 }
 
 fn test_join(running: Option<(&TestKind, bool)>, kind: &TestKind) -> TestJoin {
@@ -80,14 +112,16 @@ fn test_join(running: Option<(&TestKind, bool)>, kind: &TestKind) -> TestJoin {
         None => TestJoin::Start,
         Some((_, true)) => TestJoin::AfterCancelled,
         Some((k, false)) if k == kind => TestJoin::Join,
-        Some(_) => TestJoin::Busy,
+        Some((TestKind::Speed, false)) => TestJoin::Pause,
+        Some(_) => TestJoin::After,
     }
 }
 
-fn merge_next(old: Option<NextTest>, new: NextTest) -> NextTest {
-    match old {
-        Some(o) if o.kind == new.kind => {
-            let ids = match (o.ids, new.ids) {
+/// Adds a request to the ones waiting, to the one of its kind when there is one.
+fn add_next(next: &mut Vec<NextTest>, new: NextTest) {
+    match next.iter_mut().find(|o| o.kind == new.kind) {
+        Some(o) => {
+            o.ids = match (o.ids.take(), new.ids) {
                 (Some(mut a), Some(b)) => {
                     for id in b {
                         if !a.contains(&id) {
@@ -98,9 +132,9 @@ fn merge_next(old: Option<NextTest>, new: NextTest) -> NextTest {
                 }
                 _ => None,
             };
-            NextTest { ids, kind: new.kind, concurrency: new.concurrency.or(o.concurrency) }
+            o.concurrency = new.concurrency.or(o.concurrency);
         }
-        _ => new,
+        None => next.push(new),
     }
 }
 
@@ -2017,8 +2051,8 @@ impl Daemon {
             if profiles.is_empty() {
                 bail!("There are no servers to test");
             }
-            // The user's own test goes first: a background run of another kind is cancelled, and this one starts after it.
-            if let Some(t) = inner.testing.as_mut().filter(|t| t.background.is_some() && t.kind != kind) {
+            // The user's own test goes first and at full speed: a background run is cancelled, and this one starts after it.
+            if let Some(t) = inner.testing.as_mut().filter(|t| t.background.is_some()) {
                 t.cancel.cancel();
             }
             let running = inner.testing.as_ref().map(|t| (&t.kind, t.cancel.is_cancelled()));
@@ -2027,38 +2061,34 @@ impl Daemon {
                 bail!("A speed test is already running");
             }
             match test_join(running, &kind) {
-                TestJoin::Busy => bail!("A test is already running"),
-                TestJoin::AfterCancelled => {
+                join @ (TestJoin::AfterCancelled | TestJoin::After | TestJoin::Pause) => {
                     if let Some(t) = inner.testing.as_mut() {
-                        t.next = Some(merge_next(t.next.take(), NextTest { ids, kind, concurrency }));
+                        add_next(&mut t.next, NextTest { ids, kind, concurrency });
+                        if join == TestJoin::Pause {
+                            t.paused = true;
+                            t.cancel.cancel();
+                        }
                     }
                     return Ok(());
                 }
                 TestJoin::Join => {
                     if let Some(t) = inner.testing.as_mut() {
-                        t.background = None;
-                        let fresh: Vec<Profile> = profiles.into_iter().filter(|p| t.planned.insert(p.id.clone())).collect();
-                        t.total += fresh.len();
-                        t.queue.extend(fresh);
+                        let fresh: Vec<Profile> = profiles.into_iter().filter(|p| t.waiting.insert(p.id.clone())).collect();
+                        if !fresh.is_empty() {
+                            t.planned.extend(fresh.iter().map(|p| p.id.clone()));
+                            t.total += fresh.len();
+                            t.queue.push((fresh, concurrency));
+                            t.joined.notify_one();
+                        }
                     }
                     drop(inner);
                     self.broadcast_state().await;
                     return Ok(());
                 }
                 TestJoin::Start => {
-                    let cancel = CancellationToken::new();
-                    inner.testing = Some(Testing {
-                        kind: kind.clone(),
-                        done: 0,
-                        total: profiles.len(),
-                        started_at: now_ms(),
-                        cancel: cancel.clone(),
-                        planned: profiles.iter().map(|p| p.id.clone()).collect(),
-                        queue: Vec::new(),
-                        next: None,
-                        failed: Default::default(),
-                        background: None,
-                    });
+                    let t = Testing::new(kind.clone(), profiles.iter().map(|p| p.id.clone()), concurrency.unwrap_or(inner.settings.test_concurrency));
+                    let cancel = t.cancel.clone();
+                    inner.testing = Some(t);
                     (profiles, cancel)
                 }
             }
@@ -2070,55 +2100,56 @@ impl Daemon {
     }
 
     async fn run_tests(self: &Arc<Self>, mut profiles: Vec<Profile>, mut kind: TestKind, mut concurrency: Option<usize>, mut cancel: CancellationToken) {
+        use futures::StreamExt;
         loop {
             let mut ok = 0usize;
             let mut failed = None;
             self.unsaved_failures.store(0, std::sync::atomic::Ordering::SeqCst);
-            loop {
-                let (n, err) = self.test_batch(&profiles, &kind, concurrency, &cancel).await;
-                ok += n;
-                if failed.is_none() {
-                    failed = err;
-                }
-                let more = {
-                    let mut inner = self.inner.lock().await;
-                    match inner.testing.as_mut() {
-                        Some(t) if !cancel.is_cancelled() => std::mem::take(&mut t.queue),
-                        _ => Vec::new(),
+            let batch = |list: Vec<Profile>, concurrency: Option<usize>| {
+                let (me, kind, cancel) = (self.clone(), kind.clone(), cancel.clone());
+                Box::pin(async move { me.test_batch(&list, &kind, concurrency, &cancel).await })
+            };
+            let joined = self.inner.lock().await.testing.as_ref().map(|t| t.joined.clone()).unwrap_or_default();
+            let mut batches = futures::stream::FuturesUnordered::from_iter([batch(profiles, concurrency)]);
+            let mut inner = loop {
+                tokio::select! {
+                    Some((n, err)) = batches.next() => {
+                        ok += n;
+                        failed = failed.or(err);
                     }
-                };
-                if more.is_empty() {
-                    break;
+                    _ = joined.notified() => {}
                 }
-                profiles = more;
-            }
-            let (total, next, background, failures) = {
                 let mut inner = self.inner.lock().await;
-                let mut t = inner.testing.take();
-                let failures = t.as_mut().map(|t| std::mem::take(&mut t.failed)).unwrap_or_default();
-                let total = t.as_ref().map_or(profiles.len(), |t| t.total);
-                let background = t.as_ref().and_then(|t| Some((t.background.clone()?, t.planned.iter().cloned().collect::<Vec<_>>())));
-                let next = t.and_then(|t| t.next).and_then(|n| {
+                if let Some(t) = inner.testing.as_mut().filter(|_| !cancel.is_cancelled() && (kind != TestKind::Speed || batches.is_empty())) {
+                    batches.extend(std::mem::take(&mut t.queue).into_iter().map(|(list, c)| batch(list, c)));
+                }
+                // The lock is kept, so nothing can join a run that is about to end.
+                if batches.is_empty() {
+                    break inner;
+                }
+            };
+            let (total, next, background, failures, paused) = {
+                let mut t = inner.testing.take().unwrap_or_else(|| Testing::new(kind.clone(), [], 1));
+                if t.paused {
+                    add_next(&mut t.next, NextTest { ids: Some(t.waiting.drain().collect()), kind: kind.clone(), concurrency: None });
+                }
+                let background = t.background.take().map(|live| (live, t.planned.into_iter().collect::<Vec<_>>()));
+                let mut waiting = t.next.into_iter();
+                let next = waiting.by_ref().find_map(|n| {
                     let ps: Vec<Profile> = inner.profiles.iter().filter(|p| n.ids.as_ref().is_none_or(|ids| ids.contains(&p.id))).cloned().collect();
                     (!ps.is_empty()).then_some((ps, n.kind, n.concurrency))
                 });
-                if let Some((ps, k, _)) = &next {
-                    inner.testing = Some(Testing {
-                        kind: k.clone(),
-                        done: 0,
-                        total: ps.len(),
-                        started_at: now_ms(),
-                        cancel: CancellationToken::new(),
-                        planned: ps.iter().map(|p| p.id.clone()).collect(),
-                        queue: Vec::new(),
-                        next: None,
-                        failed: Default::default(),
-                        background: None,
-                    });
-                }
+                let next = next.map(|(ps, k, c)| {
+                    let mut t = Testing::new(k.clone(), ps.iter().map(|p| p.id.clone()), c.unwrap_or(inner.settings.test_concurrency));
+                    t.next = waiting.collect();
+                    let token = t.cancel.clone();
+                    inner.testing = Some(t);
+                    ((ps, k, c), token)
+                });
                 self.persist_later(&inner, &[RESULTS]);
-                (total, next.map(|n| (n, inner.testing.as_ref().map(|t| t.cancel.clone()).unwrap_or_default())), background, failures)
+                (t.total, next, background, t.failed, t.paused)
             };
+            drop(inner);
             let ran = failed.is_none();
             match failed {
                 // Nobody asked for a background run, so its trouble goes to the log only.
@@ -2148,7 +2179,10 @@ impl Daemon {
             // Servers are never removed after a run the user didn't start.
             let removed =
                 if auto && ran && kind == TestKind::Real && ok > 0 && !cancel.is_cancelled() && background.is_none() { self.remove_failed_where(Some(&failures)).await.unwrap_or(0) } else { 0 };
-            let _ = self.events.send(Event::TestFinished { kind: kind.clone(), ok, total, cancelled: cancel.is_cancelled(), removed, background: background.is_some() });
+            // A paused run isn't over.
+            if !paused {
+                let _ = self.events.send(Event::TestFinished { kind: kind.clone(), ok, total, cancelled: cancel.is_cancelled(), removed, background: background.is_some() });
+            }
             self.broadcast_state().await;
             if let Some((live, tested)) = background.filter(|_| ran && !cancel.is_cancelled()) {
                 let me = self.clone();
@@ -2163,7 +2197,7 @@ impl Daemon {
         if *kind == TestKind::Speed {
             return self.speed_batch(profiles, concurrency, cancel).await;
         }
-        let (test_cfg, fresh) = {
+        let (test_cfg, fresh, turns) = {
             let inner = self.inner.lock().await;
             // A test the user starts tries each server as it is first: a kept way in may no longer be needed. The kept
             // one is replaced only by what this test finds, so a cancelled test leaves it.
@@ -2180,6 +2214,7 @@ impl Daemon {
                     self.country_url(&inner),
                 ),
                 fresh,
+                inner.testing.as_ref().map(|t| t.turns.clone()),
             )
         };
         let bin = self.cores.active_binary().map(|(_, b)| b);
@@ -2201,6 +2236,7 @@ impl Daemon {
             flow: test_cfg.5.then(tester::FlowCheck::default),
             country: test_cfg.7,
             eager: false,
+            shared: turns,
         };
         let in_vpn = {
             let inner = self.inner.lock().await;
@@ -2312,6 +2348,8 @@ impl Daemon {
         let mut tested = Vec::new();
         if let (false, false, Ok(bin)) = (held.is_empty(), cancel.is_cancelled(), bin) {
             let again: Vec<Profile> = profiles.iter().filter(|p| held.iter().any(|r| r.id == p.id)).cloned().collect();
+            // These run once per split, side by side, and the shared turns would make them queue for each other.
+            let opts = TestOptions { shared: None, ..opts };
             let (n, seen) = self.ladder_pass(&again, &opts, bin, cancel, around, true).await;
             ok += n;
             tested = seen;
@@ -2487,6 +2525,7 @@ impl Daemon {
                 self.unsaved_failures.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 if let Some(t) = inner.testing.as_mut() {
                     t.done += 1;
+                    t.waiting.remove(&r.id);
                 }
                 return;
             }
@@ -2503,6 +2542,7 @@ impl Daemon {
             e.tested_at = Some(now_ms());
             let t = inner.testing.as_mut().map(|t| {
                 t.done += 1;
+                t.waiting.remove(&r.id);
                 if *kind == TestKind::Real && matches!(last, LastResult::Failed { .. }) {
                     t.failed.insert(r.id.clone());
                 }
@@ -2611,6 +2651,7 @@ impl Daemon {
             let progress = if counted {
                 inner.testing.as_mut().map(|t| {
                     t.done += 1;
+                    t.waiting.remove(id);
                     (t.done, t.total)
                 })
             } else {
@@ -2685,7 +2726,9 @@ impl Daemon {
     }
 
     pub async fn cancel_test(&self) {
-        if let Some(t) = self.inner.lock().await.testing.as_ref() {
+        if let Some(t) = self.inner.lock().await.testing.as_mut() {
+            t.next.clear();
+            t.paused = false;
             t.cancel.cancel();
         }
     }
@@ -2819,19 +2862,9 @@ impl Daemon {
             let mut profiles: Vec<Profile> = inner.profiles.iter().filter(|p| p.group == group && (vpn_mode || !matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }))).cloned().collect();
             profiles.sort_by_key(|p| p.id != live);
             profiles.truncate(crate::resilience::RETEST_MAX);
-            let cancel = CancellationToken::new();
-            inner.testing = Some(Testing {
-                kind: TestKind::Real,
-                done: 0,
-                total: profiles.len(),
-                started_at: now_ms(),
-                cancel: cancel.clone(),
-                planned: profiles.iter().map(|p| p.id.clone()).collect(),
-                queue: Vec::new(),
-                next: None,
-                failed: Default::default(),
-                background: Some(live),
-            });
+            let t = Testing { background: Some(live), ..Testing::new(TestKind::Real, profiles.iter().map(|p| p.id.clone()), RETEST_CONCURRENCY) };
+            let cancel = t.cancel.clone();
+            inner.testing = Some(t);
             self.retest_last.store(now_ms(), std::sync::atomic::Ordering::SeqCst);
             (profiles, cancel)
         };
@@ -3666,7 +3699,7 @@ impl Daemon {
         let interface = if vpn { self.outside_adapter().await } else { None };
         // Other groups' servers are tested at the same time, so a group that is down as a whole costs no second wait.
         // Their answers are only used once every try of the group failed.
-        let opts = TestOptions { concurrency: 1, timeout: crate::resilience::TRY_TIMEOUT, probe_url: probe, interface, hold: None, shaping: shaped, lookups: vpn, flow: None, country, eager: false };
+        let opts = TestOptions { concurrency: 1, timeout: crate::resilience::TRY_TIMEOUT, probe_url: probe, interface, hold: None, shaping: shaped, lookups: vpn, flow: None, country, eager: false, shared: None };
         let mut refused = std::collections::HashSet::<String>::new();
         let cancel = CancellationToken::new();
         let _stop = cancel.clone().drop_guard();
@@ -6120,7 +6153,7 @@ impl Daemon {
         if live || pending {
             bail!("Disconnect from this server before you change its link");
         }
-        if inner.testing.as_ref().is_some_and(|t| t.planned.contains(&id)) {
+        if inner.testing.as_ref().is_some_and(|t| t.waiting.contains(&id)) {
             bail!("Wait for the test to finish before you change this server");
         }
         let old = inner.profiles[i].clone();
@@ -6334,27 +6367,31 @@ mod mode_tests {
 
 #[cfg(test)]
 mod test_join_tests {
-    use super::{NextTest, TestJoin, TestKind, merge_next, test_join};
+    use super::{NextTest, TestJoin, TestKind, add_next, test_join};
 
     #[test]
-    fn only_a_live_run_of_the_same_kind_is_joined() {
+    fn a_request_never_gets_refused() {
         assert_eq!(test_join(None, &TestKind::Real), TestJoin::Start);
         assert_eq!(test_join(Some((&TestKind::Real, false)), &TestKind::Real), TestJoin::Join);
-        assert_eq!(test_join(Some((&TestKind::Ping, false)), &TestKind::Real), TestJoin::Busy);
+        assert_eq!(test_join(Some((&TestKind::Ping, false)), &TestKind::Real), TestJoin::After);
+        assert_eq!(test_join(Some((&TestKind::Real, false)), &TestKind::Speed), TestJoin::After);
+        assert_eq!(test_join(Some((&TestKind::Speed, false)), &TestKind::Real), TestJoin::Pause);
         assert_eq!(test_join(Some((&TestKind::Real, true)), &TestKind::Real), TestJoin::AfterCancelled);
         assert_eq!(test_join(Some((&TestKind::Ping, true)), &TestKind::Real), TestJoin::AfterCancelled);
     }
 
     #[test]
     fn requests_after_a_cancel_merge_into_one_run() {
-        let a = NextTest { ids: Some(vec!["a".into(), "b".into()]), kind: TestKind::Real, concurrency: None };
-        let m = merge_next(Some(a), NextTest { ids: Some(vec!["b".into(), "c".into()]), kind: TestKind::Real, concurrency: Some(4) });
-        assert_eq!(m.ids, Some(vec!["a".to_string(), "b".into(), "c".into()]));
-        assert_eq!(m.concurrency, Some(4));
-        let all = merge_next(Some(m), NextTest { ids: None, kind: TestKind::Real, concurrency: None });
-        assert_eq!(all.ids, None);
-        let other = merge_next(Some(all), NextTest { ids: Some(vec!["x".into()]), kind: TestKind::Ping, concurrency: None });
-        assert_eq!((other.kind, other.ids), (TestKind::Ping, Some(vec!["x".to_string()])));
+        let real = |ids: Option<&[&str]>, concurrency| NextTest { ids: ids.map(|l| l.iter().map(|s| s.to_string()).collect()), kind: TestKind::Real, concurrency };
+        let mut next = Vec::new();
+        add_next(&mut next, real(Some(&["a", "b"]), None));
+        add_next(&mut next, NextTest { ids: Some(vec!["x".into()]), kind: TestKind::Speed, concurrency: None });
+        add_next(&mut next, real(Some(&["b", "c"]), Some(4)));
+        assert_eq!(next.iter().map(|n| n.kind.clone()).collect::<Vec<_>>(), [TestKind::Real, TestKind::Speed]);
+        assert_eq!(next[0].ids, Some(vec!["a".to_string(), "b".into(), "c".into()]));
+        assert_eq!(next[0].concurrency, Some(4));
+        add_next(&mut next, real(None, None));
+        assert_eq!((next.len(), next[0].ids.clone()), (2, None));
     }
 }
 
@@ -7016,18 +7053,7 @@ mod share_tests {
                 inner.results.insert(id.clone(), super::Results { real: Some(LastResult::Failed { reason: late() }), ..Default::default() });
             }
             // The last one is in the run too, but its failure isn't saved, as when the kill switch blocks the test.
-            inner.testing = Some(Testing {
-                kind: TestKind::Real,
-                done: 0,
-                total: 3,
-                started_at: 0,
-                cancel: Default::default(),
-                planned: ids[1..].iter().cloned().collect(),
-                queue: Vec::new(),
-                next: None,
-                failed: Default::default(),
-                background: None,
-            });
+            inner.testing = Some(Testing::new(TestKind::Real, ids[1..].iter().cloned(), 1));
         }
         let result = |id: &str, outcome| tester::TestResult { id: id.into(), outcome, via_vpn: false, country: None };
         daemon.record_test(result(&ids[1], tester::Outcome::Ok { ms: 80 }), &TestKind::Real, false).await;
@@ -7559,18 +7585,7 @@ mod retest_tests {
     }
 
     fn background_run(live: &str, ids: &[&str]) -> Testing {
-        Testing {
-            kind: TestKind::Real,
-            done: 0,
-            total: ids.len(),
-            started_at: now_ms(),
-            cancel: CancellationToken::new(),
-            planned: ids.iter().map(|s| s.to_string()).collect(),
-            queue: Vec::new(),
-            next: None,
-            failed: Default::default(),
-            background: Some(live.into()),
-        }
+        Testing { background: Some(live.into()), ..Testing::new(TestKind::Real, ids.iter().map(|s| s.to_string()), 4) }
     }
 
     #[tokio::test]
@@ -7601,23 +7616,23 @@ mod retest_tests {
         let (d, daemon) = daemon("join");
         let (a, b) = (server(1), server(2));
         daemon.inner.lock().await.profiles.extend([a.clone(), b.clone()]);
-        // The same kind joins it, and the run is the user's from then on, so it never moves the connection.
+        // It's cancelled, since it goes a few servers at a time, and the user's test starts right after it.
         daemon.inner.lock().await.testing = Some(background_run(&a.id, &[&a.id]));
         daemon.test(Some(vec![b.id.clone()]), TestKind::Real, None).await.unwrap();
         {
             let inner = daemon.inner.lock().await;
             let t = inner.testing.as_ref().unwrap();
-            assert!(t.background.is_none() && t.total == 2 && !t.cancel.is_cancelled());
-            assert!(!daemon.snapshot_of(&inner).testing.unwrap().background);
+            assert!(t.cancel.is_cancelled());
+            assert_eq!(t.next.iter().map(|n| (&n.kind, n.ids.clone())).collect::<Vec<_>>(), [(&TestKind::Real, Some(vec![b.id.clone()]))]);
         }
-        // Another kind cancels it and starts right after it.
+        // The same goes for another kind.
         daemon.inner.lock().await.testing = Some(background_run(&a.id, &[&a.id]));
         assert!(daemon.snapshot().await.testing.unwrap().background);
         daemon.test(None, TestKind::Ping, None).await.unwrap();
         let inner = daemon.inner.lock().await;
         let t = inner.testing.as_ref().unwrap();
         assert!(t.cancel.is_cancelled());
-        assert_eq!(t.next.as_ref().map(|n| n.kind.clone()), Some(TestKind::Ping));
+        assert_eq!(t.next.first().map(|n| n.kind.clone()), Some(TestKind::Ping));
         drop(inner);
         drop(daemon);
         let _ = std::fs::remove_dir_all(&d);
