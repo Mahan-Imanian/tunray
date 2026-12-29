@@ -473,14 +473,7 @@ async fn measure_eager(client: &reqwest::Client, opts: &TestOptions, turn: Turn<
 
 /// A server's delay, then whether it carries data, with the country it leads to read meanwhile. An eager test gives
 /// up `turn` early, so the next server needn't wait for the rest.
-async fn probe(
-    port: u16,
-    creds: &Credentials,
-    opts: &TestOptions,
-    turn: Turn<'_>,
-    turns: &Turns,
-    checks: &tokio::sync::Semaphore,
-) -> (Outcome, Option<String>) {
+async fn probe(port: u16, creds: &Credentials, opts: &TestOptions, turn: Turn<'_>, turns: &Turns, checks: &tokio::sync::Semaphore) -> (Outcome, Option<String>) {
     let failed = |reason: String| (Outcome::Failed { reason }, None);
     let proxy = match reqwest::Proxy::all(format!("socks5h://{}:{}@127.0.0.1:{port}", creds.user, creds.pass)) {
         Ok(p) => p,

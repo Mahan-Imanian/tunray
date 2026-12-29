@@ -1069,11 +1069,11 @@ impl Inner {
 mod exit;
 #[cfg(test)]
 mod failover_test;
-#[cfg(test)]
-mod speed_of_tests;
 mod fallback;
 mod home;
 mod net_results;
+#[cfg(test)]
+mod speed_of_tests;
 mod switching;
 mod warp_ip;
 mod warp_scout;
@@ -3699,7 +3699,19 @@ impl Daemon {
         let interface = if vpn { self.outside_adapter().await } else { None };
         // Other groups' servers are tested at the same time, so a group that is down as a whole costs no second wait.
         // Their answers are only used once every try of the group failed.
-        let opts = TestOptions { concurrency: 1, timeout: crate::resilience::TRY_TIMEOUT, probe_url: probe, interface, hold: None, shaping: shaped, lookups: vpn, flow: None, country, eager: false, shared: None };
+        let opts = TestOptions {
+            concurrency: 1,
+            timeout: crate::resilience::TRY_TIMEOUT,
+            probe_url: probe,
+            interface,
+            hold: None,
+            shaping: shaped,
+            lookups: vpn,
+            flow: None,
+            country,
+            eager: false,
+            shared: None,
+        };
         let mut refused = std::collections::HashSet::<String>::new();
         let cancel = CancellationToken::new();
         let _stop = cancel.clone().drop_guard();

@@ -49,9 +49,8 @@ async fn a_second_group_is_tested_beside_the_first() {
     // More than are tested at once, and none ever answers.
     let silent = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = silent.local_addr().unwrap().port();
-    let mut list: Vec<_> = (0..150)
-        .map(|i| vpn_core::parse::parse_link(&format!("vless://b831381d-6324-4d53-ad4f-8cda48b30811@127.0.0.1:{port}?type=tcp&security=tls&sni=b{i}.example.com#{i}")).unwrap())
-        .collect();
+    let mut list: Vec<_> =
+        (0..150).map(|i| vpn_core::parse::parse_link(&format!("vless://b831381d-6324-4d53-ad4f-8cda48b30811@127.0.0.1:{port}?type=tcp&security=tls&sni=b{i}.example.com#{i}")).unwrap()).collect();
     let first: Vec<String> = list.iter().map(|p| p.id.clone()).collect();
     let mut second = Vec::new();
     for i in 0..5 {
@@ -118,7 +117,8 @@ async fn dead_servers_do_not_hold_up_a_test() {
         let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
         l.local_addr().unwrap().port()
     };
-    let dead = |port: u16, i: usize| vpn_core::parse::parse_link(&format!("vless://b831381d-6324-4d53-ad4f-8cda48b30811@127.0.0.1:{port}?type=tcp&security=tls&sni=a{i}.example.com#{port}-{i}")).unwrap();
+    let dead =
+        |port: u16, i: usize| vpn_core::parse::parse_link(&format!("vless://b831381d-6324-4d53-ad4f-8cda48b30811@127.0.0.1:{port}?type=tcp&security=tls&sni=a{i}.example.com#{port}-{i}")).unwrap();
     let mut list: Vec<_> = (0..30).map(|i| dead(port, i)).chain((0..30).map(|i| dead(closed, i))).collect();
     list.push(good.clone());
 
