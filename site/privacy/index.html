@@ -66,7 +66,7 @@
 <ol class="crumbs"><li><a href="../">TunRay</a></li><li aria-current="page">Privacy</li></ol>
 <h1>Privacy: every connection TunRay makes</h1>
 <p class="lede">TunRay has no accounts, no analytics and no telemetry. It does make some network requests of its own, though, and this page lists each one, when it happens and who can see it.</p>
-<p class="meta">For TunRay 0.3.0. Taken from the source code on 28 December 2026, with file paths so you can check. This is a reading of the code, not a packet capture.</p>
+<p class="meta">For TunRay 0.3.0. Taken from the source code on 29 December 2026, with file paths so you can check. This is a reading of the code, not a packet capture.</p>
 
 <h2 id="summary">In short</h2>
 <ul>
@@ -92,6 +92,7 @@
     <tr><th scope="row">Cloudflare's 1.1.1.1, for switching rules</th><td>While a rule under Settings › Automatic switching needs countries. <b>Never switch to my own country</b> is on by default.</td><td>Real tests read the country from <code>https://1.1.1.1/cdn-cgi/trace</code> through each server that answers. To learn your own country, TunRay also asks it directly while no VPN is on: at start, when the network changes and every 6 hours. Cloudflare then sees your own IP. Setting your country by hand stops the direct request.</td></tr>
     <tr><th scope="row">Telegram, YouTube, Instagram and OpenAI, through a server</th><td>Only when you press <b>Check services</b></td><td>One request each to <code>web.telegram.org</code>, <code>www.youtube.com</code>, <code>www.instagram.com</code> and <code>api.openai.com</code>. They see the server's IP, not yours.</td></tr>
     <tr><th scope="row">Cloudflare's addresses, directly</th><td>Only when you press <b>Find a clean Cloudflare address</b></td><td>TunRay tests your server at 96 of Cloudflare's published addresses, with your server's own domain. Cloudflare sees your own IP, as it does when you use that server.</td></tr>
+    <tr><th scope="row">Your server, or Cloudflare, with a decoy</th><td>On Windows and Linux, when a TLS server fails a test, when you connect to a server that works this way, and while WARP is set up. Turn it off for servers under Settings › Censorship › Find a split that works on its own.</td><td>TunRay opens up to 64 short connections to the server's address to count how far away it is, then sends a TLS hello naming <code>chatgpt.com</code> that is made to end before the server. Your network sees that name. Nothing is sent to ChatGPT. For a server behind Cloudflare, and for WARP keys, TunRay also connects to other Cloudflare addresses, such as <code>188.114.99.0</code>. Cloudflare sees your own IP, as it does when you use that server.</td></tr>
     <tr><th scope="row">Cloudflare and Google DNS, directly</th><td>While the kill switch is on, and when a subscription's address can't be found</td><td>The system can't look names up while the kill switch blocks traffic, so the TunRay service looks up your servers' names over HTTPS at 1.1.1.1 and 8.8.8.8. A subscription's name is looked up the same way when the normal lookup fails or takes over 4 seconds, and with plain DNS if that gets no answer. These see your own IP and the names.</td></tr>
     <tr><th scope="row">GitHub, for updates</th><td>A few seconds after TunRay starts, when its window is opened after more than an hour, and every 6 hours. Turn it off under Settings › About › Update automatically.</td><td>GitHub sees a request for <code>releases/latest/download/latest.json</code> from your IP. If you install an update, the new version comes from GitHub Releases and is checked against TunRay's signing key before it runs.</td></tr>
     <tr><th scope="row">Microsoft, on Windows 10</th><td>Once, during install, only if WebView2 is missing</td><td>The installer downloads Microsoft Edge WebView2, which the TunRay window needs. Windows 11 already includes it.</td></tr>
@@ -120,6 +121,7 @@
   <li>WARP keys and New IP: <code>API</code> and <code>TRACE_URL</code> in <code>core/crates/vpn-core/src/warp.rs</code>, and the automatic setup in <code>core/crates/vpnd/src/daemon/warp_setup.rs</code></li>
   <li>Kill switch lookups: <code>DOH</code> in <code>core/crates/vpn-svc/src/lookup.rs</code>, and subscription lookups in <code>core/crates/vpn-core/src/doh.rs</code></li>
   <li>Check services: <code>check_services</code> in <code>core/crates/vpn-core/src/tester.rs</code></li>
+  <li>Decoys: <code>core/crates/vpn-core/src/decoy/relay.rs</code></li>
   <li>Clean Cloudflare addresses: <code>core/crates/vpn-core/src/cfscan.rs</code></li>
   <li>The WARP search TunRay starts by itself: <code>core/crates/vpnd/src/daemon/warp_scout.rs</code></li>
   <li>Update check: <code>ui/src-tauri/src/update.rs</code> and the updater endpoint in <code>ui/src-tauri/tauri.conf.json</code></li>

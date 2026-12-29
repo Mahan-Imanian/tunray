@@ -487,6 +487,9 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
 - Splitting the TLS hello and Hysteria2 port hopping were checked against
   Xray and local test servers, not against a real filter yet. Port hopping
   only works if the server accepts every port in the link's range.
+- Decoys passed against a filter built for testing, on Windows 11 and on Ubuntu
+  22.04. They haven't been tried on a real filtered network, with a real
+  Cloudflare address or over Wi-Fi yet. macOS has no way to send one.
 - **Trust certificate** works for servers over TCP. Hysteria2 links with
   `insecure=1` need a new link with `pinSHA256` or `pcs` from your provider.
 - OpenVPN servers can only have their download speed tested while you're
