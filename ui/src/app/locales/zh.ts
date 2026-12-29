@@ -1422,6 +1422,11 @@ const dict: Record<string, string> = {
   "Real tests move about 100 KB through Cloudflare for each server that answers.": "真实测试会为每个有响应的服务器通过 Cloudflare 传输约 100 KB 数据。",
   "If you have WARP servers, looks for a way through to Cloudflare on its own on a new network or when WARP stops working.": "如果您有 WARP 服务器，在新网络上或 WARP 失效时会自动寻找通往 Cloudflare 的可用路径。",
   "Checks GitHub for a new version when you open TunRay and every 6 hours.": "打开 TunRay 时以及每 6 小时在 GitHub 上检查一次新版本。",
+  "Browsers and most apps": "浏览器和大多数应用",
+  "Games and everything else": "游戏和其他一切",
+  "{n} at once": "同时 {n} 个",
+  "{n} shortcuts": "{n} 个快捷键",
+  "What TunRay sends": "TunRay 会发送什么",
 }
 
 export default dict

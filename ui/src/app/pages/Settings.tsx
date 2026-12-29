@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { animate, motion } from 'motion/react'
 import { toast } from 'sonner'
 import { ERROR_MS } from '../notify'
 import { isTauri, openLink, revealReport, setAutostart, setTraySpeed } from '../backend'
 import { UpdateCard } from '../UpdateUI'
 import { useUpdates } from '../updates'
-import { Cable, Cpu, EyeOff, FileDown, Gauge, Heart, Info, Keyboard, Lock, Monitor, Plug, Route, Rss, ShieldCheck, SlidersHorizontal, Waypoints } from 'lucide-react'
+import { Cable, Check, Cpu, EyeOff, FileDown, Gauge, Heart, Info, Keyboard, Lock, Minus, Monitor, Plug, Route, Rss, ShieldCheck, SlidersHorizontal, Waypoints } from 'lucide-react'
 import { Choice, StateGlyph } from '../controls'
 import { MODE_LABEL, modeOf, type PageCtx } from './common'
 import { Picker } from '../Picker'
@@ -19,35 +20,33 @@ import { DirectTest } from './DirectTest'
 import { GlobalShortcuts } from './Hotkeys'
 import { BackupRows } from './Backup'
 import { Group, Row, Rows, Toggle } from './SettingsParts'
-import { PAGE_NAME, openSettingsAt, useSettingsAt, type SettingsPage } from './settingsIndex'
+import { PAGE_NAME, openSettingsAt, useSettingsAt, type At, type SettingsPage } from './settingsIndex'
 import logo from '../../assets/tunray.png'
 import type { Fragment, Settings as SettingsT } from '../types'
-import { LANGS, setLang, t, useLang } from '../i18n'
+import { countryName, LANGS, setLang, t, useLang } from '../i18n'
 import { SYSTEM } from '../system'
 import { turnOnVpn } from '../vpnService'
 import { setReduceMotion, useReduceMotion } from '../motion'
 import { setThemePref, useThemePref, type ThemePref } from '../theme'
 
-/** The pages, in the groups the list shows them in. */
-const NAV: [SettingsPage, typeof Cpu][][] = [
-  [
-    ['general', SlidersHorizontal],
-    ['connection', Waypoints],
-    ['ports', Cable],
-    ['switching', Route],
-    ['subscriptions', Rss],
-  ],
-  [
-    ['testing', Gauge],
-    ['censorship', EyeOff],
-    ['engine', Cpu],
-  ],
-  [
-    ['privacy', Lock],
-    ['keyboard', Keyboard],
-    ['about', Info],
-  ],
+/** The sections, top to bottom. */
+const NAV: [SettingsPage, typeof Cpu][] = [
+  ['general', SlidersHorizontal],
+  ['connection', Waypoints],
+  ['ports', Cable],
+  ['switching', Route],
+  ['subscriptions', Rss],
+  ['testing', Gauge],
+  ['censorship', EyeOff],
+  ['engine', Cpu],
+  ['privacy', Lock],
+  ['keyboard', Keyboard],
+  ['about', Info],
 ]
+
+// Kept between visits, so Settings opens where it was left.
+let lastTop = 0
+let shown: At | null = null
 
 const shortcuts = (): [string[], string][] => [
   [['Ctrl', 'K'], t('Search or run any command')],
@@ -164,7 +163,7 @@ function FragmentFields({ value, disabled, onSave }: { value: Fragment; disabled
 }
 
 /** A whole number in a range. A value outside it stays in the field with the reason, and Esc brings the saved one back. */
-function NumberField({ label, value, min, max, hint, unit, disabled, onCommit }: { label: string; value: number | null; min: number; max: number; hint: string; unit?: string; disabled: boolean; onCommit: (v: number) => void }) {
+function NumberField({ label, value, min, max, hint, unit, before, disabled, onCommit }: { label: string; value: number | null; min: number; max: number; hint: string; unit?: string; before?: string; disabled: boolean; onCommit: (v: number) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
   const [bad, setBad] = useState(false)
   const id = useId()
@@ -181,7 +180,8 @@ function NumberField({ label, value, min, max, hint, unit, disabled, onCommit }:
   }
   return (
     <span className="num-field">
-      <span className={`field ${unit ? 'hours' : 'port'}`}>
+      <label className={`field ${unit ? 'hours' : 'port'}`}>
+        {before && <span className="pre" aria-hidden>{before}</span>}
         <input
           inputMode="numeric"
           value={draft ?? String(value ?? '')}
@@ -201,7 +201,7 @@ function NumberField({ label, value, min, max, hint, unit, disabled, onCommit }:
           }}
         />
         {unit && <span aria-hidden>{unit}</span>}
-      </span>
+      </label>
       {bad && (
         <small id={id} role="alert">
           {hint}
@@ -216,7 +216,7 @@ function BypassField({ value, disabled, onCommit }: { value: string; disabled: b
   return (
     <textarea
       className="bypass"
-      rows={2}
+      rows={1}
       spellCheck={false}
       disabled={disabled}
       aria-label={t('Windows proxy exceptions')}
@@ -265,9 +265,9 @@ function ThemePicker() {
     ['dark', t('Dark')],
   ]
   return (
-    <div className="themes" role="radiogroup" aria-label={t('Theme')} onKeyDown={tileKeys}>
+    <div className="tiles themes" role="radiogroup" aria-label={t('Theme')} onKeyDown={tileKeys}>
       {items.map(([id, label]) => (
-        <button key={id} type="button" className={`theme-opt ${id}`} role="radio" aria-checked={pref === id} tabIndex={pref === id ? 0 : -1} onClick={() => setThemePref(id)}>
+        <button key={id} type="button" className={`tile theme-opt ${id}`} role="radio" aria-checked={pref === id} tabIndex={pref === id ? 0 : -1} onClick={() => setThemePref(id)}>
           <ThemePreview theme={id} />
           <span>{label}</span>
         </button>
@@ -293,7 +293,7 @@ const secs = (v: number) => `\u2066${v} s\u2069`
 function Slider({ label, value, min, max, display, onCommit, disabled }: { label: string; value: number; min: number; max: number; display: (v: number) => string; onCommit: (v: number) => void; disabled?: boolean }) {
   const [draft, setDraft] = useState<number | null>(null)
   const v = draft ?? value
-  const pct = ((v - min) / (max - min)) * 100
+  const share = (v - min) / (max - min)
   const commit = () => {
     if (draft != null && draft !== value) onCommit(draft)
     setDraft(null)
@@ -309,7 +309,7 @@ function Slider({ label, value, min, max, display, onCommit, disabled }: { label
         disabled={disabled}
         aria-label={label}
         aria-valuetext={display(v)}
-        style={{ ['--pct' as string]: `${pct}%` }}
+        style={{ ['--at' as string]: `calc(2px + (100% - 4px) * ${share})` }}
         onChange={(e) => setDraft(Number(e.target.value))}
         onPointerUp={commit}
         onKeyUp={commit}
@@ -357,27 +357,69 @@ function PrivacyFacts() {
       ],
     ],
   ]
-  return facts.map(([title, list]) => (
-    <Group key={title} title={title}>
-      <ul className="facts">
-        {list.map(([text, page]) => (
-          <li key={text}>
-            <span>{text}</span>
-            {page && (
-              <button type="button" className="fact-go" onClick={() => openSettingsAt(page)}>
-                {t('Change')}
-              </button>
-            )}
-          </li>
+  return (
+    <Group title={t('What TunRay sends')}>
+      <dl className="facts">
+        {facts.map(([title, list]) => (
+          <div key={title}>
+            <dt>{title}</dt>
+            <dd>
+              {list.map(([text, page]) => (
+                <p key={text}>
+                  {text}
+                  {page && (
+                    <>
+                      {' '}
+                      <button type="button" className="fact-go" aria-label={`${t('Change')}: ${PAGE_NAME[page]()}`} onClick={() => openSettingsAt(page)}>
+                        {t('Change')}
+                      </button>
+                    </>
+                  )}
+                </p>
+              ))}
+            </dd>
+          </div>
         ))}
-      </ul>
+      </dl>
     </Group>
-  ))
+  )
+}
+
+/** The list of sections. It keeps the current one itself, so scrolling redraws the list and not the page. */
+function SectionList({ now, start, track }: { now: Record<SettingsPage, string | null>; start: SettingsPage; track: RefObject<(id: SettingsPage) => void> }) {
+  const lang = useLang()
+  const [here, setHere] = useState(start)
+  useLayoutEffect(() => {
+    track.current = setHere
+  }, [track])
+  // In a narrow window the sections are one row that scrolls sideways.
+  const row = useRef<HTMLElement>(null)
+  useEdges(row, lang)
+  useEffect(() => {
+    const el = row.current
+    const cur = el?.querySelector<HTMLElement>('[aria-current]')
+    if (el && cur && el.scrollWidth > el.clientWidth) el.scrollTo({ left: cur.offsetLeft - el.offsetLeft - (el.clientWidth - cur.offsetWidth) / 2, behavior: 'smooth' })
+  }, [here])
+  return (
+    <nav className="set-nav" ref={row} aria-label={t('Settings sections')}>
+      {NAV.map(([id, Icon]) => (
+        <button key={id} type="button" aria-current={here === id ? 'location' : undefined} onClick={() => openSettingsAt(id)}>
+          {here === id && <motion.span layoutId="set-at" layoutDependency={here} className="at" transition={{ type: 'spring', visualDuration: 0.25, bounce: 0 }} />}
+          <Icon size={18} aria-hidden />
+          <span className="nt">
+            <b>{PAGE_NAME[id]()}</b>
+            {now[id] && <small>{now[id]}</small>}
+          </span>
+        </button>
+      ))}
+    </nav>
+  )
 }
 
 export default function Settings({ ctx }: { ctx: PageCtx }) {
   const lang = useLang()
   const reduceMotion = useReduceMotion()
+  const theme = useThemePref()
   const { settings, save, reload } = useSettings(ctx)
   const [draft, setProbe] = useState<string | null>(null)
   const probe = draft ?? settings?.probe_url ?? ''
@@ -399,30 +441,74 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
   const disabled = !settings || ctx.engineDown
   const killUsable = mode === 'vpn' && !vpnMissing
 
-  // Each page starts at its top, or at the setting something opened, which shows itself for a moment.
+  const track = useRef<(id: SettingsPage) => void>(() => {})
+  // Where the page was sent. The list shows that section until the page is scrolled away from there.
+  const sent = useRef<number | null>(null)
+  const glide = useRef<{ stop: () => void } | null>(null)
+
   useEffect(() => {
     const root = scroller.current
     if (!root) return
-    root.scrollTop = 0
+    const pick = () => {
+      lastTop = root.scrollTop
+      if (sent.current != null) {
+        if (glide.current || Math.abs(root.scrollTop - sent.current) < 2) return
+        sent.current = null
+      }
+      const max = root.scrollHeight - root.clientHeight
+      // The line that decides moves down over the last screen, so the short sections at the end get their turn too.
+      const line = root.scrollTop + 120 + (root.clientHeight - 120) * Math.max(0, 1 - (max - root.scrollTop) / root.clientHeight)
+      let now: SettingsPage = 'general'
+      for (const [id] of NAV) {
+        const el = root.querySelector<HTMLElement>(`#sec-${id}`)
+        if (el && el.offsetTop - root.offsetTop <= line) now = id
+      }
+      track.current(now)
+    }
+    const take = () => {
+      glide.current?.stop()
+      glide.current = null
+    }
+    root.addEventListener('scroll', pick, { passive: true })
+    for (const e of ['wheel', 'pointerdown', 'keydown'] as const) root.addEventListener(e, take, { passive: true })
+    return () => {
+      glide.current?.stop()
+      root.removeEventListener('scroll', pick)
+      for (const e of ['wheel', 'pointerdown', 'keydown'] as const) root.removeEventListener(e, take)
+    }
+  }, [])
+
+  // Glides to the section or setting that was asked for, and marks a setting for a moment.
+  useLayoutEffect(() => {
+    const root = scroller.current
+    if (!root) return
+    const first = !root.dataset.ready
+    root.dataset.ready = 'true'
+    if (shown === at) {
+      if (first) root.scrollTop = lastTop
+      return
+    }
+    shown = at
     const el = at.row ? root.querySelector<HTMLElement>(`#set-${at.row}`) : null
+    const to = el ?? root.querySelector<HTMLElement>(`#sec-${at.page}`)
+    if (!to) return
+    const top = to.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop
+    const goal = Math.max(0, Math.min(root.scrollHeight - root.clientHeight, el ? top - (root.clientHeight - el.offsetHeight) / 2 : at.page === 'general' ? 0 : top - 20))
+    glide.current?.stop()
+    glide.current = null
+    sent.current = goal
+    track.current(at.page)
+    if (first || reduceMotion) root.scrollTop = goal
+    else glide.current = animate(root.scrollTop, goal, { duration: Math.min(0.6, 0.3 + Math.abs(goal - root.scrollTop) / 12000), ease: [0.2, 0, 0, 1], onUpdate: (y) => (root.scrollTop = y), onComplete: () => (glide.current = null) })
     if (!el) return
-    el.scrollIntoView({ block: 'center' })
     el.classList.add('found')
     const done = setTimeout(() => el.classList.remove('found'), 1600)
     return () => {
       clearTimeout(done)
       el.classList.remove('found')
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- turning motion on or off must not move the page
   }, [at])
-
-  // In a narrow window the pages are one row that scrolls sideways.
-  const chips = useRef<HTMLElement>(null)
-  useEdges(chips, lang)
-  useEffect(() => {
-    const el = chips.current
-    const cur = el?.querySelector<HTMLElement>('[aria-current]')
-    if (el && cur && el.scrollWidth > el.clientWidth) el.scrollTo({ left: cur.offsetLeft - el.offsetLeft - (el.clientWidth - cur.offsetWidth) / 2, behavior: 'smooth' })
-  }, [at.page])
 
   const setMode = async (m: 'ports' | 'system' | 'vpn') => {
     if (blocked && m !== 'vpn') return
@@ -440,12 +526,14 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
   const subs = ctx.snap?.subs ?? []
   const ownProbe = !!settings && !PROBES.some((pr) => pr.url === settings.probe_url)
 
-  const modes: ['ports' | 'system' | 'vpn', typeof Plug, string][] = [
-    ['ports', Plug, t('Only apps you point at the local ports. Windows settings stay as they are.')],
-    ['system', Monitor, t('Sets the Windows proxy, so browsers and most apps use it. Your old setting comes back when you disconnect, even after a crash.')],
+  // The number is how many of the three kinds of app the mode reaches.
+  const modes: ['ports' | 'system' | 'vpn', typeof Plug, 1 | 2 | 3, string][] = [
+    ['ports', Plug, 1, t('Only apps you point at the local ports. Windows settings stay as they are.')],
+    ['system', Monitor, 2, t('Sets the Windows proxy, so browsers and most apps use it. Your old setting comes back when you disconnect, even after a crash.')],
     [
       'vpn',
       ShieldCheck,
+      3,
       otherVpn
         ? t("Every app, through a virtual adapter. {name} is on, and if its firewall or kill switch is on too, VPN mode won't start.", { name: otherVpn.name })
         : vpnMissing
@@ -520,21 +608,26 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
     connection: () => (
       <>
         <Group title={t('Who uses the connection')}>
-          <div className="srows" id="set-mode" role="radiogroup" aria-label={t('Who uses the connection')} onKeyDown={tileKeys}>
-            {modes.map(([id, Icon, text]) => (
-              <button key={id} type="button" className="srow mode-opt" role="radio" tabIndex={mode === id ? 0 : -1} aria-checked={mode === id} disabled={ctx.engineDown || (blocked && mode !== id)} onClick={() => mode !== id && void setMode(id)}>
-                <span className="mode-ic" aria-hidden>
-                  <Icon size={18} />
-                </span>
-                <span className="srow-t">
+          <div className="tiles" id="set-mode" role="radiogroup" aria-label={t('Who uses the connection')} onKeyDown={tileKeys}>
+            {modes.map(([id, Icon, reach]) => (
+              <button key={id} type="button" className="tile mode-opt" role="radio" tabIndex={mode === id ? 0 : -1} aria-checked={mode === id} disabled={ctx.engineDown || (blocked && mode !== id)} onClick={() => mode !== id && void setMode(id)}>
+                <span className="mode-h">
+                  <Icon size={20} aria-hidden />
                   <b>{MODE_LABEL[id]}</b>
-                  <small>{text}</small>
                 </span>
-                <i className="mode-dot" aria-hidden />
+                <span className="mode-reach">
+                  {[t('Apps you set up'), t('Browsers and most apps'), t('Games and everything else')].map((who, i) => (
+                    <span key={who} className={i < reach ? undefined : 'no'}>
+                      {i < reach ? <Check size={14} strokeWidth={2.5} aria-hidden /> : <Minus size={14} aria-hidden />}
+                      {who}
+                    </span>
+                  ))}
+                </span>
               </button>
             ))}
           </div>
-          {blocked && <p className="set-note">{t('Disconnect first to change the mode.')}</p>}
+          <p className="set-note">{blocked ? t('Disconnect first to change the mode.') : modes.find(([id]) => id === mode)?.[3]}</p>
+          {mode !== 'vpn' && (otherVpn || vpnMissing) && <p className="set-note">{MODE_LABEL.vpn}: {modes[2][3]}</p>}
         </Group>
         <Group title={t('Kill switch')}>
           <Rows>
@@ -574,14 +667,18 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
     ports: () => (
       <>
         <Group>
-          <Rows>
-            <Row id="socks" title={t('SOCKS5 port')} desc={t('For apps with a SOCKS proxy setting, like Telegram.')}>
-              <NumberField label={t('SOCKS5 port')} min={1024} max={65535} hint={t('Use a port from 1024 to 65535')} value={settings?.socks_port ?? 10880} disabled={disabled} onCommit={(v) => put({ socks_port: v }, t('Port saved'))} />
-            </Row>
-            <Row id="http" title={t('HTTP port')} desc={t('For browsers, terminals and apps with an HTTP proxy setting.')}>
-              <NumberField label={t('HTTP port')} min={1024} max={65535} hint={t('Use a port from 1024 to 65535')} value={settings?.http_port ?? 10881} disabled={disabled} onCommit={(v) => put({ http_port: v }, t('Port saved'))} />
-            </Row>
-          </Rows>
+          <div className="tiles">
+            <div className="tile port-tile" id="set-socks">
+              <b>{t('SOCKS5 port')}</b>
+              <small>{t('For apps with a SOCKS proxy setting, like Telegram.')}</small>
+              <NumberField before="127.0.0.1:" label={t('SOCKS5 port')} min={1024} max={65535} hint={t('Use a port from 1024 to 65535')} value={settings?.socks_port ?? 10880} disabled={disabled} onCommit={(v) => put({ socks_port: v }, t('Port saved'))} />
+            </div>
+            <div className="tile port-tile" id="set-http">
+              <b>{t('HTTP port')}</b>
+              <small>{t('For browsers, terminals and apps with an HTTP proxy setting.')}</small>
+              <NumberField before="127.0.0.1:" label={t('HTTP port')} min={1024} max={65535} hint={t('Use a port from 1024 to 65535')} value={settings?.http_port ?? 10881} disabled={disabled} onCommit={(v) => put({ http_port: v }, t('Port saved'))} />
+            </div>
+          </div>
         </Group>
         <Group title={t('Who may use them')}>
           <Rows>
@@ -679,17 +776,17 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
               onChange={(v) => put({ check_flow: v })}
             />
             <Row id="probe" stack title={t('Test address')} desc={t('A tiny page fetched through each server to see if it answers. If one is blocked where you are, pick another.')}>
-              <div className="probes" role="radiogroup" aria-label={t('Test address')} onKeyDown={tileKeys}>
+              <div className="tiles probes" role="radiogroup" aria-label={t('Test address')} onKeyDown={tileKeys}>
                 {PROBES.map((pr) => {
                   const on = draft == null && settings?.probe_url === pr.url
                   return (
-                    <button key={pr.id} type="button" className="probe-opt" role="radio" aria-checked={on} disabled={disabled} onClick={() => settings && !on && save({ ...settings, probe_url: pr.url }, t('Testing through {name}', { name: pr.name })).then((ok) => ok && setProbe(null))}>
+                    <button key={pr.id} type="button" className="tile probe-opt" role="radio" aria-checked={on} disabled={disabled} onClick={() => settings && !on && save({ ...settings, probe_url: pr.url }, t('Testing through {name}', { name: pr.name })).then((ok) => ok && setProbe(null))}>
                       <b>{pr.name}</b>
                       <small>{pr.host}</small>
                     </button>
                   )
                 })}
-                <button type="button" className="probe-opt" role="radio" aria-checked={ownProbe || draft != null} disabled={disabled} onClick={() => setProbe(probe || 'https://')}>
+                <button type="button" className="tile probe-opt" role="radio" aria-checked={ownProbe || draft != null} disabled={disabled} onClick={() => setProbe(probe || 'https://')}>
                   <b>{t('Custom')}</b>
                   <small>{ownProbe ? probeHost(settings.probe_url) : t('your own address')}</small>
                 </button>
@@ -988,6 +1085,21 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
       </>
     ),
   }
+  const rules = settings?.switching
+  // What each section is set to, shown under its name in the list.
+  const now: Record<SettingsPage, string | null> = {
+    general: `${{ system: t('System'), light: t('Light'), dark: t('Dark') }[theme]} · ${LANGS.find((l) => l.id === lang)?.name}`,
+    connection: MODE_LABEL[mode],
+    ports: settings && `${settings.socks_port} · ${settings.http_port}`,
+    switching: settings && (settings.auto_switch === false ? t('Off') : rules?.countries === 'same' ? t('Same country') : rules?.countries === 'only' ? rules.country_list.map((c) => countryName(c) ?? c).join(', ') || t('Only these') : t('Any country')),
+    subscriptions: subs.length === 1 ? subs[0].name : subs.length ? t('{n} subscriptions', { n: subs.length }) : t('Not set'),
+    testing: settings && `${t('{n} at once', { n: settings.test_concurrency })} · ${secs(settings.test_timeout_secs)}`,
+    censorship: settings && (settings.fragment || settings.ff ? t('For every server') : (settings.try_splits ?? true) ? t('Automatic') : t('Off')),
+    engine: core ? `Xray ${core.version}` : t('Engine not reached'),
+    privacy: t('On this PC'),
+    keyboard: t('{n} shortcuts', { n: shortcuts().length }),
+    about: t('Version {v}', { v: upd?.current ?? __APP_VERSION__ }),
+  }
   const lead: Partial<Record<SettingsPage, string>> = {
     ports: t('Where apps on this PC reach the connection. They stay the same when you switch servers.'),
     switching: t('Where TunRay may take your connection when it changes the server by itself. A server you pick yourself always connects.'),
@@ -1000,26 +1112,19 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
       <div className="set-body">
         <div className="set-side">
           <h1>{t('Settings')}</h1>
-          <nav className="set-nav" ref={chips} aria-label={t('Settings sections')}>
-            {NAV.map((group, i) => (
-              <div key={i} className="set-nav-g">
-                {group.map(([id, Icon]) => (
-                  <button key={id} type="button" aria-current={at.page === id ? 'page' : undefined} onClick={() => openSettingsAt(id)}>
-                    <Icon size={16} aria-hidden />
-                    {PAGE_NAME[id]()}
-                  </button>
-                ))}
-              </div>
-            ))}
-          </nav>
+          <SectionList now={now} start={at.page} track={track} />
         </div>
         <div className="set-scroll" ref={scroller}>
-          <div className="set-col" key={at.page}>
-            <header className="set-top">
-              <h2>{PAGE_NAME[at.page]()}</h2>
-              {lead[at.page] && <p>{lead[at.page]}</p>}
-            </header>
-            {pages[at.page]()}
+          <div className="set-col">
+            {NAV.map(([id]) => (
+              <section key={id} className="set-sec" id={`sec-${id}`} aria-labelledby={`sec-${id}-h`}>
+                <header className="set-top">
+                  <h2 id={`sec-${id}-h`}>{PAGE_NAME[id]()}</h2>
+                  {lead[id] && <p>{lead[id]}</p>}
+                </header>
+                {pages[id]()}
+              </section>
+            ))}
           </div>
         </div>
       </div>

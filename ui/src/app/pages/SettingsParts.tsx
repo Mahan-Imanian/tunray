@@ -69,7 +69,7 @@ export function Row({ stack, children, ...p }: RowText & { stack?: boolean; chil
 export function Toggle({ checked, onChange, disabled, ...p }: RowText & { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
     <div
-      className={`srow${p.nested ? ' nested' : ''}`}
+      className={`srow${p.nested ? ' nested' : ''}${disabled ? '' : ' flip'}`}
       id={p.id && `set-${p.id}`}
       aria-disabled={p.off || undefined}
       onClick={(e) => {

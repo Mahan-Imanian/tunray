@@ -58,12 +58,12 @@ export const settingsList = (): { id: string; page: SettingsPage; name: string; 
   { id: 'update', page: 'about', name: t('Version and updates'), words: 'version update about' },
 ]
 
-/** Where Settings is, kept between visits. `row` is set when something opened one setting. */
-type At = { page: SettingsPage; row: string | null }
+/** What Settings was last asked to show. `row` is set when it was one setting. */
+export type At = { page: SettingsPage; row: string | null }
 let at: At = { page: 'general', row: null }
 const listeners = new Set<() => void>()
 
-/** Takes a page or a single setting. */
+/** Takes a section or a single setting. */
 export function openSettingsAt(target: string) {
   const one = settingsList().find((s) => s.id === target)
   at = one ? { page: one.page, row: one.id } : { page: target in PAGE_NAME ? (target as SettingsPage) : 'general', row: null }

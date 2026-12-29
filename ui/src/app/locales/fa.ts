@@ -1422,6 +1422,11 @@ const dict: Record<string, string> = {
   "Real tests move about 100 KB through Cloudflare for each server that answers.": "تست‌های واقعی برای هر سروری که جواب بدهد حدود 100 کیلوبایت از طریق Cloudflare جابه‌جا می‌کنند.",
   "If you have WARP servers, looks for a way through to Cloudflare on its own on a new network or when WARP stops working.": "اگر سرور WARP داشته باشید، در شبکهٔ تازه یا وقتی WARP از کار می‌افتد، خودش دنبال راهی به Cloudflare می‌گردد.",
   "Checks GitHub for a new version when you open TunRay and every 6 hours.": "وقتی TunRay را باز می‌کنید و هر 6 ساعت یک بار، نسخهٔ جدید را در GitHub بررسی می‌کند.",
+  "Browsers and most apps": "مرورگرها و بیشتر برنامه‌ها",
+  "Games and everything else": "بازی‌ها و هر چیز دیگر",
+  "{n} at once": "{n} همزمان",
+  "{n} shortcuts": "{n} میانبر",
+  "What TunRay sends": "TunRay چه چیزی می‌فرستد",
 }
 
 export default dict
