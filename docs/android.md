@@ -47,6 +47,9 @@ Android asks you to allow installs from the app you open the APK with.
   phone with neither shows the pins and the colours, without the lines.
 - Nothing on the map moves while you stay connected or disconnected. With
   **Reduce motion** on, the pictures of the other states stand still too.
+- The country in use has a large pin whose ring shows the state. The others have a
+  small one with the flag and the delay, and a tap connects to the fastest server
+  there. Where there's no room for the delay, only the flag shows.
 - The map shows the country sites see a server in, once a test has read it. Until
   then it goes by the server's name or address.
 - While TunRay connects, a card shows your phone, the server and the internet. A
@@ -61,7 +64,8 @@ Android asks you to allow installs from the app you open the APK with.
 - **Test all**, **Speed test**, **Update** and **Apps** are one tap each. While
   you use a WARP server, **New IP** takes the place of **Update**.
 - **Quick switch** has your fastest servers, with **Fastest** first unless
-  **Connect** already goes there. Phones with a low screen show only the row of
+  **Connect** already goes there. Each card shows the shape of the server's
+  country. Phones with a low screen show only the row of
   servers, or leave it out. Where it is left out, **Fastest** takes the place of
   **Apps**, which is also under **Rules**.
 - The pill at the top shows what is left of your plan when your provider says.
