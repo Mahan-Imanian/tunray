@@ -761,7 +761,8 @@ working. **Overview** shows the addresses to copy.
 
 ## Finding your way in Settings
 
-Settings opens one page at a time, picked from the list on the left. The **i**
+Settings is one page that scrolls from **General** to **About**. The list on the
+left follows along, and a click on a section glides there. The **i**
 next to a setting explains it in full. <kbd>Ctrl</kbd> <kbd>K</kbd> finds a
 setting by name and opens it, along with servers, countries and commands.
 
