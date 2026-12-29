@@ -11,7 +11,13 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.painterResource
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -96,9 +102,13 @@ class Notes {
 
 val LocalNotes = staticCompositionLocalOf<Notes?> { null }
 
+/** Closing takes its time to start and to land, so the eye can follow the message home. */
+private val Home = CubicBezierEasing(.45f, 0f, .1f, 1f)
+private const val HOMEWARD = 440
+
 /**
- * Shows the messages as part of what's already there: at the [top] one unfolds from TunRay's mark, elsewhere one rises out
- * of the edge below it. [inside] keeps its words clear of that edge. A tap or a swipe sends it back.
+ * Shows the messages as part of what's already there: at the [top] one unfolds from TunRay's mark and folds back into it,
+ * elsewhere one rises out of the edge below it. [inside] keeps its words clear of that edge. A tap or a swipe sends it back.
  */
 @Composable
 fun NotesHost(notes: Notes, top: Boolean, modifier: Modifier = Modifier, inside: Modifier = Modifier) {
@@ -107,19 +117,20 @@ fun NotesHost(notes: Notes, top: Boolean, modifier: Modifier = Modifier, inside:
     LaunchedEffect(notes.now) { shown = notes.now }
     AnimatedContent(
         shown, modifier, contentAlignment = if (top) Alignment.TopStart else Alignment.BottomCenter, label = "note",
-        transitionSpec = { fadeIn(tween(60)) togetherWith fadeOut(tween(90, 110)) using null },
+        transitionSpec = { fadeIn(tween(60)) togetherWith fadeOut(if (top) tween(80, HOMEWARD) else tween(90, 110)) using null },
     ) { note ->
-        val open = transition.animateFloat({ if (targetState == EnterExitState.Visible) spring(.84f, 420f) else tween(200, easing = Ease) }, "open") { if (it == EnterExitState.Visible) 1f else 0f }
+        val open = transition.animateFloat({ if (targetState == EnterExitState.Visible) spring(.84f, 420f) else if (top) tween(HOMEWARD, easing = Home) else tween(200, easing = Ease) }, "open") { if (it == EnterExitState.Visible) 1f else 0f }
         if (note != null) NoteCard(note, top, open, inside) { notes.clear(note) }
     }
 }
 
-/** A round button's width at the start when [open] is 0, everything at 1. */
-private class Unfold(private val open: Float, private val start: Float, private val round: Float) : Shape {
+/** A round button at the start when [open] is 0, everything at 1. */
+private class Unfold(private val open: Float, private val start: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val wide = (start + (size.width - start) * open).coerceIn(0f, size.width)
         val left = if (layoutDirection == LayoutDirection.Rtl) size.width - wide else 0f
-        return Outline.Rounded(RoundRect(left, 0f, left + wide, size.height, CornerRadius(minOf(round, size.height / 2))))
+        val tall = (start + (size.height - start) * open).coerceIn(0f, size.height)
+        return Outline.Rounded(RoundRect(left, 0f, left + wide, tall, CornerRadius(start / 2)))
     }
 }
 
@@ -130,6 +141,8 @@ private fun NoteCard(note: Note, top: Boolean, open: State<Float>, inside: Modif
     val scope = rememberCoroutineScope()
     val at = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
     var held by remember { mutableStateOf(false) }
+    var high by remember { mutableIntStateOf(0) }
+    val words = Modifier.graphicsLayer { if (top) alpha = (open.value * 2 - 1).coerceIn(0f, 1f) }
     val access = LocalAccessibilityManager.current
     val stay = ((1_900L + 45L * (note.title.length + note.body.orEmpty().length)).coerceIn(2_600, 6_500) + if (note.undo != null) 2_500 else 0)
         .let { access?.calculateRecommendedTimeoutMillis(it, containsIcons = true, containsText = true, containsControls = note.undo != null) ?: it }
@@ -142,12 +155,15 @@ private fun NoteCard(note: Note, top: Boolean, open: State<Float>, inside: Modif
     val bad = note.tone == Tone.Bad
     Row(
         (if (top) Modifier.widthIn(max = 460.dp) else Modifier.widthIn(max = 640.dp).fillMaxWidth())
+            .onSizeChanged { high = it.height }
             .graphicsLayer {
-                translationX = at.value.x
-                translationY = at.value.y + if (top) 0f else (1 - open.value) * size.height
-                alpha = (1 - hypot(at.value.x, at.value.y) / 260.dp.toPx()).coerceIn(0f, 1f)
-                shape = if (top) Unfold(open.value, 48.dp.toPx(), 24.dp.toPx()) else RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-                shadowElevation = 10.dp.toPx()
+                // From wherever a finger left it, the message lands on the mark.
+                val away = if (top) open.value.coerceIn(0f, 1f) else 1f
+                translationX = at.value.x * away
+                translationY = at.value.y * away + if (top) 0f else (1 - open.value) * size.height
+                if (!top) alpha = (1 - hypot(at.value.x, at.value.y) / 260.dp.toPx()).coerceIn(0f, 1f)
+                shape = if (top) Unfold(open.value, 48.dp.toPx()) else RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                shadowElevation = 10.dp.toPx() * if (top) open.value.coerceIn(0f, 1f) else 1f
                 ambientShadowColor = Color.Black.copy(alpha = .5f)
                 spotShadowColor = Color.Black.copy(alpha = .5f)
                 clip = true
@@ -169,7 +185,7 @@ private fun NoteCard(note: Note, top: Boolean, open: State<Float>, inside: Modif
                     onDragStart = { held = true; past = false; moved = at.value; track.resetTracking() }, onDragCancel = ::back,
                     onDragEnd = {
                         val v = track.calculateVelocity()
-                        if (moved.getDistance() > far || hypot(v.x, v.y) > 300.dp.toPx() && v.x * moved.x + v.y * moved.y > 0) scope.launch {
+                        if (moved.getDistance() > far || hypot(v.x, v.y) > 300.dp.toPx() && v.x * moved.x + v.y * moved.y > 0) if (top) onGone() else scope.launch {
                             val way = if (moved.getDistance() > 1f) moved / moved.getDistance() else Offset(0f, 1f)
                             at.animateTo(moved + way * 240.dp.toPx(), tween(150))
                             onGone()
@@ -194,9 +210,13 @@ private fun NoteCard(note: Note, top: Boolean, open: State<Float>, inside: Modif
         Arrangement.spacedBy(if (top) 12.dp else 14.dp), Alignment.CenterVertically,
     ) {
         val ink = if (bad) scheme.error else if (note.tone == Tone.Good) scheme.primary else scheme.onSurface
-        if (top) Glyph(R.drawable.ic_mark, size = 28.dp, tint = if (bad) scheme.error else scheme.onSurface)
+        if (top) Icon(
+            painterResource(R.drawable.ic_mark), null,
+            Modifier.graphicsLayer { translationY = -(high / 2f - 24.dp.toPx()) * (1 - open.value) }.size(grown(28.dp, 1.3f)),
+            if (bad) lerp(scheme.onSurface, scheme.error, open.value.coerceIn(0f, 1f)) else scheme.onSurface,
+        )
         else if (note.icon == Tone.Good.icon) Tick(ink, open) else Glyph(note.icon, size = 24.dp, tint = ink)
-        Column(Modifier.weight(1f, fill = !top).graphicsLayer { if (top) alpha = (open.value * 2 - 1).coerceIn(0f, 1f) }) {
+        Column(Modifier.weight(1f, fill = !top).then(words)) {
             Text(note.title, color = scheme.onSurface, style = MaterialTheme.typography.titleMedium, maxLines = 4)
             if (note.body != null) Prose(note.body, color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 6)
         }
@@ -212,7 +232,7 @@ private fun NoteCard(note: Note, top: Boolean, open: State<Float>, inside: Modif
             }
             val drain = scheme.primary.copy(alpha = .12f)
             Box(
-                Modifier.squish(press).clip(CircleShape).background(scheme.primary.copy(alpha = .06f)).drawBehind {
+                words.squish(press).clip(CircleShape).background(scheme.primary.copy(alpha = .06f)).drawBehind {
                     val wide = size.width * left.floatValue.coerceIn(0f, 1f)
                     drawRect(drain, Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - wide else 0f, 0f), Size(wide, size.height))
                 }.clickable(press, null, role = Role.Button) { feel.step(); note.undo.invoke(); onGone() }.heightIn(min = 44.dp).padding(horizontal = 20.dp),
