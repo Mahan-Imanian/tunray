@@ -44,6 +44,7 @@ class MapTest {
         for (code in listOf("DE", "NL", "FI", "SE", "FR", "GB", "TR", "IR", "RU", "CN", "US", "CA", "SG", "HK", "JP", "AE", "AU", "BR", "IN", "ZA")) {
             assertNotNull(code, map[code])
             assets.open("flags/${code.lowercase()}.webp").close()
+            assets.open("coins/${code.lowercase()}.webp").close()
         }
     }
 

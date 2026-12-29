@@ -66,8 +66,7 @@ Android asks you to allow installs from the app you open the APK with.
   you use a WARP server, **New IP** takes the place of **Update**.
 - **Quick switch** has your fastest servers, with **Fastest** first unless
   **Connect** already goes there. Each one is the flag of its country with the
-  delay under it. Every country comes once before a second server of the same
-  country, which goes by its own name. Phones with a low screen show only the row
+  delay under it, and every country comes once, with its fastest server. Phones with a low screen show only the row
   of flags, or leave it out. Where it is left out, **Fastest** takes the place of
   **Apps**, which is also under **Rules**.
 - The pill at the top shows what is left of your plan when your provider says.

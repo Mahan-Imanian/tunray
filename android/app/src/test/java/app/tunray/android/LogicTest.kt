@@ -334,13 +334,10 @@ class LogicTest {
     }
 
     @Test
-    fun `Quick switch names every country before it repeats one`() {
+    fun `Quick switch has every country once, with its fastest server`() {
         fun at(id: String, land: String, ms: Int) = Server(id, id, country = land, real = Outcome("ok", ms))
         val many = (1..9).map { at("de$it", "DE", 50 + it) } + at("nl", "NL", 300) + at("fi", "FI", 400)
         val shown = quickOf(many, setOf("de1")).map { it.id }
-        assertEquals(8, shown.size)
-        assertEquals("de2", shown.first())
-        assertTrue(shown.containsAll(listOf("nl", "fi")))
-        assertFalse("de1" in shown)
+        assertEquals(listOf("de2", "nl", "fi"), shown)
     }
 }

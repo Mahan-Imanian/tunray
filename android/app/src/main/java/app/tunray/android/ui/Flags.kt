@@ -34,6 +34,12 @@ private val flags = LruCache<String, ImageBitmap>(96)
 internal fun flagOf(context: Context, code: String?): ImageBitmap? = if (code == null) null else flags[code]
     ?: runCatching { context.assets.open("flags/${code.lowercase()}.webp").use(BitmapFactory::decodeStream).asImageBitmap() }.getOrNull()?.also { flags.put(code, it) }
 
+private val coins = LruCache<String, ImageBitmap>(48)
+
+/** The square flag, for a coin. Its signs are placed so that the circle doesn't cut them. */
+internal fun coinOf(context: Context, code: String): ImageBitmap? = coins[code]
+    ?: runCatching { context.assets.open("coins/${code.lowercase()}.webp").use(BitmapFactory::decodeStream).asImageBitmap() }.getOrNull()?.also { coins.put(code, it) }
+
 /** A country's flag, flat and with soft corners, or the same shape with a globe while the country isn't known. [width] sets its size. */
 @Composable
 fun Flag(country: String?, width: Dp, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant, unknown: Int = R.drawable.ic_globe_alt) {

@@ -169,7 +169,7 @@ internal fun round(ms: Int, on: Boolean): State<Float>? {
 @Composable
 private fun rememberCoin(code: String): ImageBitmap? {
     val context = LocalContext.current
-    return remember(code) { flagOf(context, code) }
+    return remember(code) { coinOf(context, code) }
 }
 
 /**
