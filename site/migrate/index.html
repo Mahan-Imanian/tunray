@@ -6,9 +6,8 @@
 <title>Switch to TunRay from v2rayN, Throne or NekoRay</title>
 <meta name="description" content="Move your servers and subscriptions from v2rayN, Throne, NekoRay or NekoBox to TunRay on Windows. What comes over, what does not, and which mode matches your old setup.">
 <link rel="canonical" href="https://mahan-imanian.github.io/tunray/migrate/">
-<meta name="theme-color" content="#07090a" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
 <link rel="icon" type="image/png" href="../assets/icon-128.png">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="TunRay">
@@ -21,10 +20,10 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../page.css">
 <script>
-  try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
+  try { if (localStorage.getItem("motion") === "off") document.documentElement.dataset.motion = "off"; } catch (e) {}
 </script>
 <script type="application/ld+json">
 {
@@ -40,34 +39,50 @@
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
-  <div class="wrap">
-    <a class="brand" href="../"><img src="../assets/icon-128.png" alt="" width="28" height="28">TunRay</a>
-    <nav class="nav" aria-label="Site">
-      <a href="../#features">Features</a>
+  <div class="bar">
+    <a class="brand" href="../"><img src="../assets/icon-128.png" alt="" width="29" height="29">TunRay</a>
+    <nav class="nav" aria-label="Main">
+      <a href="../#needs">What it does</a>
       <a href="../compare/">Compare</a>
       <a href="../migrate/" aria-current="page">Switch to TunRay</a>
       <a href="../privacy/">Privacy</a>
-      <a href="../#faq">FAQ</a>
+      <a href="../#faq">Questions</a>
     </nav>
     <div class="tools">
-      <button class="icon" id="theme" type="button" aria-label="Switch between light and dark">
-        <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21.75 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9-5.998Z"/></svg>
-        <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386-1.591 1.591M21 12h-2.25m-.386 6.364-1.591-1.591M12 18.75V21m-4.773-4.227-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0Z"/></svg>
-      </button>
-      <a class="icon" href="https://github.com/Mahan-Imanian/tunray" aria-label="TunRay on GitHub">
-        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.58 2 12.23c0 4.52 2.87 8.35 6.84 9.7.5.1.68-.22.68-.49 0-.24-.01-.88-.01-1.73-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.49-1.11-1.49-.91-.64.07-.62.07-.62 1 .07 1.53 1.06 1.53 1.06.89 1.57 2.34 1.12 2.91.85.09-.66.35-1.12.63-1.37-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.04 1.03-2.76-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05A9.36 9.36 0 0 1 12 6.84c.85 0 1.7.12 2.5.34 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.64 1.03 2.76 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.6.69.49A10.24 10.24 0 0 0 22 12.23C22 6.58 17.52 2 12 2Z"/></svg>
-      </a>
-      <a class="btn fill sm" href="https://github.com/Mahan-Imanian/tunray/releases/latest">Download</a>
+      <a class="btn solid" href="https://github.com/Mahan-Imanian/tunray/releases/latest">Download</a>
+      <button class="btn glass" id="menu-button" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="menu"><i></i><i></i></button>
     </div>
   </div>
+  <nav class="menu" id="menu" aria-label="All pages" hidden>
+    <div class="big">
+      <a href="../#needs">What it does</a>
+      <a href="../#start">Get started</a>
+      <a href="../compare/">Compare</a>
+      <a href="../migrate/">Switch to TunRay</a>
+      <a href="../privacy/">Privacy</a>
+    </div>
+    <div class="rest">
+      <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/user-guide.md">User guide</a>
+      <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/troubleshooting.md">Troubleshooting</a>
+      <a href="https://github.com/Mahan-Imanian/tunray/releases">Releases</a>
+      <a href="https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/Mahan-Imanian/tunray/issues">Issues</a>
+      <a href="https://github.com/Mahan-Imanian/tunray">GitHub</a>
+    </div>
+  </nav>
 </header>
 <main id="main">
-<article class="doc">
+<article>
+<div class="cover dark" data-tone="dark">
+<div class="wrap">
 <ol class="crumbs"><li><a href="../">TunRay</a></li><li aria-current="page">Switch to TunRay</li></ol>
 <h1>Switch to TunRay from v2rayN, Throne or NekoRay</h1>
 <p class="lede">TunRay reads the servers and subscriptions you already have in v2rayN, Throne, NekoRay or NekoBox on the same PC. It only reads them, so the other app keeps working and you can go back at any time.</p>
-<p class="meta">For TunRay 0.3.1 on Windows 10 and 11, 64-bit.</p>
-
+<p class="meta">For TunRay 0.2.11 on Windows 10 and 11, 64-bit.</p>
+</div>
+</div>
+<div class="sheet light" data-tone="light">
+<div class="doc">
 <h2 id="install">1. Install TunRay</h2>
 <p>Download the installer from <a href="https://github.com/Mahan-Imanian/tunray/releases/latest">GitHub Releases</a>, or use winget:</p>
 <pre><code>winget install MahanImanian.TunRay</code></pre>
@@ -127,36 +142,39 @@
 <p>Nothing in the other app was changed, so disconnect TunRay and open it again. To remove TunRay, uninstall it from Windows Settings or run <code>winget uninstall MahanImanian.TunRay</code>.</p>
 
 <div class="actions">
-  <a class="btn fill" href="https://github.com/Mahan-Imanian/tunray/releases/latest">Download TunRay</a>
-  <a class="btn soft" href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/user-guide.md">Read the user guide</a>
+  <a class="btn solid" href="https://github.com/Mahan-Imanian/tunray/releases/latest">Download TunRay</a>
+  <a class="btn glass" href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/user-guide.md">Read the user guide</a>
+</div>
+</div>
 </div>
 </article>
 </main>
-<footer>
+<footer class="sheet dark" data-tone="dark">
   <div class="wrap">
-    <div>
-      <a class="brand" href="../"><img src="../assets/icon-128.png" alt="" width="28" height="28">TunRay</a>
-      <p>Made by <a href="https://github.com/Mahan-Imanian">Mahan Imanian</a> and built on Xray-core and OpenVPN. Source available under <a href="https://github.com/Mahan-Imanian/tunray/blob/main/LICENSE">PolyForm Shield&nbsp;1.0.0</a>. Not affiliated with Project X, OpenVPN Inc., v2rayN, NekoRay or Throne.</p>
+    <div class="foot">
+      <div>
+        <p>Made by <a href="https://github.com/Mahan-Imanian">Mahan Imanian</a> and built on Xray-core and OpenVPN. Source available under <a href="https://github.com/Mahan-Imanian/tunray/blob/main/LICENSE">PolyForm Shield&nbsp;1.0.0</a>. Not affiliated with Project X, OpenVPN Inc., v2rayN, NekoRay or Throne.</p>
+      </div>
+      <nav aria-label="Site pages">
+        <a href="../compare/">Compare</a>
+        <a href="../migrate/">Switch to TunRay</a>
+        <a href="../privacy/">Privacy</a>
+      </nav>
+      <nav aria-label="Documentation">
+        <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/user-guide.md">User guide</a>
+        <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/troubleshooting.md">Troubleshooting</a>
+        <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/benchmark.md">Benchmark</a>
+      </nav>
+      <nav aria-label="Project">
+        <a href="https://github.com/Mahan-Imanian/tunray/releases">Releases</a>
+        <a href="https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md">Changelog</a>
+        <a href="https://github.com/Mahan-Imanian/tunray/issues">Issues</a>
+        <button id="motion" type="button" hidden>Pause motion</button>
+      </nav>
     </div>
-    <nav aria-label="Project">
-      <a href="https://github.com/Mahan-Imanian/tunray/releases">Releases</a>
-      <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/user-guide.md">User guide</a>
-      <a href="../compare/">Compare</a>
-      <a href="../migrate/">Switch to TunRay</a>
-      <a href="../privacy/">Privacy</a>
-      <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/benchmark.md">Benchmark</a>
-      <a href="https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md">Changelog</a>
-      <a href="https://github.com/Mahan-Imanian/tunray/issues">Issues</a>
-    </nav>
+    <svg class="mark" viewBox="0 0 1000 206" aria-hidden="true"><text x="-6" y="202" font-size="280" textLength="1012" lengthAdjust="spacingAndGlyphs">TUNRAY</text></svg>
   </div>
 </footer>
-<script>
-document.getElementById("theme").addEventListener("click", function () {
-  var root = document.documentElement;
-  var dark = root.dataset.theme ? root.dataset.theme === "dark" : !matchMedia("(prefers-color-scheme: light)").matches;
-  root.dataset.theme = dark ? "light" : "dark";
-  try { localStorage.setItem("theme", root.dataset.theme); } catch (e) {}
-});
-</script>
+<script src="../site.js"></script>
 </body>
 </html>
