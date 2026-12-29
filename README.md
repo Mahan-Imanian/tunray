@@ -184,6 +184,23 @@ The [user guide](docs/user-guide.md) covers every setting.
 
 ## Features
 
+| | Windows | Linux (beta) | macOS (beta) | Android |
+|---|:---:|:---:|:---:|:---:|
+| VPN for every app | ✓ | ✓ ¹ | ✓ | ✓ |
+| Whole PC, through the system proxy | ✓ | GNOME, KDE | ✓ | – |
+| Local SOCKS5 and HTTP ports | ✓ | ✓ | ✓ | ✓ |
+| Can block traffic if the VPN drops | ✓ | ✓ ¹ | ✓ | ✓ |
+| Cloudflare WARP | ✓ | ✓ | ✓ | ✓ |
+| Splitting the TLS hello | ✓ | ✓ | ✓ | ✓ |
+| Decoy | ✓ | ✓ | – | – |
+| OpenVPN servers | ✓ | ✓ ¹ | ✓ | – |
+| Updates from inside the app | ✓ | Untested | Untested | – |
+
+<sub>¹ With the deb or rpm. The AppImage has no VPN mode.</sub>
+
+The list below describes the Windows app. The pages for [Linux](docs/linux.md),
+[macOS](docs/macos.md) and [Android](docs/android.md) say what differs there.
+
 **Testing**
 - Real-delay tests through Xray, in parallel, with live progress and a Stop
   button. The list re-ranks itself fastest first as results arrive.
