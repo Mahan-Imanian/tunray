@@ -19,22 +19,12 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -46,11 +36,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -74,15 +61,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -91,37 +74,29 @@ import androidx.compose.ui.unit.sp
 import app.tunray.android.I18n
 import app.tunray.android.Lang
 import app.tunray.android.Prefs
-import app.tunray.android.R
 import app.tunray.android.Race
 import app.tunray.android.Status
 import app.tunray.android.byDelay
 import app.tunray.android.countryName
 import app.tunray.android.engine.Server
-import app.tunray.android.flagged
-import app.tunray.android.iso
 import app.tunray.android.land
 import app.tunray.android.ms
-import app.tunray.android.t
 import app.tunray.android.usable
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.ln
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 data class View(val x: Float, val y: Float, val zoom: Float)
 
-/** A country with servers. [nudge] moves its label off whatever is already there, in dp. */
-data class Spot(val country: Country, val server: Server, val nudge: Offset)
+/** A country with servers, and the [side] its pin lies on. Without one there is only room for a coin. */
+data class Spot(val country: Country, val server: Server, val side: Side?)
 
 private const val NEAR = 660f
 private const val NEAR_LOW = 520f
 private const val RADIAN = (2 * PI).toFloat() / World.SIZE
-private val label = Size(74f, 48f)
-
-private val nudges = listOf(Offset(0f, -29f), Offset(0f, 29f), Offset(-52f, 0f), Offset(52f, 0f), Offset(-46f, -28f), Offset(46f, -28f), Offset(-46f, 28f), Offset(46f, 28f))
 
 private const val LOW = 72f
 
@@ -146,31 +121,30 @@ fun frame(here: Country?, spots: List<Pair<Country, Server>>, clear: Rect, from:
     val start = whole.coerceIn(clear.width * 1.1f / World.SIZE, near * RADIAN)
     val tries = listOf(1f, .8f, .64f, .5f, .38f).map { step ->
         val view = View(here.middle.x, here.middle.y, start * step)
-        view to around(view, here, spots, clear, null)
+        view to around(view, here, spots, clear, from)
     }
-    return tries.firstOrNull { it.second.size >= minOf(2, spots.size) } ?: tries.maxBy { it.second.size }
+    return tries.firstOrNull { tried -> tried.second.count { it.side != null } >= minOf(2, spots.size) } ?: tries.maxBy { tried -> tried.second.count { it.side != null } }
 }
 
-/** The countries that have room for a label in [view]. */
+/** The countries that have room for a pin in [view]. */
 private fun around(view: View, here: Country?, spots: List<Pair<Country, Server>>, clear: Rect, from: Country?): List<Spot> =
-    if (here != null) place(view, spots, clear, clear.center, here.box * view.zoom)
-    else place(view, spots, clear, from?.let { clear.center + Offset(it.middle.x - view.x, it.middle.y - view.y) * view.zoom }, Size.Zero)
+    place(view, spots, clear, here?.let { clear.center }, here?.let { it.box * view.zoom } ?: Size.Zero, from?.let { clear.center + Offset(wrapped(it.middle.x - view.x), it.middle.y - view.y) * view.zoom })
 
-private fun place(view: View, spots: List<Pair<Country, Server>>, clear: Rect, pin: Offset?, raised: Size): List<Spot> {
+private fun place(view: View, spots: List<Pair<Country, Server>>, clear: Rect, pin: Offset?, raised: Size, phone: Offset?): List<Spot> {
     val taken = mutableListOf<Rect>()
-    if (pin != null) taken += Rect(pin, 18f)
-    // Labels stay off the raised country too, unless it fills most of the map.
+    if (pin != null) taken += balloon(pin, clear)
+    if (phone != null) taken += Rect(phone, PHONE)
+    // Pins stay off the raised country too, unless it fills most of the map.
     if (pin != null && raised.width < 140) taken += Rect(pin - Offset(raised.width, raised.height) / 2f, raised).deflate(8f)
     val placed = mutableListOf<Spot>()
     for ((country, server) in spots) {
         val at = clear.center + Offset(wrapped(country.middle.x - view.x), country.middle.y - view.y) * view.zoom
-        // A label moves a little to find room, but never so far that it seems to belong to a neighbour.
-        val nudge = nudges.firstOrNull { n ->
-            val box = Rect(at + n - Offset(label.width / 2, label.height / 2), label)
-            clear.contains(at) && box.left >= clear.left && box.right <= clear.right && box.top >= clear.top && box.bottom <= clear.bottom && taken.none { it.overlaps(box) }
-        } ?: continue
-        taken += Rect(at + nudge - Offset(label.width / 2, label.height / 2), label)
-        placed += Spot(country, server, nudge)
+        fun free(box: Rect) = box.left >= clear.left && box.right <= clear.right && box.top >= clear.top && box.bottom <= clear.bottom && taken.none { it.overlaps(box) }
+        val side = Side.entries.firstOrNull { placed.count { p -> p.side != null } < PILLS && clear.contains(at) && free(it.box(at)) }
+        val box = side.box(at)
+        if (side == null && !free(box)) continue
+        taken += box
+        placed += Spot(country, server, side)
     }
     return placed
 }
@@ -194,7 +168,7 @@ private class Name(val text: TextLayoutResult, val at: Offset)
 
 /**
  * Where names go, for the largest countries in sight. A name is whole or left out: nothing cuts it or lies over it, not
- * a label, the ways from [from] to [ends] or the raised country in use, which the panel already names. [size] is in dp.
+ * a pin, the ways from [from] to [ends] or the raised country in use, which the panel already names. [size] is in dp.
  */
 fun nameSpots(map: WorldMap, view: View, here: Country?, from: Country?, ends: List<Country>, spots: List<Spot>, clear: Rect, size: (Country) -> Size): List<Pair<Country, Rect>> {
     fun at(c: Country) = clear.center + Offset(wrapped(c.middle.x - view.x), c.middle.y - view.y) * view.zoom
@@ -203,7 +177,7 @@ fun nameSpots(map: WorldMap, view: View, here: Country?, from: Country?, ends: L
     val raised = Region()
     if (here != null) {
         val pin = at(here)
-        taken += Rect(pin, 16f)
+        taken += balloon(pin, clear)
         val shape = android.graphics.Path()
         here.path.asAndroidPath().transform(Matrix().apply {
             setTranslate(-here.middle.x, -here.middle.y)
@@ -212,11 +186,9 @@ fun nameSpots(map: WorldMap, view: View, here: Country?, from: Country?, ends: L
         }, shape)
         raised.setPath(shape, Region(clear.left.toInt(), clear.top.toInt(), clear.right.toInt(), clear.bottom.toInt()))
     }
+    if (from != null) taken += Rect(at(from), PHONE)
     if (from != null) for (end in ends) for (step in 0..80) taken += Rect(along(at(from), at(end), step / 80f), 4f)
-    for (s in spots) {
-        taken += Rect(at(s.country) + s.nudge - Offset(37f, 17f), Size(74f, 34f))
-        taken += Rect(at(s.country), 5f)
-    }
+    for (s in spots) taken += s.side.box(at(s.country))
     fun free(box: Rect) = box.left >= clear.left && box.right <= clear.right && box.top >= clear.top && box.bottom <= clear.bottom - 4 &&
         taken.none { it.overlaps(box.inflate(3f)) } &&
         !Region(raised).op((box.left - 4).toInt(), (box.top - 11).toInt(), (box.right + 4).toInt(), (box.bottom + 4).toInt(), Region.Op.INTERSECT)
@@ -242,7 +214,7 @@ private fun along(a: Offset, b: Offset, part: Float): Offset {
 
 private fun bend(a: Offset, b: Offset) = (a + b) / 2f - Offset(0f, (b - a).getDistance() * .16f)
 
-private enum class Track { None, Reaching, Open, Broken, Cut }
+internal enum class Track { None, Reaching, Open, Broken, Cut }
 
 /**
  * The countries of the user's servers. The one in use stands out of the land, with a line to it from [home], the country
@@ -286,8 +258,8 @@ fun CountryMap(servers: List<Server>, here: String?, home: String?, race: Race?,
         val others = remember(map, known, country) { spotsOf(map, known, country) }
         // Every test changes the servers. The map only moves for another country, or for more of them while it shows them all.
         val all = if (country == null) others.map { it.first.code }.toSet() else null
-        val view = remember(map, country, clear, from, fan, all) { frame(country, others, clear, from.takeIf { fan }).first }
-        val spots = remember(view, others, clear, from, fan) { around(view, country, others, clear, from.takeIf { fan }) }
+        val view = remember(map, country, clear, from, fan, all) { frame(country, others, clear, from.takeIf { fan || country != null }).first }
+        val spots = remember(view, others, clear, from, fan) { around(view, country, others, clear, from.takeIf { fan || country != null }) }
         val density = LocalDensity.current.density
         val shot = Shot(view, clear, IntSize(constraints.maxWidth, constraints.maxHeight), density, ink.dark, country?.code)
         var scene by remember { mutableStateOf(MapArt.kept(shot)) }
@@ -384,25 +356,14 @@ fun CountryMap(servers: List<Server>, here: String?, home: String?, race: Race?,
         // Large text can leave only a strip of the map, with no room for pins.
         if (clear.height < LOW) return@BoxWithConstraints
         if (from != null && fan) Fan(spots, race, { place(from) }, ::place)
-        if (country != null) Here(way, from == null, pin)
+        val near by remember(from, country) { derivedStateOf { from != null && country != null && (place(from) - place(country)).getDistance() < 40 } }
+        val inside by remember(from, clear) { derivedStateOf { from != null && clear.deflate(PHONE).contains(place(from)) } }
+        if (from != null && inside && !near && (fan || country != null && way != Track.None)) Phone(if (way == Track.Cut) bad else if (way == Track.Broken) ink.slow else scheme.primary) { place(from) * density }
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Box(Modifier.fillMaxSize()) {
-                val dot = scheme.onSurface
-                val ground = scheme.background
-                Canvas(Modifier.fillMaxSize()) {
-                    for (spot in spots) {
-                        val at = place(spot.country) * density
-                        drawLine(dot, at, at + spot.nudge * density, 1.dp.toPx(), alpha = settled())
-                        drawCircle(ground, 4.5f.dp.toPx(), at, alpha = settled())
-                        drawCircle(dot, 3.dp.toPx(), at, alpha = settled())
-                    }
-                }
-                for (spot in spots) key(spot.country.code) {
-                    Label(spot, race, Modifier.absoluteOffset {
-                        val at = (place(spot.country) + spot.nudge - Offset(label.width / 2, label.height / 2)) * density
-                        IntOffset(at.x.roundToInt(), at.y.roundToInt())
-                    }.graphicsLayer { alpha = settled() }) { onPick(spot.server) }
-                }
+                // The fastest lies on top.
+                for (spot in spots.asReversed()) key(spot.country.code) { Pin(spot, race, { place(spot.country) }, settled) { onPick(spot.server) } }
+                if (country != null) Balloon(country, way, clear, pin)
             }
         }
     }
@@ -479,7 +440,7 @@ private fun Route(way: Track, from: () -> Offset, to: () -> Offset, color: Color
         val b = to()
         if ((b - a).getDistance() < 40.dp.toPx() || way == Track.None && open == 0f) return@Canvas
         line.set(a, b)
-        val end = line.length - 12.dp.toPx()
+        val end = line.length - 3.dp.toPx()
         // The phone's country is often out of sight, so what moves keeps to the last part of the way.
         val start = (end - 380.dp.toPx()).coerceAtLeast(0f)
         val under = Stroke(5.dp.toPx(), cap = StrokeCap.Round)
@@ -517,11 +478,6 @@ private fun Route(way: Track, from: () -> Offset, to: () -> Offset, color: Color
             else -> {}
         }
         if (open > 0f) draw(0f, end * open, if (way == Track.Open) color else primary, solid)
-        if (way != Track.None) {
-            drawCircle(ground, 7.dp.toPx(), a)
-            drawCircle(color, 5.dp.toPx(), a)
-            drawCircle(ground, 2.dp.toPx(), a)
-        }
     }
 }
 
@@ -550,82 +506,6 @@ private fun Fan(spots: List<Spot>, race: Race, from: () -> Offset, place: (Count
                     drawPath(line.piece(0f, end), scheme.onSurfaceVariant.copy(alpha = .5f), style = dots)
                     if (run != null) comet(line, start + (end - start + 46.dp.toPx()) * run.value, start, end, scheme.primary)
                 }
-            }
-        }
-        drawCircle(scheme.background, 8.dp.toPx(), a)
-        drawCircle(scheme.primary, 6.dp.toPx(), a)
-        drawCircle(scheme.background, 2.5f.dp.toPx(), a)
-    }
-}
-
-/** The pin of the country in use: open without a connection, filled with one, and ringed while one is being made. The ring moves only [alone], when no way is drawn. */
-@Composable
-private fun Here(way: Track, alone: Boolean, at: () -> Offset) {
-    val wave = pulse(1500, 700, alone && (way == Track.Reaching || way == Track.Broken))
-    val ink = LocalInk.current
-    val scheme = MaterialTheme.colorScheme
-    val ring = if (ink.dark) Color.White else scheme.onSurfaceVariant
-    val core = when (way) {
-        Track.Cut -> ink.failed
-        Track.Open -> Color(0xFF00594E)
-        Track.Broken -> Color(0xFF8A5200)
-        else -> Color(0xFF3B4A49)
-    }
-    Canvas(Modifier.fillMaxSize()) {
-        val c = at()
-        if (way == Track.Reaching || way == Track.Broken) {
-            val w = wave?.value ?: .35f
-            drawCircle((if (way == Track.Broken) ink.slow else if (way == Track.Reaching) scheme.primary else ring).copy(alpha = .7f * (1 - w)), 9.dp.toPx() + 26.dp.toPx() * w, c, style = Stroke(1.5f.dp.toPx()))
-        }
-        for (i in 3 downTo 1) drawCircle(Color.Black.copy(alpha = .12f), (9 + i * 1.5f).dp.toPx(), c + Offset(0f, 2.dp.toPx()))
-        drawCircle(Color.White, 9.dp.toPx(), c)
-        if (way == Track.None) drawCircle(core, 5.5f.dp.toPx(), c, style = Stroke(2.dp.toPx())) else drawCircle(core, 5.dp.toPx(), c)
-    }
-}
-
-@Composable
-private fun Label(spot: Spot, race: Race?, modifier: Modifier, onClick: () -> Unit) {
-    val press = remember { MutableInteractionSource() }
-    val fresh = race?.answered?.firstOrNull { it.land == spot.country.code }
-    val lost = race != null && fresh == null && spot.server.id in race.failed
-    val waiting = race != null && fresh == null && !lost
-    val lead = fresh != null && race.answered.first() === fresh
-    val delay = if (race == null) spot.server.real.answered else fresh?.real.answered
-    val scheme = MaterialTheme.colorScheme
-    val fill by animateColorAsState(if (lead) scheme.primary else scheme.background, tween(250, easing = Ease), label = "label")
-    val ink by animateColorAsState(if (lead) scheme.onPrimary else if (delay != null && delay >= SLOW) LocalInk.current.slow else scheme.onSurface, tween(250, easing = Ease), label = "ink")
-    val name = flagged(spot.server.name).second
-    val said = if (delay != null) iso(name) + ", " + iso(ms(delay)) else iso(name)
-    val still by Prefs.reduceMotion.collectAsState()
-    val pop = remember { Animatable(1f) }
-    LaunchedEffect(fresh != null) {
-        if (fresh == null || still) return@LaunchedEffect
-        pop.snapTo(0f)
-        pop.animateTo(1f, spring(.42f, 260f))
-    }
-    val ring = scheme.primary
-    val density = LocalDensity.current
-    // The places are worked out for one size, so the label keeps to it.
-    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f))) {
-        Box(
-            modifier.size(label.width.dp, label.height.dp).graphicsLayer {
-                if (lost) alpha = .5f
-                scaleX = .7f + .3f * pop.value
-                scaleY = scaleX
-            }.drawBehind {
-                val p = pop.value
-                if (p < 1f) drawCircle(ring.copy(alpha = (1 - p).coerceIn(0f, 1f)), size.height * (.3f + .5f * p), style = Stroke(2.dp.toPx()))
-            }.squish(press).clickable(press, null, onClickLabel = t("Connect"), role = Role.Button, onClick = onClick).clearAndSetSemantics { contentDescription = said },
-            Alignment.Center,
-        ) {
-            Row(
-                Modifier.shadow(3.dp, CircleShape).background(fill).border(1.dp, if (lead) scheme.primary else LocalInk.current.pinEdge, CircleShape).height(30.dp).widthIn(min = 44.dp).padding(horizontal = 10.dp),
-                Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
-            ) {
-                Flag(spot.country.code, 18.dp)
-                if (delay != null) Text(delay.toString(), color = ink, style = MaterialTheme.typography.labelMedium.tabular, maxLines = 1, softWrap = false)
-                else if (lost) Glyph(R.drawable.ic_x_mark, size = 14.dp, tint = scheme.onSurfaceVariant)
-                else if (waiting) Canvas(Modifier.size(16.dp, 12.dp)) { for (i in 0..2) drawCircle(scheme.onSurfaceVariant, 1.5f.dp.toPx(), Offset(size.width * (i * 2 + 1) / 6, center.y)) }
             }
         }
     }

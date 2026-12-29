@@ -78,13 +78,13 @@ private val darkInk = Ink(
     true, Color(0xFFF0BF6B),
     MapInk(Color(0xFF071719), Color(0xFF123236), Color(0xFF3B6E70), Color(0xFF1B3D3F), Color(0xFF2F5A5C), Color(0xFF84ADAC), Color(0xFF7BE8D8), Color(0xFF38B8A7), Color(0xFF1A7468)),
     MapInk(Color(0xFF101617), Color(0xFF1F292A), Color(0xFF4A595A), Color(0xFF283334), Color(0xFF3C4A4B), Color(0xFF93A3A3), Color(0xFF8A9E9C), Color(0xFF647876), Color(0xFF3C4A49)),
-    Color(0xFF94473D), Color.Transparent, Color(0x2EFFFFFF), Color(0xB3040A0B),
+    Color(0xFF94473D), Color(0x38FFFFFF), Color(0x2EFFFFFF), Color(0xB3040A0B),
 )
 private val lightInk = Ink(
     false, Color(0xFF7D5200),
     MapInk(Color(0xFFAFD5CF), Color(0xFFD3EAE6), Color(0xFF8CBDB5), Color(0xFFF6FBF9), Color(0xFFC3DAD6), Color(0xFF55726E), Color(0xFF14998A), Color(0xFF067064), Color(0xFF034A42)),
     MapInk(Color(0xFFC6D2D0), Color(0xFFDFE7E5), Color(0xFFA5B5B2), Color(0xFFF7F9F8), Color(0xFFCDD7D5), Color(0xFF5E6E6C), Color(0xFFA3B8B4), Color(0xFF809893), Color(0xFF596E6A)),
-    Color(0xFFC4665A), Color(0xFF8FB5AE), Color(0x1F000000), Color(0x3D5C8780),
+    Color(0xFFC4665A), Color(0x3A1F4A44), Color(0x1F000000), Color(0x3D5C8780),
 )
 val LocalInk = staticCompositionLocalOf { darkInk }
 

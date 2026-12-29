@@ -13,6 +13,8 @@ import app.tunray.android.engine.Server
 import app.tunray.android.engine.Sub
 import app.tunray.android.engine.SubInfo
 import app.tunray.android.ui.World
+import app.tunray.android.ui.PILLS
+import app.tunray.android.ui.box
 import app.tunray.android.ui.frame
 import app.tunray.android.ui.nameSpots
 import app.tunray.android.ui.spotsOf
@@ -67,11 +69,12 @@ class MapTest {
             val boxes = placed.map { s ->
                 var dx = s.country.middle.x - view.x
                 if (dx > World.SIZE / 2) dx -= World.SIZE else if (dx < -World.SIZE / 2) dx += World.SIZE
-                val x = phone.center.x + dx * view.zoom + s.nudge.x
-                val y = phone.center.y + (s.country.middle.y - view.y) * view.zoom + s.nudge.y
-                Rect(x - 36, y - 23, x + 36, y + 23)
+                val x = phone.center.x + dx * view.zoom
+                val y = phone.center.y + (s.country.middle.y - view.y) * view.zoom
+                s.side.box(Offset(x, y))
             }
             assertTrue(boxes.all { it.left >= phone.left && it.right <= phone.right && it.top >= phone.top && it.bottom <= phone.bottom })
+            assertTrue(placed.count { it.side != null } <= PILLS)
             for (i in boxes.indices) for (j in 0 until i) assertTrue("$here", !boxes[i].overlaps(boxes[j]))
         }
     }
@@ -86,7 +89,7 @@ class MapTest {
             seen += names.size
             val labels = placed.map { s ->
                 val dx = (s.country.middle.x - view.x + World.SIZE * 1.5f) % World.SIZE - World.SIZE / 2
-                Rect(clear.center + Offset(dx, s.country.middle.y - view.y) * view.zoom + s.nudge - Offset(36f, 16f), Size(72f, 32f))
+                s.side.box(clear.center + Offset(dx, s.country.middle.y - view.y) * view.zoom)
             }
             for ((i, name) in names.withIndex()) {
                 val (country, box) = name
