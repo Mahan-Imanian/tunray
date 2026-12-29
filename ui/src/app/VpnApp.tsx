@@ -45,11 +45,12 @@ import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigg
 import logo from '../assets/tunray.png'
 import { modeOf, type Page, type PageCtx } from './pages/common'
 import { primeSettings } from './pages/useSettings'
-const Overview = lazy(() => import('./pages/Overview'))
-const RulesPage = lazy(() => import('./pages/Rules'))
-const ActivityPage = lazy(() => import('./pages/Activity'))
-const LogsPage = lazy(() => import('./pages/Logs'))
-const SettingsPage = lazy(() => import('./pages/Settings'))
+import { early } from './early'
+const Overview = early(() => import('./pages/Overview'))
+const RulesPage = early(() => import('./pages/Rules'))
+const ActivityPage = early(() => import('./pages/Activity'))
+const LogsPage = early(() => import('./pages/Logs'))
+const SettingsPage = early(() => import('./pages/Settings'))
 // The QR encoder loads only when a QR code is first shown.
 const ShareDialog = lazy(() => import('./ShareDialog').then((m) => ({ default: m.ShareDialog })))
 const PAGES: Page[] = ['overview', 'servers', 'rules', 'activity', 'logs', 'settings']
@@ -141,7 +142,7 @@ export default function VpnApp() {
       // Load the other pages while idle, so switching to them never waits on a download.
       const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 300))
       idle(() => primeSettings(call))
-      idle(() => void Promise.all([import('./pages/Overview'), import('./pages/Rules'), import('./pages/Activity'), import('./pages/Logs'), import('./pages/Settings')]))
+      idle(() => void Promise.all([Overview, RulesPage, ActivityPage, LogsPage, SettingsPage].map((p) => p.load())))
     }
   }, [snap, call])
 
