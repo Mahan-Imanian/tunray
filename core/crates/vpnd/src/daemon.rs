@@ -2255,7 +2255,8 @@ impl Daemon {
         (ok, failed)
     }
 
-    /// A real test of a list, which may be long and mostly dead. Ports are tried first, many at once, and only servers whose port opens get the real test. A port that stays silent gets a longer second try
+    /// A real test of a list, which may be long and mostly dead. Ports are tried first, many at once, and only servers
+    /// whose port opens get the real test. A port that stays silent gets a longer second try
     /// while the others are tested, so the good servers answer within seconds.
     async fn test_reachable(self: &Arc<Self>, profiles: &[Profile], way: &Way<'_>) -> (usize, Option<anyhow::Error>) {
         let Way { opts, cancel, around, knocks, .. } = *way;
