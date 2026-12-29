@@ -116,6 +116,25 @@ try {
   }
   await down()
 
+  // A decoy, which only the service can send. The network has to see it end before the server.
+  const known = new Set((await state()).servers.map((s) => s.id))
+  await ask('add_warp', { name: 'Decoy', http2: true, sni: '', ipv6: false, opener: false, stun: false, decoy: true, wireguard: false, port: 443, address: '' }, 90)
+  const hidden = (await state()).servers.find((s) => !known.has(s.id))
+  const decoyed = async (mode) => {
+    const seen = join(out, `decoy-${mode.replaceAll(' ', '-')}.txt`)
+    sh(`sudo -b tcpdump -ni ${card} -s 0 -v -A 'tcp dst port 443' > "${seen}" 2>/dev/null; sleep 2`)
+    await ask('connect', { id: hidden.id })
+    const live = await until((s) => s.conn.phase === 'on' && s.conn.live_id === hidden.id, 45)
+    const through = live && warped(mode === 'App ports' ? `-x socks5h://${live.conn.auth ? live.conn.auth + '@' : ''}${live.conn.socks}` : '')
+    sh('sleep 1; sudo pkill tcpdump; sleep 1')
+    const packets = said(`cat "${seen}"`).split(/^(?=.*\bIP \(tos)/m)
+    const ttls = packets.filter((p) => p.includes('chatgpt.com')).map((p) => +p.match(/ttl (\d+)/)?.[1])
+    check(`${mode} connects behind a decoy`, through && ttls.length > 0 && ttls.every((n) => n < 40), `${ttls.length} decoys, TTL ${ttls}`)
+    if (!through || !ttls.length) console.log(await lines(60))
+  }
+  await decoyed('App ports')
+  await down()
+
   // Whole PC
   // Turning a proxy off writes it out as 0, where a new Mac has nothing.
   const proxies = () => said("scutil --proxy | grep -v 'Enable : 0'")
@@ -151,6 +170,8 @@ try {
     check('switching keeps it up', switched, servers[1].name)
     if (!switched) console.log(await lines(150))
   }
+  await decoyed('VPN mode')
+  await up()
   await ask('set_settings', { settings: usual })
   sh(`osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'`)
   await picture('overview-dark')
@@ -180,6 +201,9 @@ try {
   const again = await soon(() => trace('-m 4').includes('warp='), 40)
   check('the internet works after the service was killed', again !== null, again === null ? said("ps -axo pid,ppid,command | grep -i '[t]unray'; scutil --dns | head -30; netstat -rnf inet | head -20; sudo launchctl print system/app.tunray.svc | grep -E 'state|pid|exit'") : `${again} s later`)
   await down().catch(() => {})
+  await ask('set_vpn_mode', { enabled: false })
+  await decoyed('App ports')
+  await down()
 
   // Pictures in the other languages. The app follows the system's language on a first start.
   for (const [page, lang] of [['servers', 'fa'], ['settings', 'fa'], ['rules', 'en'], ['settings', 'en']]) {

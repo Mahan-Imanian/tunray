@@ -41,6 +41,11 @@ jobs:
       - name: Check the pf rules
         if: runner.os == 'macOS'
         run: sudo -E "$(which cargo)" test -p vpn-svc --bin tunray-svc -- --ignored accepts_the_rules
+      - name: Send a decoy beside a connection
+        if: runner.os == 'macOS'
+        run: |
+          sudo -E "$(which cargo)" test -p vpn-core --lib -- --ignored a_packet_beside
+          sudo -E "$(which cargo)" test -p vpn-core --test decoy -- --ignored --nocapture a_real_site
       - name: Check the nftables rules and connection resets
         if: runner.os == 'Linux'
         run: |
