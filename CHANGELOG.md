@@ -17,7 +17,7 @@ versions may change behaviour and settings.
 
 ### Added
 
-- Servers blocked by name can connect with a decoy, on Windows 10 (1703), Windows 11 and Linux. The network first sees a TLS hello for a site it allows, sent so that it ends before the server, and then lets the real connection through. A TLS server that fails a test is tried this way too, next to the split and F&F, and shows a **decoy** tag where it works. Behind Cloudflare, TunRay also tries the server at an address where the allowed site is known to open. It needs no driver or administrator rights, and in VPN mode it needs the service from this version. The method comes from patterniha and parsa222 (Decoy222 in PattN).
+- Servers blocked by name can connect with a decoy, on Windows 10 (1703), Windows 11, Linux and macOS. The network first sees a TLS hello for a site it allows, sent so that it ends before the server, and then lets the real connection through. A TLS server that fails a test is tried this way too, next to the split and F&F, and shows a **decoy** tag where it works. Behind Cloudflare, TunRay also tries the server at an address where the allowed site is known to open. It needs no driver or administrator rights, except on macOS, where the service that VPN mode sets up sends it. In VPN mode it needs the service from this version. The method comes from patterniha and parsa222 (Decoy222 in PattN).
 - WARP uses the decoy too, on the same systems. The WARP search also tries HTTP/2 with a decoy, and a server set up that way keeps it. TunRay asks for WARP keys with a decoy when a direct request gets no answer, next to the split. **Show an allowed site first (decoy)** in a WARP server's settings turns it on by hand.
 
 ## [0.3.0] - 2026-12-29

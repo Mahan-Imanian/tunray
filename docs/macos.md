@@ -30,7 +30,8 @@ time. Open **System Settings › Privacy & Security** and choose **Open Anyway**
   download the new `.dmg` and replace the app.
 - OpenVPN is built from the same pinned source as the Windows one, with OpenSSL,
   LZO and LZ4 built in.
-- Servers can't be tried with a decoy, since macOS has no way to send one.
+- Decoys need TunRay's service, which is set up the first time you turn VPN mode
+  on. After that they work in every mode.
 - The kill switch uses macOS's own firewall, pf. **Test a server outside VPN
   mode** opens one server's addresses in it for 10 minutes. It hasn't been
   tried on a Mac yet.

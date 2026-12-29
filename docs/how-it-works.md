@@ -441,8 +441,8 @@ One set of splits goes on a connection: the link's own, then F&F, then
 
 **A decoy** (`vpn-core/src/decoy`) is for networks that block a server by the
 name in its TLS hello. The method is patterniha's and parsa222's, Decoy222 in
-PattN. TunRay has its own implementation of it beside an unchanged Xray, on
-Windows 10 1703 and later and on Linux, with no driver and no administrator
+PattN. TunRay has its own implementation of it beside an unchanged Xray. On
+Windows 10 1703 and later and on Linux it needs no driver and no administrator
 rights:
 
 1. Xray dials through a SOCKS outbound (`sockopt.dialerProxy`) to a relay on
@@ -465,8 +465,17 @@ rights:
 5. The server reports the first part as missing, and the system sends that
    memory again, now with the real bytes.
 
-macOS copies what it sends and would send the decoy again, so there's no relay
-there.
+macOS copies what it sends and would send the decoy again, so steps 4 and 5 are
+different there (`decoy/mac.rs`). The relay reads where the connection stands
+(`TCP_INFO`: the next byte each side expects) and sends the decoy through a raw
+socket, as a packet that looks like the connection's next one, with the TTL
+2 hops short. The connection itself knows nothing of it. 30 ms later it sends the
+whole real hello as usual. Only root may do that, so the relay runs in the
+service in every mode, and the engine asks the service for its port and password
+(`DecoyRelay`, protocol version 11). Until VPN mode has set the service up, a Mac
+sends no decoys. The service gives its relay to nobody on Windows and Linux, where
+it would be a way past the kill switch. On macOS any program of the signed-in
+user can ask for it, as it can ask the service to stop.
 
 If the server answers the decoy itself, the TTL goes down by one and the relay
 tries again. For a server on one of Cloudflare's addresses and ports, it tries
@@ -475,7 +484,7 @@ tries again. For a server on one of Cloudflare's addresses and ports, it tries
 left as they are. A new try starts after 900 ms without an answer, the first
 answer wins, and the way that worked goes first next time. On Windows the
 kill switch lets the service out but not the engine, so while VPN mode runs with
-it on, the engine doesn't test servers with a decoy. On Linux it lets both out. A WARP server over HTTP/2 can have the
+it on, the engine doesn't test servers with a decoy. On Linux it lets both out, and on macOS the relay is the service's. A WARP server over HTTP/2 can have the
 decoy as a setting of its own, also as an entry server. A service older than protocol version
 10 has no relay, and the engine refuses that start with a reason.
 

@@ -279,8 +279,9 @@ The [user guide](docs/user-guide.md) covers every setting.
   kept for that server on that network and used when it connects, shown as a
   **split**, **F&F** or **decoy** tag. On by default.
 - **Decoy** for networks that block a server by its name, on Windows 10 (1703),
-  Windows 11 and Linux. The network sees a TLS hello for a site it allows, and the real
-  connection follows. No driver or administrator rights. The method comes from
+  Windows 11, Linux and macOS. The network sees a TLS hello for a site it allows, and the real
+  connection follows. No driver or administrator rights, except on macOS, where it
+  needs the service that VPN mode sets up. The method comes from
   patterniha and parsa222 (Decoy222 in PattN).
 - **Find a clean Cloudflare address…** for servers reached through Cloudflare
   by their domain. TunRay tests the server at 96 random Cloudflare addresses,
@@ -489,7 +490,8 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
   only works if the server accepts every port in the link's range.
 - Decoys passed against a filter built for testing, on Windows 11 and on Ubuntu
   22.04. They haven't been tried on a real filtered network, with a real
-  Cloudflare address or over Wi-Fi yet. macOS has no way to send one.
+  Cloudflare address or over Wi-Fi yet. On macOS they haven't been tried against
+  a filter at all.
 - **Trust certificate** works for servers over TCP. Hysteria2 links with
   `insecure=1` need a new link with `pinSHA256` or `pcs` from your provider.
 - OpenVPN servers can only have their download speed tested while you're

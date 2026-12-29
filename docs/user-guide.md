@@ -492,7 +492,9 @@ sends a TLS hello for `chatgpt.com`, which networks in Iran let through on
 Cloudflare's addresses as of December 2026. It is made to end before the
 server, so only the network sees it, and the real connection follows. It works
 for TLS servers over TCP on Windows 10 (1703), Windows 11 and Linux, without a
-driver or administrator rights. macOS has no way to send one. VPN mode needs the
+driver or administrator rights. On a Mac it needs TunRay's service, which VPN
+mode sets up the first time you turn it on. After that, decoys work in every
+mode. VPN mode needs the
 TunRay service from the same version. On Windows, servers aren't tried with a
 decoy while VPN mode runs with the kill switch on, because the kill switch
 blocks those tests.
@@ -594,7 +596,7 @@ older one over it.
   allowed where you are, such as `chatgpt.com`, often gets through. Leave it
   empty for Cloudflare's own.
 - **Show an allowed site first (decoy)**, for HTTP/2 on Windows 10 (1703),
-  Windows 11 and Linux: it helps on networks that block connections by site
+  Windows 11, Linux and macOS: it helps on networks that block connections by site
   name. The automatic setup tries it by itself, except on Windows while VPN mode
   runs with the kill switch on.
   [Censored networks](#censored-networks) says how a decoy works.
