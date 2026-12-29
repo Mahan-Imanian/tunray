@@ -4,6 +4,10 @@
 package app.tunray.android.ui
 
 import android.os.SystemClock
+import app.tunray.android.engine.Server
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
@@ -47,6 +51,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -80,6 +85,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -793,30 +799,60 @@ private fun Quick(model: AppModel, h: HomeState, focus: Focus, pick: Pick, title
         LazyRow(Modifier.fillMaxWidth(), row, contentPadding = side, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // Connect already goes there while nothing else is picked.
             if (fastest) item("fastest") {
-                QuickCard(Modifier, t("Fastest"), focus.best?.real.answered, t("Fastest server"), { model.use(Pick(focus.scope)) }) { Glyph(R.drawable.ic_bars, size = 24.dp, tint = MaterialTheme.colorScheme.primary) }
+                QuickCard(Modifier, focus.best, titled, true) { model.use(Pick(focus.scope)) }
             }
             items(best, { it.id }) { server ->
-                QuickCard(Modifier.animateItem(tween(200), spring(.75f, 300f), tween(120)), unbroken(flagged(server.name).second), server.real.answered, null, { model.use(Pick(server.group, server.id)) }) { ServerFlag(server, 26.dp) }
+                QuickCard(Modifier.animateItem(tween(200), spring(.75f, 300f), tween(120)), server, titled, false) { model.use(Pick(server.group, server.id)) }
             }
         }
     }
 }
 
+/** One tap away: the country rises out of the card as it does on the map, under the same coin. [lead] is the fastest of all. */
 @Composable
-private fun QuickCard(modifier: Modifier, name: String, delay: Int?, label: String?, onClick: () -> Unit, sign: @Composable () -> Unit) {
+private fun QuickCard(modifier: Modifier, server: Server?, tall: Boolean, lead: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    val ink = LocalInk.current
     val press = remember { MutableInteractionSource() }
     val feel = rememberFeel()
+    val delay = server?.real.answered
     val answer = delay?.let { iso(ms(it)) } ?: t("Not tested")
-    Row(
-        modifier.squish(press).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).clickable(press, null, onClickLabel = t("Connect"), role = Role.Button) { feel.press(); onClick() }
-            .then(if (label == null) Modifier else Modifier.clearAndSetSemantics { contentDescription = joined(label, answer) })
-            .heightIn(min = 60.dp).padding(start = 14.dp, end = 18.dp),
-        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-    ) {
-        sign()
+    val shape = RoundedCornerShape(if (tall) 24.dp else 20.dp)
+    val fill = if (lead) scheme.primaryContainer else scheme.surfaceContainer
+    val words = if (lead) scheme.onPrimaryContainer else scheme.onSurface
+    val quiet = if (lead) scheme.onPrimaryContainer.copy(alpha = .8f) else scheme.onSurfaceVariant
+    val country = server?.let { World.map?.get(it.land) }
+    val top = lerp(fill, if (lead) scheme.primary else ink.live.here, if (ink.dark) .34f else .2f)
+    val name = if (lead) t("Fastest") else server?.name?.let { unbroken(flagged(it).second) }.orEmpty()
+    val sign = @Composable { size: Dp ->
+        if (lead) Box(Modifier.size(size).clip(CircleShape).background(scheme.primary), Alignment.Center) { Glyph(R.drawable.ic_bars, size = size * .58f, tint = scheme.onPrimary) }
+        else if (server != null) Coin(server, size)
+    }
+    val said = @Composable {
         Column {
-            Text(name, Modifier.widthIn(max = 170.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(answer, color = if ((delay ?: 0) >= SLOW) LocalInk.current.slow else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium.tabular, maxLines = 1)
+            Text(name, Modifier.widthIn(max = 170.dp), words, style = type.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (delay != null) CompositionLocalProvider(LocalContentColor provides words) { Bars(delay, Modifier.padding(end = 6.dp), if (lead) scheme.onPrimaryContainer else scheme.primary, width = 14.dp) }
+                Text(answer, color = if (!lead && (delay ?: 0) >= SLOW) ink.slow else quiet, style = type.labelMedium.tabular, maxLines = 1)
+            }
+        }
+    }
+    Box(
+        modifier.squish(press).clip(shape).background(fill).clickable(press, null, onClickLabel = t("Connect"), role = Role.Button) { feel.press(); onClick() }
+            .clearAndSetSemantics { contentDescription = joined(if (lead) t("Fastest server") else name, answer) },
+    ) {
+        Box(Modifier.matchParentSize()) {
+            val place = Modifier.align(if (tall) Alignment.TopEnd else Alignment.CenterEnd).offset(if (tall) 10.dp else 14.dp, if (tall) (-6).dp else 0.dp).wrapContentSize(unbounded = true)
+            if (country != null) Shape(country, if (tall) 80.dp else 68.dp, top, lerp(top, ink.live.side, if (lead) .4f else .3f), place)
+            else if (server != null) Icon(painterResource(signOf(server)), null, place.size(if (tall) 80.dp else 68.dp), top)
+        }
+        if (tall) Column(Modifier.widthIn(min = 148.dp).padding(12.dp), Arrangement.spacedBy(16.dp)) {
+            sign(32.dp)
+            said()
+        } else Row(Modifier.widthIn(min = 132.dp).heightIn(min = 64.dp).padding(start = 12.dp, end = 62.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            sign(32.dp)
+            said()
         }
     }
 }

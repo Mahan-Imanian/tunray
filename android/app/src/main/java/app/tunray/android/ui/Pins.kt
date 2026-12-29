@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -58,18 +59,21 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.tunray.android.Prefs
 import app.tunray.android.R
 import app.tunray.android.Race
+import app.tunray.android.engine.Server
 import app.tunray.android.flagged
 import app.tunray.android.iso
 import app.tunray.android.land
 import app.tunray.android.ms
 import app.tunray.android.t
 import kotlin.math.roundToInt
+import kotlinx.coroutines.withContext
 
 /** Which side of its country a pin lies on. Its tip is always on the country itself. */
 enum class Side(internal val turn: Float) { Up(0f), Down(180f), Left(-90f), Right(90f) }
@@ -145,6 +149,28 @@ private fun DrawScope.coin(flag: ImageBitmap?, sign: Painter, at: Offset, r: Flo
         )
     }
     drawCircle(edge, r - .5f, at, alpha, Stroke(1.dp.toPx()))
+}
+
+/** A server's flag as a coin, as on the map. */
+@Composable
+internal fun Coin(server: Server, size: Dp, modifier: Modifier = Modifier) {
+    val flag = rememberCoin(server.land.orEmpty())
+    val sign = painterResource(signOf(server))
+    val edge = LocalInk.current.flagEdge
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    Canvas(modifier.size(size)) { coin(flag, sign, center, this.size.minDimension / 2, edge, quiet) }
+}
+
+/** The shape of a country standing out of a card, as the one in use does on the map. */
+@Composable
+internal fun Shape(country: Country, size: Dp, top: Color, side: Color, modifier: Modifier) {
+    val px = with(LocalDensity.current) { size.roundToPx() }
+    val image by produceState(MapArt.shape(country.code, px), country, px) { if (value == null) value = withContext(MapArt.painter) { MapArt.shape(country, px) } }
+    Canvas(modifier.size(size)) {
+        val shape = image ?: return@Canvas
+        for (i in 3 downTo 1) drawImage(shape, Offset(0f, i.dp.toPx()), colorFilter = ColorFilter.tint(side))
+        drawImage(shape, colorFilter = ColorFilter.tint(top))
+    }
 }
 
 /** Goes round once in [ms]. Null with less motion. */
