@@ -396,10 +396,10 @@ private fun Figure(value: String, style: TextStyle, color: Color = LocalContentC
     }
 }
 
-/** A live speed that stands still until it changes, then fades to the new one in place. Nothing rolls or counts. */
+/** A live speed that stands still until it changes, then turns into the new one in place. It is never blank between the two. */
 @Composable
 private fun Still(value: String, style: TextStyle) = CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-    AnimatedContent(value, label = "live speed", transitionSpec = { fadeIn(tween(160, 80, Ease)) togetherWith fadeOut(tween(80)) using null }) { WithUnit(it, style) }
+    AnimatedContent(value, label = "live speed", transitionSpec = { fadeIn(tween(120)) togetherWith fadeOut(tween(100, 60)) using null }) { WithUnit(it, style) }
 }
 
 @Composable
