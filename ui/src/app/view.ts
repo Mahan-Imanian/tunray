@@ -47,3 +47,8 @@ type Speedable = { id: string; result: string; vpn_only?: boolean }
 export function workingForSpeed(servers: readonly Speedable[], liveId: string | null): string[] {
   return servers.filter((s) => (s.result === 'ok' || s.result === 'slow' || s.result === 'reachable') && (!s.vpn_only || s.id === liveId)).map((s) => s.id)
 }
+
+/** Compares server names with their numbers read as numbers, so "Server 20" comes before "Server 100". */
+export function byName(lang: string): (a: string, b: string) => number {
+  return new Intl.Collator(lang, { numeric: true, sensitivity: 'base' }).compare
+}

@@ -59,7 +59,7 @@ import { type Asked, askedAfter, NONE_ASKED, waitsForDelay, waitsForSpeed } from
 import { Picker } from './Picker'
 import { useEdges } from './useEdges'
 import { useTheme } from './theme'
-import { loadView, saveView, workingForSpeed } from './view'
+import { byName, loadView, saveView, workingForSpeed } from './view'
 
 type ServerViewLite = Pick<ServerView, 'id' | 'name' | 'needs_auth' | 'has_auth'>
 
@@ -85,7 +85,7 @@ const LABEL: Record<Filter, string> = {
 const selectedText = (n: number) => (n === 1 ? t('1 server selected') : t('{n} servers selected', { n }))
 
 export default function VpnApp() {
-  useLang()
+  const lang = useLang()
   const theme = useTheme()
   const dark = theme === 'dark' ? ' dark' : ''
   const { snap, link, error, call, onFinishRef, onMovedRef, kind, activity, logs, clearActivity, clearLogs, traffic } = useEngine()
@@ -156,8 +156,8 @@ export default function VpnApp() {
   }, [page, groupPick, filter])
   const [q, setQ] = useState('')
   const [sortDelay, setSortDelay] = useState<0 | 1 | -1>(0)
-  // Which column the sort above applies to. Fastest first means the lowest delay, or the highest download speed.
-  const [sortBy, setSortBy] = useState<'delay' | 'speed'>('delay')
+  // Which column the sort above applies to. 1 is the lowest delay, the highest download speed or A to Z first.
+  const [sortBy, setSortBy] = useState<'delay' | 'speed' | 'name'>('delay')
   const [selPick, setSel] = useState<string | null>(null)
   const [multi, setMulti] = useState<Set<string>>(new Set())
   const [bulkConfirm, setBulkConfirm] = useState(false)
@@ -224,7 +224,10 @@ export default function VpnApp() {
       if (!needle) return true
       return matchesSearch(s, needle)
     })
-    if (sortBy === 'speed' && sortDelay !== 0) {
+    if (sortBy === 'name' && sortDelay !== 0) {
+      const cmp = byName(lang)
+      r = [...r].sort((a, b) => cmp(a.name, b.name) * sortDelay)
+    } else if (sortBy === 'speed' && sortDelay !== 0) {
       // Measured servers by speed, then servers still being measured, then the rest. The order stays fastest first
       // or slowest first, as picked, with unmeasured servers last either way.
       const tier = (s: Row) => (waitsForSpeed(asked, s) ? 1 : s.bps != null ? 0 : 2)
@@ -250,7 +253,7 @@ export default function VpnApp() {
       })
     }
     return r
-  }, [inGroup, filter, q, sortDelay, sortBy, asked, enginePhase, liveId])
+  }, [inGroup, filter, q, sortDelay, sortBy, asked, enginePhase, liveId, lang])
 
   // Rows keep their place across connects, switches and state pushes, which change delays and results. The order is
   // worked out again only while a test runs, when it ends, or when the view itself changes.
@@ -526,8 +529,9 @@ export default function VpnApp() {
     const which = kind === 'speed' ? 'speed' : 'real'
     setAsked((a) => ({ ...a, [which]: new Map([...a[which], ...list.map((id) => [id, at] as const)]) }))
     lastAsk.current = { at, one: list.length === 1 ? list[0] : null }
-    // One server's test says nothing about the others, so the list stays in the order it has.
-    if (list.length > 1) {
+    // One server's test says nothing about the others, so the list stays in the order it has. A sort by name also
+    // stays, since the numbers in the names are what you're following then.
+    if (list.length > 1 && !(sortBy === 'name' && sortDelay !== 0)) {
       setSortBy(kind === 'speed' ? 'speed' : 'delay')
       setSortDelay(1)
     }
@@ -1343,7 +1347,14 @@ export default function VpnApp() {
                       </button>
                     </span>
                   )}
-                  <span>{t('Server')}</span>
+                  <span>
+                    <button
+                      onClick={() => (sortBy !== 'name' ? (setSortBy('name'), setSortDelay(1)) : setSortDelay((v) => (v === 0 ? 1 : v === 1 ? -1 : 0)))}
+                      aria-label={sortBy === 'name' && sortDelay === 1 ? t('Sort by name: A to Z') : sortBy === 'name' && sortDelay === -1 ? t('Sort by name: Z to A') : t('Sort by name: off')}
+                    >
+                      {t('Server')} {sortBy !== 'name' || sortDelay === 0 ? <ChevronsUpDown size={12} /> : sortDelay === 1 ? <ArrowUp size={12} /> : <ArrowDown size={12} />}
+                    </button>
+                  </span>
                   <span>{t('Protocol')}</span>
                   <span className="resort-at">
                     {stale && (
