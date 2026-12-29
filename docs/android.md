@@ -47,6 +47,11 @@ Android asks you to allow installs from the app you open the APK with.
   phone with neither shows the pins and the colours, without the lines.
 - Nothing on the map moves while you stay connected or disconnected. With
   **Reduce motion** on, the pictures of the other states stand still too.
+- The map shows the country sites see a server in, once a test has read it. Until
+  then it goes by the server's name or address.
+- While TunRay connects, a card shows your phone, the server and the internet. A
+  light runs along the links between them, they fill up when traffic gets
+  through, and the first one breaks when the connection is lost.
 - **Connect** has a row of its own and stays in the same place in every state. A
   second tap within half a second does nothing, so a double tap can't cancel.
 - Under the map are the server, the time connected, the address other sites see,
