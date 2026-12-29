@@ -561,10 +561,12 @@ async fn ff_and_pattn_link_fields_pass_xray_validation() {
 /// Stands in for the port forwarding a Hysteria2 server uses for port hopping: every port of `ports` leads to the one
 /// server port, as a firewall rule would. Each client socket and port pair gets its own way to the server, so a hop
 /// reaches the server as a new path of the same connection.
-async fn hop_forwarder(ports: &[u16], server: u16, used: std::sync::Arc<std::sync::Mutex<std::collections::HashSet<u16>>>) {
+async fn hop_forwarder(ports: Vec<std::net::UdpSocket>, server: u16, used: std::sync::Arc<std::sync::Mutex<std::collections::HashSet<u16>>>) {
     use std::sync::Arc;
-    for &port in ports {
-        let front = Arc::new(tokio::net::UdpSocket::bind(("127.0.0.1", port)).await.unwrap());
+    for front in ports {
+        front.set_nonblocking(true).unwrap();
+        let port = front.local_addr().unwrap().port();
+        let front = Arc::new(tokio::net::UdpSocket::from_std(front).unwrap());
         let used = used.clone();
         tokio::spawn(async move {
             let mut ways: std::collections::HashMap<std::net::SocketAddr, Arc<tokio::net::UdpSocket>> = Default::default();
@@ -608,9 +610,11 @@ async fn hysteria2_hops_between_ports_and_keeps_working() {
     });
     let _server = spawn(&bin, &server).await.unwrap();
     // Four ports in front of it. Only these are in the link, so every answer went through a hopped port.
-    let fronts: Vec<u16> = (0..4).map(|_| std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()).collect();
+    // All open at once, so no port comes up twice.
+    let sockets: Vec<_> = (0..4).map(|_| std::net::UdpSocket::bind("127.0.0.1:0").unwrap()).collect();
+    let fronts: Vec<u16> = sockets.iter().map(|s| s.local_addr().unwrap().port()).collect();
     let used = std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashSet::new()));
-    hop_forwarder(&fronts, server_port, used.clone()).await;
+    hop_forwarder(sockets, server_port, used.clone()).await;
     tokio::time::sleep(Duration::from_millis(800)).await;
     let list = fronts.iter().map(u16::to_string).collect::<Vec<_>>().join(",");
     let p = parse_link(&format!("hy2://pw@127.0.0.1:{list}?sni=tunray.test&pcs={sha}&obfs=salamander&obfs-password=mask1234&hop-interval=5#hop")).unwrap();
