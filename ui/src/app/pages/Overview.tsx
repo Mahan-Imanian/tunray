@@ -38,7 +38,7 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
   const avg = okPoints.length ? Math.round(okPoints.reduce((a, h) => a + h.ms, 0) / okPoints.length) : null
   const misses = health.length - okPoints.length
   const top = useMemo(() => [...ctx.activity.values()].filter((a) => a.outbound !== 'dns-out').sort((a, b) => b.count - a.count).slice(0, 6), [ctx.activity])
-  const busy = snap?.testing != null
+  const testing = snap?.testing && !snap.testing.background ? snap.testing : null
 
   const tr = ctx.traffic
   // Before the first reading, the engine's last totals stand in.
@@ -232,13 +232,9 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
               {(['ok', 'slow', 'failed', 'untested'] as const).map((k) => (counts[k] ? <i key={k} style={{ flex: counts[k], background: k === 'untested' ? 'var(--fg-18)' : RES[k].fg }} /> : null))}
             </div>
             <div className="card-actions">
-              <button className="btn ghost" onClick={ctx.testAll} disabled={busy || ctx.engineDown || servers.length === 0}>
+              <button className="btn ghost" onClick={ctx.testAll} disabled={testing != null || ctx.engineDown || servers.length === 0}>
                 <Play size={14} aria-hidden />
-                {busy
-                  ? snap?.testing?.background
-                    ? t('Retesting in the background, {done} of {total}', { done: snap.testing.done, total: snap.testing.total })
-                    : t('Testing {done} of {total}', { done: snap?.testing?.done ?? 0, total: snap?.testing?.total ?? 0 })
-                  : t('Test all')}
+                {testing ? t('Testing {done} of {total}', { done: testing.done, total: testing.total }) : t('Test all')}
               </button>
               <button className="btn link" onClick={() => ctx.go('servers')}>
                 {t('Open servers')} <ArrowRight size={14} aria-hidden />

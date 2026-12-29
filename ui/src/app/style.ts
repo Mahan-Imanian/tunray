@@ -938,6 +938,8 @@ export const CSS = `
 .hy-dlg .apps-who small { unicode-bidi:plaintext; }
 
 .hy .btn.test { width:auto; min-width:112px; justify-content:center; position:relative; overflow:hidden; }
+.hy .bar h1 { overflow:hidden; text-overflow:ellipsis; }
+@media (max-width:1180px) { .hy .btn.test.busy { min-width:88px; } .hy .btn.test.also { min-width:0; padding:0 10px; } .hy .btn.test.also .lbl { display:none; } }
 .hy .btn.test.busy { background:var(--ink-12); color:var(--ink-t-strong); }
 .hy .btn.test.busy:hover { background:var(--ink-18); }
 .hy .btn.test .num { font-variant-numeric:tabular-nums; }
