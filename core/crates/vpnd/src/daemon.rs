@@ -1005,7 +1005,7 @@ impl Inner {
     }
 
     /// On Windows, VPN mode's kill switch lets only the service and the cores out, so this process's decoy relay can't
-    /// reach a server. On Linux it lets TunRay's group out, which the engine is in.
+    /// reach a server. On Linux it lets TunRay's group out, which the engine is in, and on macOS the relay is the service's.
     fn decoy_barred(&self) -> bool {
         cfg!(windows) && self.vpn.is_some() && self.settings.kill_switch
     }
@@ -1029,6 +1029,16 @@ impl Inner {
             s.entry = new.map(str::to_string);
         }
     }
+}
+
+/// Decoys on macOS need root, so the engine dials through the service's relay. An older service has none to give.
+#[cfg(target_os = "macos")]
+async fn borrow_relay(link: Option<&crate::vpnsvc::SvcLink>) {
+    let relay = match link {
+        Some(l) => tokio::time::timeout(LINK_ASK, l.call(vpn_svc::proto::Request::DecoyRelay)).await.ok().and_then(Result::ok),
+        None => None,
+    };
+    vpn_core::decoy::set_relay(relay.and_then(|v| serde_json::from_value(v).ok()).flatten());
 }
 
 mod exit;
@@ -4564,12 +4574,13 @@ impl Daemon {
                 }
             }
         });
-        Ok(Arc::new(
-            crate::vpnsvc::SvcLink::connect(move |ev| {
-                let _ = tx.send(ev);
-            })
-            .await?,
-        ))
+        let link = crate::vpnsvc::SvcLink::connect(move |ev| {
+            let _ = tx.send(ev);
+        })
+        .await;
+        #[cfg(target_os = "macos")]
+        borrow_relay(link.as_ref().ok()).await;
+        Ok(Arc::new(link?))
     }
 
     fn spawn_connect(&self, work: impl std::future::Future<Output = ()> + Send + 'static) {
@@ -4719,7 +4730,13 @@ impl Daemon {
                 self.broadcast_state().await;
             }
             self.recheck_block().await;
-            self.watch_dropped_link().await
+            self.watch_dropped_link().await;
+            // The decoy relay went with the service. A new link brings the new one.
+            #[cfg(target_os = "macos")]
+            if vpn_core::decoy::relay().is_some() {
+                tokio::time::sleep(LINK_RETRY).await;
+                let _ = self.svc_link_running().await;
+            }
         })
     }
 

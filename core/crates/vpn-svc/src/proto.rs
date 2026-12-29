@@ -14,7 +14,7 @@ use vpn_core::model::{Protocol, Security, Transport};
 use vpn_core::routing::Routing;
 
 /// Raised with each change an older service would refuse. The engine reads it from Hello before it sends new fields.
-pub const PROTOCOL_VERSION: u32 = 10;
+pub const PROTOCOL_VERSION: u32 = 11;
 /// The first version that takes `kill_switch` in Start and answers Lookup.
 pub const KILL_SWITCH_VERSION: u32 = 2;
 /// The first version that takes `fragment` in Start.
@@ -33,6 +33,8 @@ pub const MASQUE_VERSION: u32 = 8;
 pub const DIRECT_TEST_VERSION: u32 = 9;
 /// The first version with a decoy relay.
 pub const DECOY_VERSION: u32 = 10;
+/// The first version that answers DecoyRelay.
+pub const DECOY_RELAY_VERSION: u32 = 11;
 
 /// Longest request line accepted. A profile with every field filled is a few KB.
 pub const MAX_LINE: usize = 256 * 1024;
@@ -178,6 +180,9 @@ pub enum Request {
     /// Bytes apps sent and received through VPN mode's Xray since it started. Replies with a `Traffic`, or null when
     /// no Xray runs (OpenVPN on its own). Needs TRAFFIC_VERSION.
     Traffic,
+    /// The service's decoy relay, for the engine on macOS, where only root can send a decoy. Null anywhere else, since
+    /// the relay would be a way past the kill switch there. Needs DECOY_RELAY_VERSION.
+    DecoyRelay,
 }
 
 /// Counters of the running session's Xray. `session` changes with every start, so the engine can tell a new Xray's

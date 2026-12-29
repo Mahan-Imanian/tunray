@@ -34,12 +34,16 @@ const HOP_SLACK: Duration = Duration::from_millis(150);
 /// sites on every address of its own.
 const CLOUDFLARE: IpAddr = IpAddr::V4(Ipv4Addr::new(188, 114, 99, 0));
 
-/// Whether the system reports on its connections. Without that there's no telling when the decoy left. Windows has it
-/// since Windows 10 1703.
+/// Whether the system reports on its connections. Without that there's no telling when the decoy left, or on macOS where
+/// it goes. Windows has it since Windows 10 1703. macOS also lets only root send one.
 pub fn supported() -> bool {
     static YES: LazyLock<bool> = LazyLock::new(|| {
         let Ok(l) = std::net::TcpListener::bind("127.0.0.1:0") else { return false };
-        l.local_addr().and_then(std::net::TcpStream::connect).is_ok_and(|s| sys::info(sys::raw(&s)).is_some())
+        let Ok(s) = l.local_addr().and_then(std::net::TcpStream::connect) else { return false };
+        #[cfg(target_os = "macos")]
+        return l.accept().is_ok_and(|(other, _)| sys::can_send(sys::raw(&s), sys::raw(&other)));
+        #[cfg(not(target_os = "macos"))]
+        sys::info(sys::raw(&s)).is_some()
     });
     *YES
 }
