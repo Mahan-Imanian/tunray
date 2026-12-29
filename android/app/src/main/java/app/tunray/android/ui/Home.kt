@@ -189,7 +189,8 @@ private class Focus(h: HomeState, pick: Pick) {
     val scope = if (pick.server == null) pick.group else ""
     val best = h.s.servers.usable().inGroup(scope).open().filter { it.real?.ok == true }.byDelay().firstOrNull()
     val name = shown?.let { flagged(it.name).second }
-    val country = (h.s.conn.exit?.country?.takeIf { h.status == Status.On }) ?: (shown ?: best.takeIf { idle })?.let { it.land }
+    /** What the map shows. Until the server to connect to is known, it stays where it was. */
+    val country = (h.s.conn.exit?.country?.takeIf { h.status == Status.On }) ?: (shown ?: best)?.land
 }
 
 @Composable
@@ -364,8 +365,7 @@ private fun Head(model: AppModel, h: HomeState, focus: Focus, trouble: Boolean, 
             if (delay != null) DelayPill(delay)
         }
         FlowRow(Modifier.heightIn(min = 24.dp), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-            val country = focus.shown?.let { it.land }
-            if (country != null) Flag(country, grown(20.dp))
+            if (focus.shown != null && focus.country != null) Flag(focus.country, grown(20.dp))
             // The time it took is told where it says something for the connection.
             val took = model.took?.takeIf { h.status == Status.On && it < 3000 }
             State(h, trouble, took)
@@ -421,7 +421,7 @@ private fun State(h: HomeState, trouble: Boolean, took: Long?) {
     val color by animateColorAsState(
         when {
             trouble -> scheme.error
-            h.status == Status.On -> scheme.primary
+            h.status == Status.On || h.status == Status.Connecting -> scheme.primary
             h.status == Status.Reconnecting -> LocalInk.current.slow
             else -> scheme.onSurfaceVariant
         },
@@ -438,7 +438,6 @@ private fun State(h: HomeState, trouble: Boolean, took: Long?) {
 /** A shape for each state without a connection, so its colour isn't the only sign. */
 @Composable
 private fun StateMark(status: Status, trouble: Boolean, color: Color) {
-    if (status == Status.Connecting || status == Status.Reconnecting) return Reaching(18.dp, color)
     Canvas(Modifier.size(grown(12.dp))) {
         val line = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
         val r = size.width / 2 - line.width / 2
@@ -447,7 +446,10 @@ private fun StateMark(status: Status, trouble: Boolean, color: Color) {
             val b = size.width * .8f
             drawLine(color, Offset(a, a), Offset(b, b), line.width, StrokeCap.Round)
             drawLine(color, Offset(b, a), Offset(a, b), line.width, StrokeCap.Round)
-        } else drawCircle(color, r, style = line)
+        } else {
+            drawCircle(color, r, style = line)
+            if (status == Status.Connecting || status == Status.Reconnecting) drawCircle(color, r * .42f)
+        }
     }
 }
 
@@ -475,10 +477,20 @@ internal fun Clock(since: Long, color: Color = MaterialTheme.colorScheme.onSurfa
 @Composable
 private fun Middle(model: AppModel, h: HomeState, focus: Focus, problem: Message?, modifier: Modifier) {
     val race = rememberRace(h.race)
+    val before = remember { arrayOf(h.status) }
+    // The way to the internet is seen to close before the traffic takes its place.
+    var closing by remember(h.status) { mutableStateOf(h.status == Status.On && (before[0] == Status.Connecting || before[0] == Status.Reconnecting)) }
+    LaunchedEffect(h.status) {
+        before[0] = h.status
+        if (closing) delay(CLOSED)
+        closing = false
+    }
     val kind = when {
         problem != null -> 0
         model.speedShown && h.status == Status.On -> 1
-        race != null -> 5
+        // Once a server is being connected to, its way is worth more than who won the test.
+        race != null && (h.race != null || h.status != Status.Connecting && !closing) -> 5
+        closing -> 4
         h.status == Status.On -> 2
         h.status == Status.Off -> 3
         else -> 4
@@ -496,6 +508,8 @@ private fun Middle(model: AppModel, h: HomeState, focus: Focus, problem: Message
 }
 
 private val SLOT = 92.dp
+
+private const val CLOSED = 1600L
 
 @Composable
 private fun Card(modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(20.dp), content: @Composable BoxScope.() -> Unit) =
@@ -571,13 +585,21 @@ private fun Fact(label: String, sign: (@Composable () -> Unit)?, value: String, 
 
 @Composable
 private fun Progress(h: HomeState, focus: Focus) {
-    val (title, note) = waiting(h, focus)
+    val made = h.status == Status.On
+    val (title, note) = if (made) t("Your traffic goes through {name}", "name" to (focus.name ?: t("Fastest server"))) to null else waiting(h, focus)
+    val way = when {
+        made -> Links.Made
+        h.link == Link.None -> Links.Offline
+        h.status == Status.Reconnecting -> Links.Lost
+        else -> Links.Making
+    }
     Card(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-        Row(Modifier.fillMaxWidth().heightIn(min = SLOT).padding(20.dp, 12.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
-            Reaching(48.dp, if (h.status == Status.Reconnecting) LocalInk.current.slow else MaterialTheme.colorScheme.primary)
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                Prose(note, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.fillMaxWidth().heightIn(min = SLOT).padding(16.dp, 8.dp), Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
+            WayOut(way, focus.shown, focus.country)
+            Column {
+                val large = largeText()
+                Text(title, style = MaterialTheme.typography.titleSmall, maxLines = if (large) 3 else 1, overflow = TextOverflow.Ellipsis)
+                if (note != null) Prose(note, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = if (large) 4 else 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -669,7 +691,7 @@ private fun MainRow(model: AppModel, h: HomeState, focus: Focus, modifier: Modif
     val ink by animateColorAsState(if (focus.idle) scheme.onPrimary else scheme.onSurface, tween(180, easing = Ease), label = "main ink")
     val feel = rememberFeel()
     val press = steady(focus.idle) {
-        feel.press()
+        if (focus.idle) feel.press() else feel.release()
         // Connecting the same way would only fail again on a network that filters.
         if (filter) model.passFilters() else if (focus.idle) model.connect() else model.onDisconnect()
     }
@@ -727,12 +749,13 @@ private fun Actions(model: AppModel, h: HomeState, focus: Focus, pick: Pick, fai
             apps,
         )
     }
+    val feel = rememberFeel()
     Capped(1.3f) {
         // Room for two lines on a phone, so a longer label in one state doesn't move the button above.
         val high = if (LocalWindowInfo.current.containerDpSize.width < 600.dp) 72.dp else 64.dp
         Row(modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(JOIN)) {
             all.forEachIndexed { i, a ->
-                JoinedButton(i == 0, i == all.lastIndex, 20.dp, MaterialTheme.colorScheme.surfaceContainer, LocalContentColor.current, Modifier.weight(1f).fillMaxHeight().heightIn(min = high), a.label, a.enabled, a.onClick) {
+                JoinedButton(i == 0, i == all.lastIndex, 20.dp, MaterialTheme.colorScheme.surfaceContainer, LocalContentColor.current, Modifier.weight(1f).fillMaxHeight().heightIn(min = high), a.label, a.enabled, { feel.step(); a.onClick() }) {
                     ActionFace(a.icon, a.text, MaterialTheme.colorScheme.onSurfaceVariant, a.working)
                 }
             }
@@ -782,9 +805,10 @@ private fun Quick(model: AppModel, h: HomeState, focus: Focus, pick: Pick, title
 @Composable
 private fun QuickCard(modifier: Modifier, name: String, delay: Int?, label: String?, onClick: () -> Unit, sign: @Composable () -> Unit) {
     val press = remember { MutableInteractionSource() }
+    val feel = rememberFeel()
     val answer = delay?.let { iso(ms(it)) } ?: t("Not tested")
     Row(
-        modifier.squish(press).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).clickable(press, null, onClickLabel = t("Connect"), role = Role.Button, onClick = onClick)
+        modifier.squish(press).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).clickable(press, null, onClickLabel = t("Connect"), role = Role.Button) { feel.press(); onClick() }
             .then(if (label == null) Modifier else Modifier.clearAndSetSemantics { contentDescription = joined(label, answer) })
             .heightIn(min = 60.dp).padding(start = 14.dp, end = 18.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,

@@ -185,10 +185,10 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
                     Guard.Strict -> t("On. Apps get no internet whenever TunRay isn't connected.")
                     Guard.On -> t("On. Android starts TunRay by itself.")
                     else -> t("Android's own setting: it starts TunRay and can block everything outside it")
-                }, icon = R.drawable.ic_shield_check) {
+                }, icon = R.drawable.ic_key) {
                     open(context, model, Settings.ACTION_VPN_SETTINGS)
                 }
-                SettingRow(t("Battery"), note = if (own.unlimited) t("TunRay may run in the background without limits") else t("If your device closes TunRay in the background, let it run without limits"), icon = R.drawable.ic_battery_100) {
+                SettingRow(t("Battery"), note = if (own.unlimited) t("TunRay may run in the background without limits") else t("If your device closes TunRay in the background, let it run without limits"), icon = R.drawable.ic_bolt) {
                     open(context, model, Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
                 }
                 if (Build.VERSION.SDK_INT >= 33) {

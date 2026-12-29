@@ -56,7 +56,7 @@ fun Sheet(onClose: () -> Unit, title: String, note: String? = null, footer: (@Co
 ) {
     CompositionLocalProvider(LocalOnSheet provides true) {
     // A message sent while the sheet is open shows on it, since the one below can't be seen.
-    Box {
+    Box(Modifier.leavesFields()) {
     Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp), Arrangement.spacedBy(2.dp)) {
             Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)

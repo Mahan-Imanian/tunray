@@ -120,7 +120,7 @@ fun RulesContent(model: AppModel, routing: Routing, presets: List<Preset>, mode:
                         AppMode.Only -> t("Apps using TunRay: {n}", "n" to apps)
                         AppMode.Except -> t("Apps outside TunRay: {n}", "n" to apps)
                     },
-                    note = t("Choose apps that use the VPN, or apps that go around it"), icon = R.drawable.ic_squares_2x2,
+                    note = t("Choose apps that use the VPN, or apps that go around it"), icon = if (apps == 0 || mode == AppMode.All) R.drawable.ic_device_phone_mobile else R.drawable.ic_squares_2x2,
                 ) { model.pages += Page.Apps }
             }
             SectionTitle(t("Sites"))
@@ -254,7 +254,7 @@ internal fun RuleSheet(rule: Rule?, onClose: () -> Unit, onRemove: (() -> Unit)?
     Sheet(onClose, if (rule == null) t("Add a rule") else t("Edit rule"), footer = save) {
         Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(14.dp)) {
             OutlinedTextField(
-                site, { site = it; wrong = false }, Modifier.fillMaxWidth(), keyboardOptions = exact, label = { Text(t("Site or address range")) }, placeholder = { Text("example.com") }, singleLine = true,
+                site, { site = it; wrong = false }, Modifier.fillMaxWidth().typed(), keyboardOptions = exact, label = { Text(t("Site or address range")) }, placeholder = { Text("example.com") }, singleLine = true,
                 isError = wrong,
                 supportingText = { Prose(if (wrong) t("Enter a site such as example.com, or a range such as 10.0.0.0/8") else t("A site covers its subdomains too. 10.0.0.0/8 works as well."), style = LocalTextStyle.current) },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr), shape = RoundedCornerShape(12.dp),

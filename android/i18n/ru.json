@@ -381,5 +381,6 @@
   "Couldn't reach GitHub. Check your connection and try again.": "Не удалось связаться с GitHub. Проверьте соединение и попробуйте ещё раз.",
   "The download didn't finish. Check your connection and try again.": "Загрузка не завершилась. Проверьте соединение и попробуйте ещё раз.",
   "The download was damaged, so it was thrown away. Try again.": "Загруженный файл был повреждён и удалён. Попробуйте ещё раз.",
-  "Automatic updates": "Автообновление"
+  "Automatic updates": "Автообновление",
+  "Your traffic goes through {name}": "Ваш трафик идёт через {name}"
 }

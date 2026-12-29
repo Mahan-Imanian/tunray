@@ -169,7 +169,7 @@ val LocalRoom = staticCompositionLocalOf { PaddingValues(0.dp) }
 
 @Composable
 fun Frame(model: AppModel, content: @Composable (wide: Boolean) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    BoxWithConstraints(Modifier.fillMaxSize().leavesFields().background(MaterialTheme.colorScheme.background)) {
         val rail = maxWidth >= 600.dp
         val low = maxHeight < 480.dp
         val wide = maxWidth >= 840.dp || rail && low
@@ -185,6 +185,7 @@ fun Frame(model: AppModel, content: @Composable (wide: Boolean) -> Unit) {
         CompositionLocalProvider(LocalRoom provides room, LocalNotes provides model.notes, LocalContentColor provides MaterialTheme.colorScheme.onBackground) { content(wide) }
         val home = model.tab == Tab.Home && model.pages.isEmpty()
         val typing = typing()
+        KeyboardClosed(typing)
         val navigation = WindowInsets.navigationBars.asPaddingValues()
         // Home has its main button at the bottom, so messages unfold from the mark in its top bar.
         if (home) NotesHost(model.notes, true, Modifier.align(Alignment.TopStart).padding(room).padding(start = 6.dp, top = 4.dp, end = 12.dp))

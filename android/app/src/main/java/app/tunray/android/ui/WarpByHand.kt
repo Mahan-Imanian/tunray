@@ -130,7 +130,7 @@ private fun Label(text: String) = Text(text, style = MaterialTheme.typography.ti
 /** A line of text to fill in. [wrong] says what is wrong with it. */
 @Composable
 internal fun Field(value: String, label: String, hint: String, wrong: String?, plain: Boolean = false, modifier: Modifier = Modifier, onChange: (String) -> Unit) = OutlinedTextField(
-    value, onChange, modifier.fillMaxWidth(), label = { Text(label) }, placeholder = { Text(hint) }, singleLine = true, isError = wrong != null,
+    value, onChange, modifier.fillMaxWidth().typed(), label = { Text(label) }, placeholder = { Text(hint) }, singleLine = true, isError = wrong != null,
     supportingText = wrong?.let { { Prose(it, style = LocalTextStyle.current) } }, keyboardOptions = if (plain) exact else androidx.compose.foundation.text.KeyboardOptions.Default,
     textStyle = MaterialTheme.typography.bodyLarge.let { if (plain) it.copy(textDirection = TextDirection.Ltr) else it }, shape = RoundedCornerShape(12.dp),
 )

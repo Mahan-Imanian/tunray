@@ -200,7 +200,7 @@ fun SearchField(query: String, hint: String, label: String, modifier: Modifier =
     Row(modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Glyph(R.drawable.ic_magnifying_glass, size = 22.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         BasicTextField(
-            query, onChange, Modifier.weight(1f).padding(horizontal = 12.dp).semantics { contentDescription = label },
+            query, onChange, Modifier.weight(1f).typed().padding(horizontal = 12.dp).semantics { contentDescription = label },
             textStyle = style, singleLine = true, cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions { focus.clearFocus() },
             decorationBox = { field ->

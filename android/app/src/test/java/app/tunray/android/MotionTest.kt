@@ -16,11 +16,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -196,6 +203,32 @@ class MotionTest {
                 main.boundsInRoot
             }
             assertEquals("$lang $to", listOf(places[0]), places.distinct())
+        }
+    }
+
+    @Test
+    fun `a tap beside a field lets go of it`() {
+        val model = AppModel()
+        compose.setContent { TunRayTheme(true) { Frame(model.also { it.open(app.tunray.android.ui.Tab.Rules) }) { app.tunray.android.ui.RulesContent(model, app.tunray.android.engine.Routing(rules = listOf(app.tunray.android.engine.Rule("1", "example.com", "proxy"))), emptyList(), AppMode.All, 0) } } }
+        val field = compose.onNode(hasSetTextAction())
+        field.performScrollTo().performClick()
+        field.assertIsFocused().performClick()
+        field.assertIsFocused()
+        compose.onNodeWithText("Sites").performTouchInput { click() }
+        field.assertIsNotFocused()
+    }
+
+    @Test
+    fun `a map that moves never jumps`() {
+        compose.mainClock.autoAdvance = false
+        val model = AppModel()
+        compose.setContent { TunRayTheme(true) { Frame(model) { wide -> HomeContent(model, wide, state) } } }
+        val far = state.copy(s = state.s.copy(conn = Conn(Phase.On, "3", since = 1, exit = Exit("203.0.113.24", "JP"))), status = Status.On)
+        compose.mainClock.advanceTimeBy(1500)
+        compose.runOnUiThread { state = far }
+        for (i in 0..8) {
+            compose.mainClock.advanceTimeBy(if (i == 0) 16 else 200)
+            compose.onRoot().captureRoboImage("build/screens/glide-$i.png")
         }
     }
 

@@ -165,7 +165,7 @@ private fun TypeIn(model: AppModel, start: String, done: () -> Unit) {
     val ready = looksImportable(text)
     Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
-            text, { text = it }, Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 240.dp), keyboardOptions = exact.copy(imeAction = ImeAction.Default),
+            text, { text = it }, Modifier.fillMaxWidth().typed().heightIn(min = 120.dp, max = 240.dp), keyboardOptions = exact.copy(imeAction = ImeAction.Default),
             placeholder = { Text("vless://…", style = MaterialTheme.typography.bodyMedium) },
             textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr, lineBreak = LineBreak.Simple), shape = RoundedCornerShape(16.dp),
             supportingText = {

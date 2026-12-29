@@ -341,12 +341,12 @@ internal fun SubOptions(model: AppModel, sub: Sub, onClose: () -> Unit) {
     Sheet(onClose, t("Options for {name}", "name" to iso(sub.name)), t("How TunRay downloads this subscription and which of its servers it keeps. Saving updates it once."), save) {
         Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(
-                agent, { agent = it }, Modifier.fillMaxWidth(), keyboardOptions = exact.copy(keyboardType = KeyboardType.Ascii), label = { Text(t("User-Agent")) }, placeholder = { Text(t("Default")) }, singleLine = true, isError = badAgent,
+                agent, { agent = it }, Modifier.fillMaxWidth().typed(), keyboardOptions = exact.copy(keyboardType = KeyboardType.Ascii), label = { Text(t("User-Agent")) }, placeholder = { Text(t("Default")) }, singleLine = true, isError = badAgent,
                 supportingText = if (badAgent) ({ Text(t("A User-Agent can have up to 200 plain characters: English letters, digits, spaces and punctuation")) }) else null,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr), shape = RoundedCornerShape(12.dp),
             )
             OutlinedTextField(
-                filter, { filter = it }, Modifier.fillMaxWidth(), keyboardOptions = exact.copy(keyboardType = KeyboardType.Text), label = { Text(t("Only keep servers whose name matches")) }, placeholder = { Text("Germany|NL") }, singleLine = true, isError = badFilter,
+                filter, { filter = it }, Modifier.fillMaxWidth().typed(), keyboardOptions = exact.copy(keyboardType = KeyboardType.Text), label = { Text(t("Only keep servers whose name matches")) }, placeholder = { Text("Germany|NL") }, singleLine = true, isError = badFilter,
                 supportingText = { Prose(if (badFilter) t("That name filter isn't a pattern TunRay can read") else if (filter.isNotBlank() && names.isNotEmpty()) t("Keeps {kept} of the {total} servers in your list now.", "kept" to kept, "total" to names.size) else t("A regular expression, case ignored. Start it with ! to drop the servers that match instead. Leave it empty to keep them all."), style = LocalTextStyle.current) },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr), shape = RoundedCornerShape(12.dp),
             )

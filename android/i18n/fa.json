@@ -377,5 +377,6 @@
   "Couldn't reach GitHub. Check your connection and try again.": "GitHub در دسترس نبود. اتصال اینترنت را بررسی و دوباره امتحان کنید.",
   "The download didn't finish. Check your connection and try again.": "دانلود کامل نشد. اتصال اینترنت را بررسی و دوباره امتحان کنید.",
   "The download was damaged, so it was thrown away. Try again.": "فایل دانلودشده خراب بود و دور انداخته شد. دوباره امتحان کنید.",
-  "Automatic updates": "به روزرسانی خودکار"
+  "Automatic updates": "به روزرسانی خودکار",
+  "Your traffic goes through {name}": "اینترنت شما از {name} رد میشود"
 }

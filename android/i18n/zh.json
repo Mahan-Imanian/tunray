@@ -377,5 +377,6 @@
   "Couldn't reach GitHub. Check your connection and try again.": "无法访问 GitHub。请检查网络后重试。",
   "The download didn't finish. Check your connection and try again.": "下载未完成。请检查网络后重试。",
   "The download was damaged, so it was thrown away. Try again.": "下载的文件已损坏并被丢弃。请重试。",
-  "Automatic updates": "自动更新"
+  "Automatic updates": "自动更新",
+  "Your traffic goes through {name}": "您的流量正通过 {name}"
 }
