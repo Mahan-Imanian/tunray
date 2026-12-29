@@ -366,7 +366,7 @@ async fn say_hello(t: Try, s: TcpStream, hello: &[u8], ttl: u8) -> Result<(TcpSt
     let s = Arc::new(s);
     // Held until the bytes are out, even when this attempt is dropped meanwhile.
     let held = s.clone();
-    tokio::task::spawn_blocking(move || sys::send_decoy(sys::raw(&held), &p.real, p.decoy, &p.tail, ttl, t.to.is_ipv6(), t.settle)).await??;
+    tokio::task::spawn_blocking(move || sys::send_decoy(sys::raw(&*held), &p.real, p.decoy, &p.tail, ttl, t.to.is_ipv6(), t.settle)).await??;
     let mut s = Arc::into_inner(s).context("the connection is still in use")?;
     let mut first = Vec::with_capacity(4096);
     let silent = Duration::from_secs(1).max(4 * info.rtt);
