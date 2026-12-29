@@ -15,7 +15,7 @@ import { setNextBest, setPlanOver, setSettingsOpener, setWarpFinder } from './fa
 import { ServerList, type ServerListHandle } from './ServerList'
 import { keepView, mark, onTrayRequest, openLink, takeTrayRequest, watchTraffic } from './backend'
 import { ConnModule } from './ConnModule'
-import { Palette } from './Palette'
+import { Palette, togglePalette } from './Palette'
 import { Signal, Tabs } from './controls'
 import { FlagTile } from './Flag'
 import { countryName, getLang, known, mbps, ms, speedReason, t, useLang } from './i18n'
@@ -96,7 +96,6 @@ export default function VpnApp() {
       setSettingsOpener(null)
     }
   }, [])
-  const [paletteOpen, setPaletteOpen] = useState(false)
   const servers = useMemo(() => (snap?.servers ?? []).map(toRow), [snap?.servers])
   const conn = snap?.conn
   const enginePhase = conn?.phase ?? 'off'
@@ -443,11 +442,11 @@ export default function VpnApp() {
       const digit = /^(Digit|Numpad)\d$/.test(e.code) ? Number(e.code.slice(-1)) : NaN
       if (letter === 'k') {
         e.preventDefault()
-        setPaletteOpen((v) => !v)
+        togglePalette()
         return
       }
       // An open dialog keeps the keyboard to itself.
-      if (addOpen || paletteOpen || document.querySelector('[role="dialog"]')) return
+      if (addOpen || document.querySelector('[role="dialog"]')) return
       const n = digit
       if (n >= 1 && n <= PAGES.length) {
         e.preventDefault()
@@ -471,7 +470,7 @@ export default function VpnApp() {
     }
     const paste = (e: ClipboardEvent) => {
       const el = e.target as HTMLElement | null
-      if (el && (el.closest('input, textarea, [contenteditable="true"]') || addOpen || paletteOpen || document.querySelector('[role="dialog"]'))) return
+      if (el && (el.closest('input, textarea, [contenteditable="true"]') || addOpen || document.querySelector('[role="dialog"]'))) return
       const text = e.clipboardData?.getData('text') ?? ''
       if (!text.trim()) {
         const img = imageOf(e.clipboardData?.items)
@@ -977,7 +976,7 @@ export default function VpnApp() {
           <UpdatePill />
         </div>
         <Tooltip>
-          <TooltipTrigger render={<button className="cmdk-btn" aria-keyshortcuts="Control+K" onClick={() => setPaletteOpen(true)} />}>
+          <TooltipTrigger render={<button className="cmdk-btn" aria-keyshortcuts="Control+K" onClick={togglePalette} />}>
             <Search size={14} aria-hidden />
             <span>{t('Search or command')}</span>
           </TooltipTrigger>
@@ -1560,8 +1559,6 @@ export default function VpnApp() {
         )}
       </main>
       <Palette
-        open={paletteOpen}
-        onOpenChange={setPaletteOpen}
         servers={servers}
         liveId={liveId}
         phase={phase}
