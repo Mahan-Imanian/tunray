@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
-// Builds the Android app's map (assets/world.bin) and flags (assets/flags). The packages it reads stay out of the repo:
+// Builds the Android app's map (assets/world.bin) and flags (assets/flags, and square in assets/coins). The packages it reads stay out of the repo:
 //   npm install --prefix <folder> world-atlas@2 topojson-client topojson-simplify i18n-iso-countries flag-icons sharp
 //   node scripts/android-world.mjs <folder>
 import fs from 'node:fs'
@@ -119,12 +119,18 @@ fs.writeFileSync(path.join(assets, 'world.bin'), Buffer.from(bytes))
 
 const flags = path.join(from, 'node_modules/flag-icons/flags/4x3')
 fs.mkdirSync(path.join(assets, 'flags'), { recursive: true })
+fs.mkdirSync(path.join(assets, 'coins'), { recursive: true })
 // Iran's flag is only its three colours, without an emblem or writing.
 const plain = { 'ir.svg': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"><path fill="#239f40" d="M0 0h4v1H0z"/><path fill="#fff" d="M0 1h4v1H0z"/><path fill="#da0000" d="M0 2h4v1H0z"/></svg>' }
 let drawn = 0, size = 0
 for (const f of fs.readdirSync(flags).filter((f) => /^[a-z]{2}\.svg$/.test(f) && f !== 'xx.svg')) {
   const to = path.join(assets, 'flags', f.replace('.svg', '.webp'))
   await sharp(plain[f] ? Buffer.from(plain[f]) : path.join(flags, f), { density: 72 }).resize(128, 96, { fit: 'fill' }).webp({ quality: 88, effort: 6 }).toFile(to)
+  // Square art for the round ones, so nothing is cut off. Lossless where that costs little.
+  const coin = await sharp(plain[f] ? Buffer.from(plain[f]) : path.join(flags, '../1x1', f), { density: 300 }).resize(192, 192, { fit: 'fill' }).flatten({ background: '#fff' }).png().toBuffer()
+  const exact = await sharp(coin).webp({ lossless: true, effort: 6 }).toBuffer()
+  const small = await sharp(coin).webp({ quality: 90, effort: 6, smartSubsample: true }).toBuffer()
+  fs.writeFileSync(path.join(assets, 'coins', f.replace('.svg', '.webp')), exact.length <= small.length * 1.3 ? exact : small)
   drawn++
   size += fs.statSync(to).size
 }
