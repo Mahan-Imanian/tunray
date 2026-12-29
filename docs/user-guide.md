@@ -151,6 +151,10 @@ test waits for it, since the two would share your line.
 - The list ranks itself fastest first while the test runs. Outside a test,
   servers only move when you change the sort. Connecting or switching leaves
   them where they are.
+- Click the **Server** header to sort by name, A to Z, and again for Z to A.
+  Numbers count as numbers, so when a provider numbers its servers, Z to A
+  puts "Server 100" above "Server 20". A third click turns the sort off. A
+  sort by name stays while you test and works in every tab.
 - A server is only marked failed if a second, calmer try fails too.
 - Through each server that answers, a real test also downloads 64 KB and
   uploads 32 KB from Cloudflare's speed test. A server whose data stops after
