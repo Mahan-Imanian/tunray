@@ -22,6 +22,7 @@ import { BackupRows } from './Backup'
 import { Group, Row, Rows, Toggle } from './SettingsParts'
 import { PAGE_NAME, openSettingsAt, useSettingsAt, type At, type SettingsPage } from './settingsIndex'
 import logo from '../../assets/tunray.png'
+import coffee from '../../assets/buy-me-a-coffee.png'
 import type { Fragment, Settings as SettingsT } from '../types'
 import { countryName, LANGS, setLang, t, useLang } from '../i18n'
 import { SYSTEM } from '../system'
@@ -1093,6 +1094,16 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
         </div>
         <div id="set-update">
           <UpdateCard />
+        </div>
+        <div className="donate" id="set-donate">
+          <span className="donate-t">
+            <b>{t('Support TunRay')}</b>
+            <small>{t('If TunRay helps you, you can buy its developer a coffee.')}</small>
+            <small>{t('The page opens in your browser.')}</small>
+          </span>
+          <button type="button" className="bmc" title="buymeacoffee.com/mahan.imanian" onClick={() => openLink('https://buymeacoffee.com/mahan.imanian')}>
+            <img src={coffee} alt={t('Buy me a coffee')} width={196} height={55} />
+          </button>
         </div>
         <Group>
           <Rows>

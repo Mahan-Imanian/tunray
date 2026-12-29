@@ -110,6 +110,8 @@ The Android app also contains:
 The country flags in the Windows app are from [flag-icons](https://github.com/lipis/flag-icons) 7.9.0, MIT License, Copyright (c) 2013
 Panayiotis Lipiridis.
 
+The button in Settings › About is Buy Me a Coffee's own image, unchanged. The name and logo belong to Buy Me a Coffee.
+
 `core/Cargo.lock`, `ui/src-tauri/Cargo.lock` and `ui/package-lock.json` list every package and version.
 
 ## MIT License text

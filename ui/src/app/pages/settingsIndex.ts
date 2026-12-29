@@ -57,6 +57,7 @@ export const settingsList = (): { id: string; page: SettingsPage; name: string; 
   { id: 'restore', page: 'privacy', name: t('Restore from a file'), words: 'restore import backup' },
   { id: 'hotkeys', page: 'keyboard', name: t('Global shortcuts'), words: 'global shortcuts hotkeys keyboard' },
   { id: 'update', page: 'about', name: t('Version and updates'), words: 'version update about' },
+  { id: 'donate', page: 'about', name: t('Support TunRay'), words: 'donate donation support buy me a coffee' },
 ]
 
 /** What Settings was last asked to show. `row` is set when it was one setting. */
