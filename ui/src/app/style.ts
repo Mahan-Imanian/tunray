@@ -1556,6 +1556,7 @@ export const CSS = `
 .hy .set-group h3 { margin:0; font-size:13px; line-height:18px; font-weight:600; color:var(--t2); }
 .hy .group-p { margin:-4px 2px 10px; font-size:13px; line-height:18px; color:var(--t2); text-wrap:pretty; }
 .hy .set-note { margin:10px 2px 0; font-size:12.5px; line-height:18px; color:var(--t2); text-wrap:pretty; }
+.hy .set-note + .srows { margin-top:14px; }
 .hy .srows, .hy .subs-list, .hy .facts, .hy .keys { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:2px; }
 .hy .srow, .hy .subs-list li, .hy .keys div { position:relative; border-radius:6px; background:var(--cell); }
 :is(.srows, .subs-list, .facts, .keys) > :first-child { border-start-start-radius:18px !important; border-start-end-radius:18px !important; }

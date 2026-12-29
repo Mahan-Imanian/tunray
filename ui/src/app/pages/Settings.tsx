@@ -645,6 +645,16 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
           </div>
           <p className="set-note">{blocked ? t('Disconnect first to change the mode.') : modes.find(([id]) => id === mode)?.[3]}</p>
           {mode !== 'vpn' && (otherVpn || vpnMissing) && <p className="set-note">{MODE_LABEL.vpn}: {modes[2][3]}</p>}
+          <Rows>
+            <Toggle
+              id="openvpnmode"
+              title={t('Open in VPN mode')}
+              desc={t('TunRay picks VPN mode each time it opens. Off keeps the mode you used last.')}
+              checked={settings?.open_in_vpn ?? true}
+              disabled={disabled || vpnMissing}
+              onChange={(v) => put({ open_in_vpn: v })}
+            />
+          </Rows>
         </Group>
         <Group title={t('Kill switch')}>
           <Rows>

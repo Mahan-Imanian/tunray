@@ -865,6 +865,8 @@ const dict: Record<string, string> = {
   "Sort by name: A to Z": "مرتب‌سازی بر اساس نام: از اول به آخر",
   "Sort by name: Z to A": "مرتب‌سازی بر اساس نام: از آخر به اول",
   "Sort by name: off": "مرتب‌سازی بر اساس نام: خاموش",
+  "Open in VPN mode": "باز شدن در حالت VPN",
+  "TunRay picks VPN mode each time it opens. Off keeps the mode you used last.": "TunRay هر بار که باز می‌شود حالت VPN را انتخاب می‌کند. اگر خاموش باشد، آخرین حالتی که استفاده کردید می‌ماند.",
   "Speed": "سرعت",
   "Speed tested": "زمان تست سرعت",
   "Measuring…": "در حال اندازه‌گیری…",

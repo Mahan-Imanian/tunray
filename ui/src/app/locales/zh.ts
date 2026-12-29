@@ -865,6 +865,8 @@ const dict: Record<string, string> = {
   "Sort by name: A to Z": "按名称排序：从 A 到 Z",
   "Sort by name: Z to A": "按名称排序：从 Z 到 A",
   "Sort by name: off": "按名称排序：关闭",
+  "Open in VPN mode": "打开时使用 VPN 模式",
+  "TunRay picks VPN mode each time it opens. Off keeps the mode you used last.": "TunRay 每次打开时都会选择 VPN 模式。关闭后保留上次使用的模式。",
   "Speed": "速度",
   "Speed tested": "测速时间",
   "Measuring…": "测速中…",
