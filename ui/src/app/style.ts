@@ -9,7 +9,7 @@ export const CSS = `
 .hy, .hy-dlg, .hy-menu { color-scheme:dark;
   --bg:#141416; --raised:#232326; --off:#6b6b72; --rest:#45454b;
   --accent-ink:#4fd8cc; --line:rgba(255,255,255,.08); --line2:rgba(255,255,255,.14); --hair:rgba(255,255,255,.08); --hair-row:rgba(255,255,255,.05); --ok:#32d74b; --busy:var(--accent-ink); --rest-node:#8a8f98;
-  --on-accent:#fff; --t-strong:#fff; --pill-sel:#fff; --pv-d-bg:#141416; --pv-d-side:#232326; --pv-d-line:#4a4a50; --pv-l-bg:#ffffff; --pv-l-side:#ececf0; --pv-l-line:#c7c7cc; --pv-ink:#0a7b77; --sw-off:#4d4d54; --sw-on:#14a098; --seg:#3d3d43; --sw-knob:#ffffff; --card:#232326; --knob:#f2f2f7; --mix-hi:white; --md-primary:#4fd8cc; --md-on-primary:#003733; --md-primary-container:#00504b;
+  --on-accent:#fff; --t-strong:#fff; --pill-sel:#fff; --pv-d-bg:#141416; --pv-d-side:#232326; --pv-d-line:#4a4a50; --pv-l-bg:#ffffff; --pv-l-side:#ececf0; --pv-l-line:#c7c7cc; --pv-ink:#0a7b77; --sw-off:#4d4d54; --sw-on:#14a098; --sw-knob:#ffffff; --card:#232326; --knob:#f2f2f7; --mix-hi:white; --md-primary:#4fd8cc; --md-on-primary:#003733; --md-primary-container:#00504b;
   --md-on-primary-container:#71f5e8; --md-secondary-container:#324b48; --md-on-secondary-container:#cce8e3; --md-surface-high:#28282c; --md-surface-highest:#333338; --md-on-surface:#dee4e2; --md-on-surface-variant:#bec9c6; --md-outline:#899391;
   --md-outline-variant:#3f4947; --md-inverse-surface:#dee4e2; --md-inverse-on-surface:#2b3230; --md-inverse-primary:#006a63; --md-error:#ff8a84; --md-warning:#ffc266; --md-surface-container:#2a2a2e; --md-surface-lowest:#111113;
   --amb-08:rgba(255,179,64,.08); --amb-10:rgba(255,179,64,.1); --amb-12:rgba(255,179,64,.12); --amb-14:rgba(255,179,64,.14); --amb-25:rgba(255,179,64,.25); --amb-30:rgba(255,179,64,.3); --amb-t:#ffb340; --banner-t:#ffd9a0;
@@ -32,7 +32,7 @@ export const CSS = `
 :root[data-theme=light] :is(.hy, .hy-dlg, .hy-menu) { color-scheme:light;
   --bg:#f5f5f7; --raised:#f7f7f9; --off:#aeaeb2; --rest:#c7c7cc;
   --accent-ink:#0a7b77; --line:rgba(0,0,0,.09); --line2:rgba(0,0,0,.16); --hair:rgba(0,0,0,.09); --hair-row:rgba(0,0,0,.06); --ok:#1e9a40; --busy:var(--accent-ink); --rest-node:#9a9aa0;
-  --on-accent:#fff; --t-strong:#000; --pill-sel:#fff; --pv-d-bg:#141416; --pv-d-side:#232326; --pv-d-line:#4a4a50; --pv-l-bg:#ffffff; --pv-l-side:#ececf0; --pv-l-line:#c7c7cc; --pv-ink:#0a7b77; --sw-off:#8a8a90; --sw-on:#0a7b77; --seg:#ffffff; --sw-knob:#ffffff; --card:#f7f7f9; --knob:#ffffff; --mix-hi:black; --md-primary:#006a63; --md-on-primary:#ffffff; --md-primary-container:#9ef2e7;
+  --on-accent:#fff; --t-strong:#000; --pill-sel:#fff; --pv-d-bg:#141416; --pv-d-side:#232326; --pv-d-line:#4a4a50; --pv-l-bg:#ffffff; --pv-l-side:#ececf0; --pv-l-line:#c7c7cc; --pv-ink:#0a7b77; --sw-off:#8a8a90; --sw-on:#0a7b77; --sw-knob:#ffffff; --card:#f7f7f9; --knob:#ffffff; --mix-hi:black; --md-primary:#006a63; --md-on-primary:#ffffff; --md-primary-container:#9ef2e7;
   --md-on-primary-container:#00201d; --md-secondary-container:#cce8e3; --md-on-secondary-container:#051f1c; --md-surface-high:#eeeef2; --md-surface-highest:#e4e4e9; --md-on-surface:#191c1b; --md-on-surface-variant:#3f4947; --md-outline:#6f7977;
   --md-outline-variant:#bec9c6; --md-inverse-surface:#2d3130; --md-inverse-on-surface:#eff1f0; --md-inverse-primary:#4fd8cc; --md-error:#ba1a1a; --md-warning:#8a5100; --md-surface-container:#ececf0; --md-surface-lowest:#f2f2f5;
   --amb-08:rgba(176,104,0,0.08); --amb-10:rgba(176,104,0,0.1); --amb-12:rgba(176,104,0,0.12); --amb-14:rgba(176,104,0,0.14); --amb-25:rgba(176,104,0,0.25); --amb-30:rgba(176,104,0,0.3); --amb-t:#8a5100; --banner-t:#6b3f00;
@@ -1457,19 +1457,20 @@ export const CSS = `
 
 /* One set of controls: a soft track with a raised thumb, one switch, one field. */
 [data-slot=dialog-overlay] { background:var(--scrim) !important; }
-:is(.hy, .hy-dlg) .choice { display:inline-grid; grid-auto-flow:column; grid-auto-columns:1fr; padding:3px; border-radius:10px; background:var(--fg-06); }
+:is(.hy, .hy-dlg) .choice { display:inline-grid; grid-auto-flow:column; grid-auto-columns:1fr; padding:3px; border-radius:10px; background:var(--fg-06); box-shadow:inset 0 0 0 1px var(--line2); }
 :is(.hy, .hy-dlg) .choice.full { display:grid; }
 :is(.hy, .hy-dlg) .choice button { position:relative; height:28px; min-width:0; padding:0 12px; border:0; border-radius:7px; background:none; color:var(--t2); font-size:13px; font-weight:500; white-space:nowrap; cursor:pointer; transition:color .15s; }
 :is(.hy, .hy-dlg) .choice button:hover:not(:disabled) { color:var(--t1); }
-:is(.hy, .hy-dlg) .choice button[aria-checked="true"] { color:var(--t-strong); }
-:is(.hy, .hy-dlg) .choice .th { position:absolute; inset:0; border-radius:7px; background:var(--seg); box-shadow:0 1px 2px var(--sh-30), 0 0 0 1px var(--fg-06); }
+:is(.hy, .hy-dlg) .choice button[aria-checked="true"] { color:var(--on-accent); font-weight:600; }
+:is(.hy, .hy-dlg) .choice .th { position:absolute; inset:0; border-radius:7px; background:var(--accent); }
 :is(.hy, .hy-dlg) .choice .lab { position:relative; }
 :is(.hy, .hy-dlg) .choice[aria-disabled] { opacity:.5; }
 :is(.hy, .hy-dlg) .choice button:disabled { cursor:default; }
 :is(.hy, .hy-dlg) .choice button:focus-visible { outline:2px solid var(--t2); outline-offset:-1px; }
 .hy .cm .choice.full { grid-template-columns:repeat(3, minmax(0,1fr)); border-radius:12px; }
 .hy .cm .choice.full button { height:48px; padding:0 2px; border-radius:9px; font-size:12px; line-height:14px; }
-.hy .cm .choice .th { border-radius:9px; }
+.hy .cm .choice .th { border-radius:9px; background:var(--ink-16); box-shadow:inset 0 0 0 1.5px var(--accent-ink); }
+.hy .cm .choice.full button[aria-checked="true"] { color:var(--t-strong); }
 .hy .cm .choice .seg { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; min-width:0; }
 .hy .cm .choice .seg > span { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .hy .cm .choice button[aria-checked="true"] svg { color:var(--accent-ink); }
