@@ -23,6 +23,7 @@ versions may change behaviour and settings.
 
 - The search window, menus and the country list open faster. They no longer blur or redraw the rest of the app, and long lists draw their rows as you scroll.
 - **Automatic** in **Settings › Automatic switching › Your country** shows the flag and name of the country TunRay found.
+- In Persian, the search box in the sidebar and the shortcuts in the search window line up right to left.
 
 ## [0.3.1] - 2026-12-29
 
