@@ -22,6 +22,7 @@
 [User guide](docs/user-guide.md) ·
 [Troubleshooting](docs/troubleshooting.md) ·
 [Changelog](CHANGELOG.md) ·
+[Sponsor](https://github.com/sponsors/Mahan-Imanian) ·
 [فارسی](README.fa.md) ·
 [中文](README.zh-CN.md) ·
 [Русский](README.ru.md)
@@ -47,6 +48,7 @@
 - [Known Limitations](#known-limitations)
 - [Building from Source](#building-from-source)
 - [Contributing](#contributing)
+- [Support TunRay](#support-tunray)
 - [License](#license)
 
 ## Why TunRay?
@@ -98,17 +100,18 @@ to run it on your own PC.
 
 ## Installation
 
-| File | What it is |
-|---|---|
-| `TunRay_<version>_x64-setup.exe` | **The installer.** Most people want this one. Installs for all users, asks for administrator rights once, and sets up the small service VPN mode needs. |
-| `TunRay_<version>_x64-portable.zip` | Runs from any folder without installing. App ports and Whole PC work, but VPN mode and OpenVPN need the installer. |
-| `TunRay_<version>_amd64.deb`, `TunRay-<version>-1.x86_64.rpm` | **Linux (beta)** on Intel and AMD: the deb for Debian and Ubuntu, the rpm for Fedora and openSUSE. For arm64, take `_arm64.deb` or `.aarch64.rpm`. |
-| `TunRay_<version>_amd64.AppImage` | Linux without installing. App ports and Whole PC work, but VPN mode and OpenVPN need the deb or rpm. For arm64, take `_aarch64.AppImage`. |
-| `TunRay_<version>_universal.dmg` | **macOS (beta)**, one app for Apple silicon and Intel. |
-| `SHA256SUMS.txt` | Checksums for all of them. |
+| Your device | Download | Good to know |
+|---|---|---|
+| **Windows 10 or 11**, 64-bit | [`TunRay_0.2.11_x64-setup.exe`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.2.11/TunRay_0.2.11_x64-setup.exe) | **The installer.** Most people want this one. Installs for all users, asks for administrator rights once, and sets up the small service VPN mode needs. |
+| **Windows**, without installing | [`TunRay_0.2.11_x64-portable.zip`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.2.11/TunRay_0.2.11_x64-portable.zip) | Runs from any folder without installing. App ports and Whole PC work, but VPN mode and OpenVPN need the installer. |
+| **Linux** (beta) | Coming in the next release | A deb for Debian and Ubuntu and an rpm for Fedora and openSUSE, both for x86_64 and arm64. |
+| **Linux**, without installing (beta) | Coming in the next release | An AppImage for x86_64 and arm64. App ports and Whole PC work, but VPN mode and OpenVPN need the deb or rpm. |
+| **macOS 13.3 or later** (beta) | Coming in the next release | One app for Apple silicon and Intel. |
+| **Android 7.0 or later** | [Build it yourself](docs/android.md) | Not in a release yet. |
 
-Get them from [**Releases**](https://github.com/Mahan-Imanian/tunray/releases/latest),
-then check the download in PowerShell against `SHA256SUMS.txt`:
+Every version is on the [**Releases**](https://github.com/Mahan-Imanian/tunray/releases/latest) page.
+To check a download, compare its hash in PowerShell with
+[`SHA256SUMS.txt`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.2.11/SHA256SUMS.txt):
 
 ```powershell
 Get-FileHash .\TunRay_*_x64-setup.exe -Algorithm SHA256
@@ -181,6 +184,23 @@ Anyway**. [TunRay for macOS](docs/macos.md) has the details.
 The [user guide](docs/user-guide.md) covers every setting.
 
 ## Features
+
+| | Windows | Linux (beta) | macOS (beta) | Android |
+|---|:---:|:---:|:---:|:---:|
+| VPN for every app | ✓ | ✓ ¹ | ✓ | ✓ |
+| Whole PC, through the system proxy | ✓ | GNOME, KDE | ✓ | – |
+| Local SOCKS5 and HTTP ports | ✓ | ✓ | ✓ | ✓ |
+| Can block traffic if the VPN drops | ✓ | ✓ ¹ | ✓ | ✓ |
+| Cloudflare WARP | ✓ | ✓ | ✓ | ✓ |
+| Splitting the TLS hello | ✓ | ✓ | ✓ | ✓ |
+| Decoy | ✓ | ✓ | – | – |
+| OpenVPN servers | ✓ | ✓ ¹ | ✓ | – |
+| Updates from inside the app | ✓ | Untested | Untested | – |
+
+<sub>¹ With the deb or rpm. The AppImage has no VPN mode.</sub>
+
+The list below describes the Windows app. The pages for [Linux](docs/linux.md),
+[macOS](docs/macos.md) and [Android](docs/android.md) say what differs there.
 
 **Testing**
 - Real-delay tests through Xray, in parallel, with live progress and a Stop
@@ -396,13 +416,13 @@ with their certificates and keys inline or picked together with the file.
 
 | Servers after a test | Overview while connected |
 |---|---|
-| ![The server list after a test, sorted by delay, connected to the fastest server](docs/screenshots/servers.png) | ![The overview page with the route, server counts, top sites and local ports](docs/screenshots/overview.png) |
+| ![The server list after a test, sorted by delay, connected to the fastest server](docs/screenshots/servers.png)<br><sub>Fastest first, with failed servers marked.</sub> | ![The overview page with the route, server counts, top sites and local ports](docs/screenshots/overview.png)<br><sub>Your route, top sites and local ports in one place.</sub> |
 | **Add servers** | **Server menu** |
-| ![The Add servers window, recognising three pasted example links](docs/screenshots/add.png) | ![The right-click menu on a server](docs/screenshots/menu.png) |
+| ![The Add servers window, recognising three pasted example links](docs/screenshots/add.png)<br><sub>Paste links and TunRay recognises them.</sub> | ![The right-click menu on a server](docs/screenshots/menu.png)<br><sub>Switch, test, rename or remove with a right-click.</sub> |
 | **Activity** | **Rules** |
-| ![Every site reached this session, with its route and the rule that matched](docs/screenshots/activity.png) | ![The rules page with a site rule, a Telegram app rule and the Iranian sites preset, with the app picker open](docs/screenshots/rules.png) |
+| ![Every site reached this session, with its route and the rule that matched](docs/screenshots/activity.png)<br><sub>Every site, the route it took and the rule that sent it.</sub> | ![The rules page with a site rule, a Telegram app rule and the Iranian sites preset, with the app picker open](docs/screenshots/rules.png)<br><sub>Pick an app or a site, or use a preset.</sub> |
 | **Settings** | **Persian, right to left** |
-| ![Settings showing subscriptions and local ports](docs/screenshots/settings.png) | ![The server list in Persian](docs/screenshots/persian.png) |
+| ![Settings showing subscriptions and local ports](docs/screenshots/settings.png)<br><sub>Subscriptions and local ports.</sub> | ![The server list in Persian](docs/screenshots/persian.png)<br><sub>The whole layout is mirrored.</sub> |
 
 All from the real app. The demo and the Rules page use the local test servers
 from [benchmarks/](benchmarks/), and the other screenshots use public test
@@ -571,6 +591,12 @@ subscription addresses or keys into issues: **Settings › Engine › Save repor
 writes a diagnostics file with those removed. Security problems go through
 [private reporting](https://github.com/Mahan-Imanian/tunray/security/advisories/new)
 (see [SECURITY.md](SECURITY.md)).
+
+## Support TunRay
+
+TunRay is free to use. If it helps you, you can support its development through
+[GitHub Sponsors](https://github.com/sponsors/Mahan-Imanian) or
+[Buy Me a Coffee](https://buymeacoffee.com/mahan.imanian).
 
 ## Credits
 

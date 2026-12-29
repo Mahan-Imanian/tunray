@@ -21,6 +21,7 @@
 [Сайт](https://mahan-imanian.github.io/tunray/) ·
 [Руководство (на английском)](docs/user-guide.md) ·
 [Неполадки (на английском)](docs/troubleshooting.md) ·
+[Поддержать](https://github.com/sponsors/Mahan-Imanian) ·
 [English](README.md) ·
 [فارسی](README.fa.md) ·
 [中文](README.zh-CN.md)
@@ -62,8 +63,8 @@
 
 | Файл | Что это |
 |---|---|
-| `TunRay_<version>_x64-setup.exe` | **Установщик.** Большинству нужен именно он. Заодно он ставит службу, без которой не работает режим VPN. |
-| `TunRay_<version>_x64-portable.zip` | Портативная версия, без установки. Режимы «Порты» и «Весь ПК» работают, а для режима VPN и OpenVPN нужен установщик. |
+| [`TunRay_0.2.11_x64-setup.exe`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.2.11/TunRay_0.2.11_x64-setup.exe) | **Установщик.** Большинству нужен именно он. Заодно он ставит службу, без которой не работает режим VPN. |
+| [`TunRay_0.2.11_x64-portable.zip`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.2.11/TunRay_0.2.11_x64-portable.zip) | Портативная версия, без установки. Режимы «Порты» и «Весь ПК» работают, а для режима VPN и OpenVPN нужен установщик. |
 | `TunRay_<version>_amd64.deb`, `TunRay-<version>-1.x86_64.rpm` | **Linux (бета)** для процессоров Intel и AMD. Для arm64 возьмите `_arm64.deb` или `.aarch64.rpm`. |
 | `TunRay_<version>_amd64.AppImage` | Linux без установки. Для режима VPN и OpenVPN нужен пакет deb или rpm. Для arm64 возьмите `_aarch64.AppImage`. |
 | `TunRay_<version>_universal.dmg` | **macOS (бета)**, одно приложение для Apple silicon и Intel. |
@@ -138,6 +139,10 @@ winget install MahanImanian.TunRay
 ## Помощь и сообщения о проблемах
 
 Если что-то не работает, сначала загляните в [раздел о неполадках](docs/troubleshooting.md) (на английском). Чтобы сообщить о проблеме, [откройте issue](https://github.com/Mahan-Imanian/tunray/issues/new/choose) и приложите отчёт из **Настройки › Ядро › Сохранить отчёт**. Из отчёта убираются названия серверов, адреса, ID и IP-адреса. Пожалуйста, не публикуйте в issue ссылки на серверы и адреса подписок.
+
+## Поддержать TunRay
+
+TunRay можно пользоваться бесплатно. Если программа вам помогает, поддержите её развитие через [GitHub Sponsors](https://github.com/sponsors/Mahan-Imanian) или [Buy Me a Coffee](https://buymeacoffee.com/mahan.imanian).
 
 ## Лицензия
 

@@ -23,6 +23,7 @@
 [وب‌سایت](https://mahan-imanian.github.io/tunray/) ·
 [راهنمای کامل (انگلیسی)](docs/user-guide.md) ·
 [رفع مشکل (انگلیسی)](docs/troubleshooting.md) ·
+[حمایت مالی](https://github.com/sponsors/Mahan-Imanian) ·
 [English](README.md) ·
 [中文](README.zh-CN.md) ·
 [Русский](README.ru.md)
@@ -64,8 +65,8 @@
 
 | فایل | کاربرد |
 |---|---|
-| `TunRay_<version>_x64-setup.exe` | **نصب‌کننده.** برای بیشتر افراد همین مناسب است. سرویس لازم برای حالت VPN را هم نصب می‌کند. |
-| `TunRay_<version>_x64-portable.zip` | نسخهٔ قابل حمل، بدون نصب. حالت‌های «برنامه‌ها» و «کل سیستم» کار می‌کنند؛ حالت VPN به نصب‌کننده نیاز دارد. |
+| [`TunRay_0.2.11_x64-setup.exe`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.2.11/TunRay_0.2.11_x64-setup.exe) | **نصب‌کننده.** برای بیشتر افراد همین مناسب است. سرویس لازم برای حالت VPN را هم نصب می‌کند. |
+| [`TunRay_0.2.11_x64-portable.zip`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.2.11/TunRay_0.2.11_x64-portable.zip) | نسخهٔ قابل حمل، بدون نصب. حالت‌های «برنامه‌ها» و «کل سیستم» کار می‌کنند؛ حالت VPN به نصب‌کننده نیاز دارد. |
 | `TunRay_<version>_amd64.deb`, `TunRay-<version>-1.x86_64.rpm` | **لینوکس (آزمایشی)** برای پردازنده‌های Intel و AMD. برای arm64 فایل‌های `_arm64.deb` یا `.aarch64.rpm` را بگیرید. |
 | `TunRay_<version>_amd64.AppImage` | لینوکس، بدون نصب. حالت VPN و OpenVPN به بستهٔ deb یا rpm نیاز دارند. برای arm64 فایل `_aarch64.AppImage` را بگیرید. |
 | `TunRay_<version>_universal.dmg` | **مک (آزمایشی)**، یک برنامه برای Apple silicon و Intel. |
@@ -143,6 +144,10 @@ winget install MahanImanian.TunRay
 ## کمک و گزارش مشکل
 
 اگر چیزی کار نمی‌کند، اول [راهنمای رفع مشکل](docs/troubleshooting.md) را ببینید. برای گزارش مشکل، [یک issue باز کنید](https://github.com/Mahan-Imanian/tunray/issues/new/choose) و گزارش عیب‌یابی را از **تنظیمات › هسته › ذخیرهٔ گزارش** پیوست کنید. این گزارش نام سرورها، آدرس‌ها، شناسه‌ها و آدرس‌های IP را حذف می‌کند. لطفاً لینک سرور یا آدرس اشتراک را در issue نگذارید.
+
+## حمایت از TunRay
+
+استفاده از TunRay رایگان است. اگر به کارتان آمده، میتوانید از طریق [GitHub Sponsors](https://github.com/sponsors/Mahan-Imanian) یا [Buy Me a Coffee](https://buymeacoffee.com/mahan.imanian) از ادامه توسعه آن حمایت کنید.
 
 ## مجوز
 
