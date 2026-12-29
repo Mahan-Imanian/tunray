@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, startTransition, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { Toaster, toast } from 'sonner'
 import { AlertTriangle, CheckCircle2, Copy, Info, XCircle, ArrowDown, ArrowUp, ChevronsUpDown, ClipboardPaste, Cloud, CircleGauge, Database, Globe, LayoutDashboard, Link2, Loader2, Play, Plus, Power, ScrollText, Search, SearchX, Square, Trash2, X, Pencil, RefreshCw, Rss } from 'lucide-react'
@@ -16,6 +16,9 @@ import { ServerList, type ServerListHandle } from './ServerList'
 import { keepView, mark, onTrayRequest, openLink, takeTrayRequest, watchTraffic } from './backend'
 import { ConnModule } from './ConnModule'
 import { Palette } from './Palette'
+import { MenuRow, setMenuRow } from './menuRow'
+import { isPaletteOpen, setPaletteOpen } from './paletteStore'
+import { openSettingsAt } from './pages/settingsIndex'
 import { Signal, Tabs } from './controls'
 import { FlagTile } from './Flag'
 import { countryName, getLang, known, mbps, ms, speedReason, t, useLang } from './i18n'
@@ -88,17 +91,15 @@ export default function VpnApp() {
   const [page, setPage] = useState<Page>(saved.page)
   useEffect(() => {
     setLogsOpener(() => setPage('logs'))
-    // The section scrolls into view once the Settings page has rendered.
     setSettingsOpener((section) => {
+      openSettingsAt(section)
       setPage('settings')
-      setTimeout(() => document.getElementById(`set-${section}`)?.scrollIntoView({ block: 'start' }), 60)
     })
     return () => {
       setLogsOpener(null)
       setSettingsOpener(null)
     }
   }, [])
-  const [paletteOpen, setPaletteOpen] = useState(false)
   const servers = useMemo(() => (snap?.servers ?? []).map(toRow), [snap?.servers])
   const conn = snap?.conn
   const enginePhase = conn?.phase ?? 'off'
@@ -184,7 +185,6 @@ export default function VpnApp() {
     }, 4000)
     return () => clearTimeout(timer)
   }, [confirmRemove, bulkConfirm])
-  const [menuFor, setMenuFor] = useState<string | null>(null)
   const subs = snap?.subs ?? []
   const [renaming, setRenaming] = useState<string | null>(null)
   const [nameDraft, setNameDraft] = useState('')
@@ -445,11 +445,11 @@ export default function VpnApp() {
       const digit = /^(Digit|Numpad)\d$/.test(e.code) ? Number(e.code.slice(-1)) : NaN
       if (letter === 'k') {
         e.preventDefault()
-        setPaletteOpen((v) => !v)
+        setPaletteOpen(!isPaletteOpen())
         return
       }
       // An open dialog keeps the keyboard to itself.
-      if (addOpen || paletteOpen || document.querySelector('[role="dialog"]')) return
+      if (addOpen || isPaletteOpen() || document.querySelector('[role="dialog"]')) return
       const n = digit
       if (n >= 1 && n <= PAGES.length) {
         e.preventDefault()
@@ -473,7 +473,7 @@ export default function VpnApp() {
     }
     const paste = (e: ClipboardEvent) => {
       const el = e.target as HTMLElement | null
-      if (el && (el.closest('input, textarea, [contenteditable="true"]') || addOpen || paletteOpen || document.querySelector('[role="dialog"]'))) return
+      if (el && (el.closest('input, textarea, [contenteditable="true"]') || addOpen || isPaletteOpen() || document.querySelector('[role="dialog"]'))) return
       const text = e.clipboardData?.getData('text') ?? ''
       if (!text.trim()) {
         const img = imageOf(e.clipboardData?.items)
@@ -924,7 +924,6 @@ export default function VpnApp() {
   const linkLost = !link.connected && snap != null
   const engineDown = !link.connected || error != null || (snap != null && !snap.core.verified)
   // A menu opened on one of several picked servers acts on all of them.
-  const menuPicks = picks.length > 1 && picks.includes(menuFor ?? '') ? picks.length : 1
   const ctx: PageCtx = {
     chosen,
     snap,
@@ -1354,7 +1353,7 @@ export default function VpnApp() {
                 ) : (
                   <ContextMenu
                     onOpenChange={(open) => {
-                      if (!open) setMenuFor(null)
+                      if (!open) setMenuRow(null)
                     }}
                   >
                     <ServerList
@@ -1372,45 +1371,53 @@ export default function VpnApp() {
                       isMeasuring={isSpeedTesting}
                       onKeyDown={onKey}
                       onMenu={(id) => {
-                        setMenuFor(id)
-                        if (id) setSel(id)
+                        setMenuRow(id)
+                        // The menu first: selecting the row draws the list and the details again.
+                        if (id) startTransition(() => setSel(id))
                       }}
                       pick={pickRow}
                       connect={(id) => connect(id, { fromList: true })}
                       stop={stop}
                     />
-                    <ServerMenu
-                      server={menuFor ? byId.get(menuFor) : undefined}
-                      live={protectedNow && liveId === menuFor}
-                      connected={protectedNow}
-                      busy={menuFor != null && byId.has(menuFor) && isTesting(byId.get(menuFor)!)}
-                      onConnect={(id) => connect(id)}
-                      onDisconnect={stop}
-                      onTest={(id) => testIds(menuPicks > 1 ? picks : [id])}
-                      onSpeed={(id) => testSpeed(menuPicks > 1 ? picks : [id])}
-                      speedBusy={busy}
-                      picked={menuPicks}
-                      onRename={(s) => {
-                        setNameDraft(s.name)
-                        setRenaming(s.id)
+                    <MenuRow>
+                      {(menuFor) => {
+                        const menuPicks = picks.length > 1 && picks.includes(menuFor ?? '') ? picks.length : 1
+                        return (
+                          <ServerMenu
+                            server={menuFor ? byId.get(menuFor) : undefined}
+                            live={protectedNow && liveId === menuFor}
+                            connected={protectedNow}
+                            busy={menuFor != null && byId.has(menuFor) && isTesting(byId.get(menuFor)!)}
+                            onConnect={(id) => connect(id)}
+                            onDisconnect={stop}
+                            onTest={(id) => testIds(menuPicks > 1 ? picks : [id])}
+                            onSpeed={(id) => testSpeed(menuPicks > 1 ? picks : [id])}
+                            speedBusy={busy}
+                            picked={menuPicks}
+                            onRename={(s) => {
+                              setNameDraft(s.name)
+                              setRenaming(s.id)
+                            }}
+                            onSignIn={(s) => setAuthFor({ id: s.id, name: s.name, then: false })}
+                            onTrust={(s) => setTrustFor({ id: s.id, name: s.name })}
+                            onCleanIp={(s) => setCleanFor({ id: s.id, name: s.name })}
+                            onCopyLink={(id) => void copyLinks(call, sharePicks(id)).catch(() => {})}
+                            onShowQr={(id) => setQrFor(sharePicks(id))}
+                            shareCount={picks.length > 1 && picks.includes(menuFor ?? '') ? picks.filter((id) => servers.some((x) => x.id === id && canShare(x))).length : 1}
+                            onEditLink={(s) => setEditFor({ id: s.id, name: s.name, group: s.group })}
+                            onWarp={(server) => setWarpFor({ server, find: false })}
+                            onWarpFind={(server) => setWarpFor({ server, find: true })}
+                            onNewIp={newIp && !changingIp ? newIp.run : undefined}
+                            onShowGroup={(g) => setGroup(g)}
+                            onRemove={(id) => (menuPicks > 1 ? removeAllPicked() : removeOne(id))}
+                            onTestAll={() => testIds(null)}
+                            failedCount={busy ? 0 : failedIds.length}
+                            onRemoveFailed={askRemoveFailed}
+                            onAdd={() => setAddOpen(true)}
+                          />
+                        )
                       }}
-                      onSignIn={(s) => setAuthFor({ id: s.id, name: s.name, then: false })}
-                      onTrust={(s) => setTrustFor({ id: s.id, name: s.name })}
-                      onCleanIp={(s) => setCleanFor({ id: s.id, name: s.name })}
-                      onCopyLink={(id) => void copyLinks(call, sharePicks(id)).catch(() => {})}
-                      onShowQr={(id) => setQrFor(sharePicks(id))}
-                      shareCount={picks.length > 1 && picks.includes(menuFor ?? '') ? picks.filter((id) => servers.some((x) => x.id === id && canShare(x))).length : 1}
-                      onEditLink={(s) => setEditFor({ id: s.id, name: s.name, group: s.group })}
-                      onWarp={(server) => setWarpFor({ server, find: false })}
-                      onWarpFind={(server) => setWarpFor({ server, find: true })}
-                      onNewIp={newIp && !changingIp ? newIp.run : undefined}
-                      onShowGroup={(g) => setGroup(g)}
-                      onRemove={(id) => (menuPicks > 1 ? removeAllPicked() : removeOne(id))}
-                      onTestAll={() => testIds(null)}
-                      failedCount={busy ? 0 : failedIds.length}
-                      onRemoveFailed={askRemoveFailed}
-                      onAdd={() => setAddOpen(true)}
-                    />
+                    </MenuRow>
                   </ContextMenu>
                 )}
                 {picks.length > 0 && (
@@ -1602,8 +1609,6 @@ export default function VpnApp() {
         )}
       </main>
       <Palette
-        open={paletteOpen}
-        onOpenChange={setPaletteOpen}
         servers={servers}
         liveId={liveId}
         phase={phase}
@@ -1611,6 +1616,10 @@ export default function VpnApp() {
         fastest={fastestWorking}
         next={chosen}
         go={setPage}
+        openSetting={(id) => {
+          openSettingsAt(id)
+          setPage('settings')
+        }}
         connect={(id, opts) => connect(id, opts)}
         disconnect={stop}
         testAll={() => testIds(null)}
