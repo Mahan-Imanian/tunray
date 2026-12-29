@@ -489,9 +489,9 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
   Xray and local test servers, not against a real filter yet. Port hopping
   only works if the server accepts every port in the link's range.
 - Decoys passed against a filter built for testing, on Windows 11 and on Ubuntu
-  22.04. They haven't been tried on a real filtered network, with a real
-  Cloudflare address or over Wi-Fi yet. On macOS they haven't been tried against
-  a filter at all.
+  22.04. On macOS 15 they connected to Cloudflare from GitHub's test machines,
+  with no filter in the way. They haven't been tried on a real filtered network
+  or over Wi-Fi yet.
 - **Trust certificate** works for servers over TCP. Hysteria2 links with
   `insecure=1` need a new link with `pinSHA256` or `pcs` from your provider.
 - OpenVPN servers can only have their download speed tested while you're

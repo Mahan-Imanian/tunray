@@ -31,7 +31,8 @@ time. Open **System Settings › Privacy & Security** and choose **Open Anyway**
 - OpenVPN is built from the same pinned source as the Windows one, with OpenSSL,
   LZO and LZ4 built in.
 - Decoys need TunRay's service, which is set up the first time you turn VPN mode
-  on. After that they work in every mode.
+  on. After that they work in every mode. They connected in App ports and VPN
+  mode on GitHub's Macs, but haven't been tried against a filter there.
 - The kill switch uses macOS's own firewall, pf. **Test a server outside VPN
   mode** opens one server's addresses in it for 10 minutes. It hasn't been
   tried on a Mac yet.

@@ -489,7 +489,9 @@ decoy as a setting of its own, also as an entry server. A service older than pro
 10 has no relay, and the engine refuses that start with a reason.
 
 `vpn-core/tests/decoy.rs` tests all of it against a filter in a Linux VM or
-WSL (`decoy_lab/up.sh`).
+WSL (`decoy_lab/up.sh`). On macOS, `scripts/mac-live.mjs` connects with a decoy
+in App ports and VPN mode and looks for the decoy's packets with `tcpdump`. No
+filter stands in the way there.
 
 **Default TLS fingerprint** fills `tlsSettings.fingerprint` for TLS servers
 whose link names none, when a config is built. It is never saved to the
