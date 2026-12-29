@@ -10,6 +10,19 @@ versions may change behaviour and settings.
 ### Added
 
 - TunRay for Android 7.0 and later, as one APK for every phone. It runs the same engine and Xray 26.11.9 over Android's own VPN, and has subscriptions, links, QR codes, delay and speed tests, group-first recovery, WARP, an entry server for each subscription, local SOCKS5 and HTTP ports, per-app rules, presets for Iranian, Chinese and Russian sites, a Quick Settings tile, and English, Persian, Russian and Chinese. OpenVPN stays on Windows. [docs/android.md](docs/android.md) covers it. It isn't in a release yet.
+- **Ctrl+K** finds settings by name and opens Settings at the one you pick, next to servers and commands.
+
+### Changed
+
+- Testing a list with many dead servers takes far less time. TunRay first checks which servers' ports open, tests those straight away and gives the silent ones a second try meanwhile. In a test with 61 servers, 60 of them dead, the working one showed after 2.6 seconds instead of 9.9, and the whole run took 10.9 seconds instead of 47.5. **Servers at once** is 48 by default, up from 16, and a setting still at 16 moves to 48.
+- Settings has a new layout: one page at a time, settings grouped in cards, short descriptions with the full explanation behind an **i**, and a preview of each theme. Language, theme and startup are under **General**, the diagnostics report is under **Engine**, and backup is under **Privacy and backup**.
+- Switches, choices and fields look the same everywhere in the app, and menus and popups share one background.
+- The search window (**Ctrl+K**) stays in place while you type, shows each server's delay and country when known, and matches words instead of loose letters.
+
+### Fixed
+
+- The search window, menus and the country list open faster. They no longer blur or redraw the rest of the app, and long lists draw their rows as you scroll.
+- **Automatic** in **Settings › Automatic switching › Your country** shows the flag and name of the country TunRay found.
 
 ## [0.3.1] - 2026-12-29
 

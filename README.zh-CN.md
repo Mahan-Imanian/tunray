@@ -132,11 +132,11 @@ macOS 应用需要 macOS 13.3 或更高版本。目前是测试版，只在 GitH
 - 「整台电脑」模式下，原来的 Windows 代理设置会在断开时恢复，崩溃后会在下次启动时恢复。如果 Windows 在此模式下关机，设置会在你下次登录 Windows 时恢复。
 - 自动更新：新版本在后台下载并校验签名，点一下就会重启到新版本，并自动重新连接。
 - 界面支持简体中文、English、فارسی 和 Русский。
-- 浅色和深色主题。默认跟随 Windows 设置，也可以在 **设置 › 外观** 或用 Ctrl K 选择。
+- 浅色和深色主题。默认跟随 Windows 设置，也可以在 **设置 › 常规** 或用 Ctrl K 选择。
 
 ## 帮助与反馈
 
-遇到问题，先看[故障排查](docs/troubleshooting.md)（英文）。报告问题请[提交 issue](https://github.com/Mahan-Imanian/tunray/issues/new/choose)，并附上 **设置 › 帮助 › 保存报告** 生成的诊断报告。报告会去掉服务器名称、地址、ID 和 IP 地址。请不要在 issue 里贴服务器链接或订阅地址。
+遇到问题，先看[故障排查](docs/troubleshooting.md)（英文）。报告问题请[提交 issue](https://github.com/Mahan-Imanian/tunray/issues/new/choose)，并附上 **设置 › 内核 › 保存报告** 生成的诊断报告。报告会去掉服务器名称、地址、ID 和 IP 地址。请不要在 issue 里贴服务器链接或订阅地址。
 
 ## 许可证
 

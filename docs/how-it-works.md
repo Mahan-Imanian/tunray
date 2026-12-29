@@ -27,9 +27,19 @@ blocked shows as failed. Delay is the faster of two requests over the same
 connection, one straight after the other, as v2rayN measures it. The first request alone also
 pays for opening the tunnel and two TLS handshakes; on 62 public servers it
 read 3.4 times higher (median 883 ms against 257 ms). You can change how many
-run at once, how long to wait, and the test address in Settings › Testing.
+run at once (48 by default), how long to wait, and the test address in Settings › Testing.
 Newly imported servers are tested straight away unless that's turned off
 there.
+
+A real test you start, and the one after an import, first opens a TCP
+connection to every server's port and gives each 0.7 seconds. Servers whose
+port opens, and servers over UDP, go through Xray straight away. A port that
+stays silent gets a second try of up to 4 seconds in the meantime, and one
+still silent then counts as failed, so dead servers don't hold up the ones
+that work. This step is left out in VPN mode, while the kill switch blocks
+traffic and beside another VPN, where a direct connection says nothing about
+the server. Background retests leave it out too and stay at 4 servers at a
+time.
 
 While a test runs, the list ranks servers fastest first as results arrive.
 A server is only marked failed if a second, calmer try fails too. Outside a
@@ -770,7 +780,7 @@ the subscription inside them (`parse::import_link`). Only `http://` and
 
 ## Backups
 
-**Settings › Backup › Save a backup** writes `tunray-backup-<date>-<time>.json`
+**Settings › Privacy and backup › Save a backup** writes `tunray-backup-<date>-<time>.json`
 (UTC) to the Downloads folder. It is JSON with `format: "tunray-backup"`,
 `version: 1`, the servers, the subscriptions with their options, the rules and
 the settings. It leaves out the OpenVPN usernames and passwords, which are

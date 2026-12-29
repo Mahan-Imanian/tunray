@@ -2,7 +2,7 @@
 
 Find what you see, then try the steps in order. If none of them help,
 [open an issue](https://github.com/Mahan-Imanian/tunray/issues/new/choose) and
-attach a diagnostics report (**Settings › Help › Save report**). The report
+attach a diagnostics report (**Settings › Engine › Save report**). The report
 removes server names, addresses, IDs and IP addresses, so it's safe to share.
 Please don't paste share links or subscription addresses into an issue.
 
@@ -270,7 +270,7 @@ Xray, the engine behind the connection, stopped and failed to restart several
 times within a minute. A restart now only counts once Xray really listens on
 its port, so a restart that can't start is no longer shown as connected.
 Connect again. If it keeps happening, save a diagnostics report in
-**Settings › Help** and include it when you report the problem.
+**Settings › Engine** and include it when you report the problem.
 
 **Websites don't load after TunRay closed unexpectedly or Windows shut down (Whole PC mode).**
 TunRay saves the previous Windows proxy setting before changing it and puts it
