@@ -16,12 +16,13 @@ versions may change behaviour and settings.
 
 - Testing a list with many dead servers takes far less time. TunRay first checks which servers' ports open, tests those straight away and gives the silent ones a second try meanwhile. In a test with 61 servers, 60 of them dead, the working one showed after 2.6 seconds instead of 9.9, and the whole run took 10.9 seconds instead of 47.5. **Servers at once** is 48 by default, up from 16, and a setting still at 16 moves to 48.
 - You can test several groups at the same time. A test you start while another runs begins straight away and shares the test slots with it. In a test with a group of 150 servers that never answered, 5 servers from a second group all had their result within 1 second. A delay test started during a speed test runs first, and the speed test then carries on with the servers it has left. Your own test also takes over from a background retest at full speed.
-- Settings has a new layout: one page at a time, settings grouped in cards, short descriptions with the full explanation behind an **i**, and a preview of each theme. Language, theme and startup are under **General**, the diagnostics report is under **Engine**, and backup is under **Privacy and backup**.
-- Switches, choices and fields look the same everywhere in the app, and menus and popups share one background, and the picked option in a choice is filled with the accent colour.
+- Settings has a new layout. Every section is on one page that scrolls from **General** to **About**, and the list beside it follows along and shows what each section is set to. **Connection** shows which apps each mode covers, the local ports show the whole address, and longer explanations are behind an **i**. Language, theme and startup are under **General**, the diagnostics report is under **Engine**, and backup is under **Privacy and backup**.
+- Switches, choices, sliders, fields and buttons have a new look, the same everywhere in the app. The options of a choice are joined buttons, and the picked one is filled and rounder.
 - The search window (**Ctrl+K**) stays in place while you type, shows each server's delay and country when known, and matches words instead of loose letters.
 
 ### Fixed
 
+- Overview, Rules, Activity, Logs and Settings open without an empty moment the first time.
 - The search window, menus and the country list open faster. They no longer blur or redraw the rest of the app, and long lists draw their rows as you scroll.
 - Two tests or connections starting at the same moment can no longer pick the same local port.
 - A server that already has its result can be tested again, or edited, while the rest of a test goes on.
