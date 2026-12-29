@@ -24,6 +24,7 @@ pub mod ovpn_hello;
 pub mod parse;
 pub mod paths;
 pub mod race;
+pub mod release;
 pub mod routing;
 pub mod secret;
 pub mod share;

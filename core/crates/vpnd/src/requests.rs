@@ -71,6 +71,8 @@ pub async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Val
             }
             Request::GetLogs => serde_json::to_value(daemon.logs())?,
             Request::SaveDiagnostics => serde_json::json!({ "path": daemon.save_diagnostics().await? }),
+            Request::CheckRelease { from, current } => serde_json::to_value(daemon.check_release(&from, &current).await?)?,
+            Request::DownloadRelease { from, version, sha256 } => serde_json::json!({ "path": daemon.download_release(&from, &version, &sha256).await? }),
             Request::SaveBackup => serde_json::json!({ "path": daemon.save_backup().await? }),
             Request::RestoreBackup { base64, mode, settings } => serde_json::to_value(daemon.restore_backup(base64, mode, settings).await?)?,
             Request::UpdateSubs { ids } => serde_json::to_value(daemon.update_subs(ids).await)?,

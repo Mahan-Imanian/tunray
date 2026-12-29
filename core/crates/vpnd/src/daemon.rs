@@ -1018,6 +1018,7 @@ impl Inner {
     }
 }
 
+mod app_update;
 mod exit;
 #[cfg(test)]
 mod failover_test;

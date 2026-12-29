@@ -115,6 +115,17 @@ pub enum Request {
     /// Writes a shareable report (addresses and server details removed) to the Downloads folder.
     SaveDiagnostics,
     ClearLogs,
+    /// Android only: the newest release on the page at `from`, if its app is newer than `current`. Null when it isn't.
+    CheckRelease {
+        from: String,
+        current: String,
+    },
+    /// Android only: downloads that app and replies with where it is, once its checksum is right.
+    DownloadRelease {
+        from: String,
+        version: String,
+        sha256: String,
+    },
     /// Downloads subscriptions again, all of them without ids. Replies with a list of SubUpdate.
     UpdateSubs {
         ids: Option<Vec<String>>,
@@ -784,6 +795,11 @@ pub enum Event {
     SpeedNow {
         id: String,
         bytes_per_sec: u64,
+    },
+    /// How much of a new version of the Android app is downloaded.
+    ReleaseProgress {
+        done: u64,
+        total: Option<u64>,
     },
     SpeedResult {
         id: String,
