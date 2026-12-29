@@ -11,6 +11,7 @@ import app.tunray.android.engine.Server
 import app.tunray.android.engine.Snapshot
 import app.tunray.android.engine.Sub
 import java.util.Locale
+import kotlin.math.abs
 
 /** An address range must not be wider than its address. Anything else after a slash is a page of a site. */
 private fun rangeFits(text: String): Boolean {
@@ -155,6 +156,27 @@ const val SANE_TIME = 1_577_836_800_000L
 fun speed(n: Long, mega: Boolean = false): String {
     val bits = n * 8
     return if (!mega && bits < 1_000_000) "${bits / 1000} ${unit("Kbps")}" else "${mbps(n)} ${unit("Mbps")}"
+}
+
+/** How long a live speed stands still, so it can be read. */
+const val READ_MS = 2_000L
+
+/** The speed to show in place of [shown], which has been there for [held] ms. A change too small to matter isn't shown. */
+fun steadied(shown: Long, value: Long, held: Long): Long = when {
+    value == 0L || shown == 0L -> value
+    held < READ_MS || abs(value - shown) * 8 < shown -> shown
+    else -> value
+}
+
+/** A live speed in as few digits as it takes: "12 Mbps", "3.4 Mbps", "180 Kbps". */
+fun roughly(n: Long, mega: Boolean): String {
+    val bits = n * 8
+    return when {
+        mega && bits >= 9_950_000 -> "${(bits + 500_000) / 1_000_000} ${unit("Mbps")}"
+        mega -> speed(n, true)
+        bits >= 100_000 -> "${(bits + 5_000) / 10_000 * 10} ${unit("Kbps")}"
+        else -> speed(n)
+    }
 }
 
 /** Megabits a second, the unit speed tests use. */

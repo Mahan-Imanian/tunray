@@ -294,6 +294,10 @@ class LogicTest {
     @Test fun `a speed keeps its unit when asked to`() {
         assertEquals("400 Kbps", speed(50_000))
         assertEquals("0.4 Mbps", speed(50_000, true))
+        assertEquals("180 Kbps", roughly(22_700, false))
+        assertEquals("3.4 Mbps", roughly(427_000, true))
+        assertEquals("12 Mbps", roughly(1_540_000, true))
+        assertEquals("10 Mbps", roughly(1_245_000, true))
     }
 
     @Test fun `a name filter counts what it keeps`() {

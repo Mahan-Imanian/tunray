@@ -43,14 +43,14 @@ fun rememberState(part: (Snapshot) -> Snapshot): State<Snapshot> {
 
 /** The numbers that change every second. They are read only where they are written, so nothing else is drawn again. */
 @Immutable
-data class Flowing(val now: Speeds = Speeds(), val trail: List<Speeds> = emptyList(), val total: Totals? = null)
+data class Flowing(val now: Speeds = Speeds(), val trail: List<Speeds> = emptyList(), val total: Totals? = null, val written: Speeds = now)
 
 @Composable
 internal fun rememberFlowing(model: AppModel): State<Flowing> {
     val now = Engine.speeds.collectAsState()
     val (totals, first) = remember { Engine.state.map { it.conn.traffic }.distinctUntilChanged() to Engine.state.value.conn.traffic }
     val total = totals.collectAsState(first)
-    return remember(model) { derivedStateOf { Flowing(model.trail.lastOrNull() ?: now.value, model.trail, total.value) } }
+    return remember(model) { derivedStateOf { Flowing(model.trail.lastOrNull() ?: now.value, model.trail, total.value, if (model.trail.isEmpty()) now.value else model.written) } }
 }
 
 /**

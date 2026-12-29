@@ -30,6 +30,7 @@ import app.tunray.android.iso
 import app.tunray.android.joined
 import app.tunray.android.looksImportable
 import app.tunray.android.statusOf
+import app.tunray.android.steadied
 import app.tunray.android.subscriptionUrl
 import app.tunray.android.t
 import app.tunray.android.vpn.Tunnel
@@ -76,7 +77,13 @@ class AppModel : ViewModel() {
     /** The speeds of the last seconds, for the lines on Home. */
     var trail by mutableStateOf(emptyList<Speeds>())
 
+    /** The speeds written on Home. They hold still while [trail] moves. */
+    var written by mutableStateOf(Speeds())
+        private set
+
     private var traced = 0L
+    private var wroteUp = 0L
+    private var wroteDown = 0L
 
     /** Takes what a second brought. Traffic comes in bursts, so each step goes only part of the way and the line stays calm. */
     fun trace(now: Speeds, at: Long = SystemClock.uptimeMillis()) {
@@ -84,6 +91,12 @@ class AppModel : ViewModel() {
         fun ease(from: Long, to: Long) = (from + (to - from) * .45).toLong().let { if (it < 1_000) 0 else it }
         trail = if (last == null) listOf(now) else (trail + Speeds(ease(last.up, now.up), ease(last.down, now.down))).takeLast(TRAIL)
         traced = at
+        val new = trail.last()
+        val up = if (last == null) new.up else steadied(written.up, new.up, at - wroteUp)
+        val down = if (last == null) new.down else steadied(written.down, new.down, at - wroteDown)
+        if (up != written.up) wroteUp = at
+        if (down != written.down) wroteDown = at
+        written = Speeds(up, down)
     }
 
     var celebrated: Long? = null

@@ -121,6 +121,7 @@ import app.tunray.android.ms
 import app.tunray.android.open
 import app.tunray.android.planOf
 import app.tunray.android.raceOf
+import app.tunray.android.roughly
 import app.tunray.android.speed
 import app.tunray.android.t
 import app.tunray.android.unbroken
@@ -392,14 +393,23 @@ private fun Figure(value: String, style: TextStyle, color: Color = LocalContentC
     }
 }
 
+/** A live speed that stands still until it changes, then fades to the new one in place. Nothing rolls or counts. */
+@Composable
+private fun Still(value: String, style: TextStyle) = CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+    AnimatedContent(value, label = "live speed", transitionSpec = { fadeIn(tween(160, 80, Ease)) togetherWith fadeOut(tween(80)) using null }) { WithUnit(it, style) }
+}
+
+@Composable
+private fun WithUnit(said: String, style: TextStyle) = Row(Modifier, Arrangement.spacedBy(4.dp)) {
+    Text(said.substringBefore(' '), Modifier.alignByBaseline(), style = style.tabular, maxLines = 1, softWrap = false)
+    Text(said.substringAfter(' ', ""), Modifier.alignByBaseline(), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+}
+
 /** A speed that glides from second to second, with its unit after it, small. */
 @Composable
 private fun Gliding(value: Long, mega: Boolean, style: TextStyle) = CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     val said by rememberGliding(value) { speed(it, mega) }
-    Row(Modifier, Arrangement.spacedBy(4.dp)) {
-        Text(said.substringBefore(' '), Modifier.alignByBaseline(), style = style.tabular, maxLines = 1, softWrap = false)
-        Text(said.substringAfter(' ', ""), Modifier.alignByBaseline(), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
-    }
+    WithUnit(said, style)
 }
 
 @Composable
@@ -504,8 +514,8 @@ private fun Traffic(h: HomeState, onOpen: () -> Unit) {
     val flow = h.flow
     val total = flow.total
     Pair(
-        { m, s -> Flow(t("Download@traffic"), R.drawable.ic_arrow_down_micro, flow.now.down, total?.down, flow.trail.map { it.down }, MaterialTheme.colorScheme.primary, m.clickable(onClickLabel = t("Connection health"), role = Role.Button, onClick = onOpen), s) },
-        { m, s -> Flow(t("Upload"), R.drawable.ic_arrow_up_micro, flow.now.up, total?.up, flow.trail.map { it.up }, MaterialTheme.colorScheme.tertiary, m.clickable(onClickLabel = t("Connection health"), role = Role.Button, onClick = onOpen), s) },
+        { m, s -> Flow(t("Download@traffic"), R.drawable.ic_arrow_down_micro, flow.written.down, total?.down, flow.trail.map { it.down }, MaterialTheme.colorScheme.primary, m.clickable(onClickLabel = t("Connection health"), role = Role.Button, onClick = onOpen), s) },
+        { m, s -> Flow(t("Upload"), R.drawable.ic_arrow_up_micro, flow.written.up, total?.up, flow.trail.map { it.up }, MaterialTheme.colorScheme.tertiary, m.clickable(onClickLabel = t("Connection health"), role = Role.Button, onClick = onOpen), s) },
     )
 }
 
@@ -513,7 +523,8 @@ private fun Traffic(h: HomeState, onOpen: () -> Unit) {
 private fun Flow(label: String, icon: Int, now: Long, total: Long?, trail: List<Long>, color: Color, modifier: Modifier, shape: Shape) {
     // The last few seconds pick the unit, so the number doesn't change its shape with every second.
     val mega = maxOf(now, trail.takeLast(4).maxOrNull() ?: 0) * 8 >= 1_000_000
-    val said = listOfNotNull(label, speed(now, mega), total?.let { t("{size} in total", "size" to bytes(it)) }).joinToString(", ")
+    val written = roughly(now, mega)
+    val said = listOfNotNull(label, written, total?.let { t("{size} in total", "size" to bytes(it)) }).joinToString(", ")
     Card(modifier.clearAndSetSemantics { contentDescription = said }, shape) {
         if (!largeText()) Trail(trail, color, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(36.dp))
         Column(Modifier.padding(14.dp, 12.dp)) {
@@ -523,7 +534,7 @@ private fun Flow(label: String, icon: Int, now: Long, total: Long?, trail: List<
                 Text(label, Modifier.weight(1f), quiet, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
                 if (total != null && !largeText() && LocalWindowInfo.current.containerDpSize.width >= 400.dp) Text(iso(bytes(total)), color = quiet, style = MaterialTheme.typography.labelSmall.tabular, maxLines = 1, softWrap = false)
             }
-            Gliding(now, mega, MaterialTheme.typography.headlineSmall)
+            Still(written, MaterialTheme.typography.headlineSmall)
         }
     }
 }

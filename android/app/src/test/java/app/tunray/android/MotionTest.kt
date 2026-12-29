@@ -106,6 +106,22 @@ class MotionTest {
     }
 
     @Test
+    fun `the live speeds stand still long enough to read`() {
+        val model = AppModel()
+        var at = 10_000L
+        val seen = List(40) { i ->
+            model.trace(app.tunray.android.engine.Speeds(40_000L + 9_000 * (i % 3), 800_000L + 900_000L * (i * 7 % 5)), at)
+            at += 1_000
+            model.written.down
+        }
+        val changes = seen.zipWithNext().withIndex().filter { (_, p) -> p.first != p.second }.map { it.index }
+        assertTrue(changes.size in 1..20 && changes.zipWithNext().all { (a, b) -> b - a >= 2 })
+        // Traffic that stops says so at once.
+        while (model.trail.last().down > 0) { model.trace(app.tunray.android.engine.Speeds(), at); at += 1_000 }
+        assertEquals(app.tunray.android.engine.Speeds(), model.written)
+    }
+
+    @Test
     fun `servers take their place as results come in`() {
         compose.mainClock.autoAdvance = false
         val names = listOf("🇹🇷 Istanbul 2" to 240, "🇫🇷 Paris 1" to 171, "🇵🇱 Warsaw" to 188, "🇦🇪 Dubai 3" to null, "🇳🇱 Amsterdam 4" to 142, "🇯🇵 Tokyo" to 410, "🇪🇸 Madrid" to 96)
