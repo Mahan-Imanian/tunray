@@ -1,6 +1,7 @@
-TunRay 0.3.0 runs on Linux and macOS as well as Windows. Tests now send real data through each server, so one that only looks alive shows up as failed, and TunRay finds a working server faster when yours stops.
+TunRay 0.3.1 runs on Linux and macOS as well as Windows. Tests now send real data through each server, so one that only looks alive shows up as failed, and TunRay finds a working server faster when yours stops. On Windows and Linux it can also reach servers that your network blocks by name.
 
 - **Linux and Mac (beta):** the same window and engine, with VPN mode, Whole PC, App ports, the kill switch, WARP and OpenVPN. Linux comes as a deb, an rpm and an AppImage for x86_64 and arm64. The Mac app is one file for Apple silicon and Intel.
+- **A new way past name blocks (Windows and Linux):** when a TLS server fails a test, TunRay also tries it with a decoy. The network first sees a site it allows, then your real connection goes through. Servers that work this way show a **decoy** tag, and setting up WARP tries it too. It needs no driver or administrator rights. The method comes from patterniha and parsa222 (Decoy222 in PattN).
 - **Tests that catch throttled servers:** each server that answers downloads 64 KB and uploads 32 KB, so one whose data stops after the first few packets fails the test. Results are kept for each network you use.
 - **A working server sooner:** when yours stops answering, TunRay tests its whole group at once and moves to the fastest that answers. It leaves the group only after 10 seconds without an answer from any of it.
 - **You decide where it may move:** **Settings › Automatic switching** takes countries to allow or avoid and which groups to use. TunRay doesn't switch by itself to a server that shows sites your own country, unless you let it.
@@ -16,12 +17,12 @@ The full list is in the [changelog](https://github.com/Mahan-Imanian/tunray/blob
 
 | System | File |
 |---|---|
-| Windows 10 and 11, 64-bit | `TunRay_0.3.0_x64-setup.exe`. Keep the folder it suggests (Program Files) so VPN mode works. |
-| Windows, without installing | `TunRay_0.3.0_x64-portable.zip`. App ports and Whole PC only. It can't update itself. |
-| Debian and Ubuntu | `TunRay_0.3.0_amd64.deb`, or `TunRay_0.3.0_arm64.deb` for arm64 |
-| Fedora and openSUSE | `TunRay-0.3.0-1.x86_64.rpm`, or `TunRay-0.3.0-1.aarch64.rpm` for arm64 |
-| Linux, without installing | `TunRay_0.3.0_amd64.AppImage`, or `TunRay_0.3.0_aarch64.AppImage` for arm64. App ports and Whole PC only. |
-| macOS 13.3 or later | `TunRay_0.3.0_universal.dmg` |
+| Windows 10 and 11, 64-bit | `TunRay_0.3.1_x64-setup.exe`. Keep the folder it suggests (Program Files) so VPN mode works. |
+| Windows, without installing | `TunRay_0.3.1_x64-portable.zip`. App ports and Whole PC only. It can't update itself. |
+| Debian and Ubuntu | `TunRay_0.3.1_amd64.deb`, or `TunRay_0.3.1_arm64.deb` for arm64 |
+| Fedora and openSUSE | `TunRay-0.3.1-1.x86_64.rpm`, or `TunRay-0.3.1-1.aarch64.rpm` for arm64 |
+| Linux, without installing | `TunRay_0.3.1_amd64.AppImage`, or `TunRay_0.3.1_aarch64.AppImage` for arm64. App ports and Whole PC only. |
+| macOS 13.3 or later | `TunRay_0.3.1_universal.dmg` |
 
 `SHA256SUMS.txt` has the checksums. `latest.json` and the `.app.tar.gz` file are used by updates. `openvpn-2.6.23.tar.gz` and `openvpn-macos-sources.tar.gz` hold the source code of the OpenVPN that comes with TunRay, as its GPLv2 licence asks.
 
@@ -37,6 +38,7 @@ You can check that a file was built here with `gh attestation verify <file> -R M
 
 - The Linux app has been run in virtual machines with Ubuntu 22.04, Ubuntu 26.04 and Fedora 44. VPN mode hasn't been run on arm64.
 - The Mac app has only been run on GitHub's test machines with macOS 15. Nobody has used it day to day yet, and sleep and Wi-Fi changes are untested.
+- Decoys passed against a filter built for testing, on Windows 11 and Ubuntu 22.04. They haven't been tried on a real filtered network yet. Windows needs version 1703 or later, and macOS has no way to send one.
 - Updating from inside the app hasn't been tried on Linux or macOS yet. If it fails, install the new file over the old one.
 - On Linux and macOS, TunRay asks for your password to set up or update what VPN mode needs.
 - OpenVPN servers work in VPN mode only, with `dev tun` configs.
