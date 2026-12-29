@@ -14,6 +14,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import app.tunray.android.READ_MS
 import app.tunray.android.engine.Engine
 import app.tunray.android.engine.Snapshot
 import app.tunray.android.engine.Speeds
@@ -22,8 +23,10 @@ import app.tunray.android.vpn.Link
 import java.util.Locale
 import java.util.TimeZone
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transform
 
 /** How often a screen follows a test. Dozens of answers can come in within a second. */
 private const val STEP = 150L
@@ -48,7 +51,7 @@ data class Flowing(val now: Speeds = Speeds(), val trail: List<Speeds> = emptyLi
 @Composable
 internal fun rememberFlowing(model: AppModel): State<Flowing> {
     val now = Engine.speeds.collectAsState()
-    val (totals, first) = remember { Engine.state.map { it.conn.traffic }.distinctUntilChanged() to Engine.state.value.conn.traffic }
+    val (totals, first) = remember { Engine.state.map { it.conn.traffic }.distinctUntilChanged().conflate().transform { emit(it); delay(READ_MS) } to Engine.state.value.conn.traffic }
     val total = totals.collectAsState(first)
     return remember(model) { derivedStateOf { Flowing(model.trail.lastOrNull() ?: now.value, model.trail, total.value, if (model.trail.isEmpty()) now.value else model.written) } }
 }
