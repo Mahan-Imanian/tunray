@@ -3,8 +3,6 @@
 
 package app.tunray.android.ui
 
-import android.content.Context
-import android.telephony.TelephonyManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -14,14 +12,13 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import app.tunray.android.Places
 import app.tunray.android.READ_MS
 import app.tunray.android.engine.Engine
 import app.tunray.android.engine.Snapshot
 import app.tunray.android.engine.Speeds
 import app.tunray.android.engine.Totals
 import app.tunray.android.vpn.Link
-import java.util.Locale
-import java.util.TimeZone
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -63,11 +60,5 @@ internal fun rememberFlowing(model: AppModel): State<Flowing> {
 @Composable
 internal fun rememberCountry(link: Link): String? {
     val context = LocalContext.current
-    return remember(link) { countryOfPhone(context) }
-}
-
-private fun countryOfPhone(context: Context): String? {
-    val phone = context.getSystemService(TelephonyManager::class.java)
-    val zone = runCatching { android.icu.util.TimeZone.getRegion(TimeZone.getDefault().id) }.getOrNull()
-    return listOfNotNull(phone?.networkCountryIso, phone?.simCountryIso, zone).firstOrNull { it.length == 2 && it.all(Char::isLetter) }?.uppercase(Locale.ROOT)
+    return remember(link) { Places.locate(context) }
 }

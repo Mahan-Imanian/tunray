@@ -5,10 +5,13 @@ package app.tunray.android
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.telephony.TelephonyManager
 import androidx.core.content.edit
 import app.tunray.android.engine.Engine
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,9 +30,21 @@ object Places {
     private val relays = setOf("IR", "CN", "RU", "TM")
 
     private val known = ConcurrentHashMap<String, String>()
+    /** Where the phone is, which is also where WARP usually comes out. */
+    @Volatile
+    var home: String? = null
+        private set
+
     private lateinit var kept: SharedPreferences
 
     fun of(address: String?): String? = address?.let { known[it] }?.ifEmpty { null }
+
+    fun locate(context: Context): String? {
+        val phone = context.getSystemService(TelephonyManager::class.java)
+        val zone = runCatching { android.icu.util.TimeZone.getRegion(TimeZone.getDefault().id) }.getOrNull()
+        home = listOfNotNull(phone?.networkCountryIso, phone?.simCountryIso, zone).firstOrNull { it.length == 2 && it.all(Char::isLetter) }?.uppercase(Locale.ROOT)
+        return home
+    }
 
     fun start(context: Context, scope: CoroutineScope) {
         val app = context.applicationContext
@@ -39,11 +54,12 @@ object Places {
                 for ((host, code) in kept.all) if (code is String) known[host] = code
             }
             Engine.state.map { it.servers }.distinctUntilChanged { a, b -> a === b }.collectLatest { servers ->
+                if (home == null) locate(app)
                 val open = servers.filter { it.land == null && it.address != null }
                 learn(app, open.map { it.address!! }.filter { literal(it) != null })
                 // A name is only looked up for a server that was tested, since the test did the same.
                 learn(app, open.filter { it.testedAt != null }.map { it.address!! })
-                if (open.any { of(it.address) != null }) Engine.placed()
+                if (open.any { of(it.address) != null } || servers.any { it.warp != null && it.land == null }) Engine.placed()
             }
         }
     }
