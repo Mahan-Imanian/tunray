@@ -139,6 +139,8 @@ data class HomeState(
     val status: Status,
     val link: Link,
     val broken: String? = null,
+    /** Whether the engine has said which servers there are. */
+    val ready: Boolean = true,
     val speeds: Speeds = Speeds(),
     /** The speeds of the last seconds, the oldest first. */
     val trail: List<Speeds> = emptyList(),
@@ -160,6 +162,7 @@ fun HomeScreen(model: AppModel, wide: Boolean) {
     val status by Tunnel.status.collectAsState()
     val link by NetworkWatch.link.collectAsState()
     val broken by App.broken.collectAsState()
+    val ready by Engine.ready.collectAsState()
     val flowing = rememberFlowing(model)
     val home = rememberCountry(link)
     LaunchedEffect(status) {
@@ -174,7 +177,7 @@ fun HomeScreen(model: AppModel, wide: Boolean) {
     }
     // A first answer can come before this sees the test begin.
     val since = remember(s.testing == null) { System.currentTimeMillis() - 300 }
-    HomeContent(model, wide, HomeState(s, status, link, broken, home = home, race = remember(s, since) { raceOf(s, since) }, flowing = flowing))
+    HomeContent(model, wide, HomeState(s, status, link, broken, ready, home = home, race = remember(s, since) { raceOf(s, since) }, flowing = flowing))
 }
 
 private class Focus(h: HomeState, pick: Pick) {
@@ -203,7 +206,7 @@ fun HomeContent(model: AppModel, wide: Boolean, h: HomeState) {
         val end = room.calculateEndPadding(side)
         val top = room.calculateTopPadding()
         val bottom = room.calculateBottomPadding()
-        val none = h.s.servers.isEmpty() && h.status == Status.Off && h.broken == null
+        val none = h.ready && h.s.servers.isEmpty() && h.status == Status.Off && h.broken == null
         val failed = (h.status == Status.Off || h.status == Status.Blocked) && (model.problem != null || h.broken != null) || h.status == Status.Blocked
         val bar = 56.dp
         val map = @Composable { modifier: Modifier, covered: Dp ->

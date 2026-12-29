@@ -145,7 +145,7 @@ class AppModel : ViewModel() {
 
     fun connect() {
         problem = null
-        if (Engine.state.value.servers.isEmpty()) adding = true else onConnect()
+        if (Engine.ready.value && Engine.state.value.servers.isEmpty()) adding = true else onConnect()
     }
 
     /** Uses this server now, connected or not. */
