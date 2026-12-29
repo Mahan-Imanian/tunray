@@ -866,7 +866,8 @@ opened after more than an hour, and every 6 hours, it asks GitHub for
 `releases/latest/download/latest.json` to see whether a newer version is out
 (off with Settings › About › Update automatically). A new version is downloaded
 in the background and installed only if its signature matches the key built
-into the app, when you choose Restart to update. While the kill switch is on,
+into the app, when you choose Restart to update. The Android app reads
+`SHA256SUMS.txt` from the newest release instead ([Updates](android.md#updates)). While the kill switch is on,
 the service looks up server names over HTTPS from Cloudflare (`1.1.1.1`) and
 Google (`8.8.8.8`), outside the tunnel. When Windows can't find a
 subscription's address, or takes longer than 4 seconds, the engine looks that

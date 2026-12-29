@@ -222,14 +222,35 @@ text.
 
 The app has no account, analytics or ads. It makes the same network requests as
 the Windows engine, listed in [How TunRay works](how-it-works.md#network-requests),
-except for the update check, which the Android app doesn't have.
+with its own update check, described below.
+
+## Updates
+
+TunRay looks for a new version on GitHub a few seconds after it starts, when you
+open it more than an hour after the last check, every 6 hours while it runs, and
+about once a day on Wi-Fi when it isn't open. It reads `SHA256SUMS.txt` from the
+newest release, which names the Android app and its checksum. If GitHub can't be
+reached directly and you're connected, it goes through your server.
+
+A new version is downloaded on Wi-Fi. On mobile data TunRay only tells you and
+how big it is, and **Download** gets it there too. A download that stops goes on
+from where it was. TunRay checks the file's checksum and signing key before it
+hands it to Android, and Android refuses an app signed with another key.
+
+- From Android 12 on, the new version goes in by itself once TunRay has been off
+  the screen for a minute and isn't connected. While you're connected it waits,
+  and a notification lets you install it. TunRay reconnects after that.
+- Before Android 12, and when Android insists, you confirm the install. The first
+  time, Android also asks you to allow TunRay to install apps.
+
+**Settings › About** shows the version, checks at once and turns **Automatic
+updates** off.
 
 ## Different from Windows
 
 - The VPN covers the phone. There is no Whole PC or App ports mode.
 - No OpenVPN servers. Links, subscriptions and configs for every other protocol
   in the README work.
-- No automatic updates.
 - No rules for single programs. **Apps** decides per app instead.
 - No firewall kill switch, tray or keyboard shortcuts.
 
@@ -265,3 +286,12 @@ for the table that gives a server its country.
 The APK is in `android/app/build/outputs/apk/release/`. Without
 `android/key.properties` it's signed with the local debug key, which is fine for
 testing. An app signed with another key can't update it.
+
+For the app to find a release, its files have to include the APK as
+`TunRay_<version>_android-universal.apk` and a line for it in `SHA256SUMS.txt`.
+Every release needs the same signing key and a higher version. A release without
+an APK is passed over.
+
+To try an update without a release, build the app with
+`-PtunrayReleases=http://<address>/releases` and serve `latest/download/SHA256SUMS.txt`
+and `download/v<version>/<apk>` there.
