@@ -31,6 +31,7 @@ object Prefs {
     val holdTraffic = MutableStateFlow(false)
     val welcomed = MutableStateFlow(false)
     val onOpen = MutableStateFlow(OnOpen.Nothing)
+    val autoUpdate = MutableStateFlow(true)
 
     fun load(context: Context) {
         p = context.getSharedPreferences("app", Context.MODE_PRIVATE)
@@ -43,6 +44,7 @@ object Prefs {
         holdTraffic.value = p.getBoolean("holdTraffic", false)
         welcomed.value = p.getBoolean("welcomed", false)
         onOpen.value = enumOf(p.getString("onOpen", null), OnOpen.Nothing)
+        autoUpdate.value = p.getBoolean("autoUpdate", true)
     }
 
     var lang: String?
@@ -54,6 +56,16 @@ object Prefs {
         get() = p.getBoolean("wanted", false)
         set(v) = p.edit { putBoolean("wanted", v) }
 
+    /** The version the user last saw, to tell them once about a new one. */
+    var seen: String?
+        get() = p.getString("seen", null)
+        set(v) = p.edit { putString("seen", v) }
+
+    /** The new version the user was last told about. */
+    var told: String?
+        get() = p.getString("told", null)
+        set(v) = p.edit { putString("told", v) }
+
     fun set(theme: Theme) = save(this.theme, theme) { putString("theme", theme.name) }
     fun setReduceMotion(on: Boolean) = save(reduceMotion, on) { putBoolean("reduceMotion", on) }
     fun set(pick: Pick) = save(this.pick, pick) { putString("group", pick.group).putString("server", pick.server) }
@@ -62,6 +74,7 @@ object Prefs {
     fun setOnBoot(on: Boolean) = save(onBoot, on) { putBoolean("onBoot", on) }
     fun setHoldTraffic(on: Boolean) = save(holdTraffic, on) { putBoolean("holdTraffic", on) }
     fun set(open: OnOpen) = save(onOpen, open) { putString("onOpen", open.name) }
+    fun setAutoUpdate(on: Boolean) = save(autoUpdate, on) { putBoolean("autoUpdate", on) }
     fun setWelcomed() = save(welcomed, true) { putBoolean("welcomed", true) }
 
     private fun <T> save(flow: MutableStateFlow<T>, value: T, write: SharedPreferences.Editor.() -> Unit) {

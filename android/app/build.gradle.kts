@@ -28,6 +28,8 @@ android {
         targetSdk = 36
         versionCode = major * 10000 + minor * 100 + patch
         versionName = appVersion
+        // Another page to look for new versions on, for testing an update without a release.
+        buildConfigField("String", "RELEASES", "\"${providers.gradleProperty("tunrayReleases").getOrElse("https://github.com/Mahan-Imanian/tunray/releases")}\"")
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86") }
     }
     signingConfigs {

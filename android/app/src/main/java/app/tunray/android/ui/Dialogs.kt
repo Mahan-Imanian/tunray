@@ -100,11 +100,11 @@ fun AskText(title: String, start: String, onClose: () -> Unit, link: Boolean = f
 }
 
 @Composable
-fun Confirm(title: String, note: String?, yes: String, onClose: () -> Unit, onYes: () -> Unit) = AlertDialog(
+fun Confirm(title: String, note: String?, yes: String, onClose: () -> Unit, danger: Boolean = true, onYes: () -> Unit) = AlertDialog(
     onDismissRequest = onClose,
     title = { Text(title, style = MaterialTheme.typography.titleLarge) },
     text = note?.let { { Text(it) } },
-    confirmButton = { TextButton({ onClose(); onYes() }) { Text(yes, color = MaterialTheme.colorScheme.error) } },
+    confirmButton = { TextButton({ onClose(); onYes() }) { Text(yes, color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) } },
     dismissButton = { TextButton(onClose) { Text(t("Cancel")) } },
     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
 )

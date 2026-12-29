@@ -29,11 +29,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.tunray.android.App
+import app.tunray.android.BuildConfig
 import app.tunray.android.I18n
 import app.tunray.android.OnOpen
 import app.tunray.android.Pick
 import app.tunray.android.Prefs
 import app.tunray.android.Status
+import app.tunray.android.Updates
 import app.tunray.android.engine.Engine
 import app.tunray.android.engine.Notice
 import app.tunray.android.t
@@ -42,6 +44,7 @@ import app.tunray.android.vpn.Tunnel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -94,6 +97,9 @@ class MainActivity : ComponentActivity() {
         }
         if (savedInstanceState == null) {
             handle(intent)
+            val before = Prefs.seen
+            Prefs.seen = BuildConfig.VERSION_NAME
+            if (before != null && before != BuildConfig.VERSION_NAME) model.say(t("Updated to TunRay {v}", "v" to BuildConfig.VERSION_NAME), Tone.Good)
             if (intent.action == Intent.ACTION_MAIN) lifecycleScope.launch { connectOnOpen() }
         }
     }
@@ -126,6 +132,7 @@ class MainActivity : ComponentActivity() {
             // The activity is open to other apps, but only TunRay's own tile may connect.
             CONNECT -> if (intent.getStringExtra(KEY) == key) connect()
             SERVERS -> model.open(Tab.Servers)
+            UPDATE -> model.installing = true
             // Another app can send these, so the user confirms them first.
             Intent.ACTION_VIEW -> intent.dataString?.let { model.offer = it }
             Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> {
@@ -180,23 +187,26 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        visible = true
+        shown.value = true
         Notify.clearFailed(this)
+        Notify.clearUpdate(this)
+        Updates.opened(applicationContext)
     }
 
     override fun onStop() {
-        visible = false
+        shown.value = false
         super.onStop()
     }
 
     companion object {
         const val CONNECT = "app.tunray.android.ui.CONNECT"
         const val SERVERS = "app.tunray.android.ui.SERVERS"
+        const val UPDATE = "app.tunray.android.ui.UPDATE"
         const val KEY = "key"
         /** Known only inside this process, so another app can't send it. */
         val key = java.util.UUID.randomUUID().toString()
         /** Someone is looking at the app, so it shows problems itself. */
-        var visible = false
-            private set
+        val visible get() = shown.value
+        val shown = MutableStateFlow(false)
     }
 }

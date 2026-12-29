@@ -60,7 +60,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import app.tunray.android.BuildConfig
 import app.tunray.android.I18n
 import app.tunray.android.Lang
 import app.tunray.android.OnOpen
@@ -68,6 +67,8 @@ import app.tunray.android.Prefs
 import app.tunray.android.R
 import app.tunray.android.SANE_TIME
 import app.tunray.android.Theme
+import app.tunray.android.Update
+import app.tunray.android.Updates
 import app.tunray.android.ago
 import app.tunray.android.engine.Activity
 import app.tunray.android.engine.Engine
@@ -117,7 +118,7 @@ fun JsonObject.number(key: String, or: Int = 0) = (this[key] as? JsonPrimitive)?
 private fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
 
 /** Choices the phone keeps itself, gathered so tests can render the screen. */
-data class OwnSettings(val theme: Theme = Theme.System, val reduceMotion: Boolean = false, val onBoot: Boolean = false, val hold: Boolean = false, val unlimited: Boolean = false, val guard: Guard = Guard.Unknown, val onOpen: OnOpen = OnOpen.Nothing)
+data class OwnSettings(val theme: Theme = Theme.System, val reduceMotion: Boolean = false, val onBoot: Boolean = false, val hold: Boolean = false, val unlimited: Boolean = false, val guard: Guard = Guard.Unknown, val onOpen: OnOpen = OnOpen.Nothing, val autoUpdate: Boolean = true)
 
 @Composable
 fun SettingsScreen(model: AppModel) {
@@ -129,6 +130,8 @@ fun SettingsScreen(model: AppModel) {
     val (cores, first) = remember { Engine.state.map { it.core }.distinctUntilChanged() to Engine.state.value.core }
     val core by cores.collectAsState(first)
     val open by Prefs.onOpen.collectAsState()
+    val auto by Prefs.autoUpdate.collectAsState()
+    val update by Updates.phase.collectAsState()
     val context = LocalContext.current
     val guard by Tunnel.guard.collectAsState()
     var unlimited by remember { mutableStateOf(false) }
@@ -138,11 +141,11 @@ fun SettingsScreen(model: AppModel) {
         Tunnel.readGuard?.invoke()
         onPauseOrDispose {}
     }
-    SettingsContent(model, settings, OwnSettings(theme, reduce, boot, hold, unlimited, guard, open), core.version, core.verified, core.error)
+    SettingsContent(model, settings, OwnSettings(theme, reduce, boot, hold, unlimited, guard, open, auto), core.version, core.verified, core.error, update)
 }
 
 @Composable
-fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: String, verified: Boolean = true, broken: String? = null) {
+fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: String, verified: Boolean = true, broken: String? = null, update: Update = Update.Idle) {
     val context = LocalContext.current
     var hoursOwn by remember { mutableStateOf(false) }
     var languages by remember { mutableStateOf(false) }
@@ -247,10 +250,10 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
             }
             SectionTitle(t("About"))
             Panel {
-                SettingRow("TunRay " + BuildConfig.VERSION_NAME, note = t("Free to use and share. Not for products that compete with it."), icon = R.drawable.ic_information_circle)
+                UpdateRows(model, update, own.autoUpdate)
                 SettingRow(iso("Xray $core"), note = if (verified) t("Matches the pinned SHA-256 hash") else broken?.let { t("Failed the integrity check: {error}", "error" to it) } ?: t("Failed the integrity check"), icon = R.drawable.ic_shield_check)
                 SettingRow(t("Privacy"), note = t("What the app does on its own, in plain words."), icon = R.drawable.ic_lock_closed) { model.pages += Page.Privacy }
-                SettingRow(t("Licences"), icon = R.drawable.ic_document_text) { model.pages += Page.Licences }
+                SettingRow(t("Licences"), note = t("Free to use and share. Not for products that compete with it."), icon = R.drawable.ic_document_text) { model.pages += Page.Licences }
             }
             }
             Spacer(Modifier.height(24.dp + roomBelow()))

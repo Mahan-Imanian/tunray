@@ -63,6 +63,10 @@ class AppModel : ViewModel() {
     var offer by mutableStateOf<String?>(null)
     /** Set while the app explains the VPN question, before Android asks it. */
     var explainVpn by mutableStateOf<(() -> Unit)?>(null)
+    /** The user came from the message about a new version, so the app asks once it can be installed. */
+    var installing by mutableStateOf(false)
+    var toldReady: String? = null
+
     /** The last thing that went wrong, shown on Home until the next try. */
     var problem by mutableStateOf<Message?>(null)
 

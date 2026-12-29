@@ -77,8 +77,8 @@ import kotlinx.coroutines.launch
 
 enum class Tone(@DrawableRes val icon: Int) { Good(R.drawable.ic_check_circle), Plain(R.drawable.ic_information_circle), Bad(R.drawable.ic_exclamation_triangle) }
 
-/** A short message over the screen. [undo] gives it a button that takes the change back. */
-class Note(val title: String, val body: String? = null, val tone: Tone = Tone.Plain, @DrawableRes val icon: Int = tone.icon, val undo: (() -> Unit)? = null)
+/** A short message over the screen. [undo] gives it a button that takes the change back, or does what [act] says. */
+class Note(val title: String, val body: String? = null, val tone: Tone = Tone.Plain, @DrawableRes val icon: Int = tone.icon, val act: String? = null, val undo: (() -> Unit)? = null)
 
 /** The message that shows now. A new one takes its place at once, so they never queue up. */
 class Notes {
@@ -217,7 +217,7 @@ private fun NoteCard(note: Note, top: Boolean, open: State<Float>, inside: Modif
                     drawRect(drain, Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - wide else 0f, 0f), Size(wide, size.height))
                 }.clickable(press, null, role = Role.Button) { feel.step(); note.undo.invoke(); onGone() }.heightIn(min = 44.dp).padding(horizontal = 20.dp),
                 Alignment.Center,
-            ) { Text(t("Undo"), color = scheme.primary, style = MaterialTheme.typography.labelLarge, maxLines = 1) }
+            ) { Text(note.act ?: t("Undo"), color = scheme.primary, style = MaterialTheme.typography.labelLarge, maxLines = 1) }
         }
     }
 }

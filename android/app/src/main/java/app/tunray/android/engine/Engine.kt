@@ -7,6 +7,7 @@ import android.content.Context
 import android.system.Os
 import app.tunray.android.App
 import app.tunray.android.Places
+import app.tunray.android.Updates
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -32,6 +33,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 class EngineError(message: String) : Exception(message)
@@ -172,6 +174,7 @@ object Engine {
                 result(e) { s, r -> if (e["kind"]?.jsonPrimitive?.content == "real") s.copy(real = r, testedAt = System.currentTimeMillis(), country = country ?: s.country) else s }
             }
             "speed_now" -> speedNow.value = LiveSpeed(e.getValue("id").jsonPrimitive.content, e.getValue("bytes_per_sec").jsonPrimitive.long)
+            "release_progress" -> Updates.arrived(e.getValue("done").jsonPrimitive.long, e["total"]?.jsonPrimitive?.longOrNull)
             "speed_result" -> {
                 result(e) { s, r -> s.copy(speed = r, speedAt = System.currentTimeMillis()) }
                 speedNow.value = null

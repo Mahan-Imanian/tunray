@@ -16,7 +16,8 @@ const used = new Set()
 for (const text of files) for (const m of text.matchAll(/\bt\("((?:[^"\\]|\\.)*)"/g)) used.add(JSON.parse(`"${m[1]}"`))
 // Texts that reach t() from the engine: preset names and the errors a phone can show.
 const engine = fs.readFileSync(path.join(root, 'core/crates/vpn-core/src/routing.rs'), 'utf8')
-const extra = [...engine.matchAll(/(?:name|description): "([^"]+)"/g)].map((m) => m[1])
+const updates = fs.readFileSync(path.join(root, 'core/crates/vpnd/src/daemon/app_update.rs'), 'utf8')
+const extra = [...engine.matchAll(/(?:name|description): "([^"]+)"/g), ...updates.matchAll(/^const \w+: &str = "([^"]+)"/gm)].map((m) => m[1])
 
 let missing = 0
 fs.mkdirSync(out, { recursive: true })

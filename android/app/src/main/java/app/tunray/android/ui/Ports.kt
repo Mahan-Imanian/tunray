@@ -100,6 +100,7 @@ fun PrivacyScreen(model: AppModel) = Column(Modifier.fillMaxSize()) {
                 R.drawable.ic_globe_alt to t("A server's flag comes from a table inside the app. A test also asks Cloudflare, through the server, which country websites see."),
                 R.drawable.ic_speedometer to t("Speed tests download from Cloudflare, or the address you set under Testing, only when you run one."),
                 R.drawable.ic_arrow_path to t("Subscriptions are updated over every route at once, so the provider can see your own IP address."),
+                R.drawable.ic_arrow_down_tray to t("While automatic updates are on, TunRay asks GitHub for a new version when it opens and every 6 hours, and downloads it on Wi-Fi."),
                 R.drawable.ic_document_text to t("A backup file holds your servers' passwords in plain text. TunRay only writes it when you ask, and never sends it anywhere."),
             )) SettingRow(text, icon = icon)
         }

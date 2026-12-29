@@ -111,6 +111,7 @@ fun Root(model: AppModel) {
             if (!stays || model.tab != Tab.Home) model.say(Note(m.title, m.body, if (n.level == "error") Tone.Bad else Tone.Plain))
         }
     }
+    TellUpdates(model)
     BackHandler(model.pages.isNotEmpty() || model.tab != Tab.Home) {
         if (model.pages.isNotEmpty()) model.back() else model.open(Tab.Home)
     }

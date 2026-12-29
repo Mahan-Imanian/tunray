@@ -6,10 +6,12 @@ package app.tunray.android.vpn
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import app.tunray.android.BuildConfig
 import app.tunray.android.Prefs
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED && Prefs.seen != null && Prefs.seen != BuildConfig.VERSION_NAME) Notify.updated(context)
         val due = when (intent.action) {
             Intent.ACTION_BOOT_COMPLETED -> Prefs.onBoot.value
             Intent.ACTION_MY_PACKAGE_REPLACED -> Prefs.wanted

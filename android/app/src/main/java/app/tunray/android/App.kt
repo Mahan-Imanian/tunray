@@ -39,6 +39,7 @@ class App : Application() {
         }
         Tunnel.watch(this, scope)
         Places.start(this, scope)
+        Updates.start(this, scope)
     }
 
     companion object {

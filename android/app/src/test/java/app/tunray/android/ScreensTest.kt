@@ -4,7 +4,11 @@
 package app.tunray.android
 
 import android.content.Context
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -65,6 +69,8 @@ import app.tunray.android.ui.Sheet
 import app.tunray.android.ui.SubOptions
 import app.tunray.android.ui.Tab
 import app.tunray.android.ui.TunRayTheme
+import app.tunray.android.ui.Panel
+import app.tunray.android.ui.UpdateRows
 import app.tunray.android.ui.WarpButton
 import app.tunray.android.ui.oneColumn
 import app.tunray.android.vpn.Link
@@ -82,6 +88,7 @@ import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import androidx.compose.ui.Modifier
 
 /** Renders every screen in four languages, two themes and three sizes, with made-up servers. */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -293,6 +300,19 @@ class ScreensTest(private val name: String, private val size: String, private va
     @Test fun settings() {
         model.open(Tab.Settings)
         shot("settings") { SettingsContent(model, JsonObject(mapOf("retest_minutes" to JsonPrimitive(15))), OwnSettings(onBoot = true), "26.11.9") }
+    }
+
+    @Test fun update() {
+        model.open(Tab.Settings)
+        val states = listOf(Update.Idle, Update.None, Update.Out("0.4.0", 79_254_971), Update.Downloading("0.4.0", 31_000_000, 79_254_971), Update.Ready("0.4.0"), Update.Failed(t("Couldn't reach GitHub. Check your connection and try again.")))
+        shot("update") {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) { for (s in states) Panel { UpdateRows(model, s, true) } }
+        }
+    }
+
+    @Test fun updateReady() {
+        model.notes.show(app.tunray.android.ui.Note(t("TunRay {v} is ready", "v" to "0.4.0"), act = t("Install")) {})
+        shot("note-update") { HomeContent(model, it, HomeState(demo, Status.Off, Link.Wifi, home = "IR")) }
     }
 
     @Test fun logs() {

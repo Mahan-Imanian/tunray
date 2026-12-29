@@ -15,6 +15,7 @@ import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import app.tunray.android.BuildConfig
 import app.tunray.android.I18n
 import app.tunray.android.R
 import app.tunray.android.Status
@@ -27,7 +28,9 @@ import java.util.Locale
 object Notify {
     const val ID = 1
     private const val FAILED = 2
+    private const val UPDATE = 3
     private const val CHANNEL = "connection"
+    private const val UPDATES = "updates"
 
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < 26) return
@@ -35,8 +38,29 @@ object Notify {
             setShowBadge(false)
             description = t("Shows while TunRay is connected.")
         }
-        context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        val updates = NotificationChannel(UPDATES, t("New versions"), NotificationManager.IMPORTANCE_LOW)
+        context.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(channel, updates))
     }
+
+    fun updateReady(context: Context, version: String) =
+        update(context, t("TunRay {v} is ready", "v" to version), t("Tap to install it"), Intent(context, MainActivity::class.java).setAction(MainActivity.UPDATE).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
+
+    fun updated(context: Context) = update(context, t("Updated to TunRay {v}", "v" to BuildConfig.VERSION_NAME), null, Intent(context, MainActivity::class.java))
+
+    @SuppressLint("MissingPermission")
+    private fun update(context: Context, title: String, text: String?, open: Intent) {
+        val notification = NotificationCompat.Builder(context, UPDATES)
+            .setSmallIcon(R.drawable.ic_mark)
+            .setColor(BRAND)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setContentIntent(PendingIntent.getActivity(context, 4, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            .setAutoCancel(true)
+            .build()
+        runCatching { NotificationManagerCompat.from(context).notify(UPDATE, notification) }
+    }
+
+    fun clearUpdate(context: Context) = NotificationManagerCompat.from(context).cancel(UPDATE)
 
     /** A connect that failed while nobody was looking at the app, such as after a restart. */
     @SuppressLint("MissingPermission")
