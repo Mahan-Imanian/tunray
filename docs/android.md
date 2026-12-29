@@ -84,7 +84,14 @@ transport, address and port you choose, without looking.
   Otherwise it tests your fastest servers. A speedometer follows the speed, on a
   scale up to 1000 Mbps.
 - A server that doesn't answer gets a second try on its own, while the other
-  servers go on.
+  servers go on. A TLS server is tried several ways at once then: as it is, with
+  its first message split, with F&F, and with a decoy. The way that works is kept
+  for that server on that network and used when it connects, and the server shows
+  **split**, **F&F** or **decoy** under its name.
+- A **decoy** helps where the network blocks a server by its name. The network
+  first sees the name of a site it allows, in a message made to end before the
+  server, and the real connection follows. It needs no root.
+  [How TunRay works](how-it-works.md) explains it under "Censored networks".
 - While a test runs, the bars of every server that waits keep reaching up. A
   server that answers takes its place in the list at once, the fastest first.
   Nothing moves while your finger is on the list.
@@ -110,7 +117,8 @@ transport, address and port you choose, without looking.
   A server behind Cloudflare can move to a Cloudflare address that works better on
   your network. WARP servers can
   get a new IP address, look again for a way in on this network, or have their
-  transport, address, port and site name changed by hand.
+  transport, address, port and site name changed by hand. **Show an allowed site
+  first (decoy)** is there too, for HTTP/2.
 - A subscription shows what is left of its data and days, with a button that
   updates it. Its menu changes its address, User-Agent, name filter, device id and
   entry server (another server its connections go through first), copies its address,
