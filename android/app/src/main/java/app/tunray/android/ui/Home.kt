@@ -565,7 +565,7 @@ private fun Flow(label: String, icon: Int, now: Long, total: Long?, trail: List<
 /** Not connected: where the apps' traffic goes now, and the server that answers fastest. */
 @Composable
 private fun Idle(model: AppModel, focus: Focus) = Pair(
-    { m, s -> Fact(t("Your internet"), null, t("Direct, no VPN"), m, s) },
+    { m, s -> Fact(t("Your internet"), null, t("Direct (no VPN)"), m, s) },
     { m, s ->
         val best = focus.best
         val bars = @Composable { Bars(best?.real.answered, Modifier.padding(end = 2.dp), width = 16.dp) }

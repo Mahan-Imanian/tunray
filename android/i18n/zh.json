@@ -296,7 +296,7 @@
   "Last day": "最后一天",
   "{n} days": "{n} 天",
   "Your internet": "你的网络",
-  "Direct, no VPN": "直连，未用 VPN",
+  "Direct (no VPN)": "直连（未用 VPN）",
   "Fastest now": "当前最快",
   "TunRay goes on by itself when it does.": "恢复后 TunRay 会自动继续。",
   "Then the fastest one connects": "随后连接最快的服务器",
