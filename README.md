@@ -99,17 +99,18 @@ to run it on your own PC.
 
 ## Installation
 
-| File | What it is |
-|---|---|
-| `TunRay_<version>_x64-setup.exe` | **The installer.** Most people want this one. Installs for all users, asks for administrator rights once, and sets up the small service VPN mode needs. |
-| `TunRay_<version>_x64-portable.zip` | Runs from any folder without installing. App ports and Whole PC work, but VPN mode and OpenVPN need the installer. |
-| `TunRay_<version>_amd64.deb`, `TunRay-<version>-1.x86_64.rpm` | **Linux (beta)** on Intel and AMD: the deb for Debian and Ubuntu, the rpm for Fedora and openSUSE. For arm64, take `_arm64.deb` or `.aarch64.rpm`. |
-| `TunRay_<version>_amd64.AppImage` | Linux without installing. App ports and Whole PC work, but VPN mode and OpenVPN need the deb or rpm. For arm64, take `_aarch64.AppImage`. |
-| `TunRay_<version>_universal.dmg` | **macOS (beta)**, one app for Apple silicon and Intel. |
-| `SHA256SUMS.txt` | Checksums for all of them. |
+| Your device | Download | Good to know |
+|---|---|---|
+| **Windows 10 or 11**, 64-bit | [`TunRay_0.2.11_x64-setup.exe`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.2.11/TunRay_0.2.11_x64-setup.exe) | **The installer.** Most people want this one. Installs for all users, asks for administrator rights once, and sets up the small service VPN mode needs. |
+| **Windows**, without installing | [`TunRay_0.2.11_x64-portable.zip`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.2.11/TunRay_0.2.11_x64-portable.zip) | Runs from any folder without installing. App ports and Whole PC work, but VPN mode and OpenVPN need the installer. |
+| **Linux** (beta) | Coming in the next release | A deb for Debian and Ubuntu and an rpm for Fedora and openSUSE, both for x86_64 and arm64. |
+| **Linux**, without installing (beta) | Coming in the next release | An AppImage for x86_64 and arm64. App ports and Whole PC work, but VPN mode and OpenVPN need the deb or rpm. |
+| **macOS 13.3 or later** (beta) | Coming in the next release | One app for Apple silicon and Intel. |
+| **Android 7.0 or later** | [Build it yourself](docs/android.md) | Not in a release yet. |
 
-Get them from [**Releases**](https://github.com/Mahan-Imanian/tunray/releases/latest),
-then check the download in PowerShell against `SHA256SUMS.txt`:
+Every version is on the [**Releases**](https://github.com/Mahan-Imanian/tunray/releases/latest) page.
+To check a download, compare its hash in PowerShell with
+[`SHA256SUMS.txt`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.2.11/SHA256SUMS.txt):
 
 ```powershell
 Get-FileHash .\TunRay_*_x64-setup.exe -Algorithm SHA256

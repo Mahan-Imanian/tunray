@@ -63,8 +63,8 @@
 
 | 文件 | 用途 |
 |---|---|
-| `TunRay_<version>_x64-setup.exe` | **安装程序。** 大多数人选这个就行，它会一并安装 VPN 模式需要的服务。 |
-| `TunRay_<version>_x64-portable.zip` | 便携版，免安装。「应用」和「整台电脑」模式可以用，VPN 模式和 OpenVPN 需要安装版。 |
+| [`TunRay_0.2.11_x64-setup.exe`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.2.11/TunRay_0.2.11_x64-setup.exe) | **安装程序。** 大多数人选这个就行，它会一并安装 VPN 模式需要的服务。 |
+| [`TunRay_0.2.11_x64-portable.zip`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.2.11/TunRay_0.2.11_x64-portable.zip) | 便携版，免安装。「应用」和「整台电脑」模式可以用，VPN 模式和 OpenVPN 需要安装版。 |
 | `TunRay_<version>_amd64.deb`, `TunRay-<version>-1.x86_64.rpm` | **Linux（测试版）**，适用于 Intel 和 AMD 处理器。arm64 请选 `_arm64.deb` 或 `.aarch64.rpm`。 |
 | `TunRay_<version>_amd64.AppImage` | Linux 免安装版。VPN 模式和 OpenVPN 需要 deb 或 rpm。arm64 请选 `_aarch64.AppImage`。 |
 | `TunRay_<version>_universal.dmg` | **macOS（测试版）**，同时支持 Apple 芯片和 Intel。 |
