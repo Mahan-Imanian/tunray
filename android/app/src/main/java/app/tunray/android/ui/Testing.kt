@@ -59,7 +59,7 @@ internal fun rememberRace(now: Race?): Race? {
         if (now != null) last = now
         else if (last != null) {
             last = last?.takeIf { it.best != null }?.let { it.copy(done = it.total) }
-            if (last != null) feel.step()
+            if (last != null) feel.found()
             delay(REST)
             last = null
         }
