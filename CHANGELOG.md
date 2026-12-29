@@ -10,6 +10,15 @@ versions may change behaviour and settings.
 ### Added
 
 - TunRay for Android 7.0 and later, as one APK for every phone. It runs the same engine and Xray 26.11.9 over Android's own VPN, and has subscriptions, links, QR codes, delay and speed tests, group-first recovery, WARP, an entry server for each subscription, local SOCKS5 and HTTP ports, per-app rules, presets for Iranian, Chinese and Russian sites, a Quick Settings tile, and English, Persian, Russian and Chinese. OpenVPN stays on Windows. [docs/android.md](docs/android.md) covers it. It isn't in a release yet.
+
+## [0.3.1] - 2026-12-30
+
+0.3.0 was tagged but never published, so this version brings its changes too.
+
+### Added
+
+- Servers blocked by name can connect with a decoy, on Windows 10 (1703), Windows 11, Linux and macOS. The network first sees a TLS hello for a site it allows, sent so that it ends before the server, and then lets the real connection through. A TLS server that fails a test is tried this way too, next to the split and F&F, and shows a **decoy** tag where it works. Behind Cloudflare, TunRay also tries the server at an address where the allowed site is known to open. It needs no driver or administrator rights, except on macOS, where the service that VPN mode sets up sends it. In VPN mode it needs the service from this version. The method comes from patterniha and parsa222 (Decoy222 in PattN).
+- WARP uses the decoy too, on the same systems. The WARP search also tries HTTP/2 with a decoy, and a server set up that way keeps it. TunRay asks for WARP keys with a decoy when a direct request gets no answer, next to the split. **Show an allowed site first (decoy)** in a WARP server's settings turns it on by hand.
 - **Ctrl+K** finds settings by name and opens Settings at the one you pick, next to servers and commands.
 - The server list sorts by name with a click on the **Server** header, A to Z or Z to A. Numbers count as numbers, so Z to A puts "Server 100" above "Server 20". The order stays while you test and works in every tab.
 
@@ -29,15 +38,6 @@ versions may change behaviour and settings.
 - A server that already has its result can be tested again, or edited, while the rest of a test goes on.
 - **Automatic** in **Settings › Automatic switching › Your country** shows the flag and name of the country TunRay found.
 - In Persian, the search box in the sidebar and the shortcuts in the search window line up right to left.
-
-## [0.3.1] - 2026-12-29
-
-0.3.0 was tagged but never published, so this version brings its changes too.
-
-### Added
-
-- Servers blocked by name can connect with a decoy, on Windows 10 (1703), Windows 11, Linux and macOS. The network first sees a TLS hello for a site it allows, sent so that it ends before the server, and then lets the real connection through. A TLS server that fails a test is tried this way too, next to the split and F&F, and shows a **decoy** tag where it works. Behind Cloudflare, TunRay also tries the server at an address where the allowed site is known to open. It needs no driver or administrator rights, except on macOS, where the service that VPN mode sets up sends it. In VPN mode it needs the service from this version. The method comes from patterniha and parsa222 (Decoy222 in PattN).
-- WARP uses the decoy too, on the same systems. The WARP search also tries HTTP/2 with a decoy, and a server set up that way keeps it. TunRay asks for WARP keys with a decoy when a direct request gets no answer, next to the split. **Show an allowed site first (decoy)** in a WARP server's settings turns it on by hand.
 
 ## [0.3.0] - 2026-12-29
 

@@ -3,11 +3,12 @@ TunRay 0.3.1 runs on Linux and macOS as well as Windows. Tests now send real dat
 - **Linux and Mac (beta):** the same window and engine, with VPN mode, Whole PC, App ports, the kill switch, WARP and OpenVPN. Linux comes as a deb, an rpm and an AppImage for x86_64 and arm64. The Mac app is one file for Apple silicon and Intel.
 - **A new way past name blocks:** when a TLS server fails a test, TunRay also tries it with a decoy. The network first sees a site it allows, then your real connection goes through. Servers that work this way show a **decoy** tag, and setting up WARP tries it too. It needs no driver or administrator rights, except on a Mac, where it needs the service that VPN mode sets up. The method comes from patterniha and parsa222 (Decoy222 in PattN).
 - **Tests that catch throttled servers:** each server that answers downloads 64 KB and uploads 32 KB, so one whose data stops after the first few packets fails the test. Results are kept for each network you use.
+- **Shorter waits for tests:** servers that don't answer no longer hold up the ones that do. You can also test several groups at the same time.
+- **Easier to find things:** Settings is one page you can scroll, and **Ctrl+K** finds any setting by name. Click **Server** above the list to sort by name, with the highest numbers first on the second click.
 - **A working server sooner:** when yours stops answering, TunRay tests its whole group at once and moves to the fastest that answers. It leaves the group only after 10 seconds without an answer from any of it.
 - **You decide where it may move:** **Settings › Automatic switching** takes countries to allow or avoid and which groups to use. TunRay doesn't switch by itself to a server that shows sites your own country, unless you let it.
 - **WARP looks after itself:** TunRay remembers what got through on each network, and looks for another way in the background when WARP stops working.
-- **Find out what a server is good for:** **Check services** opens Telegram, YouTube, Instagram and ChatGPT through it. **Test speed of working** measures every working server in a group with one click.
-- **Fix servers behind Cloudflare:** **Find a clean Cloudflare address…** tries 96 addresses and moves the server to the one you pick.
+- **Find out what a server is good for:** **Check services** opens Telegram, YouTube, Instagram and ChatGPT through it. **Test speed of working** measures every working server in a group with one click. For a server behind Cloudflare, **Find a clean Cloudflare address…** tries 96 addresses and moves it to the one you pick.
 
 The full list is in the [changelog](https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md).
 
