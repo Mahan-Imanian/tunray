@@ -168,18 +168,20 @@ pub async fn check_flow(client: &reqwest::Client, c: &FlowCheck) -> Flow {
 pub async fn tcp_ping(p: &Profile, timeout: Duration) -> Outcome {
     // Behind an entry server, the entry is the server this PC connects to.
     let p = &crate::chain::dialled(p);
-    let addr = match tokio::time::timeout(timeout, tokio::net::lookup_host((p.address.as_str(), p.port))).await {
-        Ok(Ok(mut it)) => match it.next() {
-            Some(a) => a,
-            None => return Outcome::Failed { reason: "The server name did not resolve".into() },
-        },
+    let addrs: Vec<std::net::SocketAddr> = match tokio::time::timeout(timeout, tokio::net::lookup_host((p.address.as_str(), p.port))).await {
+        Ok(Ok(it)) => it.take(8).collect(),
         Ok(Err(_)) => return Outcome::Failed { reason: "The server name did not resolve".into() },
         Err(_) => return Outcome::Failed { reason: "Name lookup timed out".into() },
     };
+    if addrs.is_empty() {
+        return Outcome::Failed { reason: "The server name did not resolve".into() };
+    }
     let start = Instant::now();
-    match tokio::time::timeout(timeout, tokio::net::TcpStream::connect(addr)).await {
+    // All at once, since the first address may be an IPv6 one this network can't reach.
+    let any = futures::future::select_ok(addrs.into_iter().map(|a| Box::pin(tokio::net::TcpStream::connect(a))));
+    match tokio::time::timeout(timeout, any).await {
         Ok(Ok(_)) => Outcome::Ok { ms: start.elapsed().as_millis() as u32 },
-        Ok(Err(e)) => Outcome::Failed { reason: format!("No answer on port {}: {}", addr.port(), e.kind()) },
+        Ok(Err(e)) => Outcome::Failed { reason: format!("No answer on port {}: {}", p.port, e.kind()) },
         Err(_) => Outcome::Failed { reason: "No answer: blocked or offline".into() },
     }
 }
@@ -396,7 +398,9 @@ async fn measure(client: &reqwest::Client, url: &str, twice: bool) -> Result<Res
 }
 
 /// In an eager test, the servers waited for at once, beside the ones whose delay is being measured.
-const FOLLOWING: usize = 128;
+fn following(opts: &TestOptions) -> usize {
+    if opts.eager { (opts.concurrency * 8).min(128) } else { 0 }
+}
 
 /// In an eager test, the servers checked for data and country at once.
 const CHECKED: usize = 24;
@@ -642,7 +646,7 @@ pub(crate) async fn pass(
                 TestResult { id, outcome, via_vpn: false, country }
             }
         })
-        .buffer_unordered(opts.concurrency.max(1) + if opts.eager { FOLLOWING } else { 0 });
+        .buffer_unordered(opts.concurrency.max(1) + following(opts));
     while let Some(r) = stream.next().await {
         on_result(&r);
         results.push(r);

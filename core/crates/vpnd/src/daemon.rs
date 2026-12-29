@@ -172,11 +172,11 @@ pub struct Settings {
 }
 
 /// Raised when a default changes for files that already exist. 1: the background retest runs every 15 minutes. 2: a phone
-/// tests more servers at once.
-const SETTINGS_REV: u32 = 2;
+/// tests more servers at once. 3: so does a PC.
+const SETTINGS_REV: u32 = 3;
 
-/// How many servers are tested at once. The phone's engine shares one core between them, so more cost it little.
-const AT_ONCE: usize = if cfg!(target_os = "android") { 48 } else { 16 };
+/// How many servers are tested at once. One Xray carries them all, so more cost little.
+const AT_ONCE: usize = 48;
 
 impl Settings {
     /// The phone's VPN doesn't need the Windows service: the live core carries it in app-port mode.
@@ -193,7 +193,8 @@ impl Settings {
         if self.settings_rev < 1 && self.retest_minutes == 0 {
             self.retest_minutes = 15;
         }
-        if self.settings_rev < 2 && self.test_concurrency == 16 {
+        let raised = if cfg!(target_os = "android") { 2 } else { 3 };
+        if self.settings_rev < raised && self.test_concurrency == 16 {
             self.test_concurrency = AT_ONCE;
         }
         self.settings_rev = SETTINGS_REV;
@@ -1034,6 +1035,8 @@ impl Inner {
 mod exit;
 #[cfg(test)]
 mod failover_test;
+#[cfg(test)]
+mod speed_of_tests;
 mod fallback;
 mod home;
 mod net_results;
@@ -1261,6 +1264,9 @@ struct Way<'a> {
     fresh: bool,
     /// Tries the steps past a filter on servers that failed.
     ladder: bool,
+    /// Whether a port that opens or not says something about its server. In VPN mode, under the kill switch and beside
+    /// another VPN, this process reaches servers another way than the test's Xray does.
+    knocks: bool,
 }
 
 impl Daemon {
@@ -2196,8 +2202,15 @@ impl Daemon {
             country: test_cfg.7,
             eager: false,
         };
-        let way = Way { opts: &opts, bin: &bin, cancel, around, fresh, ladder: test_cfg.6 };
-        if cfg!(target_os = "android") && *kind == TestKind::Real && profiles.len() > 1 {
+        let in_vpn = {
+            let inner = self.inner.lock().await;
+            inner.vpn.is_some() || inner.settings.vpn_mode && inner.phase != ConnPhase::Off
+        };
+        let knocks = cfg!(target_os = "android") || !around && !in_vpn && !self.blocked.load(std::sync::atomic::Ordering::SeqCst);
+        let way = Way { opts: &opts, bin: &bin, cancel, around, fresh, ladder: test_cfg.6, knocks };
+        // A background run stays calm, so it doesn't get in the way of what the user does.
+        let quick = if cfg!(target_os = "android") { profiles.len() > 1 } else { fresh };
+        if *kind == TestKind::Real && quick {
             return self.test_reachable(profiles, &way).await;
         }
         self.test_twice(profiles, kind, &way).await
@@ -2205,7 +2218,7 @@ impl Daemon {
 
     /// Tests servers, and the ones that failed once more in a calmer round.
     async fn test_twice(self: &Arc<Self>, profiles: &[Profile], kind: &TestKind, way: &Way<'_>) -> (usize, Option<anyhow::Error>) {
-        let Way { opts, bin, cancel, around, fresh, ladder } = *way;
+        let Way { opts, bin, cancel, around, fresh, ladder, .. } = *way;
         let (mut ok, retry, _, failed) = self.test_pass(profiles, kind, opts, bin, cancel, around, |_| true, fresh).await;
         if retry.is_empty() {
             return (ok, failed);
@@ -2242,12 +2255,11 @@ impl Daemon {
         (ok, failed)
     }
 
-    /// A real test on a phone, where lists are long and most of their servers may be dead. Ports are tried first, many
-    /// at once, and only servers whose port opens get the real test. A port that stays silent gets a longer second try
+    /// A real test of a list, which may be long and mostly dead. Ports are tried first, many at once, and only servers whose port opens get the real test. A port that stays silent gets a longer second try
     /// while the others are tested, so the good servers answer within seconds.
     async fn test_reachable(self: &Arc<Self>, profiles: &[Profile], way: &Way<'_>) -> (usize, Option<anyhow::Error>) {
-        const AT_ONCE: usize = 256;
-        let Way { opts, cancel, around, .. } = *way;
+        let Way { opts, cancel, around, knocks, .. } = *way;
+        let at_once = (opts.concurrency * 16).min(256);
         let kind = &TestKind::Real;
         // The ones that worked last time go first, fastest first, so good answers come in at once.
         let entered: Vec<Profile> = {
@@ -2260,7 +2272,10 @@ impl Daemon {
             });
             order.into_iter().map(|p| inner.with_entry(p)).collect()
         };
-        let (open, silent) = tester::knock(entered, std::time::Duration::from_millis(700), AT_ONCE, cancel).await;
+        if !knocks {
+            return self.test_eager(&entered, way).await;
+        }
+        let (open, silent) = tester::knock(entered, std::time::Duration::from_millis(700), at_once, cancel).await;
         let real = |list: Vec<Profile>| async move {
             if list.is_empty() {
                 return (0, None);
@@ -2269,7 +2284,7 @@ impl Daemon {
         };
         let late = async {
             let again = silent.into_iter().map(|(p, _)| p).collect();
-            let (open, closed) = tester::knock(again, std::time::Duration::from_secs(4).min(opts.timeout), AT_ONCE, cancel).await;
+            let (open, closed) = tester::knock(again, std::time::Duration::from_secs(4).min(opts.timeout), at_once, cancel).await;
             if !cancel.is_cancelled() {
                 for (p, reason) in closed {
                     self.record_test(tester::TestResult { id: p.id, outcome: Outcome::Failed { reason }, via_vpn: false, country: None }, kind, around).await;
@@ -2284,7 +2299,7 @@ impl Daemon {
     /// Tests servers whose second try comes on its own, so failures are recorded at once. Only the ones a split could
     /// change wait for the end, to be tried with each split.
     async fn test_eager(self: &Arc<Self>, profiles: &[Profile], way: &Way<'_>) -> (usize, Option<anyhow::Error>) {
-        let Way { opts, bin, cancel, around, fresh, ladder } = *way;
+        let Way { opts, bin, cancel, around, fresh, ladder, .. } = *way;
         let opts = TestOptions { eager: true, ..opts.clone() };
         let laddered: std::collections::HashSet<String> = if ladder {
             let inner = self.inner.lock().await;

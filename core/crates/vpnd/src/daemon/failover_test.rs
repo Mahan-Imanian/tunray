@@ -13,7 +13,7 @@ use vpn_core::model::Profile;
 use super::{Daemon, LastResult};
 
 /// A SOCKS server that answers each request with an empty 204 after `delay`, until `up` turns false.
-async fn server(name: &str, group: &str, delay: u64) -> (Profile, Arc<AtomicBool>) {
+pub(super) async fn server(name: &str, group: &str, delay: u64) -> (Profile, Arc<AtomicBool>) {
     server_in(name, group, delay, "").await
 }
 
