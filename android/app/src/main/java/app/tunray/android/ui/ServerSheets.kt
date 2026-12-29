@@ -82,7 +82,7 @@ private sealed interface Step {
 internal fun ServerSheet(model: AppModel, picked: Server, live: Boolean, onClose: () -> Unit) {
     val server = now(picked)
     var step by remember { mutableStateOf<Step?>(null) }
-    step?.let { StepDialog(model, server, it, onClose) } ?: Sheet(onClose, flagged(server.name).second, details(server)) {
+    step?.let { StepDialog(model, server, it, onClose) } ?: Sheet(onClose, flagged(server.name).second, details(server), mark = { ServerFlag(server, 44.dp) }) {
         ServerBody(model, server, live, onClose) { step = it }
     }
 }

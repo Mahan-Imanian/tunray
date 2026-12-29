@@ -28,6 +28,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -204,6 +205,38 @@ class MotionTest {
             }
             assertEquals("$lang $to", listOf(places[0]), places.distinct())
         }
+    }
+
+    @Test
+    fun `a panel opens, changes with the step, and goes`() {
+        val model = AppModel()
+        var step by mutableStateOf(0)
+        var closed = 0
+        compose.setContent {
+            TunRayTheme(true) {
+                Frame(model) { wide ->
+                    HomeContent(model, wide, state)
+                    if (step == 1) app.tunray.android.ui.PickSheet("Pick", null, List(6) { it to "Choice $it" }, 0, { closed++; step = 0 }) { step = 2 }
+                    if (step == 2) app.tunray.android.ui.Confirm("Remove it?", "It can't be brought back.", "Remove", { closed++; step = 0 }) {}
+                }
+            }
+        }
+        compose.mainClock.autoAdvance = false
+        fun film(name: String, vararg moments: Long) = moments.forEachIndexed { i, ms ->
+            compose.mainClock.advanceTimeBy(ms)
+            compose.onRoot().captureRoboImage("build/screens/panel-$name-$i.png")
+        }
+        compose.runOnUiThread { step = 1 }
+        film("open", 48, 64, 64, 400)
+        compose.onNodeWithText("Choice 5").assertExists()
+        compose.runOnUiThread { step = 2 }
+        film("step", 64, 80, 400)
+        compose.onNodeWithText("Choice 5").assertDoesNotExist()
+        compose.onNodeWithTag("tray").performTouchInput { swipeDown(durationMillis = 100) }
+        film("close", 64, 500)
+        assertEquals(1, closed)
+        compose.onNodeWithTag("tray").assertDoesNotExist()
+        compose.onNodeWithTag("main").assertExists()
     }
 
     @Test

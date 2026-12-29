@@ -47,8 +47,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -400,9 +398,7 @@ private fun Sort(order: Order, onOrder: (Order) -> Unit) = Box {
     var open by remember { mutableStateOf(false) }
     val orders = listOf(Order.Delay to t("Delay"), Order.Speed to t("Speed"), Order.Name to t("Name"), Order.Given to t("As the provider lists them"))
     IconAction(R.drawable.ic_arrows_up_down, t("Sort: {by}", "by" to orders.first { it.first == order }.second)) { open = true }
-    DropdownMenu(open, { open = false }, shape = RoundedCornerShape(20.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHighest) {
-        for ((o, name) in orders) DropdownMenuItem({ Text(name) }, { onOrder(o); open = false }, trailingIcon = { if (o == order) Glyph(R.drawable.ic_check_micro, size = 18.dp, tint = MaterialTheme.colorScheme.primary) })
-    }
+    if (open) PickSheet(t("Sort by"), null, orders, order, { open = false }, onOrder)
 }
 
 @Composable

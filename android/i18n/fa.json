@@ -209,6 +209,7 @@
   "Remove {n} servers?": "{n} سرور حذف شود؟",
   "Remove {n} servers that didn't answer?": "{n} سروری که پاسخ ندادند حذف شوند؟",
   "The one you're connected to stays.": "سروری که به آن وصل هستید می‌ماند.",
+  "Sort by": "ترتیب بر اساس",
   "Sort: {by}": "ترتیب: {by}",
   "Untested": "تست‌نشده",
   "Show: {what}": "نمایش: {what}",

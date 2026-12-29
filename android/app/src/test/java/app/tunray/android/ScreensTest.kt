@@ -325,7 +325,6 @@ class ScreensTest(private val name: String, private val size: String, private va
         shot("activity") { ActivityContent(model, listOf(Activity("www.example.com", 443, "proxy", 18), Activity("bank.example.ir", 443, "direct", 3), Activity("ads.example.net", 443, "block", 41))) }
     }
 
-    /** Sheets and dialogs sit in their own window, so the whole screen is captured. */
     @OptIn(ExperimentalRoborazziApi::class)
     private fun sheet(screen: String, content: @Composable () -> Unit) {
         compose.setContent { TunRayTheme(dark) { Frame(model) { content() } } }
@@ -338,6 +337,13 @@ class ScreensTest(private val name: String, private val size: String, private va
 
     @Test fun sheetServerDecoy() = sheet("sheet-server-decoy") { ServerSheet(model, demo.servers[2], false) {} }
     @Test fun sheetServer() = sheet("sheet-server") { ServerSheet(model, demo.servers[0], false) {} }
+
+    @Test fun sheetConfirm() = sheet("sheet-confirm") { app.tunray.android.ui.Confirm(t("Remove {name}?", "name" to "Frankfurt 1"), t("You're connected to it, so this also disconnects you."), t("Remove"), {}) {} }
+    @Test fun sheetRename() = sheet("sheet-rename") { app.tunray.android.ui.AskText(t("Rename"), "Frankfurt 1", {}) {} }
+    @Test fun sheetLink() = sheet("sheet-link") { app.tunray.android.ui.AskText(t("Edit link"), "vless://11111111-1111-1111-1111-111111111111@example.com:443?security=reality&type=tcp#Frankfurt%201", {}, link = true) {} }
+    @Test fun sheetNumber() = sheet("sheet-number") { app.tunray.android.ui.AskNumber(t("Speed test time limit"), 10, 5..30, {}) {} }
+    @Test fun sheetQr() = sheet("sheet-qr") { app.tunray.android.ui.QrDialog("Frankfurt 1", "vless://11111111-1111-1111-1111-111111111111@example.com:443#Frankfurt", {}) }
+    @Test fun sheetExplain() = sheet("sheet-explain") { app.tunray.android.ui.ExplainVpn({}) {} }
 
     @Test fun sheetGroup() = sheet("sheet-group") { GroupSheet(model, groupsOf(demo)[0]) {} }
 

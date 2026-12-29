@@ -7,7 +7,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Bundle
 import androidx.compose.foundation.layout.Column
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -36,7 +35,6 @@ import app.tunray.android.engine.Server
 import app.tunray.android.engine.Snapshot
 import app.tunray.android.engine.Testing
 import app.tunray.android.ui.AppModel
-import app.tunray.android.ui.LocalNotes
 import app.tunray.android.ui.NotesHost
 import app.tunray.android.ui.Page
 import app.tunray.android.ui.ServersContent
@@ -193,7 +191,7 @@ class ServersTest {
 
     @Test fun `a speed test of many servers says what it costs first`() {
         val s = Snapshot((1..8).map { server("s$it", it * 100) })
-        compose.setContent { TunRayTheme(false) { ServersContent(model, s, Status.Off, Pick()) } }
+        compose.setContent { TunRayTheme(false) { app.tunray.android.ui.Frame(model) { ServersContent(model, s, Status.Off, Pick()) } } }
         compose.onNodeWithContentDescription("Test speed").performClick()
         compose.onNodeWithText(t("Fastest {n}, up to {mb} MB", "n" to 5, "mb" to 50)).assertExists()
         compose.onNodeWithText(t("All {n}, up to {mb} MB", "n" to 8, "mb" to 80)).assertExists()
@@ -228,7 +226,7 @@ class ServersTest {
 
     @Test fun `another order starts at the top`() {
         val s = Snapshot((1..60).map { server("s%02d".format(it), it * 10) })
-        compose.setContent { TunRayTheme(false) { ServersContent(model, s, Status.Off, Pick()) } }
+        compose.setContent { TunRayTheme(false) { app.tunray.android.ui.Frame(model) { ServersContent(model, s, Status.Off, Pick()) } } }
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(50)
         compose.onNodeWithText("s01").assertDoesNotExist()
         compose.onNodeWithContentDescription("Sort", substring = true).performClick()
@@ -248,7 +246,7 @@ class ServersTest {
     }
 
     @Test fun `a message shows on the open sheet`() {
-        compose.setContent { TunRayTheme(false) { CompositionLocalProvider(LocalNotes provides model.notes) { Sheet({}, "Menu") {} } } }
+        compose.setContent { TunRayTheme(false) { app.tunray.android.ui.Frame(model) { Sheet({}, "Menu") } } }
         model.say("Renamed")
         compose.waitForIdle()
         compose.onNodeWithText("Renamed").assertExists()

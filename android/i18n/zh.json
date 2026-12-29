@@ -209,6 +209,7 @@
   "Remove {n} servers?": "删除 {n} 个服务器？",
   "Remove {n} servers that didn't answer?": "删除 {n} 个没有响应的服务器？",
   "The one you're connected to stays.": "你正在连接的服务器会保留。",
+  "Sort by": "排序方式",
   "Sort: {by}": "排序：{by}",
   "Untested": "未测试",
   "Show: {what}": "显示：{what}",

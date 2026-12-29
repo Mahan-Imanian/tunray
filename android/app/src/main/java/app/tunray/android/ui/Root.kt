@@ -16,6 +16,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,12 +47,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -62,6 +61,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -69,6 +69,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -131,14 +132,14 @@ fun Root(model: AppModel) {
             val room = if (where != Tab.Home.name && typing()) LocalRoom.current.above() else LocalRoom.current
             kept.SaveableStateProvider(where) { CompositionLocalProvider(LocalRoom provides room) { Box(Modifier.oneColumn(wide, where)) { Screen(where, model, wide) } } }
         }
-    }
-    if (model.adding) CompositionLocalProvider(LocalNotes provides model.notes) { AddSheet(model) }
-    model.offer?.let { Offer(model, it) }
-    model.explainVpn?.let { next ->
-        ExplainVpn({ model.explainVpn = null }) {
-            model.explainVpn = null
-            Prefs.setWelcomed()
-            next()
+        if (model.adding) AddSheet(model)
+        model.offer?.let { Offer(model, it) }
+        model.explainVpn?.let { next ->
+            ExplainVpn({ model.explainVpn = null }) {
+                model.explainVpn = null
+                Prefs.setWelcomed()
+                next()
+            }
         }
     }
 }
@@ -170,6 +171,7 @@ val LocalRoom = staticCompositionLocalOf { PaddingValues(0.dp) }
 @Composable
 fun Frame(model: AppModel, content: @Composable (wide: Boolean) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().leavesFields().background(MaterialTheme.colorScheme.background)) {
+        val trays = remember { Trays() }
         val rail = maxWidth >= 600.dp
         val low = maxHeight < 480.dp
         val wide = maxWidth >= 840.dp || rail && low
@@ -182,13 +184,14 @@ fun Frame(model: AppModel, content: @Composable (wide: Boolean) -> Unit) {
         } else {
             PaddingValues(safe.calculateStartPadding(side), safe.calculateTopPadding(), safe.calculateEndPadding(side), WindowInsets.systemBars.asPaddingValues().calculateBottomPadding() + bar)
         }
-        CompositionLocalProvider(LocalRoom provides room, LocalNotes provides model.notes, LocalContentColor provides MaterialTheme.colorScheme.onBackground) { content(wide) }
+        CompositionLocalProvider(LocalRoom provides room, LocalNotes provides model.notes, LocalTrays provides trays, LocalContentColor provides MaterialTheme.colorScheme.onBackground) { Behind(trays.any) { content(wide) } }
         val home = model.tab == Tab.Home && model.pages.isEmpty()
         val typing = typing()
         KeyboardClosed(typing)
         val navigation = WindowInsets.navigationBars.asPaddingValues()
         // Home has its main button at the bottom, so messages unfold from the mark in its top bar.
-        if (home) NotesHost(model.notes, true, Modifier.align(Alignment.TopStart).padding(room).padding(start = 6.dp, top = 4.dp, end = 12.dp))
+        if (trays.any) Unit
+        else if (home) NotesHost(model.notes, true, Modifier.align(Alignment.TopStart).padding(room).padding(start = 6.dp, top = 4.dp, end = 12.dp))
         else {
             val edge = rail && !typing
             val under = PaddingValues(room.calculateStartPadding(side), 0.dp, room.calculateEndPadding(side), if (typing || rail) 0.dp else room.calculateBottomPadding())
@@ -207,8 +210,14 @@ fun Frame(model: AppModel, content: @Composable (wide: Boolean) -> Unit) {
                     .height(bar).padding(horizontal = 8.dp).selectableGroup(),
             ) { for (i in tabs()) TabItem(i, model.tab == i.tab, size, Modifier.weight(1f).fillMaxHeight()) { model.open(i.tab) } }
         }
+        TrayHost(trays, model.notes)
     }
 }
+
+/** A screen reader and a keyboard leave the screen alone while a panel is [over] it. */
+@Composable
+private fun Behind(over: Boolean, content: @Composable () -> Unit) =
+    Box(if (over) Modifier.focusProperties { onEnter = { cancelFocusChange() } }.focusGroup().clearAndSetSemantics {} else Modifier) { content() }
 
 private val RAIL = 88.dp
 
@@ -272,14 +281,8 @@ private fun TabItem(info: TabInfo, on: Boolean, size: TextUnit, modifier: Modifi
 }
 
 @Composable
-fun ExplainVpn(onClose: () -> Unit, onNext: () -> Unit) = AlertDialog(
-    onDismissRequest = onClose,
-    title = { Text(t("Android will ask about a VPN"), style = MaterialTheme.typography.titleLarge) },
-    text = {
-        val scroll = rememberScrollState()
-        Text(t("TunRay uses Android's VPN to send your apps' traffic through the servers you added. TunRay has no servers of its own, no account and no analytics. You can disconnect at any time."), Modifier.fadeEnd(scroll, MaterialTheme.colorScheme.surfaceContainerHigh).verticalScroll(scroll))
-    },
-    confirmButton = { TextButton(onNext) { Text(t("Continue")) } },
-    dismissButton = { TextButton(onClose) { Text(t("Not now")) } },
-    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+fun ExplainVpn(onClose: () -> Unit, onNext: () -> Unit) = Ask(
+    t("Android will ask about a VPN"),
+    t("TunRay uses Android's VPN to send your apps' traffic through the servers you added. TunRay has no servers of its own, no account and no analytics. You can disconnect at any time."),
+    t("Continue"), onClose, onNext, no = t("Not now"), icon = R.drawable.ic_shield_check,
 )

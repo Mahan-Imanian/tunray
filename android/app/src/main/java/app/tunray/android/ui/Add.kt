@@ -27,11 +27,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -185,20 +183,16 @@ fun Offer(model: AppModel, text: String) {
         model.importProblem = null
     }
     val sub = subscriptionUrl(text)
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text(if (sub != null) t("Add this subscription?") else t("Add these servers?"), style = MaterialTheme.typography.titleLarge) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (looksImportable(text)) t("Another app sent this to TunRay. Add it only if you trust where it came from.") else t("This doesn't look like server links."))
-                Ltr(text.trim().take(160), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                model.importProblem?.let { Problem(it) }
-            }
-        },
-        confirmButton = { TextButton({ model.import(text, close) }, enabled = !model.busy && looksImportable(text)) { Text(if (model.busy) t("Adding…") else t("Add")) } },
-        dismissButton = { TextButton(close) { Text(t("Cancel")) } },
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-    )
+    Ask(
+        if (sub != null) t("Add this subscription?") else t("Add these servers?"),
+        if (looksImportable(text)) t("Another app sent this to TunRay. Add it only if you trust where it came from.") else t("This doesn't look like server links."),
+        if (model.busy) t("Adding…") else t("Add"), close, { model.import(text, close) }, enabled = !model.busy && looksImportable(text),
+    ) {
+        Column(Modifier.padding(20.dp, 0.dp), Arrangement.spacedBy(8.dp)) {
+            Ltr(text.trim().take(160), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            model.importProblem?.let { Problem(it) }
+        }
+    }
 }
 
 fun clipboard(context: Context): String? =

@@ -20,10 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -142,22 +140,14 @@ internal fun QrDialog(name: String, link: String, onClose: () -> Unit) {
         for (x in 0 until m.width) for (y in 0 until m.height) bmp[x, y] = if (m[x, y]) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
         bmp.asImageBitmap()
     }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(name, style = MaterialTheme.typography.titleLarge, maxLines = 2) },
-        text = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Always black on white, in either theme, so every scanner reads it.
-                Image(
-                    image, null,
-                    Modifier.widthIn(max = 280.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)).semantics { contentDescription = t("QR code") },
-                    filterQuality = FilterQuality.None,
-                )
-                Prose(t("Scan it in TunRay on another phone. Anyone with this code can use the server."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        },
-        confirmButton = { TextButton(onClose) { Text(t("Done")) } },
-    )
+    Sheet(onClose, name, t("Scan it in TunRay on another phone. Anyone with this code can use the server.")) {
+        // Always black on white, in either theme, so every scanner reads it.
+        Image(
+            image, null,
+            Modifier.align(Alignment.CenterHorizontally).padding(16.dp, 4.dp).widthIn(max = 320.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(20.dp)).semantics { contentDescription = t("QR code") },
+            filterQuality = FilterQuality.None,
+        )
+    }
 }
 
 @Composable
@@ -171,36 +161,31 @@ internal fun TrustDialog(model: AppModel, server: Server, onClose: () -> Unit) {
             error = t(e.message ?: "Something went wrong")
         }
     }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(t("Trust the certificate of {name}?", "name" to iso(server.name)), style = MaterialTheme.typography.titleLarge) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(t("This server's link turns certificate checks off, which Xray no longer allows. TunRay can trust the certificate the server shows now, and refuse any other from then on."))
-                when {
-                    error != null -> Text(error!!, color = MaterialTheme.colorScheme.error)
-                    sha == null -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Reaching()
-                        Prose(t("Reading the certificate…"), style = MaterialTheme.typography.bodySmall)
-                    }
-                    else -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(t("SHA-256 fingerprint"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(sha!!.chunked(2).joinToString(":"), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
-                        Prose(
-                            t("Trust it only if you expect this server to use its own certificate. If someone on the network was in the way just now, this is their certificate. To be sure, compare it with the fingerprint your provider gives."),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+    Ask(
+        t("Trust the certificate of {name}?", "name" to iso(server.name)),
+        t("This server's link turns certificate checks off, which Xray no longer allows. TunRay can trust the certificate the server shows now, and refuse any other from then on."),
+        t("Trust certificate"), onClose, {
+            val value = sha
+            onClose()
+            model.run { Engine.request("pin_certificate") { put("id", server.id); put("sha256", value) } }
+        }, icon = R.drawable.ic_finger_print, enabled = sha != null,
+    ) {
+        Column(Modifier.padding(horizontal = 20.dp)) {
+            when {
+                error != null -> Text(error!!, color = MaterialTheme.colorScheme.error)
+                sha == null -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Reaching()
+                    Prose(t("Reading the certificate…"), style = MaterialTheme.typography.bodySmall)
+                }
+                else -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(t("SHA-256 fingerprint"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(sha!!.chunked(2).joinToString(":"), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                    Prose(
+                        t("Trust it only if you expect this server to use its own certificate. If someone on the network was in the way just now, this is their certificate. To be sure, compare it with the fingerprint your provider gives."),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
-        },
-        dismissButton = { TextButton(onClose) { Text(t("Cancel")) } },
-        confirmButton = {
-            TextButton({
-                val value = sha ?: return@TextButton
-                onClose()
-                model.run { Engine.request("pin_certificate") { put("id", server.id); put("sha256", value) } }
-            }, enabled = sha != null) { Text(t("Trust certificate")) }
-        },
-    )
+        }
+    }
 }

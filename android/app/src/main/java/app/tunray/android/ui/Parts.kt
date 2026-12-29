@@ -142,8 +142,8 @@ fun Glyph(@DrawableRes icon: Int, modifier: Modifier = Modifier, size: Dp = 24.d
 fun grown(size: Dp, most: Float = 1.5f) = size * LocalDensity.current.fontScale.coerceIn(1f, most)
 
 @Composable
-fun IconAction(@DrawableRes icon: Int, label: String, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current, enabled: Boolean = true, onClick: () -> Unit) =
-    IconButton(onClick, modifier.size(48.dp), enabled) { Icon(painterResource(icon), label, Modifier.size(grown(24.dp, 1.3f)), if (enabled) tint else tint.copy(alpha = .38f)) }
+fun IconAction(@DrawableRes icon: Int, label: String, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current, enabled: Boolean = true, glyph: Dp = 24.dp, onClick: () -> Unit) =
+    IconButton(onClick, modifier.size(48.dp), enabled) { Icon(painterResource(icon), label, Modifier.size(grown(glyph, 1.3f)), if (enabled) tint else tint.copy(alpha = .38f)) }
 
 /** Puts text on the clipboard. Links hold passwords, so Android is told not to show them in its preview. */
 fun copy(context: Context, text: String, secret: Boolean = false) {
@@ -254,16 +254,21 @@ fun TwoColumns(first: @Composable ColumnScope.() -> Unit, second: @Composable Co
 @Composable
 fun <T> PickSheet(title: String, note: String?, options: List<Pair<T, String>>, selected: T, onClose: () -> Unit, onPick: (T) -> Unit) = Sheet(onClose, title, note) {
     val feel = rememberFeel()
-    for ((value, label) in options) Row(
-        Modifier.fillMaxWidth().selectable(value == selected, role = Role.RadioButton) {
-            if (value != selected) feel.step()
-            onClose()
-            onPick(value)
-        }.heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 4.dp),
-        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
-    ) {
-        RadioButton(value == selected, null, Modifier.padding(12.dp))
-        Text(label, style = MaterialTheme.typography.bodyLarge)
+    Panel(Modifier.padding(horizontal = 16.dp).selectableGroup()) {
+        for ((value, label) in options) {
+            val on = value == selected
+            Row(
+                Modifier.fillMaxWidth().cell().selectable(on, role = Role.RadioButton) {
+                    if (!on) feel.step()
+                    onClose()
+                    onPick(value)
+                }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+            ) {
+                Text(label, Modifier.weight(1f), if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
+                if (on) Glyph(R.drawable.ic_check_micro, tint = MaterialTheme.colorScheme.primary)
+            }
+        }
     }
 }
 
@@ -363,9 +368,10 @@ fun <T> Choices(options: List<Pair<T, String>>, selected: T, modifier: Modifier 
 }
 
 @Composable
-fun MainButton(text: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, enabled: Boolean = true, onClick: () -> Unit) {
+fun MainButton(text: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
-    val colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary)
+    val scheme = MaterialTheme.colorScheme
+    val colors = if (danger) ButtonDefaults.buttonColors(scheme.error, scheme.onError) else ButtonDefaults.buttonColors(scheme.primary, scheme.onPrimary)
     Button(onClick, modifier.squish(press).heightIn(min = 56.dp), enabled, RoundedCornerShape(50), colors, contentPadding = PaddingValues(20.dp, 12.dp), interactionSource = press) { ButtonLabel(text, icon) }
 }
 

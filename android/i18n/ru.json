@@ -213,6 +213,7 @@
   "Remove {n} servers?": "Удалить серверы ({n})?",
   "Remove {n} servers that didn't answer?": "Удалить серверы, которые не ответили ({n})?",
   "The one you're connected to stays.": "Сервер, к которому вы подключены, останется.",
+  "Sort by": "Сортировка",
   "Sort: {by}": "Порядок: {by}",
   "Untested": "Не проверены",
   "Show: {what}": "Показать: {what}",
