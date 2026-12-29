@@ -16,6 +16,7 @@ import { SubOptionsDialog } from '../SubOptionsDialog'
 type Call = <T = unknown>(req: Request, opts?: { quiet?: boolean }) => Promise<T>
 import { known, t } from '../i18n'
 import { ago } from '../rows'
+import { Group } from './SettingsParts'
 import { useDark } from '../theme'
 
 function host(url: string) {
@@ -80,14 +81,16 @@ export function Subscriptions({ subs, servers, call, disabled, onAdd }: { subs: 
   }
 
   return (
-    <div className="subs" ref={box}>
-      <div className="subs-bar">
-        <span className="muted">{t('{n} subscriptions', { n: subs.length })}</span>
+    <div ref={box}>
+      <Group
+        title={t('{n} subscriptions', { n: subs.length })}
+        action={
         <button className="btn ghost" disabled={disabled || busyAll} onClick={() => void updateSubs(call, null)}>
           <RefreshCw size={14} className={busyAll ? 'animate-spin' : undefined} aria-hidden />
           {busyAll ? t('Updating…') : t('Update all')}
         </button>
-      </div>
+        }
+      >
       <ul className="subs-list">
         {subs.map((s) => (
           <li key={s.id}>
@@ -162,6 +165,7 @@ export function Subscriptions({ subs, servers, call, disabled, onAdd }: { subs: 
           </li>
         ))}
       </ul>
+      </Group>
       <SubOptionsDialog sub={subs.find((s) => s.id === options) ?? null} subs={subs} servers={servers} call={call} onClose={() => setOptions(null)} />
     </div>
   )

@@ -56,7 +56,8 @@
 - **Switches before you notice.** Changing servers drops the connection for
   around 15 milliseconds. In v2rayN it's about three quarters of a second.
 - **Does several things at once.** Keep browsing while every server is tested,
-  switch in the middle of a test and change rules without reconnecting.
+  test another group beside it, switch in the middle of a test and change
+  rules without reconnecting.
   Switching during a full test still drops the connection for only about 15 ms.
 - **Bring your servers along.** Import everything from v2rayN, NekoRay or
   Throne in a few clicks. Those apps stay exactly as they were.
@@ -352,9 +353,10 @@ The [user guide](docs/user-guide.md) covers every setting.
 **Everyday**
 - English, فارسی, 中文 and Русский, with a right-to-left layout for Persian.
 - Light and dark themes. TunRay follows the Windows setting until you pick
-  one in **Settings › Appearance** or from <kbd>Ctrl</kbd> <kbd>K</kbd>.
+  one in **Settings › General** or from <kbd>Ctrl</kbd> <kbd>K</kbd>.
 - Animations you can turn off with **Reduce motion** in the same place.
-- A command palette (<kbd>Ctrl</kbd> <kbd>K</kbd>) and full keyboard control:
+- One search (<kbd>Ctrl</kbd> <kbd>K</kbd>) for servers, settings and commands, and full
+  keyboard control:
   <kbd>Ctrl</kbd> <kbd>T</kbd> tests, <kbd>Ctrl</kbd> <kbd>A</kbd> selects,
   <kbd>Enter</kbd> connects, <kbd>F2</kbd> renames, <kbd>Del</kbd> removes.
 - Diagnostics reports with server names, addresses, IDs and IP addresses
@@ -563,7 +565,7 @@ layout are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Bug reports, fixes and translations are welcome. Please read
 [CONTRIBUTING.md](CONTRIBUTING.md) first, and don't paste share links,
-subscription addresses or keys into issues: **Settings › Help › Save report**
+subscription addresses or keys into issues: **Settings › Engine › Save report**
 writes a diagnostics file with those removed. Security problems go through
 [private reporting](https://github.com/Mahan-Imanian/tunray/security/advisories/new)
 (see [SECURITY.md](SECURITY.md)).

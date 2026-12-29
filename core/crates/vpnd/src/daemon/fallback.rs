@@ -85,6 +85,7 @@ impl Daemon {
                 flow: None,
                 country: self.country_url(&inner),
                 eager: false,
+                shared: None,
             };
             (tests, opts, judge)
         };

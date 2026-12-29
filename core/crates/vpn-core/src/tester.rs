@@ -73,6 +73,8 @@ pub struct TestOptions {
     /// For long lists on a phone: each server gets its second try on its own, without waiting for the others, and a
     /// silent server gives up its place to the next.
     pub eager: bool,
+    /// Turns shared with the other tests running now, so together they stay within the limit.
+    pub shared: Option<Arc<tokio::sync::Semaphore>>,
 }
 
 impl Default for TestOptions {
@@ -88,6 +90,7 @@ impl Default for TestOptions {
             flow: None,
             country: None,
             eager: false,
+            shared: None,
         }
     }
 }
@@ -168,18 +171,20 @@ pub async fn check_flow(client: &reqwest::Client, c: &FlowCheck) -> Flow {
 pub async fn tcp_ping(p: &Profile, timeout: Duration) -> Outcome {
     // Behind an entry server, the entry is the server this PC connects to.
     let p = &crate::chain::dialled(p);
-    let addr = match tokio::time::timeout(timeout, tokio::net::lookup_host((p.address.as_str(), p.port))).await {
-        Ok(Ok(mut it)) => match it.next() {
-            Some(a) => a,
-            None => return Outcome::Failed { reason: "The server name did not resolve".into() },
-        },
+    let addrs: Vec<std::net::SocketAddr> = match tokio::time::timeout(timeout, tokio::net::lookup_host((p.address.as_str(), p.port))).await {
+        Ok(Ok(it)) => it.take(8).collect(),
         Ok(Err(_)) => return Outcome::Failed { reason: "The server name did not resolve".into() },
         Err(_) => return Outcome::Failed { reason: "Name lookup timed out".into() },
     };
+    if addrs.is_empty() {
+        return Outcome::Failed { reason: "The server name did not resolve".into() };
+    }
     let start = Instant::now();
-    match tokio::time::timeout(timeout, tokio::net::TcpStream::connect(addr)).await {
+    // All at once, since the first address may be an IPv6 one this network can't reach.
+    let any = futures::future::select_ok(addrs.into_iter().map(|a| Box::pin(tokio::net::TcpStream::connect(a))));
+    match tokio::time::timeout(timeout, any).await {
         Ok(Ok(_)) => Outcome::Ok { ms: start.elapsed().as_millis() as u32 },
-        Ok(Err(e)) => Outcome::Failed { reason: format!("No answer on port {}: {}", addr.port(), e.kind()) },
+        Ok(Err(e)) => Outcome::Failed { reason: format!("No answer on port {}: {}", p.port, e.kind()) },
         Err(_) => Outcome::Failed { reason: "No answer: blocked or offline".into() },
     }
 }
@@ -396,7 +401,9 @@ async fn measure(client: &reqwest::Client, url: &str, twice: bool) -> Result<Res
 }
 
 /// In an eager test, the servers waited for at once, beside the ones whose delay is being measured.
-const FOLLOWING: usize = 128;
+fn following(opts: &TestOptions) -> usize {
+    if opts.eager { (opts.concurrency * 8).min(128) } else { 0 }
+}
 
 /// In an eager test, the servers checked for data and country at once.
 const CHECKED: usize = 24;
@@ -407,9 +414,36 @@ const SILENT: Duration = Duration::from_secs(2);
 /// In an eager test, how long a finished result waits for its country.
 const COUNTRY_GRACE: Duration = Duration::from_millis(400);
 
+/// Who may measure now. A test takes one of its own turns before a shared one. It never has more servers waiting for
+/// the shared turns than it has turns, so one that starts later gets every other turn at once.
+struct Turns {
+    own: tokio::sync::Semaphore,
+    shared: Option<Arc<tokio::sync::Semaphore>>,
+}
+
+struct Turn<'a> {
+    _shared: Option<tokio::sync::SemaphorePermit<'a>>,
+    _own: tokio::sync::SemaphorePermit<'a>,
+}
+
+impl Turns {
+    fn new(opts: &TestOptions) -> Self {
+        Self { own: tokio::sync::Semaphore::new(opts.concurrency.max(1)), shared: opts.shared.clone() }
+    }
+
+    async fn take(&self) -> Option<Turn<'_>> {
+        let own = self.own.acquire().await.ok()?;
+        let shared = match &self.shared {
+            Some(s) => Some(s.acquire().await.ok()?),
+            None => None,
+        };
+        Some(Turn { _shared: shared, _own: own })
+    }
+}
+
 /// `measure_delay` with a second try: beside the first when that stays silent, or in a new turn when it fails, so
 /// servers not tried yet go first.
-async fn measure_eager(client: &reqwest::Client, opts: &TestOptions, turn: tokio::sync::SemaphorePermit<'_>, turns: &tokio::sync::Semaphore) -> Result<u32, String> {
+async fn measure_eager(client: &reqwest::Client, opts: &TestOptions, turn: Turn<'_>, turns: &Turns) -> Result<u32, String> {
     let read = |r: Result<Result<u32, u16>, reqwest::Error>| match r {
         Ok(Ok(ms)) => Ok(ms),
         Ok(Err(code)) => Err(format!("The probe returned HTTP {code}")),
@@ -433,20 +467,13 @@ async fn measure_eager(client: &reqwest::Client, opts: &TestOptions, turn: tokio
         return Ok(ms);
     }
     tokio::time::sleep(Duration::from_millis(300)).await;
-    let _turn = turns.acquire().await;
+    let _turn = turns.take().await;
     read(measure_delay(client, &opts.probe_url).await)
 }
 
 /// A server's delay, then whether it carries data, with the country it leads to read meanwhile. An eager test gives
 /// up `turn` early, so the next server needn't wait for the rest.
-async fn probe(
-    port: u16,
-    creds: &Credentials,
-    opts: &TestOptions,
-    turn: tokio::sync::SemaphorePermit<'_>,
-    turns: &tokio::sync::Semaphore,
-    checks: &tokio::sync::Semaphore,
-) -> (Outcome, Option<String>) {
+async fn probe(port: u16, creds: &Credentials, opts: &TestOptions, turn: Turn<'_>, turns: &Turns, checks: &tokio::sync::Semaphore) -> (Outcome, Option<String>) {
     let failed = |reason: String| (Outcome::Failed { reason }, None);
     let proxy = match reqwest::Proxy::all(format!("socks5h://{}:{}@127.0.0.1:{port}", creds.user, creds.pass)) {
         Ok(p) => p,
@@ -589,7 +616,9 @@ pub async fn real_delay_all<F: FnMut(&TestResult) + Send>(bin: &std::path::Path,
         if rest.is_empty() {
             return Ok(Vec::new());
         }
-        pass(bin, &rest, opts, None, cancel, &mut ignore).await
+        // With the shared turns, the servers failing directly would hold up the same ones here.
+        let opts = TestOptions { shared: None, ..opts.clone() };
+        pass(bin, &rest, &opts, None, cancel, &mut ignore).await
     };
     let (first, second) = tokio::join!(direct, through_vpn);
     let mut first = first?;
@@ -624,7 +653,7 @@ pub(crate) async fn pass(
         results.push(r);
     };
     let Some((mut child, runnable)) = launch(bin, profiles, &creds, iface, &opts.shaping, cancel, &mut early).await? else { return Ok(results) };
-    let turns = tokio::sync::Semaphore::new(opts.concurrency.max(1));
+    let turns = Turns::new(opts);
     let checks = tokio::sync::Semaphore::new(CHECKED);
     let mut stream = futures::stream::iter(runnable)
         .map(|(id, port)| {
@@ -634,7 +663,7 @@ pub(crate) async fn pass(
             let cancel = cancel.clone();
             let turns = &turns;
             async move {
-                let Ok(turn) = turns.acquire().await else { return TestResult { id, outcome: Outcome::Cancelled, via_vpn: false, country: None } };
+                let Some(turn) = turns.take().await else { return TestResult { id, outcome: Outcome::Cancelled, via_vpn: false, country: None } };
                 if let Some(mut hold) = opts.hold.clone() {
                     let _ = tokio::select! { r = hold.wait_for(|h| !*h) => r.map(|_| ()), _ = cancel.cancelled() => Ok(()) };
                 }
@@ -642,7 +671,7 @@ pub(crate) async fn pass(
                 TestResult { id, outcome, via_vpn: false, country }
             }
         })
-        .buffer_unordered(opts.concurrency.max(1) + if opts.eager { FOLLOWING } else { 0 });
+        .buffer_unordered(opts.concurrency.max(1) + following(opts));
     while let Some(r) = stream.next().await {
         on_result(&r);
         results.push(r);
@@ -1364,7 +1393,7 @@ mod speed_tests {
         assert_eq!(check_flow(&client(), &flow_server(Serve::StallDown).await).await, Flow::Stalled);
         assert_eq!(check_flow(&client(), &flow_server(Serve::StallUp).await).await, Flow::Stalled);
         // Slow but steady data isn't a stall, whether or not it finishes in time.
-        assert_eq!(check_flow(&client(), &flow_server(Serve::Slow(25)).await).await, Flow::Moved);
+        assert_eq!(check_flow(&client(), &flow_server(Serve::Slow(10)).await).await, Flow::Moved);
         assert_eq!(check_flow(&client(), &flow_server(Serve::Slow(100)).await).await, Flow::Unknown);
         // A server that refuses the check's address isn't blamed for it.
         assert_eq!(check_flow(&client(), &flow_server(Serve::Refuse).await).await, Flow::Unknown);

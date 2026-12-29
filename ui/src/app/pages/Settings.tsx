@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { animate, motion } from 'motion/react'
 import { toast } from 'sonner'
 import { ERROR_MS } from '../notify'
 import { isTauri, openLink, revealReport, setAutostart, setTraySpeed } from '../backend'
 import { UpdateCard } from '../UpdateUI'
 import { useUpdates } from '../updates'
-import { Archive, Cable, Check, Cpu, EyeOff, FileDown, Gauge, Heart, Info, Keyboard, Languages, LifeBuoy, Lock, Monitor, Plug, Route, Rss, ShieldCheck, SunMoon, Waypoints, X } from 'lucide-react'
-import { Switch } from '@/components/ui/switch'
+import { Cable, Check, Cpu, EyeOff, FileDown, Gauge, Heart, Info, Keyboard, Lock, Minus, Monitor, Plug, Route, Rss, ShieldCheck, SlidersHorizontal, Waypoints } from 'lucide-react'
 import { Choice, StateGlyph } from '../controls'
 import { MODE_LABEL, modeOf, type PageCtx } from './common'
-import { PageHead } from './ui'
 import { Picker } from '../Picker'
 import { useEdges } from '../useEdges'
 import { useSettings, useShellPrefs } from './useSettings'
@@ -20,31 +19,34 @@ import { Switching } from './Switching'
 import { DirectTest } from './DirectTest'
 import { GlobalShortcuts } from './Hotkeys'
 import { BackupRows } from './Backup'
+import { Group, Row, Rows, Toggle } from './SettingsParts'
+import { PAGE_NAME, openSettingsAt, useSettingsAt, type At, type SettingsPage } from './settingsIndex'
 import logo from '../../assets/tunray.png'
 import type { Fragment, Settings as SettingsT } from '../types'
-import { LANGS, setLang, t, useLang } from '../i18n'
+import { countryName, LANGS, setLang, t, useLang } from '../i18n'
 import { SYSTEM } from '../system'
 import { turnOnVpn } from '../vpnService'
 import { setReduceMotion, useReduceMotion } from '../motion'
-import { setThemePref, useThemePref } from '../theme'
+import { setThemePref, useThemePref, type ThemePref } from '../theme'
 
-// Labels are getters so they follow the language picked after this module loads.
-const SECTIONS = [
-  { id: 'language', get label() { return t('Language') }, icon: Languages },
-  { id: 'appearance', get label() { return t('Appearance') }, icon: SunMoon },
-  { id: 'connection', get label() { return t('Connection') }, icon: Waypoints },
-  { id: 'switching', get label() { return t('Automatic switching') }, icon: Route },
-  { id: 'subscriptions', get label() { return t('Subscriptions') }, icon: Rss },
-  { id: 'ports', get label() { return t('Local ports') }, icon: Cable },
-  { id: 'testing', get label() { return t('Testing') }, icon: Gauge },
-  { id: 'censorship', get label() { return t('Censorship') }, icon: EyeOff },
-  { id: 'engine', get label() { return t('Engine') }, icon: Cpu },
-  { id: 'backup', get label() { return t('Backup') }, icon: Archive },
-  { id: 'privacy', get label() { return t('Privacy') }, icon: Lock },
-  { id: 'keyboard', get label() { return t('Keyboard') }, icon: Keyboard },
-  { id: 'help', get label() { return t('Help') }, icon: LifeBuoy },
-  { id: 'about', get label() { return t('About') }, icon: Info },
-] as const
+/** The sections, top to bottom. */
+const NAV: [SettingsPage, typeof Cpu][] = [
+  ['general', SlidersHorizontal],
+  ['connection', Waypoints],
+  ['ports', Cable],
+  ['switching', Route],
+  ['subscriptions', Rss],
+  ['testing', Gauge],
+  ['censorship', EyeOff],
+  ['engine', Cpu],
+  ['privacy', Lock],
+  ['keyboard', Keyboard],
+  ['about', Info],
+]
+
+// Kept between visits, so Settings opens where it was left.
+let lastTop = 0
+let shown: At | null = null
 
 const shortcuts = (): [string[], string][] => [
   [['Ctrl', 'K'], t('Search or run any command')],
@@ -71,8 +73,6 @@ const probeHost = (u: string) => {
     return u
   }
 }
-
-const SWITCH_CLS = 'data-checked:bg-[var(--accent)]'
 
 /** v2rayN's values, the ones most often reported working in Iran. */
 const FRAGMENT_PRESET: Fragment = { packets: 'tlshello', length: [100, 200], delay: [10, 20] }
@@ -163,7 +163,7 @@ function FragmentFields({ value, disabled, onSave }: { value: Fragment; disabled
 }
 
 /** A whole number in a range. A value outside it stays in the field with the reason, and Esc brings the saved one back. */
-function NumberField({ label, value, min, max, hint, unit, disabled, onCommit }: { label: string; value: number | null; min: number; max: number; hint: string; unit?: string; disabled: boolean; onCommit: (v: number) => void }) {
+function NumberField({ label, value, min, max, hint, unit, before, disabled, onCommit }: { label: string; value: number | null; min: number; max: number; hint: string; unit?: string; before?: string; disabled: boolean; onCommit: (v: number) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
   const [bad, setBad] = useState(false)
   const id = useId()
@@ -180,7 +180,8 @@ function NumberField({ label, value, min, max, hint, unit, disabled, onCommit }:
   }
   return (
     <span className="num-field">
-      <span className={`field ${unit ? 'hours' : 'port'}`}>
+      <label className={`field ${unit ? 'hours' : 'port'}`}>
+        {before && <span className="pre" aria-hidden>{before}</span>}
         <input
           inputMode="numeric"
           value={draft ?? String(value ?? '')}
@@ -200,7 +201,7 @@ function NumberField({ label, value, min, max, hint, unit, disabled, onCommit }:
           }}
         />
         {unit && <span aria-hidden>{unit}</span>}
-      </span>
+      </label>
       {bad && (
         <small id={id} role="alert">
           {hint}
@@ -215,7 +216,7 @@ function BypassField({ value, disabled, onCommit }: { value: string; disabled: b
   return (
     <textarea
       className="bypass"
-      rows={2}
+      rows={1}
       spellCheck={false}
       disabled={disabled}
       aria-label={t('Windows proxy exceptions')}
@@ -236,19 +237,46 @@ const PROBES = [
   { id: 'microsoft', get name() { return t('Microsoft') }, host: 'msftconnecttest.com', url: 'http://www.msftconnecttest.com/connecttest.txt' },
 ]
 
-function Section({ id, title, desc, children }: { id: string; title: string; desc: string; children: ReactNode }) {
+/** A small drawing of the window in a theme. System shows half of each. */
+function ThemePreview({ theme }: { theme: ThemePref }) {
+  const win = (look: 'light' | 'dark') => (
+    <span className={`tp-win ${look}`}>
+      <i className="tp-side" />
+      <i className="tp-main">
+        <i />
+        <i />
+        <i />
+      </i>
+    </span>
+  )
   return (
-    <section className="set-sec" id={`set-${id}`} aria-labelledby={`set-${id}-h`} data-sec={id}>
-      <header>
-        <h2 id={`set-${id}-h`}>{title}</h2>
-        <p>{desc}</p>
-      </header>
-      {children}
-    </section>
+    <span className="tp" aria-hidden>
+      {theme !== 'dark' && win('light')}
+      {theme !== 'light' && win('dark')}
+    </span>
   )
 }
 
-/** Arrow keys move between the mode tiles. Enter or Space picks one, since a pick reconnects. */
+function ThemePicker() {
+  const pref = useThemePref()
+  const items: [ThemePref, string][] = [
+    ['system', t('System')],
+    ['light', t('Light')],
+    ['dark', t('Dark')],
+  ]
+  return (
+    <div className="tiles themes" role="radiogroup" aria-label={t('Theme')} onKeyDown={tileKeys}>
+      {items.map(([id, label]) => (
+        <button key={id} type="button" className={`tile theme-opt ${id}`} role="radio" aria-checked={pref === id} tabIndex={pref === id ? 0 : -1} onClick={() => setThemePref(id)}>
+          <ThemePreview theme={id} />
+          <span>{label}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Arrow keys move between the options. Enter or Space picks one, since a mode reconnects. */
 function tileKeys(e: KeyboardEvent<HTMLElement>) {
   const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
   if (!step) return
@@ -265,7 +293,7 @@ const secs = (v: number) => `\u2066${v} s\u2069`
 function Slider({ label, value, min, max, display, onCommit, disabled }: { label: string; value: number; min: number; max: number; display: (v: number) => string; onCommit: (v: number) => void; disabled?: boolean }) {
   const [draft, setDraft] = useState<number | null>(null)
   const v = draft ?? value
-  const pct = ((v - min) / (max - min)) * 100
+  const share = (v - min) / (max - min)
   const commit = () => {
     if (draft != null && draft !== value) onCommit(draft)
     setDraft(null)
@@ -281,7 +309,7 @@ function Slider({ label, value, min, max, display, onCommit, disabled }: { label
         disabled={disabled}
         aria-label={label}
         aria-valuetext={display(v)}
-        style={{ ['--pct' as string]: `${pct}%` }}
+        style={{ ['--at' as string]: `calc(2px + (100% - 4px) * ${share})` }}
         onChange={(e) => setDraft(Number(e.target.value))}
         onPointerUp={commit}
         onKeyUp={commit}
@@ -292,16 +320,112 @@ function Slider({ label, value, min, max, display, onCommit, disabled }: { label
   )
 }
 
+/** What TunRay sends on its own and what it keeps, by when it happens. */
+function PrivacyFacts() {
+  const facts: [string, [string, SettingsPage?][]][] = [
+    [
+      t('On this PC'),
+      [
+        [t('Live speeds are counted on this PC from Xray, which serves them only to this computer.')],
+        [t('Copied logs hide IP addresses unless you turn that off.')],
+        [t("A backup file holds your servers' passwords in plain text. TunRay only writes it when you ask, and never sends it anywhere.")],
+      ],
+    ],
+    [
+      t('While you are connected'),
+      [
+        [t('One small reachability check through your server every 30 seconds, only while connected.')],
+        [t('After each connect, asks Cloudflare (1.1.1.1) through your server which IP address and country sites see.')],
+        [t('In VPN mode, website names are looked up through your server: by Google DNS, or for OpenVPN by Google and Cloudflare DNS.')],
+      ],
+    ],
+    [
+      t('On its own'),
+      [
+        [t("When a connection fails, one direct check to the test address and to 1.1.1.1, to tell whether your internet, your network or the server is the problem.")],
+        [t('While a switching rule needs countries and no VPN is on, asks the same over your own internet to learn your country, again when the network changes and every 6 hours.'), 'switching'],
+        [t('If you have WARP servers, looks for a way through to Cloudflare on its own on a new network or when WARP stops working.'), 'connection'],
+        [t('Subscriptions are updated over every route at once, so the provider can see your own IP address.'), 'subscriptions'],
+        [t('Checks GitHub for a new version when you open TunRay and every 6 hours.'), 'about'],
+      ],
+    ],
+    [
+      t('When you run a test'),
+      [
+        [t('Real tests move about 100 KB through Cloudflare for each server that answers.'), 'testing'],
+        [t('Speed tests download from Cloudflare, or the address you set under Testing, only when you run one.'), 'testing'],
+      ],
+    ],
+  ]
+  return (
+    <Group title={t('What TunRay sends')}>
+      <dl className="facts">
+        {facts.map(([title, list]) => (
+          <div key={title}>
+            <dt>{title}</dt>
+            <dd>
+              {list.map(([text, page]) => (
+                <p key={text}>
+                  {text}
+                  {page && (
+                    <>
+                      {' '}
+                      <button type="button" className="fact-go" aria-label={`${t('Change')}: ${PAGE_NAME[page]()}`} onClick={() => openSettingsAt(page)}>
+                        {t('Change')}
+                      </button>
+                    </>
+                  )}
+                </p>
+              ))}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </Group>
+  )
+}
+
+/** The list of sections. It keeps the current one itself, so scrolling redraws the list and not the page. */
+function SectionList({ now, start, track }: { now: Record<SettingsPage, string | null>; start: SettingsPage; track: RefObject<(id: SettingsPage) => void> }) {
+  const lang = useLang()
+  const [here, setHere] = useState(start)
+  useLayoutEffect(() => {
+    track.current = setHere
+  }, [track])
+  // In a narrow window the sections are one row that scrolls sideways.
+  const row = useRef<HTMLElement>(null)
+  useEdges(row, lang)
+  useEffect(() => {
+    const el = row.current
+    const cur = el?.querySelector<HTMLElement>('[aria-current]')
+    if (el && cur && el.scrollWidth > el.clientWidth) el.scrollTo({ left: cur.offsetLeft - el.offsetLeft - (el.clientWidth - cur.offsetWidth) / 2, behavior: 'smooth' })
+  }, [here])
+  return (
+    <nav className="set-nav" ref={row} aria-label={t('Settings sections')}>
+      {NAV.map(([id, Icon]) => (
+        <button key={id} type="button" aria-current={here === id ? 'location' : undefined} onClick={() => openSettingsAt(id)}>
+          {here === id && <motion.span layoutId="set-at" layoutDependency={here} className="at" transition={{ type: 'spring', visualDuration: 0.25, bounce: 0 }} />}
+          <Icon size={18} aria-hidden />
+          <span className="nt">
+            <b>{PAGE_NAME[id]()}</b>
+            {now[id] && <small>{now[id]}</small>}
+          </span>
+        </button>
+      ))}
+    </nav>
+  )
+}
+
 export default function Settings({ ctx }: { ctx: PageCtx }) {
   const lang = useLang()
-  const themePref = useThemePref()
   const reduceMotion = useReduceMotion()
+  const theme = useThemePref()
   const { settings, save, reload } = useSettings(ctx)
   const [draft, setProbe] = useState<string | null>(null)
   const probe = draft ?? settings?.probe_url ?? ''
   const [speedDraft, setSpeedDraft] = useState<string | null>(null)
   const speedUrl = speedDraft ?? settings?.speed_url ?? SPEED_URL
-  const [active, setActive] = useState<string>('language')
+  const at = useSettingsAt()
   const [savingReport, setSavingReport] = useState(false)
   const autoHours = settings?.sub_auto_hours ?? 12
   const presetHours = [0, 6, 12, 24].includes(autoHours)
@@ -317,37 +441,74 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
   const disabled = !settings || ctx.engineDown
   const killUsable = mode === 'vpn' && !vpnMissing
 
+  const track = useRef<(id: SettingsPage) => void>(() => {})
+  // Where the page was sent. The list shows that section until the page is scrolled away from there.
+  const sent = useRef<number | null>(null)
+  const glide = useRef<{ stop: () => void } | null>(null)
+
   useEffect(() => {
     const root = scroller.current
     if (!root) return
-    // The current section is the last one whose heading has reached the top of the scroll area.
     const pick = () => {
-      const edge = root.getBoundingClientRect().top + 48
-      let current = 'language'
-      root.querySelectorAll<HTMLElement>('[data-sec]').forEach((el) => {
-        if (el.getBoundingClientRect().top <= edge) current = el.dataset.sec ?? current
-      })
-      if (root.scrollTop + root.clientHeight >= root.scrollHeight - 2) current = 'about'
-      setActive(current)
+      lastTop = root.scrollTop
+      if (sent.current != null) {
+        if (glide.current || Math.abs(root.scrollTop - sent.current) < 2) return
+        sent.current = null
+      }
+      const max = root.scrollHeight - root.clientHeight
+      // The line that decides moves down over the last screen, so the short sections at the end get their turn too.
+      const line = root.scrollTop + 120 + (root.clientHeight - 120) * Math.max(0, 1 - (max - root.scrollTop) / root.clientHeight)
+      let now: SettingsPage = 'general'
+      for (const [id] of NAV) {
+        const el = root.querySelector<HTMLElement>(`#sec-${id}`)
+        if (el && el.offsetTop - root.offsetTop <= line) now = id
+      }
+      track.current(now)
+    }
+    const take = () => {
+      glide.current?.stop()
+      glide.current = null
     }
     root.addEventListener('scroll', pick, { passive: true })
-    pick()
-    return () => root.removeEventListener('scroll', pick)
+    for (const e of ['wheel', 'pointerdown', 'keydown'] as const) root.addEventListener(e, take, { passive: true })
+    return () => {
+      glide.current?.stop()
+      root.removeEventListener('scroll', pick)
+      for (const e of ['wheel', 'pointerdown', 'keydown'] as const) root.removeEventListener(e, take)
+    }
   }, [])
 
-  // In a narrow window the sections are one row that scrolls sideways.
-  const chips = useRef<HTMLElement>(null)
-  useEdges(chips, lang)
-  useEffect(() => {
-    const el = chips.current
-    const at = el?.querySelector<HTMLElement>('[aria-current]')
-    if (el && at && el.scrollWidth > el.clientWidth) el.scrollTo({ left: at.offsetLeft - el.offsetLeft - (el.clientWidth - at.offsetWidth) / 2, behavior: 'smooth' })
-  }, [active])
-
-  const go = (id: string) => {
-    setActive(id)
-    scroller.current?.querySelector(`#set-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }
+  // Glides to the section or setting that was asked for, and marks a setting for a moment.
+  useLayoutEffect(() => {
+    const root = scroller.current
+    if (!root) return
+    const first = !root.dataset.ready
+    root.dataset.ready = 'true'
+    if (shown === at) {
+      if (first) root.scrollTop = lastTop
+      return
+    }
+    shown = at
+    const el = at.row ? root.querySelector<HTMLElement>(`#set-${at.row}`) : null
+    const to = el ?? root.querySelector<HTMLElement>(`#sec-${at.page}`)
+    if (!to) return
+    const top = to.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop
+    const goal = Math.max(0, Math.min(root.scrollHeight - root.clientHeight, el ? top - (root.clientHeight - el.offsetHeight) / 2 : at.page === 'general' ? 0 : top - 20))
+    glide.current?.stop()
+    glide.current = null
+    sent.current = goal
+    track.current(at.page)
+    if (first || reduceMotion) root.scrollTop = goal
+    else glide.current = animate(root.scrollTop, goal, { duration: Math.min(0.6, 0.3 + Math.abs(goal - root.scrollTop) / 12000), ease: [0.2, 0, 0, 1], onUpdate: (y) => (root.scrollTop = y), onComplete: () => (glide.current = null) })
+    if (!el) return
+    el.classList.add('found')
+    const done = setTimeout(() => el.classList.remove('found'), 1600)
+    return () => {
+      clearTimeout(done)
+      el.classList.remove('found')
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- turning motion on or off must not move the page
+  }, [at])
 
   const setMode = async (m: 'ports' | 'system' | 'vpn') => {
     if (blocked && m !== 'vpn') return
@@ -363,633 +524,607 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
   const upd = useUpdates()
   const put = (patch: Partial<SettingsT>, done?: string) => settings && save({ ...settings, ...patch }, done)
   const subs = ctx.snap?.subs ?? []
+  const ownProbe = !!settings && !PROBES.some((pr) => pr.url === settings.probe_url)
+
+  // The number is how many of the three kinds of app the mode reaches.
+  const modes: ['ports' | 'system' | 'vpn', typeof Plug, 1 | 2 | 3, string][] = [
+    ['ports', Plug, 1, t('Only apps you point at the local ports. Windows settings stay as they are.')],
+    ['system', Monitor, 2, t('Sets the Windows proxy, so browsers and most apps use it. Your old setting comes back when you disconnect, even after a crash.')],
+    [
+      'vpn',
+      ShieldCheck,
+      3,
+      otherVpn
+        ? t("Every app, through a virtual adapter. {name} is on, and if its firewall or kill switch is on too, VPN mode won't start.", { name: otherVpn.name })
+        : vpnMissing
+          ? t('Every app, through a virtual adapter. Needs the TunRay service, which the installer adds.')
+          : t('Every app, through a virtual adapter, including games and apps without proxy settings.'),
+    ],
+  ]
+
+  const pages: Record<SettingsPage, () => ReactNode> = {
+    general: () => (
+      <>
+        <Group title={t('Appearance')}>
+          <Rows>
+            <Row id="theme" title={t('Theme')} desc={t('System follows the light or dark setting in Windows.')} stack>
+              <ThemePicker />
+            </Row>
+            <Row id="language" title={t('Language')} desc={t('Server names and engine messages stay as they are.')}>
+              <Choice label={t('Language')} value={lang} onChange={setLang} items={LANGS.map((l) => ({ value: l.id, label: <span lang={l.id} dir={l.dir}>{l.name}</span> }))} />
+            </Row>
+            <Toggle id="motion" title={t('Reduce motion')} desc={t('Turns off the animations in the app. The Windows setting for animations is not used.')} checked={reduceMotion} onChange={setReduceMotion} />
+          </Rows>
+        </Group>
+        <Group title={t('Startup and tray')}>
+          <Rows>
+            <Row id="launch" title={t('When the app opens')} desc={t('Connect by itself, or wait for you.')} help={t('Connect straight away, to the server you used last or the fastest one from the last test.')}>
+              <Choice
+                label={t('When the app opens')}
+                value={settings?.connect_on_launch ?? 'off'}
+                disabled={disabled}
+                onChange={(v) => put({ connect_on_launch: v })}
+                items={[
+                  { value: 'off', label: t('Wait for me') },
+                  { value: 'last', label: t('Last server') },
+                  { value: 'fastest', label: t('Fastest') },
+                ]}
+              />
+            </Row>
+            {isTauri && (prefsLoaded ? autostart != null : true) && (
+              <Toggle
+                id="autostart"
+                title={t('Start with Windows')}
+                desc={t('Opens quietly in the tray when you sign in.')}
+                checked={autostart ?? false}
+                disabled={autostart == null}
+                onChange={(v) =>
+                  void setAutostart(v)
+                    .then(() => setAuto(v))
+                    .catch(() => toast.error(t("Couldn't change the Windows start-up setting"), { duration: ERROR_MS }))
+                }
+              />
+            )}
+            {isTauri && (prefsLoaded ? traySpeed != null : true) && (
+              <Toggle
+                id="tray-speed"
+                title={t('Show speed in the tray tooltip')}
+                desc={t('While connected, pointing at the tray icon shows the download and upload speed.')}
+                checked={traySpeed ?? false}
+                disabled={traySpeed == null}
+                onChange={(v) =>
+                  void setTraySpeed(v)
+                    .then(() => setTraySpeedShown(v))
+                    .catch(() => toast.error(t("Couldn't change the tray setting"), { duration: ERROR_MS }))
+                }
+              />
+            )}
+          </Rows>
+          <p className="set-note">{t('Closing the window')}: {t('Quits TunRay and disconnects. Its engine, its service and every core it started stop with it.')}</p>
+        </Group>
+      </>
+    ),
+
+    connection: () => (
+      <>
+        <Group title={t('Who uses the connection')}>
+          <div className="tiles" id="set-mode" role="radiogroup" aria-label={t('Who uses the connection')} onKeyDown={tileKeys}>
+            {modes.map(([id, Icon, reach]) => (
+              <button key={id} type="button" className="tile mode-opt" role="radio" tabIndex={mode === id ? 0 : -1} aria-checked={mode === id} disabled={ctx.engineDown || (blocked && mode !== id)} onClick={() => mode !== id && void setMode(id)}>
+                <span className="mode-h">
+                  <Icon size={20} aria-hidden />
+                  <b>{MODE_LABEL[id]}</b>
+                </span>
+                <span className="mode-reach">
+                  {[t('Apps you set up'), t('Browsers and most apps'), t('Games and everything else')].map((who, i) => (
+                    <span key={who} className={i < reach ? undefined : 'no'}>
+                      {i < reach ? <Check size={14} strokeWidth={2.5} aria-hidden /> : <Minus size={14} aria-hidden />}
+                      {who}
+                    </span>
+                  ))}
+                </span>
+              </button>
+            ))}
+          </div>
+          <p className="set-note">{blocked ? t('Disconnect first to change the mode.') : modes.find(([id]) => id === mode)?.[3]}</p>
+          {mode !== 'vpn' && (otherVpn || vpnMissing) && <p className="set-note">{MODE_LABEL.vpn}: {modes[2][3]}</p>}
+        </Group>
+        <Group title={t('Kill switch')}>
+          <Rows>
+            <Toggle
+              id="killswitch"
+              title={t('Block traffic if VPN mode drops')}
+              desc={killUsable ? t('Nothing gets out until it reconnects or you disconnect.') : t('Works in VPN mode only. App ports and Whole PC never block traffic.')}
+              help={t("Apps can only reach the internet through VPN mode. If it drops, traffic stays blocked until it reconnects or you disconnect. It can't be used while another VPN is connected.")}
+              checked={settings?.kill_switch ?? false}
+              disabled={disabled || !killUsable}
+              onChange={(v) => put({ kill_switch: v }, v ? t('Kill switch is on') : t('Kill switch is off'))}
+            />
+            {killUsable && settings?.kill_switch && (
+              <>
+                <Toggle nested title={t('Let the local network through')} desc={t('Printers, shared folders and other devices on your network keep working while traffic is blocked.')} checked={settings.kill_switch_lan ?? true} disabled={disabled} onChange={(v) => put({ kill_switch_lan: v })} />
+                <DirectTest ctx={ctx} killOn />
+              </>
+            )}
+          </Rows>
+        </Group>
+        <Group title="WARP">
+          <Rows>
+            <Toggle
+              id="warp"
+              title={t('Keep WARP working on every network')}
+              desc={t('Looks for a new way through when WARP stops working.')}
+              help={t('When WARP stops working, TunRay looks for a new way through on its own and keeps your WARP servers set to what works on each network. On metered connections it only looks after WARP fails.')}
+              checked={settings?.warp_scout ?? true}
+              disabled={disabled}
+              onChange={(v) => put({ warp_scout: v })}
+            />
+          </Rows>
+        </Group>
+      </>
+    ),
+
+    ports: () => (
+      <>
+        <Group>
+          <div className="tiles">
+            <div className="tile port-tile" id="set-socks">
+              <b>{t('SOCKS5 port')}</b>
+              <small>{t('For apps with a SOCKS proxy setting, like Telegram.')}</small>
+              <NumberField before="127.0.0.1:" label={t('SOCKS5 port')} min={1024} max={65535} hint={t('Use a port from 1024 to 65535')} value={settings?.socks_port ?? 10880} disabled={disabled} onCommit={(v) => put({ socks_port: v }, t('Port saved'))} />
+            </div>
+            <div className="tile port-tile" id="set-http">
+              <b>{t('HTTP port')}</b>
+              <small>{t('For browsers, terminals and apps with an HTTP proxy setting.')}</small>
+              <NumberField before="127.0.0.1:" label={t('HTTP port')} min={1024} max={65535} hint={t('Use a port from 1024 to 65535')} value={settings?.http_port ?? 10881} disabled={disabled} onCommit={(v) => put({ http_port: v }, t('Port saved'))} />
+            </div>
+          </div>
+        </Group>
+        <Group title={t('Who may use them')}>
+          <Rows>
+            <Toggle
+              id="auth"
+              title={t('Ask for a password')}
+              desc={t('Apps need the username and password from the copied address.')}
+              help={t('Apps need the username and password from the copied address, so nothing on this PC uses the connection without you knowing.')}
+              checked={settings?.local_auth ?? true}
+              disabled={disabled}
+              onChange={(v) => put({ local_auth: v })}
+            />
+            <Toggle
+              id="lan"
+              title={t('Share with other devices')}
+              desc={t('Phones and PCs on your network can use them through this PC.')}
+              help={t('Phones and PCs on your network can use these ports through this PC. Windows may ask to allow it through the firewall.')}
+              checked={settings?.allow_lan ?? false}
+              disabled={disabled}
+              onChange={(v) => put({ allow_lan: v })}
+            />
+          </Rows>
+        </Group>
+        <Group title={MODE_LABEL.system}>
+          <Rows>
+            <Row id="bypass" stack title={t('Windows proxy exceptions')} desc={t('Addresses that skip the proxy in Whole PC mode. Separate them with semicolons, and use * to match anything.')}>
+              <BypassField value={settings?.bypass ?? ''} disabled={disabled} onCommit={(v) => put({ bypass: v }, t('Exceptions saved'))} />
+            </Row>
+          </Rows>
+        </Group>
+      </>
+    ),
+
+    switching: () => <Switching settings={settings} servers={ctx.snap?.servers ?? []} home={ctx.snap?.home_country ?? null} disabled={disabled} put={put} />,
+
+    subscriptions: () => (
+      <>
+        <Subscriptions subs={subs} servers={ctx.snap?.servers ?? []} call={ctx.call} disabled={ctx.engineDown} onAdd={ctx.addServers} />
+        <Group title={t('Updates')}>
+          <Rows>
+            <Row id="sub-hours" title={t('Update automatically')} desc={t('Checks in the background while the app runs.')}>
+              <div className="auto-hours">
+                <Choice
+                  label={t('Update automatically')}
+                  value={showCustom ? 'custom' : String(autoHours)}
+                  disabled={disabled}
+                  onChange={(v) => {
+                    if (v === 'custom') {
+                      setCustomOpen(true)
+                      return
+                    }
+                    setCustomOpen(false)
+                    put({ sub_auto_hours: Number(v) })
+                  }}
+                  items={[
+                    { value: '0', label: t('Off') },
+                    { value: '6', label: t('6 h') },
+                    { value: '12', label: t('12 h') },
+                    { value: '24', label: t('Daily') },
+                    { value: 'custom', label: t('Custom') },
+                  ]}
+                />
+                {showCustom && <NumberField label={t('Hours between updates')} value={autoHours || null} min={1} max={168} hint={t('Use a number from 1 to 168')} unit={t('hours')} disabled={disabled} onCommit={(h) => put({ sub_auto_hours: h })} />}
+              </div>
+            </Row>
+            <Toggle
+              title={t('Download through the connection')}
+              desc={t('Also tries your server, for providers that are blocked where you are.')}
+              help={t('While connected, also try your server, for providers that are blocked where you are. Every route is tried at once and the first answer wins, including around another VPN that is on.')}
+              checked={settings?.sub_via_proxy ?? true}
+              disabled={disabled}
+              onChange={(v) => put({ sub_via_proxy: v })}
+            />
+          </Rows>
+        </Group>
+      </>
+    ),
+
+    testing: () => (
+      <>
+        <Group title={t('Delay test')}>
+          <Rows>
+            <Row id="at-once" title={t('Servers at once')} desc={t('Lower it if your network struggles during a big test.')}>
+              <Slider label={t('Servers tested at once')} min={0} max={CONCURRENCY.length - 1} value={Math.max(0, CONCURRENCY.findIndex((c) => c >= (settings?.test_concurrency ?? 48)))} display={(i) => String(CONCURRENCY[i])} disabled={disabled} onCommit={(i) => put({ test_concurrency: CONCURRENCY[i] })} />
+            </Row>
+            <Row id="timeout" title={t('Give up after')} desc={t('How long a server has to answer before it counts as failed.')}>
+              <Slider label={t('Timeout')} min={2} max={30} value={settings?.test_timeout_secs ?? 6} display={secs} disabled={disabled} onCommit={(v) => put({ test_timeout_secs: v })} />
+            </Row>
+            <Toggle
+              title={t('Check that data flows')}
+              desc={t('Catches servers that answer but carry no data.')}
+              help={t('A real test also downloads 64 KB and uploads 32 KB through each server that answers, so one whose data stops after the first few packets shows as failed. Uses about 100 KB per working server.')}
+              checked={settings?.check_flow ?? true}
+              disabled={disabled}
+              onChange={(v) => put({ check_flow: v })}
+            />
+            <Row id="probe" stack title={t('Test address')} desc={t('A tiny page fetched through each server to see if it answers. If one is blocked where you are, pick another.')}>
+              <div className="tiles probes" role="radiogroup" aria-label={t('Test address')} onKeyDown={tileKeys}>
+                {PROBES.map((pr) => {
+                  const on = draft == null && settings?.probe_url === pr.url
+                  return (
+                    <button key={pr.id} type="button" className="tile probe-opt" role="radio" aria-checked={on} disabled={disabled} onClick={() => settings && !on && save({ ...settings, probe_url: pr.url }, t('Testing through {name}', { name: pr.name })).then((ok) => ok && setProbe(null))}>
+                      <b>{pr.name}</b>
+                      <small>{pr.host}</small>
+                    </button>
+                  )
+                })}
+                <button type="button" className="tile probe-opt" role="radio" aria-checked={ownProbe || draft != null} disabled={disabled} onClick={() => setProbe(probe || 'https://')}>
+                  <b>{t('Custom')}</b>
+                  <small>{ownProbe ? probeHost(settings.probe_url) : t('your own address')}</small>
+                </button>
+              </div>
+              {(draft != null || ownProbe) && (
+                <form
+                  className="probe-custom"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    if (settings && probe.trim() !== settings.probe_url) void save({ ...settings, probe_url: probe.trim() }, t('Test address saved')).then((ok) => ok && setProbe(null))
+                  }}
+                >
+                  <label className="field grow">
+                    <input aria-label={t('Custom test address')} value={probe} onChange={(e) => setProbe(e.target.value)} placeholder="https://example.com/generate_204" disabled={disabled} spellCheck={false} autoFocus={draft != null} />
+                  </label>
+                  <button className="btn primary" type="submit" disabled={disabled || !probe.trim() || probe.trim() === settings?.probe_url}>
+                    {t('Save')}
+                  </button>
+                </form>
+              )}
+            </Row>
+          </Rows>
+        </Group>
+        <Group title={t('Tests that run on their own')}>
+          <Rows>
+            <Toggle title={t('Test servers when they are added')} desc={t('The working ones rise to the top of the list.')} checked={settings?.test_after_import ?? true} disabled={disabled} onChange={(v) => put({ test_after_import: v })} />
+            <Row
+              id="retest"
+              title={t('Retest in the background')}
+              desc={t("While connected, checks the live server's group again.")}
+              help={t("While connected, test the live server's group again on a schedule, at most 200 servers and 4 at a time, so the list stays current. It uses a little data each time.")}
+            >
+              <Choice
+                label={t('Retest in the background')}
+                value={String(settings?.retest_minutes ?? 0)}
+                disabled={disabled}
+                onChange={(v) => put({ retest_minutes: Number(v) })}
+                items={[
+                  { value: '0', label: t('Off') },
+                  { value: '15', label: t('{n} min', { n: 15 }) },
+                  { value: '30', label: t('{n} min', { n: 30 }) },
+                  { value: '60', label: t('1 hour') },
+                ]}
+              />
+            </Row>
+            {!!settings?.retest_minutes && (
+              <Toggle
+                nested
+                title={t('Move to a much faster server')}
+                desc={t('Open connections may drop when it switches.')}
+                help={t('After a background retest, switch when another server answered at least twice as fast and 150 ms sooner. Never within 10 minutes of the last connect or switch. Open connections may drop when it switches.')}
+                checked={settings.switch_to_faster ?? false}
+                disabled={disabled}
+                onChange={(v) => put({ switch_to_faster: v })}
+              />
+            )}
+            <Toggle
+              title={t('Remove failed servers after a test')}
+              desc={t('Skipped when none worked, so a dropped connection never empties your list.')}
+              checked={settings?.remove_failed_after_test ?? false}
+              disabled={disabled}
+              onChange={(v) => put({ remove_failed_after_test: v })}
+            />
+          </Rows>
+        </Group>
+        <Group title={t('Speed test')}>
+          <Rows>
+            <Row id="speed-size" title={t('Speed test size')} desc={t('The most it downloads through each server. It counts against your data plan.')}>
+              <Choice
+                label={t('Speed test size')}
+                value={String(settings?.speed_mb ?? 10)}
+                disabled={disabled}
+                onChange={(v) => put({ speed_mb: Number(v) })}
+                items={[...new Set([...SPEED_MB, String(settings?.speed_mb ?? 10)])].sort((a, b) => Number(a) - Number(b)).map((v) => ({ value: v, label: t('{mb} MB', { mb: v }) }))}
+              />
+            </Row>
+            <Row title={t('Speed test time limit')} desc={t('A slow server stops here, and its speed comes from what arrived.')}>
+              <Slider label={t('Speed test time limit')} min={5} max={30} value={settings?.speed_secs ?? 10} display={secs} disabled={disabled} onCommit={(v) => put({ speed_secs: v })} />
+            </Row>
+            <Row stack title={t('Speed test address')} desc={t('Speed tests download from here, only when you run one. {bytes} in the address becomes the size. The default is Cloudflare.', { bytes: '{bytes}' })}>
+              <form
+                className="probe-custom"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  if (settings && speedUrl.trim() !== settings.speed_url) void save({ ...settings, speed_url: speedUrl.trim() }).then((ok) => ok && setSpeedDraft(null))
+                }}
+              >
+                <label className="field grow">
+                  <input aria-label={t('Speed test address')} value={speedUrl} onChange={(e) => setSpeedDraft(e.target.value)} placeholder={SPEED_URL} disabled={disabled} spellCheck={false} />
+                </label>
+                {speedUrl.trim() !== (settings?.speed_url ?? SPEED_URL) && (
+                  <button className="btn primary" type="submit" disabled={disabled || !speedUrl.trim()}>
+                    {t('Save')}
+                  </button>
+                )}
+                {settings && settings.speed_url !== SPEED_URL && (
+                  <button className="btn ghost" type="button" disabled={disabled} onClick={() => void save({ ...settings, speed_url: SPEED_URL }).then((ok) => ok && setSpeedDraft(null))}>
+                    {t('Use Cloudflare')}
+                  </button>
+                )}
+              </form>
+            </Row>
+          </Rows>
+        </Group>
+      </>
+    ),
+
+    censorship: () => (
+      <>
+        <Group title={t('Automatic')}>
+          <Rows>
+            <Toggle
+              id="splits"
+              title={t('Find a split that works on its own')}
+              desc={t('Tries a failed server again with each way past a filter, and keeps what works.')}
+              help={t('When a TLS server fails a test, it is tried again with the split, with F&F and, on Windows 10 and 11, with a decoy that shows the network an allowed site first. What works is kept for that server on this network and used when it connects. Servers whose link sets its own split are left as they are.')}
+              checked={settings?.try_splits ?? true}
+              disabled={disabled}
+              onChange={(v) => put({ try_splits: v })}
+            />
+          </Rows>
+        </Group>
+        <Group title={t('For every server')}>
+          <Rows>
+            <Toggle
+              id="fragment"
+              title={t('Split the TLS hello')}
+              desc={t('Sends the start of each connection in small pieces. It can slow connections down.')}
+              help={t('Sends the start of each connection in small pieces, so a filter that reads the server name has a harder time. It helps only where server names are filtered, and it can slow connections down. Used for TLS and REALITY servers over TCP.')}
+              checked={settings?.fragment ?? false}
+              disabled={disabled}
+              onChange={(v) => put({ fragment: v })}
+            />
+            {settings?.fragment && (
+              <Row stack nested title={t('How to split')} desc={t('tlshello splits only the TLS hello. A range like 1-3 splits the first packets of any kind. Sizes and pauses are ranges, and each piece picks a value in between.')}>
+                <FragmentFields value={settings.fragment_settings ?? FRAGMENT_PRESET} disabled={disabled} onSave={(f) => put({ fragment_settings: f }, t('Split saved'))} />
+              </Row>
+            )}
+            <Toggle
+              id="ff"
+              title={t('Stronger split for Cloudflare servers')}
+              desc={t('For servers behind Cloudflare that fail on some mobile networks. Also known as F&F.')}
+              help={t("Try this when servers behind Cloudflare fail only on some mobile networks. It splits the start of each connection twice, in place of the split above, for TLS servers over TCP whose link sets no split of its own. Also known as F&F. A server that isn't behind Cloudflare may refuse it.")}
+              checked={settings?.ff ?? false}
+              disabled={disabled}
+              onChange={(v) => put({ ff: v })}
+            />
+            <Row
+              id="fingerprint"
+              title={t('Default TLS fingerprint')}
+              desc={t('The browser your TLS servers see TunRay as.')}
+              help={t('The browser your TLS servers see TunRay as, for links that name none. Links that name one keep it. Xray default keeps what TunRay did before. No disguise is the easiest to spot.')}
+            >
+              <Picker className="set-pick" aria-label={t('Default TLS fingerprint')} value={settings?.default_fingerprint ?? ''} disabled={disabled} onChange={(v) => put({ default_fingerprint: v as SettingsT['default_fingerprint'] })} items={FINGERPRINTS.map((f) => ({ value: f.value, label: f.label }))} />
+            </Row>
+          </Rows>
+          <p className="set-note">
+            {t('Servers with their own certificate')}: {t("Links with insecure=1 no longer work, because Xray dropped that option. Right-click such a server and pick Trust certificate. TunRay then accepts that certificate and no other.")}
+          </p>
+        </Group>
+      </>
+    ),
+
+    engine: () => (
+      <>
+        <Group>
+          <Rows>
+            <div className="srow engine">
+              <StateGlyph state={core?.verified ? 'on' : 'off'} size={18} />
+              <span className="srow-t">
+                <b>{core ? `Xray ${core.version}` : t('Engine not reached')}</b>
+                <small>{core ? (core.verified ? t('Matches the pinned SHA-256 hash') : core.error ? t('Failed the integrity check: {error}', { error: core.error }) : t('Failed the integrity check')) : t('Starting…')}</small>
+              </span>
+            </div>
+            <Toggle
+              id="mux"
+              title={t('Multiplexing')}
+              desc={t('Carries many connections over one, which can help on slow links.')}
+              help={t('Carries many connections over one, which can help on slow links. Skipped for servers that don\'t allow it.')}
+              checked={settings?.mux ?? false}
+              disabled={disabled}
+              onChange={(v) => put({ mux: v })}
+            />
+          </Rows>
+        </Group>
+        <Group title={t('Troubleshooting')}>
+          <Rows>
+            <Row id="log-level" title={t('Log detail')} desc={t('How much the engine writes to Logs.')}>
+              <Choice
+                label={t('Log detail')}
+                value={settings?.log_level ?? 'warning'}
+                disabled={disabled}
+                onChange={(v) => put({ log_level: v })}
+                items={[
+                  { value: 'error', label: t('Errors') },
+                  { value: 'warning', label: t('Warnings') },
+                  { value: 'info', label: t('Everything') },
+                  { value: 'debug', label: t('Debug') },
+                ]}
+              />
+            </Row>
+            <Row
+              id="report"
+              title={t('Diagnostics report')}
+              desc={t('A file for whoever helps you, without server names, addresses or IDs.')}
+              help={t('Versions, mode, the shape of each server and the recent log, saved to your Downloads folder. Server names, addresses, hostnames, IDs and IP addresses are removed, so it is safe to share.')}
+            >
+              <button
+                className="btn ghost"
+                disabled={ctx.engineDown || savingReport}
+                onClick={async () => {
+                  setSavingReport(true)
+                  try {
+                    const r = await ctx.call<{ path: string }>({ type: 'save_diagnostics' })
+                    revealReport(r.path)
+                    toast(t('Diagnostics saved'), { description: r.path.split(/[\\/]/).pop(), duration: 2400 })
+                  } catch {
+                    // the call already showed why
+                  } finally {
+                    setSavingReport(false)
+                  }
+                }}
+              >
+                <FileDown size={14} aria-hidden />
+                {savingReport ? t('Saving…') : t('Save report')}
+              </button>
+            </Row>
+          </Rows>
+        </Group>
+      </>
+    ),
+
+    privacy: () => (
+      <>
+        <div className="priv-lead">
+          <Lock size={20} aria-hidden />
+          <span>
+            <b>{t('No analytics and no accounts.')}</b>
+            <small>{t('Your servers, rules and activity stay on this computer.')}</small>
+          </span>
+        </div>
+        <Group title={t('Backup')}>
+          <BackupRows ctx={ctx} onRestored={() => void reload()} />
+        </Group>
+        <PrivacyFacts />
+      </>
+    ),
+
+    keyboard: () => (
+      <>
+        <GlobalShortcuts />
+        <Group title={t('In the window')}>
+          <dl className="keys">
+            {shortcuts().map(([keys, what]) => (
+              <div key={what}>
+                <dt>{what}</dt>
+                <dd>
+                  {keys.map((k) => (
+                    <kbd key={k}>{k === 'Ctrl' && SYSTEM === 'macos' ? '⌘' : k}</kbd>
+                  ))}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </Group>
+      </>
+    ),
+
+    about: () => (
+      <>
+        <div className="about-mark">
+          <img src={logo} alt="" width={56} height={56} />
+          <span>
+            <b>TunRay</b>
+            <small>{t('Version {v}', { v: upd?.current ?? __APP_VERSION__ })}</small>
+          </span>
+        </div>
+        <div id="set-update">
+          <UpdateCard />
+        </div>
+        <Group>
+          <Rows>
+            <Row title={t('Created by')}>
+              <button type="button" className="about-link" onClick={() => openLink('https://github.com/Mahan-Imanian')}>
+                Mahan Imanian
+              </button>
+            </Row>
+            <Row title={t('Licence')}>
+              <span className="srow-v" dir="ltr">PolyForm Shield 1.0.0</span>
+            </Row>
+          </Rows>
+        </Group>
+        <p className="about-love">
+          {t('Made with')} <Heart size={13} className="about-heart" aria-label={t('love')} /> {t('for everyone, everywhere')}
+        </p>
+      </>
+    ),
+  }
+  const rules = settings?.switching
+  // What each section is set to, shown under its name in the list.
+  const now: Record<SettingsPage, string | null> = {
+    general: `${{ system: t('System'), light: t('Light'), dark: t('Dark') }[theme]} · ${LANGS.find((l) => l.id === lang)?.name}`,
+    connection: MODE_LABEL[mode],
+    ports: settings && `${settings.socks_port} · ${settings.http_port}`,
+    switching: settings && (settings.auto_switch === false ? t('Off') : rules?.countries === 'same' ? t('Same country') : rules?.countries === 'only' ? rules.country_list.map((c) => countryName(c) ?? c).join(', ') || t('Only these') : t('Any country')),
+    subscriptions: subs.length === 1 ? subs[0].name : subs.length ? t('{n} subscriptions', { n: subs.length }) : t('Not set'),
+    testing: settings && `${t('{n} at once', { n: settings.test_concurrency })} · ${secs(settings.test_timeout_secs)}`,
+    censorship: settings && (settings.fragment || settings.ff ? t('For every server') : (settings.try_splits ?? true) ? t('Automatic') : t('Off')),
+    engine: core ? `Xray ${core.version}` : t('Engine not reached'),
+    privacy: t('On this PC'),
+    keyboard: t('{n} shortcuts', { n: shortcuts().length }),
+    about: t('Version {v}', { v: upd?.current ?? __APP_VERSION__ }),
+  }
+  const lead: Partial<Record<SettingsPage, string>> = {
+    ports: t('Where apps on this PC reach the connection. They stay the same when you switch servers.'),
+    switching: t('Where TunRay may take your connection when it changes the server by itself. A server you pick yourself always connects.'),
+    subscriptions: t('Provider links the app downloads again to keep your server list current.'),
+    censorship: t('Ways to reach your servers on networks that filter them.'),
+  }
 
   return (
     <div className="pg flat set">
-      <PageHead title={t('Settings')} sub={t('Changes save as you make them')} />
       <div className="set-body">
-        <nav className="set-nav" ref={chips} aria-label={t('Settings sections')}>
-          {SECTIONS.map(({ id, label, icon: Icon }) => (
-            <button key={id} aria-current={active === id ? 'true' : undefined} onClick={() => go(id)}>
-              <Icon size={15} aria-hidden />
-              {label}
-            </button>
-          ))}
-        </nav>
+        <div className="set-side">
+          <h1>{t('Settings')}</h1>
+          <SectionList now={now} start={at.page} track={track} />
+        </div>
         <div className="set-scroll" ref={scroller}>
           <div className="set-col">
-            <Section id="language" title={t('Language')} desc={t('The language of the app. Server names and engine messages stay as they are.')}>
-              <Choice label={t('Language')} value={lang} onChange={setLang} items={LANGS.map((l) => ({ value: l.id, label: <span lang={l.id} dir={l.dir}>{l.name}</span> }))} />
-            </Section>
-
-            <Section id="appearance" title={t('Appearance')} desc={t('How the app looks. System follows the light or dark setting in Windows.')}>
-              <Choice
-                label={t('Theme')}
-                value={themePref}
-                onChange={setThemePref}
-                items={[
-                  { value: 'system', label: t('System') },
-                  { value: 'light', label: t('Light') },
-                  { value: 'dark', label: t('Dark') },
-                ]}
-              />
-              <div className="srows" style={{ marginTop: 12 }}>
-                <label className="srow">
-                  <span>
-                    <b>{t('Reduce motion')}</b>
-                    <small>{t('Turns off the animations in the app. The Windows setting for animations is not used.')}</small>
-                  </span>
-                  <Switch checked={reduceMotion} onCheckedChange={setReduceMotion} aria-label={t('Reduce motion')} className={SWITCH_CLS} />
-                </label>
-              </div>
-            </Section>
-
-            <Section id="connection" title={t('Connection')} desc={t('Who uses the connection once you connect.')}>
-              <div className="tiles" role="radiogroup" aria-label={t('Who uses the connection')} onKeyDown={tileKeys}>
-                <button className="tile" role="radio" tabIndex={mode === 'ports' ? 0 : -1} aria-checked={mode === 'ports'} disabled={ctx.engineDown || (blocked && mode !== 'ports')} onClick={() => mode !== 'ports' && void setMode('ports')}>
-                  <span className="tile-ic">
-                    <Plug size={18} aria-hidden />
-                  </span>
-                  <b>{MODE_LABEL.ports}</b>
-                  <small>{t('Only apps you point at the local ports. Windows settings stay as they are.')}</small>
-                  <i className="tile-mark" aria-hidden>
-                    <Check size={12} />
-                  </i>
-                </button>
-                <button className="tile" role="radio" tabIndex={mode === 'system' ? 0 : -1} aria-checked={mode === 'system'} disabled={ctx.engineDown || (blocked && mode !== 'system')} onClick={() => mode !== 'system' && void setMode('system')}>
-                  <span className="tile-ic">
-                    <Monitor size={18} aria-hidden />
-                  </span>
-                  <b>{MODE_LABEL.system}</b>
-                  <small>{t('Sets the Windows proxy, so browsers and most apps use it. Your old setting comes back when you disconnect, even after a crash.')}</small>
-                  <i className="tile-mark" aria-hidden>
-                    <Check size={12} />
-                  </i>
-                </button>
-                <button className="tile" role="radio" tabIndex={mode === 'vpn' ? 0 : -1} aria-checked={mode === 'vpn'} disabled={ctx.engineDown || (blocked && mode !== 'vpn')} onClick={() => mode !== 'vpn' && void setMode('vpn')}>
-                  <span className="tile-ic">
-                    <ShieldCheck size={18} aria-hidden />
-                  </span>
-                  <b>{MODE_LABEL.vpn}</b>
-                  <small>{otherVpn ? t("Every app, through a virtual adapter. {name} is on, and if its firewall or kill switch is on too, VPN mode won't start.", { name: otherVpn.name }) : vpnMissing ? t('Every app, through a virtual adapter. Needs the TunRay service, which the installer adds.') : t('Every app, through a virtual adapter, including games and apps without proxy settings.')}</small>
-                  <i className="tile-mark" aria-hidden>
-                    <Check size={12} />
-                  </i>
-                </button>
-              </div>
-              {blocked && <p className="set-note">{t('Disconnect first to change the mode.')}</p>}
-              <div className="srows" style={{ marginTop: 12 }}>
-                <label className="srow" id="set-killswitch">
-                  <span>
-                    <b>{t('Block traffic if VPN mode drops')}</b>
-                    <small>{killUsable ? t("Apps can only reach the internet through VPN mode. If it drops, traffic stays blocked until it reconnects or you disconnect. It can't be used while another VPN is connected.") : t('Works in VPN mode only. App ports and Whole PC never block traffic.')}</small>
-                  </span>
-                  <Switch checked={settings?.kill_switch ?? false} disabled={disabled || !killUsable} onCheckedChange={(v) => put({ kill_switch: v }, v ? t('Kill switch is on') : t('Kill switch is off'))} aria-label={t('Block traffic if VPN mode drops')} className={SWITCH_CLS} />
-                </label>
-                <label className="srow nested" aria-disabled={disabled || !killUsable || !settings?.kill_switch || undefined}>
-                  <span>
-                    <b>{t('Let the local network through')}</b>
-                    <small>{t('Printers, shared folders and other devices on your network keep working while traffic is blocked.')}</small>
-                  </span>
-                  <Switch checked={!!settings?.kill_switch && (settings.kill_switch_lan ?? true)} disabled={disabled || !killUsable || !settings?.kill_switch} onCheckedChange={(v) => put({ kill_switch_lan: v })} aria-label={t('Let the local network through')} className={SWITCH_CLS} />
-                </label>
-                <DirectTest ctx={ctx} killOn={killUsable && !!settings?.kill_switch} switchClass={SWITCH_CLS} />
-                <label className="srow">
-                  <span>
-                    <b>{t('Keep WARP working on every network')}</b>
-                    <small>{t('When WARP stops working, TunRay looks for a new way through on its own and keeps your WARP servers set to what works on each network. On metered connections it only looks after WARP fails.')}</small>
-                  </span>
-                  <Switch checked={settings?.warp_scout ?? true} disabled={disabled} onCheckedChange={(v) => put({ warp_scout: v })} aria-label={t('Keep WARP working on every network')} className={SWITCH_CLS} />
-                </label>
-                <div className="srow">
-                  <span>
-                    <b>{t('When the app opens')}</b>
-                    <small>{t('Connect straight away, to the server you used last or the fastest one from the last test.')}</small>
-                  </span>
-                  <Choice
-                    label={t('When the app opens')}
-                    value={settings?.connect_on_launch ?? 'off'}
-                    disabled={disabled}
-                    onChange={(v) => put({ connect_on_launch: v })}
-                    items={[
-                      { value: 'off', label: t('Wait for me') },
-                      { value: 'last', label: t('Last server') },
-                      { value: 'fastest', label: t('Fastest') },
-                    ]}
-                  />
-                </div>
-                {isTauri && (prefsLoaded ? autostart != null : true) && (
-                  <label className="srow">
-                    <span>
-                      <b>{t('Start with Windows')}</b>
-                      <small>{t('Opens quietly in the tray when you sign in.')}</small>
-                    </span>
-                    <Switch
-                      checked={autostart ?? false}
-                      disabled={autostart == null}
-                      onCheckedChange={(v) =>
-                        void setAutostart(v)
-                          .then(() => setAuto(v))
-                          .catch(() => toast.error(t("Couldn't change the Windows start-up setting"), { duration: ERROR_MS }))
-                      }
-                      aria-label={t('Start with Windows')}
-                      className={SWITCH_CLS}
-                    />
-                  </label>
-                )}
-                {isTauri && (prefsLoaded ? traySpeed != null : true) && (
-                  <label className="srow">
-                    <span>
-                      <b>{t('Show speed in the tray tooltip')}</b>
-                      <small>{t('While connected, pointing at the tray icon shows the download and upload speed.')}</small>
-                    </span>
-                    <Switch
-                      checked={traySpeed ?? false}
-                      disabled={traySpeed == null}
-                      onCheckedChange={(v) =>
-                        void setTraySpeed(v)
-                          .then(() => setTraySpeedShown(v))
-                          .catch(() => toast.error(t("Couldn't change the tray setting"), { duration: ERROR_MS }))
-                      }
-                      aria-label={t('Show speed in the tray tooltip')}
-                      className={SWITCH_CLS}
-                    />
-                  </label>
-                )}
-                <div className="srow col">
-                  <span>
-                    <b>{t('Windows proxy exceptions')}</b>
-                    <small>{t('Addresses that skip the proxy in Whole PC mode. Separate them with semicolons, and use * to match anything.')}</small>
-                  </span>
-                  <BypassField value={settings?.bypass ?? ''} disabled={disabled} onCommit={(v) => put({ bypass: v }, t('Exceptions saved'))} />
-                </div>
-              </div>
-            </Section>
-
-            <Section id="switching" title={t('Automatic switching')} desc={t('Where TunRay may take your connection when it changes the server by itself. A server you pick yourself always connects.')}>
-              <Switching settings={settings} servers={ctx.snap?.servers ?? []} home={ctx.snap?.home_country ?? null} disabled={disabled} put={put} switchClass={SWITCH_CLS} />
-            </Section>
-
-            <Section id="subscriptions" title={t('Subscriptions')} desc={t('Provider links the app downloads again to keep your server list current.')}>
-              <Subscriptions subs={subs} servers={ctx.snap?.servers ?? []} call={ctx.call} disabled={ctx.engineDown} onAdd={ctx.addServers} />
-              <div className="srows" style={{ marginTop: 8 }}>
-                <div className="srow">
-                  <span>
-                    <b>{t('Update automatically')}</b>
-                    <small>{t('Checks in the background while the app runs.')}</small>
-                  </span>
-                  <div className="auto-hours">
-                    <Choice
-                      label={t('Update automatically')}
-                      value={showCustom ? 'custom' : String(autoHours)}
-                      disabled={disabled}
-                      onChange={(v) => {
-                        if (v === 'custom') {
-                          setCustomOpen(true)
-                          return
-                        }
-                        setCustomOpen(false)
-                        put({ sub_auto_hours: Number(v) })
-                      }}
-                      items={[
-                        { value: '0', label: t('Off') },
-                        { value: '6', label: t('6 h') },
-                        { value: '12', label: t('12 h') },
-                        { value: '24', label: t('Daily') },
-                        { value: 'custom', label: t('Custom') },
-                      ]}
-                    />
-                    {showCustom && (
-                      <NumberField label={t('Hours between updates')} value={autoHours || null} min={1} max={168} hint={t('Use a number from 1 to 168')} unit={t('hours')} disabled={disabled} onCommit={(h) => put({ sub_auto_hours: h })} />
-                    )}
-                  </div>
-                </div>
-                <label className="srow">
-                  <span>
-                    <b>{t('Download through the connection')}</b>
-                    <small>{t('While connected, also try your server, for providers that are blocked where you are. Every route is tried at once and the first answer wins, including around another VPN that is on.')}</small>
-                  </span>
-                  <Switch checked={settings?.sub_via_proxy ?? true} disabled={disabled} onCheckedChange={(v) => put({ sub_via_proxy: v })} aria-label={t('Download through the connection')} className={SWITCH_CLS} />
-                </label>
-              </div>
-            </Section>
-
-            <Section id="ports" title={t('Local ports')} desc={t('Where apps on this PC reach the connection. They stay the same when you switch servers.')}>
-              <div className="srows">
-                <div className="srow">
-                  <span>
-                    <b>{t('SOCKS5 port')}</b>
-                    <small>{t('For apps with a SOCKS proxy setting, like Telegram.')}</small>
-                  </span>
-                  <NumberField label={t('SOCKS5 port')} min={1024} max={65535} hint={t('Use a port from 1024 to 65535')} value={settings?.socks_port ?? 10880} disabled={disabled} onCommit={(v) => put({ socks_port: v }, t('Port saved'))} />
-                </div>
-                <div className="srow">
-                  <span>
-                    <b>{t('HTTP port')}</b>
-                    <small>{t('For browsers, terminals and apps with an HTTP proxy setting.')}</small>
-                  </span>
-                  <NumberField label={t('HTTP port')} min={1024} max={65535} hint={t('Use a port from 1024 to 65535')} value={settings?.http_port ?? 10881} disabled={disabled} onCommit={(v) => put({ http_port: v }, t('Port saved'))} />
-                </div>
-                <label className="srow">
-                  <span>
-                    <b>{t('Ask for a password')}</b>
-                    <small>{t('Apps need the username and password from the copied address, so nothing on this PC uses the connection without you knowing.')}</small>
-                  </span>
-                  <Switch checked={settings?.local_auth ?? true} disabled={disabled} onCheckedChange={(v) => put({ local_auth: v })} aria-label={t('Ask for a password')} className={SWITCH_CLS} />
-                </label>
-                <label className="srow">
-                  <span>
-                    <b>{t('Share with other devices')}</b>
-                    <small>{t('Phones and PCs on your network can use these ports through this PC. Windows may ask to allow it through the firewall.')}</small>
-                  </span>
-                  <Switch checked={settings?.allow_lan ?? false} disabled={disabled} onCheckedChange={(v) => put({ allow_lan: v })} aria-label={t('Share with other devices')} className={SWITCH_CLS} />
-                </label>
-              </div>
-            </Section>
-
-            <Section id="testing" title={t('Testing')} desc={t('How delay and speed tests run through each server.')}>
-              <div className="srows">
-                <div className="srow">
-                  <span>
-                    <b>{t('Servers at once')}</b>
-                    <small>{t('Lower it if your network struggles during a big test.')}</small>
-                  </span>
-                  <Slider label={t('Servers tested at once')} min={0} max={CONCURRENCY.length - 1} value={Math.max(0, CONCURRENCY.findIndex((c) => c >= (settings?.test_concurrency ?? 16)))} display={(i) => String(CONCURRENCY[i])} disabled={disabled} onCommit={(i) => settings && save({ ...settings, test_concurrency: CONCURRENCY[i] })} />
-                </div>
-                <div className="srow">
-                  <span>
-                    <b>{t('Give up after')}</b>
-                    <small>{t('How long a server has to answer before it counts as failed.')}</small>
-                  </span>
-                  <Slider label={t('Timeout')} min={2} max={30} value={settings?.test_timeout_secs ?? 6} display={secs} disabled={disabled} onCommit={(v) => settings && save({ ...settings, test_timeout_secs: v })} />
-                </div>
-                <div className="srow">
-                  <span>
-                    <b>{t('Test servers when they are added')}</b>
-                    <small>{t('New servers from a link, QR code, subscription or another app are tested straight away, so the working ones rise to the top.')}</small>
-                  </span>
-                  <Switch checked={settings?.test_after_import ?? true} disabled={disabled} onCheckedChange={(v) => put({ test_after_import: v })} aria-label={t('Test servers when they are added')} className={SWITCH_CLS} />
-                </div>
-                <div className="srow">
-                  <span>
-                    <b>{t('Retest in the background')}</b>
-                    <small>{t("While connected, test the live server's group again on a schedule, at most 200 servers and 4 at a time, so the list stays current. It uses a little data each time.")}</small>
-                  </span>
-                  <Choice
-                    label={t('Retest in the background')}
-                    value={String(settings?.retest_minutes ?? 0)}
-                    disabled={disabled}
-                    onChange={(v) => put({ retest_minutes: Number(v) })}
-                    items={[
-                      { value: '0', label: t('Off') },
-                      { value: '15', label: t('Every {n} min', { n: 15 }) },
-                      { value: '30', label: t('Every {n} min', { n: 30 }) },
-                      { value: '60', label: t('Every hour') },
-                    ]}
-                  />
-                </div>
-                <label className="srow nested">
-                  <span>
-                    <b>{t('Move to a much faster server')}</b>
-                    <small>{t('After a background retest, switch when another server answered at least twice as fast and 150 ms sooner. Never within 10 minutes of the last connect or switch. Open connections may drop when it switches.')}</small>
-                  </span>
-                  <Switch
-                    checked={settings?.switch_to_faster ?? false}
-                    disabled={disabled || !settings?.retest_minutes}
-                    onCheckedChange={(v) => put({ switch_to_faster: v })}
-                    aria-label={t('Move to a much faster server')}
-                    className={SWITCH_CLS}
-                  />
-                </label>
-                <label className="srow">
-                  <span>
-                    <b>{t('Check that data flows')}</b>
-                    <small>{t('A real test also downloads 64 KB and uploads 32 KB through each server that answers, so one whose data stops after the first few packets shows as failed. Uses about 100 KB per working server.')}</small>
-                  </span>
-                  <Switch checked={settings?.check_flow ?? true} disabled={disabled} onCheckedChange={(v) => put({ check_flow: v })} aria-label={t('Check that data flows')} className={SWITCH_CLS} />
-                </label>
-                <div className="srow">
-                  <span>
-                    <b>{t('Remove failed servers after a test')}</b>
-                    <small>{t('Once a full test finishes, servers that failed are removed. Skipped when none worked, so a dropped connection never empties your list.')}</small>
-                  </span>
-                  <Switch checked={settings?.remove_failed_after_test ?? false} disabled={disabled} onCheckedChange={(v) => put({ remove_failed_after_test: v })} aria-label={t('Remove failed servers after a test')} className={SWITCH_CLS} />
-                </div>
-                <div className="srow col">
-                  <span>
-                    <b>{t('Test address')}</b>
-                    <small>{t('A tiny page fetched through each server to see if it answers. If one is blocked where you are, pick another.')}</small>
-                  </span>
-                  <div className="probes" role="radiogroup" aria-label={t('Test address')}>
-                    {PROBES.map((pr) => {
-                      const on = draft == null && settings?.probe_url === pr.url
-                      return (
-                        <button key={pr.id} className="probe-opt" role="radio" aria-checked={on} disabled={disabled} onClick={() => settings && !on && save({ ...settings, probe_url: pr.url }, t('Testing through {name}', { name: pr.name })).then((ok) => ok && setProbe(null))}>
-                          <b>{pr.name}</b>
-                          <small>{pr.host}</small>
-                        </button>
-                      )
-                    })}
-                    <button className="probe-opt" role="radio" aria-checked={!!settings && !PROBES.some((pr) => pr.url === settings.probe_url) || draft != null} disabled={disabled} onClick={() => setProbe(probe || 'https://')}>
-                      <b>{t('Custom')}</b>
-                      <small>{settings && !PROBES.some((pr) => pr.url === settings.probe_url) ? probeHost(settings.probe_url) : t('your own address')}</small>
-                    </button>
-                  </div>
-                  {(draft != null || (settings && !PROBES.some((pr) => pr.url === settings.probe_url))) && (
-                    <form
-                      className="probe-custom"
-                      onSubmit={(e) => {
-                        e.preventDefault()
-                        if (settings && probe.trim() !== settings.probe_url) void save({ ...settings, probe_url: probe.trim() }, t('Test address saved')).then((ok) => ok && setProbe(null))
-                      }}
-                    >
-                      <label className="field grow labeled">
-                        <span className="fl">{t('Custom test address')}</span>
-                        <input value={probe} onChange={(e) => setProbe(e.target.value)} placeholder="https://example.com/generate_204" disabled={disabled} spellCheck={false} autoFocus={draft != null} />
-                      </label>
-                      <button className="btn primary" type="submit" disabled={disabled || !probe.trim() || probe.trim() === settings?.probe_url}>
-                        {t('Save')}
-                      </button>
-                    </form>
-                  )}
-                </div>
-                <div className="srow">
-                  <span>
-                    <b>{t('Speed test size')}</b>
-                    <small>{t('The most a speed test downloads through each server. It counts against your data plan.')}</small>
-                  </span>
-                  <Choice
-                    label={t('Speed test size')}
-                    value={String(settings?.speed_mb ?? 10)}
-                    disabled={disabled}
-                    onChange={(v) => put({ speed_mb: Number(v) })}
-                    items={[...new Set([...SPEED_MB, String(settings?.speed_mb ?? 10)])].sort((a, b) => Number(a) - Number(b)).map((v) => ({ value: v, label: t('{mb} MB', { mb: v }) }))}
-                  />
-                </div>
-                <div className="srow">
-                  <span>
-                    <b>{t('Speed test time limit')}</b>
-                    <small>{t('A slow server stops here, and its speed comes from what arrived.')}</small>
-                  </span>
-                  <Slider label={t('Speed test time limit')} min={5} max={30} value={settings?.speed_secs ?? 10} display={secs} disabled={disabled} onCommit={(v) => settings && save({ ...settings, speed_secs: v })} />
-                </div>
-                <div className="srow col">
-                  <span>
-                    <b>{t('Speed test address')}</b>
-                    <small>{t('Speed tests download from here, only when you run one. {bytes} in the address becomes the size. The default is Cloudflare.', { bytes: '{bytes}' })}</small>
-                  </span>
-                  <form
-                    className="probe-custom"
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      if (settings && speedUrl.trim() !== settings.speed_url) void save({ ...settings, speed_url: speedUrl.trim() }).then((ok) => ok && setSpeedDraft(null))
-                    }}
-                  >
-                    <label className="field grow labeled">
-                      <span className="fl">{t('Speed test address')}</span>
-                      <input value={speedUrl} onChange={(e) => setSpeedDraft(e.target.value)} placeholder={SPEED_URL} disabled={disabled} spellCheck={false} />
-                    </label>
-                    <button className="btn primary" type="submit" disabled={disabled || !speedUrl.trim() || speedUrl.trim() === settings?.speed_url}>
-                      {t('Save')}
-                    </button>
-                    {settings && settings.speed_url !== SPEED_URL && (
-                      <button className="btn ghost" type="button" disabled={disabled} onClick={() => void save({ ...settings, speed_url: SPEED_URL }).then((ok) => ok && setSpeedDraft(null))}>
-                        {t('Use Cloudflare')}
-                      </button>
-                    )}
-                  </form>
-                </div>
-              </div>
-            </Section>
-
-            <Section id="censorship" title={t('Censorship')} desc={t('Ways to reach your servers on networks that filter them. Leave them off unless servers fail only on such a network.')}>
-              <div className="srows">
-                <label className="srow">
-                  <span>
-                    <b>{t('Split the TLS hello')}</b>
-                    <small>{t('Sends the start of each connection in small pieces, so a filter that reads the server name has a harder time. It helps only where server names are filtered, and it can slow connections down. Used for TLS and REALITY servers over TCP.')}</small>
-                  </span>
-                  <Switch checked={settings?.fragment ?? false} disabled={disabled} onCheckedChange={(v) => put({ fragment: v })} aria-label={t('Split the TLS hello')} className={SWITCH_CLS} />
-                </label>
-                {settings?.fragment && (
-                  <div className="srow col">
-                    <span>
-                      <b>{t('How to split')}</b>
-                      <small>{t('tlshello splits only the TLS hello. A range like 1-3 splits the first packets of any kind. Sizes and pauses are ranges, and each piece picks a value in between.')}</small>
-                    </span>
-                    <FragmentFields value={settings.fragment_settings ?? FRAGMENT_PRESET} disabled={disabled} onSave={(f) => put({ fragment_settings: f }, t('Split saved'))} />
-                  </div>
-                )}
-                <label className="srow">
-                  <span>
-                    <b>{t('Stronger split for Cloudflare servers')}</b>
-                    <small>{t("Try this when servers behind Cloudflare fail only on some mobile networks. It splits the start of each connection twice, in place of the split above, for TLS servers over TCP whose link sets no split of its own. Also known as F&F. A server that isn't behind Cloudflare may refuse it.")}</small>
-                  </span>
-                  <Switch checked={settings?.ff ?? false} disabled={disabled} onCheckedChange={(v) => put({ ff: v })} aria-label={t('Stronger split for Cloudflare servers')} className={SWITCH_CLS} />
-                </label>
-                <label className="srow">
-                  <span>
-                    <b>{t('Find a split that works on its own')}</b>
-                    <small>{t('When a TLS server fails a test, it is tried again with the split, with F&F and, on Windows 10 and 11, with a decoy that shows the network an allowed site first. What works is kept for that server on this network and used when it connects. Servers whose link sets its own split are left as they are.')}</small>
-                  </span>
-                  <Switch checked={settings?.try_splits ?? true} disabled={disabled} onCheckedChange={(v) => put({ try_splits: v })} aria-label={t('Find a split that works on its own')} className={SWITCH_CLS} />
-                </label>
-                <div className="srow">
-                  <span>
-                    <b>{t('Default TLS fingerprint')}</b>
-                    <small>{t('The browser your TLS servers see TunRay as, for links that name none. Links that name one keep it. Xray default keeps what TunRay did before. No disguise is the easiest to spot.')}</small>
-                  </span>
-                  <Picker className="set-pick" aria-label={t('Default TLS fingerprint')} value={settings?.default_fingerprint ?? ''} disabled={disabled} onChange={(v) => put({ default_fingerprint: v as SettingsT['default_fingerprint'] })} items={FINGERPRINTS.map((f) => ({ value: f.value, label: f.label }))} />
-                </div>
-                <div className="srow">
-                  <span>
-                    <b>{t('Servers with their own certificate')}</b>
-                    <small>{t("Links with insecure=1 no longer work, because Xray dropped that option. Right-click such a server and pick Trust certificate. TunRay then accepts that certificate and no other.")}</small>
-                  </span>
-                </div>
-              </div>
-            </Section>
-
-            <Section id="engine" title={t('Engine')} desc={t('The core that carries your traffic, checked before every start.')}>
-              <div className="engine">
-                <StateGlyph state={core?.verified ? 'on' : 'off'} size={16} />
-                <span>
-                  <b>{core ? `Xray ${core.version}` : t('Engine not reached')}</b>
-                  <small>{core ? (core.verified ? t('Matches the pinned SHA-256 hash') : core.error ? t('Failed the integrity check: {error}', { error: core.error }) : t('Failed the integrity check')) : t('Starting…')}</small>
-                </span>
-              </div>
-              <div className="srows">
-                <label className="srow">
-                  <span>
-                    <b>{t('Multiplexing')}</b>
-                    <small>{t('Carries many connections over one, which can help on slow links. Skipped for servers that don\'t allow it.')}</small>
-                  </span>
-                  <Switch checked={settings?.mux ?? false} disabled={disabled} onCheckedChange={(v) => put({ mux: v })} aria-label={t('Multiplexing')} className={SWITCH_CLS} />
-                </label>
-                <div className="srow">
-                  <span>
-                    <b>{t('Log detail')}</b>
-                    <small>{t('How much the engine writes to Logs.')}</small>
-                  </span>
-                  <Choice
-                    label={t('Log detail')}
-                    value={settings?.log_level ?? 'warning'}
-                    disabled={disabled}
-                    onChange={(v) => put({ log_level: v })}
-                    items={[
-                      { value: 'error', label: t('Errors') },
-                      { value: 'warning', label: t('Warnings') },
-                      { value: 'info', label: t('Everything') },
-                      { value: 'debug', label: t('Debug') },
-                    ]}
-                  />
-                </div>
-                <div className="srow">
-                  <span>
-                    <b>{t('Closing the window')}</b>
-                    <small>{t('Quits TunRay and disconnects. Its engine, its service and every core it started stop with it.')}</small>
-                  </span>
-                </div>
-              </div>
-            </Section>
-
-            <Section id="backup" title={t('Backup')} desc={t('Move your setup to another PC, or bring it back after a reset.')}>
-              <BackupRows ctx={ctx} onRestored={() => void reload()} />
-            </Section>
-
-            <Section id="privacy" title={t('Privacy')} desc={t('What the app does on its own, in plain words.')}>
-              <ul className="checks">
-                <li>
-                  <Check size={14} aria-hidden />
-                  <span>{t('Your servers, rules and activity stay on this computer.')}</span>
-                </li>
-                <li>
-                  <Check size={14} aria-hidden />
-                  <span>{t('One small reachability check through your server every 30 seconds, only while connected.')}</span>
-                </li>
-                <li>
-                  <Check size={14} aria-hidden />
-                  <span>{t("When a connection fails, one direct check to the test address and to 1.1.1.1, to tell whether your internet, your network or the server is the problem.")}</span>
-                </li>
-                <li>
-                  <Check size={14} aria-hidden />
-                  <span>{t('After each connect, asks Cloudflare (1.1.1.1) through your server which IP address and country sites see.')}</span>
-                </li>
-                <li>
-                  <Check size={14} aria-hidden />
-                  <span>{t('While a switching rule needs countries and no VPN is on, asks the same over your own internet to learn your country, again when the network changes and every 6 hours.')}</span>
-                </li>
-                <li>
-                  <Check size={14} aria-hidden />
-                  <span>{t('Real tests move about 100 KB through Cloudflare for each server that answers. You can turn this off under Testing.')}</span>
-                </li>
-                <li>
-                  <Check size={14} aria-hidden />
-                  <span>{t('If you have WARP servers, looks for a way through to Cloudflare on its own on a new network or when WARP stops working. You can turn this off under Connection.')}</span>
-                </li>
-                <li>
-                  <Check size={14} aria-hidden />
-                  <span>{t('Speed tests download from Cloudflare, or the address you set under Testing, only when you run one.')}</span>
-                </li>
-                <li>
-                  <Check size={14} aria-hidden />
-                  <span>{t('Live speeds are counted on this PC from Xray, which serves them only to this computer.')}</span>
-                </li>
-                <li>
-                  <Check size={14} aria-hidden />
-                  <span>{t('Copied logs hide IP addresses unless you turn that off.')}</span>
-                </li>
-                <li>
-                  <Check size={14} aria-hidden />
-                  <span>{t("A backup file holds your servers' passwords in plain text. TunRay only writes it when you ask, and never sends it anywhere.")}</span>
-                </li>
-                <li>
-                  <Check size={14} aria-hidden />
-                  <span>{t('Checks GitHub for a new version when you open TunRay and every 6 hours. You can turn this off under About.')}</span>
-                </li>
-                <li>
-                  <Check size={14} aria-hidden />
-                  <span>{t('Subscriptions are updated over every route at once, so the provider can see your own IP address.')}</span>
-                </li>
-                <li>
-                  <Check size={14} aria-hidden />
-                  <span>{t('In VPN mode, website names are looked up through your server: by Google DNS, or for OpenVPN by Google and Cloudflare DNS.')}</span>
-                </li>
-                <li className="no">
-                  <X size={14} aria-hidden />
-                  <span>{t('No analytics and no accounts.')}</span>
-                </li>
-              </ul>
-            </Section>
-
-            <Section id="keyboard" title={t('Keyboard')} desc={t('Everything you can do with the mouse also works from the keyboard.')}>
-              <GlobalShortcuts />
-              <h3 className="keys-h">{t('In the window')}</h3>
-              <dl className="keys">
-                {shortcuts().map(([keys, what]) => (
-                  <div key={what}>
-                    <dt>
-                      {keys.map((k) => (
-                        <kbd key={k}>{k === 'Ctrl' && SYSTEM === 'macos' ? '⌘' : k}</kbd>
-                      ))}
-                    </dt>
-                    <dd>{what}</dd>
-                  </div>
-                ))}
-              </dl>
-            </Section>
-
-            <Section id="help" title={t('Help')} desc={t('When something goes wrong, a report helps whoever you ask to look at it.')}>
-              <div className="srows">
-                <div className="srow">
-                  <span>
-                    <b>{t('Diagnostics report')}</b>
-                    <small>{t('Versions, mode, the shape of each server and the recent log, saved to your Downloads folder. Server names, addresses, hostnames, IDs and IP addresses are removed, so it is safe to share.')}</small>
-                  </span>
-                  <button
-                    className="btn ghost"
-                    disabled={ctx.engineDown || savingReport}
-                    onClick={async () => {
-                      setSavingReport(true)
-                      try {
-                        const r = await ctx.call<{ path: string }>({ type: 'save_diagnostics' })
-                        revealReport(r.path)
-                        toast(t('Diagnostics saved'), { description: r.path.split(/[\\/]/).pop(), duration: 2400 })
-                      } catch {
-                        // the call already showed why
-                      } finally {
-                        setSavingReport(false)
-                      }
-                    }}
-                  >
-                    <FileDown size={14} aria-hidden />
-                    {savingReport ? t('Saving…') : t('Save report')}
-                  </button>
-                </div>
-              </div>
-            </Section>
-
-            <Section id="about" title={t('About')} desc={t('A desktop client for your own Xray and OpenVPN servers.')}>
-              <div className="about-mark">
-                <img src={logo} alt="" width={52} height={52} />
-                <span>
-                  <b>TunRay</b>
-                  <small>{t('Version {v}', { v: upd?.current ?? __APP_VERSION__ })} · PolyForm Shield 1.0.0</small>
-                </span>
-              </div>
-              <div className="about-credit">
-                <span>
-                  {t('Created by')}{' '}
-                  <button type="button" className="about-link" onClick={() => openLink('https://github.com/Mahan-Imanian')}>
-                    Mahan Imanian
-                  </button>
-                </span>
-                <span className="about-love">
-                  {t('Made with')} <Heart size={13} className="about-heart" aria-label={t('love')} /> {t('for everyone, everywhere')}
-                </span>
-              </div>
-              <UpdateCard />
-            </Section>
+            {NAV.map(([id]) => (
+              <section key={id} className="set-sec" id={`sec-${id}`} aria-labelledby={`sec-${id}-h`}>
+                <header className="set-top">
+                  <h2 id={`sec-${id}-h`}>{PAGE_NAME[id]()}</h2>
+                  {lead[id] && <p>{lead[id]}</p>}
+                </header>
+                {pages[id]()}
+              </section>
+            ))}
           </div>
         </div>
       </div>

@@ -141,6 +141,13 @@ the provider's version at the subscription's next update.
 with a real request through Xray. A server whose port answers but whose traffic
 is blocked shows as failed, not as working.
 
+You can test another group, or single servers, while a test runs. The new test
+starts straight away and shares the test slots with the first. The button next
+to **Test group** shows the progress of all of them together, and a click on it
+stops them. A delay test also goes ahead of a running speed test, which then
+carries on with the servers it has left. A speed test you start during another
+test waits for it, since the two would share your line.
+
 - The list ranks itself fastest first while the test runs. Outside a test,
   servers only move when you change the sort. Connecting or switching leaves
   them where they are.
@@ -178,8 +185,9 @@ is blocked shows as failed, not as working.
 - Search finds servers by name, group, protocol and transport, and by country
   when the name has a flag or a country code such as `DE`.
 
-The test address, how many servers run at once and how long to wait are in
-**Settings › Testing**.
+The test address, how many servers run at once (48 by default) and how long to
+wait are in **Settings › Testing**. Lower the number if your network struggles
+during a big test.
 
 ### Retest in the background
 
@@ -190,10 +198,9 @@ default, every 15 minutes.
 - It tests the group of the server you're using, at most 200 servers with
   the live one first, 4 at a time, so it stays light next to your connection.
   The first run comes one interval after you connect.
-- The progress shows on the test button and on the Overview as "Retesting in
-  the background". Clicking the button stops it. A test you start yourself
-  takes over: a real test joins the run, and any other test stops it and
-  starts right after. Disconnecting stops it too.
+- The progress shows next to **Test group**, and a click on it stops the run.
+  Disconnecting stops it too. A test you start yourself takes its place at
+  full speed.
 - It never runs while another test, a speed test or a recovery is running,
   or while the kill switch blocks traffic. Servers are never removed after a
   background run, even with **Remove failed servers after a test** on.
@@ -703,7 +710,7 @@ current. Add one by pasting its `https://` address in **Add servers**.
 **Activity** lists every site your apps reached this session and how it was
 routed. The menu on a site's row turns it into a rule. **Logs** shows the engine's
 messages; you can copy them or save a diagnostics report from
-**Settings › Help**, which removes server names, addresses, IDs and IP
+**Settings › Engine**, which removes server names, addresses, IDs and IP
 addresses so it's safe to share.
 
 ## Local ports
@@ -722,7 +729,7 @@ working. **Overview** shows the addresses to copy.
 
 - The tray icon is in colour while you're protected and grey when you aren't.
   Hover it to see the server, or "Blocked" while the kill switch blocks
-  traffic. Turn on **Settings › Connection › Show speed in the tray tooltip**
+  traffic. Turn on **Settings › General › Show speed in the tray tooltip**
   to also see the download and upload speed while you're connected. It's off
   by default.
 - Right-click it for the menu. It's in the language you picked in TunRay.
@@ -749,17 +756,23 @@ working. **Overview** shows the addresses to copy.
 - Closing the window quits TunRay and disconnects. Nothing of TunRay keeps
   running after that: its engine, the VPN-mode service and every Xray or
   OpenVPN core stop with it. The service starts only when you use VPN mode.
-- **Settings › Connection** can start TunRay with Windows (quietly, in the
+- **Settings › General** can start TunRay with Windows (quietly, in the
   tray) and connect when it opens, to the last or the fastest server.
+
+## Finding your way in Settings
+
+Settings opens one page at a time, picked from the list on the left. The **i**
+next to a setting explains it in full. <kbd>Ctrl</kbd> <kbd>K</kbd> finds a
+setting by name and opens it, along with servers, countries and commands.
 
 ## Language and theme
 
-**Settings › Language** switches between English, فارسی, 中文 and Русский.
+**Settings › General** switches between English, فارسی, 中文 and Русский.
 
 Animations are on whatever Windows is set to. **Reduce motion** in
-**Settings › Appearance** turns them off.
+**Settings › General** turns them off.
 
-**Settings › Appearance** picks the theme. **System**, the default, follows the
+The same page picks the theme. **System**, the default, follows the
 light or dark setting in Windows and changes when Windows does. **Light** and
 **Dark** stay as you set them. <kbd>Ctrl</kbd> <kbd>K</kbd> has the same three
 choices.
@@ -877,7 +890,7 @@ service.
 
 ### Backup and restore
 
-**Settings › Backup** moves your setup to another PC, or brings it back after
+**Settings › Privacy and backup** moves your setup to another PC, or brings it back after
 a reset or a reinstall.
 
 - **Save a backup** writes your servers, subscriptions with their options,

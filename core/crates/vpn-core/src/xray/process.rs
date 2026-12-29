@@ -400,8 +400,32 @@ pub fn free_port_except(taken: &[u16]) -> Option<u16> {
 }
 
 pub fn free_ports(n: usize) -> Result<Vec<u16>> {
-    let listeners: Vec<std::net::TcpListener> = (0..n).map(|_| std::net::TcpListener::bind("127.0.0.1:0")).collect::<std::io::Result<_>>()?;
-    Ok(listeners.iter().map(|l| l.local_addr().map(|a| a.port()).unwrap_or(0)).collect())
+    /// Ports given out lately. An engine needs a moment to open its own, and another one starting meanwhile must not
+    /// get the same.
+    static GIVEN: std::sync::Mutex<Option<std::collections::HashMap<u16, Instant>>> = std::sync::Mutex::new(None);
+    const KEPT: Duration = Duration::from_secs(20);
+    let mut given = GIVEN.lock().unwrap_or_else(|e| e.into_inner());
+    let given = given.get_or_insert_default();
+    given.retain(|_, at| at.elapsed() < KEPT);
+    // All are held until the end, so Windows offers a new port each time.
+    let (mut held, mut ports, mut recent) = (Vec::new(), Vec::new(), Vec::new());
+    while ports.len() < n {
+        let l = match std::net::TcpListener::bind("127.0.0.1:0") {
+            Ok(l) => l,
+            Err(e) => match recent.pop() {
+                Some(p) => {
+                    ports.push(p);
+                    continue;
+                }
+                None => return Err(e.into()),
+            },
+        };
+        let port = l.local_addr()?.port();
+        held.push(l);
+        if given.contains_key(&port) && recent.len() < 2048 { recent.push(port) } else { ports.push(port) }
+    }
+    given.extend(ports.iter().map(|p| (*p, Instant::now())));
+    Ok(ports)
 }
 
 /// Xray's errors from while it starts, so a failed start can say why. Its access log and warnings can name the sites
@@ -899,6 +923,16 @@ impl LiveHandle {
 #[cfg(test)]
 mod port_tests {
     use super::*;
+
+    #[test]
+    fn two_engines_starting_together_get_different_ports() {
+        let mut seen = std::collections::HashSet::new();
+        for _ in 0..20 {
+            for p in free_ports(40).unwrap() {
+                assert!(seen.insert(p), "{p} was given out twice");
+            }
+        }
+    }
 
     #[test]
     fn a_free_port_never_repeats_a_taken_one() {

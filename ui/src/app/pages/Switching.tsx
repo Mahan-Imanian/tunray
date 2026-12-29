@@ -2,10 +2,10 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { Check, ChevronDown, Folder, Plus, Search, X } from 'lucide-react'
-import { Switch } from '@/components/ui/switch'
+import { Check, ChevronDown, Folder, Globe, Plus, Search, X } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Choice } from '../controls'
+import { Group, Row, Rows, Toggle } from './SettingsParts'
 import { COUNTRIES, countryOf, countryTerms, startsWord } from '../country'
 import { FlagIcon } from '../Flag'
 import { countryName, getLang, t, useLang } from '../i18n'
@@ -15,6 +15,17 @@ import type { ServerView, Settings, SwitchRules } from '../types'
 export const DEFAULT_RULES: SwitchRules = { groups: 'any', group_list: [], countries: 'any', country_list: [], avoid: [], avoid_home: true, home: null }
 
 type Item = { id: string; label: string; icon: ReactNode; count: number; words: string }
+
+/** Stands in for the flag while the country isn't known. */
+const NoFlag = () => (
+  <span className="sw-flag none">
+    <Globe size={13} aria-hidden />
+  </span>
+)
+
+const FIRST_ROWS = 12
+/** The height of a row in px, as .sw-item has it. */
+const ROW = 40
 
 /** A searchable list to turn things on and off in, or to pick one from with `single`. */
 function ListPicker({ items, chosen, onPick, trigger, search, empty, single }: { items: Item[]; chosen: string[]; onPick: (id: string) => void; trigger: ReactNode; search: string; empty: string; single?: boolean }) {
@@ -28,6 +39,9 @@ function ListPicker({ items, chosen, onPick, trigger, search, empty, single }: {
   const needle = q.trim().toLowerCase()
   const shown = needle ? items.filter((i) => startsWord(i.words, needle)) : items
   const cur = Math.min(active, shown.length - 1)
+  // Every flag at once would hold the list back, so rows are drawn as they come near.
+  const [drawn, setDrawn] = useState(FIRST_ROWS)
+  const reach = (row: number) => row + 8 > drawn && setDrawn(row + 24)
 
   const pick = (i: Item) => {
     onPick(i.id)
@@ -39,8 +53,11 @@ function ListPicker({ items, chosen, onPick, trigger, search, empty, single }: {
     const step: Record<string, number> = { ArrowDown: (cur + 1) % n, ArrowUp: (cur - 1 + n) % n, PageDown: Math.min(n - 1, cur + 7), PageUp: Math.max(0, cur - 7) }
     if (e.key in step) {
       e.preventDefault()
-      setActive(step[e.key])
-      list.current?.querySelectorAll('[role=option]')[step[e.key]]?.scrollIntoView({ block: 'nearest' })
+      const to = step[e.key]
+      const box = list.current
+      setActive(to)
+      reach(to)
+      if (box) box.scrollTop = Math.min(to * ROW, Math.max(box.scrollTop, (to + 1) * ROW - box.clientHeight))
     } else if (e.key === 'Enter') {
       e.preventDefault()
       pick(shown[cur])
@@ -55,6 +72,7 @@ function ListPicker({ items, chosen, onPick, trigger, search, empty, single }: {
         if (o) {
           setQ('')
           setActive(0)
+          setDrawn(FIRST_ROWS)
         }
       }}
     >
@@ -87,8 +105,8 @@ function ListPicker({ items, chosen, onPick, trigger, search, empty, single }: {
             {needle ? t('Nothing matches.') : empty}
           </p>
         ) : (
-          <ul ref={list} className="ap-list" role="listbox" aria-multiselectable={!single || undefined} aria-label={search} id={`${id}-l`}>
-            {shown.map((it, i) => (
+          <ul ref={list} className="ap-list" role="listbox" aria-multiselectable={!single || undefined} aria-label={search} id={`${id}-l`} onScroll={(e) => reach(Math.ceil((e.currentTarget.scrollTop + e.currentTarget.clientHeight) / ROW))}>
+            {shown.slice(0, drawn).map((it, i) => (
               <li key={it.id} id={`${id}-${i}`} role="option" aria-selected={chosen.includes(it.id)} data-at={i === cur || undefined} className="sw-item" onMouseMove={() => i !== cur && setActive(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(it)}>
                 {it.icon}
                 <span className="sw-name">{it.label}</span>
@@ -96,6 +114,7 @@ function ListPicker({ items, chosen, onPick, trigger, search, empty, single }: {
                 <Check className="sw-tick" size={16} aria-hidden />
               </li>
             ))}
+            {shown.length > drawn && <li aria-hidden style={{ height: (shown.length - drawn) * ROW }} />}
           </ul>
         )}
       </PopoverContent>
@@ -137,7 +156,7 @@ function Chips({ items, chosen, onChange, add, search, empty, disabled, label }:
   )
 }
 
-export function Switching({ settings, servers, home, disabled, put, switchClass }: { settings: Settings | null; servers: ServerView[]; home: string | null; disabled: boolean; put: (patch: Partial<Settings>, done?: string) => void; switchClass: string }) {
+export function Switching({ settings, servers, home, disabled, put }: { settings: Settings | null; servers: ServerView[]; home: string | null; disabled: boolean; put: (patch: Partial<Settings>, done?: string) => void }) {
   const lang = useLang()
   const rules = { ...DEFAULT_RULES, ...settings?.switching }
   const set = (patch: Partial<SwitchRules>) => put({ switching: { ...rules, ...patch } })
@@ -159,31 +178,24 @@ export function Switching({ settings, servers, home, disabled, put, switchClass 
   }, [servers])
 
   const open = servers.filter((s) => !s.by_hand).length
-  const homeItems = useMemo((): Item[] => [{ id: '', label: t('Automatic'), icon: <span className="sw-flag" />, count: 0, words: t('Automatic').toLowerCase() }, ...countries.map((c) => ({ ...c, count: 0 }))], [countries])
+  const seenName = countryName(home)
+  const homeItems = useMemo(
+    (): Item[] => [
+      { id: '', label: seenName ? t('Automatic: {name}', { name: seenName }) : t('Automatic'), icon: seenName ? <FlagIcon country={home} /> : <NoFlag />, count: 0, words: `${t('Automatic')} automatic`.toLowerCase() },
+      ...countries.map((c) => ({ ...c, count: 0 })),
+    ],
+    [countries, seenName, home],
+  )
   const homeName = countryName(rules.home ?? home)
 
   return (
-    <div className="srows">
-      <label className="srow">
-        <span>
-          <b>{t('Recover on its own')}</b>
-          <small>{t('If your server stops answering, or after sleep or a network change, TunRay reconnects it, then tries the other servers the rules below allow, its own group first. The connection stays up until a replacement answers.')}</small>
-        </span>
-        <Switch checked={settings?.auto_switch ?? true} disabled={disabled} onCheckedChange={(v) => put({ auto_switch: v })} aria-label={t('Recover on its own')} className={switchClass} />
-      </label>
-      <label className="srow">
-        <span>
-          <b>{t('Never switch to my own country')}</b>
-          <small>{t("Skips servers that show sites the country you're in. That includes WARP, which keeps your country. A server you connected to yourself in your own country stays allowed.")}</small>
-        </span>
-        <Switch checked={rules.avoid_home} disabled={disabled} onCheckedChange={(v) => set({ avoid_home: v })} aria-label={t('Never switch to my own country')} className={switchClass} />
-      </label>
+    <>
+      <Group>
+        <Rows>
+      <Toggle id="recover" title={t('Recover on its own')} desc={t('Reconnects, then tries other servers, when yours stops answering.')} help={t('If your server stops answering, or after sleep or a network change, TunRay reconnects it, then tries the other servers the rules below allow, its own group first. The connection stays up until a replacement answers.')} checked={settings?.auto_switch ?? true} disabled={disabled} onChange={(v) => put({ auto_switch: v })} />
+      <Toggle id="home" title={t('Never switch to my own country')} desc={t("Skips servers that show sites the country you're in.")} help={t("Skips servers that show sites the country you're in. That includes WARP, which keeps your country. A server you connected to yourself in your own country stays allowed.")} checked={rules.avoid_home} disabled={disabled} onChange={(v) => set({ avoid_home: v })} />
       {rules.avoid_home && (
-        <div className="srow nested">
-          <span>
-            <b>{t('Your country')}</b>
-            <small>{homeName ? t('TunRay reads it over your own internet while no VPN is on. Pick it yourself if this is wrong.') : t("TunRay couldn't tell yet, so this rule isn't working. Pick your country.")}</small>
-          </span>
+        <Row nested title={t('Your country')} desc={homeName ? t('TunRay reads it over your own internet while no VPN is on. Pick it yourself if this is wrong.') : t("TunRay couldn't tell yet, so this rule isn't working. Pick your country.")}>
           <ListPicker
             single
             items={homeItems}
@@ -194,20 +206,20 @@ export function Switching({ settings, servers, home, disabled, put, switchClass 
             trigger={
               <button type="button" className="picker set-pick" disabled={disabled} aria-label={t('Your country')}>
                 <span className="sw-cur">
-                  {homeName && <FlagIcon country={rules.home ?? home} />}
+                  {homeName ? <FlagIcon country={rules.home ?? home} /> : <NoFlag />}
                   <span className="picker-cur">{rules.home ? homeName : homeName ? t('Automatic: {name}', { name: homeName }) : t('Pick a country')}</span>
                 </span>
                 <ChevronDown size={16} aria-hidden />
               </button>
             }
           />
-        </div>
+        </Row>
       )}
-      <div className="srow">
-        <span>
-          <b>{t('Countries to switch to')}</b>
-          <small>{rules.countries === 'same' ? t('Only servers in the country of the server you connected to.') : rules.countries === 'only' ? t('Only servers in the countries you add here.') : t('Any country, apart from the ones you rule out.')}</small>
-        </span>
+        </Rows>
+      </Group>
+      <Group title={t('Where it may go')}>
+        <Rows>
+      <Row id="countries" title={t('Countries to switch to')} desc={rules.countries === 'same' ? t('Only servers in the country of the server you connected to.') : rules.countries === 'only' ? t('Only servers in the countries you add here.') : t('Any country, apart from the ones you rule out.')}>
         <Choice
           label={t('Countries to switch to')}
           value={rules.countries}
@@ -220,19 +232,11 @@ export function Switching({ settings, servers, home, disabled, put, switchClass 
           ]}
         />
         {rules.countries === 'only' && <Chips label={t('Countries to switch to')} items={countries} chosen={rules.country_list} onChange={(v) => set({ country_list: v })} add={t('Add a country')} search={t('Search countries')} empty="" disabled={disabled} />}
-      </div>
-      <div className="srow">
-        <span>
-          <b>{t('Countries to never switch to')}</b>
-          <small>{t('These are always skipped, whatever the other rules allow.')}</small>
-        </span>
+      </Row>
+      <Row id="avoid" title={t('Countries to never switch to')} desc={t('These are always skipped, whatever the other rules allow.')}>
         <Chips label={t('Countries to never switch to')} items={countries} chosen={rules.avoid} onChange={(v) => set({ avoid: v })} add={t('Add a country')} search={t('Search countries')} empty="" disabled={disabled} />
-      </div>
-      <div className="srow">
-        <span>
-          <b>{t('Groups to switch to')}</b>
-          <small>{rules.groups === 'own' ? t('Only servers in the group of the server you connected to.') : rules.groups === 'only' ? t('Only servers in the groups you add here.') : t('Another group is used only when none of its own answers, and TunRay goes back once one does.')}</small>
-        </span>
+      </Row>
+      <Row id="groups" title={t('Groups to switch to')} desc={rules.groups === 'own' ? t('Only servers in the group of the server you connected to.') : rules.groups === 'only' ? t('Only servers in the groups you add here.') : t('Another group is used only when none of its own answers, and TunRay goes back once one does.')}>
         <Choice
           label={t('Groups to switch to')}
           value={rules.groups}
@@ -245,12 +249,14 @@ export function Switching({ settings, servers, home, disabled, put, switchClass 
           ]}
         />
         {rules.groups === 'only' && <Chips label={t('Groups to switch to')} items={groups} chosen={rules.group_list} onChange={(v) => set({ group_list: v })} add={t('Add a group')} search={t('Search groups')} empty={t('Your groups show here once you add servers.')} disabled={disabled} />}
-      </div>
+      </Row>
+        </Rows>
       {servers.length > 0 && (
         <p className={`set-note${open ? '' : ' sw-warn'}`} role="status">
           {open ? t('TunRay can pick {n} of your {total} servers by itself right now.', { n: open, total: servers.length }) : t("None of your servers fits these rules, so TunRay won't pick one by itself.")} {t('Test your servers to read the country of each.')}
         </p>
       )}
-    </div>
+      </Group>
+    </>
   )
 }

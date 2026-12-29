@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, startTransition, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { Toaster, toast } from 'sonner'
 import { AlertTriangle, CheckCircle2, Copy, Info, XCircle, ArrowDown, ArrowUp, ChevronsUpDown, ClipboardPaste, Cloud, CircleGauge, Database, Globe, LayoutDashboard, Link2, Loader2, Play, Plus, Power, ScrollText, Search, SearchX, Square, Trash2, X, Pencil, RefreshCw, Rss } from 'lucide-react'
@@ -16,6 +16,9 @@ import { ServerList, type ServerListHandle } from './ServerList'
 import { keepView, mark, onTrayRequest, openLink, takeTrayRequest, watchTraffic } from './backend'
 import { ConnModule } from './ConnModule'
 import { Palette } from './Palette'
+import { MenuRow, setMenuRow } from './menuRow'
+import { isPaletteOpen, setPaletteOpen } from './paletteStore'
+import { openSettingsAt } from './pages/settingsIndex'
 import { Signal, Tabs } from './controls'
 import { FlagTile } from './Flag'
 import { countryName, getLang, known, mbps, ms, speedReason, t, useLang } from './i18n'
@@ -42,15 +45,17 @@ import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigg
 import logo from '../assets/tunray.png'
 import { modeOf, type Page, type PageCtx } from './pages/common'
 import { primeSettings } from './pages/useSettings'
-const Overview = lazy(() => import('./pages/Overview'))
-const RulesPage = lazy(() => import('./pages/Rules'))
-const ActivityPage = lazy(() => import('./pages/Activity'))
-const LogsPage = lazy(() => import('./pages/Logs'))
-const SettingsPage = lazy(() => import('./pages/Settings'))
+import { early } from './early'
+const Overview = early(() => import('./pages/Overview'))
+const RulesPage = early(() => import('./pages/Rules'))
+const ActivityPage = early(() => import('./pages/Activity'))
+const LogsPage = early(() => import('./pages/Logs'))
+const SettingsPage = early(() => import('./pages/Settings'))
 // The QR encoder loads only when a QR code is first shown.
 const ShareDialog = lazy(() => import('./ShareDialog').then((m) => ({ default: m.ShareDialog })))
 const PAGES: Page[] = ['overview', 'servers', 'rules', 'activity', 'logs', 'settings']
 import type { ImportSource, ImportSummary, Mode, NewIp, ServerView, Settings, SpeedResult, TestKind } from './types'
+import { type Asked, askedAfter, NONE_ASKED, waitsForDelay, waitsForSpeed } from './asked'
 import { Picker } from './Picker'
 import { useEdges } from './useEdges'
 import { useTheme } from './theme'
@@ -88,17 +93,15 @@ export default function VpnApp() {
   const [page, setPage] = useState<Page>(saved.page)
   useEffect(() => {
     setLogsOpener(() => setPage('logs'))
-    // The section scrolls into view once the Settings page has rendered.
     setSettingsOpener((section) => {
+      openSettingsAt(section)
       setPage('settings')
-      setTimeout(() => document.getElementById(`set-${section}`)?.scrollIntoView({ block: 'start' }), 60)
     })
     return () => {
       setLogsOpener(null)
       setSettingsOpener(null)
     }
   }, [])
-  const [paletteOpen, setPaletteOpen] = useState(false)
   const servers = useMemo(() => (snap?.servers ?? []).map(toRow), [snap?.servers])
   const conn = snap?.conn
   const enginePhase = conn?.phase ?? 'off'
@@ -139,7 +142,7 @@ export default function VpnApp() {
       // Load the other pages while idle, so switching to them never waits on a download.
       const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 300))
       idle(() => primeSettings(call))
-      idle(() => void Promise.all([import('./pages/Overview'), import('./pages/Rules'), import('./pages/Activity'), import('./pages/Logs'), import('./pages/Settings')]))
+      idle(() => void Promise.all([Overview, RulesPage, ActivityPage, LogsPage, SettingsPage].map((p) => p.load())))
     }
   }, [snap, call])
 
@@ -160,8 +163,7 @@ export default function VpnApp() {
   const [bulkConfirm, setBulkConfirm] = useState(false)
   const [failedConfirm, setFailedConfirm] = useState(false)
 
-  const [single, setSingle] = useState<string | null>(null)
-  const [pending, setPending] = useState<Set<string>>(new Set())
+  const [asked, setAsked] = useState<Asked>(NONE_ASKED)
   const [announce, setAnnounce] = useState('')
   const [addOpen, setAddOpen] = useState(false)
   const [addSource, setAddSource] = useState<Source | undefined>()
@@ -184,7 +186,6 @@ export default function VpnApp() {
     }, 4000)
     return () => clearTimeout(timer)
   }, [confirmRemove, bulkConfirm])
-  const [menuFor, setMenuFor] = useState<string | null>(null)
   const subs = snap?.subs ?? []
   const [renaming, setRenaming] = useState<string | null>(null)
   const [nameDraft, setNameDraft] = useState('')
@@ -194,7 +195,12 @@ export default function VpnApp() {
     if (next && next !== old) void call({ type: 'rename_server', id, name: next }).catch(() => {})
   }
   const searchRef = useRef<HTMLInputElement>(null)
-  const testRequested = useRef(false)
+  const requests = useRef(0)
+  const lastAsk = useRef({ at: 0, one: null as string | null })
+  const stoppedAt = useRef(0)
+  useEffect(() => {
+    if (!busy && !requests.current) setAsked(NONE_ASKED)
+  }, [busy])
   const listRef = useRef<ServerListHandle>(null)
   const groupsRef = useRef<HTMLDivElement>(null)
 
@@ -221,14 +227,12 @@ export default function VpnApp() {
     if (sortBy === 'speed' && sortDelay !== 0) {
       // Measured servers by speed, then servers still being measured, then the rest. The order stays fastest first
       // or slowest first, as picked, with unmeasured servers last either way.
-      const since = testingNow?.started_at ?? 0
-      const tier = (s: Row) => (busy && testingNow?.kind === 'speed' && pending.has(s.id) && !(s.speed_at && s.speed_at > since) ? 1 : s.bps != null ? 0 : 2)
+      const tier = (s: Row) => (waitsForSpeed(asked, s) ? 1 : s.bps != null ? 0 : 2)
       r = [...r].sort((a, b) => tier(a) - tier(b) || ((b.bps ?? 0) - (a.bps ?? 0)) * sortDelay)
     } else if (sortDelay === 1) {
       // Fastest first, re-ranked as results arrive: working by delay, then servers still being tested, then the rest.
-      const since = testingNow?.started_at ?? 0
       const tier = (s: Row) => {
-        if (busy && pending.has(s.id) && !(s.tested_at && s.tested_at > since)) return 1
+        if (waitsForDelay(asked, s)) return 1
         // Servers that only answered through another VPN come after those that work on their own.
         if (s.result === 'ok' || s.result === 'slow' || s.result === 'reachable') return s.via_vpn ? 2 : 0
         return s.result === 'untested' ? 3 : 4
@@ -246,7 +250,7 @@ export default function VpnApp() {
       })
     }
     return r
-  }, [inGroup, filter, q, sortDelay, sortBy, busy, pending, testingNow?.started_at, testingNow?.kind, enginePhase, liveId])
+  }, [inGroup, filter, q, sortDelay, sortBy, asked, enginePhase, liveId])
 
   // Rows keep their place across connects, switches and state pushes, which change delays and results. The order is
   // worked out again only while a test runs, when it ends, or when the view itself changes.
@@ -323,12 +327,16 @@ export default function VpnApp() {
 
   useEffect(() => {
     onFinishRef.current = (e) => {
-      setPending(new Set())
       // Nobody asked for a background run, so it ends without a word. The list shows its results.
       if (e.background) return
       setTestsDone((n) => n + 1)
-      const one = single
-      setSingle(null)
+      const one = lastAsk.current.one
+      // Stopping also drops the tests that were waiting. One asked for after that carries on.
+      const ended = e.cancelled ? stoppedAt.current : Date.now() - 300
+      setAsked((a) => ({
+        real: e.cancelled || e.kind !== 'speed' ? askedAfter(a.real, ended) : a.real,
+        speed: e.cancelled || e.kind === 'speed' ? askedAfter(a.speed, ended) : a.speed,
+      }))
       // The list already shows the outcome, so only screen readers hear it; a toast would cover the results.
       if (e.kind === 'speed') {
         setAnnounce(e.cancelled ? t('Speed test stopped, {ok} of {total} measured', { ok: e.ok, total: e.total }) : t('Speed test finished, {ok} of {total} measured', { ok: e.ok, total: e.total }))
@@ -346,7 +354,7 @@ export default function VpnApp() {
       }
       setAnnounce(t('Test finished, {ok} of {total} work', { ok: e.ok, total: e.total }))
     }
-  }, [onFinishRef, single, snap?.servers])
+  }, [onFinishRef, snap?.servers])
 
   const runImport = (source: ImportSource) => runImports([source])
   // Several sources are added one after another and summed up in one toast.
@@ -445,11 +453,11 @@ export default function VpnApp() {
       const digit = /^(Digit|Numpad)\d$/.test(e.code) ? Number(e.code.slice(-1)) : NaN
       if (letter === 'k') {
         e.preventDefault()
-        setPaletteOpen((v) => !v)
+        setPaletteOpen(!isPaletteOpen())
         return
       }
       // An open dialog keeps the keyboard to itself.
-      if (addOpen || paletteOpen || document.querySelector('[role="dialog"]')) return
+      if (addOpen || isPaletteOpen() || document.querySelector('[role="dialog"]')) return
       const n = digit
       if (n >= 1 && n <= PAGES.length) {
         e.preventDefault()
@@ -460,7 +468,7 @@ export default function VpnApp() {
       } else if (letter === 'f' && page === 'servers') {
         e.preventDefault()
         searchRef.current?.focus()
-      } else if (letter === 't' && page === 'servers' && !busy) {
+      } else if (letter === 't' && page === 'servers') {
         e.preventDefault()
         if (picks.length) testIds(picks)
         else if (sel) testIds([sel])
@@ -473,7 +481,7 @@ export default function VpnApp() {
     }
     const paste = (e: ClipboardEvent) => {
       const el = e.target as HTMLElement | null
-      if (el && (el.closest('input, textarea, [contenteditable="true"]') || addOpen || paletteOpen || document.querySelector('[role="dialog"]'))) return
+      if (el && (el.closest('input, textarea, [contenteditable="true"]') || addOpen || isPaletteOpen() || document.querySelector('[role="dialog"]'))) return
       const text = e.clipboardData?.getData('text') ?? ''
       if (!text.trim()) {
         const img = imageOf(e.clipboardData?.items)
@@ -510,12 +518,14 @@ export default function VpnApp() {
 
   /** Says whether the test was asked for. */
   const testIds = (ids: string[] | null, kind: TestKind = 'real'): boolean => {
-    // busy turns true only when the engine reports the test, so a quick second click is held here. Picked servers
-    // (just added, say) join a test of the same kind that's already running.
-    if (testRequested.current || (busy && !ids) || (busy && testingNow?.kind !== kind)) return false
+    // A test that is already running never holds up this one: the engine runs delay tests side by side, and skips
+    // servers that are still waiting for theirs.
     const list = ids ?? inGroup.map((s) => s.id)
     if (!list.length) return false
-    setPending((p) => (busy ? new Set([...p, ...list]) : new Set(list)))
+    const at = Date.now()
+    const which = kind === 'speed' ? 'speed' : 'real'
+    setAsked((a) => ({ ...a, [which]: new Map([...a[which], ...list.map((id) => [id, at] as const)]) }))
+    lastAsk.current = { at, one: list.length === 1 ? list[0] : null }
     // One server's test says nothing about the others, so the list stays in the order it has.
     if (list.length > 1) {
       setSortBy(kind === 'speed' ? 'speed' : 'delay')
@@ -523,19 +533,22 @@ export default function VpnApp() {
     }
     if (kind === 'speed') setAnnounce(list.length === 1 ? t('Testing the download speed of 1 server') : t('Testing the download speed of {n} servers', { n: list.length }))
     else setAnnounce(list.length === 1 ? t('Testing 1 server') : t('Testing {n} servers', { n: list.length }))
-    testRequested.current = true
+    requests.current++
     call({ type: 'test', ids: group || ids ? list : null, kind, concurrency: null })
-      .catch(() => {
-        setPending(new Set())
-        setSingle(null)
-      })
+      .catch(() => setAsked((a) => ({ ...a, [which]: new Map([...a[which]].filter(([, t]) => t !== at)) })))
       .finally(() => {
-        testRequested.current = false
+        requests.current--
       })
     return true
   }
 
-  const stopTest = () => void call({ type: 'cancel_test' }).catch(() => {})
+  const stopTest = () => {
+    // The second click of a double click lands on the button that just turned into Stop.
+    if (Date.now() - lastAsk.current.at < 400) return
+    stoppedAt.current = Date.now()
+    setAsked(NONE_ASKED)
+    void call({ type: 'cancel_test' }).catch(() => {})
+  }
   // Download speed costs traffic, so it only runs when asked: on picked servers, or on every working one in view.
   const testSpeed = (ids: string[]) => testIds(ids, 'speed')
   const speedWorkingIds = useMemo(() => workingForSpeed(inGroup, liveId), [inGroup, liveId])
@@ -854,9 +867,10 @@ export default function VpnApp() {
   }
   const newIp = live?.warp && (on || changingIp) ? { running: changingIp, ip: conn?.exit?.ip ?? warpIp, run: () => void newWarpIp() } : undefined
   const protectedNow = on || switching
-  const speedRun = testingNow?.kind === 'speed'
-  const isTesting = (s: Row) => single === s.id || (busy && !speedRun && pending.has(s.id) && !(s.tested_at && s.tested_at > (testingNow?.started_at ?? 0)))
-  const isSpeedTesting = (s: Row) => busy && speedRun && pending.has(s.id) && !(s.speed_at && s.speed_at > (testingNow?.started_at ?? 0))
+  const speedRun = testingNow?.kind === 'speed' || asked.speed.size > 0
+  const isTesting = (s: Row) => waitsForDelay(asked, s)
+  const isSpeedTesting = (s: Row) => waitsForSpeed(asked, s)
+  const viewTesting = busy && inGroup.some((s) => isTesting(s) || isSpeedTesting(s))
   // The speed column shows once any server has been measured, or while a speed test runs.
   const anySpeed = useMemo(() => servers.some((s) => s.speed), [servers])
   const showSpeed = speedRun || anySpeed
@@ -924,7 +938,6 @@ export default function VpnApp() {
   const linkLost = !link.connected && snap != null
   const engineDown = !link.connected || error != null || (snap != null && !snap.core.verified)
   // A menu opened on one of several picked servers acts on all of them.
-  const menuPicks = picks.length > 1 && picks.includes(menuFor ?? '') ? picks.length : 1
   const ctx: PageCtx = {
     chosen,
     snap,
@@ -1122,24 +1135,28 @@ export default function VpnApp() {
           </span>
           {servers.length > 0 && (
             <>
-          <Tooltip>
-            <TooltipTrigger
-              render={<button className={`btn ghost test${busy ? ' busy' : ''}`} onClick={() => !engineDown && (busy ? stopTest() : testIds(null))} aria-disabled={engineDown || inGroup.length === 0} aria-describedby="hy-test-status" />}
-            >
-              {busy ? <Square size={13} aria-hidden /> : <Play size={15} aria-hidden />}
-              {busy && testingNow ? (
-                <>
+          {/* While another group is tested, this one can start too, so both buttons show. */}
+          {!viewTesting && (
+            <Tooltip>
+              <TooltipTrigger render={<button className={`btn ghost test${testingNow ? ' also' : ''}`} aria-label={group ? t('Test group') : t('Test all')} onClick={() => !engineDown && testIds(null)} aria-disabled={engineDown || inGroup.length === 0} aria-describedby="hy-test-status" />}>
+                <Play size={15} aria-hidden />
+                <span className="lbl">{group ? t('Test group') : t('Test all')}</span>
+              </TooltipTrigger>
+              <TooltipContent>{t('Real delay test through Xray for every server shown')}</TooltipContent>
+            </Tooltip>
+          )}
+          {testingNow && (
+            <Tooltip>
+              <TooltipTrigger render={<button className="btn ghost test busy" onClick={() => !engineDown && stopTest()} aria-disabled={engineDown} aria-describedby="hy-test-status" />}>
+                <Square size={13} aria-hidden />
                   <span className="num">{t('{done} of {total}', { done: testingNow.done, total: testingNow.total })}</span>
                   <span className="track" aria-hidden>
                     <i style={{ width: `${testingNow.total ? (testingNow.done / testingNow.total) * 100 : 0}%` }} />
                   </span>
-                </>
-              ) : (
-                <>{group ? t('Test group') : t('Test all')}</>
-              )}
-            </TooltipTrigger>
-            <TooltipContent>{busy ? (testingNow?.background ? t('Stop the background retest') : t('Stop the test')) : t('Real delay test through Xray for every server shown')}</TooltipContent>
-          </Tooltip>
+              </TooltipTrigger>
+              <TooltipContent>{testingNow.background ? t('Stop the background retest') : t('Stop the test')}</TooltipContent>
+            </Tooltip>
+          )}
           <Tooltip>
             <TooltipTrigger
               render={
@@ -1245,7 +1262,7 @@ export default function VpnApp() {
               {rail && groups.length > 0 && (
                 <Picker className="group-pick" aria-label={t('Group')} value={group ?? ''} onChange={(g) => setGroup(g || null)} items={[{ value: '', label: t('All groups'), meta: servers.length }, ...groups.map(([g, n]) => ({ value: g, label: g, meta: n }))]} />
               )}
-              {speedWorkingIds.length > 0 && !busy && (
+              {speedWorkingIds.length > 0 && !speedRun && (
                 <Tooltip>
                   <TooltipTrigger render={<button className="speed-all" aria-label={t('Test speed of {n} working', { n: speedWorkingIds.length })} aria-disabled={engineDown} onClick={() => !engineDown && testSpeed(speedWorkingIds)} />}>
                     <CircleGauge size={14} aria-hidden />
@@ -1354,7 +1371,7 @@ export default function VpnApp() {
                 ) : (
                   <ContextMenu
                     onOpenChange={(open) => {
-                      if (!open) setMenuFor(null)
+                      if (!open) setMenuRow(null)
                     }}
                   >
                     <ServerList
@@ -1372,55 +1389,63 @@ export default function VpnApp() {
                       isMeasuring={isSpeedTesting}
                       onKeyDown={onKey}
                       onMenu={(id) => {
-                        setMenuFor(id)
-                        if (id) setSel(id)
+                        setMenuRow(id)
+                        // The menu first: selecting the row draws the list and the details again.
+                        if (id) startTransition(() => setSel(id))
                       }}
                       pick={pickRow}
                       connect={(id) => connect(id, { fromList: true })}
                       stop={stop}
                     />
-                    <ServerMenu
-                      server={menuFor ? byId.get(menuFor) : undefined}
-                      live={protectedNow && liveId === menuFor}
-                      connected={protectedNow}
-                      busy={menuFor != null && byId.has(menuFor) && isTesting(byId.get(menuFor)!)}
-                      onConnect={(id) => connect(id)}
-                      onDisconnect={stop}
-                      onTest={(id) => testIds(menuPicks > 1 ? picks : [id])}
-                      onSpeed={(id) => testSpeed(menuPicks > 1 ? picks : [id])}
-                      speedBusy={busy}
-                      picked={menuPicks}
-                      onRename={(s) => {
-                        setNameDraft(s.name)
-                        setRenaming(s.id)
+                    <MenuRow>
+                      {(menuFor) => {
+                        const menuPicks = picks.length > 1 && picks.includes(menuFor ?? '') ? picks.length : 1
+                        return (
+                          <ServerMenu
+                            server={menuFor ? byId.get(menuFor) : undefined}
+                            live={protectedNow && liveId === menuFor}
+                            connected={protectedNow}
+                            busy={menuFor != null && byId.has(menuFor) && isTesting(byId.get(menuFor)!)}
+                            onConnect={(id) => connect(id)}
+                            onDisconnect={stop}
+                            onTest={(id) => testIds(menuPicks > 1 ? picks : [id])}
+                            onSpeed={(id) => testSpeed(menuPicks > 1 ? picks : [id])}
+                            speedBusy={menuFor != null && byId.has(menuFor) && isSpeedTesting(byId.get(menuFor)!)}
+                            picked={menuPicks}
+                            onRename={(s) => {
+                              setNameDraft(s.name)
+                              setRenaming(s.id)
+                            }}
+                            onSignIn={(s) => setAuthFor({ id: s.id, name: s.name, then: false })}
+                            onTrust={(s) => setTrustFor({ id: s.id, name: s.name })}
+                            onCleanIp={(s) => setCleanFor({ id: s.id, name: s.name })}
+                            onCopyLink={(id) => void copyLinks(call, sharePicks(id)).catch(() => {})}
+                            onShowQr={(id) => setQrFor(sharePicks(id))}
+                            shareCount={picks.length > 1 && picks.includes(menuFor ?? '') ? picks.filter((id) => servers.some((x) => x.id === id && canShare(x))).length : 1}
+                            onEditLink={(s) => setEditFor({ id: s.id, name: s.name, group: s.group })}
+                            onWarp={(server) => setWarpFor({ server, find: false })}
+                            onWarpFind={(server) => setWarpFor({ server, find: true })}
+                            onNewIp={newIp && !changingIp ? newIp.run : undefined}
+                            onShowGroup={(g) => setGroup(g)}
+                            onRemove={(id) => (menuPicks > 1 ? removeAllPicked() : removeOne(id))}
+                            onTestAll={() => testIds(null)}
+                            failedCount={busy ? 0 : failedIds.length}
+                            onRemoveFailed={askRemoveFailed}
+                            onAdd={() => setAddOpen(true)}
+                          />
+                        )
                       }}
-                      onSignIn={(s) => setAuthFor({ id: s.id, name: s.name, then: false })}
-                      onTrust={(s) => setTrustFor({ id: s.id, name: s.name })}
-                      onCleanIp={(s) => setCleanFor({ id: s.id, name: s.name })}
-                      onCopyLink={(id) => void copyLinks(call, sharePicks(id)).catch(() => {})}
-                      onShowQr={(id) => setQrFor(sharePicks(id))}
-                      shareCount={picks.length > 1 && picks.includes(menuFor ?? '') ? picks.filter((id) => servers.some((x) => x.id === id && canShare(x))).length : 1}
-                      onEditLink={(s) => setEditFor({ id: s.id, name: s.name, group: s.group })}
-                      onWarp={(server) => setWarpFor({ server, find: false })}
-                      onWarpFind={(server) => setWarpFor({ server, find: true })}
-                      onNewIp={newIp && !changingIp ? newIp.run : undefined}
-                      onShowGroup={(g) => setGroup(g)}
-                      onRemove={(id) => (menuPicks > 1 ? removeAllPicked() : removeOne(id))}
-                      onTestAll={() => testIds(null)}
-                      failedCount={busy ? 0 : failedIds.length}
-                      onRemoveFailed={askRemoveFailed}
-                      onAdd={() => setAddOpen(true)}
-                    />
+                    </MenuRow>
                   </ContextMenu>
                 )}
                 {picks.length > 0 && (
                   <div className="bulk" role="toolbar" aria-label={selectedText(picks.length)}>
                     <b>{t('{n} selected', { n: picks.length })}</b>
-                    <button className="btn ghost" disabled={busy} onClick={() => testIds(picks)} aria-label={t('Test')}>
+                    <button className="btn ghost" onClick={() => testIds(picks)} aria-label={t('Test')}>
                       <Play size={14} aria-hidden />
                       <span className="bl">{t('Test')}</span>
                     </button>
-                    <button className="btn ghost" disabled={busy} onClick={() => testSpeed(picks)} aria-label={t('Speed')} title={t('Downloads through each server, one at a time.')}>
+                    <button className="btn ghost" onClick={() => testSpeed(picks)} aria-label={t('Speed')} title={t('Downloads through each server, one at a time.')}>
                       <CircleGauge size={14} aria-hidden />
                       <span className="bl">{t('Speed')}</span>
                     </button>
@@ -1514,14 +1539,11 @@ export default function VpnApp() {
                       {/* Always here, under Connect, so the panel doesn't jump between servers. */}
                       <button
                         className="cta cta2"
-                        aria-disabled={busy || engineDown}
-                        onClick={() => {
-                          if (busy || engineDown) return
-                          if (testIds([cur.id])) setSingle(cur.id)
-                        }}
+                        aria-disabled={isTesting(cur) || engineDown}
+                        onClick={() => !isTesting(cur) && !engineDown && testIds([cur.id])}
                       >
-                        {single === cur.id ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Play size={16} aria-hidden />}
-                        {single === cur.id ? t('Testing…') : cur.result === 'untested' ? t('Test this server') : t('Test again')}
+                        {isTesting(cur) ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Play size={16} aria-hidden />}
+                        {isTesting(cur) ? t('Testing…') : cur.result === 'untested' ? t('Test this server') : t('Test again')}
                       </button>
 
                       {on && liveId === cur.id && (
@@ -1557,7 +1579,7 @@ export default function VpnApp() {
                           {cur.speedReason && <p className="via-note">{speedReason(cur.speedReason)}</p>}
                           {cur.speed_at != null && <div className="kv"><span>{t('Speed tested')}</span><span>{ago(cur.speed_at)}</span></div>}
                         </div>
-                        <button className="btn ghost small speed-btn" disabled={busy || engineDown || (cur.vpn_only && !(protectedNow && liveId === cur.id))} onClick={() => testSpeed([cur.id])}>
+                        <button className="btn ghost small speed-btn" disabled={isSpeedTesting(cur) || engineDown || (cur.vpn_only && !(protectedNow && liveId === cur.id))} onClick={() => testSpeed([cur.id])}>
                           {isSpeedTesting(cur) ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <CircleGauge size={13} aria-hidden />}
                           {isSpeedTesting(cur) ? t('Measuring…') : t('Test download speed')}
                         </button>
@@ -1602,8 +1624,6 @@ export default function VpnApp() {
         )}
       </main>
       <Palette
-        open={paletteOpen}
-        onOpenChange={setPaletteOpen}
         servers={servers}
         liveId={liveId}
         phase={phase}
@@ -1611,6 +1631,10 @@ export default function VpnApp() {
         fastest={fastestWorking}
         next={chosen}
         go={setPage}
+        openSetting={(id) => {
+          openSettingsAt(id)
+          setPage('settings')
+        }}
         connect={(id, opts) => connect(id, opts)}
         disconnect={stop}
         testAll={() => testIds(null)}
@@ -1620,7 +1644,7 @@ export default function VpnApp() {
         speedWorking={() => testSpeed(speedWorkingIds)}
         workingCount={speedWorkingIds.length}
         newIp={newIp && !changingIp ? newIp.run : undefined}
-        busy={busy}
+        busy={speedRun}
         failedCount={busy ? 0 : failedIds.length}
         removeFailed={askRemoveFailed}
         addServers={() => setAddOpen(true)}
