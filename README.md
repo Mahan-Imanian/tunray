@@ -411,13 +411,13 @@ with their certificates and keys inline or picked together with the file.
 
 | Servers after a test | Overview while connected |
 |---|---|
-| ![The server list after a test, sorted by delay, connected to the fastest server](docs/screenshots/servers.png) | ![The overview page with the route, server counts, top sites and local ports](docs/screenshots/overview.png) |
+| ![The server list after a test, sorted by delay, connected to the fastest server](docs/screenshots/servers.png)<br><sub>Fastest first, with failed servers marked.</sub> | ![The overview page with the route, server counts, top sites and local ports](docs/screenshots/overview.png)<br><sub>Your route, top sites and local ports in one place.</sub> |
 | **Add servers** | **Server menu** |
-| ![The Add servers window, recognising three pasted example links](docs/screenshots/add.png) | ![The right-click menu on a server](docs/screenshots/menu.png) |
+| ![The Add servers window, recognising three pasted example links](docs/screenshots/add.png)<br><sub>Paste links and TunRay recognises them.</sub> | ![The right-click menu on a server](docs/screenshots/menu.png)<br><sub>Switch, test, rename or remove with a right-click.</sub> |
 | **Activity** | **Rules** |
-| ![Every site reached this session, with its route and the rule that matched](docs/screenshots/activity.png) | ![The rules page with a site rule, a Telegram app rule and the Iranian sites preset, with the app picker open](docs/screenshots/rules.png) |
+| ![Every site reached this session, with its route and the rule that matched](docs/screenshots/activity.png)<br><sub>Every site, the route it took and the rule that sent it.</sub> | ![The rules page with a site rule, a Telegram app rule and the Iranian sites preset, with the app picker open](docs/screenshots/rules.png)<br><sub>Pick an app or a site, or use a preset.</sub> |
 | **Settings** | **Persian, right to left** |
-| ![Settings showing subscriptions and local ports](docs/screenshots/settings.png) | ![The server list in Persian](docs/screenshots/persian.png) |
+| ![Settings showing subscriptions and local ports](docs/screenshots/settings.png)<br><sub>Subscriptions and local ports.</sub> | ![The server list in Persian](docs/screenshots/persian.png)<br><sub>The whole layout is mirrored.</sub> |
 
 All from the real app. The demo and the Rules page use the local test servers
 from [benchmarks/](benchmarks/), and the other screenshots use public test
