@@ -83,13 +83,28 @@ class ServersTest {
 
     @Test
     fun `Fastest comes first in Quick switch once connected`() {
-        val all = (1..9).map { server("Server $it", 60 + it) }
+        val lands = listOf("DE", "NL", "FI", "SE", "FR", "GB", "US", "JP", "TR")
+        val all = lands.mapIndexed { i, land -> server("Server ${i + 1}", 61 + i).copy(country = land) }
         var h by mutableStateOf(app.tunray.android.ui.HomeState(Snapshot(all), Status.Off, app.tunray.android.vpn.Link.Wifi))
         compose.setContent { TunRayTheme(false) { app.tunray.android.ui.Frame(model) { wide -> app.tunray.android.ui.HomeContent(model, wide, h) } } }
         compose.waitForIdle()
         h = h.copy(s = Snapshot(all, conn = Conn(Phase.On, "Server 1", since = System.currentTimeMillis())), status = Status.On)
         compose.waitForIdle()
         assertTrue(compose.onNodeWithContentDescription("Fastest server", substring = true).getUnclippedBoundsInRoot().left.value >= 0f)
+    }
+
+    @Test
+    fun `the traffic shows as soon as it is connected`() {
+        val all = listOf(server("Server 1", 60))
+        fun home(phase: Phase, status: Status) = app.tunray.android.ui.HomeState(Snapshot(all, conn = Conn(phase, "Server 1", since = System.currentTimeMillis())), status, app.tunray.android.vpn.Link.Wifi)
+        var h by mutableStateOf(home(Phase.Connecting, Status.Connecting))
+        compose.mainClock.autoAdvance = false
+        compose.setContent { TunRayTheme(false) { app.tunray.android.ui.Frame(model) { wide -> app.tunray.android.ui.HomeContent(model, wide, h) } } }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.onNodeWithContentDescription("Download", substring = true).assertDoesNotExist()
+        h = home(Phase.On, Status.On)
+        compose.mainClock.advanceTimeBy(300)
+        compose.onNodeWithContentDescription("Download", substring = true).assertExists()
     }
 
     @Test

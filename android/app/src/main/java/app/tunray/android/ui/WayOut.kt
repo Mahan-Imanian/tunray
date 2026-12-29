@@ -4,11 +4,6 @@
 package app.tunray.android.ui
 
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -21,10 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,45 +27,38 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import app.tunray.android.Prefs
 import app.tunray.android.R
 import app.tunray.android.engine.Server
 
 /** What the way from the phone to the internet is doing. */
-internal enum class Links { Making, Made, Lost, Offline }
+internal enum class Links { Making, Lost, Offline }
 
 /**
  * The phone, the server and the internet, with the two links between them. A light goes along them while they are being
- * made, they fill up once traffic gets through, and the first one is broken when it doesn't.
+ * made, and the first one is broken when nothing gets through.
  */
 @Composable
 internal fun WayOut(way: Links, server: Server?, country: String?) {
-    val still by Prefs.reduceMotion.collectAsState()
-    val filled = remember { Animatable(0f) }
-    LaunchedEffect(way) { filled.animateTo(if (way == Links.Made) 1f else 0f, if (still) snap() else tween(750, easing = FastOutSlowInEasing)) }
-    val full = filled.value
     val run = pulse(1400, 300, way == Links.Making)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-        Stop(R.drawable.ic_device_phone_mobile, full > .02f)
-        Link(way, 0, { run?.value }) { full }
-        Stop(server?.let(::signOf) ?: R.drawable.ic_server_stack, full >= .5f, country.takeIf { server != null })
-        Link(way, 1, { run?.value }) { full }
-        Stop(R.drawable.ic_globe_alt, full >= .98f)
+        Stop(R.drawable.ic_device_phone_mobile)
+        Link(way, 0) { run?.value }
+        Stop(server?.let(::signOf) ?: R.drawable.ic_server_stack, country.takeIf { server != null })
+        Link(way, 1) { run?.value }
+        Stop(R.drawable.ic_globe_alt)
     }
 }
 
 @Composable
-private fun Stop(@DrawableRes icon: Int, reached: Boolean, country: String? = null) {
+private fun Stop(@DrawableRes icon: Int, country: String? = null) {
     val scheme = MaterialTheme.colorScheme
-    val ground by animateColorAsState(if (reached) scheme.primary else scheme.surfaceContainerHighest, tween(220), label = "stop")
-    val ink by animateColorAsState(if (reached) scheme.onPrimary else scheme.onSurface, tween(220), label = "stop ink")
-    Box(Modifier.size(grown(30.dp)).clip(CircleShape).background(ground), Alignment.Center) {
-        if (country != null) Flag(country, grown(20.dp)) else Glyph(icon, size = 18.dp, tint = ink)
+    Box(Modifier.size(grown(30.dp)).clip(CircleShape).background(scheme.surfaceContainerHighest), Alignment.Center) {
+        if (country != null) Flag(country, grown(20.dp)) else Glyph(icon, size = 18.dp, tint = scheme.onSurface)
     }
 }
 
 @Composable
-private fun RowScope.Link(way: Links, index: Int, run: () -> Float?, full: () -> Float) {
+private fun RowScope.Link(way: Links, index: Int, run: () -> Float?) {
     val scheme = MaterialTheme.colorScheme
     val slow = LocalInk.current.slow
     Canvas(Modifier.weight(1f).height(16.dp)) {
@@ -99,7 +84,5 @@ private fun RowScope.Link(way: Links, index: Int, run: () -> Float?, full: () ->
             val to = at(head.coerceIn(0f, 1f))
             drawLine(Brush.linearGradient(listOf(scheme.primary.copy(alpha = 0f), scheme.primary), at(head - .5f), at(head)), from, to, wide, StrokeCap.Round)
         }
-        val filled = (full() * 2 - index).coerceIn(0f, 1f)
-        if (filled > 0f) line(0f, filled, scheme.primary)
     }
 }

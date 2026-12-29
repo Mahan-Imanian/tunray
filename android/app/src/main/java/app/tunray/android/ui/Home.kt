@@ -485,14 +485,9 @@ internal fun Clock(since: Long, color: Color = MaterialTheme.colorScheme.onSurfa
 @Composable
 private fun Middle(model: AppModel, h: HomeState, focus: Focus, problem: Message?, modifier: Modifier) {
     val race = rememberRace(h.race)
-    val before = remember { arrayOf(h.status) }
-    // The way to the internet is seen to close before the traffic takes its place.
-    var closing by remember(h.status) { mutableStateOf(h.status == Status.On && (before[0] == Status.Connecting || before[0] == Status.Reconnecting)) }
-    LaunchedEffect(h.status) {
-        before[0] = h.status
-        if (closing) delay(CLOSED)
-        closing = false
-    }
+    // Once a server is being connected to, who won the test is old news.
+    val told = remember { booleanArrayOf(false) }
+    if (h.race != null) told[0] = false else if (h.status == Status.Connecting) told[0] = true
     val scan = h.s.warpScan?.takeIf { it.running && (h.status == Status.Off || h.status == Status.Blocked) && (!it.background || it.repair != null && problem != null) }
     val searched = remember { arrayOf(scan) }
     if (scan != null) searched[0] = scan
@@ -500,9 +495,7 @@ private fun Middle(model: AppModel, h: HomeState, focus: Focus, problem: Message
         scan != null -> 6
         problem != null -> 0
         model.speedShown && h.status == Status.On -> 1
-        // Once a server is being connected to, its way is worth more than who won the test.
-        race != null && (h.race != null || h.status != Status.Connecting && !closing) -> 5
-        closing -> 4
+        race != null && !told[0] -> 5
         h.status == Status.On -> 2
         h.status == Status.Off -> 3
         else -> 4
@@ -528,8 +521,6 @@ internal val SLOT = 92.dp
 
 @Composable
 private fun Card(modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(20.dp), content: @Composable BoxScope.() -> Unit) =
-private const val CLOSED = 1600L
-
     Box(modifier.heightIn(min = SLOT).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer), content = content)
 
 @Composable
@@ -603,12 +594,10 @@ private fun Fact(label: String, sign: (@Composable () -> Unit)?, value: String, 
 @Composable
 private fun Progress(h: HomeState, focus: Focus) {
     val began = remember(focus.shown?.id) { System.currentTimeMillis() }
-    val (title, note) = if (made) t("Your traffic goes through {name}", "name" to (focus.name ?: t("Fastest server"))) to null else waiting(h, focus, secondsSince(began))
-    val made = h.status == Status.On
+    val (title, note) = waiting(h, focus, secondsSince(began))
     val way = when {
         h.link == Link.None -> Links.Offline
         h.status == Status.Reconnecting -> Links.Lost
-        made -> Links.Made
         else -> Links.Making
     }
     Card(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
@@ -617,7 +606,7 @@ private fun Progress(h: HomeState, focus: Focus) {
             Column {
                 val large = largeText()
                 Text(title, style = MaterialTheme.typography.titleSmall, maxLines = if (large) 3 else 1, overflow = TextOverflow.Ellipsis)
-                if (note != null) Prose(note, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = if (large) 4 else 2, overflow = TextOverflow.Ellipsis)
+                Prose(note, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = if (large) 4 else 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
