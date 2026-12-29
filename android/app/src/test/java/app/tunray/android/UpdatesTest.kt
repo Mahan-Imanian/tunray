@@ -21,6 +21,7 @@ import app.tunray.android.engine.Engine
 import app.tunray.android.engine.Snapshot
 import app.tunray.android.engine.json
 import app.tunray.android.ui.MainActivity
+import app.tunray.android.vpn.BootReceiver
 import java.io.File
 import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
@@ -129,6 +130,14 @@ class UpdatesTest {
         val session = context.packageManager.packageInstaller.mySessions.single().sessionId
         Updates.answered(context, Intent().putExtra(PackageInstaller.EXTRA_SESSION_ID, session).putExtra(PackageInstaller.EXTRA_STATUS, status).putExtra(Intent.EXTRA_INTENT, Intent("confirm")))
         idle()
+    }
+
+    @Test fun `the used file is removed after an update`() {
+        val used = File(context.filesDir, "engine/update/TunRay_9.0.0_android-universal.apk")
+        used.parentFile!!.mkdirs()
+        used.writeText("apk")
+        BootReceiver().onReceive(context, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+        assertTrue(!used.exists())
     }
 
     @Test fun `a new version is downloaded and ready`() {
