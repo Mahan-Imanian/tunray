@@ -84,6 +84,8 @@ The Android app also contains:
 - A table of the country each IPv4 address is in, made from
   [geo-whois-asn-country](https://github.com/sapics/ip-location-db) 2.3.2026061719 (CC0 1.0) and
   [iptoasn.com](https://iptoasn.com) data (public domain).
+- The [Buy Me a Coffee](https://buymeacoffee.com) button, unchanged. The name and logo belong to Buy Me a Coffee, and
+  TunRay's licence doesn't cover them.
 
 The country flags in the Windows app are from [flag-icons](https://github.com/lipis/flag-icons) 7.9.0, MIT License, Copyright (c) 2013
 Panayiotis Lipiridis.

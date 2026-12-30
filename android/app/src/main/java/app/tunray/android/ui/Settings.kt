@@ -17,9 +17,12 @@ import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,12 +33,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -53,12 +58,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.tunray.android.I18n
 import app.tunray.android.Lang
@@ -255,6 +263,8 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
                 SettingRow(t("Privacy"), note = t("What the app does on its own, in plain words."), icon = R.drawable.ic_lock_closed) { model.pages += Page.Privacy }
                 SettingRow(t("Licences"), note = t("Free to use and share. Not for products that compete with it."), icon = R.drawable.ic_scale) { model.pages += Page.Licences }
             }
+            Spacer(Modifier.height(12.dp))
+            SupportCard { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, DONATE.toUri())) }.onFailure { model.say(t("This device can't open web pages"), Tone.Bad) } }
             }
             Spacer(Modifier.height(24.dp + roomBelow()))
         }
@@ -286,6 +296,25 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
             SettingRow(t("Replace everything"), note = t("Your current servers, subscriptions and rules are removed"), icon = R.drawable.ic_arrow_uturn_left, danger = true, onClick = { restoring = null; replacing = data })
             }
         }
+    }
+}
+
+private const val DONATE = "https://buymeacoffee.com/mahan.imanian"
+
+/** Asks once, at the end of Settings, and nowhere else. */
+@Composable
+internal fun SupportCard(onOpen: () -> Unit) {
+    val press = remember { MutableInteractionSource() }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(20.dp), Arrangement.spacedBy(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(t("Support TunRay"), style = MaterialTheme.typography.titleMedium)
+            Prose(t("TunRay is free. If it helps you, you can buy its developer a coffee."), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        // Buy Me a Coffee's own button, shown as they made it.
+        Image(
+            painterResource(R.drawable.buy_me_a_coffee), t("Buy me a coffee"),
+            Modifier.squish(press).size(178.dp, 50.dp).clip(RoundedCornerShape(7.dp)).clickable(press, LocalIndication.current, role = Role.Button, onClick = onOpen),
+        )
     }
 }
 

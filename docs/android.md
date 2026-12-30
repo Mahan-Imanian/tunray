@@ -160,6 +160,8 @@ transport, address and port you choose, without looking.
 - **Settings › Local ports** opens a SOCKS5 and an HTTP port for other apps, with
   a password unless you turn that off, and can share them with devices on the
   same Wi-Fi or hotspot. It's off at first.
+- **Settings › Support TunRay**, at the end of the page, opens the developer's Buy Me
+  a Coffee page in the browser.
 - **Settings › Privacy** says what TunRay sends, to whom and when.
 - On a tablet, a server's details stay open next to the list.
 - **Settings › Activity** lists the sites your apps reached, and can show only

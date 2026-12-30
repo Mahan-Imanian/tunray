@@ -403,5 +403,8 @@
   "Check": "Отбор",
   "Data": "Данные",
   "{n} tried": "Проверено: {n}",
-  "Highest number in the name first": "Сначала больший номер в названии"
+  "Highest number in the name first": "Сначала больший номер в названии",
+  "Support TunRay": "Поддержать TunRay",
+  "TunRay is free. If it helps you, you can buy its developer a coffee.": "TunRay бесплатный. Если он вам помогает, можно угостить разработчика кофе.",
+  "Buy me a coffee": "Угостить кофе"
 }

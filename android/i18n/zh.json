@@ -399,5 +399,8 @@
   "Check": "检查",
   "Data": "数据",
   "{n} tried": "已尝试 {n} 个",
-  "Highest number in the name first": "名称中编号最大的在前"
+  "Highest number in the name first": "名称中编号最大的在前",
+  "Support TunRay": "支持 TunRay",
+  "TunRay is free. If it helps you, you can buy its developer a coffee.": "TunRay 免费。如果它对你有帮助，可以请开发者喝杯咖啡。",
+  "Buy me a coffee": "请我喝杯咖啡"
 }

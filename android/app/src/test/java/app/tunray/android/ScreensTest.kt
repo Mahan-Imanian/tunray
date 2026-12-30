@@ -17,8 +17,12 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
@@ -326,6 +330,17 @@ class ScreensTest(private val name: String, private val size: String, private va
     @Test fun settings() {
         model.open(Tab.Settings)
         shot("settings") { SettingsContent(model, JsonObject(mapOf("retest_minutes" to JsonPrimitive(15))), OwnSettings(onBoot = true), "26.11.9") }
+    }
+
+    @Test fun support() {
+        model.open(Tab.Settings)
+        compose.setContent { TunRayTheme(dark) { Frame(model) { wide -> androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.oneColumn(wide, model.tab.name)) { SettingsContent(model, JsonObject(emptyMap()), OwnSettings(), "26.11.9") } } } }
+        compose.onNodeWithContentDescription(t("Buy me a coffee")).performScrollTo()
+        // The bar at the bottom lies over the page, so it has to go all the way, from above the bar.
+        repeat(3) { compose.onRoot().performTouchInput { swipeUp(height * .7f, height * .2f) } }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/screens/$name-support.png")
+        check("support")
     }
 
     @Test fun update() {
