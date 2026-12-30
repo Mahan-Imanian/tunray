@@ -8,7 +8,7 @@ const SPRING = { type: 'spring' as const, visualDuration: 0.25, bounce: 0.1 }
 
 type Item<T extends string> = { value: T; label: ReactNode; count?: number; tone?: 'error' }
 
-function arrows<T extends string>(e: KeyboardEvent, items: Item<T>[], value: T, onChange: (v: T) => void) {
+export function arrows<T extends string>(e: KeyboardEvent, items: Item<T>[], value: T, onChange: (v: T) => void) {
   if (!['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown'].includes(e.key)) return
   e.preventDefault()
   const i = items.findIndex((x) => x.value === value)

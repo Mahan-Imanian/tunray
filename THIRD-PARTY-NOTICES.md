@@ -107,6 +107,8 @@ The Android app also contains:
   [geo-whois-asn-country](https://github.com/sapics/ip-location-db) 2.3.2026061719 (CC0 1.0) and
   [iptoasn.com](https://iptoasn.com) data (public domain).
 
+The map in the Windows app is the same Natural Earth map, from the same world-atlas version.
+
 The country flags in the Windows app are from [flag-icons](https://github.com/lipis/flag-icons) 7.9.0, MIT License, Copyright (c) 2013
 Panayiotis Lipiridis.
 

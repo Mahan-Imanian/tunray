@@ -4,7 +4,7 @@
 import { Suspense, lazy, startTransition, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { Toaster, toast } from 'sonner'
-import { AlertTriangle, CheckCircle2, Copy, Info, XCircle, ArrowDown, ArrowUp, ChevronsUpDown, ClipboardPaste, Cloud, CircleGauge, Database, Globe, LayoutDashboard, Link2, Loader2, Play, Plus, Power, ScrollText, Search, SearchX, Square, Trash2, X, Pencil, RefreshCw, Rss } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Copy, Info, XCircle, ArrowDown, ArrowUp, ChevronsUpDown, CircleGauge, Globe, LayoutDashboard, Link2, Loader2, Play, Plus, Power, ScrollText, Search, SearchX, Square, Trash2, X, Pencil, RefreshCw, Rss } from 'lucide-react'
 import { ArrowsRightLeftIcon, Cog6ToothIcon, ServerStackIcon, SignalIcon } from '@heroicons/react/24/outline'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { CSS } from './style'
@@ -29,6 +29,7 @@ import { turnOnVpn, vpnServiceReady } from './vpnService'
 import { Fit } from './Fit'
 import { useRail } from './useNarrow'
 import { ServerMenu } from './ServerMenu'
+import { FirstRun } from './FirstRun'
 import { AddDialog, type Source } from './AddDialog'
 import { UpdateOutcome, UpdatePill } from './UpdateUI'
 import { fileSource, imageOf, importable, sourceFor } from './importing'
@@ -1112,12 +1113,14 @@ export default function VpnApp() {
         <header className="bar">
           <div>
             <h1>{group ?? t('Servers')}</h1>
-            <div className="sub">
-              {t('{n} servers, {working} working, {failed} failed', { n: inGroup.length, working: counts.working, failed: counts.failed })}
-            </div>
+            {servers.length > 0 && (
+              <div className="sub">
+                {t('{n} servers, {working} working, {failed} failed', { n: inGroup.length, working: counts.working, failed: counts.failed })}
+              </div>
+            )}
           </div>
           <div style={{ flex: 1 }} />
-          <label className="search">
+          <label className="search" hidden={!servers.length}>
             <Search size={15} aria-hidden />
             <input ref={searchRef} aria-keyshortcuts={ariaKeys('Control+F')} title={q ? undefined : keys('Ctrl F')} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQ('')} placeholder={t('Search servers')} aria-label={t('Search servers')} />
             {q && (
@@ -1209,7 +1212,11 @@ export default function VpnApp() {
         </header>
 
         {servers.length === 0 && snap ? (
-          <Onboarding
+          <FirstRun
+            home={snap.home_country ?? null}
+            call={call}
+            onImport={runImport}
+            onImage={(image) => void importQr(image)}
             onPick={(src) => {
               setAddSource(src)
               setAddOpen(true)
@@ -1739,43 +1746,6 @@ export default function VpnApp() {
         initialSource={addSource} onImport={runImport} onFiles={importFiles} demo={kind === 'demo'} call={call} servers={servers} hasSubs={subs.length > 0} onConnect={connect} />
       <WarpSetupToast servers={servers} selected={selPick} onConnect={connect} onPick={reveal} onOpen={openWarpSetup} />
       <UpdateOutcome call={call} engineReady={link.connected && snap != null} vpn={modeOf(conn) === 'vpn'} />
-    </div>
-  )
-}
-
-function Onboarding({ onPick }: { onPick: (source: Source) => void }) {
-  return (
-    <div className="onb">
-      <div className="onb-mark" aria-hidden>
-        <img src={logo} alt="" width={44} height={44} />
-        <span className="wm">TunRay</span>
-      </div>
-      <h2>{t('Add your servers')}</h2>
-      <p>{t('TunRay connects through servers. Paste share links or a subscription URL, bring over what you already use in another app, or let TunRay set up WARP for you.')}</p>
-      <div className="onb-grid">
-        <button className="onb-card" onClick={() => onPick('warp')}>
-          <Cloud size={20} aria-hidden />
-          <span className="t">{t('No servers yet?')}</span>
-          <span className="d">{t("Use WARP, Cloudflare's free VPN. TunRay finds what works on your internet.")}</span>
-        </button>
-        <button className="onb-card" onClick={() => onPick('paste')}>
-          <ClipboardPaste size={20} aria-hidden />
-          <span className="t">{t('Paste links')}</span>
-          <span className="d">
-            <bdi dir="ltr">vless://, vmess://, trojan://, ss://</bdi>
-          </span>
-        </button>
-        <button className="onb-card" onClick={() => onPick('paste')}>
-          <Globe size={20} aria-hidden />
-          <span className="t">{t('Subscription URL')}</span>
-          <span className="d">{t('An https:// link from your provider. Updates keep your test results.')}</span>
-        </button>
-        <button className="onb-card" onClick={() => onPick('apps')}>
-          <Database size={20} aria-hidden />
-          <span className="t">{t('Import from another app')}</span>
-          <span className="d">{t('Your servers and groups from v2rayN or NekoRay. The other app is only read, never changed.')}</span>
-        </button>
-      </div>
     </div>
   )
 }

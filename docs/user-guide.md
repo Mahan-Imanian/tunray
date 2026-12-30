@@ -57,6 +57,10 @@ files. Your servers and settings are kept.
 
 ## Add servers
 
+With no servers yet, **Servers** shows one field for links and subscription
+addresses. The map beside it shows your country, and the countries named in the
+links you paste, before you add them.
+
 TunRay doesn't come with servers. Bring your own, or links from a provider.
 Press **Add servers** (or <kbd>Ctrl</kbd> <kbd>V</kbd> anywhere) and pick where
 they are:
@@ -394,7 +398,7 @@ version.
 
 ## Choose who uses the connection
 
-Pick one in the sidebar:
+Click the mode in the sidebar and pick one:
 
 | Mode | What goes through the server | Notes |
 |---|---|---|
@@ -804,7 +808,7 @@ until you set them.
 Click the field, then press the keys. A shortcut needs <kbd>Ctrl</kbd>,
 <kbd>Alt</kbd> or <kbd>Win</kbd> together with another key, for example
 <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>V</kbd>. <kbd>Esc</kbd> cancels and
-**Clear** turns a shortcut off. If another app already uses those keys,
+The cross beside a shortcut turns it off. If another app already uses those keys,
 TunRay says so and keeps the old ones. If another app takes them before
 TunRay starts, the shortcut stays off and Settings says why. Setting it again,
 with other keys or the same ones once that app is closed, turns it back on. Some keys that Windows keeps for itself, such as

@@ -28,6 +28,9 @@ export function countryOf(name: string): string | null {
   return null
 }
 
+/** The country a server's name spells out in English, such as Germany 1. */
+export const countryNamed = (name: string) => COUNTRIES.find((c) => new RegExp(`(?<!\\p{L}|New )${EN.of(c)}(?!\\p{L})`, 'iu').test(name)) ?? null
+
 /** What people type for a country: its code, its English name and other common names. */
 export const countryTerms = (code: string) => `${code} ${EN.of(code) ?? ''} ${MORE_NAMES[code] ?? ''}`
 

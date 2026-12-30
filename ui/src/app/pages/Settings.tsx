@@ -8,7 +8,7 @@ import { ERROR_MS } from '../notify'
 import { isTauri, openLink, revealReport, setAutostart, setTraySpeed } from '../backend'
 import { UpdateCard } from '../UpdateUI'
 import { useUpdates } from '../updates'
-import { Cable, Check, Cpu, EyeOff, FileDown, Gauge, Heart, Info, Keyboard, Lock, Minus, Monitor, Plug, Route, Rss, ShieldCheck, SlidersHorizontal, Waypoints } from 'lucide-react'
+import { Archive, Cable, Check, ChevronRight, Cloud, Copy, Cpu, ExternalLink, EyeOff, FileDown, Gauge, Globe, Heart, HeartPulse, Info, Keyboard, Languages, Lock, MapPin, Minus, Monitor, Plug, RefreshCw, Route, Rss, ShieldCheck, SlidersHorizontal, Unplug, Waypoints, Zap } from 'lucide-react'
 import { Choice, StateGlyph } from '../controls'
 import { MODE_LABEL, modeOf, type PageCtx } from './common'
 import { Picker } from '../Picker'
@@ -321,69 +321,83 @@ function Slider({ label, value, min, max, display, onCommit, disabled }: { label
   )
 }
 
-/** What TunRay sends on its own and what it keeps, by when it happens. */
+type Way = 'here' | 'server' | 'own' | 'every'
+const WAY: Record<Way, { Icon: typeof Lock; label: () => string }> = {
+  here: { Icon: Lock, label: () => t('Stays here') },
+  server: { Icon: ShieldCheck, label: () => t('Over your server') },
+  own: { Icon: Globe, label: () => t('Over your own internet') },
+  every: { Icon: Route, label: () => t('Over every route') },
+}
+
+/** What TunRay sends on its own and what it keeps, by when it happens, each with the way it goes. */
 function PrivacyFacts() {
-  const facts: [string, [string, SettingsPage?][]][] = [
+  const facts: [string, { Icon: typeof Lock; name: string; text: string; way: Way; page?: SettingsPage }[]][] = [
     [
       t('On this PC'),
       [
-        [t('Live speeds are counted on this PC from Xray, which serves them only to this computer.')],
-        [t('Copied logs hide IP addresses unless you turn that off.')],
-        [t("A backup file holds your servers' passwords in plain text. TunRay only writes it when you ask, and never sends it anywhere.")],
+        { Icon: Gauge, name: t('Live speeds'), text: t('Live speeds are counted on this PC from Xray, which serves them only to this computer.'), way: 'here' },
+        { Icon: Copy, name: t('Copied logs'), text: t('Copied logs hide IP addresses unless you turn that off.'), way: 'here' },
+        { Icon: Archive, name: t('Backup files'), text: t("A backup file holds your servers' passwords in plain text. TunRay only writes it when you ask, and never sends it anywhere."), way: 'here' },
       ],
     ],
     [
       t('While you are connected'),
       [
-        [t('One small reachability check through your server every 30 seconds, only while connected.')],
-        [t('After each connect, asks Cloudflare (1.1.1.1) through your server which IP address and country sites see.')],
-        [t('In VPN mode, website names are looked up through your server: by Google DNS, or for OpenVPN by Google and Cloudflare DNS.')],
+        { Icon: HeartPulse, name: t('Connection check'), text: t('One small reachability check through your server every 30 seconds, only while connected.'), way: 'server' },
+        { Icon: MapPin, name: t('Your new address'), text: t('After each connect, asks Cloudflare (1.1.1.1) through your server which IP address and country sites see.'), way: 'server' },
+        { Icon: Languages, name: t('Website names'), text: t('In VPN mode, website names are looked up through your server: by Google DNS, or for OpenVPN by Google and Cloudflare DNS.'), way: 'server' },
       ],
     ],
     [
       t('On its own'),
       [
-        [t("When a connection fails, one direct check to the test address and to 1.1.1.1, to tell whether your internet, your network or the server is the problem.")],
-        [t('While a switching rule needs countries and no VPN is on, asks the same over your own internet to learn your country, again when the network changes and every 6 hours.'), 'switching'],
-        [t('If you have WARP servers, looks for a way through to Cloudflare on its own on a new network or when WARP stops working.'), 'connection'],
-        [t('Subscriptions are updated over every route at once, so the provider can see your own IP address.'), 'subscriptions'],
-        [t('Checks GitHub for a new version when you open TunRay and every 6 hours.'), 'about'],
+        { Icon: Unplug, name: t('Failed connections'), text: t("When a connection fails, one direct check to the test address and to 1.1.1.1, to tell whether your internet, your network or the server is the problem."), way: 'own' },
+        { Icon: MapPin, name: t('Your country'), text: t('While a switching rule needs countries and no VPN is on, asks the same over your own internet to learn your country, again when the network changes and every 6 hours.'), way: 'own', page: 'switching' },
+        { Icon: Cloud, name: 'WARP', text: t('If you have WARP servers, looks for a way through to Cloudflare on its own on a new network or when WARP stops working.'), way: 'own', page: 'connection' },
+        { Icon: Rss, name: t('Subscriptions'), text: t('Subscriptions are updated over every route at once, so the provider can see your own IP address.'), way: 'every', page: 'subscriptions' },
+        { Icon: RefreshCw, name: t('New versions'), text: t('Checks GitHub for a new version when you open TunRay and every 6 hours.'), way: 'own', page: 'about' },
       ],
     ],
     [
       t('When you run a test'),
       [
-        [t('Real tests move about 100 KB through Cloudflare for each server that answers.'), 'testing'],
-        [t('Speed tests download from Cloudflare, or the address you set under Testing, only when you run one.'), 'testing'],
+        { Icon: Zap, name: t('Real tests'), text: t('Real tests move about 100 KB through Cloudflare for each server that answers.'), way: 'server', page: 'testing' },
+        { Icon: Gauge, name: t('Speed tests'), text: t('Speed tests download from Cloudflare, or the address you set under Testing, only when you run one.'), way: 'server', page: 'testing' },
       ],
     ],
   ]
-  return (
-    <Group title={t('What TunRay sends')}>
-      <dl className="facts">
-        {facts.map(([title, list]) => (
-          <div key={title}>
-            <dt>{title}</dt>
-            <dd>
-              {list.map(([text, page]) => (
-                <p key={text}>
-                  {text}
-                  {page && (
-                    <>
-                      {' '}
-                      <button type="button" className="fact-go" aria-label={`${t('Change')}: ${PAGE_NAME[page]()}`} onClick={() => openSettingsAt(page)}>
-                        {t('Change')}
-                      </button>
-                    </>
-                  )}
-                </p>
-              ))}
-            </dd>
-          </div>
-        ))}
-      </dl>
+  return facts.map(([title, list]) => (
+    <Group key={title} title={title}>
+      <Rows>
+        {list.map(({ Icon, name, text, way, page }) => {
+          const { Icon: WayIcon, label } = WAY[way]
+          const row = (
+            <>
+              <Icon size={20} className="fact-i" aria-hidden />
+              <span className="srow-t">
+                <b>{name}</b>
+                <small>{text}</small>
+              </span>
+              <span className={`way ${way}`}>
+                <WayIcon size={14} aria-hidden />
+                {label()}
+              </span>
+              {page ? <ChevronRight size={18} className="go" aria-hidden /> : <i className="go" />}
+            </>
+          )
+          return page ? (
+            <button key={name} type="button" className="srow fact flip" title={`${t('Change')}: ${PAGE_NAME[page]()}`} onClick={() => openSettingsAt(page)}>
+              {row}
+            </button>
+          ) : (
+            <div key={name} className="srow fact">
+              {row}
+            </div>
+          )
+        })}
+      </Rows>
     </Group>
-  )
+  ))
 }
 
 /** How long the page takes to reach a section and how it moves. The mark in the list uses the same, so both arrive together. */
@@ -814,12 +828,14 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     <button key={pr.id} type="button" className="tile probe-opt" role="radio" aria-checked={on} disabled={disabled} onClick={() => settings && !on && save({ ...settings, probe_url: pr.url }, t('Testing through {name}', { name: pr.name })).then((ok) => ok && setProbe(null))}>
                       <b>{pr.name}</b>
                       <small>{pr.host}</small>
+                      {on && <Check size={18} aria-hidden />}
                     </button>
                   )
                 })}
                 <button type="button" className="tile probe-opt" role="radio" aria-checked={ownProbe || draft != null} disabled={disabled} onClick={() => setProbe(probe || 'https://')}>
                   <b>{t('Custom')}</b>
                   <small>{ownProbe ? probeHost(settings.probe_url) : t('your own address')}</small>
+                  {(ownProbe || draft != null) && <Check size={18} aria-hidden />}
                 </button>
               </div>
               {(draft != null || ownProbe) && (
@@ -1053,7 +1069,9 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
     privacy: () => (
       <>
         <div className="priv-lead">
-          <Lock size={20} aria-hidden />
+          <i>
+            <Lock size={22} aria-hidden />
+          </i>
           <span>
             <b>{t('No analytics and no accounts.')}</b>
             <small>{t('Your servers, rules and activity stay on this computer.')}</small>
@@ -1113,6 +1131,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
             <Row title={t('Created by')}>
               <button type="button" className="about-link" onClick={() => openLink('https://github.com/Mahan-Imanian')}>
                 Mahan Imanian
+                <ExternalLink size={14} aria-hidden />
               </button>
             </Row>
             <Row title={t('Licence')}>
