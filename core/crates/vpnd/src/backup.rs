@@ -80,6 +80,8 @@ pub fn read(bytes: &[u8]) -> Result<Parsed, String> {
     if bytes.len() > MAX_BYTES {
         return Err("This file is too large to be a TunRay backup".into());
     }
+    // Some editors save UTF-8 with a mark in front.
+    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
     let v: Value = serde_json::from_slice(bytes).map_err(|_| NOT_A_BACKUP.to_string())?;
     if v.get("format").and_then(Value::as_str) != Some(FORMAT) {
         return Err(NOT_A_BACKUP.into());
@@ -372,6 +374,13 @@ mod tests {
         assert_eq!(out.settings.last_server, None, "the last server belongs to this PC");
         assert_eq!((report.servers_added, report.subs_added, report.rules_added, report.duplicates, report.skipped, report.need_sign_in), (3, 1, 2, 0, 0, 1));
         assert!(report.settings);
+    }
+
+    #[test]
+    fn a_byte_order_mark_does_not_matter() {
+        let mut bytes = b"\xef\xbb\xbf".to_vec();
+        bytes.extend(file(&state()));
+        assert_eq!(read(&bytes).unwrap().profiles.len(), state().profiles.len());
     }
 
     #[test]
