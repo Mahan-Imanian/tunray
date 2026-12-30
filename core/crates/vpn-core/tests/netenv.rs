@@ -180,17 +180,22 @@ fn the_way_out_follows_the_default_route() {
 
 #[test]
 fn a_tunnel_alone_is_no_network() {
-    use vpn_core::netenv::only_a_tunnel;
+    use vpn_core::netenv::{is_down, no_way_out};
     let wifi = adapter("Wi-Fi", "Intel(R) Wi-Fi 6 AX200", 71, [192, 168, 1, 20], 24);
     let ours = adapter(OWN_ADAPTER, "Wintun Userspace Tunnel", 53, [172, 19, 0, 1], 30);
     let vpn = adapter("HotspotShield WinTun", "Wintun Tunnel", 53, [100, 127, 255, 253], 30);
     let (tun, other) = ([172, 19, 0, 1].into(), [100, 127, 255, 253].into());
     let all = [wifi.clone(), ours.clone(), vpn];
-    assert!(only_a_tunnel(&all, tun, |_| false) && only_a_tunnel(&all, other, |_| false));
-    assert!(!only_a_tunnel(&all, tun, |_| true), "the network under it still leads out");
-    assert!(!only_a_tunnel(&all, [192, 168, 1, 20].into(), |_| false), "sent from the real adapter");
+    assert!(no_way_out(&all, tun, |_| false) && no_way_out(&all, other, |_| false));
+    assert!(!no_way_out(&all, tun, |_| true), "the network under it still leads out");
+    assert!(!no_way_out(&all, [192, 168, 1, 20].into(), |_| false), "sent from the real adapter");
+    let unplugged = Adapter { up: false, ..wifi.clone() };
+    assert!(no_way_out(&[unplugged], [192, 168, 1, 20].into(), |_| false), "an unplugged adapter can keep its route");
+    let unplugged = [Adapter { up: false, ..wifi.clone() }, ours.clone()];
+    assert!(is_down(&unplugged, "Wi-Fi") && !is_down(&unplugged, OWN_ADAPTER));
+    assert!(!is_down(&unplugged, "eth7"), "an adapter not in the list may well work");
     let six = Adapter { ipv6: vec!["2001:db8::5".parse().unwrap()], ..wifi };
-    assert!(!only_a_tunnel(&[six, ours], tun, |_| false), "an IPv6-only network");
+    assert!(!no_way_out(&[six, ours], tun, |_| false), "an IPv6-only network");
 }
 
 #[test]
