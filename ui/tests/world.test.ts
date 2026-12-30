@@ -4,6 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { countryNamed, countryTerms, startsWord } from '../src/app/country.ts'
 import { linkCountries, readWorld, SIZE, viewOf, wrapped } from '../src/app/world.ts'
 
 const world = readWorld(readFileSync(new URL('../../android/app/src/main/assets/world.bin', import.meta.url)))
@@ -30,4 +31,15 @@ test('pasted links tell their countries', () => {
   const vmess = 'vmess://' + Buffer.from(JSON.stringify({ ps: '🇳🇱 Amsterdam' })).toString('base64')
   assert.deepEqual(linkCountries(`vless://a@b:443#DE%201\nvless://a@b:443#Germany\n${vmess}\nss://x@y:1#%zz\nhttps://example.com/sub`), [['DE', 2], ['NL', 1]])
   assert.deepEqual(linkCountries('vless://a@b:443#New%20Jersey'), [])
+})
+
+test('names people use tell the country', () => {
+  const names: Record<string, string | null> = {
+    'Turkey 1': 'TR', Türkiye: 'TR', 'Hong Kong 2': 'HK', Macau: 'MO', Macao: 'MO', UAE: 'AE', Emirates: 'AE', England: 'GB', 'Northern Ireland': 'GB', Ireland: 'IE',
+    America: 'US', Korea: 'KR', 'South Korea': 'KR', 'North Korea': 'KP', Holland: 'NL', 'Czech Republic': 'CZ', Myanmar: 'MM', Bosnia: 'BA', 'Ivory Coast': 'CI',
+    Macedonia: 'MK', Palestine: 'PS', Congo: 'CD', 'Republic of the Congo': 'CG', 'Guinea-Bissau': 'GW', Guinea: 'GN', 'Papua New Guinea': 'PG', Nigeria: 'NG', germany: 'DE',
+    'New Zealand': 'NZ', 'New Jersey': null, 'South America': null, 'New South Wales': null, 'American Samoa': 'AS', Amsterdam: null,
+  }
+  for (const [name, code] of Object.entries(names)) assert.equal(countryNamed(name), code, name)
+  assert.ok(startsWord(countryTerms('TR').toLowerCase(), 'turkey'))
 })

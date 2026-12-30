@@ -5,7 +5,25 @@
 const NOT_COUNTRY = new Set(['WS', 'TV', 'IP', 'ID', 'VIP', 'TCP', 'UDP', 'TLS', 'SS', 'CF', 'LA'])
 // Codes that are also English words. They count only next to a number or a separator, as in NO-1.
 const ALSO_WORDS = new Set(['AM', 'AS', 'AT', 'BE', 'DO', 'IN', 'IS', 'IT', 'ME', 'MY', 'NO', 'SO', 'TO'])
-const MORE_NAMES: Record<string, string> = { US: 'USA America', GB: 'UK Britain England', AE: 'UAE Emirates' }
+/** Other names in common use. Engines also differ, as in Turkey and Türkiye. */
+const MORE_NAMES: Record<string, string[]> = {
+  AE: ['UAE', 'Emirates'],
+  BA: ['Bosnia'],
+  CD: ['Congo', 'DR Congo', 'DRC'],
+  CG: ['Republic of the Congo', 'Congo Republic'],
+  CI: ['Ivory Coast', "Cote d'Ivoire"],
+  CZ: ['Czechia', 'Czech Republic', 'Czech'],
+  GB: ['UK', 'Britain', 'Great Britain', 'England', 'Scotland', 'Wales', 'Northern Ireland'],
+  HK: ['Hong Kong', 'HongKong'],
+  KR: ['Korea'],
+  MK: ['Macedonia'],
+  MM: ['Myanmar', 'Burma'],
+  MO: ['Macau', 'Macao'],
+  NL: ['Holland'],
+  PS: ['Palestine'],
+  TR: ['Turkey', 'Türkiye', 'Turkiye'],
+  US: ['USA', 'America'],
+}
 /** Every country, by its two letters. */
 export const COUNTRIES = 'AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW XK'.split(' ')
 const EN = new Intl.DisplayNames(['en'], { type: 'region' })
@@ -29,10 +47,30 @@ export function countryOf(name: string): string | null {
 }
 
 /** The country a server's name spells out in English, such as Germany 1. */
-export const countryNamed = (name: string) => COUNTRIES.find((c) => new RegExp(`(?<!\\p{L}|New )${EN.of(c)}(?!\\p{L})`, 'iu').test(name)) ?? null
+export function countryNamed(name: string): string | null {
+  // The longest name wins, so Guinea-Bissau isn't Guinea.
+  let best: string | null = null
+  let length = 0
+  for (const [code, re] of namePatterns()) {
+    for (const m of name.matchAll(re)) {
+      if (m[0].length > length) [best, length] = [code, m[0].length]
+    }
+  }
+  return best
+}
+
+let patterns: [string, RegExp][] | null = null
+/** One pattern for each country. New Jersey, South America and New South Wales are not countries. */
+function namePatterns() {
+  patterns ??= COUNTRIES.map((code) => {
+    const names = [EN.of(code) ?? code, ...(MORE_NAMES[code] ?? [])].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    return [code, new RegExp(`(?<!\\p{L}|New |(?:Latin|South|North|Central) (?=America|Wales))(?:${names.join('|')})(?!\\p{L})`, 'giu')]
+  })
+  return patterns
+}
 
 /** What people type for a country: its code, its English name and other common names. */
-export const countryTerms = (code: string) => `${code} ${EN.of(code) ?? ''} ${MORE_NAMES[code] ?? ''}`
+export const countryTerms = (code: string) => `${code} ${EN.of(code) ?? ''} ${(MORE_NAMES[code] ?? []).join(' ')}`
 
 /** Whether `needle` starts a word of `words`, so "oman" doesn't find Romania. Both in lower case. */
 export const startsWord = (words: string, needle: string) => ` ${words}`.includes(` ${needle}`)
