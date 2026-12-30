@@ -850,6 +850,11 @@ Windows asks for permission because TunRay installs for all users, and Linux
 asks for your password for the deb and rpm packages. If you say no, nothing
 changes and the update stays ready.
 
+After the restart, a window shows the main changes in that version, each with
+its own picture. **Open its settings** takes you to the change's setting, and
+**Every change** opens the full list on GitHub. To see the window again, click
+**What's new** in **Settings › About**.
+
 If GitHub is blocked on your network and you are connected, the check and the
 download go through your server. **Settings › About** shows where the update
 stands, with **Check now**, what's new, and **Update automatically**, which

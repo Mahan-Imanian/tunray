@@ -1191,6 +1191,8 @@ pub struct Daemon {
     unsaved_failures: std::sync::atomic::AtomicUsize,
     /// When a running test last found no network, in ms.
     offline_at: std::sync::atomic::AtomicU64,
+    /// When a running test last asked, in ms, and whether the network was gone.
+    line: std::sync::Mutex<(u64, bool)>,
     #[cfg(test)]
     unplugged: std::sync::atomic::AtomicBool,
     /// A speed test of the live connection is running.
@@ -1464,6 +1466,7 @@ impl Daemon {
             direct: Default::default(),
             unsaved_failures: Default::default(),
             offline_at: Default::default(),
+            line: Default::default(),
             #[cfg(test)]
             unplugged: Default::default(),
             speed_current: Default::default(),
@@ -2769,12 +2772,18 @@ impl Daemon {
     }
 
     fn line_is_down(&self) -> bool {
+        // With a VPN on, asking takes a list of the adapters and routes. Servers often fail many at once.
+        let mut line = self.line.lock().unwrap_or_else(|e| e.into_inner());
+        if now_ms() < line.0 + 50 {
+            return line.1;
+        }
         let down = vpn_core::netenv::offline();
         #[cfg(test)]
         let down = down || self.unplugged.load(std::sync::atomic::Ordering::SeqCst);
         if down {
             self.offline_at.store(now_ms(), std::sync::atomic::Ordering::SeqCst);
         }
+        *line = (now_ms(), down);
         down
     }
 

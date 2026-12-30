@@ -11,10 +11,6 @@ versions may change behaviour and settings.
 
 - TunRay for Android 7.0 and later, as one APK for every phone. It runs the same engine and Xray 26.11.9 over Android's own VPN, and has subscriptions, links, QR codes, delay and speed tests, group-first recovery, WARP, decoys for servers blocked by name, an entry server for each subscription, local SOCKS5 and HTTP ports, per-app rules, presets for Iranian, Chinese and Russian sites, a Quick Settings tile, updates from GitHub, and English, Persian, Russian and Chinese. OpenVPN stays on Windows. [docs/android.md](docs/android.md) covers it. It isn't in a release yet.
 
-### Fixed
-
-- When the network drops during a test, servers that work keep their last result instead of showing as failed, and TunRay says how many results it left out.
-
 ## [0.3.1] - 2026-12-30
 
 0.3.0 was tagged but never published, so this version brings its changes too.
@@ -46,6 +42,7 @@ versions may change behaviour and settings.
 
 ### Fixed
 
+- When the network drops during a test, servers that work keep their last result instead of showing as failed, and TunRay says how many results it left out.
 - Overview, Rules, Activity, Logs and Settings open without an empty moment the first time.
 - The search window, menus and the country list open faster. They no longer blur or redraw the rest of the app, and long lists draw their rows as you scroll.
 - Two tests or connections starting at the same moment can no longer pick the same local port.
