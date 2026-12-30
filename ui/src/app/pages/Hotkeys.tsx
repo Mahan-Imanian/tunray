@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { pauseHotkeys, setHotkey, type HotkeyAction, type Hotkeys } from '../backend'
+import { Keyboard, X } from 'lucide-react'
 import { t } from '../i18n'
 import { keyName } from '../system'
 import { Group, Rows } from './SettingsParts'
@@ -118,7 +119,7 @@ function Row({ action, title, desc, hotkeys, onChange }: { action: HotkeyAction;
       <span className="hk-set">
         <button
           type="button"
-          className={`hk-field${recording ? ' rec' : ''}`}
+          className={`hk-field${recording ? ' rec' : keys ? '' : ' unset'}`}
           aria-label={recording ? t('Press the keys for {action}. Esc cancels.', { action: title }) : keys ? t('{action}: {keys}. Change', { action: title, keys: keys.split('+').map((k) => keyName(k)).join('+') }) : t('{action}: not set. Set', { action: title })}
           aria-describedby={error || refused ? errId : undefined}
           onClick={() => {
@@ -128,11 +129,16 @@ function Row({ action, title, desc, hotkeys, onChange }: { action: HotkeyAction;
           onKeyUp={(e) => recording && setHeld(modsOf(e).join('+'))}
           onBlur={() => recording && void stop()}
         >
-          {recording ? held ? <Keys combo={held} /> : <span className="hk-hint">{t('Press the keys…')}</span> : keys ? <Keys combo={keys} /> : <span className="hk-hint">{t('Not set')}</span>}
+          {recording ? held ? <Keys combo={held} /> : <span className="hk-hint">{t('Press the keys…')}</span> : keys ? <Keys combo={keys} /> : (
+            <>
+              <Keyboard size={16} aria-hidden />
+              {t('Set keys')}
+            </>
+          )}
         </button>
         {keys && !recording && (
-          <button type="button" className="btn ghost small" onClick={() => void save(null)} aria-label={t('Clear the shortcut for {action}', { action: title })}>
-            {t('Clear')}
+          <button type="button" className="icon-btn" onClick={() => void save(null)} aria-label={t('Clear the shortcut for {action}', { action: title })} title={t('Clear')}>
+            <X size={16} aria-hidden />
           </button>
         )}
       </span>

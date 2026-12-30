@@ -32,6 +32,9 @@ versions may change behaviour and settings.
 - Switches, choices, sliders, fields and buttons have a new look, the same everywhere in the app. The options of a choice are joined buttons, and the picked one is filled and rounder.
 - With no servers yet, **Servers** has one field for links and subscription addresses. A map beside it shows your country, and the countries named in the links you paste, before you add them. WARP, import from another app, and files, QR codes or your phone are below the field.
 - The sidebar shows the mode in use and which apps it covers. A click opens all three modes, each with the apps it covers.
+- **Rules** has one large field for a new rule, with the app picker in it. The three choices below say where the site or app will go.
+- **Settings › Privacy and backup** lists each thing TunRay sends by name and shows the way it goes: over your server, over your own internet, or not at all. A click opens the setting for it.
+- **Your country** shows the flag, the name and whether TunRay found it or you picked it. Global shortcuts show their keys, or **Set keys**.
 - The search window (**Ctrl+K**) stays in place while you type, shows each server's delay and country when known, and matches words instead of loose letters.
 
 ### Fixed

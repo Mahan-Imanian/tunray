@@ -2,12 +2,12 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { AppWindow, ArrowDown, ArrowUp, CornerDownLeft, FolderOpen, Info, Plus, Search, SearchX, Trash2, X } from 'lucide-react'
+import { AppWindow, ArrowDown, ArrowUp, Ban, CornerDownLeft, FolderOpen, Globe, Info, Search, SearchX, ShieldCheck, Trash2, X } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { Rule, RuleAction, RunningApp } from '../types'
 import { useSettings } from './useSettings'
-import { Choice } from '../controls'
+import { arrows, Choice } from '../controls'
 import { activeRules, alwaysDirect, hostOf, matches } from '../match'
 import { ACTION_LABEL, describeMatcher, modeOf, type PageCtx } from './common'
 import { PageHead, RoutePill } from './ui'
@@ -15,7 +15,11 @@ import { t } from '../i18n'
 import { SYSTEM } from '../system'
 import { useDark } from '../theme'
 
-const ACTIONS: RuleAction[] = ['direct', 'proxy', 'block']
+const ACTIONS: { value: RuleAction; label: string; Icon: typeof Globe; what: () => string }[] = [
+  { value: 'direct', get label() { return ACTION_LABEL.direct }, Icon: Globe, what: () => t('Over your own internet') },
+  { value: 'proxy', get label() { return ACTION_LABEL.proxy }, Icon: ShieldCheck, what: () => t('Over your server') },
+  { value: 'block', get label() { return ACTION_LABEL.block }, Icon: Ban, what: () => t("Can't connect at all") },
+]
 
 const squash = (s: string) => s.toLowerCase().replace(/\.exe$/, '').replace(/[^\p{L}\p{N}]/gu, '')
 
@@ -279,7 +283,7 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
 
   return (
     <div className="pg">
-      <PageHead title={t('Rules')} sub={mode === 'global' ? t('Everything goes through the proxy') : t('{n} active · first match wins · anything else goes through the proxy', { n: activeRules(rules) })}>
+      <PageHead title={t('Rules')} sub={mode === 'global' ? t('Everything goes through the proxy') : t('{n} active. The first match wins, and the rest goes through the proxy.', { n: activeRules(rules) })}>
         <Choice
           label={t('Routing mode')}
           value={mode}
@@ -300,25 +304,33 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
             void add()
           }}
         >
-          <label className="field grow labeled">
-            <span className="fl">{t('Site, address or app')}</span>
-            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={`example.com, 10.0.0.0/8${SYSTEM === 'windows' ? ', Telegram.exe' : ''}`} disabled={!settings} />
-          </label>
-          <AppPicker
-            ctx={ctx}
-            disabled={!settings}
-            onPick={(name) => {
-              setDraft(name)
-              setPicked(name)
-            }}
-          />
-          <Choice label={t('What to do')} value={action} onChange={setAction} items={ACTIONS.map((a) => ({ value: a, label: ACTION_LABEL[a] }))} />
-          <span className="add-wrap" title={!draft.trim() ? t('Type a site, address or app first') : undefined}>
-            <button className="btn primary" type="submit" disabled={!draft.trim() || saving || !settings}>
-              <Plus size={15} aria-hidden />
-              {t('Add rule')}
-            </button>
-          </span>
+          <div className="add-field">
+            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={`example.com, 10.0.0.0/8${SYSTEM === 'windows' ? ', Telegram.exe' : ''}`} aria-label={t('Site, address or app')} spellCheck={false} disabled={!settings} />
+            <AppPicker
+              ctx={ctx}
+              disabled={!settings}
+              onPick={(name) => {
+                setDraft(name)
+                setPicked(name)
+              }}
+            />
+            <span className="add-wrap" title={!draft.trim() ? t('Type a site, address or app first') : undefined}>
+              <button className="btn primary" type="submit" disabled={!draft.trim() || saving || !settings}>
+                {t('Add rule')}
+              </button>
+            </span>
+          </div>
+          <div className="tiles" role="radiogroup" aria-label={t('What to do')}>
+            {ACTIONS.map(({ value, label, Icon, what }) => (
+              <button key={value} type="button" className="tile way-opt" data-v={value} role="radio" aria-checked={action === value} tabIndex={action === value ? 0 : -1} onClick={() => setAction(value)} onKeyDown={(e) => arrows(e, ACTIONS, action, setAction)}>
+                <Icon size={20} aria-hidden />
+                <span>
+                  <b>{label}</b>
+                  <small>{what()}</small>
+                </span>
+              </button>
+            ))}
+          </div>
         </form>
 
         <section className="card" aria-label={t('Your rules')}>

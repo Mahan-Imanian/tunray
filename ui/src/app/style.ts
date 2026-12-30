@@ -269,7 +269,6 @@ export const CSS = `
 .hy .icon-btn:hover:not(:disabled) { background:var(--fg-08); color:var(--t1); }
 .hy .icon-btn:disabled { opacity:.35; cursor:default; }
 .hy .icon-btn.danger:hover:not(:disabled) { color:var(--md-error); background:var(--err-12); }
-.hy .addrule { display:flex; align-items:center; gap:10px; padding:12px; }
 .hy .field { display:flex; align-items:center; gap:8px; height:36px; border-radius:8px; background:var(--fg-06); box-shadow:inset 0 0 0 1px var(--line); padding:0 12px; color:var(--t2); }
 .hy .field input { flex:1; min-width:0; background:none; border:0; outline:none; color:var(--t1); font:inherit; }
 .hy .field.grow { flex:1; min-width:0; }
@@ -403,7 +402,6 @@ export const CSS = `
 .hy .prose { padding:0; }
 .hy .stack { gap:0; }
 .hy .stack.narrow > section { padding:20px 0; border-top:1px solid var(--hair); }
-.hy .addrule { padding:16px 0; gap:12px; }
 .hy-dlg.app-pop { width:336px; max-width:calc(100vw - 32px); padding:8px 0 !important; gap:0 !important; border-radius:12px !important; background:var(--pop) !important; box-shadow:0 18px 44px var(--sh-55), 0 0 0 1px var(--fg-09) !important; font-size:14px; line-height:20px; }
 .app-pop .ap-search { display:flex; align-items:center; gap:12px; height:40px; margin:-8px 0 8px; padding-inline:18px 8px; border-bottom:1px solid var(--fg-08); color:var(--t2); }
 .app-pop .ap-search svg { flex:none; }
@@ -724,11 +722,6 @@ export const CSS = `
 .hy .field:hover, .hy .search:hover { box-shadow:inset 0 0 0 1px var(--fg-14), inset 0 1px 2px var(--sh-35); }
 .hy .field input::placeholder, .hy .search input::placeholder { color:var(--ph); }
 .hy .field.labeled { flex-direction:column; align-items:stretch; justify-content:center; gap:0; height:52px; padding:6px 12px 4px; }
-.hy .addrule .field.labeled { height:40px; min-width:180px; padding:3px 12px 2px; }
-.hy .addrule .field.labeled .fl { font-size:12px; line-height:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.hy .addrule .btn { height:40px; }
-.hy .addrule .choice button { height:40px !important; }
-.hy .addrule .add-wrap { display:inline-flex; }
 .hy .field.labeled .fl { font-size:12px; line-height:16px; color:var(--md-on-surface-variant); }
 .hy .field.labeled:focus-within .fl { color:var(--t1); }
 .hy .field.labeled input { font-size:14px; line-height:20px; }
@@ -1381,12 +1374,7 @@ export const CSS = `
   .hy .side.rail .cm.rail { flex:none; }
 }
 
-.hy .addrule .field input { text-overflow:ellipsis; }
 @media (max-width:1100px) {
-  .hy .addrule { flex-wrap:wrap; }
-  .hy .addrule .field.labeled { flex:1 0 100%; }
-  .hy .addrule .choice { grid-auto-columns:auto !important; min-width:max-content; }
-  .hy .addrule .choice button { padding:0 10px !important; }
 }
 
 /* Charts: the scale's top value sits on its line, the window's length under it. */
@@ -1470,12 +1458,6 @@ export const CSS = `
 .hy .field:focus-within { background:var(--seg); box-shadow:inset 0 0 0 2px var(--t1); }
 .hy .field:has(input[aria-invalid]) { box-shadow:inset 0 0 0 2px var(--md-error); }
 .hy .field.labeled { height:52px; padding:6px 14px 4px; }
-.hy .addrule .field.labeled { height:44px; padding:5px 14px 3px; }
-.hy .addrule .choice button { height:44px !important; }
-.hy .addrule .choice button[aria-checked="true"] { border-radius:22px; }
-.hy .addrule .choice button:first-child { border-start-start-radius:22px; border-end-start-radius:22px; }
-.hy .addrule .choice button:last-child { border-start-end-radius:22px; border-end-end-radius:22px; }
-.hy .addrule .btn { height:44px; border-radius:22px; }
 .picker { height:36px !important; padding:0 12px 0 14px; border-radius:18px; background:var(--seg); box-shadow:none; }
 :root[dir=rtl] .picker { padding:0 14px 0 12px; }
 .picker:hover, .picker[data-popup-open] { background:var(--seg-h); }
@@ -1519,10 +1501,10 @@ export const CSS = `
 .hy .group-p { margin:-4px 2px 10px; font-size:13px; line-height:18px; color:var(--t2); text-wrap:pretty; }
 .hy .set-note { margin:10px 2px 0; font-size:12.5px; line-height:18px; color:var(--t2); text-wrap:pretty; }
 .hy .set-note + .srows { margin-top:14px; }
-.hy .srows, .hy .subs-list, .hy .facts, .hy .keys { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:2px; }
+.hy .srows, .hy .subs-list, .hy .keys { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:2px; }
 .hy .srow, .hy .subs-list li, .hy .keys div { position:relative; border-radius:6px; background:var(--cell); }
-:is(.srows, .subs-list, .facts, .keys) > :first-child { border-start-start-radius:18px !important; border-start-end-radius:18px !important; }
-:is(.srows, .subs-list, .facts, .keys) > :last-child { border-end-start-radius:18px !important; border-end-end-radius:18px !important; }
+:is(.srows, .subs-list, .keys) > :first-child { border-start-start-radius:18px !important; border-start-end-radius:18px !important; }
+:is(.srows, .subs-list, .keys) > :last-child { border-end-start-radius:18px !important; border-end-end-radius:18px !important; }
 .hy .srow { display:flex; align-items:center; flex-wrap:wrap; gap:10px 24px; min-height:64px; padding:12px 18px; transition:background-color .15s; }
 .hy .srow.flip { cursor:pointer; }
 .hy .srow.flip:hover { background:var(--cell-h); }
@@ -1618,13 +1600,6 @@ export const CSS = `
 .hy .hk-field { height:36px; border-radius:12px; background:var(--seg); box-shadow:none; }
 .hy .hk-field:hover { background:var(--seg-h); }
 .hy .hk-field.rec { box-shadow:inset 0 0 0 2px var(--t1); }
-.hy .facts > div { position:relative; display:grid; grid-template-columns:150px minmax(0,1fr); gap:8px 24px; padding:16px 18px; border-radius:6px; background:var(--cell); }
-.hy .facts dt { font-size:14px; line-height:20px; font-weight:600; }
-.hy .facts dd { margin:0; display:flex; flex-direction:column; gap:10px; font-size:13px; line-height:20px; color:var(--t2); }
-.hy .facts p { margin:0; text-wrap:pretty; }
-.hy .fact-go { padding:0; border:0; background:none; color:var(--accent-ink) !important; font-weight:600 !important; cursor:pointer; }
-.hy .fact-go:hover { text-decoration:underline; text-underline-offset:3px; }
-.hy .fact-go:focus-visible { outline:2px solid var(--t1); outline-offset:2px; border-radius:4px; }
 .hy .priv-lead { display:flex; align-items:center; gap:16px; margin-bottom:24px; padding:18px; border-radius:18px; background:var(--ink-12); }
 .hy .priv-lead > svg { flex:none; color:var(--accent-ink); }
 .hy .priv-lead span { display:flex; flex-direction:column; gap:2px; }
@@ -1709,7 +1684,6 @@ export const CSS = `
   .hy .keys { grid-template-columns:minmax(0,1fr); }
   .hy .donate { flex-wrap:wrap; }
   .hy .donate-t { flex-basis:60%; }
-  .hy .facts > div { grid-template-columns:minmax(0,1fr); }
   .hy .sub-usage { flex-wrap:wrap; white-space:normal; gap:4px 8px; }
   .hy .keys div { border-radius:6px !important; }
   .hy .srow > .choice { width:100%; grid-auto-columns:minmax(0,1fr); }
@@ -1757,7 +1731,7 @@ export const CSS = `
 .who-menu [role=menuitemradio] svg { flex:none; width:20px; height:20px; color:var(--t2); }
 .who-menu [role=menuitemradio][aria-checked=true] :is(svg, small) { color:inherit; }
 .who-menu [data-slot=dropdown-menu-radio-item-indicator] { display:none; }
-:root[dir=rtl] .hy .cm-who small { font-size:11.5px; letter-spacing:-.01em; }
+:root[dir=rtl] .hy .cm-who small { font-size:11.5px; white-space:nowrap; }
 @media (max-height: 700px) { .hy .cm-who { min-height:50px; padding-block:6px; } }
 
 /* Servers, until there is one. */
@@ -1816,5 +1790,70 @@ export const CSS = `
 @container (max-width: 520px) {
   .hy .fr h2 { font-size:26px; line-height:32px; }
   .hy .fr-side { padding-inline:16px; }
+}
+
+/* A new rule: what it is about, then where that goes. */
+.hy .addrule { display:grid; gap:10px; padding:16px 0; }
+.hy .add-field { min-height:56px; padding:6px; padding-inline-start:20px; border-radius:28px; background:var(--seg); display:flex; align-items:center; gap:6px; transition:background-color .15s; }
+.hy .add-field:hover, .hy .add-field:focus-within { background:var(--seg-h); }
+.hy .add-field input { flex:1; min-width:0; border:0; outline:0; background:none; color:var(--t1); font:inherit; font-size:14px; text-overflow:ellipsis; }
+.hy .add-field input::placeholder { color:var(--ph); opacity:1; }
+.hy .add-field .add-wrap { display:inline-flex; }
+.hy .add-field .btn { height:44px; padding:0 18px; border-radius:22px; font-weight:600; }
+.hy .add-field .btn.ghost { background:none; }
+.hy .add-field .btn.ghost:hover:not(:disabled), .hy .add-field .btn.ghost[data-popup-open] { background:var(--fg-08); }
+.hy .way-opt { flex-direction:row; align-items:center; gap:14px; min-height:64px; padding:11px 18px; }
+.hy .way-opt > svg { flex:none; color:var(--t2); }
+.hy .way-opt > span { min-width:0; }
+.hy .way-opt b { display:block; font-size:14px; line-height:20px; font-weight:600; }
+.hy .way-opt small { display:block; font-size:12.5px; line-height:18px; color:var(--t2); }
+.hy .way-opt[aria-checked=true] :is(svg, small), .hy .way-opt[aria-checked=true] > svg { color:inherit; }
+
+/* What TunRay sends, and the way each goes. */
+.hy .srow.fact { width:100%; border:0; flex-wrap:nowrap; gap:16px; color:var(--t1); text-align:start; }
+.hy .fact-i { flex:none; color:var(--t2); }
+.hy .way { flex:none; width:172px; display:flex; align-items:center; gap:8px; font-size:12.5px; line-height:18px; font-weight:500; color:var(--t2); }
+.hy .way svg { flex:none; }
+.hy .way.server { color:var(--accent-ink); }
+.hy .fact .go { flex:none; width:18px; color:var(--t3); }
+:root[dir=rtl] .hy .fact svg.go { transform:scaleX(-1); }
+.hy .fact:focus-visible { outline:2px solid var(--t1); outline-offset:-2px; }
+.hy .priv-lead { gap:18px; padding:20px; background:var(--cell); }
+.hy .priv-lead i { width:52px; height:52px; flex:none; border-radius:50%; display:grid; place-items:center; background:var(--pick); color:var(--on-pick); }
+.hy .priv-lead b { font-size:20px; line-height:27px; }
+
+.hy .hk-field.unset { display:inline-flex; flex-direction:row; align-items:center; min-width:0; padding:0 16px 0 14px; border-radius:18px; gap:8px; font-weight:600; font-size:13px; }
+.hy .hk-field.unset svg { flex:none; width:16px; height:16px; color:var(--t2); }
+.hy .hk-field:not(.unset) { min-width:0; padding:0; background:none; }
+.hy .hk-field:not(.unset):hover kbd { background:var(--seg-h); }
+.hy .hk-field.rec { min-width:148px; padding:0 14px; border-radius:18px; background:var(--seg); }
+.hy .hk-field .hk-keys kbd { min-width:36px; height:36px; padding:0 11px; border-radius:10px; font-size:13px; font-weight:600; background:var(--seg); box-shadow:inset 0 -2px 0 var(--fg-10); }
+.hy .hk-field.rec .hk-keys kbd { height:26px; min-width:28px; border-radius:8px; background:var(--cell); }
+
+.hy .probe-opt { min-height:66px; justify-content:center; }
+.hy .probe-opt > svg { position:absolute; top:12px; inset-inline-end:14px; }
+
+.hy .picker.set-pick.home { height:56px !important; min-width:230px; padding:0 14px 0 10px; border-radius:28px; gap:14px; }
+:root[dir=rtl] .hy .picker.set-pick.home { padding:0 10px 0 14px; }
+.hy .home .sw-cur { gap:12px; flex:1; }
+.hy .home .sw-flag { width:36px; height:36px; }
+.hy .home .picker-cur { text-align:start; }
+.hy .home :is(b, small) { display:block; }
+
+/* TunRay, its version and its updates are one block. */
+.hy .about-mark { margin-bottom:2px; padding:20px 18px; border-radius:18px 18px 6px 6px; background:var(--cell); }
+.hy .about-mark:has(+ #set-update:empty) { border-radius:18px; }
+.hy #set-update .upd-card { border-radius:6px 6px 18px 18px; }
+.hy .about-link { display:inline-flex; align-items:center; gap:7px; }
+.hy .about-link svg { color:var(--t3); }
+.hy .about-link:hover { text-decoration:none; }
+.hy .about-link:hover svg { color:var(--t1); }
+@media (max-width: 760px) {
+  .hy .add-field { flex-wrap:wrap; padding:6px; }
+  .hy .add-field input { flex:1 0 100%; height:40px; padding-inline:14px; }
+  .hy .add-field .btn.ghost { margin-inline-end:auto; }
+  .hy .srow.fact { flex-wrap:wrap; }
+  .hy .srow.fact > .srow-t { flex:1 1 200px; }
+  .hy .way { order:4; width:auto; flex-basis:100%; padding-inline-start:36px; }
 }
 `

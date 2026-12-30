@@ -204,10 +204,13 @@ export function Switching({ settings, servers, home, disabled, put }: { settings
             search={t('Search countries')}
             empty=""
             trigger={
-              <button type="button" className="picker set-pick" disabled={disabled} aria-label={t('Your country')}>
+              <button type="button" className="picker set-pick home" disabled={disabled} aria-label={`${t('Your country')}: ${homeName ?? t('Not known yet')}`}>
                 <span className="sw-cur">
                   {homeName ? <FlagIcon country={rules.home ?? home} /> : <NoFlag />}
-                  <span className="picker-cur">{rules.home ? homeName : homeName ? t('Automatic: {name}', { name: homeName }) : t('Pick a country')}</span>
+                  <span className="picker-cur">
+                    <b>{homeName ?? t('Pick a country')}</b>
+                    <small>{rules.home ? t('Picked by you') : homeName ? t('Found automatically') : t('Not known yet')}</small>
+                  </span>
                 </span>
                 <ChevronDown size={16} aria-hidden />
               </button>
