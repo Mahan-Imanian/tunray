@@ -1436,6 +1436,7 @@ const dict: Record<string, string> = {
   "{n} at once": "{n} همزمان",
   "{n} shortcuts": "{n} میانبر",
   "What TunRay sends": "TunRay چه چیزی می‌فرستد",
+  "Every app, games too": "همهٔ برنامه‌ها، حتی بازی‌ها",
 }
 
 export default dict

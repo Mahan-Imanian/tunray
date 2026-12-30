@@ -394,7 +394,7 @@ version.
 
 ## Choose who uses the connection
 
-Pick one in the sidebar:
+Pick one in the sidebar. The small grid on each shows how many apps it covers:
 
 | Mode | What goes through the server | Notes |
 |---|---|---|

@@ -854,8 +854,6 @@ export const CSS = `
 .hy .ih:hover .ih-edit, .hy .ih-edit:focus-visible { opacity:1; }
 .hy .ih-rename { width:100%; height:30px; padding:0 8px; margin:-2px 0 0 -8px; border:0; border-radius:8px; background:var(--md-surface-lowest); box-shadow:inset 0 0 0 1px var(--accent-ink); color:var(--t1); font:600 17px/22px inherit; font-family:inherit; outline:none; }
 
-.hy .cm .choice.full { grid-template-columns:repeat(3, minmax(0,1fr)); grid-auto-flow:row; }
-.hy .cm .choice button { padding:0 4px; font-size:12px; min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .hy .ih-name { align-items:flex-start; }
 .hy .ih-name > span { white-space:normal; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; unicode-bidi:plaintext; }
 .hy .who b .nm-t, .hy .sub-who b, .hy .cm .route b, .hy .cm .route small { unicode-bidi:plaintext; }
@@ -880,13 +878,6 @@ export const CSS = `
 .hy .row.is-live:not([aria-selected="true"])::before { content:""; position:absolute; inset-block:14px; inset-inline-start:0; width:3px; border-radius:0 3px 3px 0; background:var(--go); }
 :root[dir=rtl] .hy .row.is-live:not([aria-selected="true"])::before { border-radius:3px 0 0 3px; }
 
-.hy .cm .choice.full { grid-template-columns:repeat(3, minmax(0,1fr)); padding:3px; border-radius:10px; gap:2px; }
-.hy .cm .choice button { height:48px; padding:0 2px; border-radius:8px; font-size:12px; line-height:14px; overflow:visible; }
-.hy .cm .choice .th { border-radius:8px; }
-.hy .cm .choice .seg { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; min-width:0; }
-.hy .cm .choice .seg > span { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.hy .cm .choice button svg { opacity:.75; transition:opacity .15s; }
-.hy .cm .choice button[aria-checked="true"] svg { opacity:1; color:var(--accent-ink); }
 
 .hy .nav-sub-wrap { position:relative; }
 .hy .nav-sub-wrap .sub-glyph { color:var(--org-t); }
@@ -944,14 +935,6 @@ export const CSS = `
 .hy .btn.test .track { position:absolute; inset-inline:0; bottom:0; width:auto; height:2px; border-radius:0; background:var(--fg-06); }
 .hy .btn.test .track i { border-radius:0; }
 
-.hy .cm .choice.full { padding:3px; gap:3px; border-radius:12px; }
-.hy .cm .choice button { height:46px; border-radius:8px; font-size:12px; font-weight:500; }
-.hy .cm .choice button[aria-checked="true"] { font-weight:600; }
-.hy .cm .choice .th { border-radius:8px; }
-.hy .cm .choice .seg { gap:5px; }
-.hy .cm .choice button svg { opacity:1; color:var(--t3b); }
-.hy .cm .choice button:hover:not(:disabled) svg { color:var(--t-soft); }
-.hy .cm .choice button[aria-checked="true"] svg { color:var(--accent-ink); }
 
 .hy-menu { min-width:240px; padding:5px !important; border-radius:12px !important; background:var(--pop) !important; box-shadow:0 18px 44px var(--sh-55), 0 0 0 1px var(--fg-09) !important; }
 .hy-menu [data-slot=context-menu-item], .hy-menu [data-slot=dropdown-menu-item] { height:32px; gap:10px; padding:0 10px; border-radius:8px; font-size:13px; color:var(--menu-t); cursor:default; }
@@ -1093,10 +1076,6 @@ export const CSS = `
 .hy .tt-close:hover { background:color-mix(in srgb, transparent, var(--md-inverse-on-surface) 10%); opacity:1; }
 .hy .tt-close svg { width:14px; height:14px; }
 
-.hy .cm .choice.full { display:grid !important; grid-template-columns:repeat(3, minmax(0,1fr)) !important; border-radius:16px !important; }
-.hy .cm .choice.full button { height:52px !important; padding:0 2px !important; flex-direction:column; justify-content:center; font-size:12px; }
-.hy .cm .choice.full button::before { display:none; }
-.hy .cm .choice.full button[aria-checked="true"] svg { color:var(--md-on-secondary-container); }
 
 /* Sonner's own rules otherwise win over the snackbar's description and close button. */
 .hy [data-sonner-toast].tt [data-description], .hy [data-sonner-toast].tt .tt-desc { color:color-mix(in srgb, var(--md-inverse-on-surface) 78%, transparent) !important; }
@@ -1469,16 +1448,6 @@ export const CSS = `
 :is(.hy, .hy-dlg) .choice[aria-disabled] { opacity:.5; }
 :is(.hy, .hy-dlg) .choice button:disabled { cursor:default; }
 :is(.hy, .hy-dlg) .choice button:focus-visible { outline:2px solid var(--t1); outline-offset:-2px; }
-.hy .cm .choice.full { grid-template-columns:repeat(3, minmax(0,1fr)) !important; gap:2px; padding:0; border-radius:0 !important; }
-.hy .cm .choice.full button { height:54px !important; min-width:0; padding:0 1px !important; border-radius:6px; font-size:12px; line-height:14px; }
-.hy .cm .choice.full button:first-child { border-start-start-radius:16px; border-end-start-radius:16px; }
-.hy .cm .choice.full button:last-child { border-start-end-radius:16px; border-end-end-radius:16px; }
-.hy .cm .choice.full button[aria-checked="true"] { border-radius:16px; }
-.hy .cm .choice .seg { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; min-width:0; }
-.hy .cm .choice .seg > span { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-:root:not([dir=rtl]) .hy .cm .choice .seg > span { letter-spacing:-.02em; }
-.hy .cm .choice.full button svg { color:var(--t2); }
-.hy .cm .choice.full button[aria-checked="true"] svg { color:var(--on-pick); }
 :is(.hy, .hy-dlg) [data-slot=switch] { width:46px !important; height:26px !important; flex:none; border:0 !important; border-radius:999px !important; background:var(--sw-off) !important; box-shadow:inset 0 0 0 1.5px var(--sw-edge) !important; cursor:pointer; transition:background-color .18s var(--md-ease), box-shadow .18s !important; }
 :is(.hy, .hy-dlg) [data-slot=switch][data-checked] { background:var(--sw-on) !important; box-shadow:none !important; }
 :is(.hy, .hy-dlg) [data-slot=switch][data-disabled] { opacity:.4; cursor:default; }
@@ -1777,4 +1746,21 @@ export const CSS = `
   .hy :is(.swatch, .meter, .sub-meter), .hy :is(.meter, .sub-meter) i, .hy :is(.route, .hroute) li::before, .hy :is(.route, .hroute) li::after { forced-color-adjust:none; }
   .hy .btn:disabled, .hy .cm-btn:disabled { color:GrayText; border-color:GrayText; }
 }
+
+/* How many apps each mode reaches. */
+.hy .reach { padding:4px; border-radius:16px; background:var(--cell); box-shadow:inset 0 0 0 1px var(--hair-row); }
+.hy .reach-row { position:relative; display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); }
+.hy .reach-on { position:absolute; inset-block:0; inset-inline-start:0; width:calc(100% / 3); border-radius:12px; background:var(--pick); transform:translateX(calc(var(--at) * 100%)); transition:transform .32s var(--md-ease-emph); }
+:root[dir=rtl] .hy .reach-on { transform:translateX(calc(var(--at) * -100%)); }
+.hy .reach-row button { position:relative; min-width:0; height:56px; padding:0 1px; border:0; border-radius:12px; background:none; color:var(--t2); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; font-size:12px; line-height:14px; font-weight:500; white-space:nowrap; cursor:pointer; transition:color .2s; }
+:root:not([dir=rtl]) .hy .reach-row button { letter-spacing:-.02em; }
+.hy .reach-row button:hover:not(:disabled) { color:var(--t1); }
+.hy .reach-row button[aria-checked=true], .hy .reach-row button[aria-checked=true]:hover { color:var(--on-pick); font-weight:600; }
+.hy .reach-row button:focus-visible { outline:2px solid var(--t1); outline-offset:-2px; }
+.hy .reach-row button:disabled { cursor:default; }
+.hy .reach[aria-disabled] .reach-row { opacity:.5; }
+.hy .reach-who { margin:0; padding:7px 6px 5px; text-align:center; font-size:12px; line-height:16px; color:var(--t2); }
+.reach-g { flex:none; }
+.reach-g .no { opacity:.26; }
+@media (max-height: 700px) { .hy .reach-who { display:none; } .hy .reach-row button { height:48px; gap:4px; } }
 `

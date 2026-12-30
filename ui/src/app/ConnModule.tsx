@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
-import { useLayoutEffect, useMemo, useRef } from 'react'
-import { AlertTriangle, ArrowDown, ArrowUp, Monitor, Plug, Power, ShieldAlert, ShieldCheck, X } from 'lucide-react'
+import { useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react'
+import { AlertTriangle, ArrowDown, ArrowUp, Power, ShieldAlert, X } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Choice, StateGlyph } from './controls'
+import { arrows, ReachGlyph, StateGlyph } from './controls'
 import { useDark } from './theme'
 import { SessionClock } from './SessionClock'
 import { ms, rate, size, t } from './i18n'
@@ -66,7 +66,6 @@ function ConflictRow({ conflicts, rail }: { conflicts: Conflict[]; rail?: boolea
   )
 }
 
-const MODE_ICON = { ports: Plug, system: Monitor, vpn: ShieldCheck }
 const MODES: Mode[] = ['ports', 'system', 'vpn']
 // Getters, so the names follow the language picked after this module loads.
 const MODE_SHORT: Record<Mode, string> = {
@@ -81,26 +80,49 @@ const MODE_SHORT: Record<Mode, string> = {
   },
 }
 
+const REACH: Record<Mode, () => string> = {
+  ports: () => t('Apps you set up'),
+  system: () => t('Browsers and most apps'),
+  vpn: () => t('Every app, games too'),
+}
+
+/** Each mode reaches more apps than the one before it, which its glyph and the line below the names show. */
+function ModePicker({ mode, disabled, onMode }: { mode: Mode; disabled: boolean; onMode: (m: Mode) => void }) {
+  const items = MODES.map((value) => ({ value, label: MODE_SHORT[value] }))
+  return (
+    <div className="reach" aria-disabled={disabled || undefined}>
+      <div className="reach-row" role="radiogroup" aria-label={t('Who uses the connection')} style={{ '--at': MODES.indexOf(mode) } as CSSProperties}>
+        <span className="reach-on" aria-hidden />
+        {items.map(({ value, label }) => (
+          <button key={value} type="button" data-v={value} role="radio" aria-checked={mode === value} aria-label={`${MODE_LABEL[value]}. ${REACH[value]()}`} title={MODE_LABEL[value]} tabIndex={mode === value ? 0 : -1} disabled={disabled} onClick={() => mode !== value && onMode(value)} onKeyDown={(e) => arrows(e, items, mode, onMode)}>
+            <ReachGlyph mode={value} />
+            <span>{label}</span>
+          </button>
+        ))}
+      </div>
+      <p className="reach-who" aria-hidden>
+        {REACH[mode]()}
+      </p>
+    </div>
+  )
+}
+
 /** The narrow sidebar's way to change who uses the connection. */
 function ModeMenu({ mode, disabled, onMode }: { mode: Mode; disabled: boolean; onMode: (m: Mode) => void }) {
   const dark = useDark()
-  const Icon = MODE_ICON[mode]
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<button type="button" className="cm-mode" disabled={disabled} aria-label={`${t('Who uses the connection')}: ${MODE_LABEL[mode]}`} title={MODE_LABEL[mode]} />}>
-        <Icon size={16} aria-hidden />
+        <ReachGlyph mode={mode} size={18} />
         <span>{MODE_SHORT[mode]}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent className={`hy-menu${dark}`} side="inline-end" align="end" sideOffset={8}>
         <DropdownMenuRadioGroup value={mode} onValueChange={(m) => m !== mode && onMode(m as Mode)}>
-          {MODES.map((m) => {
-            const I = MODE_ICON[m]
-            return (
-              <DropdownMenuRadioItem key={m} value={m} closeOnClick>
-                <I size={14} aria-hidden /> {MODE_LABEL[m]}
-              </DropdownMenuRadioItem>
-            )
-          })}
+          {MODES.map((m) => (
+            <DropdownMenuRadioItem key={m} value={m} closeOnClick>
+              <ReachGlyph mode={m} size={16} /> {MODE_LABEL[m]}
+            </DropdownMenuRadioItem>
+          ))}
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -301,18 +323,7 @@ export function ConnModule(p: {
         </ol>
         {p.traffic && phase === 'on' && !p.linkLost && <LiveMeter on traffic={p.traffic} />}
       </div>
-      <Choice
-        full
-        label={t('Who uses the connection')}
-        value={mode}
-        disabled={p.disabled || phase === 'connecting' || blocked}
-        onChange={(v) => p.onMode(v)}
-        items={[
-          { value: 'ports', label: <span className="seg" title={MODE_LABEL.ports}><Plug size={15} aria-hidden /><span>{t('App ports@short')}</span></span> },
-          { value: 'system', label: <span className="seg" title={MODE_LABEL.system}><Monitor size={15} aria-hidden /><span>{MODE_LABEL.system}</span></span> },
-          { value: 'vpn', label: <span className="seg" title={MODE_LABEL.vpn}><ShieldCheck size={15} aria-hidden /><span>{t('VPN mode@short')}</span></span> },
-        ]}
-      />
+      <ModePicker mode={mode} disabled={p.disabled || phase === 'connecting' || blocked} onMode={p.onMode} />
       {phase === 'on' ? (
         <button className="cm-btn stop" onClick={p.onDisconnect} disabled={p.linkLost}>
           <Power size={15} aria-hidden />

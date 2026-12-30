@@ -8,8 +8,8 @@ import { ERROR_MS } from '../notify'
 import { isTauri, openLink, revealReport, setAutostart, setTraySpeed } from '../backend'
 import { UpdateCard } from '../UpdateUI'
 import { useUpdates } from '../updates'
-import { Cable, Check, Cpu, EyeOff, FileDown, Gauge, Heart, Info, Keyboard, Lock, Minus, Monitor, Plug, Route, Rss, ShieldCheck, SlidersHorizontal, Waypoints } from 'lucide-react'
-import { Choice, StateGlyph } from '../controls'
+import { Cable, Check, Cpu, EyeOff, FileDown, Gauge, Heart, Info, Keyboard, Lock, Minus, Route, Rss, SlidersHorizontal, Waypoints } from 'lucide-react'
+import { Choice, ReachGlyph, StateGlyph } from '../controls'
 import { MODE_LABEL, modeOf, type PageCtx } from './common'
 import { Picker } from '../Picker'
 import { useEdges } from '../useEdges'
@@ -548,12 +548,11 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
   const ownProbe = !!settings && !PROBES.some((pr) => pr.url === settings.probe_url)
 
   // The number is how many of the three kinds of app the mode reaches.
-  const modes: ['ports' | 'system' | 'vpn', typeof Plug, 1 | 2 | 3, string][] = [
-    ['ports', Plug, 1, t('Only apps you point at the local ports. Windows settings stay as they are.')],
-    ['system', Monitor, 2, t('Sets the Windows proxy, so browsers and most apps use it. Your old setting comes back when you disconnect, even after a crash.')],
+  const modes: ['ports' | 'system' | 'vpn', 1 | 2 | 3, string][] = [
+    ['ports', 1, t('Only apps you point at the local ports. Windows settings stay as they are.')],
+    ['system', 2, t('Sets the Windows proxy, so browsers and most apps use it. Your old setting comes back when you disconnect, even after a crash.')],
     [
       'vpn',
-      ShieldCheck,
       3,
       otherVpn
         ? t("Every app, through a virtual adapter. {name} is on, and if its firewall or kill switch is on too, VPN mode won't start.", { name: otherVpn.name })
@@ -630,10 +629,10 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
       <>
         <Group title={t('Who uses the connection')}>
           <div className="tiles" id="set-mode" role="radiogroup" aria-label={t('Who uses the connection')} onKeyDown={tileKeys}>
-            {modes.map(([id, Icon, reach]) => (
+            {modes.map(([id, reach]) => (
               <button key={id} type="button" className="tile mode-opt" role="radio" tabIndex={mode === id ? 0 : -1} aria-checked={mode === id} disabled={ctx.engineDown || (blocked && mode !== id)} onClick={() => mode !== id && void setMode(id)}>
                 <span className="mode-h">
-                  <Icon size={20} aria-hidden />
+                  <ReachGlyph mode={id} size={22} />
                   <b>{MODE_LABEL[id]}</b>
                 </span>
                 <span className="mode-reach">
@@ -647,8 +646,8 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
               </button>
             ))}
           </div>
-          <p className="set-note">{blocked ? t('Disconnect first to change the mode.') : modes.find(([id]) => id === mode)?.[3]}</p>
-          {mode !== 'vpn' && (otherVpn || vpnMissing) && <p className="set-note">{MODE_LABEL.vpn}: {modes[2][3]}</p>}
+          <p className="set-note">{blocked ? t('Disconnect first to change the mode.') : modes.find(([id]) => id === mode)?.[2]}</p>
+          {mode !== 'vpn' && (otherVpn || vpnMissing) && <p className="set-note">{MODE_LABEL.vpn}: {modes[2][2]}</p>}
           <Rows>
             <Toggle
               id="openvpnmode"
