@@ -212,6 +212,8 @@ default, every 15 minutes.
 - It never runs while another test, a speed test or a recovery is running,
   or while the kill switch blocks traffic. Servers are never removed after a
   background run, even with **Remove failed servers after a test** on.
+  With it on, a test you start removes failed servers only while one that
+  just passed still answers.
 - It doesn't check whether your network is metered, such as a mobile
   hotspot. Each run uses a little data.
 
