@@ -902,7 +902,7 @@ export const CSS = `
 .hy .about-link:hover { text-decoration:underline; }
 .hy .about-link:focus-visible { outline:2px solid var(--t2); outline-offset:2px; border-radius:3px; }
 .hy .about-heart { color:var(--heart); fill:var(--heart); flex:none; }
-:root[dir=rtl] .hy .bar h1, :root[dir=rtl] .hy .set-sec h2, :root[dir=rtl] .hy .hero-title, :root[dir=rtl] .hy .cm-title, :root[dir=rtl] .hy .ih h2, :root[dir=rtl] .hy :is(.set-side h1, .set-top h2, .priv-lead b, .mode-h b, .srow.engine b), :root[dir=rtl] .warp-setup h3, :root[dir=rtl] .hy-dlg [data-slot=dialog-title] { font-family:"TunRay Flags","Vazirmatn Variable",var(--display); letter-spacing:0; }
+:root[dir=rtl] .hy .bar h1, :root[dir=rtl] .hy .set-sec h2, :root[dir=rtl] .hy .hero-title, :root[dir=rtl] .hy .cm-title, :root[dir=rtl] .hy .ih h2, :root[dir=rtl] .hy :is(.set-side h1, .set-top h2, .mode-h b, .srow.engine b), :root[dir=rtl] .warp-setup h3, :root[dir=rtl] .hy-dlg [data-slot=dialog-title] { font-family:"TunRay Flags","Vazirmatn Variable",var(--display); letter-spacing:0; }
 
 :root[dir=rtl] .hy-dlg [data-slot=dialog-close] { right:auto; left:16px; }
 :root[dir=rtl] .hy-dlg [data-slot=dialog-header], :root[dir=rtl] .hy-dlg [data-slot=dialog-title] { padding-left:28px; }
@@ -1374,8 +1374,6 @@ export const CSS = `
   .hy .side.rail .cm.rail { flex:none; }
 }
 
-@media (max-width:1100px) {
-}
 
 /* Charts: the scale's top value sits on its line, the window's length under it. */
 .hy .spark-max { position:absolute; top:0; inset-inline-start:0; font-size:12px; line-height:14px; color:var(--t2); font-variant-numeric:tabular-nums; pointer-events:none; }
@@ -1689,6 +1687,8 @@ export const CSS = `
   .hy-cmd [cmdk-item][data-selected=true], .hy-cmd [cmdk-item][data-selected=true] * { color:HighlightText !important; }
   .hy-dlg { border:1px solid CanvasText; }
   .hy :is(.swatch, .meter, .sub-meter), .hy :is(.meter, .sub-meter) i, .hy :is(.route, .hroute) li::before, .hy :is(.route, .hroute) li::after { forced-color-adjust:none; }
+  .nw-list button[aria-selected=true] { forced-color-adjust:none; background:Highlight; color:HighlightText; }
+  .nw-run i, .nw-lane, .nw-stops span::after { background:CanvasText; forced-color-adjust:none; }
   .hy .btn:disabled, .hy .cm-btn:disabled { color:GrayText; border-color:GrayText; }
 }
 
@@ -1899,7 +1899,7 @@ export const CSS = `
 .nw-stops span { position:relative; width:112px; padding-top:0; text-align:center; font-size:14px; line-height:20px; font-weight:600; }
 .nw-stops span::after { content:""; position:absolute; top:34px; bottom:0; inset-inline-start:calc(50% - 1px); width:2px; border-radius:1px; background:var(--map-coast); }
 .nw-stops span:nth-child(2)::after { width:10px; inset-inline-start:calc(50% - 5px); border-radius:5px; }
-.nw-lane { position:absolute; inset-inline:56px; height:2px; background:var(--map-line); }
+.nw-lane { position:absolute; inset-inline:56px; height:2px; background:var(--map-coast); }
 .nw-lane.first { top:86px; inset-inline-end:50%; }
 .nw-lane.second { top:172px; }
 .nw-lane b { position:absolute; top:-17px; inset-inline-start:0; height:36px; padding:0 14px; border-radius:18px; display:flex; align-items:center; white-space:nowrap; font-size:13px; font-weight:600; background:var(--map-pin); box-shadow:inset 0 0 0 1px var(--map-edge); }

@@ -105,6 +105,7 @@ export function BackupPanel({ ctx, rules, onRestored }: { ctx: PageCtx; rules: n
   const [read, setRead] = useState<Read | null>(null)
   const [asking, setAsking] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
+  // While busy the buttons only look disabled, so the keyboard keeps its place.
   const disabled = ctx.engineDown || busy != null
 
   const save = async () => {
@@ -196,7 +197,7 @@ export function BackupPanel({ ctx, rules, onRestored }: { ctx: PageCtx; rules: n
         </div>
         <div className="bk-save">
           <p>{t("Saved as one file in your Downloads folder. It holds your servers' passwords and keys, so keep it private. OpenVPN passwords and the local-port password are left out.")}</p>
-          <button type="button" className="btn primary" disabled={disabled} onClick={() => void save()}>
+          <button type="button" className="btn primary" disabled={ctx.engineDown} aria-disabled={busy != null || undefined} onClick={() => !disabled && void save()}>
             {busy === 'save' && <Loader2 size={14} className="animate-spin" aria-hidden />}
             {busy === 'save' ? t('Saving…') : t('Save a backup')}
           </button>
@@ -204,7 +205,7 @@ export function BackupPanel({ ctx, rules, onRestored }: { ctx: PageCtx; rules: n
       </div>
       <div className="bk-drop" id="set-restore">
         <span>{t('Have a backup? Drop the file here. You see what it holds before anything changes.')}</span>
-        <button type="button" className="btn ghost" disabled={disabled} onClick={() => picker.current?.click()}>
+        <button type="button" className="btn ghost" disabled={ctx.engineDown} aria-disabled={busy != null || undefined} onClick={() => !disabled && picker.current?.click()}>
           {busy === 'restore' && <Loader2 size={14} className="animate-spin" aria-hidden />}
           {busy === 'restore' ? t('Restoring…') : t('Choose a file…')}
         </button>

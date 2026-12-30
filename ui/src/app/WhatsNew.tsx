@@ -105,16 +105,26 @@ export function WhatsNew({ home, servers, openSetting }: { home: string | null; 
   )
 }
 
+/** Settings may still be opening, so this waits for the row. */
+function focusSetting(id: string, tries = 20) {
+  setTimeout(() => {
+    const at = document.getElementById(`set-${id}`)?.querySelector<HTMLElement>('button, input, [role=switch]')
+    if (at) at.focus({ preventScroll: true })
+    else if (tries) focusSetting(id, tries - 1)
+  }, 100)
+}
+
 function News({ version, home, servers, openSetting }: { version: string; home: string | null; servers: Row[]; openSetting: (id: string) => void }) {
   const dark = useDark()
   const parts = newsOf(version)?.() ?? []
   const popup = useRef<HTMLDivElement>(null)
+  const leaving = useRef(false)
   const seen: Seen = { home, to: useMemo(() => countriesIn(servers.map((s) => s.name)).filter(([c]) => c !== home).slice(0, 8), [servers, home]) }
   const [id, setId] = useState(parts[0]?.id)
   const part = parts.find((p) => p.id === id) ?? parts[0]
   if (!part) return null
   return (
-    <DialogContent ref={popup} initialFocus={popup} className={`hy-dlg nw-dlg${dark}`}>
+    <DialogContent ref={popup} initialFocus={popup} finalFocus={() => !leaving.current} className={`hy-dlg nw-dlg${dark}`}>
       <div className="nw-side">
         <DialogTitle>{t('New in TunRay {v}', { v: version })}</DialogTitle>
         <div className="nw-list" role="tablist" aria-orientation="vertical" aria-label={t('New in TunRay {v}', { v: version })}>
@@ -150,8 +160,10 @@ function News({ version, home, servers, openSetting }: { version: string; home: 
             type="button"
             className="btn ghost"
             onClick={() => {
+              leaving.current = true
               showNews(null)
               openSetting(part.setting)
+              focusSetting(part.setting)
             }}
           >
             {t('Open its settings')}

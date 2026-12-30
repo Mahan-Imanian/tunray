@@ -1431,7 +1431,7 @@ const dict: Record<string, string> = {
   "{n} seconds": "{n} ثانیه",
   "Before@update": "قبل",
   "Now@update": "حالا",
-  "A list of 61 servers, 60 of them dead.": "فهرستی با 61 سرور که 60 تای آن‌ها خاموش بودند.",
+  "A list of 61 servers, 60 of them dead.": "فهرستی با 61 سرور که 60 تای آن‌ها کار نمی‌کردند.",
   "Your server": "سرور شما",
   "Name of an allowed site": "نام یک سایت مجاز",
   "Your connection": "اتصال شما",

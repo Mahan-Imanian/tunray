@@ -1350,7 +1350,7 @@ const dict: Record<string, string> = {
   "None of your servers answered.": "Ни один из ваших серверов не ответил.",
   "Your network may be blocking them, or your subscription is out of date.": "Возможно, их блокирует ваша сеть или подписка устарела.",
   "Your network may be blocking them, or they are offline.": "Возможно, их блокирует ваша сеть или они отключены.",
-  "Apps you set up": "Настроенные вами приложения",
+  "Apps you set up": "Ваши приложения",
   "Other apps go out directly": "Остальные идут напрямую",
   "While you are connected": "Пока вы подключены",
   "On its own": "Само по себе",
