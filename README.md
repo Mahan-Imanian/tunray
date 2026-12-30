@@ -42,8 +42,8 @@
 - [Quick Start](#quick-start)
 - [Features](#features)
 - [Supported Protocols](#supported-protocols)
-- [Screenshots](#screenshots)
 - [How TunRay Works](#how-tunray-works)
+- [Privacy](#privacy)
 - [FAQ](#faq)
 - [Known Limitations](#known-limitations)
 - [Building from Source](#building-from-source)
@@ -109,7 +109,63 @@ to run it on your own PC.
 | **macOS 13.3 or later** (beta) | Coming in the next release | One app for Apple silicon and Intel. |
 | **Android 7.0 or later** | [Build it yourself](docs/android.md) | Not in a release yet. |
 
-Every version is on the [**Releases**](https://github.com/Mahan-Imanian/tunray/releases/latest) page.
+On Windows you can also use winget, which downloads the same installer:
+
+```powershell
+winget install MahanImanian.TunRay
+```
+
+> [!IMPORTANT]
+> Only download TunRay from this repository's
+> [Releases](https://github.com/Mahan-Imanian/tunray/releases/latest) page or
+> with winget. The Windows installer isn't code-signed yet, so SmartScreen will
+> probably say "Windows protected your PC". Choose **More info**, then **Run
+> anyway**.
+
+<details>
+<summary><b>Windows: requirements</b></summary>
+
+**Requirements on Windows:** Windows 10 or 11, 64-bit, and Microsoft Edge WebView2.
+Keep the folder the installer suggests (Program Files): VPN mode only runs from there.
+Windows 11 includes WebView2; on Windows 10 the installer adds it if it's
+missing. Every change is built and tested on Windows Server 2022 and 2025,
+which share their core with Windows 10 21H2 and Windows 11 24H2.
+
+</details>
+
+<details>
+<summary><b>Linux: requirements</b></summary>
+
+The Linux app has the same three modes, kill switch and OpenVPN support as the
+Windows one. It's a beta. It needs systemd, WebKitGTK 4.1 and glibc 2.35 or
+later, so Ubuntu 22.04 is the oldest Ubuntu that works.
+[TunRay for Linux](docs/linux.md) has the details.
+
+</details>
+
+<details>
+<summary><b>macOS: opening it the first time</b></summary>
+
+There is one app for Apple silicon and Intel, for macOS 13.3 or
+later. It's a beta. It isn't signed with an Apple Developer ID, so macOS stops it
+the first time: open **System Settings › Privacy & Security** and choose **Open
+Anyway**. [TunRay for macOS](docs/macos.md) has the details.
+
+</details>
+
+<details>
+<summary><b>Android</b></summary>
+
+The Android app runs the same engine and the same Xray. It isn't in a release
+yet, so for now you [build it yourself](docs/android.md). It needs Android 7.0
+or later, and one APK works on every phone. Home shows the countries of your
+servers on a map, with the delay of the fastest one in each.
+
+</details>
+
+<details>
+<summary><b>Check that a download is genuine</b></summary>
+
 To check a download, compare its hash in PowerShell with
 [`SHA256SUMS.txt`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.2.11/SHA256SUMS.txt):
 
@@ -128,46 +184,11 @@ gh attestation verify .\TunRay_*_x64-setup.exe -R Mahan-Imanian/tunray
 In-app updates are checked against a signing key built into TunRay, and an
 update that doesn't match it isn't installed.
 
-Or install it with winget, which downloads the same installer from this page:
+Releases are built by [GitHub Actions](https://github.com/Mahan-Imanian/tunray/actions/workflows/release.yml)
+from the tagged source, and the bundled Xray and Wintun are checked against
+pinned SHA-256 hashes during the build.
 
-```powershell
-winget install MahanImanian.TunRay
-```
-
-**Requirements on Windows:** Windows 10 or 11, 64-bit, and Microsoft Edge WebView2.
-Keep the folder the installer suggests (Program Files): VPN mode only runs from there.
-Windows 11 includes WebView2; on Windows 10 the installer adds it if it's
-missing. Every change is built and tested on Windows Server 2022 and 2025,
-which share their core with Windows 10 21H2 and Windows 11 24H2.
-
-> [!NOTE]
-> The installer isn't code-signed yet, so SmartScreen will probably say
-> "Windows protected your PC". Choose **More info**, then **Run anyway**.
-> Releases are built by [GitHub Actions](https://github.com/Mahan-Imanian/tunray/actions/workflows/release.yml)
-> from the tagged source, and the bundled Xray and Wintun are checked against
-> pinned SHA-256 hashes during the build. Only download TunRay from this
-> repository's Releases page.
-
-### Android
-
-The Android app runs the same engine and the same Xray. It isn't in a release
-yet, so for now you [build it yourself](docs/android.md). It needs Android 7.0
-or later, and one APK works on every phone. Home shows the countries of your
-servers on a map, with the delay of the fastest one in each.
-
-### Linux
-
-The Linux app has the same three modes, kill switch and OpenVPN support as the
-Windows one. It's a beta. It needs systemd, WebKitGTK 4.1 and glibc 2.35 or
-later, so Ubuntu 22.04 is the oldest Ubuntu that works.
-[TunRay for Linux](docs/linux.md) has the details.
-
-### macOS
-
-There is one app for Apple silicon and Intel, for macOS 13.3 or
-later. It's a beta. It isn't signed with an Apple Developer ID, so macOS stops it
-the first time: open **System Settings › Privacy & Security** and choose **Open
-Anyway**. [TunRay for macOS](docs/macos.md) has the details.
+</details>
 
 ## Quick Start
 
@@ -185,6 +206,47 @@ The [user guide](docs/user-guide.md) covers every setting.
 
 ## Features
 
+### Know which servers really work
+
+Every server is tested with a real request and a little data each way, so one
+that answers and then stalls is marked failed. The list sorts itself fastest
+first while the test runs.
+
+<p align="center"><img src="docs/screenshots/servers.png" alt="The server list after a test, sorted by delay, connected to the fastest server" width="820"></p>
+
+### See where your traffic goes
+
+The overview shows the route from your PC through the server, the sites your
+apps reached and the local ports. When a connection fails, TunRay says whether
+your internet, your network or the server is the problem.
+
+<p align="center"><img src="docs/screenshots/overview.png" alt="The overview page with the route, server counts, top sites and local ports" width="820"></p>
+
+### Choose what goes through the server
+
+Send a site or a whole app direct, through the server, or block it. The change
+applies while you're connected. Ready-made presets cover Iranian, Chinese and
+Russian sites.
+
+<p align="center"><img src="docs/screenshots/rules.png" alt="The rules page with a site rule, a Telegram app rule and the Iranian sites preset, with the app picker open" width="820"></p>
+
+### Get through on filtered networks
+
+TunRay can set up free Cloudflare WARP with one button, so you can start without
+a server of your own. WARP changes your IP address but not the country sites
+see. When a server fails a test, TunRay tries splitting the first message or
+showing the network a site it allows, and keeps what works.
+
+### Bring everything with you
+
+Paste links, a subscription, a QR code, an OpenVPN file or a whole Clash,
+sing-box or Xray config. TunRay also imports from v2rayN, NekoRay and Throne on
+the same PC and leaves those apps as they were.
+
+<p align="center"><img src="docs/screenshots/add.png" alt="The Add servers window, recognising three pasted example links" width="820"></p>
+
+### What works on each system
+
 | | Windows | Linux (beta) | macOS (beta) | Android |
 |---|:---:|:---:|:---:|:---:|
 | VPN for every app | ✓ | ✓ ¹ | ✓ | ✓ |
@@ -193,199 +255,14 @@ The [user guide](docs/user-guide.md) covers every setting.
 | Can block traffic if the VPN drops | ✓ | ✓ ¹ | ✓ | ✓ |
 | Cloudflare WARP | ✓ | ✓ | ✓ | ✓ |
 | Splitting the TLS hello | ✓ | ✓ | ✓ | ✓ |
-| Decoy | ✓ | ✓ | – | – |
+| Decoy | ✓ | ✓ | ✓ ² | – |
 | OpenVPN servers | ✓ | ✓ ¹ | ✓ | – |
 | Updates from inside the app | ✓ | Untested | Untested | – |
 
-<sub>¹ With the deb or rpm. The AppImage has no VPN mode.</sub>
+<sub>¹ With the deb or rpm. The AppImage has no VPN mode.<br>² Needs the service that VPN mode sets up.</sub>
 
-The list below describes the Windows app. The pages for [Linux](docs/linux.md),
-[macOS](docs/macos.md) and [Android](docs/android.md) say what differs there.
-
-**Testing**
-- Real-delay tests through Xray, in parallel, with live progress and a Stop
-  button. The list re-ranks itself fastest first as results arrive.
-- Delay measured over an open connection, the way v2rayN measures it, so the
-  numbers compare.
-- With another VPN connected, tests go around it; servers that only answer
-  through it are tagged **via VPN**.
-- **Clean up** removes servers that failed, by hand or after every test.
-- A server is only marked failed if a second, calmer try fails too.
-- Each server that answers also downloads 64 KB and uploads 32 KB, so one
-  whose data stops after the first few packets fails the test. On by default.
-- Results are kept per network: on another network the list shows what was
-  last measured there.
-- OpenVPN servers are tested with a ping: the time the server takes to answer
-  an OpenVPN hello, shown as **Online** with that ping. The ping stays after
-  you connect.
-- A download speed test for the servers you pick, all working servers of a
-  group with one click, or the connection in use, so a server that answers but
-  is throttled stands out (#16, #21). It downloads 1 to 10 MB from Cloudflare's speed test, or an address
-  you set, one server at a time, and only when you run it. Results show in a
-  **Speed** column you can sort.
-- **Check services** in the details panel opens Telegram, YouTube, Instagram
-  and ChatGPT through one server and says which open, which refuse the
-  server's country, and which don't open. Only when you click it.
-- A retest in the background every 15, 30 or 60 minutes while you're
-  connected, on by default every 15 minutes. It tests the live server's group, at most 200 servers and
-  4 at a time. If you also turn on **Move to a much faster server**, TunRay
-  switches when another server answered at least twice as fast and 150 ms
-  sooner, at most once every 10 minutes.
-
-**Connecting**
-- Three modes: **VPN** (every app, through a virtual adapter and a Windows
-  service, with DNS answered through the server), **Whole PC** (the Windows
-  proxy, put back on disconnect, on the next start after a crash, and at your
-  next sign-in if Windows shut down while it was on) and **App ports** (local
-  SOCKS5 and HTTP ports, password-protected by default).
-- Switching on the same local ports, so apps pointed at them carry on.
-  Servers keep their place in the list when you connect or switch.
-- A connect can be cancelled at any point: **Connect** turns into **Cancel**
-  while it runs, and the connection stops at once.
-- Automatic recovery after sleep, network changes and missed checks.
-- You decide where it may switch to by itself: any country, the same country or
-  only the ones you list, countries it must never use, and which groups. It
-  never moves you to a server that shows your own country unless you allow it.
-- When the server TunRay picked for you doesn't answer, it tests the others and
-  connects to the next one that works. A server you pick yourself is never
-  replaced.
-- Live download and upload speed and the data used since you connected, on
-  the Overview, and optionally in the tray tooltip. TunRay counts it on this
-  PC from Xray, so nothing extra leaves your computer.
-- An optional kill switch for VPN mode. If VPN mode drops, apps stay offline
-  until it reconnects or you disconnect, and TunRay keeps trying to reconnect.
-  Your local network can stay reachable, and the block ends if the TunRay
-  service stops.
-  To test one server on your own internet, you can let only that server
-  through for 10 minutes.
-- When a connect fails because of something on this PC, such as a taken port,
-  a firewall or a stopped service, the message says what happened and what to
-  do next.
-- A Windows notification when it connects, switches or drops while the window
-  is out of sight, and a tray icon that's in colour only while you're
-  protected.
-- A tray menu in your language that connects or disconnects, connects to a
-  recent or fast server, and switches the mode.
-- The window opens where you left it and at the same size. If that place is
-  gone, for example after unplugging a monitor, it opens centred.
-- Optional global shortcuts that connect or disconnect and show the window,
-  even while TunRay is in the tray.
-
-**Censored networks**
-- **Cloudflare WARP, set up with one button.** No servers of your own needed.
-  TunRay tries many WARP addresses, ports and site names over WireGuard, HTTP/2
-  and HTTP/3 on your internet, checks the best ones with real data and adds
-  them to your list. WARP changes your IP address but not the country sites
-  see. **New IP** swaps it for another one when a site has blocked or limited
-  yours. It keeps working on its own: TunRay remembers what gets through on
-  each network, and when WARP stops working it looks for a new way in the
-  background, also on the ports and addresses that pass mobile filters. You
-  can also pick the transport, address, port and SNI (such as `chatgpt.com`)
-  by hand.
-- **Entry server** for a subscription (the "previous proxy" of other apps):
-  its servers are reached through another server, such as WARP, for
-  providers that turn away addresses from your country.
-- **Split the TLS hello**, off by default, in **Settings › Censorship**. The
-  start of each TLS or REALITY connection over TCP goes out in small pieces,
-  which helps where a filter reads the server name. Which packets, the piece
-  size and the pause between pieces can be changed.
-- **Stronger split for Cloudflare servers** (F&F), off by default, in the same section: two
-  chained splits of the TLS hello, Go's own TLS (`unsafe`) and a fixed cipher
-  list, the method reported working for Cloudflare-fronted servers on
-  Irancell-type networks in Iran. Used for TLS servers over TCP whose link
-  brings no splits of its own. A server that runs Xray's TLS itself may refuse
-  it.
-- **Finds a split that works on its own.** A TLS or REALITY server that fails
-  a test is tried again as it is and with the split, TLS ones also with F&F and a decoy. What works is
-  kept for that server on that network and used when it connects, shown as a
-  **split**, **F&F** or **decoy** tag. On by default.
-- **Decoy** for networks that block a server by its name, on Windows 10 (1703),
-  Windows 11, Linux and macOS. The network sees a TLS hello for a site it allows, and the real
-  connection follows. No driver or administrator rights, except on macOS, where it
-  needs the service that VPN mode sets up. The method comes from
-  patterniha and parsa222 (Decoy222 in PattN).
-- **Find a clean Cloudflare address…** for servers reached through Cloudflare
-  by their domain. TunRay tests the server at 96 random Cloudflare addresses,
-  keeping its domain, and moves it to the one you pick from those that worked.
-- WARP keys are asked for again with the TLS hello split, and with a decoy, when
-  a direct request gets no answer, the way some networks in Iran block WARP's
-  sign-up. The WARP search tries HTTP/2 with a decoy too.
-- Links and Xray configs from PattN and Free-Configs keep their own splits
-  (`fm`), cipher suites (`cs`), curves (`cp`) and the `unsafe` fingerprint.
-- A default TLS fingerprint (Chrome, Firefox, Safari, Edge, random or Go's own
-  TLS) for links that don't name one. Links that name one keep it.
-- Hysteria2 port hopping. Links with a port list or range, like
-  `:443,20000-30000` or `mport=`, change port every 30 seconds unless the link
-  sets `hop-interval`.
-- Servers with their own certificate whose links say `insecure=1`, which
-  Xray no longer accepts, now say so when they fail. Right-click one and pick
-  **Trust certificate…** to see the SHA-256 of the certificate it shows and
-  trust it. TunRay then accepts that certificate and no other. Reading it
-  connects only to that server.
-
-**Servers and subscriptions**
-- Share links, base64 lists, whole Clash (Mihomo), sing-box or Xray JSON
-  configs, JSON subscriptions, subscription addresses, and QR codes in a
-  screenshot or photo.
-- OpenVPN `.ovpn` files, dropped on the window or opened (several at once),
-  or pasted. They run in VPN mode through a bundled OpenVPN 2.6.23 and connect
-  in about the time of OpenVPN's own handshake. When a server has several
-  addresses, all are checked at once and the first to answer is used. The
-  connecting line shows each step, and a server that never answers fails
-  after about 18 seconds. Options that run programs, read or write files or take control
-  of OpenVPN are removed and listed, and a username and password, where asked,
-  are kept encrypted for your Windows account. A config that names separate
-  certificate or key files (`ca ca.crt`) imports when you pick or drop those
-  files together with it. TunRay puts them inline.
-- Imports from v2rayN, NekoRay and Throne on the same PC, subscriptions
-  included, without changing them.
-- Share a server as a link or a QR code, one or many at once, from its
-  right-click menu or the selection bar. Links and codes hold the server's
-  password. **Edit link…** changes a server through its link, for example a
-  new address or SNI, and keeps its name and group.
-- Subscriptions update on demand (<kbd>Ctrl</kbd> <kbd>U</kbd>) or every few
-  hours, trying every route at once so a blocked provider doesn't slow it
-  down. When the provider sends them, TunRay shows traffic used, expiry and
-  support links, and warns before either runs out. Each subscription can send
-  its own User-Agent and keep only servers whose names match a pattern.
-- For providers that limit the number of devices, a subscription can send a
-  device id. Off until you turn it on.
-- "Open in app" links from a provider's page (`hiddify://`, `clash://`,
-  `sing-box://` and others) can be pasted like any other link.
-- Search finds servers by country when their name has a flag or a country code.
-- Sort the server list by delay, speed or name. Numbers in names count as numbers,
-  so "Server 100" and "Server 20" land in the right order.
-- Back up your servers, subscriptions, rules and settings to one file and
-  restore it on another PC, adding to your list or replacing it. The file
-  holds server passwords in plain text. OpenVPN passwords are left out.
-
-**Rules and visibility**
-- Send sites or whole apps direct, through the server, or block them. Pick an
-  app from the ones running, shown with their icons and names, or browse for
-  its `.exe`. Presets for Iranian, Chinese and Russian sites, including large
-  ones on other domains, and a short ad block list. Rules work with OpenVPN servers too.
-- Rule changes reach the running connection in well under 100 ms, without
-  disconnecting you. Pages that are already open move to the new route at
-  once.
-- **Activity** lists every site your apps reached; one click makes any of them
-  always direct, always proxied or blocked.
-- When a connection fails, TunRay says whether your internet, your network or
-  the server is the problem.
-
-**Everyday**
-- English, فارسی, 中文 and Русский, with a right-to-left layout for Persian.
-- Light and dark themes. TunRay follows the Windows setting until you pick
-  one in **Settings › General** or from <kbd>Ctrl</kbd> <kbd>K</kbd>.
-- Animations you can turn off with **Reduce motion** in the same place.
-- One search (<kbd>Ctrl</kbd> <kbd>K</kbd>) for servers, settings and commands, and full
-  keyboard control:
-  <kbd>Ctrl</kbd> <kbd>T</kbd> tests, <kbd>Ctrl</kbd> <kbd>A</kbd> selects,
-  <kbd>Enter</kbd> connects, <kbd>F2</kbd> renames, <kbd>Del</kbd> removes.
-- Diagnostics reports with server names, addresses, IDs and IP addresses
-  removed, safe to share.
-- Keeps itself up to date: new versions download in the background and are
-  checked against TunRay's signature, and one click restarts into them and
-  reconnects you.
+[Everything TunRay does](docs/features.md) has the full list. The pictures are
+from the real app with test servers.
 
 ## Supported Protocols
 
@@ -412,22 +289,6 @@ the server certificate (`pcs`, `vcn`) or use Encrypted Client Hello (`ech`)
 pass those settings to Xray. OpenVPN: client `.ovpn` configs with `dev tun`,
 with their certificates and keys inline or picked together with the file.
 
-## Screenshots
-
-| Servers after a test | Overview while connected |
-|---|---|
-| ![The server list after a test, sorted by delay, connected to the fastest server](docs/screenshots/servers.png)<br><sub>Fastest first, with failed servers marked.</sub> | ![The overview page with the route, server counts, top sites and local ports](docs/screenshots/overview.png)<br><sub>Your route, top sites and local ports in one place.</sub> |
-| **Add servers** | **Server menu** |
-| ![The Add servers window, recognising three pasted example links](docs/screenshots/add.png)<br><sub>Paste links and TunRay recognises them.</sub> | ![The right-click menu on a server](docs/screenshots/menu.png)<br><sub>Switch, test, rename or remove with a right-click.</sub> |
-| **Activity** | **Rules** |
-| ![Every site reached this session, with its route and the rule that matched](docs/screenshots/activity.png)<br><sub>Every site, the route it took and the rule that sent it.</sub> | ![The rules page with a site rule, a Telegram app rule and the Iranian sites preset, with the app picker open](docs/screenshots/rules.png)<br><sub>Pick an app or a site, or use a preset.</sub> |
-| **Settings** | **Persian, right to left** |
-| ![Settings showing subscriptions and local ports](docs/screenshots/settings.png)<br><sub>Subscriptions and local ports.</sub> | ![The server list in Persian](docs/screenshots/persian.png)<br><sub>The whole layout is mirrored.</sub> |
-
-All from the real app. The demo and the Rules page use the local test servers
-from [benchmarks/](benchmarks/), and the other screenshots use public test
-servers renamed for clarity.
-
 ## How TunRay Works
 
 ```mermaid
@@ -447,6 +308,24 @@ unexpectedly. VPN mode needs administrator rights, so a separate service
 installed with the app runs Xray's TUN. It only accepts typed requests from
 this PC and builds every Xray config itself. Details, including every network
 request TunRay makes, are in [How TunRay works](docs/how-it-works.md).
+
+## Privacy
+
+TunRay has no accounts, ads or telemetry. Your servers stay on your device. These
+are the outside services it can contact besides your servers and subscriptions:
+
+| Who | When | What for |
+|---|---|---|
+| The test address | In every test, and directly when a connection fails | To see whether a connection works |
+| Cloudflare | After each connect, and in tests | To read the address and country sites see, and check that data flows |
+| Cloudflare | When you set up WARP or run a speed test | Keys, and test data |
+| Google and Cloudflare | In VPN mode, while the kill switch is on, and when a subscription's address can't be found | To look up names |
+| Telegram, YouTube, Instagram, OpenAI | Only when you click **Check services** | To see whether they open |
+| GitHub | When the app opens and every 6 hours | To look for a new version. You can turn it off. |
+
+The [privacy page](https://mahan-imanian.github.io/tunray/privacy/) and
+[How TunRay works](docs/how-it-works.md#network-requests) list every request. A
+backup you save holds your servers' passwords in plain text, so keep it private.
 
 ## FAQ
 
@@ -487,75 +366,18 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
 
 ## Known Limitations
 
-- The Android app has been run on Android 9 and Android 13 virtual machines, not
-  on a phone yet. It has no OpenVPN. See
-  [TunRay for Android](docs/android.md).
-- The Linux app has been run on Ubuntu 22.04, Ubuntu 26.04 and Fedora 44 virtual
-  machines, with test servers. VPN mode on arm64 is untested. See
-  [TunRay for Linux](docs/linux.md).
-- The Mac app has only been run on GitHub's test machines with macOS 15, not in
-  daily use. See [TunRay for macOS](docs/macos.md).
-- VPN mode has been run live on one Windows 10 PC and one Windows 11 PC so
-  far. It's unavailable if TunRay is installed outside Program Files.
-- With an Xray server, VPN mode looks names up through the server, over TCP
-  to `8.8.8.8` and over HTTPS from `dns.google` at once. This setup hasn't been run live yet. A
-  server that carries web traffic but not these lookups fails in VPN mode, and
-  while VPN mode is on its test fails too, though it may still work in App
-  ports and Whole PC. The lookups to `8.8.8.8` are plain DNS after the server.
-- The kill switch hasn't been run live on a Windows PC yet. On Windows, while it
-  blocks and the local network is allowed, name lookups can still go to your
-  router, which passes them on to your provider. It works in VPN mode only,
-  and not while another VPN is connected. It lets TunRay's own Xray and
-  OpenVPN through, so tests and reconnects work while it blocks. That also
-  means some UDP that Xray sends direct while connected can still leave
-  outside the tunnel (Xray issue #7533).
-- Splitting the TLS hello and Hysteria2 port hopping were checked against
-  Xray and local test servers, not against a real filter yet. Port hopping
-  only works if the server accepts every port in the link's range.
-- Decoys passed against a filter built for testing, on Windows 11 and on Ubuntu
-  22.04. On macOS 15 they connected to Cloudflare from GitHub's test machines,
-  with no filter in the way. They haven't been tried on a real filtered network
-  or over Wi-Fi yet.
-- **Trust certificate** works for servers over TCP. Hysteria2 links with
-  `insecure=1` need a new link with `pinSHA256` or `pcs` from your provider.
-- OpenVPN servers can only have their download speed tested while you're
-  connected to them, since they run in VPN mode only.
-- Live speed isn't counted for OpenVPN servers, and in VPN mode it needs the
-  TunRay service from this version. It hasn't been checked live in VPN mode
-  yet.
-- The background retest doesn't check whether your network is metered, so it
-  also runs on a mobile hotspot. Each run uses a little data.
-- OpenVPN servers work in VPN mode only, and only client configs with
-  `dev tun`. Separate certificate and key files must be picked together with
-  the `.ovpn` file and named in it without a folder, up to 64 KB each.
-  Credential files for `http-proxy` or `socks-proxy` aren't read. Another VPN
-  whose firewall or kill switch is on (Windscribe's, for one) blocks OpenVPN
-  in VPN mode, as it does Xray. If another VPN blocks Xray's adapter, OpenVPN
-  runs on its own, without rules.
-- If VPN mode's adapter can't get IPv6 on a PC, VPN mode runs without IPv6
-  until the TunRay service restarts, and sites with only IPv6 addresses can't
-  be reached then.
-  This fallback hasn't been run live yet.
-- After a rule change, IPv6 and QUIC connections keep their old route until
-  they close. Without the installed service (the portable build), open
-  connections keep their old route until they reconnect.
-- Whole PC mode only carries TCP from apps that follow the Windows proxy.
-  WebRTC, calls and most games go out directly, and Microsoft Store apps can't
-  use it without a loopback exemption. Use VPN mode for those.
-- Newer NekoBox builds keep their profiles in a database TunRay can't read.
-  Paste their share links instead.
-- OpenVPN servers and HTTP proxies can't be shared as a link or edited
-  through one. A server from a subscription that you edit goes back to the
-  provider's version at the next update.
-- HTTP proxies carry TCP only, so calls, games and other UDP apps don't work
-  through them. From an Xray config, a chain through another server
-  (`dialerProxy`) isn't kept, and the server is dialled directly. A TLS
-  fragment done by a chained `freedom` outbound isn't kept either. Turn on
-  **Split the TLS hello** instead. A fragment mask on the server's own
-  outbound is kept.
-  SOCKS and HTTP proxies over WebSocket or another transport are skipped.
-- The translations haven't been reviewed by native speakers yet. Server names
-  and engine messages stay in English.
+- **Linux, macOS and Android are young.** The Linux and Android apps have been run
+  in virtual machines, and the Mac app on GitHub's test machines. None has had
+  long daily use yet.
+- **Filter workarounds are lightly tested.** Splits and decoys passed against test
+  setups. They haven't been tried on a real filtered network yet.
+- **The kill switch hasn't been run live on a Windows PC yet.** It works in VPN
+  mode only.
+- **OpenVPN works in VPN mode only,** with client configs that use `dev tun`.
+- **The installer isn't code-signed yet,** so Windows shows a warning.
+- **The translations** haven't been reviewed by native speakers.
+
+[All known limitations](docs/limitations.md) has the details.
 
 ## Building from Source
 
@@ -611,30 +433,9 @@ Project X or the authors of v2rayN or NekoRay.
 ## Code Signing Policy
 
 The installer isn't code-signed yet. This section will name the certificate
-once there is one.
-
-- Author, reviewer and release approver:
-  [Mahan-Imanian](https://github.com/Mahan-Imanian). Pull requests from anyone
-  else are reviewed before they merge, and every release is approved by hand.
-- Privacy: TunRay doesn't send information to any system you didn't add,
-  apart from the connection checks and VPN-mode DNS described in
-  [Your data](docs/user-guide.md#your-data), server name lookups over HTTPS
-  from Cloudflare or Google while the kill switch is on, a lookup of a
-  subscription's name there when Windows can't find it, a download from
-  Cloudflare's speed test (`speed.cloudflare.com`, or the address you set in
-  Settings › Testing) when you run a speed test, 64 KB down and 32 KB up there through each server a real
-  test reaches unless **Check that data flows** is off, Cloudflare addresses
-  through a server when you run **Find a clean Cloudflare address**, Telegram, YouTube,
-  Instagram and OpenAI through a server only when you click **Check services**, WARP keys and up to
-  about 10 MB of test data to Cloudflare only when you set up WARP, a look through your server at the IP address
-  sites see, on Cloudflare's `1.1.1.1` after each connect and in tests when a switching rule needs the country, your own country from the same address
-  while no VPN is on, and a check for new versions on
-  GitHub when it opens and every 6 hours, which you can turn off. It has no accounts or telemetry.
-  Live speeds come from counters Xray serves on 127.0.0.1 only. Any program on
-  this PC, under any account, could read those counters, also in VPN mode,
-  where that Xray runs as the TunRay service.
-  A backup you save holds your servers' passwords in plain text and stays
-  where you save it. TunRay never sends it anywhere.
+once there is one. The author, reviewer and release approver is
+[Mahan-Imanian](https://github.com/Mahan-Imanian). Pull requests from anyone
+else are reviewed before they merge, and every release is approved by hand.
 
 ## License
 
