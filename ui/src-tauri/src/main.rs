@@ -3,7 +3,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
@@ -13,10 +12,10 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::window::Color;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, Theme, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::net::windows::named_pipe::ClientOptions;
 use tokio::sync::{Mutex, mpsc, oneshot};
 
 mod hotkeys;
+mod platform;
 mod tray;
 mod update;
 mod view;
@@ -103,52 +102,10 @@ struct Engine {
     connected: AtomicBool,
 }
 
-fn vpnd_path() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("VPND_PATH") {
-        return Some(PathBuf::from(p));
-    }
-    let exe_dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
-    let candidates = [
-        exe_dir.join("tunrayd.exe"),
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../core/target/release/tunrayd.exe"),
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../core/target/debug/tunrayd.exe"),
-    ];
-    candidates.into_iter().find(|p| p.exists())
-}
-
-fn spawn_vpnd() -> Result<(), String> {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    const DETACHED_PROCESS: u32 = 0x0000_0008;
-    let bin = vpnd_path().ok_or("The engine (tunrayd.exe) is missing from the install folder")?;
-    std::process::Command::new(bin).creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS).spawn().map_err(|e| format!("Couldn't start the engine: {e}"))?;
-    Ok(())
-}
-
-async fn open_pipe(spawn: bool) -> Result<tokio::net::windows::named_pipe::NamedPipeClient, String> {
-    let name = vpn_ipc::pipe_name();
-    let mut spawned = !spawn;
-    for _ in 0..240 {
-        match ClientOptions::new().open(&name) {
-            // Another account could create this pipe name first. Only trust an engine running as this user.
-            Ok(c) if !vpn_ipc::win::pipe_server_is_same_user(&c) => return Err("Another account on this PC is holding TunRay's engine connection".into()),
-            Ok(c) => return Ok(c),
-            Err(e) if e.raw_os_error() == Some(231) => {}
-            Err(_) if !spawned => {
-                spawn_vpnd()?;
-                spawned = true;
-            }
-            Err(_) => {}
-        }
-        tokio::time::sleep(Duration::from_millis(25)).await;
-    }
-    Err("The engine didn't start in time".into())
-}
-
 async fn run(app: AppHandle) {
     let mut first = true;
     loop {
-        let client = match open_pipe(true).await {
+        let client = match platform::open_engine().await {
             Ok(c) => c,
             Err(e) => {
                 let _ = app.emit("vpnd-status", json!({ "connected": false, "error": e }));
@@ -193,6 +150,7 @@ async fn run(app: AppHandle) {
         writer.abort();
         *engine.tx.lock().await = None;
         engine.connected.store(false, Ordering::Relaxed);
+        tray::on_engine_gone(&app);
         for (_, w) in pending.lock().await.drain() {
             let _ = w.send(json!({ "ok": false, "data": "The engine stopped" }));
         }
@@ -228,7 +186,7 @@ fn open_link(url: String) -> Result<(), String> {
     if !ok {
         return Err("Not a web link".into());
     }
-    std::process::Command::new("explorer").arg(&url).spawn().map(|_| ()).map_err(|e| e.to_string())
+    platform::open_url(&url)
 }
 
 /// The page's theme, kept so a window built again after the tray unload opens in it.
@@ -270,40 +228,7 @@ fn reveal_report(path: String) -> Result<(), String> {
     if !(ours && p.is_file()) {
         return Err("Not a diagnostics report or backup".into());
     }
-    // Explorer wants /select,"path" as one raw argument. Normal quoting breaks paths with spaces.
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        std::process::Command::new("explorer").raw_arg(format!("/select,\"{}\"", p.display())).spawn().map(|_| ()).map_err(|e| e.to_string())
-    }
-    #[cfg(not(windows))]
-    {
-        Err("Only on Windows".into())
-    }
-}
-
-const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-const RUN_NAME: &str = "TunRay";
-const OLD_RUN_NAME: &str = "vpn-app";
-
-#[tauri::command]
-fn get_autostart() -> bool {
-    winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).open_subkey(RUN_KEY).and_then(|k| k.get_value::<String, _>(RUN_NAME)).is_ok()
-}
-
-#[tauri::command]
-fn set_autostart(enabled: bool) -> Result<(), String> {
-    let (key, _) = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).create_subkey(RUN_KEY).map_err(|e| e.to_string())?;
-    let _ = key.delete_value(OLD_RUN_NAME);
-    if enabled {
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        key.set_value(RUN_NAME, &format!("\"{}\" --tray", exe.display())).map_err(|e| e.to_string())
-    } else {
-        match key.delete_value(RUN_NAME) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
-            _ => Ok(()),
-        }
-    }
+    platform::reveal(p)
 }
 
 #[tauri::command]
@@ -336,36 +261,22 @@ async fn call(engine: &Engine, req: Value, wait: Duration) -> Result<Value, Stri
     }
 }
 
-/// Asks WebView2 to free memory and suspend the page while the window is hidden in the tray.
-fn set_background(w: &WebviewWindow, background: bool) {
-    let _ = w.with_webview(move |wv| unsafe {
-        use webview2_com::Microsoft::Web::WebView2::Win32::*;
-        use windows::core::Interface;
-        let controller = wv.controller();
-        let _ = controller.SetIsVisible(!background);
-        let Ok(core) = controller.CoreWebView2() else { return };
-        if let Ok(c) = core.cast::<ICoreWebView2_19>() {
-            let level = if background { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
-            let _ = c.SetMemoryUsageTargetLevel(level);
-        }
-        if background && let Ok(c) = core.cast::<ICoreWebView2_3>() {
-            let _ = c.TrySuspend(None);
-        }
-    });
-}
-
 /// 1280 x 800 centred above the taskbar where that fits, smaller on small or scaled screens.
 fn fit_to_screen(w: &WebviewWindow) {
     use tauri::{PhysicalPosition, PhysicalSize};
-    let Some(m) = w.current_monitor().ok().flatten().or_else(|| w.primary_monitor().ok().flatten()) else { return };
+    // Wayland has no primary monitor, and none is current until the window shows. The smallest one is a safe guess.
+    let smallest = || w.available_monitors().ok()?.into_iter().min_by_key(|m| m.size().height);
+    let Some(m) = w.current_monitor().ok().flatten().or_else(|| w.primary_monitor().ok().flatten()).or_else(smallest) else { return };
     let (Ok(inner), Ok(outer)) = (w.inner_size(), w.outer_size()) else { return };
     let area = *m.work_area();
     let s = m.scale_factor();
     let px = |v: f64| (v * s).round() as u32;
     let (frame_w, frame_h) = (outer.width.saturating_sub(inner.width), outer.height.saturating_sub(inner.height));
     let margin = px(24.0);
+    // Wayland doesn't say how much the panel and the title bar take.
+    let hidden = if cfg!(target_os = "linux") && area.size == *m.size() { px(64.0) } else { 0 };
     let width = (px(1280.0) + frame_w).min(area.size.width.saturating_sub(2 * margin)).max(frame_w + px(640.0));
-    let height = (px(800.0) + frame_h).min(area.size.height.saturating_sub(2 * margin)).max(frame_h + px(480.0));
+    let height = (px(800.0) + frame_h).min(area.size.height.saturating_sub(2 * margin + hidden)).max(frame_h + px(480.0));
     let (inner_w, inner_h) = (width - frame_w, height - frame_h);
     let _ = w.set_min_size(Some(PhysicalSize::new(px(960.0).min(inner_w), px(600.0).min(inner_h))));
     let _ = w.set_size(PhysicalSize::new(inner_w, inner_h));
@@ -443,7 +354,7 @@ fn show_main(app: &AppHandle) {
             _ => return,
         },
     };
-    set_background(&w, false);
+    platform::set_background(&w, false);
     let _ = w.unminimize();
     if MAXIMIZE_ON_SHOW.swap(false, Ordering::Relaxed) {
         let _ = w.maximize();
@@ -459,6 +370,11 @@ async fn quit(app: AppHandle) {
         capture(&w);
         let _ = w.hide();
     }
+    stop_engine(&app).await;
+    app.exit(0);
+}
+
+async fn stop_engine(app: &AppHandle) {
     let engine = app.state::<Engine>();
     let (tx, rx) = oneshot::channel();
     let id = engine.next.fetch_add(1, Ordering::Relaxed);
@@ -467,11 +383,25 @@ async fn quit(app: AppHandle) {
     if engine.tx.lock().await.as_ref().is_some_and(|t| t.send(line).is_ok()) {
         let _ = tokio::time::timeout(Duration::from_secs(3), rx).await;
     }
-    app.exit(0);
 }
 
 fn main() {
     START.get_or_init(std::time::Instant::now);
+    // An AppImage's engine can only be named through the AppImage itself.
+    #[cfg(unix)]
+    if std::env::args().any(|a| a == "--restore-proxy") {
+        platform::restore_proxy();
+        return;
+    }
+    // WebKitGTK draws a blank window without working 3D drivers (VMs, some GPUs) unless this renderer is off.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+        // SAFETY: nothing else runs yet.
+        unsafe { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1") };
+    }
+    // Wayland finds a window's icon by this name, so it has to match TunRay.desktop.
+    #[cfg(target_os = "linux")]
+    glib::set_prgname(Some("TunRay"));
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))
         .plugin(tauri_plugin_notification::init())
@@ -506,8 +436,10 @@ fn main() {
             app_ready,
             reveal_report,
             open_link,
-            get_autostart,
-            set_autostart,
+            platform::get_autostart,
+            platform::set_autostart,
+            platform::service_needs_setup,
+            platform::set_up_service,
             set_window_theme,
             tray::set_tray_labels,
             tray::take_tray_request,
@@ -554,13 +486,15 @@ fn main() {
                     });
                 }
             }
-            let mut tray = TrayIconBuilder::with_id("main").tooltip(tray::labels().get("tip_off")).show_menu_on_left_click(false);
+            let mut tray = TrayIconBuilder::with_id("main").tooltip(tray::labels().get("tip_off")).show_menu_on_left_click(cfg!(target_os = "macos"));
             if let Ok(icon) = tauri::image::Image::from_bytes(include_bytes!("../icons/tray-off.png")) {
                 tray = tray.icon(icon);
             }
             tray.on_menu_event(|app, e| tray::on_menu(app, e.id.as_ref()))
                 .on_tray_icon_event(|tray, e| {
-                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
+                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e
+                        && !cfg!(target_os = "macos")
+                    {
                         show_main(tray.app_handle());
                     }
                 })
@@ -570,7 +504,16 @@ fn main() {
         })
         .build(tauri::generate_context!())
         .expect("failed to start the app")
-        .run(|_, e| {
+        .run(|_app, e| {
+            // Cmd+Q, Quit in the Dock and a shutdown end a Mac app without asking first.
+            #[cfg(target_os = "macos")]
+            if matches!(e, RunEvent::Exit) && _app.state::<Engine>().connected.load(Ordering::Relaxed) {
+                tauri::async_runtime::block_on(stop_engine(_app));
+            }
+            #[cfg(target_os = "macos")]
+            if let RunEvent::Reopen { has_visible_windows: false, .. } = e {
+                show_main(_app);
+            }
             // Unloading the window must not end the app. Only Quit in the tray does.
             if let RunEvent::ExitRequested { api, code: None, .. } = e {
                 api.prevent_exit();

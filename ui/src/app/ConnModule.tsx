@@ -2,10 +2,10 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { AlertTriangle, ArrowDown, ArrowUp, Monitor, Plug, Power, ShieldAlert, ShieldCheck, X } from 'lucide-react'
+import { AlertTriangle, ArrowDown, ArrowUp, Check, ChevronsUpDown, Monitor, Plug, Power, ShieldAlert, ShieldCheck, X } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Choice, StateGlyph } from './controls'
+import { StateGlyph } from './controls'
 import { useDark } from './theme'
 import { SessionClock } from './SessionClock'
 import { ms, rate, size, t } from './i18n'
@@ -81,23 +81,44 @@ const MODE_SHORT: Record<Mode, string> = {
   },
 }
 
-/** The narrow sidebar's way to change who uses the connection. */
-function ModeMenu({ mode, disabled, onMode }: { mode: Mode; disabled: boolean; onMode: (m: Mode) => void }) {
+const REACH: Record<Mode, () => string> = {
+  ports: () => t('Apps you set up'),
+  system: () => t('Browsers and most apps'),
+  vpn: () => t('Every app, games too'),
+}
+
+/** The mode in use, and a menu of all three with what each covers. The narrow sidebar has room for the name only. */
+function ModeMenu({ mode, disabled, onMode, narrow }: { mode: Mode; disabled: boolean; onMode: (m: Mode) => void; narrow?: boolean }) {
   const dark = useDark()
   const Icon = MODE_ICON[mode]
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<button type="button" className="cm-mode" disabled={disabled} aria-label={`${t('Who uses the connection')}: ${MODE_LABEL[mode]}`} title={MODE_LABEL[mode]} />}>
-        <Icon size={16} aria-hidden />
-        <span>{MODE_SHORT[mode]}</span>
+      <DropdownMenuTrigger render={<button type="button" className={narrow ? 'cm-mode' : 'cm-who'} disabled={disabled} aria-label={`${t('Who uses the connection')}: ${MODE_LABEL[mode]}`} title={narrow ? MODE_LABEL[mode] : undefined} />}>
+        <Icon size={narrow ? 16 : 20} aria-hidden />
+        {narrow ? (
+          <span>{MODE_SHORT[mode]}</span>
+        ) : (
+          <>
+            <span>
+              <b>{MODE_LABEL[mode]}</b>
+              <small>{REACH[mode]()}</small>
+            </span>
+            <ChevronsUpDown size={16} className="go" aria-hidden />
+          </>
+        )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent className={`hy-menu${dark}`} side="inline-end" align="end" sideOffset={8}>
+      <DropdownMenuContent className={`hy-menu who-menu${dark}`} side={narrow ? 'inline-end' : 'top'} align={narrow ? 'end' : 'start'} sideOffset={8}>
         <DropdownMenuRadioGroup value={mode} onValueChange={(m) => m !== mode && onMode(m as Mode)}>
           {MODES.map((m) => {
             const I = MODE_ICON[m]
             return (
               <DropdownMenuRadioItem key={m} value={m} closeOnClick>
-                <I size={14} aria-hidden /> {MODE_LABEL[m]}
+                <I size={20} aria-hidden />
+                <span>
+                  <b>{MODE_LABEL[m]}</b>
+                  <small>{REACH[m]()}</small>
+                </span>
+                {m === mode && <Check size={18} aria-hidden />}
               </DropdownMenuRadioItem>
             )
           })}
@@ -225,9 +246,9 @@ export function ConnModule(p: {
   const shown: Phase = p.switching ? 'on' : phase
   const blocked = !!p.blocked && phase === 'off' && !p.linkLost
 
-  const title = p.linkLost ? t('Reconnecting to the engine…') : p.serviceLost && phase === 'on' ? t('Checking VPN mode…') : phase === 'connecting' ? (p.switching ? t('Switching…') : t('Connecting…')) : phase === 'on' ? (p.mode === 'ports' ? t('Connected') : t('Protected')) : blocked ? t('Traffic blocked') : t('Not protected')
-  const serverSub = phase === 'connecting' ? (stageLine(p.stage) ?? t('Checking it answers…')) : phase === 'on' ? `${server?.security === 'REALITY' ? 'REALITY' : server?.protocol ?? ''} · ${server?.transport ?? ''} · ${ms(p.verifiedMs ?? server?.delay ?? '–')}` : server ? (server.delay != null ? t('Ready · {ms} ms', { ms: server.delay }) : t('Ready, not tested yet')) : t('Pick a server to connect')
-  const internetSub = phase === 'on' && server ? t('Through {name}', { name: server.name }) : blocked ? t('Blocked by the kill switch') : t('Directly from this PC')
+  const title = p.linkLost ? t('Reconnecting to the engine…') : p.serviceLost && phase === 'on' ? t('Checking VPN mode…') : phase === 'connecting' ? (p.switching ? t('Switching…') : t('Connecting…')) : phase === 'on' ? (p.mode === 'vpn' ? t('Protected') : t('Connected')) : blocked ? t('Traffic blocked') : t('Not protected')
+  const serverSub = p.linkLost ? '' : phase === 'connecting' ? (stageLine(p.stage) ?? t('Checking it answers…')) : phase === 'on' ? `${server?.security === 'REALITY' ? 'REALITY' : server?.protocol ?? ''} · ${server?.transport ?? ''} · ${ms(p.verifiedMs ?? server?.delay ?? '–')}` : server ? (server.delay != null ? t('Ready · {ms} ms', { ms: server.delay }) : server.result === 'failed' ? t('Failed the last test') : t('Ready, not tested yet')) : t('Pick a server to connect')
+  const internetSub = p.linkLost ? '' : phase === 'on' && server ? t('Through {name}', { name: server.name }) : blocked ? t('Blocked by the kill switch') : t('Directly from this PC')
   const mode = p.mode
   const head = (
     <div className="cm-head" aria-live="polite">
@@ -240,24 +261,28 @@ export function ConnModule(p: {
   )
 
   if (p.rail) {
-    // While blocked, the main button lifts the block. A server row still connects.
-    const label = phase === 'on' || blocked ? t('Disconnect') : phase === 'connecting' ? t('Cancel') : t('Connect')
+    const label = phase === 'on' ? t('Disconnect') : phase === 'connecting' ? t('Cancel') : t('Connect')
     const where = [server?.name, MODE_LABEL[mode]].filter(Boolean).join(' · ')
     return (
       <section className={`cm rail ${shown}${blocked ? ' blocked' : ''}`} aria-label={t('Connection')}>
         <ConflictRow rail conflicts={p.conflicts} />
         {head}
         {server && <span className="cm-where" title={where}>{server.name}</span>}
-        <ModeMenu mode={mode} disabled={p.disabled || phase === 'connecting' || blocked} onMode={p.onMode} />
+        <ModeMenu mode={mode} disabled={p.disabled || phase === 'connecting' || blocked} narrow onMode={p.onMode} />
         <button
-          className={`cm-btn ${phase === 'on' || blocked ? 'stop' : phase === 'connecting' ? 'busy' : 'go'}`}
+          className={`cm-btn ${phase === 'on' ? 'stop' : phase === 'connecting' ? 'busy' : 'go'}`}
           aria-label={label}
-          title={blocked ? t('Disconnect lifts the block, and traffic goes out directly.') : where ? `${label} · ${where}` : label}
-          onClick={phase === 'off' && !blocked ? p.onConnect : p.onDisconnect}
-          disabled={phase === 'off' && !blocked && (p.disabled || !server)}
+          title={where ? `${label} · ${where}` : label}
+          onClick={phase === 'off' ? p.onConnect : p.onDisconnect}
+          disabled={p.linkLost || (phase === 'off' && (p.disabled || !server))}
         >
           {phase === 'connecting' ? <X size={18} aria-hidden /> : <Power size={18} aria-hidden />}
         </button>
+        {blocked && (
+          <button className="cm-lift" onClick={p.onDisconnect} title={t('Disconnect lifts the block, and traffic goes out directly.')}>
+            {t('Disconnect')}
+          </button>
+        )}
       </section>
     )
   }
@@ -276,9 +301,10 @@ export function ConnModule(p: {
         <ConflictRow conflicts={p.conflicts} />
         {head}
         {blocked && <p className="cm-block">{t('The kill switch blocks traffic until VPN mode runs again.')}</p>}
-        <ol className={`route ${phase}`} aria-label={t('Traffic path')}>
+        <ol className={`route ${p.linkLost ? 'off' : phase}`} aria-label={t('Traffic path')}>
           <li>
-            <b>{t('This PC')}</b>
+            <b>{phase === 'on' && mode === 'ports' ? t('Apps you set up') : t('This PC')}</b>
+            {phase === 'on' && mode === 'ports' && !p.linkLost && <small>{t('Other apps go out directly')}</small>}
           </li>
           <li className="srv">
             <b><Fit text={server?.name ?? t('No server')} /></b>
@@ -296,20 +322,9 @@ export function ConnModule(p: {
         </ol>
         {p.traffic && phase === 'on' && !p.linkLost && <LiveMeter on traffic={p.traffic} />}
       </div>
-      <Choice
-        full
-        label={t('Who uses the connection')}
-        value={mode}
-        disabled={p.disabled || phase === 'connecting' || blocked}
-        onChange={(v) => p.onMode(v)}
-        items={[
-          { value: 'ports', label: <span className="seg" title={MODE_LABEL.ports}><Plug size={15} aria-hidden /><span>{t('App ports@short')}</span></span> },
-          { value: 'system', label: <span className="seg" title={MODE_LABEL.system}><Monitor size={15} aria-hidden /><span>{MODE_LABEL.system}</span></span> },
-          { value: 'vpn', label: <span className="seg" title={MODE_LABEL.vpn}><ShieldCheck size={15} aria-hidden /><span>{t('VPN mode@short')}</span></span> },
-        ]}
-      />
+      <ModeMenu mode={mode} disabled={p.disabled || phase === 'connecting' || blocked} onMode={p.onMode} />
       {phase === 'on' ? (
-        <button className="cm-btn stop" onClick={p.onDisconnect}>
+        <button className="cm-btn stop" onClick={p.onDisconnect} disabled={p.linkLost}>
           <Power size={15} aria-hidden />
           {t('Disconnect')}
         </button>

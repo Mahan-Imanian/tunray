@@ -16,7 +16,7 @@ use vpn_core::model::Protocol;
 use vpn_core::netenv;
 use vpn_core::openvpn;
 use vpn_core::xray::config::{Credentials, Ctl, DNS_CHECK_IP, DNS_TIMEOUT_MS, LocalInbound, TunOptions, on_local_network, pin_address, server_routes, tun_config, tun_outbound};
-use vpn_core::xray::core::{CoreStore, PINNED, explain_start_failure, sha256_cached};
+use vpn_core::xray::core::{CoreStore, PINNED, XRAY_FILE, explain_start_failure, sha256_cached};
 use vpn_core::xray::process::{CoreEvent, LiveHandle, Staged, Supervisor, SupervisorOptions, free_port_except, free_ports};
 use vpn_svc::proto::{Event, Phase, StartPlan, Status};
 
@@ -30,11 +30,19 @@ const ROUTES_DIR: &str = "routes";
 
 /// What carries VPN mode: Xray with its TUN inbound, or OpenVPN on TunRay's Wintun adapter.
 enum Engine {
-    /// With host routes to a Hysteria2 server, removed once Xray has stopped.
-    Xray(Supervisor, Option<crate::ovpn::HostRoutes>),
+    Xray(Supervisor, Held),
     OpenVpn(crate::ovpn::OvpnRun),
     /// OpenVPN's tunnel with Xray's TUN in front, so rules, lookups and the activity list work as with any server.
-    Fronted(Supervisor, crate::ovpn::OvpnRun),
+    Fronted(Supervisor, crate::ovpn::OvpnRun, Held),
+}
+
+/// What a session with Xray's adapter holds besides its programs, let go once Xray has stopped.
+struct Held {
+    /// Host routes to a Hysteria2 server.
+    routes: Option<crate::ovpn::HostRoutes>,
+    /// Lookups and IPv6 kept inside the tunnel. On Windows Xray does this itself.
+    #[cfg(not(windows))]
+    guard: Option<crate::hostnet::LeakGuard>,
 }
 
 impl Engine {
@@ -42,7 +50,7 @@ impl Engine {
         match self {
             Engine::Xray(s, _) => vec![s.events.subscribe()],
             Engine::OpenVpn(o) => vec![o.events.subscribe()],
-            Engine::Fronted(s, o) => vec![s.events.subscribe(), o.events.subscribe()],
+            Engine::Fronted(s, o, _) => vec![s.events.subscribe(), o.events.subscribe()],
         }
     }
 
@@ -57,22 +65,23 @@ impl Engine {
 
     fn xray(&self) -> Option<&Supervisor> {
         match self {
-            Engine::Xray(s, _) | Engine::Fronted(s, _) => Some(s),
+            Engine::Xray(s, _) | Engine::Fronted(s, ..) => Some(s),
             Engine::OpenVpn(_) => None,
         }
     }
 
     async fn stop(self) {
         match self {
-            Engine::Xray(s, routes) => {
+            Engine::Xray(s, held) => {
                 s.stop().await;
-                drop(routes);
+                drop(held);
             }
             Engine::OpenVpn(o) => o.stop().await,
             // Xray's adapter and routes go first, so traffic never falls back to the real adapter in between.
-            Engine::Fronted(s, o) => {
+            Engine::Fronted(s, o, held) => {
                 s.stop().await;
                 o.stop().await;
+                drop(held);
             }
         }
     }
@@ -135,7 +144,12 @@ pub struct Controller {
 /// The firewall the kill switch writes to. Test builds get one that refuses, and never compile the real one.
 #[cfg(not(test))]
 fn firewall() -> Box<dyn Firewall> {
-    Box::<crate::wfp::Wfp>::default()
+    #[cfg(windows)]
+    return Box::<crate::wfp::Wfp>::default();
+    #[cfg(target_os = "linux")]
+    return Box::<crate::firewall::Nft>::default();
+    #[cfg(target_os = "macos")]
+    return Box::<crate::firewall::Pf>::default();
 }
 
 #[cfg(test)]
@@ -537,7 +551,7 @@ impl Controller {
         }
         let mut slot = self.session.lock().await;
         let Some(s) = slot.as_mut() else { bail!("VPN mode isn't on") };
-        let Engine::Xray(sup, None) = &s.engine else { bail!("This session can't change its server while running") };
+        let Engine::Xray(sup, Held { routes: None, .. }) = &s.engine else { bail!("This session can't change its server while running") };
         let t0 = std::time::Instant::now();
         let core = sup.handle();
         let pid = *sup.pid.borrow();
@@ -808,6 +822,10 @@ impl Controller {
                         me.gave_up(generation, reason).await;
                         return;
                     }
+                    #[cfg(target_os = "linux")]
+                    Ok(CoreEvent::Started { .. }) => {
+                        tokio::task::spawn_blocking(crate::hostnet::hold_again);
+                    }
                     Ok(_) => {}
                     Err(broadcast::error::RecvError::Lagged(_)) => continue,
                     Err(_) => return,
@@ -859,14 +877,14 @@ impl Controller {
     fn kill_apps(&self) -> Vec<PathBuf> {
         let mut candidates = Vec::new();
         for (version, _) in PINNED {
-            candidates.push(self.source_cores.join(version).join("xray.exe"));
+            candidates.push(self.source_cores.join(version).join(XRAY_FILE));
             if let Some(d) = &self.data {
-                candidates.push(d.join("bin").join(version).join("xray.exe"));
+                candidates.push(d.join("bin").join(version).join(XRAY_FILE));
             }
         }
-        candidates.push(self.source_cores.join(openvpn::dir_name()).join("openvpn.exe"));
+        candidates.push(self.source_cores.join(openvpn::dir_name()).join(openvpn::PROGRAM));
         if let Some(d) = &self.data {
-            candidates.push(d.join("bin").join(openvpn::dir_name()).join("openvpn.exe"));
+            candidates.push(d.join("bin").join(openvpn::dir_name()).join(openvpn::PROGRAM));
         }
         let mut roots: Vec<PathBuf> = ["ProgramFiles", "ProgramW6432"].iter().filter_map(std::env::var_os).map(PathBuf::from).collect();
         roots.extend(self.data.clone());
@@ -922,10 +940,33 @@ impl Controller {
         }
     }
 
+    /// Another tool that empties the firewall, such as a restart of the nftables service, takes TunRay's rules too.
+    #[cfg(target_os = "linux")]
+    fn restore_firewall(&self) {
+        // Bound first: the guard must be gone before the arms run.
+        let r = self.kill().restore_if_gone();
+        match r {
+            Ok(true) => tracing::warn!("something removed the kill switch's rules, so they were set again"),
+            Ok(false) => {}
+            Err(e) => tracing::warn!("the kill switch's rules are gone and couldn't be set again: {e:#}"),
+        }
+        if crate::hostnet::restore_if_gone() {
+            tracing::warn!("something removed the leak guard's rules, so they were set again");
+        }
+    }
+
     /// Keeps the kill switch's adapters current, and ends the block once no client has had the pipe open for
     /// ENGINE_GRACE.
     async fn watch_kill(self: Arc<Self>) {
+        #[cfg(target_os = "linux")]
+        let mut looked = std::time::Instant::now();
         loop {
+            #[cfg(target_os = "linux")]
+            if looked.elapsed() >= Duration::from_secs(5) {
+                looked = std::time::Instant::now();
+                let me = self.clone();
+                let _ = tokio::task::spawn_blocking(move || me.restore_firewall()).await;
+            }
             let released = self.kill().release_if_engine_gone(std::time::Instant::now());
             if released {
                 tracing::warn!("no TunRay app has had the service pipe open for {} s, so the kill switch is off", crate::killswitch::ENGINE_GRACE.as_secs());
@@ -982,6 +1023,12 @@ impl Controller {
         idle_long_enough(since, busy, now)
     }
 
+    /// No app is connected, and nothing runs or blocks.
+    #[cfg(unix)]
+    pub fn unused(&self) -> bool {
+        self.pipe.lock().unwrap_or_else(|e| e.into_inner()).1.is_some() && self.session.try_lock().is_ok_and(|s| s.is_none()) && !self.kill().engaged()
+    }
+
     /// Starts the service at boot only while something could be left to put back.
     pub fn set_boot_start(&self, on: bool) {
         // Test builds never touch the installed service.
@@ -994,6 +1041,7 @@ impl Controller {
     }
 
     /// Settings an earlier session changed are still not put back.
+    #[cfg(windows)]
     pub fn needs_boot_recovery(&self) -> bool {
         self.journal().is_some_and(|j| !j.pending().is_empty())
     }
@@ -1008,16 +1056,20 @@ impl Controller {
         let root = data.join("bin");
         for (version, _) in PINNED {
             let src = self.source_cores.join(version);
-            if !src.join("xray.exe").exists() {
+            if !src.join(XRAY_FILE).exists() {
                 continue;
             }
             let dst = root.join(version);
             std::fs::create_dir_all(&dst)?;
-            copy_if_changed(&src.join("xray.exe"), &dst.join("xray.exe"))?;
-            copy_if_changed(&src.join("wintun.dll"), &dst.join("wintun.dll")).context("wintun.dll is missing, so VPN mode cannot start")?;
+            copy_if_changed(&src.join(XRAY_FILE), &dst.join(XRAY_FILE))?;
+            if cfg!(windows) {
+                copy_if_changed(&src.join("wintun.dll"), &dst.join("wintun.dll")).context("wintun.dll is missing, so VPN mode cannot start")?;
+            }
             let store = CoreStore::new(&root);
             let bin = store.verify(version)?;
-            store.verify_wintun(version)?;
+            if cfg!(windows) {
+                store.verify_wintun(version)?;
+            }
             return Ok(bin);
         }
         bail!("No pinned Xray core was found next to the service")
@@ -1043,14 +1095,14 @@ impl Controller {
             (false, false) => Check::Server,
         };
         let retries = if replacing { AddRetries::Two } else { AddRetries::Patient };
-        let (supervisor, local, base_rules, ms, routes) = self.start_tun(plan, &data, None, &[], check, retries).await?;
+        let (supervisor, local, base_rules, ms, held) = self.start_tun(plan, &data, None, &[], check, retries).await?;
         self.learn_ipv6(&plan.profile.id, &local);
         let later = match check {
             Check::Tunnel => Later::Full(local),
             Check::Server => Later::Adapter(Some(local)),
             Check::Full => Later::Nothing,
         };
-        Ok((Engine::Xray(supervisor, routes), ms, later, base_rules))
+        Ok((Engine::Xray(supervisor, held), ms, later, base_rules))
     }
 
     /// Xray with its TUN inbound. `proxy_interface` sends proxied traffic into another tunnel (OpenVPN's) instead of to
@@ -1186,7 +1238,12 @@ impl Controller {
             (None, None) if !on_local_network(&dialled.address) => server_routes(&dialled, &server_ips),
             _ => Vec::new(),
         };
-        let routes = if route_ips.is_empty() {
+        let mut held = Held {
+            routes: None,
+            #[cfg(not(windows))]
+            guard: None,
+        };
+        held.routes = if route_ips.is_empty() {
             None
         } else {
             match crate::ovpn::HostRoutes::add(&data.join(ROUTES_DIR), &route_ips) {
@@ -1278,6 +1335,11 @@ impl Controller {
         let tunnel = async {
             crate::readiness::wait_tunnel(subnet, &skip, ipv6, &watch).await?;
             came_up.store(true, Ordering::Relaxed);
+            #[cfg(not(windows))]
+            if !chained {
+                let resolver = crate::hostnet::tunnel_resolver(subnet.0);
+                held.guard = tokio::task::spawn_blocking(move || crate::hostnet::LeakGuard::hold(netenv::OWN_ADAPTER, resolver, !ipv6)).await.ok();
+            }
             Ok(())
         };
         let core = supervisor.handle();
@@ -1288,10 +1350,10 @@ impl Controller {
             Check::Full => verify(&local, &plan.probe, redial, tunnel).await,
         };
         match checked {
-            Ok(ms) => Ok((supervisor, local, base_rules, ms, routes)),
+            Ok(ms) => Ok((supervisor, local, base_rules, ms, held)),
             Err(e) => {
                 supervisor.stop().await;
-                drop(routes);
+                drop(held);
                 Err(e)
             }
         }
@@ -1474,7 +1536,7 @@ impl Controller {
                 }
             };
         }
-        let (supervisor, local, base_rules, ..) = xray;
+        let (supervisor, local, base_rules, _, held) = xray;
         let ms = if plan.quick {
             0
         } else {
@@ -1494,7 +1556,7 @@ impl Controller {
             }
         };
         tracing::info!("Xray in front of OpenVPN at {} ms", t0.elapsed().as_millis());
-        Ok((Engine::Fronted(supervisor, run), ms, Later::Full(local), base_rules))
+        Ok((Engine::Fronted(supervisor, run, held), ms, Later::Full(local), base_rules))
     }
 
     pub async fn shutdown(&self) {
@@ -1503,8 +1565,8 @@ impl Controller {
 }
 
 /// Xray with its TUN inbound, as `start_tun` brings it up: the local port of its check, the session's own rules, the
-/// check's time and the host routes to its server.
-type TunStart = (Supervisor, LocalInbound, Vec<serde_json::Value>, u32, Option<crate::ovpn::HostRoutes>);
+/// check's time and what the session holds.
+type TunStart = (Supervisor, LocalInbound, Vec<serde_json::Value>, u32, Held);
 
 /// What a start checks before VPN mode goes live.
 #[derive(Clone, Copy)]
@@ -1823,13 +1885,18 @@ async fn tcp_through_adapter(dns: &[String]) -> Result<u32> {
 /// Windows keeps answers from before the switch: the ISP's, which in filtered networks point blocked sites at a
 /// filter page that fails TLS (ERR_SSL_UNRECOGNIZED_NAME_ALERT), or the tunnel's after it's gone.
 fn flush_dns() {
+    #[cfg(windows)]
+    flush_windows_dns();
+    #[cfg(not(windows))]
+    std::thread::spawn(crate::hostnet::flush_dns);
+}
+
+#[cfg(windows)]
+fn flush_windows_dns() {
     let mut cmd = std::process::Command::new("ipconfig");
     cmd.arg("/flushdns").stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
+    use std::os::windows::process::CommandExt;
+    cmd.creation_flags(0x0800_0000);
     if let Err(e) = cmd.spawn() {
         tracing::warn!("couldn't clear the DNS cache: {e}");
     }

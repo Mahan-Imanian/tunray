@@ -52,6 +52,21 @@ impl NetResults {
         }
     }
 
+    /// What was kept under `old` belongs to `new`: the same network, now known by its router. Says whether anything
+    /// changed.
+    pub fn rename(&mut self, old: &str, new: &str) -> bool {
+        let live = self.current.as_deref() == Some(old);
+        if live {
+            self.current = Some(new.to_string());
+        }
+        let kept = self.saved.remove(old);
+        let moved = kept.is_some();
+        if let Some(k) = kept {
+            self.saved.entry(new.to_string()).or_insert(k);
+        }
+        live || moved
+    }
+
     /// Drops results of servers that are gone, also from the ones just swapped in.
     pub fn keep_only(&mut self, ids: &std::collections::HashSet<String>, live: &mut HashMap<String, Results>) {
         live.retain(|id, _| ids.contains(id));
@@ -89,7 +104,7 @@ impl Daemon {
 
     /// Swaps in the results measured on this network, keeping the ones of the network the PC left.
     pub(super) async fn results_for_network(self: &Arc<Self>, key: &str) {
-        let (bytes, moved) = {
+        let moved = {
             let mut inner = self.inner.lock().await;
             let mut nr = self.net_results.lock().unwrap_or_else(|e| e.into_inner());
             let before = nr.current.clone();
@@ -99,13 +114,10 @@ impl Daemon {
             let ids: std::collections::HashSet<String> = inner.profiles.iter().map(|p| p.id.clone()).collect();
             nr.keep_only(&ids, &mut inner.results);
             self.persist_in(&inner, &[RESULTS]);
-            (serde_json::to_vec(&*nr), before.is_some())
+            // Still locked, so an older copy can't be written over a newer one.
+            self.save_net_results(&nr);
+            before.is_some()
         };
-        if let Ok(bytes) = bytes
-            && let Err(e) = self.store.save(FILE, &bytes)
-        {
-            tracing::warn!("{FILE} not saved: {e:?}");
-        }
         if moved {
             self.push_log("info", "app", "This PC is on another network, so the list shows the results last measured on it".into());
         }
@@ -159,6 +171,21 @@ mod tests {
         nr.saved.get_mut("mobile").unwrap().results.insert("b".into(), Results { split: Some(vpn_core::antifilter::Step::Ff), ..ok(5) });
         nr.forget_splits();
         assert!(nr.saved["mobile"].results["b"].split.is_none());
+    }
+
+    #[test]
+    fn results_follow_a_network_to_its_routers_key() {
+        let mut nr = NetResults::default();
+        let mut live: HashMap<String, Results> = [("a".to_string(), ok(100))].into();
+        nr.arrive("guid", &mut live, 1);
+        assert!(nr.rename("guid", "router"));
+        assert!(!nr.arrive("router", &mut live, 2));
+        assert_eq!(ms(&live, "a"), Some(100));
+        // The same while the PC is on another network.
+        nr.arrive("mobile", &mut live, 3);
+        assert!(nr.rename("router", "router2") && !nr.rename("router", "router2"));
+        nr.arrive("router2", &mut live, 4);
+        assert_eq!(ms(&live, "a"), Some(100));
     }
 
     #[test]

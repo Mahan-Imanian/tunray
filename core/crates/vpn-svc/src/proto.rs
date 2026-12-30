@@ -14,7 +14,7 @@ use vpn_core::model::{Protocol, Security, Transport};
 use vpn_core::routing::Routing;
 
 /// Raised with each change an older service would refuse. The engine reads it from Hello before it sends new fields.
-pub const PROTOCOL_VERSION: u32 = 10;
+pub const PROTOCOL_VERSION: u32 = 11;
 /// The first version that takes `kill_switch` in Start and answers Lookup.
 pub const KILL_SWITCH_VERSION: u32 = 2;
 /// The first version that takes `fragment` in Start.
@@ -33,6 +33,8 @@ pub const MASQUE_VERSION: u32 = 8;
 pub const DIRECT_TEST_VERSION: u32 = 9;
 /// The first version with a decoy relay.
 pub const DECOY_VERSION: u32 = 10;
+/// The first version that answers DecoyRelay.
+pub const DECOY_RELAY_VERSION: u32 = 11;
 
 /// Longest request line accepted. A profile with every field filled is a few KB.
 pub const MAX_LINE: usize = 256 * 1024;
@@ -58,14 +60,14 @@ pub const CANCELLED: &str = "The start was cancelled";
 /// Starts the error of a quick start whose check failed after it went live.
 pub const QUICK_CHECK_FAILED: &str = "The server stopped answering after VPN mode went live";
 /// Starts a Start error when Windows couldn't look up the server's name before VPN mode began.
-pub const SERVER_LOOKUP_FAILED: &str = "Windows couldn't look up the server's address";
+pub const SERVER_LOOKUP_FAILED: &str = concat!(vpn_core::os_name!(), " couldn't look up the server's address");
 /// The server carries traffic, but Xray's lookups through it fail, so apps in VPN mode can't find any site.
 pub const SERVER_DNS_FAILED: &str = "Name lookups through the server failed";
 /// Part of a Start error when the server answered through Xray but apps' traffic didn't make it through the adapter.
 pub const ADAPTER_TRAFFIC_FAILED: &str = "Traffic did not pass through the VPN adapter";
 /// Starts a Start error when OpenVPN on its own connected and was meant to carry all traffic, but Windows doesn't route
 /// the test addresses into its adapter.
-pub const OVPN_ROUTES_MISSING: &str = "OpenVPN connected, but Windows doesn't send traffic into its tunnel";
+pub const OVPN_ROUTES_MISSING: &str = concat!("OpenVPN connected, but ", vpn_core::os_name!(), " doesn't send traffic into its tunnel");
 /// Starts an error when OpenVPN signed in and Windows routes into its tunnel, but a TCP handshake from the tunnel's
 /// own address got no answer. The server took the sign-in and passes nothing, which nothing on this PC can fix.
 pub const OVPN_NO_TRAFFIC: &str = "OpenVPN signed in, but no traffic passed through its tunnel";
@@ -78,7 +80,7 @@ pub const KILL_SWITCH_FAILED: &str = "The kill switch couldn't be turned on";
 /// Starts a SwapServer error when the new server didn't answer. The session still runs on the one before.
 pub const SWAP_NO_ANSWER: &str = "The server didn't answer, so VPN mode stays on the one before";
 /// Starts a Start error when Windows holds Xray's adapter device until it restarts, so no retry can help.
-pub const ADAPTER_NEEDS_RESTART: &str = "Windows needs a restart before it can make TunRay's VPN adapter again";
+pub const ADAPTER_NEEDS_RESTART: &str = concat!(vpn_core::os_name!(), " needs a restart before it can make TunRay's VPN adapter again");
 /// Most names one Lookup takes.
 pub const MAX_LOOKUP_NAMES: usize = 32;
 /// Most addresses one direct test opens, and the longest it lasts.
@@ -178,6 +180,9 @@ pub enum Request {
     /// Bytes apps sent and received through VPN mode's Xray since it started. Replies with a `Traffic`, or null when
     /// no Xray runs (OpenVPN on its own). Needs TRAFFIC_VERSION.
     Traffic,
+    /// The service's decoy relay, for the engine on macOS, where only root can send a decoy. Null anywhere else, since
+    /// the relay would be a way past the kill switch there. Needs DECOY_RELAY_VERSION.
+    DecoyRelay,
 }
 
 /// Counters of the running session's Xray. `session` changes with every start, so the engine can tell a new Xray's

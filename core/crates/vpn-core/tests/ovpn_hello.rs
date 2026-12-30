@@ -3,6 +3,7 @@
 //! The ping against a real OpenVPN server: the pinned openvpn.exe runs as a point-to-point TLS server on loopback, with
 //! no adapter (`dev null`), so no admin rights are needed. Skipped when the cores haven't been fetched.
 
+use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -51,17 +52,21 @@ async fn serve(bin: &Path, dir: &Path, proto: &str, port: u16, extra: &str) -> S
     );
     let path = dir.join(format!("server-{port}.conf"));
     std::fs::write(&path, conf).unwrap();
-    let child = std::process::Command::new(bin).arg("--config").arg(&path).current_dir(dir).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap();
-    // OpenVPN takes a moment to open its socket, longer on a busy machine.
-    let taken = || if proto == "udp" { std::net::UdpSocket::bind(("127.0.0.1", port)).is_err() } else { std::net::TcpListener::bind(("127.0.0.1", port)).is_err() };
-    for _ in 0..50 {
-        tokio::time::sleep(Duration::from_millis(200)).await;
-        if taken() {
-            break;
+    let mut child = std::process::Command::new(bin).arg("--config").arg(&path).current_dir(dir).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn().unwrap();
+    // It says when its socket is open. A thread keeps reading, so a full pipe never holds it up.
+    let out = child.stdout.take().unwrap();
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || {
+        let mut tx = Some(tx);
+        for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
+            if line.contains("(bound)") || line.contains("Listening for incoming TCP connection") {
+                tx.take().map(|t| t.send(()));
+            }
         }
-    }
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    Server(child)
+    });
+    let server = Server(child);
+    tokio::time::timeout(Duration::from_secs(20), rx).await.expect("the test server opens its socket").expect("the test server keeps running");
+    server
 }
 
 fn client(proto: &str, port: u16, extra: &str) -> vpn_core::model::Profile {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
-#![cfg(any(windows, target_os = "linux", target_os = "android"))]
+#![cfg(any(windows, target_os = "linux", target_os = "android", target_os = "macos"))]
 //! The decoy against a filter that blocks by name. Needs a Linux VM or WSL that runs `decoy_lab/up.sh` as root:
 //! `DECOY_LAB=<its address> DECOY_CERT=<the printed hash> cargo test --test decoy -- --ignored --nocapture`.
 //! On Linux and Android, `DECOY_XRAY` names the Xray to use, and `decoy_lab/beside.sh` runs the lab next to the test.
@@ -23,6 +23,8 @@ fn xray() -> std::path::PathBuf {
     std::env::var_os("DECOY_XRAY").map_or_else(store, Into::into)
 }
 
+// Only root has a relay on macOS.
+#[cfg_attr(target_os = "macos", ignore = "needs root")]
 #[test]
 fn a_marked_server_goes_through_the_relay_with_its_hello_whole() {
     use vpn_core::xray::config::*;
@@ -97,6 +99,23 @@ async fn a_short_hello_gets_through() {
     let through = get(to().proxy(reqwest::Proxy::all(format!("socks5://-:{}@127.0.0.1:{}", relay.pass, relay.port)).unwrap())).await;
     println!("decoy: {through}");
     assert!(through.contains("Parse"), "it got an answer inside TLS");
+}
+
+/// A real site answers the real hello after the decoy. Needs the internet, and root on macOS. A site that got the decoy
+/// too would answer that one, which the relay takes for a failure.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore]
+async fn a_real_site_answers_behind_the_decoy() {
+    start();
+    let relay = vpn_core::decoy::relay().expect("a relay");
+    let proxy = reqwest::Proxy::all(format!("socks5h://-:{}@127.0.0.1:{}", relay.pass, relay.port)).unwrap();
+    let c = reqwest::Client::builder().proxy(proxy).timeout(Duration::from_secs(20)).build().unwrap();
+    for site in ["https://github.com/", "https://www.wikipedia.org/"] {
+        let started = Instant::now();
+        let got = c.get(site).send().await.map(|r| r.status());
+        println!("{site}: {got:?} in {:?}", started.elapsed());
+        assert!(got.is_ok(), "{site}");
+    }
 }
 
 /// Asks Cloudflare for WARP keys.

@@ -11,7 +11,9 @@ import { openLink } from './backend'
 import { ago } from './rows'
 import { t } from './i18n'
 import { highlights, takeOutcome, updateActions, useUpdates } from './updates'
+import { vpnServiceReady } from './vpnService'
 import type { Request } from './types'
+import { hasNews, showNews } from './WhatsNew'
 
 const SWITCH_CLS = 'data-checked:bg-[var(--accent)]'
 const mb = (n: number) => (n / 1048576).toFixed(1)
@@ -120,7 +122,7 @@ export function UpdateCard() {
         </button>
       )}
       <label className="srow upd-auto">
-        <span>
+        <span className="srow-t">
           <b>{t('Update automatically')}</b>
           <small>{u.portable ? t('Checks GitHub when TunRay opens and every 6 hours, and tells you when a new zip is out.') : t('Downloads new versions in the background and installs them when you restart TunRay.')}</small>
         </span>
@@ -135,7 +137,7 @@ export function UpdateCard() {
   )
 }
 
-export function UpdateOutcome({ call, engineReady }: { call: (req: Request) => Promise<unknown>; engineReady: boolean }) {
+export function UpdateOutcome({ call, engineReady, vpn }: { call: (req: Request) => Promise<unknown>; engineReady: boolean; vpn: boolean }) {
   const u = useUpdates()
   const ready = u != null && engineReady
   useEffect(() => {
@@ -143,14 +145,17 @@ export function UpdateOutcome({ call, engineReady }: { call: (req: Request) => P
     const o = takeOutcome()
     if (!o) return
     if (o.ok) {
-      toast.success(t('Updated to TunRay {v}', { v: o.version }), {
-        duration: 6000,
-        action: { label: t('What’s new'), onClick: () => openLink(`https://github.com/Mahan-Imanian/tunray/releases/tag/v${o.version}`) },
-      })
-      if (o.reconnect) void call({ type: 'connect', id: o.reconnect }).catch(() => {})
+      if (hasNews(o.version)) showNews(o.version)
+      else
+        toast.success(t('Updated to TunRay {v}', { v: o.version }), {
+          duration: 6000,
+          action: { label: t('What’s new'), onClick: () => openLink(`https://github.com/Mahan-Imanian/tunray/releases/tag/v${o.version}`) },
+        })
+      const id = o.reconnect
+      if (id) void (async () => (!vpn || (await vpnServiceReady())) && call({ type: 'connect', id }))().catch(() => {})
     } else {
       toast.error(t('The update to {v} didn’t finish', { v: o.version }), { description: t('TunRay is still on {v}. Try again from Settings › About.', { v: u?.current ?? '' }), duration: ERROR_MS })
     }
-  }, [ready, call, u])
+  }, [ready, call, u, vpn])
   return null
 }

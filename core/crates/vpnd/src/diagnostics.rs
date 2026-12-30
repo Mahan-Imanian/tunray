@@ -94,7 +94,7 @@ pub fn scrub_line(line: &str, profiles: &[Profile]) -> String {
     scrub_tokens(&s)
 }
 
-pub fn windows_version() -> String {
+pub fn system_version() -> String {
     #[cfg(windows)]
     {
         use winreg::RegKey;
@@ -106,14 +106,30 @@ pub fn windows_version() -> String {
             return format!("{name} {display} (build {build})").trim().to_string();
         }
     }
+    #[cfg(target_os = "linux")]
+    if let Ok(text) = std::fs::read_to_string("/etc/os-release") {
+        let get = |k: &str| text.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix('=')).map(|v| v.trim_matches('"').to_string());
+        let kernel = std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
+        let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+        return format!("{} (kernel {}, desktop {desktop})", get("PRETTY_NAME").unwrap_or_default(), kernel.trim());
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(v) = vpn_core::unixnet::output("/usr/bin/sw_vers", &["-productVersion"]) {
+        return format!("{} ({})", v.trim(), std::env::consts::ARCH);
+    }
+    #[allow(unreachable_code)]
     std::env::consts::OS.to_string()
 }
 
 pub fn downloads_dir() -> PathBuf {
     #[cfg(target_os = "android")]
     return vpn_core::android::exports();
+    #[cfg(target_os = "linux")]
+    if let Some(d) = vpn_core::unixnet::output("xdg-user-dir", &["DOWNLOAD"]).map(|d| PathBuf::from(d.trim())).filter(|d| d.is_absolute() && d.is_dir()) {
+        return d;
+    }
     #[cfg(not(target_os = "android"))]
-    std::env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join("Downloads")).filter(|p| p.exists()).unwrap_or_else(std::env::temp_dir)
+    std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(|h| PathBuf::from(h).join("Downloads")).filter(|p| p.exists()).unwrap_or_else(std::env::temp_dir)
 }
 
 /// Appends log lines to `vpnd.log` in the data folder, rotating at about 1 MB and keeping one old file.

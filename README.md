@@ -9,19 +9,20 @@
 
 <h1>TunRay: an extremely fast Xray and OpenVPN client</h1>
 
-<p>Popular clients like v2rayN take over a second to test your servers and cut your connection when you switch. TunRay is a lightweight Windows client written in Rust. It tests 20 servers in about a tenth of a second, switches in around 15&nbsp;ms, even mid-test, and works with VLESS, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, OpenVPN, SOCKS5 and HTTP proxies.</p>
+<p>Popular clients like v2rayN take over a second to test your servers and cut your connection when you switch. TunRay is a lightweight client for Windows, Linux and macOS, written in Rust. It tests 20 servers in about a tenth of a second, switches in around 15&nbsp;ms, even mid-test, and works with VLESS, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, OpenVPN, SOCKS5 and HTTP proxies.</p>
 
 [![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Mahan-Imanian/tunray/total?label=downloads&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases)
 [![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-3ec9be)](LICENSE)
-![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-1c1c1e?logo=windows)
+![Windows, Linux and macOS](https://img.shields.io/badge/Windows%20%7C%20Linux%20%7C%20macOS-1c1c1e)
 
 [**Download**](https://github.com/Mahan-Imanian/tunray/releases/latest) ·
 [Website](https://mahan-imanian.github.io/tunray/) ·
 [User guide](docs/user-guide.md) ·
 [Troubleshooting](docs/troubleshooting.md) ·
 [Changelog](CHANGELOG.md) ·
+[Sponsor](https://github.com/sponsors/Mahan-Imanian) ·
 [فارسی](README.fa.md) ·
 [中文](README.zh-CN.md) ·
 [Русский](README.ru.md)
@@ -47,6 +48,7 @@
 - [Known Limitations](#known-limitations)
 - [Building from Source](#building-from-source)
 - [Contributing](#contributing)
+- [Support TunRay](#support-tunray)
 - [License](#license)
 
 ## Why TunRay?
@@ -56,7 +58,8 @@
 - **Switches before you notice.** Changing servers drops the connection for
   around 15 milliseconds. In v2rayN it's about three quarters of a second.
 - **Does several things at once.** Keep browsing while every server is tested,
-  switch in the middle of a test and change rules without reconnecting.
+  test another group beside it, switch in the middle of a test and change
+  rules without reconnecting.
   Switching during a full test still drops the connection for only about 15 ms.
 - **Bring your servers along.** Import everything from v2rayN, NekoRay or
   Throne in a few clicks. Those apps stay exactly as they were.
@@ -97,14 +100,18 @@ to run it on your own PC.
 
 ## Installation
 
-| File | What it is |
-|---|---|
-| `TunRay_<version>_x64-setup.exe` | **The installer.** Most people want this one. Installs for all users, asks for administrator rights once, and sets up the small service VPN mode needs. |
-| `TunRay_<version>_x64-portable.zip` | Runs from any folder without installing. App ports and Whole PC work, but VPN mode and OpenVPN need the installer. |
-| `SHA256SUMS.txt` | Checksums for both. |
+| Your device | Download | Good to know |
+|---|---|---|
+| **Windows 10 or 11**, 64-bit | [`TunRay_0.2.11_x64-setup.exe`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.2.11/TunRay_0.2.11_x64-setup.exe) | **The installer.** Most people want this one. Installs for all users, asks for administrator rights once, and sets up the small service VPN mode needs. |
+| **Windows**, without installing | [`TunRay_0.2.11_x64-portable.zip`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.2.11/TunRay_0.2.11_x64-portable.zip) | Runs from any folder without installing. App ports and Whole PC work, but VPN mode and OpenVPN need the installer. |
+| **Linux** (beta) | Coming in the next release | A deb for Debian and Ubuntu and an rpm for Fedora and openSUSE, both for x86_64 and arm64. |
+| **Linux**, without installing (beta) | Coming in the next release | An AppImage for x86_64 and arm64. App ports and Whole PC work, but VPN mode and OpenVPN need the deb or rpm. |
+| **macOS 13.3 or later** (beta) | Coming in the next release | One app for Apple silicon and Intel. |
+| **Android 7.0 or later** | [Build it yourself](docs/android.md) | Not in a release yet. |
 
-Get them from [**Releases**](https://github.com/Mahan-Imanian/tunray/releases/latest),
-then check the download in PowerShell against `SHA256SUMS.txt`:
+Every version is on the [**Releases**](https://github.com/Mahan-Imanian/tunray/releases/latest) page.
+To check a download, compare its hash in PowerShell with
+[`SHA256SUMS.txt`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.2.11/SHA256SUMS.txt):
 
 ```powershell
 Get-FileHash .\TunRay_*_x64-setup.exe -Algorithm SHA256
@@ -127,7 +134,7 @@ Or install it with winget, which downloads the same installer from this page:
 winget install MahanImanian.TunRay
 ```
 
-**Requirements:** Windows 10 or 11, 64-bit, and Microsoft Edge WebView2.
+**Requirements on Windows:** Windows 10 or 11, 64-bit, and Microsoft Edge WebView2.
 Keep the folder the installer suggests (Program Files): VPN mode only runs from there.
 Windows 11 includes WebView2; on Windows 10 the installer adds it if it's
 missing. Every change is built and tested on Windows Server 2022 and 2025,
@@ -148,6 +155,20 @@ yet, so for now you [build it yourself](docs/android.md). It needs Android 7.0
 or later, and one APK works on every phone. Home shows the countries of your
 servers on a map, with the delay of the fastest one in each.
 
+### Linux
+
+The Linux app has the same three modes, kill switch and OpenVPN support as the
+Windows one. It's a beta. It needs systemd, WebKitGTK 4.1 and glibc 2.35 or
+later, so Ubuntu 22.04 is the oldest Ubuntu that works.
+[TunRay for Linux](docs/linux.md) has the details.
+
+### macOS
+
+There is one app for Apple silicon and Intel, for macOS 13.3 or
+later. It's a beta. It isn't signed with an Apple Developer ID, so macOS stops it
+the first time: open **System Settings › Privacy & Security** and choose **Open
+Anyway**. [TunRay for macOS](docs/macos.md) has the details.
+
 ## Quick Start
 
 1. **Add servers.** Press <kbd>Ctrl</kbd> <kbd>V</kbd> anywhere to paste share
@@ -163,6 +184,23 @@ servers on a map, with the delay of the fastest one in each.
 The [user guide](docs/user-guide.md) covers every setting.
 
 ## Features
+
+| | Windows | Linux (beta) | macOS (beta) | Android |
+|---|:---:|:---:|:---:|:---:|
+| VPN for every app | ✓ | ✓ ¹ | ✓ | ✓ |
+| Whole PC, through the system proxy | ✓ | GNOME, KDE | ✓ | – |
+| Local SOCKS5 and HTTP ports | ✓ | ✓ | ✓ | ✓ |
+| Can block traffic if the VPN drops | ✓ | ✓ ¹ | ✓ | ✓ |
+| Cloudflare WARP | ✓ | ✓ | ✓ | ✓ |
+| Splitting the TLS hello | ✓ | ✓ | ✓ | ✓ |
+| Decoy | ✓ | ✓ | – | – |
+| OpenVPN servers | ✓ | ✓ ¹ | ✓ | – |
+| Updates from inside the app | ✓ | Untested | Untested | – |
+
+<sub>¹ With the deb or rpm. The AppImage has no VPN mode.</sub>
+
+The list below describes the Windows app. The pages for [Linux](docs/linux.md),
+[macOS](docs/macos.md) and [Android](docs/android.md) say what differs there.
 
 **Testing**
 - Real-delay tests through Xray, in parallel, with live progress and a Stop
@@ -261,9 +299,10 @@ The [user guide](docs/user-guide.md) covers every setting.
   a test is tried again as it is and with the split, TLS ones also with F&F and a decoy. What works is
   kept for that server on that network and used when it connects, shown as a
   **split**, **F&F** or **decoy** tag. On by default.
-- **Decoy** for networks that block a server by its name, on Windows 10 (1703)
-  and 11. The network sees a TLS hello for a site it allows, and the real
-  connection follows. No driver or administrator rights. The method comes from
+- **Decoy** for networks that block a server by its name, on Windows 10 (1703),
+  Windows 11, Linux and macOS. The network sees a TLS hello for a site it allows, and the real
+  connection follows. No driver or administrator rights, except on macOS, where it
+  needs the service that VPN mode sets up. The method comes from
   patterniha and parsa222 (Decoy222 in PattN).
 - **Find a clean Cloudflare address…** for servers reached through Cloudflare
   by their domain. TunRay tests the server at 96 random Cloudflare addresses,
@@ -314,6 +353,8 @@ The [user guide](docs/user-guide.md) covers every setting.
 - "Open in app" links from a provider's page (`hiddify://`, `clash://`,
   `sing-box://` and others) can be pasted like any other link.
 - Search finds servers by country when their name has a flag or a country code.
+- Sort the server list by delay, speed or name. Numbers in names count as numbers,
+  so "Server 100" and "Server 20" land in the right order.
 - Back up your servers, subscriptions, rules and settings to one file and
   restore it on another PC, adding to your list or replacing it. The file
   holds server passwords in plain text. OpenVPN passwords are left out.
@@ -334,9 +375,10 @@ The [user guide](docs/user-guide.md) covers every setting.
 **Everyday**
 - English, فارسی, 中文 and Русский, with a right-to-left layout for Persian.
 - Light and dark themes. TunRay follows the Windows setting until you pick
-  one in **Settings › Appearance** or from <kbd>Ctrl</kbd> <kbd>K</kbd>.
+  one in **Settings › General** or from <kbd>Ctrl</kbd> <kbd>K</kbd>.
 - Animations you can turn off with **Reduce motion** in the same place.
-- A command palette (<kbd>Ctrl</kbd> <kbd>K</kbd>) and full keyboard control:
+- One search (<kbd>Ctrl</kbd> <kbd>K</kbd>) for servers, settings and commands, and full
+  keyboard control:
   <kbd>Ctrl</kbd> <kbd>T</kbd> tests, <kbd>Ctrl</kbd> <kbd>A</kbd> selects,
   <kbd>Enter</kbd> connects, <kbd>F2</kbd> renames, <kbd>Del</kbd> removes.
 - Diagnostics reports with server names, addresses, IDs and IP addresses
@@ -374,13 +416,13 @@ with their certificates and keys inline or picked together with the file.
 
 | Servers after a test | Overview while connected |
 |---|---|
-| ![The server list after a test, sorted by delay, connected to the fastest server](docs/screenshots/servers.png) | ![The overview page with the route, server counts, top sites and local ports](docs/screenshots/overview.png) |
+| ![The server list after a test, sorted by delay, connected to the fastest server](docs/screenshots/servers.png)<br><sub>Fastest first, with failed servers marked.</sub> | ![The overview page with the route, server counts, top sites and local ports](docs/screenshots/overview.png)<br><sub>Your route, top sites and local ports in one place.</sub> |
 | **Add servers** | **Server menu** |
-| ![The Add servers window, recognising three pasted example links](docs/screenshots/add.png) | ![The right-click menu on a server](docs/screenshots/menu.png) |
+| ![The Add servers window, recognising three pasted example links](docs/screenshots/add.png)<br><sub>Paste links and TunRay recognises them.</sub> | ![The right-click menu on a server](docs/screenshots/menu.png)<br><sub>Switch, test, rename or remove with a right-click.</sub> |
 | **Activity** | **Rules** |
-| ![Every site reached this session, with its route and the rule that matched](docs/screenshots/activity.png) | ![The rules page with a site rule, a Telegram app rule and the Iranian sites preset, with the app picker open](docs/screenshots/rules.png) |
+| ![Every site reached this session, with its route and the rule that matched](docs/screenshots/activity.png)<br><sub>Every site, the route it took and the rule that sent it.</sub> | ![The rules page with a site rule, a Telegram app rule and the Iranian sites preset, with the app picker open](docs/screenshots/rules.png)<br><sub>Pick an app or a site, or use a preset.</sub> |
 | **Settings** | **Persian, right to left** |
-| ![Settings showing subscriptions and local ports](docs/screenshots/settings.png) | ![The server list in Persian](docs/screenshots/persian.png) |
+| ![Settings showing subscriptions and local ports](docs/screenshots/settings.png)<br><sub>Subscriptions and local ports.</sub> | ![The server list in Persian](docs/screenshots/persian.png)<br><sub>The whole layout is mirrored.</sub> |
 
 All from the real app. The demo and the Rules page use the local test servers
 from [benchmarks/](benchmarks/), and the other screenshots use public test
@@ -414,8 +456,8 @@ links or subscription.
 
 **How is it different from v2rayN or NekoRay?**
 It uses the same Xray engine, so your links work as they are, and it can
-import your servers from either app. TunRay runs on Windows, with an Android app
-on the way, and focuses on
+import your servers from either app. TunRay runs on Windows, Linux and macOS, with
+an Android app on the way, and focuses on
 speed and staying connected: millisecond tests and switches, live rules, and
 recovering on its own. The [comparison page](https://mahan-imanian.github.io/tunray/compare/)
 sets out where each client is the better choice.
@@ -448,6 +490,11 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
 - The Android app has been run on Android 9 and Android 13 virtual machines, not
   on a phone yet. It has no OpenVPN. See
   [TunRay for Android](docs/android.md).
+- The Linux app has been run on Ubuntu 22.04, Ubuntu 26.04 and Fedora 44 virtual
+  machines, with test servers. VPN mode on arm64 is untested. See
+  [TunRay for Linux](docs/linux.md).
+- The Mac app has only been run on GitHub's test machines with macOS 15, not in
+  daily use. See [TunRay for macOS](docs/macos.md).
 - VPN mode has been run live on one Windows 10 PC and one Windows 11 PC so
   far. It's unavailable if TunRay is installed outside Program Files.
 - With an Xray server, VPN mode looks names up through the server, over TCP
@@ -455,7 +502,9 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
   server that carries web traffic but not these lookups fails in VPN mode, and
   while VPN mode is on its test fails too, though it may still work in App
   ports and Whole PC. The lookups to `8.8.8.8` are plain DNS after the server.
-- The kill switch hasn't been run live on a PC yet. It works in VPN mode only,
+- The kill switch hasn't been run live on a Windows PC yet. On Windows, while it
+  blocks and the local network is allowed, name lookups can still go to your
+  router, which passes them on to your provider. It works in VPN mode only,
   and not while another VPN is connected. It lets TunRay's own Xray and
   OpenVPN through, so tests and reconnects work while it blocks. That also
   means some UDP that Xray sends direct while connected can still leave
@@ -463,6 +512,10 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
 - Splitting the TLS hello and Hysteria2 port hopping were checked against
   Xray and local test servers, not against a real filter yet. Port hopping
   only works if the server accepts every port in the link's range.
+- Decoys passed against a filter built for testing, on Windows 11 and on Ubuntu
+  22.04. On macOS 15 they connected to Cloudflare from GitHub's test machines,
+  with no filter in the way. They haven't been tried on a real filtered network
+  or over Wi-Fi yet.
 - **Trust certificate** works for servers over TCP. Hysteria2 links with
   `insecure=1` need a new link with `pinSHA256` or `pcs` from your provider.
 - OpenVPN servers can only have their download speed tested while you're
@@ -534,10 +587,16 @@ layout are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Bug reports, fixes and translations are welcome. Please read
 [CONTRIBUTING.md](CONTRIBUTING.md) first, and don't paste share links,
-subscription addresses or keys into issues: **Settings › Help › Save report**
+subscription addresses or keys into issues: **Settings › Engine › Save report**
 writes a diagnostics file with those removed. Security problems go through
 [private reporting](https://github.com/Mahan-Imanian/tunray/security/advisories/new)
 (see [SECURITY.md](SECURITY.md)).
+
+## Support TunRay
+
+TunRay is free to use. If it helps you, you can support its development through
+[GitHub Sponsors](https://github.com/sponsors/Mahan-Imanian) or
+[Buy Me a Coffee](https://buymeacoffee.com/mahan.imanian).
 
 ## Credits
 

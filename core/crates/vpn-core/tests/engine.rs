@@ -152,7 +152,9 @@ async fn register_8_core_crash_is_restarted() {
     let sup = Supervisor::start(bin.clone(), cfg, SupervisorOptions { ready_port: Some(local.socks_port), ..Default::default() }).await.unwrap();
     let first = *sup.pid.borrow();
     assert!(first > 0);
-    let _ = std::process::Command::new("taskkill").args(["/F", "/PID", &first.to_string()]).output();
+    let (kill, args) = if cfg!(windows) { ("taskkill", ["/F", "/PID"].as_slice()) } else { ("kill", ["-9"].as_slice()) };
+    let killed = std::process::Command::new(kill).args(args).arg(first.to_string()).output().unwrap();
+    assert!(killed.status.success(), "the test could not end Xray");
     let mut pid = sup.pid.clone();
     tokio::time::timeout(Duration::from_secs(10), async {
         loop {
@@ -172,17 +174,18 @@ async fn register_8_core_crash_is_restarted() {
 
 #[tokio::test]
 async fn register_7_bad_core_update_rolls_back() {
-    let Some(_) = xray() else { return };
+    let Some(bin) = xray() else { return };
+    let ours = PathBuf::from(bin.file_name().unwrap());
     let tmp = std::env::temp_dir().join(format!("vpn-core-test-{}", std::process::id()));
     std::fs::create_dir_all(tmp.join("26.11.9")).unwrap();
-    std::fs::copy(cores_dir().join("26.11.9").join("xray.exe"), tmp.join("26.11.9").join("xray.exe")).unwrap();
+    std::fs::copy(&bin, tmp.join("26.11.9").join(&ours)).unwrap();
     let store = CoreStore::new(&tmp);
-    let broken = PathBuf::from(r"C:\Windows\System32\where.exe");
+    let broken = PathBuf::from(if cfg!(windows) { r"C:\Windows\System32\where.exe" } else { "/usr/bin/true" });
     store.stage("99.0.0", &broken, &sha256_file(&broken).unwrap()).unwrap();
     let r = store.activate("99.0.0", |bin| async move { vpn_core::xray::core::version_of(&bin).await.map(|_| ()) }).await;
     assert!(r.is_err(), "a broken core was activated");
     assert_eq!(store.state().unwrap().active, "26.11.9");
-    std::fs::write(tmp.join("26.11.9").join("xray.exe"), b"tampered").unwrap();
+    std::fs::write(tmp.join("26.11.9").join(&ours), b"tampered").unwrap();
     assert!(store.active_binary().is_err(), "a tampered core passed verification");
     let _ = std::fs::remove_dir_all(&tmp);
 }
@@ -558,10 +561,12 @@ async fn ff_and_pattn_link_fields_pass_xray_validation() {
 /// Stands in for the port forwarding a Hysteria2 server uses for port hopping: every port of `ports` leads to the one
 /// server port, as a firewall rule would. Each client socket and port pair gets its own way to the server, so a hop
 /// reaches the server as a new path of the same connection.
-async fn hop_forwarder(ports: &[u16], server: u16, used: std::sync::Arc<std::sync::Mutex<std::collections::HashSet<u16>>>) {
+async fn hop_forwarder(ports: Vec<std::net::UdpSocket>, server: u16, used: std::sync::Arc<std::sync::Mutex<std::collections::HashSet<u16>>>) {
     use std::sync::Arc;
-    for &port in ports {
-        let front = Arc::new(tokio::net::UdpSocket::bind(("127.0.0.1", port)).await.unwrap());
+    for front in ports {
+        front.set_nonblocking(true).unwrap();
+        let port = front.local_addr().unwrap().port();
+        let front = Arc::new(tokio::net::UdpSocket::from_std(front).unwrap());
         let used = used.clone();
         tokio::spawn(async move {
             let mut ways: std::collections::HashMap<std::net::SocketAddr, Arc<tokio::net::UdpSocket>> = Default::default();
@@ -605,9 +610,11 @@ async fn hysteria2_hops_between_ports_and_keeps_working() {
     });
     let _server = spawn(&bin, &server).await.unwrap();
     // Four ports in front of it. Only these are in the link, so every answer went through a hopped port.
-    let fronts: Vec<u16> = (0..4).map(|_| std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()).collect();
+    // All open at once, so no port comes up twice.
+    let sockets: Vec<_> = (0..4).map(|_| std::net::UdpSocket::bind("127.0.0.1:0").unwrap()).collect();
+    let fronts: Vec<u16> = sockets.iter().map(|s| s.local_addr().unwrap().port()).collect();
     let used = std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashSet::new()));
-    hop_forwarder(&fronts, server_port, used.clone()).await;
+    hop_forwarder(sockets, server_port, used.clone()).await;
     tokio::time::sleep(Duration::from_millis(800)).await;
     let list = fronts.iter().map(u16::to_string).collect::<Vec<_>>().join(",");
     let p = parse_link(&format!("hy2://pw@127.0.0.1:{list}?sni=tunray.test&pcs={sha}&obfs=salamander&obfs-password=mask1234&hop-interval=5#hop")).unwrap();

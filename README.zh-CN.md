@@ -9,18 +9,19 @@
 
 <h1>TunRay：极速的 Xray 与 OpenVPN 客户端</h1>
 
-<p>v2rayN 等常用客户端测试服务器要花一秒以上，切换服务器时还会断开连接。TunRay 是用 Rust 编写的轻量 Windows 客户端。它约十分之一秒就能测完 20 台服务器，切换只需约 15&nbsp;毫秒（测试中途也一样），支持 VLESS、VMess、Trojan、Shadowsocks、Hysteria2、WireGuard、OpenVPN 以及 SOCKS5 和 HTTP 代理。</p>
+<p>v2rayN 等常用客户端测试服务器要花一秒以上，切换服务器时还会断开连接。TunRay 是用 Rust 编写的轻量客户端，支持 Windows、Linux 和 macOS。它约十分之一秒就能测完 20 台服务器，切换只需约 15&nbsp;毫秒（测试中途也一样），支持 VLESS、VMess、Trojan、Shadowsocks、Hysteria2、WireGuard、OpenVPN 以及 SOCKS5 和 HTTP 代理。</p>
 
 [![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Mahan-Imanian/tunray/total?label=downloads&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases)
 [![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-3ec9be)](LICENSE)
-![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-1c1c1e?logo=windows)
+![Windows, Linux and macOS](https://img.shields.io/badge/Windows%20%7C%20Linux%20%7C%20macOS-1c1c1e)
 
 [**下载**](https://github.com/Mahan-Imanian/tunray/releases/latest) ·
 [网站](https://mahan-imanian.github.io/tunray/) ·
 [使用指南（英文）](docs/user-guide.md) ·
 [故障排查（英文）](docs/troubleshooting.md) ·
+[赞助](https://github.com/sponsors/Mahan-Imanian) ·
 [English](README.md) ·
 [فارسی](README.fa.md) ·
 [Русский](README.ru.md)
@@ -38,7 +39,7 @@
 
 - **转眼间找到最快的服务器。** 大约十分之一秒测完 20 个服务器，比 v2rayN 快最多 28 倍。
 - **切换快到察觉不到。** 更换服务器时连接只中断约 15 毫秒，而 v2rayN 约需四分之三秒。
-- **多项操作同时进行。** 测试全部服务器时照常上网，测试中途也能切换服务器，修改规则无需重连。即使在完整测试中切换，连接也只中断约 15 毫秒。
+- **多项操作同时进行。** 测试全部服务器时照常上网，还能同时测试另一个分组，测试中途也能切换服务器，修改规则无需重连。即使在完整测试中切换，连接也只中断约 15 毫秒。
 - **带上你的服务器。** 几次点击即可从 v2rayN、NekoRay 或 Throne 导入全部内容，这些应用保持原样。
 - **上手即会。** 测试进度实时显示，随时可以停止。列表自动把最快的排在前面，按 Ctrl K 即可找到任何服务器或命令。应用提供中文、英文、波斯语和俄语界面。
 - **一眼看出哪些服务器真的能用。** 每个服务器都用真实请求检测，在你的网络中被封锁的服务器会在你选择之前就显示为失败。
@@ -62,9 +63,12 @@
 
 | 文件 | 用途 |
 |---|---|
-| `TunRay_<version>_x64-setup.exe` | **安装程序。** 大多数人选这个就行，它会一并安装 VPN 模式需要的服务。 |
-| `TunRay_<version>_x64-portable.zip` | 便携版，免安装。「应用」和「整台电脑」模式可以用，VPN 模式和 OpenVPN 需要安装版。 |
-| `SHA256SUMS.txt` | 两个文件的校验值，用来核对下载是否完整。 |
+| [`TunRay_0.2.11_x64-setup.exe`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.2.11/TunRay_0.2.11_x64-setup.exe) | **安装程序。** 大多数人选这个就行，它会一并安装 VPN 模式需要的服务。 |
+| [`TunRay_0.2.11_x64-portable.zip`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.2.11/TunRay_0.2.11_x64-portable.zip) | 便携版，免安装。「应用」和「整台电脑」模式可以用，VPN 模式和 OpenVPN 需要安装版。 |
+| `TunRay_<version>_amd64.deb`, `TunRay-<version>-1.x86_64.rpm` | **Linux（测试版）**，适用于 Intel 和 AMD 处理器。arm64 请选 `_arm64.deb` 或 `.aarch64.rpm`。 |
+| `TunRay_<version>_amd64.AppImage` | Linux 免安装版。VPN 模式和 OpenVPN 需要 deb 或 rpm。arm64 请选 `_aarch64.AppImage`。 |
+| `TunRay_<version>_universal.dmg` | **macOS（测试版）**，同时支持 Apple 芯片和 Intel。 |
+| `SHA256SUMS.txt` | 所有文件的校验值，用来核对下载是否完整。 |
 
 也可以用 winget 安装，装的是同一个安装程序：
 
@@ -72,11 +76,15 @@
 winget install MahanImanian.TunRay
 ```
 
-系统要求：Windows 10 或 11，64 位。
+Windows 系统要求：Windows 10 或 11，64 位。
 
 > 安装程序暂时还没有代码签名，Windows 可能会提示「Windows protected your PC」。点 **More info**，再点 **Run anyway** 即可。请只从本仓库的 [Releases](https://github.com/Mahan-Imanian/tunray/releases) 页面下载 TunRay。
 
 Android 应用使用同一个引擎，目前还没有发布，可以[自行构建](docs/android.md)。需要 Android 7.0 或更高版本。
+
+Linux 应用同样有三种模式、断网保护（kill switch）和 OpenVPN 支持。目前是测试版，需要 systemd 和 glibc 2.35 或更高版本，也就是 Ubuntu 22.04 或更新的系统。[详情（英文）](docs/linux.md)
+
+macOS 应用需要 macOS 13.3 或更高版本。目前是测试版，只在 GitHub 的测试用 Mac 上运行过。它没有 Apple 签名，第一次打开会被 macOS 拦下：请到 **System Settings › Privacy & Security** 点 **Open Anyway**。[详情（英文）](docs/macos.md)
 
 ## 快速上手
 
@@ -91,7 +99,7 @@ Android 应用使用同一个引擎，目前还没有发布，可以[自行构�
 - 一键设置 Cloudflare WARP：TunRay 会在你的网络上通过 WireGuard、HTTP/2 和 HTTP/3 尝试多个地址、端口和网站名，用真实数据检查最佳方式，并加入服务器列表，无需自备服务器。它还会自动保持可用：TunRay 会记住每个网络上能通过的方式，WARP 失效时在后台寻找新的路线，包括能通过移动网络过滤的端口和地址。点“更换 IP”可换一个 IP 地址（国家/地区不变）。也可手动设置传输方式、地址、端口和 SNI（如 `chatgpt.com`）。
 - 订阅的入口服务器（其他应用称为“前置代理”）：通过另一台服务器（如 WARP）连接该订阅的服务器，适用于拒绝你所在国家地址的提供商。
 - 真实测试还会通过每台有响应的服务器下载 64 KB、上传 32 KB，数据在最初几个包之后就停住的服务器会显示为失败。测试结果按网络分别保存。
-- TLS 或 REALITY 服务器测试失败时，会原样和加拆分再各试一次，TLS 服务器还会用 F&F 和诱饵各试一次。诱饵（Windows 10 1703 及以上和 Windows 11）用于按名称封锁服务器的网络：网络先看到一个允许访问的网站，随后真正的连接通过。不需要驱动或管理员权限，方法来自 patterniha 和 parsa222（PattN 中的 Decoy222）。可用的方式会为这台服务器在当前网络上保存下来，并在连接时使用。
+- TLS 或 REALITY 服务器测试失败时，会原样和加拆分再各试一次，TLS 服务器还会用 F&F 和诱饵各试一次。诱饵（Windows 10 1703 及以上、Windows 11、Linux 和 macOS）用于按名称封锁服务器的网络：网络先看到一个允许访问的网站，随后真正的连接通过。不需要驱动或管理员权限（macOS 上需要由 VPN 模式安装的服务），方法来自 patterniha 和 parsa222（PattN 中的 Decoy222）。可用的方式会为这台服务器在当前网络上保存下来，并在连接时使用。
 - 详情面板里的「检查服务」会通过一台服务器打开 Telegram、YouTube、Instagram 和 ChatGPT，显示哪些能打开、哪些拒绝服务器所在的国家、哪些打不开。只在你点击时运行。
 - 「查找干净的 Cloudflare 地址…」适用于通过域名经 Cloudflare 连接的服务器：TunRay 保留服务器的域名，用 96 个随机的 Cloudflare 地址测试它，并把它换到你从可用地址中选的那个。
 - 直接申请 WARP 密钥没有回应时，TunRay 会拆分 TLS hello 并用诱饵再次申请，因为伊朗有些网络通过读取它来封锁 WARP 注册。WARP 搜索也会用诱饵尝试 HTTP/2。
@@ -111,6 +119,7 @@ Android 应用使用同一个引擎，目前还没有发布，可以[自行构�
 - TunRay 自动选择的服务器没有响应时，它会测试其他服务器并连接下一台可用的。你自己选的服务器不会被替换。
 - 你可以决定 TunRay 自动切换时能去哪里：任何国家/地区、同一国家/地区或仅限你选择的，还有禁止的国家/地区和允许的分组。默认情况下，它不会自行切换到显示你所在国家/地区的服务器。
 - 名称带有国旗或国家代码的服务器，可以按国家搜索。
+- 服务器列表可按延迟、速度或名称排序。名称中的数字按数值比较，因此“Server 100”和“Server 20”会排在正确的位置。
 - 路由规则，内置中国、伊朗、俄罗斯网站直连预设（包括其他域名上的大型网站），以及常见广告和跟踪拦截。
 - 规则也可以针对整个应用：从正在运行的应用中选择（显示应用本身的图标和名称），或浏览选择它的 `.exe`。规则对 OpenVPN 服务器同样有效。
 - 修改规则后远不到 100 毫秒即作用于当前连接，不会断开。已经打开的网页也会立刻改走新的线路。
@@ -125,11 +134,15 @@ Android 应用使用同一个引擎，目前还没有发布，可以[自行构�
 - 「整台电脑」模式下，原来的 Windows 代理设置会在断开时恢复，崩溃后会在下次启动时恢复。如果 Windows 在此模式下关机，设置会在你下次登录 Windows 时恢复。
 - 自动更新：新版本在后台下载并校验签名，点一下就会重启到新版本，并自动重新连接。
 - 界面支持简体中文、English、فارسی 和 Русский。
-- 浅色和深色主题。默认跟随 Windows 设置，也可以在 **设置 › 外观** 或用 Ctrl K 选择。
+- 浅色和深色主题。默认跟随 Windows 设置，也可以在 **设置 › 常规** 或用 Ctrl K 选择。
 
 ## 帮助与反馈
 
-遇到问题，先看[故障排查](docs/troubleshooting.md)（英文）。报告问题请[提交 issue](https://github.com/Mahan-Imanian/tunray/issues/new/choose)，并附上 **设置 › 帮助 › 保存报告** 生成的诊断报告。报告会去掉服务器名称、地址、ID 和 IP 地址。请不要在 issue 里贴服务器链接或订阅地址。
+遇到问题，先看[故障排查](docs/troubleshooting.md)（英文）。报告问题请[提交 issue](https://github.com/Mahan-Imanian/tunray/issues/new/choose)，并附上 **设置 › 内核 › 保存报告** 生成的诊断报告。报告会去掉服务器名称、地址、ID 和 IP 地址。请不要在 issue 里贴服务器链接或订阅地址。
+
+## 支持 TunRay
+
+TunRay 可以免费使用。如果它对你有帮助，欢迎通过 [GitHub Sponsors](https://github.com/sponsors/Mahan-Imanian) 或 [Buy Me a Coffee](https://buymeacoffee.com/mahan.imanian) 支持后续开发。
 
 ## 许可证
 

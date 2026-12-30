@@ -34,12 +34,16 @@ const HOP_SLACK: Duration = Duration::from_millis(150);
 /// sites on every address of its own.
 const CLOUDFLARE: IpAddr = IpAddr::V4(Ipv4Addr::new(188, 114, 99, 0));
 
-/// Whether the system reports on its connections. Without that there's no telling when the decoy left. Windows has it
-/// since Windows 10 1703.
+/// Whether the system reports on its connections. Without that there's no telling when the decoy left, or on macOS where
+/// it goes. Windows has it since Windows 10 1703. macOS also lets only root send one.
 pub fn supported() -> bool {
     static YES: LazyLock<bool> = LazyLock::new(|| {
         let Ok(l) = std::net::TcpListener::bind("127.0.0.1:0") else { return false };
-        l.local_addr().and_then(std::net::TcpStream::connect).is_ok_and(|s| sys::info(sys::raw(&s)).is_some())
+        let Ok(s) = l.local_addr().and_then(std::net::TcpStream::connect) else { return false };
+        #[cfg(target_os = "macos")]
+        return l.accept().is_ok_and(|(other, _)| sys::can_send(sys::raw(&s), sys::raw(&other)));
+        #[cfg(not(target_os = "macos"))]
+        sys::info(sys::raw(&s)).is_some()
     });
     *YES
 }
@@ -167,7 +171,15 @@ async fn index_of(adapter: String) -> Result<Option<u32>> {
         return Ok(None);
     }
     tokio::task::spawn_blocking(move || {
-        let name = if adapter == REAL_ADAPTER { crate::netenv::physical_adapter(&crate::netenv::adapters()?) } else { Some(adapter) };
+        let name = if adapter == REAL_ADAPTER {
+            let all = crate::netenv::adapters()?;
+            let found = crate::netenv::internet_adapter(&all);
+            // Left to Windows, the connection would go back into the tunnel.
+            ensure!(!cfg!(windows) || found.is_some() || !all.iter().any(|a| a.up && crate::netenv::is_own(&a.name)), "no adapter leads to the internet");
+            found
+        } else {
+            Some(adapter)
+        };
         name.map(|n| sys::adapter_index(&n).with_context(|| format!("no adapter named {n}"))).transpose()
     })
     .await?
@@ -208,6 +220,17 @@ static WORKED: PerAdapter<SocketAddr, Try> = LazyLock::new(Mutex::default);
 fn on_cloudflare(ip: IpAddr) -> bool {
     // WARP answers on addresses of its own only.
     matches!(ip, IpAddr::V4(ip) if crate::cfscan::in_ranges(ip) && !matches!(ip.octets(), [162, 159, 192..=199, _]))
+}
+
+/// Whether another address may answer for this one.
+pub async fn goes_past(host: &str, port: u16) -> bool {
+    let fronted = |ip: IpAddr| on_cloudflare(ip) && crate::cfscan::PORTS.contains(&port);
+    if let Ok(ip) = host.trim_matches(['[', ']']).parse() {
+        return fronted(ip);
+    }
+    let Ok(Ok(found)) = tokio::time::timeout(Duration::from_secs(2), tokio::net::lookup_host((host, port))).await else { return false };
+    let found: Vec<IpAddr> = found.map(|a| a.ip()).collect();
+    found.iter().any(|ip| fronted(*ip)) || !found.is_empty() && found.iter().all(|ip| crate::xray::config::on_local_network(&ip.to_string()))
 }
 
 /// The ways to try, best first.
@@ -391,6 +414,13 @@ mod tests {
         // A port Cloudflare doesn't pass on, WARP, and a server of its own.
         for a in ["104.16.1.1:8444", "162.159.198.2:443", "203.0.113.9:443"] {
             assert!(ways(None, &[a.parse().unwrap()]).iter().all(|t| t.to.ip() != CLOUDFLARE), "{a}");
+        }
+    }
+
+    #[tokio::test]
+    async fn only_some_closed_servers_are_worth_a_decoy() {
+        for (host, port, want) in [("104.16.1.1", 443, true), ("104.16.1.1", 8444, false), ("162.159.198.2", 443, false), ("203.0.113.9", 443, false), ("127.0.0.1", 443, false)] {
+            assert_eq!(goes_past(host, port).await, want, "{host}:{port}");
         }
     }
 

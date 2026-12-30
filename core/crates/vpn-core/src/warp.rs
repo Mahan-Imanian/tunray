@@ -669,6 +669,7 @@ mod tests {
         let o = crate::xray::config::outbound(&p, "proxy").unwrap();
         assert_eq!(o["settings"]["reserved"], json!([1, 2, 3]));
         assert_eq!(o["settings"]["mtu"], 1280);
+        assert_eq!(o["settings"]["noKernelTun"], cfg!(target_os = "linux"));
         assert_eq!(o["settings"]["peers"][0], json!({ "publicKey": WG_PEER, "endpoint": "162.159.192.1:2408" }));
         assert_eq!(o["streamSettings"]["finalmask"]["udp"][0]["settings"]["noise"].as_array().unwrap().len(), 3);
         assert_eq!(crate::xray::config::server_routes(&p, &[]), vec![ENDPOINT_WG.parse::<std::net::IpAddr>().unwrap()]);

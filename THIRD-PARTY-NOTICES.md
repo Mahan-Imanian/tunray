@@ -6,7 +6,8 @@ keeps its own.
 
 ## Bundled programs
 
-The installer and the portable zip carry these programs, unchanged, as separate programs that TunRay starts.
+The Windows installer and portable zip carry these programs, unchanged, as separate programs that TunRay starts. The
+sections for the other systems say what their packages carry.
 
 ### OpenVPN 2.6.23
 
@@ -40,6 +41,25 @@ The installer and the portable zip carry these programs, unchanged, as separate 
   commit (676eaf66f8f05d4d558ee7a74b4736623d3feeb9) with `scripts/build-xray-android.sh`.
 - Licence: Mozilla Public License 2.0. Source: <https://github.com/XTLS/Xray-core>.
 
+### Xray-core 26.11.9 for Linux and macOS
+
+- What: `xray` in `cores/26.11.9`, Xray's own release builds for x86_64 and arm64. `scripts/fetch-cores.sh` checks each
+  against its pinned SHA-256 hash.
+- Licence: Mozilla Public License 2.0. Source: <https://github.com/XTLS/Xray-core>.
+
+The Linux packages don't carry OpenVPN. They use the distribution's own `openvpn` package.
+
+### OpenVPN 2.6.23 for macOS
+
+- What: `openvpn` in `cores/openvpn-2.6.23` of the Mac app, a separate program that TunRay starts for OpenVPN servers.
+  `scripts/build-openvpn-macos.sh` builds it, unchanged, from `openvpn-2.6.23.tar.gz` and checks every source file
+  against a pinned SHA-256 hash.
+- Built into it: OpenSSL 3.6.5 (Apache License 2.0), LZO 2.10 (GNU General Public License version 2 or later) and
+  LZ4 1.10.0's library (BSD 2-Clause).
+- Licence: GNU General Public License version 2, with OpenVPN Inc.'s exceptions for linking with OpenSSL and with
+  Apache-2.0 libraries.
+- Source: a release that has the Mac app attaches the exact sources of all four.
+
 ## Code and fonts built into the app
 
 ### UI components
@@ -57,8 +77,8 @@ The installer and the portable zip carry these programs, unchanged, as separate 
 
 ### Fonts
 
-- Manrope and Vazirmatn, bundled through Fontsource, are under the SIL Open Font License 1.1. Geist, Geist Mono and
-  Roboto Flex (also OFL 1.1) are used only on development comparison screens.
+- Manrope, Vazirmatn and Geist (the text on Linux), bundled through Fontsource, are under the SIL Open Font License 1.1.
+  Geist Mono and Roboto Flex (also OFL 1.1) are used only on development comparison screens.
 
 ### Libraries
 
@@ -87,8 +107,12 @@ The Android app also contains:
 - The [Buy Me a Coffee](https://buymeacoffee.com) button, unchanged. The name and logo belong to Buy Me a Coffee, and
   TunRay's licence doesn't cover them.
 
+The map in the desktop apps is the same Natural Earth map, from the same world-atlas version.
+
 The country flags in the Windows app are from [flag-icons](https://github.com/lipis/flag-icons) 7.9.0, MIT License, Copyright (c) 2013
 Panayiotis Lipiridis.
+
+The button in Settings › About is Buy Me a Coffee's own image, unchanged. The name and logo belong to Buy Me a Coffee.
 
 `core/Cargo.lock`, `ui/src-tauri/Cargo.lock` and `ui/package-lock.json` list every package and version.
 

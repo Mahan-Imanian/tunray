@@ -104,23 +104,39 @@ fn time_zone() -> Option<String> {
     key.get_value("TimeZoneKeyName").ok()
 }
 
+/// The IANA name, which /etc/localtime links to.
 #[cfg(not(windows))]
 fn time_zone() -> Option<String> {
-    None
+    let link = std::fs::read_link("/etc/localtime").ok()?;
+    Some(link.to_str()?.split_once("zoneinfo/")?.1.to_string())
 }
 
-/// Only Windows time zones that belong to a single country.
+/// Only time zones that belong to a single country, by their Windows and IANA names.
 fn zone_country(zone: &str) -> Option<&'static str> {
     Some(match zone.trim_end_matches('\0') {
-        "Iran Standard Time" => "IR",
-        "Russian Standard Time" | "Kaliningrad Standard Time" | "Ekaterinburg Standard Time" | "Omsk Standard Time" | "N. Central Asia Standard Time" => "RU",
-        "Belarus Standard Time" => "BY",
-        "Turkey Standard Time" => "TR",
-        "Pakistan Standard Time" => "PK",
-        "Myanmar Standard Time" => "MM",
-        "Syria Standard Time" => "SY",
-        "Egypt Standard Time" => "EG",
-        "Venezuela Standard Time" => "VE",
+        "Iran Standard Time" | "Asia/Tehran" | "Iran" => "IR",
+        "Russian Standard Time"
+        | "Kaliningrad Standard Time"
+        | "Ekaterinburg Standard Time"
+        | "Omsk Standard Time"
+        | "N. Central Asia Standard Time"
+        | "Europe/Moscow"
+        | "Europe/Kaliningrad"
+        | "Europe/Samara"
+        | "Europe/Volgograd"
+        | "Asia/Yekaterinburg"
+        | "Asia/Omsk"
+        | "Asia/Novosibirsk"
+        | "Asia/Krasnoyarsk"
+        | "Asia/Irkutsk"
+        | "Asia/Vladivostok" => "RU",
+        "Belarus Standard Time" | "Europe/Minsk" => "BY",
+        "Turkey Standard Time" | "Europe/Istanbul" => "TR",
+        "Pakistan Standard Time" | "Asia/Karachi" => "PK",
+        "Myanmar Standard Time" | "Asia/Yangon" => "MM",
+        "Syria Standard Time" | "Asia/Damascus" => "SY",
+        "Egypt Standard Time" | "Africa/Cairo" => "EG",
+        "Venezuela Standard Time" | "America/Caracas" => "VE",
         _ => return None,
     })
 }

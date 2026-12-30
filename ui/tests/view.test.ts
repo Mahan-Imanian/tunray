@@ -3,7 +3,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readView, workingForSpeed } from '../src/app/view.ts'
+import { byName, readView, workingForSpeed } from '../src/app/view.ts'
 
 const PAGES = ['overview', 'servers', 'settings'] as const
 const FILTERS = ['all', 'working', 'failed'] as const
@@ -45,4 +45,10 @@ test('an OpenVPN server counts only while it is the live connection', () => {
   ]
   assert.deepEqual(workingForSpeed(servers, null), ['x'])
   assert.deepEqual(workingForSpeed(servers, 'ovpn'), ['ovpn', 'x'])
+})
+
+test('names sort with their numbers read as numbers', () => {
+  const names = ['Server 100', 'server 20', 'Server 3', '🇩🇪 DE-12', '🇩🇪 DE-9']
+  const want = ['🇩🇪 DE-9', '🇩🇪 DE-12', 'Server 3', 'server 20', 'Server 100']
+  for (const lang of ['en', 'fa', 'ru', 'zh']) assert.deepEqual([...names].sort(byName(lang)), want)
 })

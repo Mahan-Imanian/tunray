@@ -27,9 +27,27 @@ blocked shows as failed. Delay is the faster of two requests over the same
 connection, one straight after the other, as v2rayN measures it. The first request alone also
 pays for opening the tunnel and two TLS handshakes; on 62 public servers it
 read 3.4 times higher (median 883 ms against 257 ms). You can change how many
-run at once, how long to wait, and the test address in Settings › Testing.
+run at once (48 by default), how long to wait, and the test address in Settings › Testing.
 Newly imported servers are tested straight away unless that's turned off
 there.
+
+A real test you start, and the one after an import, first opens a TCP
+connection to every server's port and gives each 0.7 seconds. Servers whose
+port opens, and servers over UDP, go through Xray straight away. A port that
+stays silent gets a second try of up to 4 seconds in the meantime, and one
+still silent then counts as failed, so dead servers don't hold up the ones
+that work. This step is left out in VPN mode, while the kill switch blocks
+traffic and beside another VPN, where a direct connection says nothing about
+the server. Background retests leave it out too and stay at 4 servers at a
+time.
+
+A second real test starts beside the one running, in its own Xray. Both take
+their turns from one pool the size of Servers at once, and a test never queues
+for more turns than that, so a later one gets every other turn from the start.
+Servers still waiting for their result aren't tested twice. A real test asked
+for during a speed test cancels the download in progress, runs, and then the
+speed test goes on with the servers it has left. The ports an Xray is given
+aren't given to another one for 20 seconds.
 
 While a test runs, the list ranks servers fastest first as results arrive.
 A server is only marked failed if a second, calmer try fails too. Outside a
@@ -441,8 +459,9 @@ One set of splits goes on a connection: the link's own, then F&F, then
 
 **A decoy** (`vpn-core/src/decoy`) is for networks that block a server by the
 name in its TLS hello. The method is patterniha's and parsa222's, Decoy222 in
-PattN. TunRay has its own implementation of it beside an unchanged Xray, on
-Windows 10 1703 and later, with no driver and no administrator rights:
+PattN. TunRay has its own implementation of it beside an unchanged Xray. On
+Windows 10 1703 and later and on Linux it needs no driver and no administrator
+rights:
 
 1. Xray dials through a SOCKS outbound (`sockopt.dialerProxy`) to a relay on
    loopback, inside the engine, or inside the service in VPN mode. The relay
@@ -455,26 +474,42 @@ Windows 10 1703 and later, with no driver and no administrator rights:
 3. The relay cuts the real hello into TLS records, so that one ends at the
    length of the decoy, a hello for `chatgpt.com`, and the real name is in two
    records.
-4. With a send buffer of 0, Windows sends straight from the relay's memory. It
-   sends the decoy with a TTL 2 hops short of the server. Once Windows counts
-   the bytes as sent, and 30 ms later, the relay writes the first part of the
-   real hello over them, puts the TTL back and sends the rest in 3 packets.
-5. The server reports the first part as missing, and Windows sends that memory
-   again, now with the real bytes.
+4. The system sends the decoy straight from the relay's memory, with a TTL
+   2 hops short of the server. Windows does that with a send buffer of 0, and
+   Linux when the memory reaches the socket through a pipe (`vmsplice` and
+   `splice`). Once the system counts the bytes as sent, and 30 ms later, the
+   relay writes the first part of the real hello over them, puts the TTL back
+   and sends the rest in 3 packets.
+5. The server reports the first part as missing, and the system sends that
+   memory again, now with the real bytes.
+
+macOS copies what it sends and would send the decoy again, so steps 4 and 5 are
+different there (`decoy/mac.rs`). The relay reads where the connection stands
+(`TCP_INFO`: the next byte each side expects) and sends the decoy through a raw
+socket, as a packet that looks like the connection's next one, with the TTL
+2 hops short. The connection itself knows nothing of it. 30 ms later it sends the
+whole real hello as usual. Only root may do that, so the relay runs in the
+service in every mode, and the engine asks the service for its port and password
+(`DecoyRelay`, protocol version 11). Until VPN mode has set the service up, a Mac
+sends no decoys. The service gives its relay to nobody on Windows and Linux, where
+it would be a way past the kill switch. On macOS any program of the signed-in
+user can ask for it, as it can ask the service to stop.
 
 If the server answers the decoy itself, the TTL goes down by one and the relay
 tries again. For a server on one of Cloudflare's addresses and ports, it tries
 `188.114.99.0` first, then the server's own address, then both again with
 150 ms in step 4. WARP's own addresses are
 left as they are. A new try starts after 900 ms without an answer, the first
-answer wins, and the way that worked goes first next time. The kill switch
-lets the service out but not the engine, so while VPN mode runs with it on, the
-engine doesn't test servers with a decoy. A WARP server over HTTP/2 can have the
+answer wins, and the way that worked goes first next time. On Windows the
+kill switch lets the service out but not the engine, so while VPN mode runs with
+it on, the engine doesn't test servers with a decoy. On Linux it lets both out, and on macOS the relay is the service's. A WARP server over HTTP/2 can have the
 decoy as a setting of its own, also as an entry server. A service older than protocol version
 10 has no relay, and the engine refuses that start with a reason.
 
 `vpn-core/tests/decoy.rs` tests all of it against a filter in a Linux VM or
-WSL (`decoy_lab/up.sh`).
+WSL (`decoy_lab/up.sh`). On macOS, `scripts/mac-live.mjs` connects with a decoy
+in App ports and VPN mode and looks for the decoy's packets with `tcpdump`. No
+filter stands in the way there.
 
 **Default TLS fingerprint** fills `tlsSettings.fingerprint` for TLS servers
 whose link names none, when a config is built. It is never saved to the
@@ -681,9 +716,8 @@ The background retest, when it's on, is checked every 30 seconds. Once a full
 interval has passed since connecting or since the last run, and no test,
 speed test, recovery or kill-switch block is going on, it starts a real test
 of the live server's group: the live server first, at most 200 servers, 4 at a
-time, through the same tester as a test you start. If the user starts a test
-of the same kind, it joins the run and the run becomes theirs. Another kind
-cancels it and starts after it. After a background run, with Move to a much
+time, through the same tester as a test you start. If the user starts a test,
+it cancels the run and starts after it. After a background run, with Move to a much
 faster server on, the engine compares the run's real-delay results. It moves
 to the fastest server that passed when the live server also passed and took
 at least twice as long and at least 150 ms longer, and no connect or switch
@@ -898,7 +932,7 @@ connections that measure its distance and a TLS hello naming `chatgpt.com`,
 and one behind Cloudflare is also dialled at `188.114.99.0`. A
 request for WARP keys goes there too, and the WARP search sends decoys to WARP's
 own addresses only. Nothing is sent to
-ChatGPT. The names of such servers are looked up by Windows, or over HTTPS as
+ChatGPT. The names of such servers are looked up by the system, or over HTTPS as
 above. TunRay makes no other
 requests: no telemetry, accounts or other IP lookups. A subscription download
 carries a device id only when **Send a device id** is on for it.

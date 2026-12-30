@@ -13,7 +13,7 @@ use vpn_core::model::Profile;
 use super::{Daemon, LastResult};
 
 /// A SOCKS server that answers each request with an empty 204 after `delay`, until `up` turns false.
-async fn server(name: &str, group: &str, delay: u64) -> (Profile, Arc<AtomicBool>) {
+pub(super) async fn server(name: &str, group: &str, delay: u64) -> (Profile, Arc<AtomicBool>) {
     server_in(name, group, delay, "").await
 }
 
@@ -297,8 +297,8 @@ const LIMIT: Duration = Duration::from_secs(8);
 async fn test_as_a_phone(daemon: &Arc<Daemon>, list: &[Profile], cancel: &vpn_core::tester::CancellationToken, limit: Duration, ladder: bool) -> usize {
     let opts = vpn_core::tester::TestOptions { probe_url: "http://probe.test/generate_204".into(), timeout: limit, ..Default::default() };
     let bin = daemon.cores.active_binary().map(|(_, b)| b);
-    let way = super::Way { opts: &opts, bin: &bin, cancel, around: false, fresh: true, ladder };
-    let (ok, failed) = daemon.test_reachable(list, &way).await;
+    let way = super::Way { opts: &opts, bin: &bin, cancel, around: false, fresh: true, ladder, knocks: true };
+    let (ok, failed) = daemon.test_in_waves(list, &way).await;
     assert!(failed.is_none(), "{failed:?}");
     ok
 }

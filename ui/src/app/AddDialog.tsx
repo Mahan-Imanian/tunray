@@ -9,6 +9,7 @@ import { t } from './i18n'
 import { CONFIG_ACCEPT, describe, imageOf, importable, sourceFor } from './importing'
 import type { DetectedApp, ImportSource, Request, ServerView } from './types'
 import { useDark } from './theme'
+import { ariaKeys } from './system'
 import { WarpAdd } from './WarpDialog'
 
 export type Source = 'paste' | 'file' | 'qr' | 'apps' | 'phone' | 'warp'
@@ -288,7 +289,7 @@ export function AddDialog({
                       {t('Clear')}
                     </button>
                   )}
-                  <button className="btn primary" disabled={!src || busy} onClick={() => src && void submit(src)} aria-keyshortcuts="Control+Enter">
+                  <button className="btn primary" disabled={!src || busy} onClick={() => src && void submit(src)} aria-keyshortcuts={ariaKeys('Control+Enter')}>
                     {busy && <Loader2 size={14} className="animate-spin" aria-hidden />}
                     {addLabel}
                   </button>

@@ -8,7 +8,7 @@ const SPRING = { type: 'spring' as const, visualDuration: 0.25, bounce: 0.1 }
 
 type Item<T extends string> = { value: T; label: ReactNode; count?: number; tone?: 'error' }
 
-function arrows<T extends string>(e: KeyboardEvent, items: Item<T>[], value: T, onChange: (v: T) => void) {
+export function arrows<T extends string>(e: KeyboardEvent, items: Item<T>[], value: T, onChange: (v: T) => void) {
   if (!['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown'].includes(e.key)) return
   e.preventDefault()
   const i = items.findIndex((x) => x.value === value)
@@ -43,7 +43,6 @@ export function Tabs<T extends string>({ items, value, onChange, label }: { item
 }
 
 export function Choice<T extends string>({ items, value, onChange, label, disabled, full }: { items: Item<T>[]; value: T; onChange: (v: T) => void; label: string; disabled?: boolean; full?: boolean }) {
-  const id = useId()
   return (
     <div className={`choice${full ? ' full' : ''}`} role="radiogroup" aria-label={label} aria-disabled={disabled || undefined}>
       {items.map((it) => (
@@ -58,7 +57,6 @@ export function Choice<T extends string>({ items, value, onChange, label, disabl
           onClick={() => value !== it.value && onChange(it.value)}
           onKeyDown={(e) => arrows(e, items, value, onChange)}
         >
-          {value === it.value && <motion.span layoutId={`th${id}`} layoutDependency={value} className="th" transition={SPRING} />}
           <span className="lab">{it.label}</span>
         </button>
       ))}

@@ -1,0 +1,10 @@
+[Unit]
+Description=TunRay VPN mode
+
+[Socket]
+ListenStream=/run/tunray/svc.sock
+SocketMode=0666
+DirectoryMode=0755
+
+[Install]
+WantedBy=sockets.target

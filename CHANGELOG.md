@@ -9,10 +9,53 @@ versions may change behaviour and settings.
 
 ### Added
 
-- Servers blocked by name can connect with a decoy, on Windows 10 (1703) and 11. The network first sees a TLS hello for a site it allows, sent so that it ends before the server, and then lets the real connection through. A TLS server that fails a test is tried this way too, next to the split and F&F, and shows a **decoy** tag where it works. Behind Cloudflare, TunRay also tries the server at an address where the allowed site is known to open. It needs no driver or administrator rights, and in VPN mode it needs the service from this version. The method comes from patterniha and parsa222 (Decoy222 in PattN).
-- WARP uses the decoy too, on Windows 10 (1703) and 11. The WARP search also tries HTTP/2 with a decoy, and a server set up that way keeps it. TunRay asks for WARP keys with a decoy when a direct request gets no answer, next to the split. **Show an allowed site first (decoy)** in a WARP server's settings turns it on by hand.
-- **Settings › Connection › Test a server outside VPN mode** lets apps reach one server directly for 10 minutes while the kill switch blocks everything else. It's off by default, turns itself off, and can't be used for the server you're connected through.
 - TunRay for Android 7.0 and later, as one APK for every phone. It runs the same engine and Xray 26.11.9 over Android's own VPN, and has subscriptions, links, QR codes, delay and speed tests, group-first recovery, WARP, decoys for servers blocked by name, an entry server for each subscription, local SOCKS5 and HTTP ports, per-app rules, presets for Iranian, Chinese and Russian sites, a Quick Settings tile, updates from GitHub, and English, Persian, Russian and Chinese. OpenVPN stays on Windows. [docs/android.md](docs/android.md) covers it. It isn't in a release yet.
+
+## [0.3.1] - 2026-12-30
+
+0.3.0 was tagged but never published, so this version brings its changes too.
+
+### Added
+
+- Servers blocked by name can connect with a decoy, on Windows 10 (1703), Windows 11, Linux and macOS. The network first sees a TLS hello for a site it allows, sent so that it ends before the server, and then lets the real connection through. A TLS server that fails a test is tried this way too, next to the split and F&F, and shows a **decoy** tag where it works. Behind Cloudflare, TunRay also tries the server at an address where the allowed site is known to open. It needs no driver or administrator rights, except on macOS, where the service that VPN mode sets up sends it. In VPN mode it needs the service from this version. The method comes from patterniha and parsa222 (Decoy222 in PattN).
+- WARP uses the decoy too, on the same systems. The WARP search also tries HTTP/2 with a decoy, and a server set up that way keeps it. TunRay asks for WARP keys with a decoy when a direct request gets no answer, next to the split. **Show an allowed site first (decoy)** in a WARP server's settings turns it on by hand.
+- **Ctrl+K** finds settings by name and opens Settings at the one you pick, next to servers and commands.
+- The server list sorts by name with a click on the **Server** header, A to Z or Z to A. Numbers count as numbers, so Z to A puts "Server 100" above "Server 20". The order stays while you test and works in every tab.
+- **Settings › About** has a **Buy me a coffee** button for anyone who wants to support TunRay. It opens the page in your browser, and TunRay itself loads nothing from there.
+
+### Changed
+
+- A new install picks VPN mode each time it opens. An update keeps the mode you used last. **Settings › Connection › Open in VPN mode** changes either. Without the TunRay service, as in the portable version, the last mode stays.
+- Testing a list with many dead servers takes far less time. TunRay first checks which servers' ports open, tests those straight away and gives the silent ones a second try meanwhile. In a test with 61 servers, 60 of them dead, the working one showed after 2.6 seconds instead of 9.9, and the whole run took 10.9 seconds instead of 47.5. **Servers at once** is 48 by default, up from 16, and a setting still at 16 moves to 48.
+- You can test several groups at the same time. A test you start while another runs begins straight away and shares the test slots with it. In a test with a group of 150 servers that never answered, 5 servers from a second group all had their result within 1 second. A delay test started during a speed test runs first, and the speed test then carries on with the servers it has left. Your own test also takes over from a background retest at full speed.
+- Settings has a new layout. Every section is on one page that scrolls from **General** to **About**, and the list beside it follows along and shows what each section is set to. A click on a section glides there, and the mark in the list moves with the page. **Connection** shows which apps each mode covers, the local ports show the whole address, and longer explanations are behind an **i**. Language, theme and startup are under **General**, the diagnostics report is under **Engine**, and **Backup** has its own section.
+- Switches, choices, sliders, fields and buttons have a new look, the same everywhere in the app. The options of a choice are joined buttons, and the picked one is filled and rounder.
+- With no servers yet, **Servers** has one field for links and subscription addresses. A map beside it shows your country, and the countries named in the links you paste, before you add them. WARP, import from another app, and files, QR codes or your phone are below the field.
+- The sidebar shows the mode in use and which apps it covers. A click opens all three modes, each with the apps it covers.
+- **Rules** has one large field for a new rule, with the app picker in it. The three choices below say where the site or app will go.
+- After **Restart to update**, a window shows the biggest changes with a picture of each and opens their settings. **What's new** in **Settings › About** opens it again.
+- **Settings › Backup** shows what a backup will hold. Restoring first shows what is in the file next to what you have, and asks whether to add or replace only then. **What TunRay sends** is in **Settings › About**.
+- **Your country** shows the flag, the name and whether TunRay found it or you picked it. Global shortcuts show their keys, or **Set keys**.
+- **Test address** is one field you can type in, with the other addresses in a menu beside it.
+- **Settings › Keyboard** holds the shortcuts you can set. The user guide lists all the others.
+- The search window (**Ctrl+K**) stays in place while you type, shows each server's delay and country when known, and matches words instead of loose letters.
+
+### Fixed
+
+- Overview, Rules, Activity, Logs and Settings open without an empty moment the first time.
+- The search window, menus and the country list open faster. They no longer blur or redraw the rest of the app, and long lists draw their rows as you scroll.
+- Two tests or connections starting at the same moment can no longer pick the same local port.
+- A server that already has its result can be tested again, or edited, while the rest of a test goes on.
+- **Automatic** in **Settings › Automatic switching › Your country** shows the flag and name of the country TunRay found.
+- In Persian, the search box in the sidebar and the shortcuts in the search window line up right to left.
+
+## [0.3.0] - 2026-12-29
+
+### Added
+
+- **Settings › Connection › Test a server outside VPN mode** lets apps reach one server directly for 10 minutes while the kill switch blocks everything else. It's off by default, turns itself off, and can't be used for the server you're connected through.
+- TunRay for Linux, as a deb, an rpm and an AppImage for x86_64 and arm64. The packages have all three modes, the kill switch and OpenVPN. The AppImage has App ports and Whole PC, since VPN mode needs a service that only a package can install. This is a beta. [docs/linux.md](docs/linux.md) covers it.
+- TunRay for macOS 13.3 and later, one app for Apple silicon and Intel, with all three modes, the kill switch and OpenVPN. So far it has only been run on GitHub's test machines. This is a beta. [docs/macos.md](docs/macos.md) covers it.
 - **Settings › Automatic switching** decides where TunRay may move when it changes the server by itself: any country, the same country or only the ones you list, countries to never use, and which groups. TunRay reads the country through a server before it moves there, since a name doesn't prove it.
 - TunRay keeps WARP working by itself. It remembers what gets through on each network, keyed by a salted hash that never leaves the PC, and sets your WARP servers to it when you join that network again. When every server fails or a WARP connect fails, it looks for a new way in the background, at most once every 10 minutes per network, and shows a message when it finds one. A new network gets one look while you're disconnected, and the saved WARP is checked every 6 hours. Metered connections only get a look after a failure. It reuses the saved WARP keys and registers at most 2 new ones a day. **Settings › Keep WARP working on every network** turns it off, and **WARP settings…** shows when this network was last checked and what works.
 - The WARP search tries what gets through on mobile networks in Iran: HTTP/3 on 162.159.198.2, 162.159.199.1 and 2606:4700:103::1 and ::2, on ports 8095, 1701, 4500, 4443, 8443, 500 and 443, mostly with the STUN opener. HTTP/2 tries random IPv6 addresses in 2606:4700:103::/64 with `www.chess.com`. WireGuard tries 54 ports and can start with a STUN opener too. HTTP/3 now gets 8 tries a round instead of 2.
@@ -43,12 +86,14 @@ versions may change behaviour and settings.
 - WARP comes first in **Add servers** and on the start page.
 - Shortcut hints no longer sit on the buttons and the search fields. They show in tooltips, menus, the Ctrl+K list and Settings, and every shortcut works as before.
 - The presets for Iranian, Chinese and Russian sites cover far more sites on other domains (187, 194 and 141 entries), from the v2fly domain lists. The Iranian preset also covers `.ایران` and the Russian one `.su`. A preset counts as one rule.
-- Long lists stay quick: the app draws the rows on screen only and shows test results in batches. With an empty search, Ctrl+K lists the 8 fastest servers, and a search shows up to 20.
-- The Ctrl+K list opens without drawing the whole window again, keeps its place while you type and shows the flag and the delay of each server. A search also finds servers that aren't tested yet. Windows inside the app no longer blur what is behind them.
+- Long lists stay quick: the app draws the rows on screen only and shows test results in batches. With an empty search, Ctrl+K lists the 8 fastest servers, and a search shows up to 50.
 - The server list works with the keyboard alone: arrow keys, Page Up, Page Down, Home and End move, Shift extends the selection, Space adds a server to it, and the menu key opens its menu. Screen readers hear the server, its result and its place in the list.
 - The traffic and health charts place points by time and show the top value and the time span.
 - The narrow sidebar names the connection mode under its icon. Small text is at least 12 px, keyboard focus is marked in a neutral colour, and the app follows Windows contrast themes.
 - Saving after a test or a setting change no longer holds up other work.
+- When none of your servers answers, a message above the list offers to update your subscriptions, test again or set up WARP.
+- When the window loses contact with the engine, the last known state turns grey instead of still showing as connected.
+- Ctrl+K finds servers that haven't been tested or failed their last test too.
 
 - When the live server stops answering, TunRay tests its whole group at once, up to 64 servers, and moves to the fastest that answers. While none does, it tries them all again every 2 seconds, and another group's server, WARP included, takes over only after 10 seconds without an answer from the group. Waking from sleep and changing networks work the same way.
 - After a move to another group, TunRay first checks the old group after 5 seconds instead of 20 and goes back once it answers twice, 3 seconds apart.
@@ -77,6 +122,9 @@ versions may change behaviour and settings.
 - **Check a site** on the Rules page matches IPv6 ranges and names in other scripts, and rules for names such as `пример.рф` reach Xray in the form connections use.
 - Persian texts use the same digits as the numbers next to them.
 - **Test this server** no longer stays on "Testing…" when the test couldn't start.
+- When TunRay changes the server by itself, a slow connect gets up to 2 minutes. Before, it gave up after 30 seconds, which is too short for some OpenVPN servers.
+- The tray no longer says you're connected after the engine has stopped.
+- While the kill switch blocks the internet, the sidebar's main button connects and a separate one turns the block off.
 - The server panel keeps its sign-in row once a password is saved, so it can be changed there.
 
 ## [0.2.11] - 2026-12-17
@@ -481,7 +529,9 @@ versions may change behaviour and settings.
   multiplexing and log detail.
 - A diagnostics report with addresses, names and IDs removed.
 
-[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.11...HEAD
+[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/Mahan-Imanian/tunray/compare/v0.3.0...v0.3.1
+[0.3.0]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.11...v0.3.0
 [0.2.11]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.10...v0.2.11
 [0.2.10]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.9...v0.2.10
 [0.2.9]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.8...v0.2.9

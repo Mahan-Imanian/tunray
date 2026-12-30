@@ -74,15 +74,6 @@ fn signature_of(n: &Network) -> String {
     format!("{} {} {}", n.handle, n.interface, ips.join(","))
 }
 
-/// Time since the phone started, with the time it slept.
-#[cfg(target_os = "android")]
-pub fn since_boot() -> std::time::Duration {
-    let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
-    // SAFETY: `t` is a valid timespec for the call to fill.
-    unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut t) };
-    std::time::Duration::new(t.tv_sec as u64, t.tv_nsec as u32)
-}
-
 pub fn adapters() -> Vec<Adapter> {
     network()
         .map(|n| Adapter {

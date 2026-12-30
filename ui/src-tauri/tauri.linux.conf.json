@@ -1,0 +1,48 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "mainBinaryName": "tunray",
+  "bundle": {
+    "targets": ["deb", "rpm", "appimage"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.png"],
+    "shortDescription": "VPN client for Xray and OpenVPN servers",
+    "externalBin": null,
+    "resources": null,
+    "linux": {
+      "deb": {
+        "desktopTemplate": "linux/tunray.desktop",
+        "section": "net",
+        "depends": ["nftables", "openvpn", "libayatana-appindicator3-1"],
+        "files": {
+          "/usr/libexec/tunray": "binaries/linux",
+          "/usr/lib/systemd/system/tunray-svc.socket": "linux/tunray-svc.socket",
+          "/usr/lib/systemd/system/tunray-svc.service": "linux/tunray-svc.service",
+          "/usr/share/doc/tunray/THIRD-PARTY-NOTICES.md": "../../THIRD-PARTY-NOTICES.md"
+        },
+        "postInstallScript": "linux/postinst.sh",
+        "preRemoveScript": "linux/prerm.sh",
+        "postRemoveScript": "linux/postrm.sh"
+      },
+      "rpm": {
+        "desktopTemplate": "linux/tunray.desktop",
+        "depends": ["nftables", "openvpn"],
+        "files": {
+          "/usr/libexec/tunray": "binaries/linux",
+          "/usr/lib/systemd/system/tunray-svc.socket": "linux/tunray-svc.socket",
+          "/usr/lib/systemd/system/tunray-svc.service": "linux/tunray-svc.service",
+          "/usr/share/doc/tunray/THIRD-PARTY-NOTICES.md": "../../THIRD-PARTY-NOTICES.md"
+        },
+        "postInstallScript": "linux/postinst.sh",
+        "preRemoveScript": "linux/prerm.sh",
+        "postRemoveScript": "linux/postrm.sh"
+      },
+      "appimage": {
+        "files": {
+          "/usr/libexec/tunray/tunrayd": "binaries/linux/tunrayd",
+          "/usr/libexec/tunray/cores": "binaries/linux/cores",
+          "/usr/share/doc/tunray/THIRD-PARTY-NOTICES.md": "../../THIRD-PARTY-NOTICES.md"
+        }
+      }
+    },
+    "category": "Utility"
+  }
+}

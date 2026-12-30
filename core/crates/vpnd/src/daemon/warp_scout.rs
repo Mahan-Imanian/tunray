@@ -115,16 +115,16 @@ impl Daemon {
         }
     }
 
-    /// The PC is on another network now, or on none. Puts back what worked there before.
-    pub(super) async fn scout_network(self: &Arc<Self>, key: Option<String>) {
+    /// The PC is on another network now, or on none. Puts back what worked there before. False when it has to wait.
+    pub(super) async fn scout_network(self: &Arc<Self>, key: Option<String>) -> bool {
         // Results still coming in were measured on the network the PC left. The next tick tries again.
         if self.inner.lock().await.testing.is_some() {
-            return;
+            return false;
         }
         {
             let mut k = self.net_key.lock().unwrap_or_else(|e| e.into_inner());
             if *k == key {
-                return;
+                return true;
             }
             *k = key.clone();
         }
@@ -137,6 +137,7 @@ impl Daemon {
             self.scout_apply(&key).await;
         }
         self.broadcast_state().await;
+        true
     }
 
     /// Sets the WARP server of each kind to the way in that worked best on this network. Servers in use stay.
@@ -160,9 +161,10 @@ impl Daemon {
         }
     }
 
-    /// Once a minute: the network key, then, while disconnected and nothing else runs, a scan of a new network or a check
-    /// of a known one.
-    pub(super) async fn scout_tick(self: &Arc<Self>) {
+    /// Finds out which network this PC is on and swaps in what belongs to it.
+    async fn learn_network(self: &Arc<Self>) -> Option<String> {
+        let _one = self.learning.lock().await;
+        let moves = self.net_moves.load(SeqCst);
         let salt = self.net_salt.clone();
         let id = tokio::task::spawn_blocking(move || vpn_core::netenv::network_id(salt.as_bytes())).await.ok().flatten();
         let key = id.and_then(|id| {
@@ -170,11 +172,35 @@ impl Daemon {
             let (key, changed) = m.key_for(&id);
             if changed {
                 self.scout_save(&m);
+                drop(m);
+                if let (Some(old), Some(new)) = (&id.network, &id.router) {
+                    let mut nr = self.net_results.lock().unwrap_or_else(|e| e.into_inner());
+                    if nr.rename(old, new) {
+                        self.save_net_results(&nr);
+                    }
+                }
             }
             key
         });
-        self.scout_network(key.clone()).await;
-        let Some(key) = key else { return };
+        if self.scout_network(key.clone()).await && key.is_some() {
+            self.net_known.store(moves, SeqCst);
+        }
+        key
+    }
+
+    /// Before a test, so its results go to the network this PC is on now. The scout looks only a while after a change.
+    pub(super) async fn settle_network(self: &Arc<Self>) {
+        if self.net_known.load(SeqCst) != self.net_moves.load(SeqCst) {
+            // A task of its own, so a slow one still finishes what it began.
+            let me = self.clone();
+            let _ = tokio::time::timeout(Duration::from_secs(3), tokio::spawn(async move { me.learn_network().await })).await;
+        }
+    }
+
+    /// Once a minute: the network key, then, while disconnected and nothing else runs, a scan of a new network or a check
+    /// of a known one.
+    pub(super) async fn scout_tick(self: &Arc<Self>) {
+        let Some(key) = self.learn_network().await else { return };
         let (on, warp) = {
             let inner = self.inner.lock().await;
             (inner.settings.warp_scout, has_warp(&inner))

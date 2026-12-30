@@ -2,8 +2,12 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { getHotkeys, pauseHotkeys, setHotkey, type HotkeyAction, type Hotkeys } from '../backend'
+import { pauseHotkeys, setHotkey, type HotkeyAction, type Hotkeys } from '../backend'
+import { Keyboard, X } from 'lucide-react'
 import { t } from '../i18n'
+import { keyName } from '../system'
+import { Group, Rows } from './SettingsParts'
+import { setHotkeys, useHotkeys } from './useSettings'
 
 const MODIFIER_CODES = /^(Control|Alt|Shift|Meta|OS)(Left|Right)?$/
 
@@ -38,7 +42,7 @@ function Keys({ combo }: { combo: string }) {
   return (
     <span className="hk-keys">
       {combo.split('+').map((k) => (
-        <kbd key={k}>{k}</kbd>
+        <kbd key={k}>{keyName(k)}</kbd>
       ))}
     </span>
   )
@@ -96,14 +100,14 @@ function Row({ action, title, desc, hotkeys, onChange }: { action: HotkeyAction;
       setError(problemText('needs_modifier'))
       return
     }
-    // Saved once the shortcuts are held again, so Windows really checks the new keys.
+    // Saved once the shortcuts are held again, so the system really checks the new keys.
     void stop().then(() => save(combo))
   }
 
   const errId = `hk-${action}-err`
   return (
     <div className="srow">
-      <span>
+      <span className="srow-t">
         <b>{title}</b>
         <small>{desc}</small>
         {(error || refused) && (
@@ -115,21 +119,28 @@ function Row({ action, title, desc, hotkeys, onChange }: { action: HotkeyAction;
       <span className="hk-set">
         <button
           type="button"
-          className={`hk-field${recording ? ' rec' : ''}`}
-          aria-label={recording ? t('Press the keys for {action}. Esc cancels.', { action: title }) : keys ? t('{action}: {keys}. Change', { action: title, keys }) : t('{action}: not set. Set', { action: title })}
+          className={`hk-field${recording ? ' rec' : keys ? '' : ' unset'}`}
+          aria-label={recording ? t('Press the keys for {action}. Esc cancels.', { action: title }) : keys ? t('{action}: {keys}. Change', { action: title, keys: keys.split('+').map((k) => keyName(k)).join('+') }) : t('{action}: not set. Set', { action: title })}
           aria-describedby={error || refused ? errId : undefined}
-          onClick={() => {
+          onClick={(e) => {
+            // Safari's engine leaves a clicked button without focus, and the keys would go elsewhere.
+            e.currentTarget.focus()
             if (!recording) begin()
           }}
           onKeyDown={onKeyDown}
           onKeyUp={(e) => recording && setHeld(modsOf(e).join('+'))}
           onBlur={() => recording && void stop()}
         >
-          {recording ? held ? <Keys combo={held} /> : <span className="hk-hint">{t('Press the keys…')}</span> : keys ? <Keys combo={keys} /> : <span className="hk-hint">{t('Not set')}</span>}
+          {recording ? held ? <Keys combo={held} /> : <span className="hk-hint">{t('Press the keys…')}</span> : keys ? <Keys combo={keys} /> : (
+            <>
+              <Keyboard size={16} aria-hidden />
+              {t('Set keys')}
+            </>
+          )}
         </button>
         {keys && !recording && (
-          <button type="button" className="btn ghost small" onClick={() => void save(null)} aria-label={t('Clear the shortcut for {action}', { action: title })}>
-            {t('Clear')}
+          <button type="button" className="icon-btn" onClick={() => void save(null)} aria-label={t('Clear the shortcut for {action}', { action: title })} title={t('Clear')}>
+            <X size={16} aria-hidden />
           </button>
         )}
       </span>
@@ -139,25 +150,18 @@ function Row({ action, title, desc, hotkeys, onChange }: { action: HotkeyAction;
 
 /** Settings > Keyboard: shortcuts that work outside the window. The shell keeps and registers them. */
 export function GlobalShortcuts() {
-  const [hotkeys, setHotkeys] = useState<Hotkeys | null>(null)
-  useEffect(() => {
-    let live = true
-    void getHotkeys()
-      .then((h) => live && setHotkeys(h))
-      .catch(() => {})
-    return () => {
-      live = false
-    }
-  }, [])
+  const hotkeys = useHotkeys()
   if (!hotkeys) return null
   return (
-    <div className="hk">
-      <h3>{t('Global shortcuts')}</h3>
-      <p>{t('These work while another app is in front or TunRay is in the tray. They are off until you set them.')}</p>
-      <div className="srows">
+    <div id="set-hotkeys">
+    <Group title={t('Global shortcuts')}>
+      <p className="group-p">{t('These work while another app is in front or TunRay is in the tray. They are off until you set them.')}</p>
+      {hotkeys.wayland && <p className="group-p" role="note">{t('On Wayland most desktops keep these from apps, so they may only work while TunRay is in front. An X11 session runs them everywhere.')}</p>}
+      <Rows>
         <Row action="toggle" title={t('Connect or disconnect')} desc={t('Connects to the server you used last, or the fastest one, like Connect in the tray menu.')} hotkeys={hotkeys} onChange={setHotkeys} />
         <Row action="show" title={t('Show TunRay')} desc={t('Brings the window to the front, also when TunRay started quietly in the tray.')} hotkeys={hotkeys} onChange={setHotkeys} />
-      </div>
+      </Rows>
+    </Group>
     </div>
   )
 }

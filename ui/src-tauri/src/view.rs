@@ -8,10 +8,7 @@ use std::path::{Path, PathBuf};
 const MAX: usize = 4096;
 
 fn path() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."));
-    base.join("app.tunray.desktop").join("view.json")
+    crate::platform::data_dir().join("view.json")
 }
 
 fn read(path: &Path) -> Option<String> {

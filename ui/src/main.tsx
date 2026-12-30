@@ -10,6 +10,7 @@ import { useReduceMotion } from './app/motion.ts'
 import VpnApp from './app/VpnApp.tsx'
 import { mark, restoreView } from './app/backend.ts'
 import { startTrayLabels } from './app/tray.ts'
+import { SYSTEM } from './app/system.ts'
 
 // The design comparison pages are a development aid and stay out of the shipped app.
 const Directions = import.meta.env.DEV ? lazy(() => import('./directions/Directions.tsx')) : null
@@ -45,7 +46,9 @@ function start() {
   requestAnimationFrame(() => requestAnimationFrame(() => mark('paint')))
 }
 
-void restoreView().then(start)
+document.documentElement.dataset.system = SYSTEM
+const font = SYSTEM === 'linux' ? import('@fontsource-variable/geist') : null
+void Promise.all([restoreView(), font]).then(start, start)
 startTrayLabels()
 // The app has its own menus. The browser's (Back, Reload, Inspect) only shows in text fields.
 document.addEventListener('contextmenu', (e) => {

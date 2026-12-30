@@ -112,7 +112,9 @@ export function createDemoBackend(): Backend {
   if (want > seed.length) servers.forEach((s, i) => (s.name = `${s.name} ${i + 1}`))
   const conn: Snapshot['conn'] = { phase: 'off', live_id: null, target_id: null, verified_ms: null, since: null, socks: null, http: null, system_proxy: false, ...(BLOCKED ? { vpn_mode: true, vpn_service: 'ready' as const, blocked: true } : {}) }
   let testing: Snapshot['testing'] = null
-  let settings: Settings = { system_proxy: false, routing: { mode: 'rules', rules: [] }, test_concurrency: 16, test_timeout_secs: 6, probe_url: 'https://www.gstatic.com/generate_204', auto_switch: true, switching: { ...DEFAULT_RULES }, socks_port: 10880, http_port: 10881, local_auth: true, allow_lan: false, mux: false, log_level: 'warning', bypass: 'localhost;127.*;10.*;192.168.*;<local>', sub_auto_hours: 12, sub_via_proxy: true, connect_on_launch: 'off', kill_switch: BLOCKED, kill_switch_lan: true, speed_url: 'https://speed.cloudflare.com/__down?bytes={bytes}', speed_mb: 10, speed_secs: 10, fragment: false, fragment_settings: { packets: 'tlshello', length: [100, 200], delay: [10, 20] }, default_fingerprint: '', retest_minutes: 15, switch_to_faster: false }
+  let running = 0
+  let ok = 0
+  let settings: Settings = { system_proxy: false, routing: { mode: 'rules', rules: [] }, test_concurrency: 48, test_timeout_secs: 6, probe_url: 'https://www.gstatic.com/generate_204', auto_switch: true, switching: { ...DEFAULT_RULES }, socks_port: 10880, http_port: 10881, local_auth: true, allow_lan: false, mux: false, log_level: 'warning', bypass: 'localhost;127.*;10.*;192.168.*;<local>', sub_auto_hours: 12, sub_via_proxy: true, connect_on_launch: 'off', open_in_vpn: true, kill_switch: BLOCKED, kill_switch_lan: true, speed_url: 'https://speed.cloudflare.com/__down?bytes={bytes}', speed_mb: 10, speed_secs: 10, fragment: false, fragment_settings: { packets: 'tlshello', length: [100, 200], delay: [10, 20] }, default_fingerprint: '', retest_minutes: 15, switch_to_faster: false }
   const groups = [...new Set(servers.map((s) => s.group))]
   const subs: SubView[] = groups.slice(0, 2).map((g, i) => ({ id: 'ds' + i, name: g, url: `https://provider${i + 1}.example/sub`, updated_at: Date.now() - (i + 1) * 3_600_000 * 5, error: null, auto: true, count: 0, updating: false, info: { upload: 2e9, download: i ? 97e9 : 41e9, total: 107374182400, expire: Math.floor(Date.now() / 1000) + (i ? -86400 : 86400 * 24), title: null, update_hours: 12, support_url: "https://provider.example/help", web_page_url: null } }))
   const activity = new Map<string, ActivityEntry>()
@@ -273,6 +275,7 @@ export function createDemoBackend(): Backend {
   }
 
   async function speedTest(list: ServerView[]) {
+    while (testing) await sleep(100)
     const t = { kind: 'speed' as const, done: 0, total: list.length, started_at: Date.now() }
     testing = t
     cancel = false
@@ -299,15 +302,20 @@ export function createDemoBackend(): Backend {
 
   /** `background` is the live server when the demo's own schedule started the run. */
   async function test(r: Req<'test'>, background?: string) {
-    if (testing) throw new Error('A test is already running')
-    if (r.kind === 'speed') return speedTest(servers.filter((s) => !r.ids || r.ids.includes(s.id)))
     const list = servers.filter((s) => !r.ids || r.ids.includes(s.id))
-    const t = { kind: r.kind, done: 0, total: list.length, started_at: Date.now(), ...(background ? { background: true } : {}) }
+    if (r.kind === 'speed') {
+      void speedTest(list)
+      return null
+    }
+    while (testing && testing.kind !== r.kind) await sleep(100)
+    // A second test joins the one that runs, like in the engine.
+    const t = testing ?? { kind: r.kind, done: 0, total: 0, started_at: Date.now(), ...(background ? { background: true } : {}) }
+    if (!testing) [cancel, running, ok] = [false, 0, 0]
+    t.total += list.length
+    running++
     testing = t
-    cancel = false
     pushState()
     void (async () => {
-      let ok = 0
       await Promise.all(
         list.map(async (s, i) => {
           await sleep(200 + i * 110 + Math.random() * 300)
@@ -322,6 +330,7 @@ export function createDemoBackend(): Backend {
           emit({ type: 'test_result', id: s.id, kind: r.kind, result: kept, done: t.done, total: t.total })
         }),
       )
+      if (--running) return
       testing = null
       emit({ type: 'test_finished', kind: r.kind, ok, total: t.total, cancelled: cancel, ...(background ? { background: true } : {}) })
       pushState()

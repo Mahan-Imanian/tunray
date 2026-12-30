@@ -30,6 +30,9 @@ Download from [Releases](https://github.com/Mahan-Imanian/tunray/releases/latest
 |---|---|
 | `TunRay_<version>_x64-setup.exe` | You want everything, including VPN mode. Installs for all users and asks for administrator rights once. |
 | `TunRay_<version>_x64-portable.zip` | You can't install software. App ports and Whole PC work, but VPN mode and OpenVPN need the installer. |
+| `TunRay_<version>_amd64.deb`, `TunRay-<version>-1.x86_64.rpm` | You use Linux on an Intel or AMD PC. Everything works, including VPN mode. For arm64, take `_arm64.deb` or `.aarch64.rpm`. See [TunRay for Linux](linux.md). |
+| `TunRay_<version>_amd64.AppImage` | You use Linux and don't want to install a package. VPN mode and OpenVPN need the deb or rpm. |
+| `TunRay_<version>_universal.dmg` | You use a Mac with macOS 13.3 or later. See [TunRay for macOS](macos.md). |
 | `SHA256SUMS.txt` | You want to check a download. |
 
 Check a download in PowerShell and compare the result with the matching line
@@ -53,6 +56,10 @@ engine first (putting the Windows proxy back if it was on), then replaces the
 files. Your servers and settings are kept.
 
 ## Add servers
+
+With no servers yet, **Servers** shows one field for links and subscription
+addresses. The map beside it shows your country, and the countries named in the
+links you paste, before you add them.
 
 TunRay doesn't come with servers. Bring your own, or links from a provider.
 Press **Add servers** (or <kbd>Ctrl</kbd> <kbd>V</kbd> anywhere) and pick where
@@ -138,9 +145,20 @@ the provider's version at the subscription's next update.
 with a real request through Xray. A server whose port answers but whose traffic
 is blocked shows as failed, not as working.
 
+You can test another group, or single servers, while a test runs. The new test
+starts straight away and shares the test slots with the first. The button next
+to **Test group** shows the progress of all of them together, and a click on it
+stops them. A delay test also goes ahead of a running speed test, which then
+carries on with the servers it has left. A speed test you start during another
+test waits for it, since the two would share your line.
+
 - The list ranks itself fastest first while the test runs. Outside a test,
   servers only move when you change the sort. Connecting or switching leaves
   them where they are.
+- Click the **Server** header to sort by name, A to Z, and again for Z to A.
+  Numbers count as numbers, so when a provider numbers its servers, Z to A
+  puts "Server 100" above "Server 20". A third click turns the sort off. A
+  sort by name stays while you test and works in every tab.
 - A server is only marked failed if a second, calmer try fails too.
 - Through each server that answers, a real test also downloads 64 KB and
   uploads 32 KB from Cloudflare's speed test. A server whose data stops after
@@ -175,8 +193,9 @@ is blocked shows as failed, not as working.
 - Search finds servers by name, group, protocol and transport, and by country
   when the name has a flag or a country code such as `DE`.
 
-The test address, how many servers run at once and how long to wait are in
-**Settings › Testing**.
+The test address, how many servers run at once (48 by default) and how long to
+wait are in **Settings › Testing**. Lower the number if your network struggles
+during a big test.
 
 ### Retest in the background
 
@@ -187,10 +206,9 @@ default, every 15 minutes.
 - It tests the group of the server you're using, at most 200 servers with
   the live one first, 4 at a time, so it stays light next to your connection.
   The first run comes one interval after you connect.
-- The progress shows on the test button and on the Overview as "Retesting in
-  the background". Clicking the button stops it. A test you start yourself
-  takes over: a real test joins the run, and any other test stops it and
-  starts right after. Disconnecting stops it too.
+- The progress shows next to **Test group**, and a click on it stops the run.
+  Disconnecting stops it too. A test you start yourself takes its place at
+  full speed.
 - It never runs while another test, a speed test or a recovery is running,
   or while the kill switch blocks traffic. Servers are never removed after a
   background run, even with **Remove failed servers after a test** on.
@@ -380,13 +398,18 @@ version.
 
 ## Choose who uses the connection
 
-Pick one in the sidebar:
+Click the mode in the sidebar and pick one:
 
 | Mode | What goes through the server | Notes |
 |---|---|---|
-| **VPN** | Every app, through a virtual network adapter. | The default for new installs. Needs the installer (it runs through the TunRay service). Next to another VPN it goes through that VPN, unless its firewall blocks other adapters. DNS is answered through the server, and DNS outside the tunnel is blocked. The optional [kill switch](#kill-switch) also blocks other traffic while VPN mode is down. |
+| **VPN** | Every app, through a virtual network adapter. | A new install picks it each time TunRay opens. Needs the installer (it runs through the TunRay service). Next to another VPN it goes through that VPN, unless its firewall blocks other adapters. DNS is answered through the server, and DNS outside the tunnel is blocked. The optional [kill switch](#kill-switch) also blocks other traffic while VPN mode is down. |
 | **Whole PC** | Apps that follow the Windows proxy setting: browsers and most apps. | The previous proxy setting comes back on disconnect, after a crash on the next start, and after Windows shut down with it on at your next sign-in. It carries TCP only, so WebRTC, calls and most games go out directly, and Store apps need an exemption (see [Troubleshooting](troubleshooting.md)). |
 | **Apps** | Only apps you point at the local SOCKS5 or HTTP port. | See [Local ports](#local-ports). |
+
+A new install of TunRay picks VPN mode each time it opens. If you updated from
+an older version, it keeps the mode you used last. Change either in **Settings ›
+Connection › Open in VPN mode**. Without the TunRay service,
+as in the portable version, it always keeps the last mode.
 
 If another VPN is connected, TunRay shows its name in the sidebar. App ports
 and Whole PC still work. VPN mode works too unless that VPN's firewall or kill
@@ -488,10 +511,13 @@ A **decoy** helps where the network blocks a server by its name. TunRay first
 sends a TLS hello for `chatgpt.com`, which networks in Iran let through on
 Cloudflare's addresses as of December 2026. It is made to end before the
 server, so only the network sees it, and the real connection follows. It works
-for TLS servers over TCP on Windows 10 (1703) and 11, without a driver or
-administrator rights. VPN mode needs the TunRay service from the same version.
-While VPN mode runs with the kill switch on, servers aren't tried with a
-decoy, because the kill switch blocks those tests.
+for TLS servers over TCP on Windows 10 (1703), Windows 11, Linux and macOS. It needs no
+driver or administrator rights, except on a Mac, where it needs TunRay's service, which VPN
+mode sets up the first time you turn it on. After that, decoys work in every
+mode. VPN mode needs the
+TunRay service from the same version. On Windows, servers aren't tried with a
+decoy while VPN mode runs with the kill switch on, because the kill switch
+blocks those tests.
 
 Links from PattN, PattNG and Free-Configs keep the splits (`fm`), cipher
 suites (`cs`), curves (`cp`) and `unsafe` fingerprint they carry, and so do
@@ -589,9 +615,10 @@ older one over it.
 - **Site name the network sees (SNI)**, for HTTP/2 and HTTP/3. A site that's
   allowed where you are, such as `chatgpt.com`, often gets through. Leave it
   empty for Cloudflare's own.
-- **Show an allowed site first (decoy)**, for HTTP/2 on Windows 10 (1703) and
-  11: it helps on networks that block connections by site name. The automatic
-  setup tries it by itself, except while VPN mode runs with the kill switch on.
+- **Show an allowed site first (decoy)**, for HTTP/2 on Windows 10 (1703),
+  Windows 11, Linux and macOS: it helps on networks that block connections by site
+  name. The automatic setup tries it by itself, except on Windows while VPN mode
+  runs with the kill switch on.
   [Censored networks](#censored-networks) says how a decoy works.
 
 If Cloudflare's registration is filtered on your network, connect to any
@@ -696,7 +723,7 @@ current. Add one by pasting its `https://` address in **Add servers**.
 **Activity** lists every site your apps reached this session and how it was
 routed. The menu on a site's row turns it into a rule. **Logs** shows the engine's
 messages; you can copy them or save a diagnostics report from
-**Settings › Help**, which removes server names, addresses, IDs and IP
+**Settings › Engine**, which removes server names, addresses, IDs and IP
 addresses so it's safe to share.
 
 ## Local ports
@@ -715,7 +742,7 @@ working. **Overview** shows the addresses to copy.
 
 - The tray icon is in colour while you're protected and grey when you aren't.
   Hover it to see the server, or "Blocked" while the kill switch blocks
-  traffic. Turn on **Settings › Connection › Show speed in the tray tooltip**
+  traffic. Turn on **Settings › General › Show speed in the tray tooltip**
   to also see the download and upload speed while you're connected. It's off
   by default.
 - Right-click it for the menu. It's in the language you picked in TunRay.
@@ -742,17 +769,24 @@ working. **Overview** shows the addresses to copy.
 - Closing the window quits TunRay and disconnects. Nothing of TunRay keeps
   running after that: its engine, the VPN-mode service and every Xray or
   OpenVPN core stop with it. The service starts only when you use VPN mode.
-- **Settings › Connection** can start TunRay with Windows (quietly, in the
+- **Settings › General** can start TunRay with Windows (quietly, in the
   tray) and connect when it opens, to the last or the fastest server.
+
+## Finding your way in Settings
+
+Settings is one page that scrolls from **General** to **About**. The list on the
+left follows along, and a click on a section glides there. The **i**
+next to a setting explains it in full. <kbd>Ctrl</kbd> <kbd>K</kbd> finds a
+setting by name and opens it, along with servers, countries and commands.
 
 ## Language and theme
 
-**Settings › Language** switches between English, فارسی, 中文 and Русский.
+**Settings › General** switches between English, فارسی, 中文 and Русский.
 
 Animations are on whatever Windows is set to. **Reduce motion** in
-**Settings › Appearance** turns them off.
+**Settings › General** turns them off.
 
-**Settings › Appearance** picks the theme. **System**, the default, follows the
+The same page picks the theme. **System**, the default, follows the
 light or dark setting in Windows and changes when Windows does. **Light** and
 **Dark** stay as you set them. <kbd>Ctrl</kbd> <kbd>K</kbd> has the same three
 choices.
@@ -773,8 +807,8 @@ until you set them.
 
 Click the field, then press the keys. A shortcut needs <kbd>Ctrl</kbd>,
 <kbd>Alt</kbd> or <kbd>Win</kbd> together with another key, for example
-<kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>V</kbd>. <kbd>Esc</kbd> cancels and
-**Clear** turns a shortcut off. If another app already uses those keys,
+<kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>V</kbd>. <kbd>Esc</kbd> cancels.
+The cross beside a shortcut turns it off. If another app already uses those keys,
 TunRay says so and keeps the old ones. If another app takes them before
 TunRay starts, the shortcut stays off and Settings says why. Setting it again,
 with other keys or the same ones once that app is closed, turns it back on. Some keys that Windows keeps for itself, such as
@@ -812,8 +846,9 @@ the tray menu.
 
 Click either one when it suits you. TunRay closes, installs the update and
 opens again in a few seconds, then reconnects to the server you were on.
-Windows asks for permission because TunRay installs for all users; if you say
-no, nothing changes and the update stays ready.
+Windows asks for permission because TunRay installs for all users, and Linux
+asks for your password for the deb and rpm packages. If you say no, nothing
+changes and the update stays ready.
 
 If GitHub is blocked on your network and you are connected, the check and the
 download go through your server. **Settings › About** shows where the update
@@ -882,9 +917,11 @@ a reset or a reinstall.
   Windows account and can't be read elsewhere. Those servers ask for them
   again after a restore. It also leaves out the local-port password, test
   results and the connection mode.
-- **Restore from a file…** reads a backup. Pick **Add** to bring in only the
-  servers, subscriptions and rules you don't have yet, or **Replace** to swap
-  your servers, subscriptions and rules for the file's. Replace asks first and
+- To restore, drop the file on the Backup section or click **Choose a file…**. TunRay
+  shows when it was saved and how many servers, subscriptions and rules it
+  holds, next to what you have now. Nothing changes until you confirm.
+- **Add to my list** brings in only what you don't have yet. **Replace my
+  list** swaps your servers, subscriptions and rules for the file's and
   disconnects you. **Also restore settings** takes the file's settings too,
   such as ports, tests and censorship. The connection mode stays as it is.
 - A backup from a newer TunRay is refused, and so is any file that isn't a

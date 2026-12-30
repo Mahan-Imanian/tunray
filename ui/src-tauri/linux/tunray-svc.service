@@ -1,0 +1,20 @@
+[Unit]
+Description=TunRay VPN mode service
+Requires=tunray-svc.socket
+After=network.target nftables.service
+
+[Service]
+# In libexec, because SELinux lets a service from /usr/lib start neither nft nor Xray.
+ExecStart=/usr/libexec/tunray/tunray-svc
+ExecStopPost=/usr/libexec/tunray/tunray-svc clean-up
+Group=tunray
+UMask=0077
+KillMode=mixed
+TimeoutStopSec=10
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=full
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictRealtime=yes
