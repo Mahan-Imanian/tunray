@@ -114,9 +114,6 @@ Panayiotis Lipiridis.
 
 The button in Settings › About is Buy Me a Coffee's own image, unchanged. The name and logo belong to Buy Me a Coffee.
 
-The Google, Cloudflare and Microsoft marks in Settings › Testing show whose test address is used. They belong to their owners, who did not make
-or endorse TunRay.
-
 `core/Cargo.lock`, `ui/src-tauri/Cargo.lock` and `ui/package-lock.json` list every package and version.
 
 ## MIT License text

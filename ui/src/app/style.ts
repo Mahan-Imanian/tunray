@@ -1841,49 +1841,7 @@ export const CSS = `
   .hy .srow.fact > .srow-t { flex:1 1 200px; }
   .hy .way { order:4; width:auto; flex-basis:100%; padding-inline-start:36px; }
 }
-
-/* The shortcuts on a keyboard: teal keys go with Ctrl, light ones work alone. */
-.hy .kmap { padding:20px 20px 14px; border-radius:18px; background:var(--cell); }
-.hy .kmap-board { direction:ltr; display:grid; gap:5px; padding:10px; border-radius:16px; background:var(--bg); }
-.hy .kmap-board > div { display:flex; gap:5px; }
-.hy .kmap-board i { flex-shrink:1; min-width:0; height:38px; border-radius:8px; display:grid; place-items:center; font-style:normal; font-size:14px; font-weight:600; color:var(--t1); background:var(--fg-05); transition:background-color .15s, opacity .15s; }
-.hy .kmap-board .own { background:var(--seg-h); box-shadow:inset 0 -2px 0 var(--fg-10); }
-.hy .kmap .with { background:var(--ink-18); color:var(--accent-ink); }
-.hy .kmap-board .with { box-shadow:inset 0 -2px 0 var(--ink-22); }
-.hy .kmap-board .hold { background:var(--pick); color:var(--on-pick); }
-.hy .kmap .dim { opacity:.32; }
-.hy .kmap h4 { margin:18px 2px 6px; font-size:13px; line-height:18px; font-weight:600; color:var(--t2); }
-.hy .kmap dl { margin:0; display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); column-gap:20px; }
-.hy .kmap dl > div { position:relative; display:flex; align-items:center; gap:12px; min-height:38px; transition:opacity .15s; }
-.hy .kmap dt { flex:none; width:52px; display:flex; }
-.hy .kmap dd { margin:0; font-size:13.5px; line-height:19px; }
-.hy .kmap kbd { direction:ltr; min-width:28px; height:26px; padding:0 8px; border-radius:8px; display:inline-grid; place-items:center; font:inherit; font-size:12.5px; font-weight:600; white-space:nowrap; background:var(--seg-h); color:var(--t1); }
-
-.hy .srow > .probe-custom { flex:1 0 100%; margin-top:10px; flex-wrap:nowrap; }
-.probe-mark { width:36px; height:36px; flex:none; border-radius:50%; display:grid; place-items:center; background:var(--fg-08); }
-.hy .home .probe-mark svg { color:var(--t1); }
-.hy .home small[dir=ltr] { text-align:start; }
-:root[dir=rtl] .hy .home small[dir=ltr] { text-align:right; }
-
-/* What stays here, beside the thing itself. */
-.hy .srow.kept { flex-wrap:nowrap; gap:24px; }
-.hy .kept-show { flex:none; width:244px; height:56px; padding:0 16px; border-radius:14px; background:var(--bg); display:flex; align-items:center; font-size:13.5px; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
-.hy .kept-show > span { flex:1; display:flex; align-items:center; gap:10px; }
-.hy .kept-show svg { flex:none; color:var(--accent-ink); }
-:root[data-theme=light] .hy :is(.kept-show, .kmap-board) { background:var(--panel); }
-.hy .kept-speed > span { flex:1; display:flex; align-items:center; gap:6px; }
-.hy .kept-file i { margin-inline-start:auto; font-style:normal; font-size:11.5px; font-weight:600; color:var(--t2); }
-.hy .kept-log { font-family:"Cascadia Mono",Consolas,ui-monospace,Menlo,monospace; }
-.hy .kept-log s { color:var(--t2); font-weight:400; }
-.hy .kept-log b { padding:3px 9px; border-radius:7px; background:var(--ink-18); color:var(--accent-ink); }
-@media (max-width: 760px) {
-  .hy .kmap { padding:12px; }
-  .hy .kmap-board { padding:7px; gap:3px; }
-  .hy .kmap-board > div { gap:3px; }
-  .hy .kmap-board i { height:28px; font-size:11.5px; border-radius:6px; }
-  .hy .kmap dl { grid-template-columns:minmax(0,1fr); }
-  .hy .srow.kept { flex-wrap:wrap; gap:10px; }
-  .hy .srow.kept > .srow-t { flex:1 0 100%; }
-  .hy .kept-show { width:100%; }
-}
+.hy .probe-field { padding-inline-end:4px; }
+.hy .probe-field input { direction:ltr; }
+:root[dir=rtl] .hy .probe-field input { text-align:right; }
 `
