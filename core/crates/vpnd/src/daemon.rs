@@ -448,6 +448,11 @@ fn with_known_reason(p: &Profile, why: String) -> String {
     }
 }
 
+/// Whether a speed test runs now or carries on after the test that paused it.
+fn speed_ahead(t: &Testing) -> bool {
+    (t.kind == TestKind::Speed && (t.paused || !t.cancel.is_cancelled())) || t.next.iter().any(|n| n.kind == TestKind::Speed)
+}
+
 /// Settings for one speed test.
 fn speed_options(s: &Settings, concurrency: Option<usize>, hold: Option<tokio::sync::watch::Receiver<bool>>) -> tester::SpeedOptions {
     tester::SpeedOptions {
@@ -2697,7 +2702,7 @@ impl Daemon {
             if inner.phase != ConnPhase::On {
                 bail!("Connect first to test this connection's speed");
             }
-            if inner.testing.as_ref().is_some_and(|t| t.kind == TestKind::Speed && !t.cancel.is_cancelled()) {
+            if inner.testing.as_ref().is_some_and(speed_ahead) {
                 bail!("A speed test is already running");
             }
             let vpn = inner.vpn.as_ref().map(|v| v.0.id.clone());
@@ -6396,7 +6401,22 @@ mod mode_tests {
 
 #[cfg(test)]
 mod test_join_tests {
-    use super::{NextTest, TestJoin, TestKind, add_next, test_join};
+    use super::{NextTest, TestJoin, TestKind, Testing, add_next, speed_ahead, test_join};
+
+    #[test]
+    fn a_paused_speed_test_still_counts_as_running() {
+        let mut speed = Testing::new(TestKind::Speed, [], 1);
+        assert!(speed_ahead(&speed));
+        speed.cancel.cancel();
+        assert!(!speed_ahead(&speed));
+        // Paused for a delay test, it carries on afterwards.
+        speed.paused = true;
+        assert!(speed_ahead(&speed));
+        let mut real = Testing::new(TestKind::Real, [], 1);
+        assert!(!speed_ahead(&real));
+        real.next.push(NextTest { ids: None, kind: TestKind::Speed, concurrency: None });
+        assert!(speed_ahead(&real));
+    }
 
     #[test]
     fn a_request_never_gets_refused() {
