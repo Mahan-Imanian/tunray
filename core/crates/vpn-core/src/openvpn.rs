@@ -3,9 +3,11 @@
 //! The pinned OpenVPN build and what TunRay adds to a sanitised config before the service runs it.
 //! OpenVPN is GPLv2 (with the OpenSSL exception), shipped as a separate program. See THIRD-PARTY-NOTICES.md.
 
-/// From OpenVPN-2.6.23-I002-amd64.msi (SHA-256 31809e97debe44c12be06ed892c2a43e55b67b31cb852827b7ec8f2d6c0b8dc6,
-/// signed by OpenVPN Inc.). scripts/fetch-cores.ps1 extracts these and checks the same hashes.
 pub const VERSION: &str = "2.6.23";
+
+/// From OpenVPN Inc.'s signed installers for each processor, OpenVPN-2.6.23-I002-amd64.msi, -x86.msi and -arm64.msi.
+/// scripts/fetch-cores.ps1 extracts these and checks the same hashes.
+#[cfg(all(windows, target_arch = "x86_64"))]
 pub const FILES: &[(&str, &str)] = &[
     ("openvpn.exe", "100c2da3996ddb0da232487cb0bbade3f8289d812370b8efddac7a29f2b45401"),
     ("libcrypto-3-x64.dll", "6d2c2d210a43290020f1ce009bb7982ffff1f2c1ebbfa010d900ae1f460f1295"),
@@ -13,6 +15,24 @@ pub const FILES: &[(&str, &str)] = &[
     ("libpkcs11-helper-1.dll", "0f10125b0528792db0876071cf6fd482789c23dc73b14d17a2e198501a194627"),
     ("legacy.dll", "4dfdfd156f6de10e81fb74ccaaec959e857666e816627ee37edb21d39bed4e49"),
     ("vcruntime140.dll", "c51c64dfb7c445ecf0001f69c27e13299ddcfba0780efa72b866a7487b7491c7"),
+];
+#[cfg(all(windows, target_arch = "x86"))]
+pub const FILES: &[(&str, &str)] = &[
+    ("openvpn.exe", "3db4c42bc4b5aeaf11e49ebfc54325f491ddc5f1328ffe80d85f0574be2b9085"),
+    ("libcrypto-3.dll", "f8090b1e59c121d6ce349d6f606656cdfe9d645e9f0d537917409ea3790f09a8"),
+    ("libssl-3.dll", "b4f602ba89fde229e46e2ec3fad45ae9665bfa8a188007e64442ca9560592b7f"),
+    ("libpkcs11-helper-1.dll", "3ec619386ce442fe137e69bf4de83f0153ec3f30c3e7b2d3c67ad683011cae33"),
+    ("legacy.dll", "25ddddd3f9a8b160901c7733b24ac8fb695685d0c613b3635042e1263ff093b8"),
+    ("vcruntime140.dll", "827f03554e5eaccb970bb9e53136a8d96be5fd2748572eee1a1f7616f36d9abe"),
+];
+#[cfg(all(windows, target_arch = "aarch64"))]
+pub const FILES: &[(&str, &str)] = &[
+    ("openvpn.exe", "e5bd038526a69c8a08403d19f6ee17135f6afa3bb870c3c616cb128c8ff850f0"),
+    ("libcrypto-3-arm64.dll", "473491cd7994e5aa7b5e7fc4197d559d604bd15e307b8428995cd90d17857fda"),
+    ("libssl-3-arm64.dll", "92556822745e9017c043ece0e75c15a02b84602747dc80f801bd4e420c059a75"),
+    ("libpkcs11-helper-1.dll", "1f69fe85957f1ef6b5ded83c11616f4e19cbfe5c0e95994cf14972bfe338ac48"),
+    ("legacy.dll", "df653b730ed0f4ed031700ba2af5711366ff9a1c945d594223fee2cff830693a"),
+    ("vcruntime140.dll", "082c82a946ad651b0fe8898a7d4aa28695a98bbf8da42042d5b4123e2db64f3b"),
 ];
 
 /// OpenVPN's program. On Linux it's the distribution's, on macOS one built from the pinned source.

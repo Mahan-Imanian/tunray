@@ -6,8 +6,13 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
-#[cfg(not(unix))]
+/// Xray's own Windows builds. `scripts/fetch-cores.ps1` downloads them and checks these hashes.
+#[cfg(all(windows, target_arch = "x86_64"))]
 pub const PINNED: &[(&str, &str)] = &[("26.11.9", "1ca7a2cf61ba2c5d20b21a80d405b57933939751081cb289f07bd8ddf7cc3185")];
+#[cfg(all(windows, target_arch = "x86"))]
+pub const PINNED: &[(&str, &str)] = &[("26.11.9", "dd09bb020fdcdb9b9f135ec8c65740b99416f65b4cc43710dd5218df178c8e91")];
+#[cfg(all(windows, target_arch = "aarch64"))]
+pub const PINNED: &[(&str, &str)] = &[("26.11.9", "8aa488d8520e8fe1f73891bfeffd70d621567544546fff935d6795f2b64cb8ba")];
 /// Xray's own Linux and macOS builds. `scripts/fetch-cores.sh` downloads them and checks these hashes.
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub const PINNED: &[(&str, &str)] = &[("26.11.9", "e87bce586acdb9136aa5b1f1d9c8db9f1ea1d145b6d86368c7f6f662f9f6a66d")];
@@ -31,7 +36,13 @@ pub const PINNED: &[(&str, &str)] = &[("26.11.9", "0bbbd05f66046d4cc7f090104ade2
 pub const PINNED: &[(&str, &str)] = &[("26.11.9", "84caa07f0b58fc5ac76bbfcc9af6669bc72fb8535daf2a2b97afe40edaf97b66")];
 
 /// Wintun 0.14.1, signed by WireGuard LLC. Xray loads it from its own folder for VPN mode.
-pub const WINTUN_SHA256: &str = "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce";
+pub const WINTUN_SHA256: &str = if cfg!(target_arch = "x86") {
+    "d694fa46ab4cfebcb2632d094c7aa97278eef2f8052438621766d863ae98a931"
+} else if cfg!(target_arch = "aarch64") {
+    "f7ba89005544be9d85231a9e0d5f23b2d15b3311667e2dad0debd344918a3f80"
+} else {
+    "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce"
+};
 
 /// Xray's file name. The macOS app holds one for each kind of Mac, since joining them would change their hashes.
 pub const XRAY_FILE: &str = if cfg!(windows) {
