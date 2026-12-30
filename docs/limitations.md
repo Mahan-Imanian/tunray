@@ -71,3 +71,6 @@ What TunRay can't do yet, and what hasn't been tried outside a test setup.
   SOCKS and HTTP proxies over WebSocket or another transport are skipped.
 - The translations haven't been reviewed by native speakers yet. Server names
   and engine messages stay in English.
+- **A router with no internet still counts as a network.** If the internet behind it
+  drops during a test, working servers can still be marked failed. Test again
+  before you remove them.
