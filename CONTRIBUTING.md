@@ -7,7 +7,7 @@ place to place.
 ## Reporting a bug
 
 [Open a bug report](https://github.com/Mahan-Imanian/tunray/issues/new?template=bug_report.yml).
-Settings › Help › **Save report** writes a diagnostics file with server names,
+On a computer, Settings › Help › **Save report** writes a diagnostics file with server names,
 addresses, IDs and IP addresses removed; attaching it helps most. Never paste
 share links, subscription addresses or keys into an issue.
 
@@ -15,7 +15,9 @@ Security problems go through [private reporting](SECURITY.md) instead.
 
 ## Development setup
 
-TunRay is a Windows app. You need:
+These steps are for Windows. [Linux](docs/linux.md#building),
+[macOS](docs/macos.md#building) and [Android](docs/android.md#building) have their
+own. You need:
 
 - [Rust](https://rustup.rs) (stable, MSVC toolchain)
 - [Node.js](https://nodejs.org) 24

@@ -19,7 +19,7 @@ Only the maintainer can see the report.
 
 Include what you can:
 
-- The TunRay version and your Windows version.
+- The TunRay version, and your system and its version.
 - What an attacker could do, and what they need first (local access, another
   account on the PC, a malicious subscription or share link).
 - Steps or a proof of concept to reproduce it.
@@ -36,6 +36,8 @@ These are the areas where a vulnerability would matter most:
   `\\.\pipe\tunray.svc` for SYSTEM, Administrators and interactive users only,
   refuses remote clients, accepts only typed requests, and builds every Xray
   config itself. It never accepts a raw config, file path or log path.
+- **The service on Linux and macOS.** It runs as root and does the part
+  of VPN mode that needs it.
 - **The engine pipe.** `tunrayd` runs as your user on
   `\\.\pipe\tunray.<user>` and refuses remote clients.
 - **Untrusted input.** Share links, subscriptions, pasted Clash and sing-box
@@ -46,7 +48,8 @@ These are the areas where a vulnerability would matter most:
 - **Local data.** Servers, settings and the local-port password live in
   `%LOCALAPPDATA%\app.tunray.desktop\`. The service's copy of Xray and its
   config live in `%ProgramData%\TunRay\`, writable only by SYSTEM and
-  Administrators.
+  Administrators. That's on Windows; [Linux](docs/linux.md) and
+  [macOS](docs/macos.md) list their own folders.
 - **The Android app.** Servers and settings live in the app's private storage,
   left out of Android's backups. Its VPN service can only be started by Android
   and by TunRay, and only the running Xray gets the VPN interface.

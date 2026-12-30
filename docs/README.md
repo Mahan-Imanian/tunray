@@ -9,6 +9,8 @@
   untested.
 - [Troubleshooting](troubleshooting.md): what to do when a test, connection,
   VPN mode or subscription doesn't work.
+- [TunRay for Linux](linux.md) and [TunRay for macOS](macos.md): requirements,
+  first start, what differs from Windows, and how to build them.
 - [TunRay for Android](android.md): what the phone app does, how it differs from
   Windows, and how to build it.
 
