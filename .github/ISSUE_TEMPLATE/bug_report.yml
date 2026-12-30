@@ -6,8 +6,15 @@ body:
     attributes:
       value: |
         Thanks for reporting. Please don't paste share links, subscription addresses, server addresses or keys here.
-        Settings › Help › Save report writes a diagnostics file with those removed; attaching it helps most.
+        On a computer, Settings › Help › Save report writes a diagnostics file with those removed; attaching it helps most.
         Security problems go through [private reporting](https://github.com/Mahan-Imanian/tunray/security/advisories/new) instead.
+  - type: checkboxes
+    id: searched
+    attributes:
+      label: Search first
+      options:
+        - label: I looked through the [existing issues](https://github.com/Mahan-Imanian/tunray/issues?q=is%3Aissue) and the [known limitations](https://github.com/Mahan-Imanian/tunray/blob/main/docs/limitations.md)
+          required: true
   - type: textarea
     id: what
     attributes:
@@ -27,20 +34,33 @@ body:
     attributes:
       label: TunRay version
       description: Shown in Settings › About.
-      placeholder: 0.2.6
+      placeholder: 0.3.1
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - Windows
+        - Android
+        - Linux
+        - macOS
     validations:
       required: true
   - type: input
-    id: windows
+    id: os_version
     attributes:
-      label: Windows version
-      placeholder: Windows 11 24H2
+      label: System version and device
+      description: On Android, add the phone's model. On Linux, say whether you use the deb, rpm or AppImage.
+      placeholder: Windows 11 24H2, Ubuntu 24.04 with the deb, or Android 14 on a Pixel 7
     validations:
       required: true
   - type: dropdown
     id: mode
     attributes:
       label: Mode
+      description: The Android app always uses VPN mode.
       multiple: true
       options:
         - App ports
@@ -60,7 +80,14 @@ body:
         - VMess
         - Hysteria2
         - WireGuard
+        - WARP
+        - OpenVPN
         - Other
+  - type: input
+    id: network
+    attributes:
+      label: Internet provider and country
+      description: Optional. It helps when a server doesn't connect, because networks block different things.
   - type: textarea
     id: report
     attributes:
