@@ -12,12 +12,12 @@ use vpn_core::xray::core::CoreStore;
 use vpn_core::xray::process::{CoreEvent, Supervisor, SupervisorOptions, free_ports};
 
 fn fake_xray() -> PathBuf {
-    // `cargo test` builds the examples into the target folder. A filtered run (`--test startup`) does not, so
-    // docs/audit/run-suite.ps1 builds them first.
-    let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target"));
-    let bin = target.join("debug/examples").join(if cfg!(windows) { "fake_xray.exe" } else { "fake_xray" });
-    assert!(bin.exists(), "{} is missing: run `cargo build -p vpn-core --examples` first", bin.display());
-    bin
+    // `cargo test` builds the examples into <profile>/examples. A filtered run (`--test startup`) does not, so
+    // docs/audit/run-suite.ps1 builds them first. How deep this test sits below <profile> depends on the cargo version.
+    let name = if cfg!(windows) { "examples/fake_xray.exe" } else { "examples/fake_xray" };
+    let test = std::env::current_exe().unwrap();
+    let bin = test.ancestors().map(|dir| dir.join(name)).find(|bin| bin.exists());
+    bin.expect("fake_xray is missing: run `cargo build -p vpn-core --examples` first")
 }
 
 fn real_xray() -> Option<PathBuf> {
