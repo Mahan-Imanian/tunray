@@ -129,6 +129,10 @@
 }
 
 @layer base {
+  /* WebKit lines up what is in a button at its start. */
+  button {
+    align-items: normal;
+    }
   * {
     @apply border-border outline-ring/50;
     }
