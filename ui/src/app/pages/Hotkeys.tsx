@@ -122,7 +122,9 @@ function Row({ action, title, desc, hotkeys, onChange }: { action: HotkeyAction;
           className={`hk-field${recording ? ' rec' : keys ? '' : ' unset'}`}
           aria-label={recording ? t('Press the keys for {action}. Esc cancels.', { action: title }) : keys ? t('{action}: {keys}. Change', { action: title, keys: keys.split('+').map((k) => keyName(k)).join('+') }) : t('{action}: not set. Set', { action: title })}
           aria-describedby={error || refused ? errId : undefined}
-          onClick={() => {
+          onClick={(e) => {
+            // Safari's engine leaves a clicked button without focus, and the keys would go elsewhere.
+            e.currentTarget.focus()
             if (!recording) begin()
           }}
           onKeyDown={onKeyDown}
