@@ -179,6 +179,21 @@ fn the_way_out_follows_the_default_route() {
 }
 
 #[test]
+fn a_tunnel_alone_is_no_network() {
+    use vpn_core::netenv::only_a_tunnel;
+    let wifi = adapter("Wi-Fi", "Intel(R) Wi-Fi 6 AX200", 71, [192, 168, 1, 20], 24);
+    let ours = adapter(OWN_ADAPTER, "Wintun Userspace Tunnel", 53, [172, 19, 0, 1], 30);
+    let vpn = adapter("HotspotShield WinTun", "Wintun Tunnel", 53, [100, 127, 255, 253], 30);
+    let (tun, other) = ([172, 19, 0, 1].into(), [100, 127, 255, 253].into());
+    let all = [wifi.clone(), ours.clone(), vpn];
+    assert!(only_a_tunnel(&all, tun, |_| false) && only_a_tunnel(&all, other, |_| false));
+    assert!(!only_a_tunnel(&all, tun, |_| true), "the network under it still leads out");
+    assert!(!only_a_tunnel(&all, [192, 168, 1, 20].into(), |_| false), "sent from the real adapter");
+    let six = Adapter { ipv6: vec!["2001:db8::5".parse().unwrap()], ..wifi };
+    assert!(!only_a_tunnel(&[six, ours], tun, |_| false), "an IPv6-only network");
+}
+
+#[test]
 fn a_network_key_is_a_salted_hash_that_stays_the_same() {
     use vpn_core::netenv::{key_of, network_id, new_salt};
     let mac = [0x00, 0x1a, 0x2b, 0x3c, 0x4d, 0x5e];

@@ -550,9 +550,31 @@ pub fn lacks_ipv6(address: &str) -> bool {
 /// Whether nothing leads to the internet: no cable, Wi-Fi or mobile data. Asks only for a route and sends nothing, so a
 /// network that is there but blocks everything doesn't count.
 pub fn offline() -> bool {
-    let v4 = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).and_then(|s| s.connect((Ipv4Addr::new(1, 1, 1, 1), 443)).and_then(|()| s.local_addr()));
-    let v4 = matches!(v4, Ok(std::net::SocketAddr::V4(a)) if !a.ip().is_link_local() && !a.ip().is_unspecified());
-    !v4 && lacks_ipv6("2606:4700:4700::1111")
+    let from = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).and_then(|s| s.connect((Ipv4Addr::new(1, 1, 1, 1), 443)).and_then(|()| s.local_addr()));
+    match from {
+        Ok(std::net::SocketAddr::V4(a)) if !a.ip().is_link_local() && !a.ip().is_unspecified() => {
+            // Android asks for the app itself, which TunRay's own VPN leaves out.
+            !cfg!(target_os = "android") && adapters().is_ok_and(|all| only_a_tunnel(&all, *a.ip(), routed))
+        }
+        _ => lacks_ipv6("2606:4700:4700::1111"),
+    }
+}
+
+/// A VPN's adapter keeps its route when the network under it is gone. `from` is the address the system would send from.
+pub fn only_a_tunnel(all: &[Adapter], from: Ipv4Addr, routed: impl FnOnce(&[Adapter]) -> bool) -> bool {
+    let tunnel = |a: &Adapter| is_tunnel(a) || is_own(&a.name);
+    let ipv6 = |a: &Adapter| a.up && !tunnel(a) && a.ipv6.iter().any(|ip| ip.segments()[0] & 0xe000 == 0x2000);
+    all.iter().any(|a| tunnel(a) && a.ipv4.iter().any(|(ip, _)| *ip == from)) && !all.iter().any(ipv6) && !routed(all)
+}
+
+/// Whether a default route is left without TunRay's own.
+fn routed(_all: &[Adapter]) -> bool {
+    #[cfg(windows)]
+    return way_out(_all, &default_routes()).is_some();
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    return crate::unixnet::default_route().is_some();
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    true
 }
 
 /// Some routers hand out IPv6 addresses (fd00::/8) and a route without having IPv6 internet. Packets from such an
