@@ -171,7 +171,15 @@ async fn index_of(adapter: String) -> Result<Option<u32>> {
         return Ok(None);
     }
     tokio::task::spawn_blocking(move || {
-        let name = if adapter == REAL_ADAPTER { crate::netenv::physical_adapter(&crate::netenv::adapters()?) } else { Some(adapter) };
+        let name = if adapter == REAL_ADAPTER {
+            let all = crate::netenv::adapters()?;
+            let found = crate::netenv::internet_adapter(&all);
+            // Left to Windows, the connection would go back into the tunnel.
+            ensure!(!cfg!(windows) || found.is_some() || !all.iter().any(|a| a.up && crate::netenv::is_own(&a.name)), "no adapter leads to the internet");
+            found
+        } else {
+            Some(adapter)
+        };
         name.map(|n| sys::adapter_index(&n).with_context(|| format!("no adapter named {n}"))).transpose()
     })
     .await?

@@ -1364,6 +1364,7 @@ export const CSS = `
 .hy .side.rail .nav { position:relative; flex-direction:column; justify-content:center; gap:4px; height:56px; padding:4px 2px; font-size:12px; line-height:16px; text-align:center; border-radius:16px; }
 .hy .side.rail .nav svg { width:20px; height:20px; }
 .hy .side.rail .nav .cnt { color:var(--t1); position:absolute; top:2px; inset-inline-start:calc(50% + 9px); margin:0; min-width:18px; height:18px; padding:0 4px; font-size:12px; line-height:18px; border-radius:8px; }
+.hy .side.rail .nav .cnt svg { width:12px; height:12px; }
 .hy .side.rail nav { gap:4px; }
 .hy .cm.rail { display:flex; flex-direction:column; align-items:center; gap:10px; padding:12px 4px 4px; text-align:center; }
 .hy .cm.rail .cm-head { flex-direction:column; gap:6px; }

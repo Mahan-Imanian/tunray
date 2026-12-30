@@ -2,6 +2,7 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
@@ -369,15 +370,16 @@ pub async fn reach_openvpn_all<F: FnMut(&TestResult) + Send>(profiles: &[Profile
 /// Delay as other clients report it: the faster of two requests on one connection, since the first also pays for
 /// the tunnel and TLS handshakes.
 pub async fn measure_delay(client: &reqwest::Client, url: &str) -> Result<Result<u32, u16>, reqwest::Error> {
-    measure(client, url, true).await
+    measure(client, url, true, &AtomicU32::new(0)).await
 }
 
 /// One request only, for a connect that just needs to know the server answers. Its time includes the handshakes.
 pub async fn measure_once(client: &reqwest::Client, url: &str) -> Result<Result<u32, u16>, reqwest::Error> {
-    measure(client, url, false).await
+    measure(client, url, false, &AtomicU32::new(0)).await
 }
 
-async fn measure(client: &reqwest::Client, url: &str, twice: bool) -> Result<Result<u32, u16>, reqwest::Error> {
+/// `answered` gets the first request's time, for a caller that stops waiting during the second.
+async fn measure(client: &reqwest::Client, url: &str, twice: bool, answered: &AtomicU32) -> Result<Result<u32, u16>, reqwest::Error> {
     let start = Instant::now();
     let r = client.get(url).send().await?;
     let status = r.status();
@@ -389,6 +391,7 @@ async fn measure(client: &reqwest::Client, url: &str, twice: bool) -> Result<Res
     if !twice {
         return Ok(Ok(first));
     }
+    answered.store(first.max(1), Ordering::Relaxed);
     let start = Instant::now();
     let again = match client.get(url).send().await {
         Ok(r) if r.status().is_success() => {
@@ -441,6 +444,15 @@ impl Turns {
     }
 }
 
+/// Whether a connect ran since `hold` was last looked at. Waits for one that still runs.
+async fn disturbed(hold: &mut tokio::sync::watch::Receiver<bool>) -> bool {
+    if !*hold.borrow() && !hold.has_changed().unwrap_or(false) {
+        return false;
+    }
+    let _ = hold.wait_for(|h| !*h).await;
+    true
+}
+
 /// `measure_delay` with a second try: beside the first when that stays silent, or in a new turn when it fails, so
 /// servers not tried yet go first.
 async fn measure_eager(client: &reqwest::Client, opts: &TestOptions, turn: Turn<'_>, turns: &Turns) -> Result<u32, String> {
@@ -449,11 +461,13 @@ async fn measure_eager(client: &reqwest::Client, opts: &TestOptions, turn: Turn<
         Ok(Err(code)) => Err(format!("The probe returned HTTP {code}")),
         Err(e) => Err(classify(&e)),
     };
-    let mut first = std::pin::pin!(measure_delay(client, &opts.probe_url));
-    let answered = tokio::time::timeout(SILENT, &mut first).await;
+    let answered = AtomicU32::new(0);
+    let silent = SILENT.min(opts.timeout / 2);
+    let mut first = std::pin::pin!(measure(client, &opts.probe_url, true, &answered));
+    let early = tokio::time::timeout(silent, &mut first).await;
     drop(turn);
-    let Ok(r) = answered else {
-        let second = std::pin::pin!(measure_delay(client, &opts.probe_url));
+    let Ok(r) = early else {
+        let second = std::pin::pin!(measure(client, &opts.probe_url, true, &answered));
         let both = async {
             match futures::future::select(first, second).await {
                 futures::future::Either::Left((Ok(Ok(ms)), _)) | futures::future::Either::Right((Ok(Ok(ms)), _)) => Ok(ms),
@@ -461,7 +475,10 @@ async fn measure_eager(client: &reqwest::Client, opts: &TestOptions, turn: Turn<
                 futures::future::Either::Right((_, other)) => read(other.await),
             }
         };
-        return tokio::time::timeout(opts.timeout.saturating_sub(SILENT), both).await.unwrap_or_else(|_| Err(NO_REPLY.into()));
+        return tokio::time::timeout(opts.timeout - silent, both).await.unwrap_or_else(|_| match answered.load(Ordering::Relaxed) {
+            0 => Err(NO_REPLY.into()),
+            ms => Ok(ms),
+        });
     };
     if let Ok(ms) = read(r) {
         return Ok(ms);
@@ -664,10 +681,24 @@ pub(crate) async fn pass(
             let turns = &turns;
             async move {
                 let Some(turn) = turns.take().await else { return TestResult { id, outcome: Outcome::Cancelled, via_vpn: false, country: None } };
-                if let Some(mut hold) = opts.hold.clone() {
+                let mut hold = opts.hold.clone();
+                if let Some(hold) = &mut hold {
                     let _ = tokio::select! { r = hold.wait_for(|h| !*h) => r.map(|_| ()), _ = cancel.cancelled() => Ok(()) };
+                    hold.mark_unchanged();
                 }
-                let (outcome, country) = tokio::select! { o = probe(port, &creds, &opts, turn, turns, checks) => o, _ = cancel.cancelled() => (Outcome::Cancelled, None) };
+                let tried = async {
+                    let r = probe(port, &creds, &opts, turn, turns, checks).await;
+                    // A connect changes routes and DNS, so a server that failed meanwhile gets a fresh try. Other tests
+                    // have their own second round.
+                    if let (true, Outcome::Failed { .. }, Some(hold)) = (opts.eager, &r.0, &mut hold)
+                        && disturbed(hold).await
+                        && let Some(turn) = turns.take().await
+                    {
+                        return probe(port, &creds, &opts, turn, turns, checks).await;
+                    }
+                    r
+                };
+                let (outcome, country) = tokio::select! { o = tried => o, _ = cancel.cancelled() => (Outcome::Cancelled, None) };
                 TestResult { id, outcome, via_vpn: false, country }
             }
         })
@@ -1397,6 +1428,52 @@ mod speed_tests {
         assert_eq!(check_flow(&client(), &flow_server(Serve::Slow(100)).await).await, Flow::Unknown);
         // A server that refuses the check's address isn't blamed for it.
         assert_eq!(check_flow(&client(), &flow_server(Serve::Refuse).await).await, Flow::Unknown);
+    }
+
+    /// Answers only the first request of the first connection, after `ms`.
+    async fn answers_once(ms: u64) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", l.local_addr().unwrap());
+        tokio::spawn(async move {
+            let mut open = Vec::new();
+            while let Ok((mut s, _)) = l.accept().await {
+                if open.is_empty() {
+                    let _ = s.read(&mut [0u8; 2048]).await;
+                    tokio::time::sleep(Duration::from_millis(ms)).await;
+                    let _ = s.write_all(b"HTTP/1.1 204 No Content\r\n\r\n").await;
+                }
+                open.push(s);
+            }
+        });
+        url
+    }
+
+    #[tokio::test]
+    async fn an_eager_test_keeps_the_time_of_a_slow_first_answer() {
+        let opts = super::TestOptions { probe_url: answers_once(800).await, timeout: Duration::from_secs(2), eager: true, ..Default::default() };
+        let turns = super::Turns::new(&opts);
+        let turn = turns.take().await.unwrap();
+        let ms = super::measure_eager(&client(), &opts, turn, &turns).await.unwrap();
+        assert!((700..2000).contains(&ms), "{ms}");
+    }
+
+    #[tokio::test]
+    async fn a_connect_during_a_try_earns_a_fresh_one() {
+        let (tx, mut rx) = tokio::sync::watch::channel(false);
+        assert!(!super::disturbed(&mut rx).await);
+        // It started and ended during the try.
+        tx.send(true).unwrap();
+        tx.send(false).unwrap();
+        assert!(super::disturbed(&mut rx).await);
+        assert!(!super::disturbed(&mut rx).await);
+        // It still runs, so the fresh try waits for it.
+        tx.send(true).unwrap();
+        let end = async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            tx.send(false).unwrap();
+        };
+        assert!(tokio::join!(super::disturbed(&mut rx), end).0);
     }
 
     #[test]

@@ -1049,7 +1049,7 @@ export default function VpnApp() {
             <ArrowsRightLeftIcon aria-hidden />
             {t('Rules')}
             {(snap?.rule_count ?? 0) > 0 && snap?.routing_mode !== 'global' && <span className="cnt">{snap?.rule_count}</span>}
-            {snap?.routing_mode === 'global' && <span className="cnt">{t('Global')}</span>}
+            {snap?.routing_mode === 'global' && <span className="cnt" title={rail ? t('Global') : undefined}>{rail ? <Globe aria-label={t('Global')} /> : t('Global')}</span>}
           </button>
           <button className="nav" aria-current={page === 'activity' ? 'page' : undefined} onClick={() => setPage('activity')}>
             <SignalIcon aria-hidden />

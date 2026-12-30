@@ -189,6 +189,57 @@ pub fn physical_adapter(adapters: &[Adapter]) -> Option<String> {
     adapters.iter().filter(usable).min_by_key(|a| if a.if_type == 6 || a.if_type == 71 { 0 } else { 1 }).map(|a| a.name.clone())
 }
 
+/// The adapter that leads to the internet when no VPN counts: the one with the best of the default `routes`, given as
+/// adapter LUID and metric. An adapter can be up and have an address without leading anywhere.
+pub fn way_out(adapters: &[Adapter], routes: &[(u64, u32)]) -> Option<String> {
+    routes
+        .iter()
+        .filter_map(|(luid, metric)| adapters.iter().find(|a| a.luid == *luid && a.up && !is_tunnel(a) && !is_own(&a.name)).map(|a| (metric, a)))
+        .min_by_key(|(metric, _)| **metric)
+        .map(|(_, a)| a.name.clone())
+}
+
+/// `way_out` now.
+#[cfg(windows)]
+pub fn internet_adapter(adapters: &[Adapter]) -> Option<String> {
+    way_out(adapters, &default_routes()).or_else(|| physical_adapter(adapters))
+}
+
+#[cfg(not(windows))]
+pub fn internet_adapter(adapters: &[Adapter]) -> Option<String> {
+    physical_adapter(adapters)
+}
+
+/// Windows' IPv4 default routes: the LUID of each one's adapter, and the metric Windows compares, the route's and the
+/// adapter's together.
+#[cfg(windows)]
+fn default_routes() -> Vec<(u64, u32)> {
+    use windows_sys::Win32::NetworkManagement::IpHelper::{FreeMibTable, GetIpForwardTable2, GetIpInterfaceEntry, InitializeIpInterfaceEntry, MIB_IPFORWARD_TABLE2, MIB_IPINTERFACE_ROW};
+    use windows_sys::Win32::Networking::WinSock::AF_INET;
+    let mut table: *mut MIB_IPFORWARD_TABLE2 = std::ptr::null_mut();
+    // SAFETY: Windows fills `table`, which is read within its own row count and freed once.
+    unsafe {
+        if GetIpForwardTable2(AF_INET, &mut table) != 0 || table.is_null() {
+            return Vec::new();
+        }
+        let rows = std::slice::from_raw_parts((*table).Table.as_ptr(), (*table).NumEntries as usize);
+        let found = rows
+            .iter()
+            .filter(|r| r.DestinationPrefix.PrefixLength == 0)
+            .map(|r| {
+                let mut iface: MIB_IPINTERFACE_ROW = std::mem::zeroed();
+                InitializeIpInterfaceEntry(&mut iface);
+                iface.Family = AF_INET;
+                iface.InterfaceLuid = r.InterfaceLuid;
+                let own = if GetIpInterfaceEntry(&mut iface) == 0 { iface.Metric } else { 0 };
+                (r.InterfaceLuid.Value, r.Metric.saturating_add(own))
+            })
+            .collect();
+        FreeMibTable(table as *const _);
+        found
+    }
+}
+
 /// Exactly one active tunnel with a real address. With two or more, VPN mode refuses rather than guess.
 pub fn chain_adapter(adapters: &[Adapter]) -> Option<Adapter> {
     let mut up = adapters.iter().filter(|a| vpn_connected(a) && has_ipv4(a));

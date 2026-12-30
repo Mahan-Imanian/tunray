@@ -163,6 +163,22 @@ fn tests_also_go_around_tunrays_own_vpn_mode() {
 }
 
 #[test]
+fn the_way_out_follows_the_default_route() {
+    use vpn_core::netenv::way_out;
+    let with = |luid, a: Adapter| Adapter { luid, ..a };
+    let lan = with(1, adapter("Ethernet", "Realtek PCIe GbE", 6, [10, 0, 0, 5], 24));
+    let wifi = with(2, adapter("Wi-Fi", "Intel(R) Wi-Fi 6 AX200", 71, [192, 168, 1, 20], 24));
+    let bridge = with(3, adapter("vEthernet (External)", "Hyper-V Virtual Ethernet Adapter", 6, [192, 168, 1, 30], 24));
+    let ours = with(4, adapter(OWN_ADAPTER, "Wintun Userspace Tunnel", 53, [172, 19, 0, 1], 30));
+    let vpn = with(5, adapter("HotspotShield WinTun", "Wintun Tunnel", 53, [100, 127, 255, 253], 30));
+    let all = [lan, wifi, bridge, ours, vpn];
+    assert_eq!(way_out(&all, &[(2, 35)]), Some("Wi-Fi".into()), "Ethernet without a route leads nowhere");
+    assert_eq!(way_out(&all, &[(4, 0), (5, 1), (2, 35), (1, 281)]), Some("Wi-Fi".into()), "tunnels don't count");
+    assert_eq!(way_out(&all, &[(4, 0), (3, 25)]), Some("vEthernet (External)".into()));
+    assert_eq!(way_out(&all, &[(4, 0)]), None);
+}
+
+#[test]
 fn a_network_key_is_a_salted_hash_that_stays_the_same() {
     use vpn_core::netenv::{key_of, network_id, new_salt};
     let mac = [0x00, 0x1a, 0x2b, 0x3c, 0x4d, 0x5e];
