@@ -207,8 +207,90 @@ jobs:
           if-no-files-found: error
           path: out/*
 
+  # On Windows, because the 32-bit Xray builds are pinned by hash and the Linux NDK's compiler leaves another tag in them.
+  android:
+    needs: version
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Without the real key Gradle would sign with a debug key, and no later version could update that app.
+      - name: The signing key is there
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          missing=
+          [ -n "$KEYSTORE" ] || missing="$missing ANDROID_KEYSTORE_BASE64"
+          [ -n "$KEYSTORE_PASSWORD" ] || missing="$missing ANDROID_KEYSTORE_PASSWORD"
+          [ -n "$KEY_ALIAS" ] || missing="$missing ANDROID_KEY_ALIAS"
+          [ -n "$KEY_PASSWORD" ] || missing="$missing ANDROID_KEY_PASSWORD"
+          [ -z "$missing" ] || { echo "::error::The Android signing key is missing from the repository secrets:$missing"; exit 1; }
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android, i686-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+      - name: Fetch the SDK and NDK r28c
+        run: |
+          home=$(cygpath -m "$ANDROID_HOME")
+          sdk="$home/cmdline-tools/latest/bin/sdkmanager.bat"
+          (yes || true) | "$sdk" --licenses > /dev/null
+          "$sdk" "platforms;android-37.2" "build-tools;37.0.0" "ndk;28.2.13676358" > /dev/null
+          echo "NDK=$home/ndk/28.2.13676358" >> "$GITHUB_ENV"
+      - run: scripts/build-xray-android.sh
+      - run: scripts/build-engine-android.sh
+      - run: scripts/stage-android.sh
+      - name: Build the app
+        working-directory: android
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          store=$(cygpath -m "$RUNNER_TEMP")/release.keystore
+          trap 'rm -f key.properties "$store"' EXIT
+          base64 -d <<< "$KEYSTORE" > "$store"
+          # A backslash starts an escape in a properties file.
+          printf '%s\n' "storeFile=$store" "storePassword=${KEYSTORE_PASSWORD//\\/\\\\}" "keyAlias=${KEY_ALIAS//\\/\\\\}" "keyPassword=${KEY_PASSWORD//\\/\\\\}" > key.properties
+          ./gradlew --no-daemon assembleRelease
+      - name: Check the version and the signature
+        run: |
+          version=$(node -p 'require("./ui/src-tauri/tauri.conf.json").version')
+          tools="$(cygpath -m "$ANDROID_HOME")/build-tools/37.0.0"
+          mkdir out
+          apk="out/TunRay_${version}_android-universal.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$apk"
+          "$tools/aapt2.exe" dump badging "$apk" > badging.txt
+          grep -q "versionName='$version'" badging.txt || { echo "::error::The APK isn't version $version"; exit 1; }
+          "$tools/apksigner.bat" verify --print-certs "$apk" | tee certs.txt
+          if grep -q "CN=Android Debug" certs.txt; then echo "::error::The APK is signed with a debug key"; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          retention-days: 1
+          if-no-files-found: error
+          path: out/*
+
   release:
-    needs: [windows, linux, mac]
+    needs: [windows, linux, mac, android]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

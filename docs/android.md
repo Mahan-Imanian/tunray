@@ -293,7 +293,9 @@ lookups go through the server.
 ## Building
 
 You need JDK 17, the Android SDK with platform 37.2 and build tools 37.0.0, NDK
-r28c, Go 1.27 and Rust with the four Android targets.
+r28c, Go 1.27.5 and Rust with the four Android targets. Build on Windows, in Git
+Bash: the 32-bit Xray builds are pinned by hash, and the Linux and Mac compilers
+leave another tag in them.
 
 ```bash
 scripts/build-xray-android.sh        # Xray for the four CPU types, from pinned source
@@ -316,6 +318,10 @@ For the app to find a release, its files have to include the APK as
 `TunRay_<version>_android-universal.apk` and a line for it in `SHA256SUMS.txt`.
 Every release needs the same signing key and a higher version. A release without
 an APK is passed over.
+
+The release workflow builds and signs the APK with four repository secrets:
+`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and
+`ANDROID_KEY_PASSWORD`. It stops when one is missing.
 
 To try an update without a release, build the app with
 `-PtunrayReleases=http://<address>/releases` and serve `latest/download/SHA256SUMS.txt`
