@@ -58,8 +58,9 @@ try {
   $reader = [IO.StreamReader]::new($pipe)
   Confirm-That (Send-Request @{ type = 'hello'; version = 1 }).ok 'the engine answers'
   Confirm-That (Send-Request @{ type = 'set_vpn_mode'; enabled = $true }).ok 'VPN mode can be chosen'
-  $state = (Send-Request @{ type = 'get_state' }).data
-  Confirm-That ($state.vpn_service -eq 'ready') "the engine finds the service ($($state.vpn_service))"
+  $end = (Get-Date).AddSeconds(20)
+  do { Start-Sleep 1; $service = (Send-Request @{ type = 'get_state' }).data.conn.vpn_service } while ($service -ne 'ready' -and (Get-Date) -lt $end)
+  Confirm-That ($service -eq 'ready') "the engine finds the service ($service)"
 
   if ($Vpn) {
     $route = Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Sort-Object { $_.RouteMetric + $_.InterfaceMetric } | Select-Object -First 1
@@ -79,9 +80,10 @@ try {
     Confirm-That (-not $server.HasExited) 'the test server runs'
 
     Confirm-That (Test-Web) 'the internet works before connecting'
-    Confirm-That (Send-Request @{ type = 'import'; source = @{ from = 'text'; text = "vless://$uuid@${own}:24443?encryption=none&type=tcp#check" } }).ok 'the test server can be added'
-    $id = (Send-Request @{ type = 'get_state' }).data.profiles[0].id
-    Confirm-That (Send-Request @{ type = 'connect'; id = $id } 60).ok 'connecting starts'
+    $added = Send-Request @{ type = 'import'; source = @{ from = 'text'; text = "vless://$uuid@${own}:24443?encryption=none&type=tcp#check" } }
+    Confirm-That ($added.ok -and $added.data.ids) 'the test server can be added'
+    $target = $added.data.ids[0]
+    Confirm-That (Send-Request @{ type = 'connect'; id = $target } 60).ok 'connecting starts'
     Confirm-That (Wait-Phase 'on' 60) 'VPN mode connects'
     Start-Sleep 3
     Confirm-That (Test-Web) 'the internet works in VPN mode'
