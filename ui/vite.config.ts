@@ -31,5 +31,6 @@ export default defineConfig({
   resolve: {
     alias: { '@': path.resolve(import.meta.dirname, './src') },
   },
-  server: { host: '127.0.0.1', port: 5190, strictPort: true },
+  // The world map is shared with the Android app.
+  server: { host: '127.0.0.1', port: 5190, strictPort: true, fs: { allow: ['..'] } },
 })

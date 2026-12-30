@@ -57,6 +57,10 @@ files. Your servers and settings are kept.
 
 ## Add servers
 
+With no servers yet, **Servers** shows one field for links and subscription
+addresses. The map beside it shows your country, and the countries named in the
+links you paste, before you add them.
+
 TunRay doesn't come with servers. Bring your own, or links from a provider.
 Press **Add servers** (or <kbd>Ctrl</kbd> <kbd>V</kbd> anywhere) and pick where
 they are:
@@ -394,7 +398,7 @@ version.
 
 ## Choose who uses the connection
 
-Pick one in the sidebar. The small grid on each shows how many apps it covers:
+Pick one in the sidebar:
 
 | Mode | What goes through the server | Notes |
 |---|---|---|
