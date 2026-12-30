@@ -402,5 +402,7 @@
   "Highest number in the name first": "اول بزرگترین شماره در نام",
   "Support TunRay": "حمایت از TunRay",
   "TunRay is free. If it helps you, you can buy its developer a coffee.": "TunRay رایگان است. اگر به کارتان میاید، میتوانید سازنده آن را به یک قهوه مهمان کنید.",
-  "Buy me a coffee": "مرا به یک قهوه مهمان کنید"
+  "Buy me a coffee": "مرا به یک قهوه مهمان کنید",
+  "A backup file holds your servers' passwords in plain text. TunRay only writes it when you ask, and never sends it anywhere.": "فایل پشتیبان رمز سرورها را بدون رمزنگاری در خود دارد. TunRay فقط وقتی شما بخواهید آن را می‌سازد و هرگز جایی نمی‌فرستد.",
+  "Custom test address": "آدرس تست دلخواه"
 }

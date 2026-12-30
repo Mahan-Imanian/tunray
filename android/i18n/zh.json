@@ -402,5 +402,7 @@
   "Highest number in the name first": "名称中编号最大的在前",
   "Support TunRay": "支持 TunRay",
   "TunRay is free. If it helps you, you can buy its developer a coffee.": "TunRay 免费。如果它对你有帮助，可以请开发者喝杯咖啡。",
-  "Buy me a coffee": "请我喝杯咖啡"
+  "Buy me a coffee": "请我喝杯咖啡",
+  "A backup file holds your servers' passwords in plain text. TunRay only writes it when you ask, and never sends it anywhere.": "备份文件以明文保存服务器的密码。TunRay 只在你要求时写入它，也从不把它发送到任何地方。",
+  "Custom test address": "自定义测试地址"
 }

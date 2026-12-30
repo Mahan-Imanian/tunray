@@ -406,5 +406,7 @@
   "Highest number in the name first": "Сначала больший номер в названии",
   "Support TunRay": "Поддержать TunRay",
   "TunRay is free. If it helps you, you can buy its developer a coffee.": "TunRay бесплатный. Если он вам помогает, можно угостить разработчика кофе.",
-  "Buy me a coffee": "Угостить кофе"
+  "Buy me a coffee": "Угостить кофе",
+  "A backup file holds your servers' passwords in plain text. TunRay only writes it when you ask, and never sends it anywhere.": "Файл резервной копии хранит пароли серверов открытым текстом. TunRay создаёт его только по вашей просьбе и никуда не отправляет.",
+  "Custom test address": "Свой адрес проверки"
 }
