@@ -78,4 +78,6 @@ What TunRay can't do yet, and what hasn't been tried outside a test setup.
 - **Losing the internet during a test can still mark working servers as failed.**
   Test again once you're back online, before you remove any. If you turned on
   **Remove failed servers after a test**, TunRay removes nothing when the
-  servers that just passed have stopped answering too.
+  servers that just passed have stopped answering too. If the internet comes
+  back before the test ends, working servers that failed in between can still be
+  removed.
