@@ -40,6 +40,7 @@ versions may change behaviour and settings.
 
 - When the cable is pulled or the network adapter goes off during a test, servers that work keep their last result instead of showing as failed, and TunRay says how many results it left out. With a router that is on but has no internet, they can still show as failed.
 - **Remove failed servers after a test** tests the servers that failed once more, and removes only those that fail both times. If the servers that passed have stopped answering too, it removes nothing. One short internet outage no longer costs you working servers, but a server can still be removed if the internet drops during both tries.
+- VPN mode comes back by itself when it can't start again after sleep or a network change, for example when the cable is back before the internet is. Before, it stayed off until you connected again, unless the kill switch was on. While it's off, apps go online without the VPN. TunRay now says so, and **Stop trying** ends the tries.
 - Overview, Rules, Activity, Logs and Settings open without an empty moment the first time.
 - The search window, menus and the country list open faster. They no longer blur or redraw the rest of the app, and long lists draw their rows as you scroll.
 - Two tests or connections starting at the same moment can no longer pick the same local port.

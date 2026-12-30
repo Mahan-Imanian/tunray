@@ -60,6 +60,18 @@ impl SvcLink {
         Ok(Self { tx })
     }
 
+    /// A service that answers with `answer`.
+    #[cfg(test)]
+    pub fn fake(answer: impl Fn(Request) -> Result<Value> + Send + 'static) -> Self {
+        let (tx, mut rx) = mpsc::unbounded_channel::<Ask>();
+        tokio::spawn(async move {
+            while let Some((req, reply)) = rx.recv().await {
+                let _ = reply.send(answer(req));
+            }
+        });
+        Self { tx }
+    }
+
     pub fn alive(&self) -> bool {
         !self.tx.is_closed()
     }

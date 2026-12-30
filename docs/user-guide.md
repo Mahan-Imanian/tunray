@@ -341,6 +341,12 @@ the fastest, since sites are more likely to see the same exit. It notices within
 nothing comes back, and also from the check every 30 seconds. While nothing
 answers it keeps trying every 10 seconds, then every 30, with servers that
 haven't had a turn yet in a big group. After sleep or a network change it starts the connection afresh.
+If VPN mode can't start again then and the kill switch is off, VPN mode goes off
+and apps go online without it. TunRay says so and keeps trying to turn it back
+on: after 3 seconds, then waiting longer each time, up to a minute. It tests the
+server first and starts VPN mode only once one answers. **Stop trying**, picking
+a server or changing the mode ends that. To keep apps off the internet
+meanwhile, turn on the [kill switch](#kill-switch).
 Turn the moving off with **Settings › Automatic switching › Recover on its own**.
 
 ### Choosing where TunRay may switch

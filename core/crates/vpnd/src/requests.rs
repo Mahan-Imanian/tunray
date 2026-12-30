@@ -41,6 +41,7 @@ pub async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Val
             Request::RemoveFailed => serde_json::to_value(daemon.remove_failed().await?)?,
             Request::Connect { id, auto } => {
                 daemon.forget_home();
+                daemon.user_connects().await;
                 if auto {
                     daemon.connect_auto(id).await?
                 } else {

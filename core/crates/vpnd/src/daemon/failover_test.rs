@@ -588,3 +588,76 @@ async fn only_servers_that_fail_twice_are_removed() {
     drop(daemon);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A daemon in VPN mode without the kill switch, whose service starts only while `ok`, after the network changed and
+/// the restart failed. Also counts the starts.
+async fn lost_vpn(tag: &str, server: &Profile, up: &AtomicBool) -> (Arc<Daemon>, std::path::PathBuf, Arc<AtomicBool>, Arc<std::sync::atomic::AtomicUsize>) {
+    let (daemon, dir) = connected(tag, &[server]).await;
+    let (ok, starts) = (Arc::new(AtomicBool::new(true)), Arc::new(std::sync::atomic::AtomicUsize::new(0)));
+    let (works, count) = (ok.clone(), starts.clone());
+    *daemon.svc.lock().await = Some(Arc::new(crate::vpnsvc::SvcLink::fake(move |req| match req {
+        vpn_svc::proto::Request::Start { .. } => {
+            count.fetch_add(1, SeqCst);
+            if works.load(SeqCst) { Ok(serde_json::json!({ "verified_ms": 5 })) } else { Err(anyhow::anyhow!("The server did not answer through Xray")) }
+        }
+        vpn_svc::proto::Request::Hello => Ok(serde_json::json!({ "version": vpn_svc::proto::PROTOCOL_VERSION, "build": "test", "elevated": true })),
+        vpn_svc::proto::Request::SwapServer { .. } => Err(anyhow::anyhow!("not here")),
+        _ => Ok(serde_json::json!({})),
+    })));
+    {
+        let mut inner = daemon.inner.lock().await;
+        inner.settings.vpn_mode = true;
+        inner.settings.kill_switch = false;
+        inner.settings.auto_switch = false;
+        inner.vpn_service = "ready";
+    }
+    assert!(daemon.connect_wait(server.id.clone(), true).await);
+    assert!(daemon.inner.lock().await.vpn.is_some());
+    ok.store(false, SeqCst);
+    up.store(false, SeqCst);
+    daemon.recover_connection("after the network changed").await;
+    assert_eq!(on(&daemon).await, None);
+    (daemon, dir, ok, starts)
+}
+
+async fn comes_on(daemon: &Daemon, within: u64) -> bool {
+    let end = std::time::Instant::now() + Duration::from_secs(within);
+    while std::time::Instant::now() < end {
+        if on(daemon).await.is_some() {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    false
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn vpn_mode_comes_back_when_the_internet_returns_late() {
+    let (live, up) = server("live", "g", 5).await;
+    let (daemon, dir, ok, starts) = lost_vpn("late", &live, &up).await;
+    assert!(!daemon.is_idle().await, "the engine still has to reconnect");
+    let before = starts.load(SeqCst);
+    // A start takes apps offline for a moment, so none runs while the server doesn't answer.
+    assert!(!comes_on(&daemon, 5).await);
+    assert_eq!(starts.load(SeqCst), before);
+    ok.store(true, SeqCst);
+    up.store(true, SeqCst);
+    assert!(comes_on(&daemon, 40).await, "VPN mode stayed off");
+    daemon.disconnect().await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_disconnect_ends_the_vpn_retries() {
+    let (live, up) = server("live", "g", 5).await;
+    let (daemon, dir, ok, starts) = lost_vpn("ends", &live, &up).await;
+    let before = starts.load(SeqCst);
+    assert!(daemon.snapshot().await.conn.retrying && !daemon.is_idle().await);
+    daemon.disconnect().await.unwrap();
+    assert!(!daemon.snapshot().await.conn.retrying && daemon.is_idle().await);
+    ok.store(true, SeqCst);
+    up.store(true, SeqCst);
+    assert!(!comes_on(&daemon, 16).await);
+    assert_eq!(starts.load(SeqCst), before);
+    let _ = std::fs::remove_dir_all(&dir);
+}
