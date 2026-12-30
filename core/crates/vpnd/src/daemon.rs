@@ -6902,7 +6902,7 @@ mod kill_switch_tests {
         std::fs::remove_file(d.join(super::SETTINGS)).unwrap();
         assert!(!open().inner.lock().await.settings.open_in_vpn);
         // The saved mode, whether the service is there, and the mode after opening.
-        for (saved, service, vpn) in [
+        for (n, (saved, service, vpn)) in [
             // Saved by a version before the setting: an update keeps the mode.
             (r#"{"vpn_mode":false}"#, true, false),
             (r#"{"vpn_mode":false,"open_in_vpn":true}"#, true, true),
@@ -6910,7 +6910,13 @@ mod kill_switch_tests {
             (r#"{"vpn_mode":true}"#, false, true),
             (r#"{"vpn_mode":false,"open_in_vpn":false}"#, true, false),
             (r#"{"vpn_mode":true,"open_in_vpn":false}"#, true, true),
-        ] {
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            // A folder each, since the one before may still be saving.
+            let d = d.join(n.to_string());
+            std::fs::create_dir_all(&d).unwrap();
             std::fs::write(d.join(super::SETTINGS), saved).unwrap();
             let daemon = super::Daemon::new(d.clone(), vpn_core::xray::core::CoreStore::new(d.join("cores")));
             daemon.service_found(service).await;
