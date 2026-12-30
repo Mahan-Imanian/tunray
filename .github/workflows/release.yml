@@ -276,12 +276,22 @@ jobs:
           version=$(node -p 'require("./ui/src-tauri/tauri.conf.json").version')
           tools="$(cygpath -m "$ANDROID_HOME")/build-tools/37.0.0"
           mkdir out
-          apk="out/TunRay_${version}_android-universal.apk"
-          cp android/app/build/outputs/apk/release/app-release.apk "$apk"
-          "$tools/aapt2.exe" dump badging "$apk" > badging.txt
-          grep -q "versionName='$version'" badging.txt || { echo "::error::The APK isn't version $version"; exit 1; }
-          "$tools/apksigner.bat" verify --print-certs "$apk" | tee certs.txt
-          if grep -q "CN=Android Debug" certs.txt; then echo "::error::The APK is signed with a debug key"; exit 1; fi
+          check() {
+            local apk="out/TunRay_${version}_android-$2.apk" abis
+            cp "android/app/build/outputs/apk/release/app-$1-release.apk" "$apk"
+            "$tools/aapt2.exe" dump badging "$apk" > badging.txt
+            grep -q "versionName='$version'" badging.txt || { echo "::error::$apk isn't version $version"; exit 1; }
+            abis=$(grep -E '^(alt-)?native-code:' badging.txt | grep -oE "'[^']+'" | tr -d "'" | sort | xargs) || true
+            [ "$abis" = "$3" ] || { echo "::error::$apk is for '$abis', not '$3'"; exit 1; }
+            "$tools/apksigner.bat" verify --print-certs "$apk" | tee certs.txt
+            if grep -q "CN=Android Debug" certs.txt; then echo "::error::$apk is signed with a debug key"; exit 1; fi
+          }
+          check universal universal "arm64-v8a armeabi-v7a x86 x86_64"
+          check arm64-v8a arm64 arm64-v8a
+          check armeabi-v7a armv7 armeabi-v7a
+          check x86_64 x86_64 x86_64
+          check x86 x86 x86
+          ls -l out
       - uses: actions/upload-artifact@v4
         with:
           name: android

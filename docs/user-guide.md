@@ -33,6 +33,7 @@ Download from [Releases](https://github.com/Mahan-Imanian/tunray/releases/latest
 | `TunRay_<version>_amd64.deb`, `TunRay-<version>-1.x86_64.rpm` | You use Linux on an Intel or AMD PC. Everything works, including VPN mode. For arm64, take `_arm64.deb` or `.aarch64.rpm`. See [TunRay for Linux](linux.md). |
 | `TunRay_<version>_amd64.AppImage` | You use Linux and don't want to install a package. VPN mode and OpenVPN need the deb or rpm. |
 | `TunRay_<version>_universal.dmg` | You use a Mac with macOS 13.3 or later. See [TunRay for macOS](macos.md). |
+| `TunRay_<version>_android-universal.apk` | You use Android 7.0 or later. Smaller files for one processor type are next to it. See [TunRay for Android](android.md). |
 | `SHA256SUMS.txt` | You want to check a download. |
 
 Check a download in PowerShell and compare the result with the matching line

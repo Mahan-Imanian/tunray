@@ -11,8 +11,18 @@ real phone yet.
 - Servers of your own, a subscription, or Cloudflare WARP. TunRay comes with no
   servers.
 
-One APK works on every phone: it holds arm64-v8a, armeabi-v7a, x86_64 and x86.
-Android asks you to allow installs from the app you open the APK with.
+`TunRay_<version>_android-universal.apk` works on every phone. There is also a
+smaller APK for each processor type:
+
+| File ends in | For |
+|---|---|
+| `_android-arm64.apk` | 64-bit ARM (arm64-v8a), which most phones have |
+| `_android-armv7.apk` | 32-bit ARM (armeabi-v7a), on older phones |
+| `_android-x86_64.apk`, `_android-x86.apk` | Intel and AMD processors |
+
+If you aren't sure, take the universal one. Android refuses an APK made for
+another processor. Android also asks you to allow installs from the app you open
+the APK with. When TunRay updates itself it always gets the universal APK.
 
 ## First steps
 
@@ -312,8 +322,9 @@ The map and the flags are in the repo. `scripts/android-world.mjs` builds them
 again and lists the packages it needs. `scripts/android-places.mjs` does the same
 for the table that gives a server its country.
 
-The APK is in `android/app/build/outputs/apk/release/`. Without
-`android/key.properties` it's signed with the local debug key, which is fine for
+The APKs are in `android/app/build/outputs/apk/release/`: `app-universal-release.apk`
+and one for each processor type. All have the same version code. Without
+`android/key.properties` they're signed with the local debug key, which is fine for
 testing. An app signed with another key can't update it.
 
 For the app to find a release, its files have to include the APK as
@@ -321,7 +332,7 @@ For the app to find a release, its files have to include the APK as
 Every release needs the same signing key and a higher version. A release without
 an APK is passed over.
 
-The release workflow builds and signs the APK with four repository secrets:
+The release workflow builds and signs the APKs with four repository secrets:
 `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and
 `ANDROID_KEY_PASSWORD`. It stops when one is missing.
 

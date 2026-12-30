@@ -30,7 +30,16 @@ android {
         versionName = appVersion
         // Another page to look for new versions on, for testing an update without a release.
         buildConfigField("String", "RELEASES", "\"${providers.gradleProperty("tunrayReleases").getOrElse("https://github.com/Mahan-Imanian/tunray/releases")}\"")
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86") }
+    }
+    // A small APK for each processor type, next to the one that runs on all of them. They share one version code, so
+    // each can be updated to any other.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+            isUniversalApk = true
+        }
     }
     signingConfigs {
         if (keys.isNotEmpty()) {

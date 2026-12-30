@@ -252,6 +252,10 @@ mod tests {
         // A release for Windows alone, and a line that isn't a checksum.
         assert_eq!(listed(&format!("{h}  TunRay_0.4.0_x64-setup.exe\n"), "0.3.0"), None);
         assert_eq!(listed("abc  TunRay_0.4.0_android-universal.apk\n", "0.3.0"), None);
+        // The APKs for one processor type stand before and after it, each with a checksum of its own.
+        let all: String = ["arm64", "armv7", "universal", "x86", "x86_64"].iter().zip('1'..).map(|(cpu, n)| format!("{}  TunRay_0.4.0_android-{cpu}.apk\n", n.to_string().repeat(64))).collect();
+        assert_eq!(listed(&all, "0.3.0"), Some(("0.4.0".into(), "3".repeat(64))));
+        assert_eq!(listed(&all.replace("universal", "other"), "0.3.0"), None);
     }
 
     #[tokio::test]
