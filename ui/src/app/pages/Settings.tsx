@@ -8,7 +8,7 @@ import { ERROR_MS } from '../notify'
 import { isTauri, openLink, revealReport, setAutostart, setTraySpeed } from '../backend'
 import { UpdateCard } from '../UpdateUI'
 import { useUpdates } from '../updates'
-import { Cable, Check, ChevronDown, ChevronRight, Cloud, Cpu, ExternalLink, EyeOff, FileDown, Gauge, Globe, Heart, HeartPulse, Info, Keyboard, Languages, Lock, MapPin, Minus, Monitor, Plug, RefreshCw, Route, Rss, ShieldCheck, SlidersHorizontal, Unplug, Waypoints, Zap } from 'lucide-react'
+import { Cable, Check, ChevronDown, Cpu, ExternalLink, EyeOff, FileDown, Gauge, Heart, Info, Keyboard, Lock, Minus, Monitor, Plug, Route, Rss, ShieldCheck, SlidersHorizontal, Waypoints } from 'lucide-react'
 import { Choice, StateGlyph } from '../controls'
 import { MODE_LABEL, modeOf, type PageCtx } from './common'
 import { Picker } from '../Picker'
@@ -22,6 +22,7 @@ import { BackupRows } from './Backup'
 import { Group, Row, Rows, Toggle } from './SettingsParts'
 import { PAGE_NAME, openSettingsAt, useSettingsAt, type At, type SettingsPage } from './settingsIndex'
 import { setPaletteOpen } from '../paletteStore'
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import logo from '../../assets/tunray.png'
 import coffee from '../../assets/buy-me-a-coffee.png'
@@ -301,74 +302,54 @@ function Slider({ label, value, min, max, display, onCommit, disabled }: { label
   )
 }
 
-type Way = 'server' | 'own' | 'every'
-const WAY: Record<Way, { Icon: typeof Lock; label: () => string }> = {
-  server: { Icon: ShieldCheck, label: () => t('Over your server') },
-  own: { Icon: Globe, label: () => t('Over your own internet') },
-  every: { Icon: Route, label: () => t('Over every route') },
-}
-
-/** What TunRay sends, by when it happens, each with the way it goes. */
-function PrivacyFacts() {
-  const facts: [string, { Icon: typeof Lock; name: string; text: string; way: Way; page?: SettingsPage }[]][] = [
+/** Everything TunRay sends, by when it happens, for whoever wants to read it. */
+function WhatIsSent() {
+  const dark = useDark()
+  const parts: [string, string[]][] = [
     [
       t('While you are connected'),
       [
-        { Icon: HeartPulse, name: t('Connection check'), text: t('One small reachability check through your server every 30 seconds, only while connected.'), way: 'server' },
-        { Icon: MapPin, name: t('Your new address'), text: t('After each connect, asks Cloudflare (1.1.1.1) through your server which IP address and country sites see.'), way: 'server' },
-        { Icon: Languages, name: t('Website names'), text: t('In VPN mode, website names are looked up through your server: by Google DNS, or for OpenVPN by Google and Cloudflare DNS.'), way: 'server' },
+        t('One small reachability check through your server every 30 seconds, only while connected.'),
+        t('After each connect, asks Cloudflare (1.1.1.1) through your server which IP address and country sites see.'),
+        t('In VPN mode, website names are looked up through your server: by Google DNS, or for OpenVPN by Google and Cloudflare DNS.'),
       ],
     ],
     [
       t('On its own'),
       [
-        { Icon: Unplug, name: t('Failed connections'), text: t("When a connection fails, one direct check to the test address and to 1.1.1.1, to tell whether your internet, your network or the server is the problem."), way: 'own' },
-        { Icon: MapPin, name: t('Your country'), text: t('While a switching rule needs countries and no VPN is on, asks the same over your own internet to learn your country, again when the network changes and every 6 hours.'), way: 'own', page: 'switching' },
-        { Icon: Cloud, name: 'WARP', text: t('If you have WARP servers, looks for a way through to Cloudflare on its own on a new network or when WARP stops working.'), way: 'own', page: 'connection' },
-        { Icon: Rss, name: t('Subscriptions'), text: t('Subscriptions are updated over every route at once, so the provider can see your own IP address.'), way: 'every', page: 'subscriptions' },
-        { Icon: RefreshCw, name: t('New versions'), text: t('Checks GitHub for a new version when you open TunRay and every 6 hours.'), way: 'own', page: 'about' },
+        t("When a connection fails, one direct check to the test address and to 1.1.1.1, to tell whether your internet, your network or the server is the problem."),
+        t('While a switching rule needs countries and no VPN is on, asks the same over your own internet to learn your country, again when the network changes and every 6 hours.'),
+        t('If you have WARP servers, looks for a way through to Cloudflare on its own on a new network or when WARP stops working.'),
+        t('Subscriptions are updated over every route at once, so the provider can see your own IP address.'),
+        t('Checks GitHub for a new version when you open TunRay and every 6 hours.'),
       ],
     ],
     [
       t('When you run a test'),
       [
-        { Icon: Zap, name: t('Real tests'), text: t('Real tests move about 100 KB through Cloudflare for each server that answers.'), way: 'server', page: 'testing' },
-        { Icon: Gauge, name: t('Speed tests'), text: t('Speed tests download from Cloudflare, or the address you set under Testing, only when you run one.'), way: 'server', page: 'testing' },
+        t('Real tests move about 100 KB through Cloudflare for each server that answers.'),
+        t('Speed tests download from Cloudflare, or the address you set under Testing, only when you run one.'),
       ],
     ],
   ]
-  return facts.map(([title, list]) => (
-    <Group key={title} title={title}>
-      <Rows>
-        {list.map(({ Icon, name, text, way, page }) => {
-          const { Icon: WayIcon, label } = WAY[way]
-          const row = (
-            <>
-              <Icon size={20} className="fact-i" aria-hidden />
-              <span className="srow-t">
-                <b>{name}</b>
-                <small>{text}</small>
-              </span>
-              <span className={`way ${way}`}>
-                <WayIcon size={14} aria-hidden />
-                {label()}
-              </span>
-              {page ? <ChevronRight size={18} className="go" aria-hidden /> : <i className="go" />}
-            </>
-          )
-          return page ? (
-            <button key={name} type="button" className="srow fact flip" title={`${t('Change')}: ${PAGE_NAME[page]()}`} onClick={() => openSettingsAt(page)}>
-              {row}
-            </button>
-          ) : (
-            <div key={name} className="srow fact">
-              {row}
-            </div>
-          )
-        })}
-      </Rows>
-    </Group>
-  ))
+  return (
+    <Dialog>
+      <DialogTrigger render={<button type="button" className="btn ghost" />}>{t('What TunRay sends')}</DialogTrigger>
+      <DialogContent className={`hy-dlg sent-dlg${dark}`}>
+        <DialogTitle>{t('What TunRay sends')}</DialogTitle>
+        <div className="sent" tabIndex={0} role="region" aria-label={t('What TunRay sends')}>
+          {parts.map(([title, list]) => (
+            <section key={title}>
+              <h3>{title}</h3>
+              {list.map((text) => (
+                <p key={text}>{text}</p>
+              ))}
+            </section>
+          ))}
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
 }
 
 /** How long the page takes to reach a section and how it moves. The mark in the list uses the same, so both arrive together. */
@@ -1052,11 +1033,11 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
             <b>{t('No analytics and no accounts.')}</b>
             <small>{t('Your servers, rules and activity stay on this computer.')}</small>
           </span>
+          <WhatIsSent />
         </div>
         <Group title={t('Backup')}>
           <BackupRows ctx={ctx} onRestored={() => void reload()} />
         </Group>
-        <PrivacyFacts />
       </>
     ),
 

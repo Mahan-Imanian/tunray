@@ -33,7 +33,7 @@ versions may change behaviour and settings.
 - With no servers yet, **Servers** has one field for links and subscription addresses. A map beside it shows your country, and the countries named in the links you paste, before you add them. WARP, import from another app, and files, QR codes or your phone are below the field.
 - The sidebar shows the mode in use and which apps it covers. A click opens all three modes, each with the apps it covers.
 - **Rules** has one large field for a new rule, with the app picker in it. The three choices below say where the site or app will go.
-- **Settings › Privacy and backup** lists each thing TunRay sends by name and shows the way it goes: over your server or over your own internet. A click opens the setting for it.
+- **Settings › Privacy and backup** is shorter. **What TunRay sends** opens the full list.
 - **Your country** shows the flag, the name and whether TunRay found it or you picked it. Global shortcuts show their keys, or **Set keys**.
 - **Test address** is one field you can type in, with the other addresses in a menu beside it.
 - **Settings › Keyboard** holds the shortcuts you can set. The others show in the search window, and the user guide lists them all.

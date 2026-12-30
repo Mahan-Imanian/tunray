@@ -1797,15 +1797,6 @@ export const CSS = `
 .hy .way-opt small { display:block; font-size:12.5px; line-height:18px; color:var(--t2); }
 .hy .way-opt[aria-checked=true] :is(svg, small), .hy .way-opt[aria-checked=true] > svg { color:inherit; }
 
-/* What TunRay sends, and the way each goes. */
-.hy .srow.fact { width:100%; border:0; flex-wrap:nowrap; gap:16px; color:var(--t1); text-align:start; }
-.hy .fact-i { flex:none; color:var(--t2); }
-.hy .way { flex:none; width:172px; display:flex; align-items:center; gap:8px; font-size:12.5px; line-height:18px; font-weight:500; color:var(--t2); }
-.hy .way svg { flex:none; }
-.hy .way.server { color:var(--accent-ink); }
-.hy .fact .go { flex:none; width:18px; color:var(--t3); }
-:root[dir=rtl] .hy .fact svg.go { transform:scaleX(-1); }
-.hy .fact:focus-visible { outline:2px solid var(--t1); outline-offset:-2px; }
 .hy .priv-lead { gap:18px; padding:20px; background:var(--cell); }
 .hy .priv-lead i { width:52px; height:52px; flex:none; border-radius:50%; display:grid; place-items:center; background:var(--pick); color:var(--on-pick); }
 .hy .priv-lead b { font-size:20px; line-height:27px; }
@@ -1838,11 +1829,16 @@ export const CSS = `
   .hy .add-field { flex-wrap:wrap; padding:6px; }
   .hy .add-field input { flex:1 0 100%; height:40px; padding-inline:14px; }
   .hy .add-field .btn.ghost { margin-inline-end:auto; }
-  .hy .srow.fact { flex-wrap:wrap; }
-  .hy .srow.fact > .srow-t { flex:1 1 200px; }
-  .hy .way { order:4; width:auto; flex-basis:100%; padding-inline-start:36px; }
 }
 .hy .probe-field { padding-inline-end:4px; }
 .hy .probe-field input { direction:ltr; }
 :root[dir=rtl] .hy .probe-field input { text-align:right; }
+.hy .priv-lead > span { flex:1; min-width:0; }
+.hy .priv-lead > .btn { flex:none; }
+.hy-dlg.sent-dlg { max-width:560px !important; max-height:calc(100dvh - 48px); grid-template-rows:auto minmax(0,1fr); }
+.sent { overflow-y:auto; padding-inline-end:12px; outline:none; }
+.sent h3 { margin:18px 0 6px; font-size:14px; line-height:20px; font-weight:600; }
+.sent section:first-child h3 { margin-top:4px; }
+.sent p { margin:0 0 8px; font-size:13.5px; line-height:21px; color:var(--t2); text-wrap:pretty; }
+@media (max-width: 760px) { .hy .priv-lead { flex-wrap:wrap; } }
 `
