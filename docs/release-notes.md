@@ -48,6 +48,7 @@ The full list is in the [changelog](https://github.com/Mahan-Imanian/tunray/blob
 <details>
 <summary>All known limitations</summary>
 
+- On Windows on ARM, installing over an x64 copy, updating through winget and OpenVPN are untested.
 - The Linux app was run on Ubuntu 22.04, Ubuntu 26.04 and Fedora 44. On the Mac, sleep and Wi-Fi changes are untested.
 - Decoys were tested against a filter on Windows 11, Ubuntu 22.04 and a virtual Android device. On macOS 15 they connected with no filter in the way. Windows needs version 1703 or later, and a Mac needs the service that VPN mode sets up.
 - Updating from inside the app works with the deb and the AppImage on Ubuntu 22.04. It hasn't been tried with the rpm or on macOS yet. If it fails, install the new file over the old one.

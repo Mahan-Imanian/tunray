@@ -6,6 +6,9 @@ What TunRay can't do yet, and what hasn't been tried outside a test setup.
   no full check on a real phone yet. It has no OpenVPN, and updating it from a real release is
   untested. See
   [TunRay for Android](android.md).
+- The ARM64 and 32-bit versions for Windows are in beta. Nobody has installed the
+  ARM64 one over an x64 copy yet, or updated it through winget. OpenVPN on
+  ARM64 is untested too.
 - The Linux app has been run on Ubuntu 22.04, Ubuntu 26.04 and Fedora 44 virtual
   machines, with test servers. VPN mode on arm64 is untested. See
   [TunRay for Linux](linux.md).
@@ -18,7 +21,7 @@ What TunRay can't do yet, and what hasn't been tried outside a test setup.
   server that carries web traffic but not these lookups fails in VPN mode, and
   while VPN mode is on its test fails too, though it may still work in App
   ports and Whole PC. The lookups to `8.8.8.8` are plain DNS after the server.
-- The kill switch hasn't been run live on a Windows PC yet. On Windows, while it
+- The kill switch has been run live on Windows only in a virtual machine. On Windows, while it
   blocks and the local network is allowed, name lookups can still go to your
   router, which passes them on to your provider. It works in VPN mode only,
   and not while another VPN is connected. It lets TunRay's own Xray and
@@ -29,7 +32,7 @@ What TunRay can't do yet, and what hasn't been tried outside a test setup.
   Xray and local test servers, not against a real filter yet. Port hopping
   only works if the server accepts every port in the link's range.
 - Decoys passed against a filter built for testing, on Windows 11 and on Ubuntu
-  22.04. On macOS 15 they connected to Cloudflare from GitHub's test machines,
+  22.04, and on a virtual Android device. On macOS 15 they connected to Cloudflare from GitHub's test machines,
   with no filter in the way. They haven't been tried on a real filtered network
   or over Wi-Fi yet.
 - **Trust certificate** works for servers over TCP. Hysteria2 links with

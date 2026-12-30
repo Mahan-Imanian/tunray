@@ -261,7 +261,7 @@ the same PC and leaves those apps as they were.
 | Splitting the TLS hello | ✓ | ✓ | ✓ | ✓ |
 | Decoy | ✓ | ✓ | ✓ ² | ✓ |
 | OpenVPN servers | ✓ | ✓ ¹ | ✓ | – |
-| Updates from inside the app | ✓ | Untested | Untested | Untested |
+| Updates from inside the app | ✓ | deb, AppImage | Untested | Untested |
 
 <sub>¹ With the deb or rpm. The AppImage has no VPN mode.<br>² Needs the service that VPN mode sets up.</sub>
 
@@ -373,10 +373,12 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
 - **Linux, macOS and Android are young.** The Linux and Android apps have been run
   in virtual machines, and the Mac app on GitHub's test machines. None has had
   long daily use yet.
+- **Windows on ARM and 32-bit Windows are in beta,** and nobody has used them day
+  to day yet.
 - **Filter workarounds are lightly tested.** Splits and decoys passed against test
   setups. They haven't been tried on a real filtered network yet.
-- **The kill switch hasn't been run live on a Windows PC yet.** It works in VPN
-  mode only.
+- **The kill switch has been run live on Windows only in a virtual machine.** It
+  works in VPN mode only.
 - **OpenVPN works in VPN mode only,** with client configs that use `dev tun`.
 - **The installer isn't code-signed yet,** so Windows shows a warning.
 - **The translations** haven't been reviewed by native speakers.
