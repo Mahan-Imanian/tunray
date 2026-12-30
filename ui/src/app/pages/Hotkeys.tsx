@@ -2,10 +2,11 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { getHotkeys, pauseHotkeys, setHotkey, type HotkeyAction, type Hotkeys } from '../backend'
+import { pauseHotkeys, setHotkey, type HotkeyAction, type Hotkeys } from '../backend'
 import { t } from '../i18n'
 import { keyName } from '../system'
 import { Group, Rows } from './SettingsParts'
+import { setHotkeys, useHotkeys } from './useSettings'
 
 const MODIFIER_CODES = /^(Control|Alt|Shift|Meta|OS)(Left|Right)?$/
 
@@ -141,16 +142,7 @@ function Row({ action, title, desc, hotkeys, onChange }: { action: HotkeyAction;
 
 /** Settings > Keyboard: shortcuts that work outside the window. The shell keeps and registers them. */
 export function GlobalShortcuts() {
-  const [hotkeys, setHotkeys] = useState<Hotkeys | null>(null)
-  useEffect(() => {
-    let live = true
-    void getHotkeys()
-      .then((h) => live && setHotkeys(h))
-      .catch(() => {})
-    return () => {
-      live = false
-    }
-  }, [])
+  const hotkeys = useHotkeys()
   if (!hotkeys) return null
   return (
     <div id="set-hotkeys">

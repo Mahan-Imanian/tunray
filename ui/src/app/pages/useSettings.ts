@@ -2,7 +2,7 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
-import { getAutostart, getTraySpeed } from '../backend'
+import { getAutostart, getHotkeys, getTraySpeed, type Hotkeys } from '../backend'
 import type { Request, Settings } from '../types'
 import type { PageCtx } from './common'
 
@@ -28,6 +28,7 @@ export function primeSettings(call: Call) {
     .then((s) => pending === 0 && set(s))
     .catch(() => {})
   void loadPrefs()
+  void loadHotkeys()
 }
 
 // Saves run one after another, so an older one can't land after a newer one.
@@ -104,4 +105,31 @@ export function useShellPrefs() {
     void loadPrefs()
   }, [])
   return { ...p, setAutostartShown: (v: boolean) => setPrefs({ autostart: v }), setTraySpeedShown: (v: boolean) => setPrefs({ traySpeed: v }) }
+}
+
+// Kept between visits too, so the page has its full height from the start.
+let hotkeys: Hotkeys | null = null
+const hotkeyListeners = new Set<() => void>()
+export const setHotkeys = (h: Hotkeys) => {
+  hotkeys = h
+  hotkeyListeners.forEach((l) => l())
+}
+
+function loadHotkeys() {
+  return getHotkeys()
+    .then(setHotkeys)
+    .catch(() => {})
+}
+
+export function useHotkeys() {
+  useEffect(() => {
+    void loadHotkeys()
+  }, [])
+  return useSyncExternalStore(
+    (l) => {
+      hotkeyListeners.add(l)
+      return () => void hotkeyListeners.delete(l)
+    },
+    () => hotkeys,
+  )
 }

@@ -139,7 +139,7 @@ export function BackupRows({ ctx, onRestored }: { ctx: PageCtx; onRestored: () =
       </Row>
       {pending && (
         <div className="srow col backup-confirm" role="alertdialog" aria-labelledby="backup-confirm-q">
-          <span>
+          <span className="srow-t">
             <b id="backup-confirm-q">{t('Replace your list with {file}?', { file: pending.name })}</b>
             <small>{t('Your servers, subscriptions and rules are swapped for the ones in the file. Your current list is saved as a backup in Downloads first, so you can restore it.')}</small>
           </span>

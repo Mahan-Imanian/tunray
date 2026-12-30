@@ -121,7 +121,7 @@ export function UpdateCard() {
         </button>
       )}
       <label className="srow upd-auto">
-        <span>
+        <span className="srow-t">
           <b>{t('Update automatically')}</b>
           <small>{u.portable ? t('Checks GitHub when TunRay opens and every 6 hours, and tells you when a new zip is out.') : t('Downloads new versions in the background and installs them when you restart TunRay.')}</small>
         </span>

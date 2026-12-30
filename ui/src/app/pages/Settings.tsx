@@ -501,7 +501,10 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
     const first = !root.dataset.ready
     root.dataset.ready = 'true'
     if (shown === at) {
-      if (first) root.scrollTop = lastTop
+      if (!first) return
+      root.scrollTop = lastTop
+      // At the top nothing scrolls, so nothing would correct the list.
+      if (root.scrollTop === 0) track.current('general')
       return
     }
     shown = at

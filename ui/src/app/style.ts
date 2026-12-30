@@ -1580,6 +1580,7 @@ export const CSS = `
 .hy .srow .frag-note { flex-basis:100%; order:9; color:var(--md-error); }
 .hy .srow > .choice + .sw-chips { flex-basis:100%; }
 .hy .srow-v { color:var(--t2); }
+.hy .found { position:relative; }
 .hy .found::after { content:""; position:absolute; inset:0; border-radius:inherit; background:var(--ink-18); pointer-events:none; animation:set-found 1.6s var(--md-ease) both; }
 @keyframes set-found { 40% { opacity:1; } to { opacity:0; } }
 :root[data-reduce-motion] .hy .found::after { animation:none; }
