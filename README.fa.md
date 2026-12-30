@@ -65,12 +65,12 @@
 
 | فایل | کاربرد |
 |---|---|
-| [`TunRay_0.2.11_x64-setup.exe`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.2.11/TunRay_0.2.11_x64-setup.exe) | **نصب‌کننده.** برای بیشتر افراد همین مناسب است. سرویس لازم برای حالت VPN را هم نصب می‌کند. |
-| [`TunRay_0.2.11_x64-portable.zip`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.2.11/TunRay_0.2.11_x64-portable.zip) | نسخهٔ قابل حمل، بدون نصب. حالت‌های «برنامه‌ها» و «کل سیستم» کار می‌کنند؛ حالت VPN به نصب‌کننده نیاز دارد. |
-| `TunRay_<version>_amd64.deb`, `TunRay-<version>-1.x86_64.rpm` | **لینوکس (آزمایشی)** برای پردازنده‌های Intel و AMD. برای arm64 فایل‌های `_arm64.deb` یا `.aarch64.rpm` را بگیرید. |
-| `TunRay_<version>_amd64.AppImage` | لینوکس، بدون نصب. حالت VPN و OpenVPN به بستهٔ deb یا rpm نیاز دارند. برای arm64 فایل `_aarch64.AppImage` را بگیرید. |
-| `TunRay_<version>_universal.dmg` | **مک (آزمایشی)**، یک برنامه برای Apple silicon و Intel. |
-| `SHA256SUMS.txt` | هش همهٔ فایل‌ها برای بررسی صحت دانلود. |
+| [`TunRay_0.3.1_x64-setup.exe`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x64-setup.exe) | **نصب‌کننده.** برای بیشتر افراد همین مناسب است. سرویس لازم برای حالت VPN را هم نصب می‌کند. |
+| [`TunRay_0.3.1_x64-portable.zip`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x64-portable.zip) | نسخهٔ قابل حمل، بدون نصب. حالت‌های «برنامه‌ها» و «کل سیستم» کار می‌کنند؛ حالت VPN به نصب‌کننده نیاز دارد. |
+| [`TunRay_0.3.1_amd64.deb`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.deb), [`TunRay-0.3.1-1.x86_64.rpm`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.x86_64.rpm) | **لینوکس (آزمایشی)** برای پردازنده‌های Intel و AMD. برای arm64 فایل‌های [`_arm64.deb`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64.deb) یا [`.aarch64.rpm`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.aarch64.rpm) را بگیرید. |
+| [`TunRay_0.3.1_amd64.AppImage`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.AppImage) | لینوکس، بدون نصب. حالت VPN و OpenVPN به بستهٔ deb یا rpm نیاز دارند. برای arm64 فایل [`_aarch64.AppImage`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_aarch64.AppImage) را بگیرید. |
+| [`TunRay_0.3.1_universal.dmg`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_universal.dmg) | **مک (آزمایشی)**، یک برنامه برای Apple silicon و Intel. |
+| [`SHA256SUMS.txt`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/SHA256SUMS.txt) | هش همهٔ فایل‌ها برای بررسی صحت دانلود. |
 
 یا با winget نصب کنید (همان نصب‌کننده را دانلود می‌کند):
 

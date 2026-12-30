@@ -63,12 +63,12 @@
 
 | 文件 | 用途 |
 |---|---|
-| [`TunRay_0.2.11_x64-setup.exe`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.2.11/TunRay_0.2.11_x64-setup.exe) | **安装程序。** 大多数人选这个就行，它会一并安装 VPN 模式需要的服务。 |
-| [`TunRay_0.2.11_x64-portable.zip`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.2.11/TunRay_0.2.11_x64-portable.zip) | 便携版，免安装。「应用」和「整台电脑」模式可以用，VPN 模式和 OpenVPN 需要安装版。 |
-| `TunRay_<version>_amd64.deb`, `TunRay-<version>-1.x86_64.rpm` | **Linux（测试版）**，适用于 Intel 和 AMD 处理器。arm64 请选 `_arm64.deb` 或 `.aarch64.rpm`。 |
-| `TunRay_<version>_amd64.AppImage` | Linux 免安装版。VPN 模式和 OpenVPN 需要 deb 或 rpm。arm64 请选 `_aarch64.AppImage`。 |
-| `TunRay_<version>_universal.dmg` | **macOS（测试版）**，同时支持 Apple 芯片和 Intel。 |
-| `SHA256SUMS.txt` | 所有文件的校验值，用来核对下载是否完整。 |
+| [`TunRay_0.3.1_x64-setup.exe`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x64-setup.exe) | **安装程序。** 大多数人选这个就行，它会一并安装 VPN 模式需要的服务。 |
+| [`TunRay_0.3.1_x64-portable.zip`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x64-portable.zip) | 便携版，免安装。「应用」和「整台电脑」模式可以用，VPN 模式和 OpenVPN 需要安装版。 |
+| [`TunRay_0.3.1_amd64.deb`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.deb), [`TunRay-0.3.1-1.x86_64.rpm`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.x86_64.rpm) | **Linux（测试版）**，适用于 Intel 和 AMD 处理器。arm64 请选 [`_arm64.deb`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64.deb) 或 [`.aarch64.rpm`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.aarch64.rpm)。 |
+| [`TunRay_0.3.1_amd64.AppImage`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.AppImage) | Linux 免安装版。VPN 模式和 OpenVPN 需要 deb 或 rpm。arm64 请选 [`_aarch64.AppImage`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_aarch64.AppImage)。 |
+| [`TunRay_0.3.1_universal.dmg`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_universal.dmg) | **macOS（测试版）**，同时支持 Apple 芯片和 Intel。 |
+| [`SHA256SUMS.txt`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/SHA256SUMS.txt) | 所有文件的校验值，用来核对下载是否完整。 |
 
 也可以用 winget 安装，装的是同一个安装程序：
 

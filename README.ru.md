@@ -63,12 +63,12 @@
 
 | Файл | Что это |
 |---|---|
-| [`TunRay_0.2.11_x64-setup.exe`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.2.11/TunRay_0.2.11_x64-setup.exe) | **Установщик.** Большинству нужен именно он. Заодно он ставит службу, без которой не работает режим VPN. |
-| [`TunRay_0.2.11_x64-portable.zip`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.2.11/TunRay_0.2.11_x64-portable.zip) | Портативная версия, без установки. Режимы «Порты» и «Весь ПК» работают, а для режима VPN и OpenVPN нужен установщик. |
-| `TunRay_<version>_amd64.deb`, `TunRay-<version>-1.x86_64.rpm` | **Linux (бета)** для процессоров Intel и AMD. Для arm64 возьмите `_arm64.deb` или `.aarch64.rpm`. |
-| `TunRay_<version>_amd64.AppImage` | Linux без установки. Для режима VPN и OpenVPN нужен пакет deb или rpm. Для arm64 возьмите `_aarch64.AppImage`. |
-| `TunRay_<version>_universal.dmg` | **macOS (бета)**, одно приложение для Apple silicon и Intel. |
-| `SHA256SUMS.txt` | Контрольные суммы всех файлов, чтобы проверить загрузку. |
+| [`TunRay_0.3.1_x64-setup.exe`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x64-setup.exe) | **Установщик.** Большинству нужен именно он. Заодно он ставит службу, без которой не работает режим VPN. |
+| [`TunRay_0.3.1_x64-portable.zip`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x64-portable.zip) | Портативная версия, без установки. Режимы «Порты» и «Весь ПК» работают, а для режима VPN и OpenVPN нужен установщик. |
+| [`TunRay_0.3.1_amd64.deb`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.deb), [`TunRay-0.3.1-1.x86_64.rpm`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.x86_64.rpm) | **Linux (бета)** для процессоров Intel и AMD. Для arm64 возьмите [`_arm64.deb`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64.deb) или [`.aarch64.rpm`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.aarch64.rpm). |
+| [`TunRay_0.3.1_amd64.AppImage`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.AppImage) | Linux без установки. Для режима VPN и OpenVPN нужен пакет deb или rpm. Для arm64 возьмите [`_aarch64.AppImage`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_aarch64.AppImage). |
+| [`TunRay_0.3.1_universal.dmg`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_universal.dmg) | **macOS (бета)**, одно приложение для Apple silicon и Intel. |
+| [`SHA256SUMS.txt`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/SHA256SUMS.txt) | Контрольные суммы всех файлов, чтобы проверить загрузку. |
 
 Или установите через winget, он скачает тот же установщик:
 

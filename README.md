@@ -102,11 +102,11 @@ to run it on your own PC.
 
 | Your device | Download | Good to know |
 |---|---|---|
-| **Windows 10 or 11**, 64-bit | [`TunRay_0.2.11_x64-setup.exe`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.2.11/TunRay_0.2.11_x64-setup.exe) | **The installer.** Most people want this one. Installs for all users, asks for administrator rights once, and sets up the small service VPN mode needs. |
-| **Windows**, without installing | [`TunRay_0.2.11_x64-portable.zip`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.2.11/TunRay_0.2.11_x64-portable.zip) | Runs from any folder without installing. App ports and Whole PC work, but VPN mode and OpenVPN need the installer. |
-| **Linux** (beta) | Coming in the next release | A deb for Debian and Ubuntu and an rpm for Fedora and openSUSE, both for x86_64 and arm64. |
-| **Linux**, without installing (beta) | Coming in the next release | An AppImage for x86_64 and arm64. App ports and Whole PC work, but VPN mode and OpenVPN need the deb or rpm. |
-| **macOS 13.3 or later** (beta) | Coming in the next release | One app for Apple silicon and Intel. |
+| **Windows 10 or 11**, 64-bit | [`TunRay_0.3.1_x64-setup.exe`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x64-setup.exe) | **The installer.** Most people want this one. Installs for all users, asks for administrator rights once, and sets up the small service VPN mode needs. |
+| **Windows**, without installing | [`TunRay_0.3.1_x64-portable.zip`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x64-portable.zip) | Runs from any folder without installing. App ports and Whole PC work, but VPN mode and OpenVPN need the installer. |
+| **Linux** (beta) | deb: [x86_64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.deb) · [arm64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64.deb)<br>rpm: [x86_64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.x86_64.rpm) · [arm64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.aarch64.rpm) | The deb is for Debian and Ubuntu, the rpm for Fedora and openSUSE. |
+| **Linux**, without installing (beta) | AppImage: [x86_64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.AppImage) · [arm64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_aarch64.AppImage) | App ports and Whole PC work, but VPN mode and OpenVPN need the deb or rpm. |
+| **macOS 13.3 or later** (beta) | [`TunRay_0.3.1_universal.dmg`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_universal.dmg) | One app for Apple silicon and Intel. |
 | **Android 7.0 or later** | [Build it yourself](docs/android.md) | Not in a release yet. |
 
 On Windows you can also use winget, which downloads the same installer:
@@ -167,7 +167,7 @@ servers on a map, with the delay of the fastest one in each.
 <summary><b>Check that a download is genuine</b></summary>
 
 To check a download, compare its hash in PowerShell with
-[`SHA256SUMS.txt`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.2.11/SHA256SUMS.txt):
+[`SHA256SUMS.txt`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/SHA256SUMS.txt):
 
 ```powershell
 Get-FileHash .\TunRay_*_x64-setup.exe -Algorithm SHA256
