@@ -1440,7 +1440,7 @@ const dict: Record<string, string> = {
   "Tests finish sooner": "测试更快完成",
   "The one working server in this list showed up after 2.6 seconds. It took 9.9 before. You can also test several groups at the same time.": "这个列表中唯一可用的服务器在 2.6 秒后出现，以前需要 9.9 秒。你还可以同时测试多个分组。",
   "You choose the countries": "由你选择国家",
-  "When TunRay changes the server by itself, it stays in the countries you allow. These are the ones your servers are in.": "TunRay 自动更换服务器时，只会使用你允许的国家。这里显示的是你的服务器所在的国家。",
+  "When TunRay changes the server by itself, it stays in the countries you allow. The map shows where your servers are, going by their names.": "TunRay 自动更换服务器时，只会使用你允许的国家。地图根据名称显示你的服务器所在位置。",
   "New in TunRay {v}": "TunRay {v} 新功能",
   "Every change": "全部更改",
   "Open its settings": "打开相关设置",

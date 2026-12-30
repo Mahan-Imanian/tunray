@@ -1845,7 +1845,7 @@ export const CSS = `
 .hy .bk-save { display:flex; flex-direction:column; justify-content:space-between; align-items:flex-start; gap:20px; padding:18px 20px 20px; border-radius:6px; border-start-end-radius:18px; background:var(--cell); }
 .hy .bk-save p { margin:0; font-size:13.5px; line-height:21px; color:var(--t2); text-wrap:pretty; }
 .hy .bk-drop { margin-top:2px; display:flex; align-items:center; justify-content:space-between; gap:12px 24px; padding:14px 20px; border-radius:6px 6px 18px 18px; background:var(--cell); color:var(--t2); font-size:13.5px; line-height:20px; transition:background-color .15s; }
-.hy .bk-drop.over { background:var(--pick); color:var(--on-pick); }
+.hy .bk-all.over .bk-drop { background:var(--pick); color:var(--on-pick); }
 .hy .bk-drop .btn { flex:none; color:var(--t1); }
 .hy-dlg.bk-dlg { max-width:460px !important; }
 .bk-file { margin:0; display:flex; flex-direction:column; gap:2px; color:var(--t2); overflow-wrap:anywhere; }

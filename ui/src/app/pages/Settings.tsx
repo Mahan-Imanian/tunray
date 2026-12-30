@@ -1076,7 +1076,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                 <ExternalLink size={14} aria-hidden />
               </button>
             </Row>
-            <Row id="privacy" title={t('Privacy')} desc={t('No analytics and no accounts. Your servers, rules and activity stay on this computer.')}>
+            <Row id="sent" title={t('Privacy')} desc={t('No analytics and no accounts. Your servers, rules and activity stay on this computer.')}>
               <WhatIsSent />
             </Row>
             <Row title={t('Licence')}>
@@ -1106,7 +1106,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
     censorship: settings && (settings.fragment || settings.ff ? t('For every server') : (settings.try_splits ?? true) ? t('Automatic') : t('Off')),
     engine: core ? `Xray ${core.version}` : t('Engine not reached'),
     privacy: t('Save or restore'),
-    keyboard: hotkeys?.toggle || hotkeys?.show ? t('Global shortcuts on') : t('Global shortcuts off'),
+    keyboard: hotkeys && (['toggle', 'show'] as const).some((k) => hotkeys[k] && !hotkeys.refused.includes(k)) ? t('Global shortcuts on') : t('Global shortcuts off'),
     about: t('Version {v}', { v: upd?.current ?? __APP_VERSION__ }),
   }
   const lead: Partial<Record<SettingsPage, string>> = {

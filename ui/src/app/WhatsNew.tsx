@@ -72,7 +72,7 @@ const NEWS: Record<string, () => Part[]> = {
     {
       id: 'countries',
       name: t('You choose the countries'),
-      text: (p) => (p.to.length ? t('When TunRay changes the server by itself, it stays in the countries you allow. These are the ones your servers are in.') : t('When TunRay changes the server by itself, it stays in the countries you allow.')),
+      text: (p) => (p.to.length ? t('When TunRay changes the server by itself, it stays in the countries you allow. The map shows where your servers are, going by their names.') : t('When TunRay changes the server by itself, it stays in the countries you allow.')),
       setting: 'countries',
       show: (p) => <WorldMap {...p} />,
     },

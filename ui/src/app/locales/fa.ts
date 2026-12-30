@@ -1440,7 +1440,7 @@ const dict: Record<string, string> = {
   "Tests finish sooner": "تست‌ها زودتر تمام می‌شوند",
   "The one working server in this list showed up after 2.6 seconds. It took 9.9 before. You can also test several groups at the same time.": "تنها سرور سالم این فهرست بعد از 2.6 ثانیه پیدا شد. قبلاً 9.9 ثانیه طول می‌کشید. می‌توانید چند گروه را هم هم‌زمان تست کنید.",
   "You choose the countries": "کشورها را شما انتخاب می‌کنید",
-  "When TunRay changes the server by itself, it stays in the countries you allow. These are the ones your servers are in.": "وقتی TunRay خودش سرور را عوض می‌کند، در کشورهایی می‌ماند که اجازه داده‌اید. این‌ها کشورهای سرورهای شما هستند.",
+  "When TunRay changes the server by itself, it stays in the countries you allow. The map shows where your servers are, going by their names.": "وقتی TunRay خودش سرور را عوض می‌کند، در کشورهایی می‌ماند که اجازه داده‌اید. نقشه جای سرورهای شما را از روی نامشان نشان می‌دهد.",
   "New in TunRay {v}": "تازه‌های TunRay {v}",
   "Every change": "همهٔ تغییرات",
   "Open its settings": "باز کردن تنظیمات آن",

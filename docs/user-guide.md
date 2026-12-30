@@ -917,7 +917,7 @@ a reset or a reinstall.
   Windows account and can't be read elsewhere. Those servers ask for them
   again after a restore. It also leaves out the local-port password, test
   results and the connection mode.
-- To restore, drop the file on the page or click **Choose a file…**. TunRay
+- To restore, drop the file on the Backup section or click **Choose a file…**. TunRay
   shows when it was saved and how many servers, subscriptions and rules it
   holds, next to what you have now. Nothing changes until you confirm.
 - **Add to my list** brings in only what you don't have yet. **Replace my

@@ -160,10 +160,26 @@ export function BackupPanel({ ctx, rules, onRestored }: { ctx: PageCtx; rules: n
     ...(now.rules ? [[t('Rules'), now.rules] as [string, ReactNode]] : []),
     [t('Settings'), t('Included')],
   ]
-  const holdsFiles = (e: DragEvent) => !disabled && e.dataTransfer.types.includes('Files')
+  const holdsFiles = (e: DragEvent) => e.dataTransfer.types.includes('Files')
 
   return (
     <>
+      <div
+        className={over ? 'bk-all over' : 'bk-all'}
+        onDragOver={(e) => {
+          if (!holdsFiles(e)) return
+          e.preventDefault()
+          setOver(!disabled)
+        }}
+        onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setOver(false)}
+        onDrop={(e) => {
+          setOver(false)
+          if (!holdsFiles(e)) return
+          e.preventDefault()
+          const files = [...e.dataTransfer.files]
+          if (!disabled) void picked(files.find((f) => /\.json$/i.test(f.name)) ?? files[0])
+        }}
+      >
       <div className="bk" id="set-backup">
         <div className="bk-stage">
           <dl className="bk-paper">
@@ -186,22 +202,7 @@ export function BackupPanel({ ctx, rules, onRestored }: { ctx: PageCtx; rules: n
           </button>
         </div>
       </div>
-      <div
-        className={`bk-drop${over ? ' over' : ''}`}
-        id="set-restore"
-        onDragOver={(e) => {
-          if (!holdsFiles(e)) return
-          e.preventDefault()
-          setOver(true)
-        }}
-        onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setOver(false)}
-        onDrop={(e) => {
-          setOver(false)
-          if (!holdsFiles(e)) return
-          e.preventDefault()
-          void picked(e.dataTransfer.files[0])
-        }}
-      >
+      <div className="bk-drop" id="set-restore">
         <span>{t('Have a backup? Drop the file here. You see what it holds before anything changes.')}</span>
         <button type="button" className="btn ghost" disabled={disabled} onClick={() => picker.current?.click()}>
           {busy === 'restore' && <Loader2 size={14} className="animate-spin" aria-hidden />}
@@ -218,6 +219,7 @@ export function BackupPanel({ ctx, rules, onRestored }: { ctx: PageCtx; rules: n
             void picked(f)
           }}
         />
+      </div>
       </div>
       <Dialog open={asking} onOpenChange={setAsking}>
         <DialogContent className={`hy-dlg bk-dlg${dark}`}>
