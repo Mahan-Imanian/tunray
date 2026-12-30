@@ -32,6 +32,8 @@ object Prefs {
     val welcomed = MutableStateFlow(false)
     val onOpen = MutableStateFlow(OnOpen.Nothing)
     val autoUpdate = MutableStateFlow(true)
+    /** What each step of a WARP search usually takes here, in ms. */
+    internal val warpPace = MutableStateFlow(WarpPace.Guess)
 
     fun load(context: Context) {
         p = context.getSharedPreferences("app", Context.MODE_PRIVATE)
@@ -45,6 +47,7 @@ object Prefs {
         welcomed.value = p.getBoolean("welcomed", false)
         onOpen.value = enumOf(p.getString("onOpen", null), OnOpen.Nothing)
         autoUpdate.value = p.getBoolean("autoUpdate", true)
+        warpPace.value = p.getString("warpPace", null)?.split(',')?.mapNotNull { it.toLongOrNull() }?.takeIf { it.size == WarpSteps.size } ?: WarpPace.Guess
     }
 
     var lang: String?
@@ -75,6 +78,7 @@ object Prefs {
     fun setHoldTraffic(on: Boolean) = save(holdTraffic, on) { putBoolean("holdTraffic", on) }
     fun set(open: OnOpen) = save(onOpen, open) { putString("onOpen", open.name) }
     fun setAutoUpdate(on: Boolean) = save(autoUpdate, on) { putBoolean("autoUpdate", on) }
+    fun learnWarp(times: WarpTimes) = WarpPace.learn(warpPace.value, times).let { pace -> save(warpPace, pace) { putString("warpPace", pace.joinToString(",")) } }
     fun setWelcomed() = save(welcomed, true) { putBoolean("welcomed", true) }
 
     private fun <T> save(flow: MutableStateFlow<T>, value: T, write: SharedPreferences.Editor.() -> Unit) {

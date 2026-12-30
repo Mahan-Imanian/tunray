@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.tunray.android.Pick
 import app.tunray.android.R
+import app.tunray.android.WarpSteps
 import app.tunray.android.engine.Engine
 import app.tunray.android.engine.Snapshot
 import app.tunray.android.engine.WarpScan
@@ -54,8 +55,6 @@ import app.tunray.android.speed
 import app.tunray.android.t
 import kotlinx.coroutines.delay
 
-internal val WarpSteps = listOf("keys", "search", "confirm", "upload")
-
 /** Looks for a WARP connection that works here, shows every try as it happens, and adds what it finds. [byHand] is the other way to set it up. */
 @Composable
 fun WarpButton(model: AppModel, s: Snapshot, modifier: Modifier = Modifier, byHand: (() -> Unit)? = null, onDone: (() -> Unit)? = null) {
@@ -64,6 +63,7 @@ fun WarpButton(model: AppModel, s: Snapshot, modifier: Modifier = Modifier, byHa
     var mine by rememberSaveable { mutableStateOf(last?.running == true) }
     if (last?.running == true) mine = true
     val scan = last.takeIf { mine }
+    val times by Engine.warpTimes.collectAsState()
     val feel = rememberFeel()
     val open = scan?.lanes.orEmpty().count { it.bestMs != null }
     val felt = remember { intArrayOf(open) }
@@ -76,7 +76,7 @@ fun WarpButton(model: AppModel, s: Snapshot, modifier: Modifier = Modifier, byHa
         Engine.request("scan_warp")
     }
     Column(modifier, Arrangement.spacedBy(12.dp)) {
-        WarpTunnel(scan)
+        WarpBoard(scan, times = times)
         AnimatedContent(
             if (scan?.running == true) "run" else scan?.stage.orEmpty(), label = "warp",
             transitionSpec = { (fadeIn(tween(200, 80)) togetherWith fadeOut(tween(100))) using SizeTransform(false) { _, _ -> tween(260, easing = Ease) } },
@@ -162,7 +162,7 @@ internal fun TellWarp(model: AppModel) {
     }
 }
 
-private fun wayName(lane: String) = when (lane) {
+internal fun wayName(lane: String) = when (lane) {
     "wireguard" -> "WireGuard"
     "http2" -> "HTTP/2"
     else -> "HTTP/3"

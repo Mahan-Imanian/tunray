@@ -388,5 +388,19 @@
   "Getting keys": "Получаем ключи",
   "Searching": "Ищем",
   "Checking the best": "Проверяем лучшие",
-  "Testing data": "Проверяем данные"
+  "Testing data": "Проверяем данные",
+  "About {n} s left": "Ещё около {n} с",
+  "A few seconds left": "Ещё пара секунд",
+  "Longer than usual": "Дольше обычного",
+  "Found in {n} s": "Найдено за {n} с",
+  "Found": "Найдено",
+  "Nothing got through": "Ничего не прошло",
+  "Usually takes": "Обычно занимает",
+  "About {n} s": "Около {n} с",
+  "{n} addresses tried, {ok} answered": "Проверено адресов: {n}, ответили: {ok}",
+  "Up to {n} at once over 3 protocols": "До {n} сразу по 3 протоколам",
+  "Keys": "Ключи",
+  "Check": "Отбор",
+  "Data": "Данные",
+  "{n} tried": "Проверено: {n}"
 }

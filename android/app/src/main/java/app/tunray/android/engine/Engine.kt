@@ -3,6 +3,9 @@
 
 package app.tunray.android.engine
 
+import app.tunray.android.Prefs
+import app.tunray.android.next
+import app.tunray.android.WarpTimes
 import android.content.Context
 import android.system.Os
 import app.tunray.android.App
@@ -39,6 +42,8 @@ import kotlinx.serialization.json.put
 class EngineError(message: String) : Exception(message)
 
 object Engine {
+    /** How long the steps of the last WARP search took. */
+    val warpTimes = MutableStateFlow<WarpTimes?>(null)
     val state = MutableStateFlow(Snapshot())
     val ready = MutableStateFlow(false)
     /** The engine's settings as it sent them. Saved back whole, so fields this app doesn't know survive. */
@@ -181,6 +186,8 @@ object Engine {
             }
             "warp_scan" -> {
                 val scan: WarpScan = json.decodeFromJsonElement(e.getValue("scan"))
+                warpTimes.update { it.next(scan, System.currentTimeMillis()) }
+                if (scan.stage == "done" && !scan.background) warpTimes.value?.let { Prefs.learnWarp(it) }
                 state.update { it.copy(warpScan = scan) }
             }
             "server_moved" -> moved.tryEmit(e.getValue("from").jsonPrimitive.content to e.getValue("to").jsonPrimitive.content)

@@ -172,7 +172,7 @@ class MotionTest {
     }
 
     @Test
-    fun `every try lays a panel and the first answer stands in the way out`() {
+    fun `every try fills a square of its protocol`() {
         compose.mainClock.autoAdvance = false
         var tries by mutableStateOf(0)
         val began = System.currentTimeMillis() - 5_000

@@ -384,5 +384,19 @@
   "Getting keys": "گرفتن کلید",
   "Searching": "در حال جستجو",
   "Checking the best": "بررسی بهترین‌ها",
-  "Testing data": "تست داده"
+  "Testing data": "تست داده",
+  "About {n} s left": "حدود {n} ثانیه مانده",
+  "A few seconds left": "چند ثانیه مانده",
+  "Longer than usual": "کمی بیشتر از معمول",
+  "Found in {n} s": "در {n} ثانیه پیدا شد",
+  "Found": "پیدا شد",
+  "Nothing got through": "هیچ راهی باز نبود",
+  "Usually takes": "معمولا طول میکشد",
+  "About {n} s": "حدود {n} ثانیه",
+  "{n} addresses tried, {ok} answered": "{n} آدرس امتحان شد، {ok} جواب داد",
+  "Up to {n} at once over 3 protocols": "تا {n} آدرس همزمان با ۳ پروتکل",
+  "Keys": "کلید",
+  "Check": "بررسی",
+  "Data": "داده",
+  "{n} tried": "{n} امتحان شد"
 }

@@ -340,4 +340,23 @@ class LogicTest {
         val shown = quickOf(many, setOf("de1")).map { it.id }
         assertEquals(listOf("de2", "nl", "fi"), shown)
     }
+
+    @Test fun `a WARP search times its steps and learns from them`() {
+        fun scan(stage: String) = app.tunray.android.engine.WarpScan(stage, startedAt = 100)
+        var times: WarpTimes? = null
+        for ((stage, at) in listOf("keys" to 100L, "search" to 1_100L, "search" to 2_000L, "confirm" to 5_100L, "upload" to 9_100L, "done" to 12_100L, "done" to 20_000L)) times = times.next(scan(stage), at)
+        assertEquals(listOf(1_000L, 4_000L, 4_000L, 3_000L), List(4) { times!!.took(it) })
+        assertEquals(listOf(2_000L, 6_000L, 6_500L, 5_500L), WarpPace.learn(WarpPace.Guess, times!!))
+        val back = WarpTimes(100, listOf(100, 1_100, 0, 0)).after(scan("keys"), 9_000)
+        assertEquals("it went back for new keys", listOf(9_000L, 0L, 0L, 0L), back.began)
+        assertEquals("a step nobody saw teaches nothing", WarpPace.Guess, WarpPace.learn(WarpPace.Guess, WarpTimes(1, listOf(0, 5, 6, 7), 9)))
+    }
+
+    @Test fun `the time left only goes down within a step`() {
+        val left = (0L..30_000 step 500).map { WarpPace.left(WarpPace.Guess, 1, it) }
+        assertEquals(left.sortedDescending(), left)
+        assertEquals(30, WarpPace.round(WarpPace.Guess.sum()))
+        assertEquals(null, WarpPace.round(1_000))
+        assertTrue((0L..60_000 step 500).all { WarpPace.part(8_000, it) < 1f })
+    }
 }

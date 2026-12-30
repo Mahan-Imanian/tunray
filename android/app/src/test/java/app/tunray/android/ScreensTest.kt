@@ -270,27 +270,42 @@ class ScreensTest(private val name: String, private val size: String, private va
         shot("rules-off") { RulesContent(model, Routing(mode = "global"), presets, AppMode.All, 0) }
     }
 
-    @Test fun warpScan() = sheet("warp-scan") {
-        val lanes = listOf(
-            WarpLane("wireguard", List(19) { it % 4 == 1 || it == 9 }, 96),
-            WarpLane("http2", List(12) { it == 7 }, 188),
-            WarpLane("http3", List(8) { false }),
-        )
-        Sheet({}, t("Free WARP from Cloudflare")) {
-            WarpButton(model, Snapshot(warpScan = WarpScan("search", lanes = lanes, startedAt = System.currentTimeMillis() - 14_000)), androidx.compose.ui.Modifier.padding(horizontal = 16.dp))
+    @Test fun warpScan() {
+        val at = System.currentTimeMillis() - 5_400
+        app.tunray.android.engine.Engine.warpTimes.value = WarpTimes(at, listOf(at, at + 1_200, 0, 0))
+        sheet("warp-scan") {
+            val lanes = listOf(
+                WarpLane("wireguard", List(19) { it % 4 == 1 || it == 9 }, 96),
+                WarpLane("http2", List(12) { it == 7 }, 188),
+                WarpLane("http3", List(8) { false }),
+            )
+            Sheet({}, t("Free WARP from Cloudflare")) {
+                WarpButton(model, Snapshot(warpScan = WarpScan("search", lanes = lanes, startedAt = at)), androidx.compose.ui.Modifier.padding(horizontal = 16.dp))
+            }
         }
     }
 
-    @Test fun warpConfirm() = sheet("warp-confirm") {
-        val lanes = listOf(WarpLane("wireguard", List(19) { it % 4 == 1 }, 96), WarpLane("http2", List(12) { it == 7 }, 188), WarpLane("http3", List(8) { false }))
-        Sheet({}, t("Free WARP from Cloudflare")) {
-            WarpButton(model, Snapshot(warpScan = WarpScan("confirm", lanes = lanes, startedAt = System.currentTimeMillis() - 31_000)), androidx.compose.ui.Modifier.padding(horizontal = 16.dp))
+    @Test fun warpConfirm() {
+        val at = System.currentTimeMillis() - 11_000
+        app.tunray.android.engine.Engine.warpTimes.value = WarpTimes(at, listOf(at, at + 1_200, at + 6_900, 0))
+        sheet("warp-confirm") {
+            val lanes = listOf(WarpLane("wireguard", List(19) { it % 4 == 1 }, 96), WarpLane("http2", List(12) { it == 7 }, 188), WarpLane("http3", List(8) { false }))
+            Sheet({}, t("Free WARP from Cloudflare")) {
+                WarpButton(model, Snapshot(warpScan = WarpScan("confirm", lanes = lanes, startedAt = at)), androidx.compose.ui.Modifier.padding(horizontal = 16.dp))
+            }
         }
     }
 
     @Test fun warpFailed() = sheet("warp-failed") {
         app.tunray.android.ui.Sheet({}, t("Free WARP from Cloudflare")) {
-            app.tunray.android.ui.WarpTunnel(WarpScan("failed", lanes = listOf(WarpLane("wireguard", List(30) { false }), WarpLane("http2", List(30) { false }), WarpLane("http3", List(30) { false }))), androidx.compose.ui.Modifier.padding(horizontal = 16.dp))
+            app.tunray.android.ui.WarpBoard(WarpScan("failed", lanes = listOf(WarpLane("wireguard", List(30) { false }), WarpLane("http2", List(30) { false }), WarpLane("http3", List(30) { false }))), androidx.compose.ui.Modifier.padding(horizontal = 16.dp))
+        }
+    }
+
+    @Test fun warpDone() = sheet("warp-done") {
+        val lanes = listOf(WarpLane("wireguard", List(19) { it % 4 == 1 }, 96), WarpLane("http2", List(12) { it == 7 }, 188), WarpLane("http3", List(8) { false }))
+        Sheet({}, t("Free WARP from Cloudflare")) {
+            app.tunray.android.ui.WarpBoard(WarpScan("done", lanes = lanes, startedAt = 1), androidx.compose.ui.Modifier.padding(horizontal = 16.dp), WarpTimes(1, listOf(1, 1_201, 6_901, 13_301), 18_401))
         }
     }
 

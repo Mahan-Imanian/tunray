@@ -81,9 +81,11 @@ Android asks you to allow installs from the app you open the APK with.
 For Cloudflare WARP, open **Add servers** and pick **Free WARP from
 Cloudflare**. The first screen offers the same when you have no servers yet.
 Choose **Scan automatically** or **Set it up by hand**.
-The search is drawn as a tunnel being built towards Cloudflare. Every address it
-tries lays a panel in the wall, a teal one when it answered. The way out comes
-closer with each step, and the fastest answer stands in it.
+While it looks, the panel says about how long is left, learned from the searches
+on your phone. Four steps fill in turn: keys, search, check and data, and each
+says how long it took. Below, WireGuard, HTTP/2 and HTTP/3 are tried at once.
+Every address is a square that fills when it answered, and the fastest protocol
+stands out.
 You can close the panel: the search goes
 on, Home shows it, and a message tells you how it ended. When a WARP server
 doesn't connect and TunRay looks for another way in by itself, Home shows that

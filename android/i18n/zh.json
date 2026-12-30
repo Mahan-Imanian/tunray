@@ -384,5 +384,19 @@
   "Getting keys": "获取密钥",
   "Searching": "正在搜索",
   "Checking the best": "检查最佳连接",
-  "Testing data": "测试数据"
+  "Testing data": "测试数据",
+  "About {n} s left": "约剩 {n} 秒",
+  "A few seconds left": "还剩几秒",
+  "Longer than usual": "比平时久一些",
+  "Found in {n} s": "用时 {n} 秒找到",
+  "Found": "已找到",
+  "Nothing got through": "全部未连通",
+  "Usually takes": "通常需要",
+  "About {n} s": "约 {n} 秒",
+  "{n} addresses tried, {ok} answered": "已尝试 {n} 个地址,{ok} 个有响应",
+  "Up to {n} at once over 3 protocols": "3 种协议同时尝试,最多 {n} 个",
+  "Keys": "密钥",
+  "Check": "检查",
+  "Data": "数据",
+  "{n} tried": "已尝试 {n} 个"
 }
