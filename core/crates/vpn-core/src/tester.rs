@@ -444,6 +444,15 @@ impl Turns {
     }
 }
 
+/// Whether a connect ran since `hold` was last looked at. Waits for one that still runs.
+async fn disturbed(hold: &mut tokio::sync::watch::Receiver<bool>) -> bool {
+    if !*hold.borrow() && !hold.has_changed().unwrap_or(false) {
+        return false;
+    }
+    let _ = hold.wait_for(|h| !*h).await;
+    true
+}
+
 /// `measure_delay` with a second try: beside the first when that stays silent, or in a new turn when it fails, so
 /// servers not tried yet go first.
 async fn measure_eager(client: &reqwest::Client, opts: &TestOptions, turn: Turn<'_>, turns: &Turns) -> Result<u32, String> {
@@ -672,10 +681,24 @@ pub(crate) async fn pass(
             let turns = &turns;
             async move {
                 let Some(turn) = turns.take().await else { return TestResult { id, outcome: Outcome::Cancelled, via_vpn: false, country: None } };
-                if let Some(mut hold) = opts.hold.clone() {
+                let mut hold = opts.hold.clone();
+                if let Some(hold) = &mut hold {
                     let _ = tokio::select! { r = hold.wait_for(|h| !*h) => r.map(|_| ()), _ = cancel.cancelled() => Ok(()) };
+                    hold.mark_unchanged();
                 }
-                let (outcome, country) = tokio::select! { o = probe(port, &creds, &opts, turn, turns, checks) => o, _ = cancel.cancelled() => (Outcome::Cancelled, None) };
+                let tried = async {
+                    let r = probe(port, &creds, &opts, turn, turns, checks).await;
+                    // A connect changes routes and DNS, so a server that failed meanwhile gets a fresh try. Other tests
+                    // have their own second round.
+                    if let (true, Outcome::Failed { .. }, Some(hold)) = (opts.eager, &r.0, &mut hold)
+                        && disturbed(hold).await
+                        && let Some(turn) = turns.take().await
+                    {
+                        return probe(port, &creds, &opts, turn, turns, checks).await;
+                    }
+                    r
+                };
+                let (outcome, country) = tokio::select! { o = tried => o, _ = cancel.cancelled() => (Outcome::Cancelled, None) };
                 TestResult { id, outcome, via_vpn: false, country }
             }
         })
@@ -1433,6 +1456,24 @@ mod speed_tests {
         let turn = turns.take().await.unwrap();
         let ms = super::measure_eager(&client(), &opts, turn, &turns).await.unwrap();
         assert!((700..2000).contains(&ms), "{ms}");
+    }
+
+    #[tokio::test]
+    async fn a_connect_during_a_try_earns_a_fresh_one() {
+        let (tx, mut rx) = tokio::sync::watch::channel(false);
+        assert!(!super::disturbed(&mut rx).await);
+        // It started and ended during the try.
+        tx.send(true).unwrap();
+        tx.send(false).unwrap();
+        assert!(super::disturbed(&mut rx).await);
+        assert!(!super::disturbed(&mut rx).await);
+        // It still runs, so the fresh try waits for it.
+        tx.send(true).unwrap();
+        let end = async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            tx.send(false).unwrap();
+        };
+        assert!(tokio::join!(super::disturbed(&mut rx), end).0);
     }
 
     #[test]
