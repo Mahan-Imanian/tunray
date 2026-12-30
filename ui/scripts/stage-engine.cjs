@@ -16,9 +16,11 @@ function build(triple) {
 }
 
 if (process.platform === 'win32') {
-  const out = build()
+  const host = `${process.arch === 'arm64' ? 'aarch64' : 'x86_64'}-pc-windows-msvc`
+  const triple = process.env.TAURI_ENV_TARGET_TRIPLE || host
+  const out = build(triple === host ? undefined : triple)
   fs.mkdirSync(stage, { recursive: true })
-  for (const bin of bins) fs.copyFileSync(path.join(out, `${bin}.exe`), path.join(stage, `${bin}-x86_64-pc-windows-msvc.exe`))
+  for (const bin of bins) fs.copyFileSync(path.join(out, `${bin}.exe`), path.join(stage, `${bin}-${triple}.exe`))
 } else {
   // The packages take everything from one folder: /usr/libexec/tunray on Linux, Contents/Resources/engine on macOS.
   const mac = process.platform === 'darwin'
