@@ -31,7 +31,7 @@ versions may change behaviour and settings.
 - Settings has a new layout. Every section is on one page that scrolls from **General** to **About**, and the list beside it follows along and shows what each section is set to. A click on a section glides there, and the mark in the list moves with the page. **Connection** shows which apps each mode covers, the local ports show the whole address, and longer explanations are behind an **i**. Language, theme and startup are under **General**, the diagnostics report is under **Engine**, and backup is under **Privacy and backup**.
 - Switches, choices, sliders, fields and buttons have a new look, the same everywhere in the app. The options of a choice are joined buttons, and the picked one is filled and rounder.
 - With no servers yet, **Servers** has one field for links and subscription addresses. A map beside it shows your country, and the countries named in the links you paste, before you add them. WARP, import from another app, and files, QR codes or your phone are below the field.
-- The mode picker in the sidebar shows how many apps each mode covers and names them below.
+- The sidebar shows the mode in use and which apps it covers. A click opens all three modes, each with the apps it covers.
 - The search window (**Ctrl+K**) stays in place while you type, shows each server's delay and country when known, and matches words instead of loose letters.
 
 ### Fixed

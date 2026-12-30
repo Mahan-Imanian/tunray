@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
-import { useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react'
-import { AlertTriangle, ArrowDown, ArrowUp, Power, ShieldAlert, X } from 'lucide-react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
+import { AlertTriangle, ArrowDown, ArrowUp, Check, ChevronsUpDown, Monitor, Plug, Power, ShieldAlert, ShieldCheck, X } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { arrows, ReachGlyph, StateGlyph } from './controls'
+import { StateGlyph } from './controls'
 import { useDark } from './theme'
 import { SessionClock } from './SessionClock'
 import { ms, rate, size, t } from './i18n'
@@ -66,6 +66,7 @@ function ConflictRow({ conflicts, rail }: { conflicts: Conflict[]; rail?: boolea
   )
 }
 
+const MODE_ICON = { ports: Plug, system: Monitor, vpn: ShieldCheck }
 const MODES: Mode[] = ['ports', 'system', 'vpn']
 // Getters, so the names follow the language picked after this module loads.
 const MODE_SHORT: Record<Mode, string> = {
@@ -86,43 +87,41 @@ const REACH: Record<Mode, () => string> = {
   vpn: () => t('Every app, games too'),
 }
 
-/** Each mode reaches more apps than the one before it, which its glyph and the line below the names show. */
-function ModePicker({ mode, disabled, onMode }: { mode: Mode; disabled: boolean; onMode: (m: Mode) => void }) {
-  const items = MODES.map((value) => ({ value, label: MODE_SHORT[value] }))
-  return (
-    <div className="reach" aria-disabled={disabled || undefined}>
-      <div className="reach-row" role="radiogroup" aria-label={t('Who uses the connection')} style={{ '--at': MODES.indexOf(mode) } as CSSProperties}>
-        <span className="reach-on" aria-hidden />
-        {items.map(({ value, label }) => (
-          <button key={value} type="button" data-v={value} role="radio" aria-checked={mode === value} aria-label={`${MODE_LABEL[value]}. ${REACH[value]()}`} title={MODE_LABEL[value]} tabIndex={mode === value ? 0 : -1} disabled={disabled} onClick={() => mode !== value && onMode(value)} onKeyDown={(e) => arrows(e, items, mode, onMode)}>
-            <ReachGlyph mode={value} />
-            <span>{label}</span>
-          </button>
-        ))}
-      </div>
-      <p className="reach-who" aria-hidden>
-        {REACH[mode]()}
-      </p>
-    </div>
-  )
-}
-
-/** The narrow sidebar's way to change who uses the connection. */
-function ModeMenu({ mode, disabled, onMode }: { mode: Mode; disabled: boolean; onMode: (m: Mode) => void }) {
+/** The mode in use, and a menu of all three with what each covers. The narrow sidebar has room for the name only. */
+function ModeMenu({ mode, disabled, onMode, narrow }: { mode: Mode; disabled: boolean; onMode: (m: Mode) => void; narrow?: boolean }) {
   const dark = useDark()
+  const Icon = MODE_ICON[mode]
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<button type="button" className="cm-mode" disabled={disabled} aria-label={`${t('Who uses the connection')}: ${MODE_LABEL[mode]}`} title={MODE_LABEL[mode]} />}>
-        <ReachGlyph mode={mode} size={18} />
-        <span>{MODE_SHORT[mode]}</span>
+      <DropdownMenuTrigger render={<button type="button" className={narrow ? 'cm-mode' : 'cm-who'} disabled={disabled} aria-label={`${t('Who uses the connection')}: ${MODE_LABEL[mode]}`} title={narrow ? MODE_LABEL[mode] : undefined} />}>
+        <Icon size={narrow ? 16 : 20} aria-hidden />
+        {narrow ? (
+          <span>{MODE_SHORT[mode]}</span>
+        ) : (
+          <>
+            <span>
+              <b>{MODE_LABEL[mode]}</b>
+              <small>{REACH[mode]()}</small>
+            </span>
+            <ChevronsUpDown size={16} className="go" aria-hidden />
+          </>
+        )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent className={`hy-menu${dark}`} side="inline-end" align="end" sideOffset={8}>
+      <DropdownMenuContent className={`hy-menu who-menu${dark}`} side={narrow ? 'inline-end' : 'top'} align={narrow ? 'end' : 'start'} sideOffset={8}>
         <DropdownMenuRadioGroup value={mode} onValueChange={(m) => m !== mode && onMode(m as Mode)}>
-          {MODES.map((m) => (
-            <DropdownMenuRadioItem key={m} value={m} closeOnClick>
-              <ReachGlyph mode={m} size={16} /> {MODE_LABEL[m]}
-            </DropdownMenuRadioItem>
-          ))}
+          {MODES.map((m) => {
+            const I = MODE_ICON[m]
+            return (
+              <DropdownMenuRadioItem key={m} value={m} closeOnClick>
+                <I size={20} aria-hidden />
+                <span>
+                  <b>{MODE_LABEL[m]}</b>
+                  <small>{REACH[m]()}</small>
+                </span>
+                {m === mode && <Check size={18} aria-hidden />}
+              </DropdownMenuRadioItem>
+            )
+          })}
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -269,7 +268,7 @@ export function ConnModule(p: {
         <ConflictRow rail conflicts={p.conflicts} />
         {head}
         {server && <span className="cm-where" title={where}>{server.name}</span>}
-        <ModeMenu mode={mode} disabled={p.disabled || phase === 'connecting' || blocked} onMode={p.onMode} />
+        <ModeMenu mode={mode} disabled={p.disabled || phase === 'connecting' || blocked} narrow onMode={p.onMode} />
         <button
           className={`cm-btn ${phase === 'on' ? 'stop' : phase === 'connecting' ? 'busy' : 'go'}`}
           aria-label={label}
@@ -323,7 +322,7 @@ export function ConnModule(p: {
         </ol>
         {p.traffic && phase === 'on' && !p.linkLost && <LiveMeter on traffic={p.traffic} />}
       </div>
-      <ModePicker mode={mode} disabled={p.disabled || phase === 'connecting' || blocked} onMode={p.onMode} />
+      <ModeMenu mode={mode} disabled={p.disabled || phase === 'connecting' || blocked} onMode={p.onMode} />
       {phase === 'on' ? (
         <button className="cm-btn stop" onClick={p.onDisconnect} disabled={p.linkLost}>
           <Power size={15} aria-hidden />

@@ -3,13 +3,12 @@
 
 import { useId, type KeyboardEvent, type ReactNode } from 'react'
 import { motion } from 'motion/react'
-import type { Mode } from './types'
 
 const SPRING = { type: 'spring' as const, visualDuration: 0.25, bounce: 0.1 }
 
 type Item<T extends string> = { value: T; label: ReactNode; count?: number; tone?: 'error' }
 
-export function arrows<T extends string>(e: KeyboardEvent, items: Item<T>[], value: T, onChange: (v: T) => void) {
+function arrows<T extends string>(e: KeyboardEvent, items: Item<T>[], value: T, onChange: (v: T) => void) {
   if (!['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown'].includes(e.key)) return
   e.preventDefault()
   const i = items.findIndex((x) => x.value === value)
@@ -62,18 +61,6 @@ export function Choice<T extends string>({ items, value, onChange, label, disabl
         </button>
       ))}
     </div>
-  )
-}
-
-/** Nine apps, with those a mode reaches filled in. */
-export function ReachGlyph({ mode, size = 20 }: { mode: Mode; size?: number }) {
-  const lit = { ports: 1, system: 6, vpn: 9 }[mode]
-  return (
-    <svg className="reach-g" width={size} height={size} viewBox="0 0 20 20" fill="currentColor" aria-hidden>
-      {Array.from({ length: 9 }, (_, i) => (
-        <rect key={i} x={1 + (i % 3) * 6.5} y={14 - Math.floor(i / 3) * 6.5} width="5" height="5" rx="1.5" className={i < lit ? undefined : 'no'} />
-      ))}
-    </svg>
   )
 }
 

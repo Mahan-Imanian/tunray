@@ -1737,22 +1737,28 @@ export const CSS = `
   .hy .btn:disabled, .hy .cm-btn:disabled { color:GrayText; border-color:GrayText; }
 }
 
-/* How many apps each mode reaches. */
-.hy .reach { padding:4px; border-radius:16px; background:var(--cell); box-shadow:inset 0 0 0 1px var(--hair-row); }
-.hy .reach-row { position:relative; display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); }
-.hy .reach-on { position:absolute; inset-block:0; inset-inline-start:0; width:calc(100% / 3); border-radius:12px; background:var(--pick); transform:translateX(calc(var(--at) * 100%)); transition:transform .32s var(--md-ease-emph); }
-:root[dir=rtl] .hy .reach-on { transform:translateX(calc(var(--at) * -100%)); }
-.hy .reach-row button { position:relative; min-width:0; height:56px; padding:0 1px; border:0; border-radius:12px; background:none; color:var(--t2); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; font-size:12px; line-height:14px; font-weight:500; white-space:nowrap; cursor:pointer; transition:color .2s; }
-:root:not([dir=rtl]) .hy .reach-row button { letter-spacing:-.02em; }
-.hy .reach-row button:hover:not(:disabled) { color:var(--t1); }
-.hy .reach-row button[aria-checked=true], .hy .reach-row button[aria-checked=true]:hover { color:var(--on-pick); font-weight:600; }
-.hy .reach-row button:focus-visible { outline:2px solid var(--t1); outline-offset:-2px; }
-.hy .reach-row button:disabled { cursor:default; }
-.hy .reach[aria-disabled] .reach-row { opacity:.5; }
-.hy .reach-who { margin:0; padding:7px 6px 5px; text-align:center; font-size:12px; line-height:16px; color:var(--t2); }
-.reach-g { flex:none; }
-.reach-g .no { opacity:.26; }
-@media (max-height: 700px) { .hy .reach-who { display:none; } .hy .reach-row button { height:48px; gap:4px; } }
+/* Who uses the connection. */
+.hy .cm-who { width:100%; min-height:58px; padding:9px 12px; border:0; border-radius:16px; background:var(--cell); color:var(--t1); display:flex; align-items:center; gap:10px; text-align:start; cursor:pointer; transition:background-color .15s; }
+.hy .cm-who:hover:not(:disabled), .hy .cm-who[data-popup-open] { background:var(--cell-h); }
+.hy .cm-who:focus-visible { outline:2px solid var(--t1); outline-offset:-2px; }
+.hy .cm-who:disabled { cursor:default; opacity:.6; }
+.hy .cm-who > svg { flex:none; color:var(--t2); }
+.hy .cm-who > .go { color:var(--t3); }
+.hy .cm-who > span, .who-menu [role=menuitemradio] > span:has(b) { flex:1; min-width:0; }
+.hy .cm-who b, .who-menu b { display:block; font-size:14px; line-height:20px; font-weight:600; }
+.hy .cm-who small, .who-menu small { display:block; font-size:12px; line-height:17px; font-weight:400; color:var(--t2); }
+.hy-menu.who-menu { width:300px; padding:6px !important; border-radius:20px !important; }
+.who-menu [role=group] { display:grid; gap:2px; }
+.hy-menu.who-menu [role=menuitemradio] { height:auto; min-height:62px; padding:10px 14px; border-radius:4px; background:var(--cell); display:flex; gap:14px; align-items:center; white-space:normal; }
+.hy-menu.who-menu [role=menuitemradio]:first-child { border-start-start-radius:14px; border-start-end-radius:14px; }
+.hy-menu.who-menu [role=menuitemradio]:last-child { border-end-start-radius:14px; border-end-end-radius:14px; }
+.hy-menu.who-menu [role=menuitemradio][data-highlighted] { background:var(--cell-h); }
+.hy-menu.who-menu [role=menuitemradio][aria-checked=true] { background:var(--pick); color:var(--on-pick); border-radius:14px; }
+.who-menu [role=menuitemradio] svg { flex:none; width:20px; height:20px; color:var(--t2); }
+.who-menu [role=menuitemradio][aria-checked=true] :is(svg, small) { color:inherit; }
+.who-menu [data-slot=dropdown-menu-radio-item-indicator] { display:none; }
+:root[dir=rtl] .hy .cm-who small { font-size:11.5px; letter-spacing:-.01em; }
+@media (max-height: 700px) { .hy .cm-who { min-height:50px; padding-block:6px; } }
 
 /* Servers, until there is one. */
 .hy .fr { flex:1; min-height:0; container-type:inline-size; border-top:1px solid var(--line); }

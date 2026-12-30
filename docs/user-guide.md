@@ -398,7 +398,7 @@ version.
 
 ## Choose who uses the connection
 
-Pick one in the sidebar:
+Click the mode in the sidebar and pick one:
 
 | Mode | What goes through the server | Notes |
 |---|---|---|
