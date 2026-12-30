@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
-import { countryNamed, countryOf } from './country.ts'
+import { countryFrom } from './country.ts'
 
 /** The world's width in the units of world.bin, which scripts/android-world.mjs writes. */
 export const SIZE = 65535
@@ -94,7 +94,7 @@ export function linkCountries(text: string): [string, number][] {
     } catch {
       continue
     }
-    const code = countryOf(name) ?? countryNamed(name)
+    const code = countryFrom(name)
     if (code) found.set(code, (found.get(code) ?? 0) + 1)
   }
   return [...found].sort((a, b) => b[1] - a[1])

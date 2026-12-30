@@ -904,7 +904,7 @@ service.
 
 ### Backup and restore
 
-**Settings › Privacy and backup** moves your setup to another PC, or brings it back after
+**Settings › Backup** moves your setup to another PC, or brings it back after
 a reset or a reinstall.
 
 - **Save a backup** writes your servers, subscriptions with their options,
@@ -917,9 +917,11 @@ a reset or a reinstall.
   Windows account and can't be read elsewhere. Those servers ask for them
   again after a restore. It also leaves out the local-port password, test
   results and the connection mode.
-- **Restore from a file…** reads a backup. Pick **Add** to bring in only the
-  servers, subscriptions and rules you don't have yet, or **Replace** to swap
-  your servers, subscriptions and rules for the file's. Replace asks first and
+- To restore, drop the file on the Backup section or click **Choose a file…**. TunRay
+  shows when it was saved and how many servers, subscriptions and rules it
+  holds, next to what you have now. Nothing changes until you confirm.
+- **Add to my list** brings in only what you don't have yet. **Replace my
+  list** swaps your servers, subscriptions and rules for the file's and
   disconnects you. **Also restore settings** takes the file's settings too,
   such as ports, tests and censorship. The connection mode stays as it is.
 - A backup from a newer TunRay is refused, and so is any file that isn't a

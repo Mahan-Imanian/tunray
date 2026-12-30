@@ -13,6 +13,7 @@ import { t } from './i18n'
 import { highlights, takeOutcome, updateActions, useUpdates } from './updates'
 import { vpnServiceReady } from './vpnService'
 import type { Request } from './types'
+import { hasNews, showNews } from './WhatsNew'
 
 const SWITCH_CLS = 'data-checked:bg-[var(--accent)]'
 const mb = (n: number) => (n / 1048576).toFixed(1)
@@ -144,10 +145,12 @@ export function UpdateOutcome({ call, engineReady, vpn }: { call: (req: Request)
     const o = takeOutcome()
     if (!o) return
     if (o.ok) {
-      toast.success(t('Updated to TunRay {v}', { v: o.version }), {
-        duration: 6000,
-        action: { label: t('What’s new'), onClick: () => openLink(`https://github.com/Mahan-Imanian/tunray/releases/tag/v${o.version}`) },
-      })
+      if (hasNews(o.version)) showNews(o.version)
+      else
+        toast.success(t('Updated to TunRay {v}', { v: o.version }), {
+          duration: 6000,
+          action: { label: t('What’s new'), onClick: () => openLink(`https://github.com/Mahan-Imanian/tunray/releases/tag/v${o.version}`) },
+        })
       const id = o.reconnect
       if (id) void (async () => (!vpn || (await vpnServiceReady())) && call({ type: 'connect', id }))().catch(() => {})
     } else {

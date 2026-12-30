@@ -184,7 +184,7 @@ export function WorldMap({ home, to }: { home: string | null; to: [string, numbe
       const settled = Math.max(0, part * 2.5 - 1.5)
       if (settled) {
         g.globalAlpha = settled
-        g.font = `600 ${spaced ? 10 : 11}px ${css.getPropertyValue(getLang() === 'fa' ? '--ui' : '--display')}`
+        g.font = `600 ${spaced ? 10 : 11}px ${getLang() === 'fa' ? css.fontFamily : css.getPropertyValue('--display')}`
         g.letterSpacing = spaced ? '0.08em' : '0px'
         g.textAlign = 'center'
         g.textBaseline = 'middle'

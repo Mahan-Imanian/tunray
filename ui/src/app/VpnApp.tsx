@@ -32,6 +32,7 @@ import { ServerMenu } from './ServerMenu'
 import { FirstRun } from './FirstRun'
 import { AddDialog, type Source } from './AddDialog'
 import { UpdateOutcome, UpdatePill } from './UpdateUI'
+import { WhatsNew } from './WhatsNew'
 import { fileSource, imageOf, importable, sourceFor } from './importing'
 import { AuthDialog } from './AuthDialog'
 import { TrustDialog } from './TrustDialog'
@@ -1215,7 +1216,12 @@ export default function VpnApp() {
           <FirstRun
             home={snap.home_country ?? null}
             call={call}
-            onImport={runImport}
+            onImport={async (s) => {
+              const ok = await runImport(s)
+              // The list takes the place of the field, and the focus with it.
+              if (ok) setTimeout(() => document.activeElement === document.body && document.querySelector<HTMLElement>('.list[role=listbox]')?.focus({ preventScroll: true }), 100)
+              return ok
+            }}
             onImage={(image) => void importQr(image)}
             onPick={(src) => {
               setAddSource(src)
@@ -1745,6 +1751,14 @@ export default function VpnApp() {
         }}
         initialSource={addSource} onImport={runImport} onFiles={importFiles} demo={kind === 'demo'} call={call} servers={servers} hasSubs={subs.length > 0} onConnect={connect} />
       <WarpSetupToast servers={servers} selected={selPick} onConnect={connect} onPick={reveal} onOpen={openWarpSetup} />
+      <WhatsNew
+        home={snap?.home_country ?? null}
+        servers={servers}
+        openSetting={(id) => {
+          openSettingsAt(id)
+          setPage('settings')
+        }}
+      />
       <UpdateOutcome call={call} engineReady={link.connected && snap != null} vpn={modeOf(conn) === 'vpn'} />
     </div>
   )
