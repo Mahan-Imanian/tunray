@@ -513,3 +513,34 @@ async fn a_stopped_test_ends_at_once() {
     drop(daemon);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// A router that loses its internet keeps this computer's network up, so the servers tested after that fail as if dead.
+#[tokio::test(flavor = "multi_thread")]
+async fn no_server_is_removed_when_the_good_ones_stop_answering_too() {
+    let (good, up) = server("good", "g", 20).await;
+    let (gone, down) = server("gone", "g", 20).await;
+    let (daemon, dir) = connected("router", &[&good, &gone]).await;
+    daemon.disconnect().await.unwrap();
+    {
+        let mut inner = daemon.inner.lock().await;
+        inner.settings.test_timeout_secs = 2;
+        inner.settings.remove_failed_after_test = true;
+    }
+    down.store(false, SeqCst);
+    for (drops, left) in [(true, 2), (false, 1)] {
+        up.store(true, SeqCst);
+        let mut events = daemon.events.subscribe();
+        daemon.test(None, super::TestKind::Real, None).await.unwrap();
+        let removed = loop {
+            match tokio::time::timeout(Duration::from_secs(40), events.recv()).await.expect("the test hung") {
+                Ok(vpn_ipc::Event::TestResult { id, .. }) if id == good.id && drops => up.store(false, SeqCst),
+                Ok(vpn_ipc::Event::TestFinished { removed, .. }) => break removed,
+                _ => {}
+            }
+        };
+        assert_eq!((removed, daemon.inner.lock().await.profiles.len()), (2 - left, left), "drops: {drops}");
+    }
+    assert!(daemon.inner.lock().await.profiles.iter().any(|p| p.id == good.id));
+    drop(daemon);
+    let _ = std::fs::remove_dir_all(&dir);
+}

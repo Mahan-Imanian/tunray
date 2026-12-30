@@ -64,6 +64,8 @@ struct Testing {
     paused: bool,
     /// Servers whose real test failed in this run and was saved, for the removal after a test.
     failed: std::collections::HashSet<String>,
+    /// Servers that passed a real test in this run, the latest last.
+    passed: Vec<String>,
     /// Servers with a try that failed while the network was gone or traffic was blocked. A second try can end long
     /// after that, so it's noted at once.
     doubtful: std::collections::HashSet<String>,
@@ -89,6 +91,7 @@ impl Testing {
             next: Vec::new(),
             paused: false,
             failed: Default::default(),
+            passed: Vec::new(),
             doubtful: Default::default(),
             background: None,
         }
@@ -2197,7 +2200,7 @@ impl Daemon {
                     break inner;
                 }
             };
-            let (total, next, background, failures, paused) = {
+            let (total, next, background, failures, passed, paused) = {
                 let mut t = inner.testing.take().unwrap_or_else(|| Testing::new(kind.clone(), [], 1));
                 if t.paused {
                     add_next(&mut t.next, NextTest { ids: Some(t.waiting.drain().collect()), kind: kind.clone(), concurrency: None });
@@ -2216,7 +2219,7 @@ impl Daemon {
                     ((ps, k, c), token)
                 });
                 self.persist_later(&inner, &[RESULTS]);
-                (t.total, next, background, t.failed, t.paused)
+                (t.total, next, background, t.failed, t.passed, t.paused)
             };
             drop(inner);
             drop(line);
@@ -2249,8 +2252,14 @@ impl Daemon {
             }
             let auto = self.inner.lock().await.settings.remove_failed_after_test;
             // Servers are never removed after a run the user didn't start.
-            let removed =
-                if auto && ran && kind == TestKind::Real && ok > 0 && !cancel.is_cancelled() && background.is_none() { self.remove_failed_where(Some(&failures)).await.unwrap_or(0) } else { 0 };
+            let removed = if !auto || !ran || kind != TestKind::Real || ok == 0 || failures.is_empty() || cancel.is_cancelled() || background.is_some() {
+                0
+            } else if self.still_answers(&passed).await {
+                self.remove_failed_where(Some(&failures)).await.unwrap_or(0)
+            } else {
+                self.push_log("warning", "app", "Failed servers weren't removed: the servers that passed this test stopped answering too, so the internet may have dropped".to_string());
+                0
+            };
             // A paused run isn't over.
             if !paused {
                 let _ = self.events.send(Event::TestFinished { kind: kind.clone(), ok, total, cancelled: cancel.is_cancelled(), removed, background: background.is_some() });
@@ -2263,6 +2272,40 @@ impl Daemon {
             let Some(((ps, k, c), token)) = next else { break };
             (profiles, kind, concurrency, cancel) = (ps, k, c, token);
         }
+    }
+
+    /// Whether one of the servers that passed in this run still answers. When a router loses its internet partway
+    /// through, this computer still has a network, and working servers fail along with the dead ones.
+    async fn still_answers(&self, passed: &[String]) -> bool {
+        let interface = tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().ok().and_then(|a| vpn_core::netenv::physical_adapter(&a))).await.ok().flatten();
+        let (ovpn, xray, opts) = {
+            let inner = self.inner.lock().await;
+            let latest: Vec<Profile> = passed.iter().rev().filter_map(|id| inner.profiles.iter().find(|p| p.id == *id)).take(3).map(|p| inner.ready(p)).collect();
+            let (ovpn, xray): (Vec<Profile>, Vec<Profile>) = latest.into_iter().partition(|p| matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }));
+            let opts = TestOptions {
+                timeout: std::time::Duration::from_secs(inner.settings.test_timeout_secs),
+                probe_url: inner.settings.probe_url.clone(),
+                interface,
+                shaping: shaping(&inner.settings),
+                ..TestOptions::default()
+            };
+            (ovpn, xray, opts)
+        };
+        let cancel = CancellationToken::new();
+        let answered = std::sync::atomic::AtomicBool::new(false);
+        let note = |r: &tester::TestResult| {
+            if matches!(r.outcome, Outcome::Ok { .. }) {
+                answered.store(true, std::sync::atomic::Ordering::SeqCst);
+                cancel.cancel();
+            }
+        };
+        let with_xray = async {
+            if let (false, Ok((_, bin))) = (xray.is_empty(), self.cores.active_binary()) {
+                let _ = tester::real_delay_all(&bin, &xray, &opts, &cancel, note).await;
+            }
+        };
+        tokio::join!(with_xray, tester::reach_openvpn_all(&ovpn, &opts, &cancel, note));
+        answered.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     async fn test_batch(self: &Arc<Self>, profiles: &[Profile], kind: &TestKind, concurrency: Option<usize>, cancel: &CancellationToken) -> (usize, Option<anyhow::Error>) {
@@ -2855,8 +2898,10 @@ impl Daemon {
             let t = inner.testing.as_mut().map(|t| {
                 t.done += 1;
                 t.waiting.remove(&r.id);
-                if *kind == TestKind::Real && matches!(last, LastResult::Failed { .. }) {
-                    t.failed.insert(r.id.clone());
+                match last {
+                    LastResult::Failed { .. } if *kind == TestKind::Real => drop(t.failed.insert(r.id.clone())),
+                    LastResult::Ok { .. } if *kind == TestKind::Real => t.passed.push(r.id.clone()),
+                    _ => {}
                 }
                 (t.done, t.total)
             });
