@@ -96,7 +96,8 @@ transport, address and port you choose, without looking.
 
 - **Test all** tries each server's port before the full test, so servers that are
   gone don't hold up the rest. **Fastest** asks the servers that did well last
-  time first.
+  time first. If you connect while a test runs, it uses what the test has found so
+  far and lets it go on. Results from another network don't choose the server.
 - **Sort** by delay, speed, name or the provider's own order. Names sort by their
   numbers, so 9 comes before 10. **Highest number in the name first** puts the
   newest servers on top when a provider counts them up.

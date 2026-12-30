@@ -33,6 +33,7 @@ import app.tunray.android.statusOf
 import app.tunray.android.steadied
 import app.tunray.android.subscriptionUrl
 import app.tunray.android.t
+import app.tunray.android.vpn.NetworkWatch
 import app.tunray.android.vpn.Tunnel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -157,7 +158,7 @@ class AppModel : ViewModel() {
         Prefs.set(pick)
         val s = Engine.state.value
         if (pick.server != null && s.conn.liveId == pick.server && statusOf(s.conn, s.health, Tunnel.held.value, Tunnel.choosing.value) == Status.On) return
-        if (pick.server == null && Tunnel.status.value == Status.On && choose(s.servers, pick, System.currentTimeMillis()) == Choice.Go(s.conn.liveId.orEmpty())) return say(Note(t("You're on the fastest server"), tone = Tone.Good, icon = R.drawable.ic_bars))
+        if (pick.server == null && Tunnel.status.value == Status.On && choose(s.servers, pick, System.currentTimeMillis(), NetworkWatch.since) == Choice.Go(s.conn.liveId.orEmpty())) return say(Note(t("You're on the fastest server"), tone = Tone.Good, icon = R.drawable.ic_bars))
         connect()
     }
 

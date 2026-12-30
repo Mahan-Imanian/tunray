@@ -205,6 +205,50 @@ class ServiceTest {
     }
 
     @Test
+    fun `connecting during a test uses what it found and lets it go on`() {
+        val now = System.currentTimeMillis()
+        val found = server("2").copy(real = Outcome("ok", ms = 80), testedAt = now - 800_000)
+        // The test has run for long, so its first answer is no longer fresh by itself.
+        Engine.state.value = Snapshot(servers = listOf(server("1"), found, server("3")), testing = Testing("real", 1, 3, startedAt = now - 900_000))
+        Prefs.set(Pick("a"))
+        connect()
+        pass(400)
+        assertEquals("2", Engine.state.value.conn.liveId)
+        assertFalse("the user's own test isn't stopped", "cancel_test" in engine.asked)
+        assertNotNull(Engine.state.value.testing)
+    }
+
+    @Test
+    fun `a test from before the network changed isn't waited for`() {
+        val now = System.currentTimeMillis()
+        NetworkWatch.since = now - 1_000
+        try {
+            val old = server("2").copy(real = Outcome("ok", ms = 80), testedAt = now - 5_000)
+            Engine.state.value = Snapshot(servers = listOf(server("1"), old), testing = Testing("real", 1, 2, startedAt = now - 9_000))
+            Prefs.set(Pick("a"))
+            connect()
+            assertEquals(listOf("cancel_test", "test"), engine.asked.filter { "test" in it })
+            assertFalse("connect" in engine.asked)
+        } finally {
+            NetworkWatch.since = 0
+        }
+    }
+
+    @Test
+    fun `servers that stay silent don't hold up the rest`() {
+        Engine.state.value = Snapshot(servers = List(40) { server("$it") })
+        Prefs.set(Pick("a"))
+        connect()
+        assertEquals(1, engine.asked.count { it == "test" })
+        pass(2_100)
+        assertEquals("the rest join in", 2, engine.asked.count { it == "test" })
+        assertFalse("cancel_test" in engine.asked)
+        Engine.state.value = Engine.state.value.run { copy(servers = servers.map { if (it.id == "39") it.copy(real = Outcome("ok", ms = 80), testedAt = System.currentTimeMillis()) else it }) }
+        pass(400)
+        assertEquals("39", Engine.state.value.conn.liveId)
+    }
+
+    @Test
     fun `without blocking it gives up after a few tries and lets traffic out`() {
         engine.works = false
         Engine.state.value = Snapshot(servers = listOf(server("1")))

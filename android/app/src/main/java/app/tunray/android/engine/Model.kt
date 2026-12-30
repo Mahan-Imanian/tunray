@@ -95,7 +95,7 @@ data class Conn(
 
 @Immutable
 @Serializable
-data class Testing(val kind: String, val done: Int = 0, val total: Int = 0, val background: Boolean = false)
+data class Testing(val kind: String, val done: Int = 0, val total: Int = 0, val background: Boolean = false, @SerialName("started_at") val startedAt: Long = 0)
 
 @Immutable
 @Serializable

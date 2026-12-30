@@ -29,10 +29,15 @@ object NetworkWatch {
     val link = MutableStateFlow(Link.None)
     val changes = MutableStateFlow(0)
 
+    /** When the phone moved to the network it's on, or 0 if it hasn't moved since TunRay started. */
+    @Volatile var since = 0L
+        internal set
+
     private lateinit var manager: ConnectivityManager
     private var phone: TelephonyManager? = null
     private val main = Handler(Looper.getMainLooper())
     private var now: Network? = null
+    private var last: Network? = null
     private var caps: NetworkCapabilities? = null
     private var props: LinkProperties? = null
     private var sent = ""
@@ -41,7 +46,11 @@ object NetworkWatch {
     private val callback: ConnectivityManager.NetworkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             main.removeCallbacks(askAgain)
-            if (network != now) changes.value++
+            if (network != now) {
+                if (network != last && last != null) since = System.currentTimeMillis()
+                changes.value++
+            }
+            last = network
             now = network
             caps = null
             props = null

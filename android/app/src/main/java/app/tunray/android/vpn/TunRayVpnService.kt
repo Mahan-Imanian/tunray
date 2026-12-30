@@ -25,8 +25,7 @@ import app.tunray.android.engine.Engine
 import app.tunray.android.engine.EngineError
 import app.tunray.android.engine.Notice
 import app.tunray.android.engine.Phase
-import app.tunray.android.engine.Snapshot
-import app.tunray.android.fastest
+import app.tunray.android.foundSo
 import app.tunray.android.inGroup
 import app.tunray.android.likelyFirst
 import app.tunray.android.t
@@ -45,6 +44,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -192,13 +192,13 @@ open class TunRayVpnService : VpnService() {
         val pick = Prefs.pick.value
         // After a failure the picked server's whole group is tried, so one dead server doesn't end it.
         val group = if (retry) s.servers.firstOrNull { it.id == pick.server }?.group ?: pick.group else pick.group
-        val id = when (val choice = choose(s.servers, if (retry) Pick(group) else pick, if (retry) Long.MAX_VALUE else System.currentTimeMillis())) {
+        val id = when (val choice = choose(s.servers, if (retry) Pick(group) else pick, if (retry) Long.MAX_VALUE else System.currentTimeMillis(), NetworkWatch.since)) {
             Choice.None -> {
                 Engine.notices.tryEmit(Notice(level = "error", kind = "no_servers"))
                 return null
             }
             is Choice.Go -> choice.id
-            is Choice.Test -> firstToAnswer(choice.ids) ?: run {
+            is Choice.Test -> firstToAnswer(choice.ids, retry) ?: run {
                 // While traffic is held the tries go on and on, so only the ones before that say so.
                 if (!Tunnel.held.value) Engine.notices.tryEmit(Notice(level = "error", kind = "none_answered", amount = Engine.state.value.servers.usable().inGroup(group).count { it.byHand && it.real?.ok == true }.toLong()))
                 return false
@@ -224,46 +224,58 @@ open class TunRayVpnService : VpnService() {
         return on
     }
 
-    private suspend fun firstToAnswer(ids: List<String>): String? {
-        val order = likelyFirst(Engine.state.value.servers, ids)
-        val head = order.take(FIRST_WAVE)
-        return askThese(head, HEAD_LIMIT_MS) ?: order.drop(FIRST_WAVE).ifEmpty { null }?.let { askThese(it, TEST_LIMIT_MS) }
-    }
-
-    private suspend fun askThese(ids: List<String>, limit: Long): String? {
+    /** Tests [ids], the likely ones first and soon the rest beside them, until one answers. */
+    private suspend fun firstToAnswer(ids: List<String>, retry: Boolean): String? {
         Tunnel.choosing.value = true
-        var done = false
-        try {
-            val since = System.currentTimeMillis()
-            val ask: suspend () -> Unit = {
-                Engine.asked = ids.toSet()
-                Engine.request("test") {
-                    putJsonArray("ids") { ids.forEach { add(it) } }
-                    put("kind", "real")
-                }
+        val order = likelyFirst(Engine.state.value.servers, ids)
+        val running = Engine.state.value.testing?.takeIf { it.kind == "real" }
+        // What a running test found so far counts, and it goes on afterwards. Not when a connect just failed or the
+        // phone changed networks since it began: then it says nothing about now.
+        val joined = running?.takeIf { !retry && it.startedAt > 0 && it.startedAt >= NetworkWatch.since }
+        val since = joined?.startedAt ?: System.currentTimeMillis()
+        val theirs = joined?.background == false
+        var over = false
+        suspend fun ask(wanted: List<String>) {
+            if (!theirs) Engine.asked = wanted.toSet()
+            Engine.request("test") {
+                putJsonArray("ids") { wanted.forEach { add(it) } }
+                put("kind", "real")
             }
+        }
+        suspend fun wait(wanted: Set<String>, limit: Long): String? {
+            withTimeoutOrNull(limit) {
+                var began = false
+                val (first, all) = Engine.state.map { s ->
+                    val ended = began && s.testing == null
+                    if (s.testing != null) began = true
+                    foundSo(s.servers, wanted, since).let { (best, all) -> best to (all || ended) }
+                }.first { (best, done) -> best != null || done }
+                if (first != null && !all) delay(SETTLE_MS)
+            }
+            return foundSo(Engine.state.value.servers, wanted, since).first?.id
+        }
+        try {
+            if (running != null && joined == null) runCatching { Engine.request("cancel_test") }
+            val head = order.take(FIRST_WAVE)
             try {
-                ask()
+                ask(head)
             } catch (_: EngineError) {
                 // Another test, such as a speed test, holds the line. Connecting matters more, so it gives way.
                 runCatching { Engine.request("cancel_test") }
                 withTimeoutOrNull(3_000) { Engine.state.first { it.testing == null } }
                 try {
-                    ask()
+                    ask(head)
                 } catch (_: EngineError) {
-                    done = true
-                    return ids.firstOrNull()
+                    over = true
+                    return order.firstOrNull()
                 }
             }
-            fun answered(s: Snapshot) = s.servers.filter { (it.testedAt ?: 0) >= since }
-            withTimeoutOrNull(limit) {
-                Engine.state.first { s -> fastest(answered(s), ids) != null || (s.testing == null && answered(s).count { it.id in ids } >= ids.size) }
-                delay(SETTLE_MS)
-            }
-            return fastest(answered(Engine.state.value), ids)?.id
+            wait(head.toSet(), HEAD_LIMIT_MS)?.let { return it }
+            if (order.size > head.size) runCatching { ask(order) }
+            return wait(order.toSet(), TEST_LIMIT_MS)
         } finally {
             // Also when the user cancels: a test left running would hold up the next connect.
-            if (!done && Engine.state.value.testing != null) withContext(NonCancellable) { runCatching { withTimeoutOrNull(3_000) { Engine.request("cancel_test") } } }
+            if (!over && !theirs && Engine.state.value.testing != null) withContext(NonCancellable) { runCatching { withTimeoutOrNull(3_000) { Engine.request("cancel_test") } } }
         }
     }
 
@@ -372,7 +384,8 @@ open class TunRayVpnService : VpnService() {
         private const val MTU = 1500
         private const val TEST_LIMIT_MS = 15_000L
         private const val FIRST_WAVE = 16
-        private const val HEAD_LIMIT_MS = 5_000L
+        /** How long the likely ones have the test to themselves. */
+        private const val HEAD_LIMIT_MS = 2_000L
         /** After the first answer, how long a faster one may still come in. */
         private const val SETTLE_MS = 350L
         /** The interface closes after this long even if the engine doesn't answer. */

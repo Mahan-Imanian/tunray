@@ -119,18 +119,25 @@ sealed interface Choice {
     data object None : Choice
 }
 
-fun choose(servers: List<Server>, pick: Pick, now: Long): Choice {
+/** [since] is when the phone moved to the network it's on. Results from before say nothing about this one. */
+fun choose(servers: List<Server>, pick: Pick, now: Long, since: Long = 0): Choice {
     val usable = servers.usable()
     pick.server?.let { id -> if (usable.any { it.id == id }) return Choice.Go(id) }
     val group = usable.inGroup(pick.group).ifEmpty { usable }.open()
     if (group.isEmpty()) return Choice.None
     if (group.size == 1) return Choice.Go(group[0].id)
-    val best = group.filter { it.real?.ok == true }.sortedByDescending { it.testedAt ?: 0 }.minByOrNull { it.real?.ms ?: Int.MAX_VALUE }
+    val best = group.filter { it.real?.ok == true && (it.testedAt ?: 0) >= since }.sortedByDescending { it.testedAt ?: 0 }.minByOrNull { it.real?.ms ?: Int.MAX_VALUE }
     return if (best != null && now - (best.testedAt ?: 0) < FRESH_MS) Choice.Go(best.id) else Choice.Test(group.map { it.id })
 }
 
 fun fastest(servers: List<Server>, ids: Collection<String>): Server? =
     servers.filter { it.id in ids && it.real?.ok == true }.minByOrNull { it.real?.ms ?: Int.MAX_VALUE }
+
+/** What a test asked for at [since] has found among [ids] so far: the fastest that answered, and whether all of them are through. */
+fun foundSo(servers: List<Server>, ids: Set<String>, since: Long): Pair<Server?, Boolean> {
+    val through = servers.filter { it.id in ids && (it.testedAt ?: 0) >= since }
+    return fastest(through, ids) to (through.size >= ids.size)
+}
 
 /** The order to try servers in: the quickest known ones, then those never tested, then those that failed. */
 fun likelyFirst(servers: List<Server>, ids: Collection<String>): List<String> {

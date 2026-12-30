@@ -368,4 +368,11 @@ class LogicTest {
         assertEquals(listOf("سرور ۱۲", "سرور ۹"), by(Order.Newest, "سرور ۹", "سرور ۱۲"))
         assertEquals("a long number is no trouble", "1".repeat(30), counterOf("x" + "1".repeat(30)))
     }
+
+    @Test fun `results from another network don't choose the server`() {
+        val list = listOf(server("1", ms = 60, age = 5_000), server("2", ms = 90, age = 1_000))
+        assertEquals(Choice.Go("2"), choose(list, Pick("a"), NOW, NOW - 2_000))
+        assertEquals(Choice.Test(listOf("1", "2")), choose(list, Pick("a"), NOW, NOW - 500))
+        assertEquals("a server the user picked still connects", Choice.Go("1"), choose(list, Pick("a", "1"), NOW, NOW))
+    }
 }
