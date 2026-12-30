@@ -1435,7 +1435,7 @@ const dict: Record<string, string> = {
   "Your server": "سرور شما",
   "Name of an allowed site": "نام یک سایت مجاز",
   "Your connection": "اتصال شما",
-  "Blocked servers can connect": "سرورهای مسدود وصل می‌شوند",
+  "Blocked servers can connect": "سرورهای مسدود می‌توانند وصل شوند",
   "When a TLS server fails a test, TunRay tries it again with a decoy. The network sees an allowed site's name first, then lets your connection through.": "وقتی یک سرور TLS در تست جواب ندهد، TunRay آن را با طعمه دوباره امتحان می‌کند. شبکه اول نام یک سایت مجاز را می‌بیند و بعد اتصال شما را رد می‌کند.",
   "Tests finish sooner": "تست‌ها زودتر تمام می‌شوند",
   "The one working server in this list showed up after 2.6 seconds. It took 9.9 before. You can also test several groups at the same time.": "تنها سرور سالم این فهرست بعد از 2.6 ثانیه پیدا شد. قبلاً 9.9 ثانیه طول می‌کشید. می‌توانید چند گروه را هم هم‌زمان تست کنید.",

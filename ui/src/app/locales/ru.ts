@@ -1435,7 +1435,7 @@ const dict: Record<string, string> = {
   "Your server": "Ваш сервер",
   "Name of an allowed site": "Имя разрешённого сайта",
   "Your connection": "Ваше соединение",
-  "Blocked servers can connect": "Заблокированные серверы подключаются",
+  "Blocked servers can connect": "Заблокированные серверы могут подключаться",
   "When a TLS server fails a test, TunRay tries it again with a decoy. The network sees an allowed site's name first, then lets your connection through.": "Если сервер TLS не прошёл проверку, TunRay пробует его ещё раз с приманкой. Сеть сначала видит имя разрешённого сайта, а затем пропускает ваше соединение.",
   "Tests finish sooner": "Проверки идут быстрее",
   "The one working server in this list showed up after 2.6 seconds. It took 9.9 before. You can also test several groups at the same time.": "Единственный рабочий сервер этого списка нашёлся через 2.6 с. Раньше на это уходило 9.9 с. Можно проверять и несколько групп одновременно.",
