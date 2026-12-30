@@ -5,6 +5,21 @@
   !define TUNRAY_ARCH "x64"
 !endif
 
+; The processor a program is built for, from its header: 0x8664 is x64, 0xAA64 is ARM64. 0 without the file.
+!macro TUNRAY_MACHINE FILE OUT
+  StrCpy ${OUT} 0
+  ClearErrors
+  FileOpen $R7 "${FILE}" r
+  ${IfNot} ${Errors}
+    FileSeek $R7 60
+    FileReadWord $R7 ${OUT}
+    IntOp ${OUT} ${OUT} + 4
+    FileSeek $R7 ${OUT}
+    FileReadWord $R7 ${OUT}
+    FileClose $R7
+  ${EndIf}
+!macroend
+
 ; Each installer is for one kind of processor, and says which file to take on another one.
 ; An update never stops here: a copy already on this PC keeps the kind it was installed as.
 !macro TUNRAY_CHECK_PC
@@ -23,8 +38,8 @@
       ; winget updates with /S alone, so the x64 copy an ARM PC already has can be updated that way too.
       ${If} ${Silent}
       ${AndIf} $R9 == "arm64"
-        ReadRegStr $R8 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\TunRay" "DisplayVersion"
-        ${If} $R8 != ""
+        !insertmacro TUNRAY_MACHINE "$INSTDIR\tunrayd.exe" $R8
+        ${If} $R8 = 0x8664
           StrCpy $R9 "x64"
         ${EndIf}
       ${EndIf}
