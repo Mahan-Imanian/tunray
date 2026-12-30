@@ -5,13 +5,17 @@ TunRay 0.3.1 comes to Android, Linux and Mac. It finds working servers sooner an
 | System | Most people | Other files |
 |---|---|---|
 | **Windows** 10 and 11 | [**Installer, x64**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x64-setup.exe) | [Portable zip](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x64-portable.zip), without VPN mode |
-| **Android** 7.0 or later (beta) | [**APK for every phone**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-universal.apk) | |
+| **Windows on ARM** (beta) | [**Installer, ARM64**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64-setup.exe) | [Portable zip](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64-portable.zip), without VPN mode |
+| **Windows 10, 32-bit** (beta) | [**Installer, x86**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x86-setup.exe) | [Portable zip](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x86-portable.zip), without VPN mode |
+| **Android** 7.0 or later (beta) | [**APK for every phone**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-universal.apk) | Smaller: [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-arm64.apk) · [ARMv7](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-armv7.apk) · [x86_64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-x86_64.apk) · [x86](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-x86.apk) |
 | **macOS** 13.3 or later (beta) | [**DMG, Apple silicon and Intel**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_universal.dmg) | |
 | **Debian and Ubuntu** (beta) | [**deb, x64**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.deb) | [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64.deb) |
 | **Fedora and openSUSE** (beta) | [**rpm, x64**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.x86_64.rpm) | [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.aarch64.rpm) |
 | **Other Linux** (beta) | [**AppImage, x64**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.AppImage), without VPN mode | [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_aarch64.AppImage) |
 
 x64 is the usual 64-bit Intel or AMD PC. Install help: [English](https://github.com/Mahan-Imanian/tunray#installation) · [فارسی](https://github.com/Mahan-Imanian/tunray/blob/main/README.fa.md) · [Русский](https://github.com/Mahan-Imanian/tunray/blob/main/README.ru.md) · [简体中文](https://github.com/Mahan-Imanian/tunray/blob/main/README.zh-CN.md)
+
+**Not sure which Android file?** Take the one for every phone. The smaller ones each fit one processor type, and their first update brings the full file.
 
 **Already on Windows?** 0.2.1 and later offer this version themselves. After the update, TunRay keeps the mode you used last.
 

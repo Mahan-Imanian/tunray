@@ -104,10 +104,12 @@ to run it on your own PC.
 |---|---|---|
 | **Windows 10 or 11**, 64-bit | [`TunRay_0.3.1_x64-setup.exe`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x64-setup.exe) | **The installer.** Most people want this one. Installs for all users, asks for administrator rights once, and sets up the small service VPN mode needs. |
 | **Windows**, without installing | [`TunRay_0.3.1_x64-portable.zip`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x64-portable.zip) | Runs from any folder without installing. App ports and Whole PC work, but VPN mode and OpenVPN need the installer. |
+| **Windows on ARM** (beta) | [Installer](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64-setup.exe) · [portable zip](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64-portable.zip) | For PCs with an ARM64 processor, such as Snapdragon. |
+| **Windows 10, 32-bit** (beta) | [Installer](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x86-setup.exe) · [portable zip](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x86-portable.zip) | Only for 32-bit Windows. On 64-bit Windows, use the x64 installer. |
 | **Linux** (beta) | deb: [x86_64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.deb) · [arm64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64.deb)<br>rpm: [x86_64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.x86_64.rpm) · [arm64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.aarch64.rpm) | The deb is for Debian and Ubuntu, the rpm for Fedora and openSUSE. |
 | **Linux**, without installing (beta) | AppImage: [x86_64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.AppImage) · [arm64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_aarch64.AppImage) | App ports and Whole PC work, but VPN mode and OpenVPN need the deb or rpm. |
 | **macOS 13.3 or later** (beta) | [`TunRay_0.3.1_universal.dmg`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_universal.dmg) | One app for Apple silicon and Intel. |
-| **Android 7.0 or later** (beta) | [`TunRay_0.3.1_android-universal.apk`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-universal.apk) | One file for every phone and tablet. No OpenVPN servers. |
+| **Android 7.0 or later** (beta) | [`TunRay_0.3.1_android-universal.apk`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-universal.apk)<br>Smaller: [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-arm64.apk) · [ARMv7](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-armv7.apk) · [x86_64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-x86_64.apk) · [x86](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-x86.apk) | The universal file works on every phone and tablet. The smaller ones each fit one processor type, and update to the universal file. No OpenVPN servers. |
 
 On Windows you can also use winget, which downloads the same installer:
 
@@ -125,10 +127,12 @@ winget install MahanImanian.TunRay
 <details>
 <summary><b>Windows: requirements</b></summary>
 
-**Requirements on Windows:** Windows 10 or 11, 64-bit, and Microsoft Edge WebView2.
+**Requirements on Windows:** Windows 10 or 11 and Microsoft Edge WebView2. The
+x64 files are for Intel and AMD PCs with 64-bit Windows. ARM64 and 32-bit
+Windows 10 have their own files, both in beta.
 Keep the folder the installer suggests (Program Files): VPN mode only runs from there.
 Windows 11 includes WebView2; on Windows 10 the installer adds it if it's
-missing. Every change is built and tested on Windows Server 2022 and 2025,
+missing. Every change to the x64 version is built and tested on Windows Server 2022 and 2025,
 which share their core with Windows 10 21H2 and Windows 11 24H2.
 
 </details>
