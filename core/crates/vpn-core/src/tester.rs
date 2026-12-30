@@ -1265,7 +1265,7 @@ mod delay_tests {
 
     #[tokio::test]
     async fn a_closed_port_is_found_without_a_real_test() {
-        use super::{CancellationToken, Duration, dials_tcp, knock};
+        use super::{CancellationToken, Duration, dials_tcp, knock, knock_each};
         let link = |l: &str| crate::parse::parse_link(l).unwrap();
         let open = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let shut = {
