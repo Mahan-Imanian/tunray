@@ -73,4 +73,6 @@ What TunRay can't do yet, and what hasn't been tried outside a test setup.
 - The translations haven't been reviewed by native speakers yet. Server names
   and engine messages stay in English.
 - **Losing the internet during a test can still mark working servers as failed.**
-  Test again once you're back online, before you remove any.
+  Test again once you're back online, before you remove any. If you turned on
+  **Remove failed servers after a test** (it's off by default) and some servers
+  answered before the internet went, TunRay can remove the others by itself.

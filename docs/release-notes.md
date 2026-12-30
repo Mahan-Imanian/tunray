@@ -52,7 +52,7 @@ The full list is in the [changelog](https://github.com/Mahan-Imanian/tunray/blob
 - On Windows, VPN mode is unavailable if TunRay is installed outside Program Files, or next to a VPN whose firewall blocks other adapters.
 - On Windows, while the kill switch blocks and the local network is allowed, name lookups can still go to your router, which passes them on to your provider.
 - While connected, some UDP that Xray sends direct can still leave outside the tunnel (Xray issue #7533).
-- Losing the internet during a test can still mark working servers as failed.
+- Losing the internet during a test can still mark working servers as failed, and **Remove failed servers after a test**, which is off by default, can then remove them.
 - The translations haven't been reviewed by native speakers yet.
 
 </details>
