@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TunRay: an extremely fast Xray and OpenVPN client for Windows, Linux and Mac</title>
-<meta name="description" content="TunRay is a free, source-available Xray and OpenVPN client for Windows, Linux and macOS. Connect through your own VLESS REALITY, XHTTP, Trojan, Shadowsocks, VMess and OpenVPN servers, with real delay tests, subscriptions, seamless switching and VPN mode.">
+<title>TunRay: an extremely fast Xray and OpenVPN client for Windows, Linux, Mac and Android</title>
+<meta name="description" content="TunRay is a free, source-available Xray and OpenVPN client for Windows, Linux, macOS and Android. Connect through your own VLESS REALITY, XHTTP, Trojan, Shadowsocks, VMess and OpenVPN servers, with real delay tests, subscriptions, seamless switching and VPN mode.">
 <link rel="canonical" href="https://mahan-imanian.github.io/tunray/">
 <meta name="google-site-verification" content="v50Q_t5BNE69pk3U5leuJHCk3TZLjVQtMEb7UAj-GRE">
 <meta name="msvalidate.01" content="AD0B4A086D7C8B14D4E25E6BA8791D13">
@@ -37,8 +37,8 @@
   "@type": "SoftwareApplication",
   "name": "TunRay",
   "applicationCategory": "UtilitiesApplication",
-  "operatingSystem": "Windows 10, Windows 11, Linux, macOS 13.3 or later",
-  "description": "A fast Xray and OpenVPN client for Windows, Linux and macOS. Connect through your own VLESS REALITY, XHTTP, Trojan, Shadowsocks, VMess and OpenVPN servers, with real delay tests, subscriptions, seamless switching and VPN mode.",
+  "operatingSystem": "Windows 10, Windows 11, Linux, macOS 13.3 or later, Android 7.0 or later",
+  "description": "A fast Xray and OpenVPN client for Windows, Linux, macOS and Android. Connect through your own VLESS REALITY, XHTTP, Trojan, Shadowsocks, VMess and OpenVPN servers, with real delay tests, subscriptions, seamless switching and VPN mode.",
   "url": "https://mahan-imanian.github.io/tunray/",
   "downloadUrl": "https://github.com/Mahan-Imanian/tunray/releases/latest",
   "softwareVersion": "0.3.1",
@@ -66,7 +66,7 @@
   "mainEntity": [
     { "@type": "Question", "name": "Does TunRay come with servers?", "acceptedAnswer": { "@type": "Answer", "text": "No. TunRay connects through servers you already have: your own, or from a provider that gives you share links, a subscription or OpenVPN .ovpn files." } },
     { "@type": "Question", "name": "How is TunRay different from v2rayN or NekoRay?", "acceptedAnswer": { "@type": "Answer", "text": "It uses the same Xray engine, so your links work as they are. TunRay tests every server with a real request, connects only once a request gets through, switches servers on the same local ports, and recovers on its own. It can import your servers from v2rayN, NekoRay and Throne." } },
-    { "@type": "Question", "name": "Which systems does TunRay run on?", "acceptedAnswer": { "@type": "Answer", "text": "64-bit Windows 10 and 11, Linux on x86_64 and arm64 (Ubuntu 22.04 or newer, Fedora and similar), and macOS 13.3 or later. The Linux and Mac apps are in beta. On Windows 10 the installer downloads Microsoft Edge WebView2 if it is missing." } },
+    { "@type": "Question", "name": "Which systems does TunRay run on?", "acceptedAnswer": { "@type": "Answer", "text": "64-bit Windows 10 and 11, Linux on x86_64 and arm64 (Ubuntu 22.04 or newer, Fedora and similar), macOS 13.3 or later, and Android 7.0 or later. The Linux, Mac and Android apps are in beta. On Windows 10 the installer downloads Microsoft Edge WebView2 if it is missing." } },
     { "@type": "Question", "name": "Which mode should I use?", "acceptedAnswer": { "@type": "Answer", "text": "Whole PC for browsers and most apps, App ports when only one or two apps should use the connection, and VPN mode for games and apps that ignore proxy settings. OpenVPN servers always run in VPN mode." } },
     { "@type": "Question", "name": "Does TunRay collect any data?", "acceptedAnswer": { "@type": "Answer", "text": "No. There are no accounts or telemetry. TunRay talks only to your servers, your subscription addresses, the test address you choose and, after each connect, Cloudflare's 1.1.1.1 through your server, to show the IP address sites see. In VPN mode, name lookups go through your server to public DNS resolvers. It checks GitHub for a new version when it opens and every 6 hours, and you can turn that off." } }
   ]
@@ -114,14 +114,14 @@
   <div class="hero dark" data-tone="dark">
     <canvas id="hero-stage" aria-hidden="true"></canvas>
     <div class="wrap">
-      <a class="release" href="https://github.com/Mahan-Imanian/tunray/releases/tag/v0.3.1"><b>0.3.1</b> Now on Linux and Mac <svg class="go" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8h11M9.5 4l4 4-4 4"/></svg></a>
+      <a class="release" href="https://github.com/Mahan-Imanian/tunray/releases/tag/v0.3.1"><b>0.3.1</b> Now on Linux, Mac and Android <svg class="go" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8h11M9.5 4l4 4-4 4"/></svg></a>
       <h1><span>An extremely</span> <span>fast Xray and</span> <span>OpenVPN client</span></h1>
       <p class="lede">TunRay finds the fastest of your servers in a blink and switches before you notice.</p>
       <div class="actions">
         <a class="btn solid" href="https://github.com/Mahan-Imanian/tunray/releases/latest"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8.5M4.5 7 8 10.5 11.5 7M2.5 13.5h11"/></svg>Download TunRay</a>
         <a class="btn glass" href="#watch">Watch it run <svg class="go" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8h11M9.5 4l4 4-4 4"/></svg></a>
       </div>
-      <p class="small">Free for Windows&nbsp;10 and&nbsp;11, <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/linux.md">Linux</a> and <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/macos.md">macOS&nbsp;13.3</a> or later. Linux and Mac are in beta. You bring the servers.</p>
+      <p class="small">Free for Windows&nbsp;10 and&nbsp;11, <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/linux.md">Linux</a>, <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/macos.md">macOS&nbsp;13.3</a> and <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/android.md">Android&nbsp;7</a> or later. All but Windows are in beta. You bring the servers.</p>
     </div>
   </div>
 
@@ -240,6 +240,7 @@
           <button type="button" role="tab" id="os-win" aria-controls="os-panel-win">Windows</button>
           <button type="button" role="tab" id="os-linux" aria-controls="os-panel-linux">Linux <span>beta</span></button>
           <button type="button" role="tab" id="os-mac" aria-controls="os-panel-mac">Mac <span>beta</span></button>
+          <button type="button" role="tab" id="os-android" aria-controls="os-panel-android">Android <span>beta</span></button>
         </div>
         <div class="how" id="os-panel-win" role="tabpanel" aria-labelledby="os-win">
           <div>
@@ -261,6 +262,13 @@
             <p>It isn't signed with an Apple Developer ID, so macOS stops it the first time you open it.</p>
           </div>
           <div class="box"><div>To open it the first time</div><p>System Settings › Privacy &amp; Security › Open Anyway</p></div>
+        </div>
+        <div class="how" id="os-panel-android" role="tabpanel" aria-labelledby="os-android">
+          <div>
+            <p>Take the <code>.apk</code>. One file works on every phone and tablet with Android&nbsp;7.0 or later.</p>
+            <p>It has VPN mode, WARP and rules for each app. OpenVPN servers don't work on it.</p>
+          </div>
+          <div class="box"><div>When you open the file</div><p>Allow installs from the app you opened it with</p></div>
         </div>
       </div>
     </div>
@@ -319,7 +327,7 @@
       <div>
         <details><summary>Does TunRay come with servers?<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M9 2v14M2 9h14"/></svg></summary><p>No. It connects through servers you already have: your own, or from a provider that gives you share links, a subscription or OpenVPN files.</p></details>
         <details><summary>How is it different from v2rayN or NekoRay?<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M9 2v14M2 9h14"/></svg></summary><p>It uses the same Xray engine, so your links work as they are.</p><p>TunRay tests every server with a real request, connects only once a request gets through, switches on the same local ports, and recovers on its own. It can import your servers from v2rayN, NekoRay and Throne.</p><p><a href="compare/">Full comparison with v2rayN and Throne</a> · <a href="migrate/">How to switch</a></p></details>
-        <details><summary>Which systems does it run on?<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M9 2v14M2 9h14"/></svg></summary><p>64-bit Windows&nbsp;10 and&nbsp;11, Linux on x86_64 and arm64 (Ubuntu&nbsp;22.04 or newer, Fedora and similar), and macOS&nbsp;13.3 or later. The Linux and Mac apps are in beta.</p><p>On Windows&nbsp;10 the installer downloads Microsoft Edge WebView2 if it's missing.</p></details>
+        <details><summary>Which systems does it run on?<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M9 2v14M2 9h14"/></svg></summary><p>64-bit Windows&nbsp;10 and&nbsp;11, Linux on x86_64 and arm64 (Ubuntu&nbsp;22.04 or newer, Fedora and similar), macOS&nbsp;13.3 or later, and Android&nbsp;7.0 or later. The Linux, Mac and Android apps are in beta.</p><p>On Windows&nbsp;10 the installer downloads Microsoft Edge WebView2 if it's missing.</p></details>
         <details><summary>Which mode should I use?<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M9 2v14M2 9h14"/></svg></summary><p>Whole PC for browsers and most apps, App ports when only one or two apps should use the connection, and VPN mode for games and apps that ignore proxy settings. OpenVPN servers always run in VPN mode.</p></details>
         <details><summary>Does it collect any data?<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M9 2v14M2 9h14"/></svg></summary><p>No. There are no accounts or telemetry.</p><p>TunRay talks only to your servers, your subscription addresses, the test address you choose and, after each connect, Cloudflare's 1.1.1.1 through your server, to show the IP address sites see; when a connection fails it also checks the test address and 1.1.1.1 directly once, to tell you where the problem is. In VPN mode, name lookups go through your server to public DNS resolvers.</p><p>It checks GitHub for a new version when it opens and every 6&nbsp;hours, and you can turn that off.</p><p><a href="privacy/">Every connection TunRay makes</a></p></details>
       </div>
@@ -330,7 +338,7 @@
     <canvas id="end-stage" aria-hidden="true"></canvas>
     <div class="wrap">
       <h2 id="end-h">Find out which of your servers work</h2>
-      <p>TunRay&nbsp;0.3.1 for Windows, Linux and Mac</p>
+      <p>TunRay&nbsp;0.3.1 for Windows, Linux, Mac and Android</p>
       <div class="actions">
         <a class="btn solid" href="https://github.com/Mahan-Imanian/tunray/releases/latest"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8.5M4.5 7 8 10.5 11.5 7M2.5 13.5h11"/></svg>Download TunRay</a>
         <a class="btn glass" href="https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md">What's new <svg class="go" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8h11M9.5 4l4 4-4 4"/></svg></a>

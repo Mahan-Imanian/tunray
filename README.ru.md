@@ -68,6 +68,7 @@
 | [`TunRay_0.3.1_amd64.deb`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.deb), [`TunRay-0.3.1-1.x86_64.rpm`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.x86_64.rpm) | **Linux (бета)** для процессоров Intel и AMD. Для arm64 возьмите [`_arm64.deb`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64.deb) или [`.aarch64.rpm`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.aarch64.rpm). |
 | [`TunRay_0.3.1_amd64.AppImage`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.AppImage) | Linux без установки. Для режима VPN и OpenVPN нужен пакет deb или rpm. Для arm64 возьмите [`_aarch64.AppImage`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_aarch64.AppImage). |
 | [`TunRay_0.3.1_universal.dmg`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_universal.dmg) | **macOS (бета)**, одно приложение для Apple silicon и Intel. |
+| [`TunRay_0.3.1_android-universal.apk`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-universal.apk) | **Android (бета)**, один файл для всех телефонов и планшетов. Серверы OpenVPN не поддерживаются. |
 | [`SHA256SUMS.txt`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/SHA256SUMS.txt) | Контрольные суммы всех файлов, чтобы проверить загрузку. |
 
 Или установите через winget, он скачает тот же установщик:
@@ -80,7 +81,7 @@ winget install MahanImanian.TunRay
 
 > У установщика пока нет цифровой подписи, поэтому Windows может показать «Windows protected your PC». Нажмите **More info**, затем **Run anyway**. Скачивайте TunRay только со страницы [Releases](https://github.com/Mahan-Imanian/tunray/releases) этого репозитория.
 
-Приложение для Android работает на том же движке. В выпусках его пока нет, но его можно [собрать самому](docs/android.md). Нужен Android 7.0 или новее.
+Приложение для Android работает на том же движке. Это бета-версия, нужен Android 7.0 или новее. При установке Android попросит разрешить установку из приложения, в котором вы открыли APK. [Подробнее (на английском)](docs/android.md)
 
 В приложении для Linux те же три режима, kill switch и поддержка OpenVPN. Это бета-версия. Нужны systemd и glibc 2.35 или новее, то есть Ubuntu 22.04 или новее. [Подробнее (на английском)](docs/linux.md)
 

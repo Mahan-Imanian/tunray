@@ -3,7 +3,8 @@
 What TunRay can't do yet, and what hasn't been tried outside a test setup.
 
 - The Android app has been run on Android 9 and Android 13 virtual machines, not
-  on a phone yet. It has no OpenVPN and doesn't update itself. See
+  on a phone yet. It has no OpenVPN, and updating it from a real release is
+  untested. See
   [TunRay for Android](android.md).
 - The Linux app has been run on Ubuntu 22.04, Ubuntu 26.04 and Fedora 44 virtual
   machines, with test servers. VPN mode on arm64 is untested. See

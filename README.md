@@ -107,7 +107,7 @@ to run it on your own PC.
 | **Linux** (beta) | deb: [x86_64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.deb) · [arm64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64.deb)<br>rpm: [x86_64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.x86_64.rpm) · [arm64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.aarch64.rpm) | The deb is for Debian and Ubuntu, the rpm for Fedora and openSUSE. |
 | **Linux**, without installing (beta) | AppImage: [x86_64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.AppImage) · [arm64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_aarch64.AppImage) | App ports and Whole PC work, but VPN mode and OpenVPN need the deb or rpm. |
 | **macOS 13.3 or later** (beta) | [`TunRay_0.3.1_universal.dmg`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_universal.dmg) | One app for Apple silicon and Intel. |
-| **Android 7.0 or later** | [Build it yourself](docs/android.md) | Not in a release yet. |
+| **Android 7.0 or later** (beta) | [`TunRay_0.3.1_android-universal.apk`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-universal.apk) | One file for every phone and tablet. No OpenVPN servers. |
 
 On Windows you can also use winget, which downloads the same installer:
 
@@ -156,10 +156,10 @@ Anyway**. [TunRay for macOS](docs/macos.md) has the details.
 <details>
 <summary><b>Android</b></summary>
 
-The Android app runs the same engine and the same Xray. It isn't in a release
-yet, so for now you [build it yourself](docs/android.md). It needs Android 7.0
-or later, and one APK works on every phone. Home shows the countries of your
-servers on a map, with the delay of the fastest one in each.
+The Android app runs the same engine and the same Xray, on Android 7.0 or later.
+It's a beta. Android asks you to allow installs from the app you open the APK
+with. Home shows the countries of your servers on a map, with the delay of the
+fastest one in each. [TunRay for Android](docs/android.md) has the details.
 
 </details>
 
@@ -247,7 +247,7 @@ the same PC and leaves those apps as they were.
 
 ### What works on each system
 
-| | Windows | Linux (beta) | macOS (beta) | Android |
+| | Windows | Linux (beta) | macOS (beta) | Android (beta) |
 |---|:---:|:---:|:---:|:---:|
 | VPN for every app | ✓ | ✓ ¹ | ✓ | ✓ |
 | Whole PC, through the system proxy | ✓ | GNOME, KDE | ✓ | – |
@@ -255,9 +255,9 @@ the same PC and leaves those apps as they were.
 | Can block traffic if the VPN drops | ✓ | ✓ ¹ | ✓ | ✓ |
 | Cloudflare WARP | ✓ | ✓ | ✓ | ✓ |
 | Splitting the TLS hello | ✓ | ✓ | ✓ | ✓ |
-| Decoy | ✓ | ✓ | ✓ ² | – |
+| Decoy | ✓ | ✓ | ✓ ² | ✓ |
 | OpenVPN servers | ✓ | ✓ ¹ | ✓ | – |
-| Updates from inside the app | ✓ | Untested | Untested | – |
+| Updates from inside the app | ✓ | Untested | Untested | Untested |
 
 <sub>¹ With the deb or rpm. The AppImage has no VPN mode.<br>² Needs the service that VPN mode sets up.</sub>
 
@@ -335,8 +335,8 @@ links or subscription.
 
 **How is it different from v2rayN or NekoRay?**
 It uses the same Xray engine, so your links work as they are, and it can
-import your servers from either app. TunRay runs on Windows, Linux and macOS, with
-an Android app on the way, and focuses on
+import your servers from either app. TunRay runs on Windows, Linux, macOS
+and Android, and focuses on
 speed and staying connected: millisecond tests and switches, live rules, and
 recovering on its own. The [comparison page](https://mahan-imanian.github.io/tunray/compare/)
 sets out where each client is the better choice.

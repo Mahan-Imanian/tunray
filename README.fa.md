@@ -70,6 +70,7 @@
 | [`TunRay_0.3.1_amd64.deb`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.deb), [`TunRay-0.3.1-1.x86_64.rpm`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.x86_64.rpm) | **لینوکس (آزمایشی)** برای پردازنده‌های Intel و AMD. برای arm64 فایل‌های [`_arm64.deb`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64.deb) یا [`.aarch64.rpm`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.aarch64.rpm) را بگیرید. |
 | [`TunRay_0.3.1_amd64.AppImage`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.AppImage) | لینوکس، بدون نصب. حالت VPN و OpenVPN به بستهٔ deb یا rpm نیاز دارند. برای arm64 فایل [`_aarch64.AppImage`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_aarch64.AppImage) را بگیرید. |
 | [`TunRay_0.3.1_universal.dmg`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_universal.dmg) | **مک (آزمایشی)**، یک برنامه برای Apple silicon و Intel. |
+| [`TunRay_0.3.1_android-universal.apk`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-universal.apk) | **اندروید (آزمایشی)**، یک فایل برای همهٔ گوشی‌ها و تبلت‌ها. سرورهای OpenVPN را پشتیبانی نمیکند. |
 | [`SHA256SUMS.txt`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/SHA256SUMS.txt) | هش همهٔ فایل‌ها برای بررسی صحت دانلود. |
 
 یا با winget نصب کنید (همان نصب‌کننده را دانلود می‌کند):
@@ -82,7 +83,7 @@ winget install MahanImanian.TunRay
 
 > نصب‌کننده هنوز امضای دیجیتال ندارد، پس ممکن است ویندوز پیام «Windows protected your PC» نشان دهد. روی **More info** و سپس **Run anyway** بزنید. TunRay را فقط از صفحهٔ [Releases](https://github.com/Mahan-Imanian/tunray/releases) همین مخزن دانلود کنید.
 
-برنامهٔ اندروید با همان موتور کار می‌کند. هنوز در نسخه‌های منتشرشده نیست، ولی می‌توانید [خودتان آن را بسازید](docs/android.md). به اندروید ۷ یا بالاتر نیاز دارد.
+برنامهٔ اندروید با همان موتور کار میکند و به اندروید ۷ یا بالاتر نیاز دارد. این نسخه آزمایشی است. موقع نصب، اندروید از شما میخواهد نصب از برنامه‌ای را که فایل را با آن باز کرده‌اید مجاز کنید. [جزئیات (انگلیسی)](docs/android.md)
 
 نسخهٔ لینوکس همان سه حالت، kill switch و پشتیبانی OpenVPN را دارد. این نسخه آزمایشی است و به systemd و glibc 2.35 یا بالاتر نیاز دارد، یعنی اوبونتو ۲۲٫۰۴ یا جدیدتر. [جزئیات (انگلیسی)](docs/linux.md)
 
