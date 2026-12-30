@@ -890,6 +890,7 @@ export const CSS = `
 .hy .brand img { width:26px; height:26px; flex:none; display:block; }
 
 :root { --display:"TunRay Flags","Manrope Variable","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif; }
+:root[dir=rtl] { --display:"TunRay Flags","Manrope Variable","Vazirmatn Variable","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif; }
 .hy .brand { gap:10px; padding:2px 8px 14px; }
 .hy .brand img { width:30px; height:30px; filter:drop-shadow(0 2px 6px var(--sh-45)); }
 .hy .brand .wm { font-family:var(--display); font-size:17px; line-height:20px; font-weight:800; letter-spacing:-.02em; color:var(--wm); }
@@ -902,7 +903,7 @@ export const CSS = `
 .hy .about-link:hover { text-decoration:underline; }
 .hy .about-link:focus-visible { outline:2px solid var(--t2); outline-offset:2px; border-radius:3px; }
 .hy .about-heart { color:var(--heart); fill:var(--heart); flex:none; }
-:root[dir=rtl] .hy .bar h1, :root[dir=rtl] .hy .set-sec h2, :root[dir=rtl] .hy .hero-title, :root[dir=rtl] .hy .cm-title, :root[dir=rtl] .hy .ih h2 { font-family:"TunRay Flags","Vazirmatn Variable",var(--display); letter-spacing:0; }
+:root[dir=rtl] .hy .bar h1, :root[dir=rtl] .hy .set-sec h2, :root[dir=rtl] .hy .hero-title, :root[dir=rtl] .hy .cm-title, :root[dir=rtl] .hy .ih h2, :root[dir=rtl] .hy :is(.set-side h1, .set-top h2, .priv-lead b, .mode-h b, .srow.engine b), :root[dir=rtl] .warp-setup h3, :root[dir=rtl] .hy-dlg [data-slot=dialog-title] { font-family:"TunRay Flags","Vazirmatn Variable",var(--display); letter-spacing:0; }
 
 :root[dir=rtl] .hy-dlg [data-slot=dialog-close] { right:auto; left:16px; }
 :root[dir=rtl] .hy-dlg [data-slot=dialog-header], :root[dir=rtl] .hy-dlg [data-slot=dialog-title] { padding-left:28px; }
