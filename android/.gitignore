@@ -7,3 +7,6 @@ app/src/main/assets/*
 !app/src/main/assets/flags/
 !app/src/main/assets/coins/
 !app/src/main/assets/places.bin
+key.properties
+*.jks
+*.keystore
