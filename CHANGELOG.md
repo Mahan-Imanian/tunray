@@ -39,7 +39,7 @@ versions may change behaviour and settings.
 ### Fixed
 
 - When the cable is pulled or the network adapter goes off during a test, servers that work keep their last result instead of showing as failed, and TunRay says how many results it left out. With a router that is on but has no internet, they can still show as failed.
-- **Remove failed servers after a test** first checks that a server that just passed still answers, and removes nothing when none does.
+- **Remove failed servers after a test** first checks that a server that just passed still answers, and removes nothing when none does. If your router loses its internet and gets it back before the test ends, servers that failed in between can still be removed.
 - Overview, Rules, Activity, Logs and Settings open without an empty moment the first time.
 - The search window, menus and the country list open faster. They no longer blur or redraw the rest of the app, and long lists draw their rows as you scroll.
 - Two tests or connections starting at the same moment can no longer pick the same local port.
