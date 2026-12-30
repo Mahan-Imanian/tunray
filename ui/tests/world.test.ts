@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { countryNamed, countryTerms, startsWord } from '../src/app/country.ts'
+import { countryFrom, countryNamed, countryTerms, startsWord } from '../src/app/country.ts'
 import { linkCountries, readWorld, SIZE, viewOf, wrapped } from '../src/app/world.ts'
 
 const world = readWorld(readFileSync(new URL('../../android/app/src/main/assets/world.bin', import.meta.url)))
@@ -42,4 +42,13 @@ test('names people use tell the country', () => {
   }
   for (const [name, code] of Object.entries(names)) assert.equal(countryNamed(name), code, name)
   assert.ok(startsWord(countryTerms('TR').toLowerCase(), 'turkey'))
+})
+
+test('a spelled name beats a stray code', () => {
+  const names: Record<string, string | null> = {
+    'Germany | TG @chan': 'DE', 'TG: @vpn - Netherlands': 'NL', 'Germany - NO LIMIT': 'DE', 'Trojan TR Germany': 'DE', 'EU Germany': 'DE', 'EU 1': null, 'DE 1': 'DE',
+    '🇫🇮 via Germany': 'FI', 'China Mobile - Japan': 'JP', 'Atlanta, Georgia': null, 'Georgia 1': 'GE', 'Jersey City': null, 'New-Jersey': null, Jersey: 'JE',
+    'Hong-Kong 1': 'HK', Hong_Kong: 'HK', 'United-States': 'US', 'New-Zealand': 'NZ', 'Trinidad and Tobago': 'TT', 'Guinea-Bissau': 'GW',
+  }
+  for (const [name, code] of Object.entries(names)) assert.equal(countryFrom(name), code, name)
 })

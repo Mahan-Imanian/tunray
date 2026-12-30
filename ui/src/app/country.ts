@@ -51,19 +51,25 @@ export function countryNamed(name: string): string | null {
   // The longest name wins, so Guinea-Bissau isn't Guinea.
   let best: string | null = null
   let length = 0
+  const plain = spaced(name).replace(NOT_THERE, ' ')
   for (const [code, re] of namePatterns()) {
-    for (const m of name.matchAll(re)) {
+    for (const m of plain.matchAll(re)) {
       if (m[0].length > length) [best, length] = [code, m[0].length]
     }
   }
   return best
 }
 
+/** Hong-Kong, Hong_Kong and Hong Kong are the same name. */
+const spaced = (name: string) => name.replace(/[-_]+/g, ' ').replace(/&/g, 'and')
+// Cities, a state and carriers that hold a country's name.
+const NOT_THERE = /Jersey City|Atlanta\W+Georgia|China (?:Mobile|Telecom|Unicom)/gi
+
 let patterns: [string, RegExp][] | null = null
 /** One pattern for each country. New Jersey, South America and New South Wales are not countries. */
 function namePatterns() {
   patterns ??= COUNTRIES.map((code) => {
-    const names = [EN.of(code) ?? code, ...(MORE_NAMES[code] ?? [])].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    const names = [EN.of(code) ?? code, ...(MORE_NAMES[code] ?? [])].sort((a, b) => b.length - a.length).map((n) => spaced(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
     return [code, new RegExp(`(?<!\\p{L}|New |(?:Latin|South|North|Central) (?=America|Wales))(?:${names.join('|')})(?!\\p{L})`, 'giu')]
   })
   return patterns
@@ -75,11 +81,25 @@ export const countryTerms = (code: string) => `${code} ${EN.of(code) ?? ''} ${(M
 /** Whether `needle` starts a word of `words`, so "oman" doesn't find Romania. Both in lower case. */
 export const startsWord = (words: string, needle: string) => ` ${words}`.includes(` ${needle}`)
 
+const from = new Map<string, string | null>()
+/** The country a server's name gives: its flag, else the country it spells out, else a code. Kept for each name, since
+ *  long lists are read again and again. */
+export function countryFrom(name: string): string | null {
+  const had = from.get(name)
+  if (had !== undefined) return had
+  const code = countryOf(name)
+  const real = code && COUNTRIES.includes(code) ? code : null
+  const out = real && /[\u{1F1E6}-\u{1F1FF}]{2}/u.test(name) ? real : (countryNamed(name) ?? real)
+  if (from.size > 20000) from.clear()
+  from.set(name, out)
+  return out
+}
+
 /** The countries these server names tell, with how many servers each has, the most common first. */
 export function countriesIn(names: string[]): [string, number][] {
   const n = new Map<string, number>()
   for (const name of names) {
-    const c = countryOf(name) ?? countryNamed(name)
+    const c = countryFrom(name)
     if (c) n.set(c, (n.get(c) ?? 0) + 1)
   }
   return [...n].sort((a, b) => b[1] - a[1])
