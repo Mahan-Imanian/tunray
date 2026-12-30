@@ -98,6 +98,8 @@ transport, address and port you choose, without looking.
   gone don't hold up the rest. **Fastest** asks the servers that did well last
   time first. If you connect while a test runs, it uses what the test has found so
   far and lets it go on. Results from another network don't choose the server.
+- If the phone loses its network during a test, servers that didn't answer keep
+  their last result, and TunRay says how many it left out.
 - **Sort** by delay, speed, name or the provider's own order. Names sort by their
   numbers, so 9 comes before 10. **Highest number in the name first** puts the
   newest servers on top when a provider counts them up.

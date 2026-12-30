@@ -779,6 +779,7 @@ const dict: Record<string, string> = {
   "Reinstall TunRay to update it, or turn the kill switch off in Settings, under Connection.": "Переустановите TunRay, чтобы обновить её, или выключите kill switch в разделе «Настройки» → «Подключение».",
   "Open Connection settings": "Открыть настройки подключения",
   "The kill switch blocked traffic during the test, so a failed result may not mean the server is down. Results left out: {n}.": "Во время проверки kill switch блокировал трафик, поэтому неудачный результат не обязательно значит, что сервер не работает. Не сохранено результатов: {n}.",
+  "The internet connection dropped during the test, so a failed result may not mean the server is down. Results left out: {n}.": "Во время проверки пропал интернет, поэтому неудачный результат не обязательно значит, что сервер не работает. Не сохранено результатов: {n}.",
   "TunRay keeps trying to reconnect. Disconnect to let traffic out directly.": "TunRay продолжает пытаться переподключиться. Отключитесь, чтобы трафик шёл напрямую.",
   "Traffic is no longer blocked": "Трафик больше не заблокирован",
   "VPN mode was turned off, and the kill switch works in VPN mode only": "Режим VPN выключен, а kill switch работает только в режиме VPN",

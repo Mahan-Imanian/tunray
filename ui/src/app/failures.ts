@@ -141,6 +141,7 @@ export function explainFailure(e: Notice): Failure {
       lead: [e.amount === 1 ? t('1 server that worked is left out by your switching rules.') : t('{n} servers that worked are left out by your switching rules.', { n: e.amount }), t('TunRay keeps checking, and switches as soon as one that fits answers.')].join('\n'),
       action: openSettings ? { label: t('Switching rules'), run: () => openSettings?.('switching') } : undefined,
     }
+  if (e.kind === 'tests_blocked' && e.diagnosis === 'offline') return { title, lead: t('The internet connection dropped during the test, so a failed result may not mean the server is down. Results left out: {n}.', { n: e.amount ?? 0 }) }
   if (e.kind === 'tests_blocked') return { title, lead: t('The kill switch blocked traffic during the test, so a failed result may not mean the server is down. Results left out: {n}.', { n: e.amount ?? 0 }) }
   if (e.kind === 'kill_switch_blocking') {
     // Why VPN mode dropped, then what happens now. The usual next step would be to connect again, which TunRay already does.

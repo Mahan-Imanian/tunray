@@ -263,7 +263,8 @@ kill switch off and send a diagnostics report.
 A test ran while the kill switch blocked traffic. TunRay's own Xray can still
 reach servers given by address, but name lookups and some checks can't get
 out, so failures from that test say nothing about the servers. Test again
-once VPN mode is connected, or after you disconnect.
+once VPN mode is connected, or after you disconnect. The same message shows when
+the internet connection dropped during a test. Test again once it's back.
 
 **"Disconnected: the engine kept stopping".**
 Xray, the engine behind the connection, stopped and failed to restart several

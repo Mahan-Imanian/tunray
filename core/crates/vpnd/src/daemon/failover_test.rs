@@ -398,6 +398,54 @@ async fn a_test_goes_on_while_results_pour_in() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_dropped_network_fails_no_server() {
+    let (good, up) = server("good", "g", 20).await;
+    let (gone, down) = server("gone", "g", 20).await;
+    let (daemon, dir) = connected("offline", &[&good, &gone]).await;
+    daemon.disconnect().await.unwrap();
+    {
+        let mut inner = daemon.inner.lock().await;
+        inner.settings.test_timeout_secs = 2;
+        inner.settings.remove_failed_after_test = true;
+        for p in [&good, &gone] {
+            inner.results.entry(p.id.clone()).or_default().real = Some(LastResult::Ok { ms: 20 });
+        }
+    }
+    let works = async |id: &str| matches!(daemon.inner.lock().await.results.get(id).and_then(|r| r.real.clone()), Some(LastResult::Ok { .. }));
+    let test = async || {
+        let mut events = daemon.events.subscribe();
+        daemon.test(None, super::TestKind::Real, None).await.unwrap();
+        let mut said = None;
+        loop {
+            match tokio::time::timeout(Duration::from_secs(40), events.recv()).await.expect("the test hung") {
+                Ok(vpn_ipc::Event::Notice { kind: Some(k), diagnosis, amount, .. }) if k == "tests_blocked" => said = Some((diagnosis, amount)),
+                Ok(vpn_ipc::Event::TestFinished { .. }) => return said,
+                _ => {}
+            }
+        }
+    };
+    down.store(false, SeqCst);
+    up.store(false, SeqCst);
+    // It comes back before the servers have failed.
+    daemon.unplugged.store(true, SeqCst);
+    let back = daemon.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        back.unplugged.store(false, SeqCst);
+    });
+    let said = test().await;
+    assert!(works(&good.id).await && works(&gone.id).await, "a server failed for the network's fault");
+    assert_eq!(said, Some((Some("offline".into()), Some(2))));
+    // With the network there, a dead server fails as before.
+    daemon.offline_at.store(0, SeqCst);
+    up.store(true, SeqCst);
+    assert_eq!(test().await, None);
+    assert!(works(&good.id).await && !works(&gone.id).await);
+    drop(daemon);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_stopped_test_ends_at_once() {
     let mut list = Vec::new();
     for i in 0..4 {

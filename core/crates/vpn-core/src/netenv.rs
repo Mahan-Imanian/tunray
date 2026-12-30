@@ -547,6 +547,14 @@ pub fn lacks_ipv6(address: &str) -> bool {
     }
 }
 
+/// Whether nothing leads to the internet: no cable, Wi-Fi or mobile data. Asks only for a route and sends nothing, so a
+/// network that is there but blocks everything doesn't count.
+pub fn offline() -> bool {
+    let v4 = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).and_then(|s| s.connect((Ipv4Addr::new(1, 1, 1, 1), 443)).and_then(|()| s.local_addr()));
+    let v4 = matches!(v4, Ok(std::net::SocketAddr::V4(a)) if !a.ip().is_link_local() && !a.ip().is_unspecified());
+    !v4 && lacks_ipv6("2606:4700:4700::1111")
+}
+
 /// Some routers hand out IPv6 addresses (fd00::/8) and a route without having IPv6 internet. Packets from such an
 /// address to one on the internet (2000::/3) get no answer.
 fn stays_local(from: Ipv6Addr, to: Ipv6Addr) -> bool {
