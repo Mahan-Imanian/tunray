@@ -19,6 +19,16 @@
     ${Else}
       StrCpy $R9 "x86"
     ${EndIf}
+    !if "${TUNRAY_ARCH}" == "x64"
+      ; winget updates with /S alone, so the x64 copy an ARM PC already has can be updated that way too.
+      ${If} ${Silent}
+      ${AndIf} $R9 == "arm64"
+        ReadRegStr $R8 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\TunRay" "DisplayVersion"
+        ${If} $R8 != ""
+          StrCpy $R9 "x64"
+        ${EndIf}
+      ${EndIf}
+    !endif
     ${If} $R9 != "${TUNRAY_ARCH}"
       MessageBox MB_ICONSTOP|MB_OK "This TunRay installer is for ${TUNRAY_ARCH} Windows, and this PC runs $R9 Windows.$\r$\n$\r$\nDownload the file ending in $R9-setup.exe instead." /SD IDOK
       SetErrorLevel 3
@@ -58,6 +68,11 @@ SectionEnd
   ; POSTINSTALL reconfigures it; the engine starts it when VPN mode is used. Stopping also restores VPN-mode network settings.
   nsExec::Exec 'powershell.exe -NoProfile -NonInteractive -Command "Stop-Service -Name TunRaySvc -Force -ErrorAction SilentlyContinue"'
   Pop $0
+  !if "${TUNRAY_ARCH}" == "arm64"
+    ; An x64 copy this one replaces had these under other names.
+    Delete "$INSTDIR\cores\openvpn-2.6.23\libcrypto-3-x64.dll"
+    Delete "$INSTDIR\cores\openvpn-2.6.23\libssl-3-x64.dll"
+  !endif
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
