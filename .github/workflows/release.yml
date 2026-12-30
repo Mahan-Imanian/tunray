@@ -356,6 +356,9 @@ jobs:
           mv /tmp/SHA256SUMS.txt .
           cat SHA256SUMS.txt latest.json
 
+      - name: Every file is there
+        run: node scripts/check-release.mjs files
+
       # Signed build provenance for the files built here; check one with `gh attestation verify <file> -R Mahan-Imanian/tunray`.
       - uses: actions/attest@v4
         if: startsWith(github.ref, 'refs/tags/')
