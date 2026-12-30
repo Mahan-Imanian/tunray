@@ -4,7 +4,8 @@
 #
 # Xray for the four Android CPU types, into $XRAY_ANDROID (or core/cores-android). The 64-bit ones are Xray's own
 # release builds. Xray publishes none for 32-bit phones, so those two are built from the same commit.
-# Needs Go 1.27 and $NDK pointing at NDK r28c. scripts/stage-android.sh checks the results against the pinned sums.
+# Needs Go 1.27.5 and $NDK pointing at NDK r28c. scripts/stage-android.sh checks the results against the pinned sums.
+# Those were made on Windows: the Linux and Mac compilers leave another tag in the files, so theirs don't match.
 set -euo pipefail
 version=26.11.9
 commit=676eaf66f8f05d4d558ee7a74b4736623d3feeb9
@@ -20,7 +21,8 @@ for pair in arm64-v8a:arm64-v8a amd64:x86_64; do
   unzip -p "$work/xray.zip" xray > "$out/xray-${pair##*:}"
 done
 
-git clone -q --depth 1 --branch "v$version" https://github.com/XTLS/Xray-core "$work/src"
+# With the line endings of the pinned builds.
+git -c core.autocrlf=true clone -q --depth 1 --branch "v$version" https://github.com/XTLS/Xray-core "$work/src"
 cd "$work/src"
 [ "$(git rev-parse HEAD)" = "$commit" ] || { echo "v$version isn't the commit this was pinned to" >&2; exit 1; }
 tools=$(echo "$NDK"/toolchains/llvm/prebuilt/*/bin)
