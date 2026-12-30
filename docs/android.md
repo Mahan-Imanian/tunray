@@ -1,7 +1,9 @@
 # TunRay for Android
 
 The Android app runs the same Rust engine as TunRay for Windows, and the same
-pinned Xray build. The screens are made for phones and tablets.
+pinned Xray build. The screens are made for phones and tablets. This is a beta: it
+has been tested on virtual devices with Android 9 and 13, with no full check on a
+real phone yet.
 
 ## What you need
 
