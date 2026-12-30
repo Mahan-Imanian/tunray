@@ -150,7 +150,7 @@ export const CSS = `
 .hy .onb { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; align-items:center; justify-content:safe center; gap:12px; padding:32px; border-top:1px solid var(--line); text-align:center; }
 .hy .onb h2 { margin:0; font-size:20px; line-height:26px; font-weight:600; }
 .hy .onb p { margin:0; max-width:520px; color:var(--t2); }
-.hy .onb-grid { display:grid; grid-template-columns:repeat(2, 260px); gap:12px; margin-top:12px; }
+.hy .onb-grid { display:grid; width:100%; max-width:532px; grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px; margin-top:12px; }
 .hy .onb-card { display:flex; flex-direction:column; align-items:flex-start; gap:6px; text-align:start; padding:16px; border-radius:12px; border:0; background:var(--raised); box-shadow:inset 0 0 0 1px var(--line); cursor:pointer; transition:background-color .15s, box-shadow .15s; }
 .hy .onb-card:hover { background:var(--md-surface-container); box-shadow:inset 0 0 0 1px var(--line2); }
 .hy .onb-card svg { color:var(--accent-ink); margin-bottom:4px; }
