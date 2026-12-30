@@ -398,12 +398,13 @@ Pick one in the sidebar:
 
 | Mode | What goes through the server | Notes |
 |---|---|---|
-| **VPN** | Every app, through a virtual network adapter. | Picked each time TunRay opens. Needs the installer (it runs through the TunRay service). Next to another VPN it goes through that VPN, unless its firewall blocks other adapters. DNS is answered through the server, and DNS outside the tunnel is blocked. The optional [kill switch](#kill-switch) also blocks other traffic while VPN mode is down. |
+| **VPN** | Every app, through a virtual network adapter. | A new install picks it each time TunRay opens. Needs the installer (it runs through the TunRay service). Next to another VPN it goes through that VPN, unless its firewall blocks other adapters. DNS is answered through the server, and DNS outside the tunnel is blocked. The optional [kill switch](#kill-switch) also blocks other traffic while VPN mode is down. |
 | **Whole PC** | Apps that follow the Windows proxy setting: browsers and most apps. | The previous proxy setting comes back on disconnect, after a crash on the next start, and after Windows shut down with it on at your next sign-in. It carries TCP only, so WebRTC, calls and most games go out directly, and Store apps need an exemption (see [Troubleshooting](troubleshooting.md)). |
 | **Apps** | Only apps you point at the local SOCKS5 or HTTP port. | See [Local ports](#local-ports). |
 
-TunRay picks VPN mode each time it opens. To keep the mode you used last, turn
-off **Settings › Connection › Open in VPN mode**. Without the TunRay service,
+A new install of TunRay picks VPN mode each time it opens. If you updated from
+an older version, it keeps the mode you used last. Change either in **Settings ›
+Connection › Open in VPN mode**. Without the TunRay service,
 as in the portable version, it always keeps the last mode.
 
 If another VPN is connected, TunRay shows its name in the sidebar. App ports
@@ -506,8 +507,8 @@ A **decoy** helps where the network blocks a server by its name. TunRay first
 sends a TLS hello for `chatgpt.com`, which networks in Iran let through on
 Cloudflare's addresses as of December 2026. It is made to end before the
 server, so only the network sees it, and the real connection follows. It works
-for TLS servers over TCP on Windows 10 (1703), Windows 11 and Linux, without a
-driver or administrator rights. On a Mac it needs TunRay's service, which VPN
+for TLS servers over TCP on Windows 10 (1703), Windows 11, Linux and macOS. It needs no
+driver or administrator rights, except on a Mac, where it needs TunRay's service, which VPN
 mode sets up the first time you turn it on. After that, decoys work in every
 mode. VPN mode needs the
 TunRay service from the same version. On Windows, servers aren't tried with a

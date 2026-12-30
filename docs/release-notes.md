@@ -14,7 +14,7 @@ The full list is in the [changelog](https://github.com/Mahan-Imanian/tunray/blob
 
 **Updating:** on Windows, 0.2.1 and later offer this version themselves. You can also run `winget upgrade MahanImanian.TunRay` once winget has it. 0.2.0 can't update itself, so install it once with the installer below.
 
-**New when you open it:** TunRay now picks VPN mode each time it opens, also if you used App ports or Whole PC last. Turn off **Settings › Connection › Open in VPN mode** to keep the last mode.
+**VPN mode when you open it:** a new install picks VPN mode each time it opens. After an update, TunRay keeps the mode you used last. **Settings › Connection › Open in VPN mode** changes either.
 
 **Which file do I need?**
 
