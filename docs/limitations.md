@@ -9,6 +9,8 @@ What TunRay can't do yet, and what hasn't been tried outside a test setup.
 - The ARM64 and 32-bit versions for Windows are in beta. Nobody has installed the
   ARM64 one over an x64 copy yet, or updated it through winget. OpenVPN on
   ARM64 is untested too.
+  The 32-bit one has been run on Windows 10 22H2 in a virtual machine, with VPN
+  mode and OpenVPN. Updating it from inside the app is untested.
 - The Linux app has been run on Ubuntu 22.04, Ubuntu 26.04 and Fedora 44 virtual
   machines, with test servers. VPN mode on arm64 is untested. See
   [TunRay for Linux](linux.md).
