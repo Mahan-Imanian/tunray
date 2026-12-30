@@ -44,7 +44,7 @@ starts its core with the app, so only its switch could be timed the same way.
   to a page on the same PC, so every request went through the client's core and
   the server, never straight to the page.
 - **Same servers, same order.** Every client imported the same 25 share links
-  and kept its own default settings. TunRay tests 16 servers at a time with a
+  and kept its own default settings. TunRay 0.2.6 tested 16 servers at a time with a
   6 s timeout, v2rayN 10 at a time with 10 s, and Throne 10 at a time with 5 s.
 - **Testing.**
   - TunRay: from the test request until the engine reported the test finished.
