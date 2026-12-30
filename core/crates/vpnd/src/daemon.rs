@@ -64,6 +64,9 @@ struct Testing {
     paused: bool,
     /// Servers whose real test failed in this run and was saved, for the removal after a test.
     failed: std::collections::HashSet<String>,
+    /// Servers with a try that failed while the network was gone or traffic was blocked. A second try can end long
+    /// after that, so it's noted at once.
+    doubtful: std::collections::HashSet<String>,
     /// Set for a run the engine started on its own schedule: the server that was live then. The user's own
     /// tests cancel such a run.
     background: Option<String>,
@@ -86,6 +89,7 @@ impl Testing {
             next: Vec::new(),
             paused: false,
             failed: Default::default(),
+            doubtful: Default::default(),
             background: None,
         }
     }
@@ -2401,6 +2405,7 @@ impl Daemon {
                 if hidden.is_empty() || cancel.is_cancelled() {
                     return 0;
                 }
+                self.doubt(hidden.iter().map(|(p, _)| &p.id), opts.timeout.as_secs()).await;
                 let list: Vec<Profile> = hidden.iter().map(|(p, _)| p.clone()).collect();
                 let opts = TestOptions { eager: true, shared: None, ..opts.clone() };
                 let (n, seen) = self.ladder_pass(&list, &opts, bin, cancel, around, Tries::Decoy).await;
@@ -2479,6 +2484,7 @@ impl Daemon {
             }
             ways
         };
+        let began = now_ms();
         let runs = futures::future::join_all(ways.iter().map(|(step, list)| async move {
             let mut got = Vec::new();
             if let Err(e) = tester::real_delay_all(bin, list, opts, cancel, |r| got.push(r.clone())).await {
@@ -2487,6 +2493,9 @@ impl Daemon {
             (*step, got)
         }))
         .await;
+        if self.offline_at.load(std::sync::atomic::Ordering::SeqCst) >= began {
+            self.doubt(profiles.iter().map(|p| &p.id), opts.timeout.as_secs()).await;
+        }
         let (mut ok, mut seen) = (0usize, Vec::new());
         for p in profiles {
             let worked = runs.iter().find_map(|(step, got)| got.iter().find(|r| r.id == p.id && matches!(r.outcome, Outcome::Ok { .. })).map(|r| (*step, r.clone())));
@@ -2563,15 +2572,19 @@ impl Daemon {
         let updater = {
             let me = self.clone();
             let kind = kind.clone();
+            let timeout_secs = opts.timeout.as_secs();
             tokio::spawn(async move {
                 let (mut ok, mut held, mut seen) = (0usize, Vec::new(), Vec::new());
                 while let Some(mut r) = rx.recv().await {
                     if let (Outcome::Failed { reason }, Some(why), TestKind::Real) = (&mut r.outcome, reasons.get(&r.id), &kind) {
                         *reason = why.to_string();
                     }
-                    if matches!(r.outcome, Outcome::Failed { .. }) && hold(&r.id) {
-                        held.push(r);
-                        continue;
+                    if matches!(r.outcome, Outcome::Failed { .. }) {
+                        me.doubt([&r.id], timeout_secs).await;
+                        if hold(&r.id) {
+                            held.push(r);
+                            continue;
+                        }
                     }
                     if matches!(r.outcome, Outcome::Ok { .. }) {
                         ok += 1;
@@ -2649,6 +2662,16 @@ impl Daemon {
         self.line_is_down() || self.offline_at.load(std::sync::atomic::Ordering::SeqCst) + timeout_secs * 2000 > now_ms()
     }
 
+    /// Notes that a failure of these servers says nothing about them, when the network is or was just gone or traffic is blocked.
+    async fn doubt(&self, ids: impl IntoIterator<Item = &String>, timeout_secs: u64) {
+        if !self.blocked.load(std::sync::atomic::Ordering::SeqCst) && !self.cut_short(timeout_secs) {
+            return;
+        }
+        if let Some(t) = self.inner.lock().await.testing.as_mut() {
+            t.doubtful.extend(ids.into_iter().cloned());
+        }
+    }
+
     async fn record_test(&self, r: tester::TestResult, kind: &TestKind, around: bool) {
         let Some(last) = to_last(&r.outcome) else { return };
         let country = self.learn_tested(&r).await;
@@ -2659,7 +2682,10 @@ impl Daemon {
             let needs_decoy = inner.results.get(&r.id).is_some_and(|r| r.split == Some(vpn_core::antifilter::Step::Decoy))
                 || inner.profiles.iter().any(|p| p.id == r.id && vpn_core::decoy::needed(&inner.with_entry(p)));
             if matches!(last, LastResult::Failed { .. })
-                && (self.blocked.load(std::sync::atomic::Ordering::SeqCst) || needs_decoy && inner.decoy_barred() || self.cut_short(inner.settings.test_timeout_secs))
+                && (self.blocked.load(std::sync::atomic::Ordering::SeqCst)
+                    || needs_decoy && inner.decoy_barred()
+                    || inner.testing.as_ref().is_some_and(|t| t.doubtful.contains(&r.id))
+                    || self.cut_short(inner.settings.test_timeout_secs))
             {
                 self.unsaved_failures.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 if let Some(t) = inner.testing.as_mut() {
@@ -6997,6 +7023,27 @@ mod kill_switch_tests {
         daemon.blocked.store(false, SeqCst);
         daemon.record_test(result("a", Outcome::Failed { reason: "timed out".into() }), &super::TestKind::Real, false).await;
         assert!(matches!(daemon.inner.lock().await.results.get("a").and_then(|r| r.real.clone()), Some(super::LastResult::Failed { .. })));
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // A server gets its second try after the first one failed, which can end long after the network is back.
+    #[tokio::test]
+    async fn a_first_try_without_a_network_stays_unsaved() {
+        use std::sync::atomic::Ordering::SeqCst;
+        use vpn_core::tester::{Outcome, TestResult};
+        let (d, daemon) = daemon("late-tries");
+        let failed = || TestResult { id: "a".into(), outcome: Outcome::Failed { reason: "timed out".into() }, via_vpn: false, country: None };
+        for (unplugged, saved) in [(true, false), (false, true)] {
+            daemon.inner.lock().await.testing = Some(super::Testing::new(super::TestKind::Real, ["a".to_string()], 1));
+            daemon.unplugged.store(unplugged, SeqCst);
+            daemon.doubt([&"a".to_string()], 6).await;
+            daemon.unplugged.store(false, SeqCst);
+            daemon.offline_at.store(0, SeqCst);
+            *daemon.line.lock().unwrap() = (0, false);
+            daemon.record_test(failed(), &super::TestKind::Real, false).await;
+            assert_eq!(daemon.inner.lock().await.results.contains_key("a"), saved, "unplugged: {unplugged}");
+        }
         drop(daemon);
         let _ = std::fs::remove_dir_all(&d);
     }
