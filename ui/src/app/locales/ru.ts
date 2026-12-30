@@ -1442,7 +1442,6 @@ const dict: Record<string, string> = {
   "Over your own internet": "Через ваш интернет",
   "Over your server": "Через ваш сервер",
   "Over every route": "Всеми путями",
-  "Stays here": "Остаётся здесь",
   "Can't connect at all": "Не подключится",
   "{n} active. The first match wins, and the rest goes through the proxy.": "Активных: {n}. Срабатывает первое совпадение, остальное идёт через прокси.",
   "Set keys": "Задать клавиши",
@@ -1459,6 +1458,11 @@ const dict: Record<string, string> = {
   "New versions": "Новые версии",
   "Real tests": "Реальные тесты",
   "Speed tests": "Тесты скорости",
+  "Hold {key} and press": "Удерживайте {key} и нажмите",
+  "Press on their own": "Нажимайте отдельно",
+  "Your own address": "Свой адрес",
+  "Type any address": "Введите любой адрес",
+  "Stays on this PC": "Остаётся на этом ПК",
 }
 
 export default dict

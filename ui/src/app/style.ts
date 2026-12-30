@@ -1501,10 +1501,10 @@ export const CSS = `
 .hy .group-p { margin:-4px 2px 10px; font-size:13px; line-height:18px; color:var(--t2); text-wrap:pretty; }
 .hy .set-note { margin:10px 2px 0; font-size:12.5px; line-height:18px; color:var(--t2); text-wrap:pretty; }
 .hy .set-note + .srows { margin-top:14px; }
-.hy .srows, .hy .subs-list, .hy .keys { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:2px; }
-.hy .srow, .hy .subs-list li, .hy .keys div { position:relative; border-radius:6px; background:var(--cell); }
-:is(.srows, .subs-list, .keys) > :first-child { border-start-start-radius:18px !important; border-start-end-radius:18px !important; }
-:is(.srows, .subs-list, .keys) > :last-child { border-end-start-radius:18px !important; border-end-end-radius:18px !important; }
+.hy .srows, .hy .subs-list { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:2px; }
+.hy .srow, .hy .subs-list li { position:relative; border-radius:6px; background:var(--cell); }
+:is(.srows, .subs-list) > :first-child { border-start-start-radius:18px !important; border-start-end-radius:18px !important; }
+:is(.srows, .subs-list) > :last-child { border-end-start-radius:18px !important; border-end-end-radius:18px !important; }
 .hy .srow { display:flex; align-items:center; flex-wrap:wrap; gap:10px 24px; min-height:64px; padding:12px 18px; transition:background-color .15s; }
 .hy .srow.flip { cursor:pointer; }
 .hy .srow.flip:hover { background:var(--cell-h); }
@@ -1577,10 +1577,6 @@ export const CSS = `
 .hy .port-tile .field { width:100%; height:48px; padding:0 14px; border-radius:14px; gap:0; font-family:var(--display); font-size:22px; line-height:28px; font-weight:700; letter-spacing:-.01em; font-variant-numeric:tabular-nums; direction:ltr; }
 .hy .port-tile .field .pre { color:var(--t3); font-weight:500; }
 .hy .port-tile .field input { font-weight:700; letter-spacing:inherit; text-align:left; font-family:inherit; }
-.hy .probe-opt { gap:1px; padding:11px 14px; }
-.hy .probe-opt b { font-size:13.5px; }
-.hy .probe-opt small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
-.hy .probe-opt[aria-checked=true] small { color:inherit; opacity:.85; }
 .hy .probe-custom { display:flex; flex-wrap:wrap; gap:8px; }
 .hy .probe-custom .field { flex:1 1 220px; }
 .hy .srow.engine { gap:16px; flex-wrap:nowrap; }
@@ -1605,14 +1601,7 @@ export const CSS = `
 .hy .priv-lead span { display:flex; flex-direction:column; gap:2px; }
 .hy .priv-lead b { font-family:var(--display); font-size:17px; line-height:24px; font-weight:700; }
 .hy .priv-lead small { font-size:13px; line-height:19px; color:var(--t2); }
-.hy .keys { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); }
-.hy .keys div { display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:44px; padding:6px 12px 6px 18px; border-radius:6px !important; }
-:root[dir=rtl] .hy .keys div { padding:6px 18px 6px 12px; }
-.hy .keys div:first-child { border-start-start-radius:18px !important; }
-.hy .keys div:nth-child(2) { border-start-end-radius:18px !important; }
-.hy .keys div:last-child { grid-column:1 / -1; border-end-start-radius:18px !important; border-end-end-radius:18px !important; }
-.hy .keys dd { margin:0; display:flex; gap:4px; direction:ltr; }
-.hy .keys kbd, .hy .hk-keys kbd { min-width:26px; height:24px; display:inline-grid; place-items:center; padding:0 7px; border-radius:7px; font-size:12px; font-weight:500; color:var(--t1); background:var(--seg); box-shadow:none; }
+.hy .hk-keys kbd { min-width:26px; height:24px; display:inline-grid; place-items:center; padding:0 7px; border-radius:7px; font-size:12px; font-weight:500; color:var(--t1); background:var(--seg); box-shadow:none; }
 .hy .hk-field .hk-keys kbd { background:var(--cell); }
 .hy .about-mark { display:flex; align-items:center; gap:18px; margin-bottom:20px; }
 .hy .about-mark span { display:flex; flex-direction:column; }
@@ -1681,11 +1670,9 @@ export const CSS = `
   .hy .tiles:not(.themes) .tile:first-child { border-radius:18px 18px 6px 6px; }
   .hy .tiles:not(.themes) .tile:last-child { border-radius:6px 6px 18px 18px; }
   .hy .tiles .tile[aria-checked=true] { border-radius:18px !important; }
-  .hy .keys { grid-template-columns:minmax(0,1fr); }
   .hy .donate { flex-wrap:wrap; }
   .hy .donate-t { flex-basis:60%; }
   .hy .sub-usage { flex-wrap:wrap; white-space:normal; gap:4px 8px; }
-  .hy .keys div { border-radius:6px !important; }
   .hy .srow > .choice { width:100%; grid-auto-columns:minmax(0,1fr); }
   .hy .srow > .choice button { min-width:0; padding-inline:6px; }
 }
@@ -1830,8 +1817,6 @@ export const CSS = `
 .hy .hk-field .hk-keys kbd { min-width:36px; height:36px; padding:0 11px; border-radius:10px; font-size:13px; font-weight:600; background:var(--seg); box-shadow:inset 0 -2px 0 var(--fg-10); }
 .hy .hk-field.rec .hk-keys kbd { height:26px; min-width:28px; border-radius:8px; background:var(--cell); }
 
-.hy .probe-opt { min-height:66px; justify-content:center; }
-.hy .probe-opt > svg { position:absolute; top:12px; inset-inline-end:14px; }
 
 .hy .picker.set-pick.home { height:56px !important; min-width:230px; padding:0 14px 0 10px; border-radius:28px; gap:14px; }
 :root[dir=rtl] .hy .picker.set-pick.home { padding:0 10px 0 14px; }
@@ -1855,5 +1840,50 @@ export const CSS = `
   .hy .srow.fact { flex-wrap:wrap; }
   .hy .srow.fact > .srow-t { flex:1 1 200px; }
   .hy .way { order:4; width:auto; flex-basis:100%; padding-inline-start:36px; }
+}
+
+/* The shortcuts on a keyboard: teal keys go with Ctrl, light ones work alone. */
+.hy .kmap { padding:20px 20px 14px; border-radius:18px; background:var(--cell); }
+.hy .kmap-board { direction:ltr; display:grid; gap:5px; padding:10px; border-radius:16px; background:var(--bg); }
+.hy .kmap-board > div { display:flex; gap:5px; }
+.hy .kmap-board i { flex-shrink:1; min-width:0; height:38px; border-radius:8px; display:grid; place-items:center; font-style:normal; font-size:14px; font-weight:600; color:var(--t1); background:var(--fg-05); transition:background-color .15s, opacity .15s; }
+.hy .kmap-board .own { background:var(--seg-h); box-shadow:inset 0 -2px 0 var(--fg-10); }
+.hy .kmap .with { background:var(--ink-18); color:var(--accent-ink); }
+.hy .kmap-board .with { box-shadow:inset 0 -2px 0 var(--ink-22); }
+.hy .kmap-board .hold { background:var(--pick); color:var(--on-pick); }
+.hy .kmap .dim { opacity:.32; }
+.hy .kmap h4 { margin:18px 2px 6px; font-size:13px; line-height:18px; font-weight:600; color:var(--t2); }
+.hy .kmap dl { margin:0; display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); column-gap:20px; }
+.hy .kmap dl > div { position:relative; display:flex; align-items:center; gap:12px; min-height:38px; transition:opacity .15s; }
+.hy .kmap dt { flex:none; width:52px; display:flex; }
+.hy .kmap dd { margin:0; font-size:13.5px; line-height:19px; }
+.hy .kmap kbd { direction:ltr; min-width:28px; height:26px; padding:0 8px; border-radius:8px; display:inline-grid; place-items:center; font:inherit; font-size:12.5px; font-weight:600; white-space:nowrap; background:var(--seg-h); color:var(--t1); }
+
+.hy .srow > .probe-custom { flex:1 0 100%; margin-top:10px; flex-wrap:nowrap; }
+.probe-mark { width:36px; height:36px; flex:none; border-radius:50%; display:grid; place-items:center; background:var(--fg-08); }
+.hy .home .probe-mark svg { color:var(--t1); }
+.hy .home small[dir=ltr] { text-align:start; }
+:root[dir=rtl] .hy .home small[dir=ltr] { text-align:right; }
+
+/* What stays here, beside the thing itself. */
+.hy .srow.kept { flex-wrap:nowrap; gap:24px; }
+.hy .kept-show { flex:none; width:244px; height:56px; padding:0 16px; border-radius:14px; background:var(--bg); display:flex; align-items:center; font-size:13.5px; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.hy .kept-show > span { flex:1; display:flex; align-items:center; gap:10px; }
+.hy .kept-show svg { flex:none; color:var(--accent-ink); }
+:root[data-theme=light] .hy :is(.kept-show, .kmap-board) { background:var(--panel); }
+.hy .kept-speed > span { flex:1; display:flex; align-items:center; gap:6px; }
+.hy .kept-file i { margin-inline-start:auto; font-style:normal; font-size:11.5px; font-weight:600; color:var(--t2); }
+.hy .kept-log { font-family:"Cascadia Mono",Consolas,ui-monospace,Menlo,monospace; }
+.hy .kept-log s { color:var(--t2); font-weight:400; }
+.hy .kept-log b { padding:3px 9px; border-radius:7px; background:var(--ink-18); color:var(--accent-ink); }
+@media (max-width: 760px) {
+  .hy .kmap { padding:12px; }
+  .hy .kmap-board { padding:7px; gap:3px; }
+  .hy .kmap-board > div { gap:3px; }
+  .hy .kmap-board i { height:28px; font-size:11.5px; border-radius:6px; }
+  .hy .kmap dl { grid-template-columns:minmax(0,1fr); }
+  .hy .srow.kept { flex-wrap:wrap; gap:10px; }
+  .hy .srow.kept > .srow-t { flex:1 0 100%; }
+  .hy .kept-show { width:100%; }
 }
 `

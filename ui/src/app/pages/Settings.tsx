@@ -8,7 +8,7 @@ import { ERROR_MS } from '../notify'
 import { isTauri, openLink, revealReport, setAutostart, setTraySpeed } from '../backend'
 import { UpdateCard } from '../UpdateUI'
 import { useUpdates } from '../updates'
-import { Archive, Cable, Check, ChevronRight, Cloud, Copy, Cpu, ExternalLink, EyeOff, FileDown, Gauge, Globe, Heart, HeartPulse, Info, Keyboard, Languages, Lock, MapPin, Minus, Monitor, Plug, RefreshCw, Route, Rss, ShieldCheck, SlidersHorizontal, Unplug, Waypoints, Zap } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, Cable, Check, ChevronDown, ChevronRight, Cloud, Cpu, FileJson, ExternalLink, EyeOff, FileDown, Gauge, Globe, Heart, HeartPulse, Info, Keyboard, Languages, Link2, Lock, MapPin, Minus, Monitor, Plug, RefreshCw, Route, Rss, ShieldCheck, SlidersHorizontal, Unplug, Waypoints, Zap } from 'lucide-react'
 import { Choice, StateGlyph } from '../controls'
 import { MODE_LABEL, modeOf, type PageCtx } from './common'
 import { Picker } from '../Picker'
@@ -21,11 +21,16 @@ import { GlobalShortcuts } from './Hotkeys'
 import { BackupRows } from './Backup'
 import { Group, Row, Rows, Toggle } from './SettingsParts'
 import { PAGE_NAME, openSettingsAt, useSettingsAt, type At, type SettingsPage } from './settingsIndex'
+import { KeyMap, SHORTCUTS } from '../KeyMap'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import google from '../../assets/probe-google.svg?no-inline'
+import cloudflare from '../../assets/probe-cloudflare.svg?no-inline'
+import microsoft from '../../assets/probe-microsoft.svg?no-inline'
 import logo from '../../assets/tunray.png'
 import coffee from '../../assets/buy-me-a-coffee.png'
 import type { Fragment, Settings as SettingsT } from '../types'
-import { countryName, LANGS, setLang, t, useLang } from '../i18n'
-import { SYSTEM } from '../system'
+import { countryName, LANGS, rate, setLang, t, useLang } from '../i18n'
+import { useDark } from '../theme'
 import { turnOnVpn } from '../vpnService'
 import { setReduceMotion, useReduceMotion } from '../motion'
 import { setThemePref, useThemePref, type ThemePref } from '../theme'
@@ -48,20 +53,6 @@ const NAV: [SettingsPage, typeof Cpu][] = [
 // Kept between visits, so Settings opens where it was left.
 let lastTop = 0
 let shown: At | null = null
-
-const shortcuts = (): [string[], string][] => [
-  [['Ctrl', 'K'], t('Search or run any command')],
-  [['Ctrl', '1…6'], t('Switch pages')],
-  [['Ctrl', 'F'], t('Search the list')],
-  [['Ctrl', 'V'], t('Add servers from the clipboard')],
-  [['Ctrl', 'U'], t('Update subscriptions')],
-  [['Ctrl', 'T'], t('Test the selected servers')],
-  [['Ctrl', 'A'], t('Select every server shown')],
-  [['↑', '↓'], t('Move through servers')],
-  [['Enter'], t('Connect to the selected server')],
-  [['Ctrl', 'Enter'], t('Add what you pasted')],
-  [['Esc'], t('Clear a search or close a dialog')],
-]
 
 const CONCURRENCY = [1, 2, 4, 8, 12, 16, 24, 32, 48, 64]
 const SPEED_URL = 'https://speed.cloudflare.com/__down?bytes={bytes}'
@@ -233,10 +224,47 @@ function BypassField({ value, disabled, onCommit }: { value: string; disabled: b
 const DEFAULT_PROBE = 'https://www.gstatic.com/generate_204'
 /** Tiny pages that answer with an empty 204/200. If one is blocked, another usually isn't. */
 const PROBES = [
-  { id: 'google', get name() { return t('Google') }, host: 'gstatic.com', url: DEFAULT_PROBE },
-  { id: 'cloudflare', get name() { return t('Cloudflare') }, host: 'cp.cloudflare.com', url: 'https://cp.cloudflare.com/generate_204' },
-  { id: 'microsoft', get name() { return t('Microsoft') }, host: 'msftconnecttest.com', url: 'http://www.msftconnecttest.com/connecttest.txt' },
+  { id: 'google', get name() { return t('Google') }, host: 'gstatic.com', mark: google, url: DEFAULT_PROBE },
+  { id: 'cloudflare', get name() { return t('Cloudflare') }, host: 'cp.cloudflare.com', mark: cloudflare, url: 'https://cp.cloudflare.com/generate_204' },
+  { id: 'microsoft', get name() { return t('Microsoft') }, host: 'msftconnecttest.com', mark: microsoft, url: 'http://www.msftconnecttest.com/connecttest.txt' },
 ]
+
+/** The page the delay test asks for, picked from a menu. The last choice is an address of your own. */
+function ProbePicker({ url, own, disabled, onPick }: { url: string; own: boolean; disabled: boolean; onPick: (url: string | null) => void }) {
+  const dark = useDark()
+  const cur = own ? undefined : PROBES.find((p) => p.url === url)
+  const mark = (src?: string) => (src ? <img className="probe-mark" src={src} alt="" /> : <span className="probe-mark"><Link2 size={18} aria-hidden /></span>)
+  const name = cur?.name ?? t('Your own address')
+  const host = cur?.host ?? (PROBES.some((p) => p.url === url) || !url ? t('Type any address') : probeHost(url))
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<button type="button" className="picker set-pick home" disabled={disabled} aria-label={`${t('Test address')}: ${name}`} />}>
+        <span className="sw-cur">
+          {mark(cur?.mark)}
+          <span className="picker-cur">
+            <b>{name}</b>
+            <small dir="ltr">{host}</small>
+          </span>
+        </span>
+        <ChevronDown size={16} aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className={`hy-menu who-menu${dark}`} align="end" sideOffset={8}>
+        <DropdownMenuRadioGroup value={cur?.id ?? 'own'} onValueChange={(id) => onPick(PROBES.find((p) => p.id === id)?.url ?? null)}>
+          {[...PROBES, { id: 'own', name: t('Your own address'), host: own ? host : t('Type any address'), mark: undefined }].map((p) => (
+            <DropdownMenuRadioItem key={p.id} value={p.id} closeOnClick>
+              {mark(p.mark)}
+              <span>
+                <b>{p.name}</b>
+                <small>{p.host}</small>
+              </span>
+              {p.id === (cur?.id ?? 'own') && <Check size={18} aria-hidden />}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
 
 /** A small drawing of the window in a theme. System shows half of each. */
 function ThemePreview({ theme }: { theme: ThemePref }) {
@@ -321,25 +349,75 @@ function Slider({ label, value, min, max, display, onCommit, disabled }: { label
   )
 }
 
-type Way = 'here' | 'server' | 'own' | 'every'
+type Way = 'server' | 'own' | 'every'
 const WAY: Record<Way, { Icon: typeof Lock; label: () => string }> = {
-  here: { Icon: Lock, label: () => t('Stays here') },
   server: { Icon: ShieldCheck, label: () => t('Over your server') },
   own: { Icon: Globe, label: () => t('Over your own internet') },
   every: { Icon: Route, label: () => t('Over every route') },
 }
 
-/** What TunRay sends on its own and what it keeps, by when it happens, each with the way it goes. */
+/** What stays on this computer, each beside the thing itself. */
+function KeptHere({ traffic }: { traffic: PageCtx['traffic'] }) {
+  const kept = [
+    {
+      name: t('Live speeds'),
+      text: t('Live speeds are counted on this PC from Xray, which serves them only to this computer.'),
+      show: (
+        <span className="kept-speed">
+          <span>
+            <ArrowDown size={15} aria-hidden />
+            {rate(traffic.now?.down_per_sec ?? 0)}
+          </span>
+          <span>
+            <ArrowUp size={15} aria-hidden />
+            {rate(traffic.now?.up_per_sec ?? 0)}
+          </span>
+        </span>
+      ),
+    },
+    {
+      name: t('Copied logs'),
+      text: t('Copied logs hide IP addresses unless you turn that off.'),
+      show: (
+        <span className="kept-log" dir="ltr" aria-hidden>
+          <s>203.0.113.7</s>
+          <ArrowRight size={14} />
+          <b>&lt;ip&gt;</b>
+        </span>
+      ),
+    },
+    {
+      name: t('Backup files'),
+      text: t("A backup file holds your servers' passwords in plain text. TunRay only writes it when you ask, and never sends it anywhere."),
+      show: (
+        <span className="kept-file" dir="ltr" aria-hidden>
+          <FileJson size={20} />
+          tunray-backup
+          <i>JSON</i>
+        </span>
+      ),
+    },
+  ]
+  return (
+    <Group title={t('Stays on this PC')}>
+      <Rows>
+        {kept.map((k) => (
+          <div key={k.name} className="srow kept">
+            <span className="srow-t">
+              <b>{k.name}</b>
+              <small>{k.text}</small>
+            </span>
+            <span className="kept-show">{k.show}</span>
+          </div>
+        ))}
+      </Rows>
+    </Group>
+  )
+}
+
+/** What TunRay sends, by when it happens, each with the way it goes. */
 function PrivacyFacts() {
   const facts: [string, { Icon: typeof Lock; name: string; text: string; way: Way; page?: SettingsPage }[]][] = [
-    [
-      t('On this PC'),
-      [
-        { Icon: Gauge, name: t('Live speeds'), text: t('Live speeds are counted on this PC from Xray, which serves them only to this computer.'), way: 'here' },
-        { Icon: Copy, name: t('Copied logs'), text: t('Copied logs hide IP addresses unless you turn that off.'), way: 'here' },
-        { Icon: Archive, name: t('Backup files'), text: t("A backup file holds your servers' passwords in plain text. TunRay only writes it when you ask, and never sends it anywhere."), way: 'here' },
-      ],
-    ],
     [
       t('While you are connected'),
       [
@@ -820,24 +898,18 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
               disabled={disabled}
               onChange={(v) => put({ check_flow: v })}
             />
-            <Row id="probe" stack title={t('Test address')} desc={t('A tiny page fetched through each server to see if it answers. If one is blocked where you are, pick another.')}>
-              <div className="tiles probes" role="radiogroup" aria-label={t('Test address')} onKeyDown={tileKeys}>
-                {PROBES.map((pr) => {
-                  const on = draft == null && settings?.probe_url === pr.url
-                  return (
-                    <button key={pr.id} type="button" className="tile probe-opt" role="radio" aria-checked={on} disabled={disabled} onClick={() => settings && !on && save({ ...settings, probe_url: pr.url }, t('Testing through {name}', { name: pr.name })).then((ok) => ok && setProbe(null))}>
-                      <b>{pr.name}</b>
-                      <small>{pr.host}</small>
-                      {on && <Check size={18} aria-hidden />}
-                    </button>
-                  )
-                })}
-                <button type="button" className="tile probe-opt" role="radio" aria-checked={ownProbe || draft != null} disabled={disabled} onClick={() => setProbe(probe || 'https://')}>
-                  <b>{t('Custom')}</b>
-                  <small>{ownProbe ? probeHost(settings.probe_url) : t('your own address')}</small>
-                  {(ownProbe || draft != null) && <Check size={18} aria-hidden />}
-                </button>
-              </div>
+            <Row id="probe" title={t('Test address')} desc={t('A tiny page fetched through each server to see if it answers. If one is blocked where you are, pick another.')}>
+              <ProbePicker
+                url={settings?.probe_url ?? ''}
+                own={ownProbe || draft != null}
+                disabled={disabled}
+                onPick={(url) => {
+                  if (!url) return setProbe(ownProbe ? probe : 'https://')
+                  if (!settings) return
+                  if (url === settings.probe_url) return setProbe(null)
+                  void save({ ...settings, probe_url: url }, t('Testing through {name}', { name: PROBES.find((p) => p.url === url)!.name })).then((ok) => ok && setProbe(null))
+                }}
+              />
               {(draft != null || ownProbe) && (
                 <form
                   className="probe-custom"
@@ -1080,6 +1152,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
         <Group title={t('Backup')}>
           <BackupRows ctx={ctx} onRestored={() => void reload()} />
         </Group>
+        <KeptHere traffic={ctx.traffic} />
         <PrivacyFacts />
       </>
     ),
@@ -1088,18 +1161,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
       <>
         <GlobalShortcuts />
         <Group title={t('In the window')}>
-          <dl className="keys">
-            {shortcuts().map(([keys, what]) => (
-              <div key={what}>
-                <dt>{what}</dt>
-                <dd>
-                  {keys.map((k) => (
-                    <kbd key={k}>{k === 'Ctrl' && SYSTEM === 'macos' ? '⌘' : k}</kbd>
-                  ))}
-                </dd>
-              </div>
-            ))}
-          </dl>
+          <KeyMap />
         </Group>
       </>
     ),
@@ -1161,7 +1223,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
     censorship: settings && (settings.fragment || settings.ff ? t('For every server') : (settings.try_splits ?? true) ? t('Automatic') : t('Off')),
     engine: core ? `Xray ${core.version}` : t('Engine not reached'),
     privacy: t('On this PC'),
-    keyboard: t('{n} shortcuts', { n: shortcuts().length }),
+    keyboard: t('{n} shortcuts', { n: SHORTCUTS }),
     about: t('Version {v}', { v: upd?.current ?? __APP_VERSION__ }),
   }
   const lead: Partial<Record<SettingsPage, string>> = {

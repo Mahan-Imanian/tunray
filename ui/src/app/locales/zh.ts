@@ -1442,7 +1442,6 @@ const dict: Record<string, string> = {
   "Over your own internet": "走你自己的网络",
   "Over your server": "走你的服务器",
   "Over every route": "走所有线路",
-  "Stays here": "只留在本机",
   "Can't connect at all": "完全无法连接",
   "{n} active. The first match wins, and the rest goes through the proxy.": "{n} 条启用。首个匹配生效，其余走代理。",
   "Set keys": "设置按键",
@@ -1459,6 +1458,11 @@ const dict: Record<string, string> = {
   "New versions": "新版本",
   "Real tests": "真实测试",
   "Speed tests": "速度测试",
+  "Hold {key} and press": "按住 {key} 再按",
+  "Press on their own": "单独按",
+  "Your own address": "自己的地址",
+  "Type any address": "输入任意地址",
+  "Stays on this PC": "只留在这台电脑",
 }
 
 export default dict

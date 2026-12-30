@@ -1442,7 +1442,6 @@ const dict: Record<string, string> = {
   "Over your own internet": "با اینترنت خودتان",
   "Over your server": "از طریق سرور شما",
   "Over every route": "از همهٔ مسیرها",
-  "Stays here": "همین‌جا می‌ماند",
   "Can't connect at all": "اصلاً وصل نمی‌شود",
   "{n} active. The first match wins, and the rest goes through the proxy.": "{n} فعال. اولین قانون منطبق اعمال می‌شود و بقیه از پروکسی می‌گذرد.",
   "Set keys": "تنظیم کلیدها",
@@ -1459,6 +1458,11 @@ const dict: Record<string, string> = {
   "New versions": "نسخه‌های جدید",
   "Real tests": "تست‌های واقعی",
   "Speed tests": "تست‌های سرعت",
+  "Hold {key} and press": "{key} را نگه دارید و بزنید",
+  "Press on their own": "به‌تنهایی بزنید",
+  "Your own address": "آدرس خودتان",
+  "Type any address": "هر آدرسی بنویسید",
+  "Stays on this PC": "روی این رایانه می‌ماند",
 }
 
 export default dict
