@@ -2350,6 +2350,10 @@ impl Daemon {
     /// change wait for the end, to be tried with each split.
     async fn test_eager(self: &Arc<Self>, profiles: &[Profile], way: &Way<'_>) -> (usize, Option<anyhow::Error>) {
         let Way { opts, bin, cancel, around, fresh, ladder, .. } = *way;
+        // Cancelled during the port check, so there is no need to start Xray for the whole list.
+        if cancel.is_cancelled() {
+            return (0, None);
+        }
         let opts = TestOptions { eager: true, ..opts.clone() };
         let laddered: std::collections::HashSet<String> = if ladder {
             let inner = self.inner.lock().await;
