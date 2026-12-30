@@ -534,6 +534,24 @@ fn ipv6_disabled_components() -> Option<u32> {
     None
 }
 
+/// Testing a long list opens hundreds of connections at once, and measuring for decoys opens 32 for each address. A Mac
+/// program may only have 256 files open until it asks for more, and past that every server would look dead.
+#[cfg(unix)]
+pub fn allow_many_files() {
+    const WANTED: libc::rlim_t = 8192;
+    // SAFETY: both calls only use the struct passed to them.
+    unsafe {
+        let mut l: libc::rlimit = std::mem::zeroed();
+        if libc::getrlimit(libc::RLIMIT_NOFILE, &mut l) != 0 || l.rlim_cur >= WANTED {
+            return;
+        }
+        l.rlim_cur = WANTED.min(l.rlim_max);
+        if libc::setrlimit(libc::RLIMIT_NOFILE, &l) != 0 {
+            tracing::warn!("couldn't raise the open file limit: {}", std::io::Error::last_os_error());
+        }
+    }
+}
+
 /// Whether Linux has IPv6 switched off for new interfaces.
 #[cfg(target_os = "linux")]
 fn ipv6_off_in_linux() -> bool {

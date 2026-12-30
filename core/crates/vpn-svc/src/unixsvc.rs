@@ -16,6 +16,7 @@ fn log() {
 pub fn run(idle_exit: bool) -> Result<()> {
     log();
     anyhow::ensure!(vpn_core::netenv::is_elevated(), "the TunRay service runs as root");
+    vpn_core::netenv::allow_many_files();
     let listener = inherited()?;
     let data = vpn_svc::secure::prepare_data_dir();
     // Whatever an earlier run that crashed left.

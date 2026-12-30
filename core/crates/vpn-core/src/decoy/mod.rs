@@ -69,6 +69,19 @@ pub struct Relay {
     pub pass: String,
 }
 
+/// Whether a decoy can reach `p` though its own address doesn't answer: Cloudflare takes it at another address, and a
+/// made-up private address is looked up again elsewhere.
+pub async fn goes_past(p: &Profile) -> bool {
+    use crate::antifilter::{Shaping, Step};
+    if !Step::ladder(p, &Shaping::default()).contains(&Step::Decoy) {
+        return false;
+    }
+    #[cfg(any(windows, target_os = "linux", target_os = "android", target_os = "macos"))]
+    return relay::goes_past(&p.address, p.port).await;
+    #[cfg(not(any(windows, target_os = "linux", target_os = "android", target_os = "macos")))]
+    false
+}
+
 static RELAY: RwLock<Option<Relay>> = RwLock::new(None);
 
 /// Opens the relay. Without it no server is dialled with a decoy. Call it inside the runtime that lives as long as the

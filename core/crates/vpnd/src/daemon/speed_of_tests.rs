@@ -152,3 +152,32 @@ async fn dead_servers_do_not_hold_up_a_test() {
     drop(daemon);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A run waits for its groups and takes the daemon's lock when one joins or ends. A group in line for that lock then
+/// has to go on, or the whole engine stands still.
+#[tokio::test(flavor = "multi_thread")]
+async fn groups_that_join_while_the_daemon_is_busy_do_not_freeze_it() {
+    let closed = {
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        l.local_addr().unwrap().port()
+    };
+    let list: Vec<_> = (0..60).map(|i| vpn_core::parse::parse_link(&format!("vless://b831381d-6324-4d53-ad4f-8cda48b30811@127.0.0.1:{closed}?type=tcp#{i}")).unwrap()).collect();
+    let (daemon, dir) = daemon("busy", &list).await;
+    daemon.test(None, TestKind::Real, None).await.unwrap();
+    let start = Instant::now();
+    loop {
+        let inner = tokio::time::timeout(Duration::from_secs(10), daemon.inner.lock()).await.expect("the daemon froze");
+        let Some(joined) = inner.testing.as_ref().map(|t| t.joined.clone()) else { break };
+        // Long enough for the group to get in line.
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        joined.notify_one();
+        drop(inner);
+        tokio::task::yield_now().await;
+        assert!(start.elapsed() < Duration::from_secs(60), "the test never ended");
+    }
+    let inner = daemon.inner.lock().await;
+    assert!(list.iter().all(|p| !works(&inner, &p.id)));
+    drop(inner);
+    drop(daemon);
+    let _ = std::fs::remove_dir_all(&dir);
+}

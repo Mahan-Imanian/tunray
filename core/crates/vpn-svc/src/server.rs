@@ -227,7 +227,10 @@ pub async fn run(ctrl: Arc<Controller>, cancel: CancellationToken, idle_exit: bo
                 }
             }
             r = listener.accept() => {
-                let Ok((pipe, _)) = r else { continue };
+                let Ok((pipe, _)) = r else {
+                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                    continue;
+                };
                 let uid = pipe.peer_cred().map(|c| c.uid());
                 if !uid.as_ref().is_ok_and(|u| crate::unixsvc::may_connect(*u)) {
                     tracing::warn!("refused a connection from user {uid:?}, who isn't using this computer now");

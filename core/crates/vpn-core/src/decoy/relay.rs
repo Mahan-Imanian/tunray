@@ -214,6 +214,17 @@ fn on_cloudflare(ip: IpAddr) -> bool {
     matches!(ip, IpAddr::V4(ip) if crate::cfscan::in_ranges(ip) && !matches!(ip.octets(), [162, 159, 192..=199, _]))
 }
 
+/// Whether another address may answer for this one.
+pub async fn goes_past(host: &str, port: u16) -> bool {
+    let fronted = |ip: IpAddr| on_cloudflare(ip) && crate::cfscan::PORTS.contains(&port);
+    if let Ok(ip) = host.trim_matches(['[', ']']).parse() {
+        return fronted(ip);
+    }
+    let Ok(Ok(found)) = tokio::time::timeout(Duration::from_secs(2), tokio::net::lookup_host((host, port))).await else { return false };
+    let found: Vec<IpAddr> = found.map(|a| a.ip()).collect();
+    found.iter().any(|ip| fronted(*ip)) || !found.is_empty() && found.iter().all(|ip| crate::xray::config::on_local_network(&ip.to_string()))
+}
+
 /// The ways to try, best first.
 fn ways(adapter: Option<u32>, addresses: &[SocketAddr]) -> Vec<Try> {
     let mut to: Vec<SocketAddr> = addresses.to_vec();
@@ -395,6 +406,13 @@ mod tests {
         // A port Cloudflare doesn't pass on, WARP, and a server of its own.
         for a in ["104.16.1.1:8444", "162.159.198.2:443", "203.0.113.9:443"] {
             assert!(ways(None, &[a.parse().unwrap()]).iter().all(|t| t.to.ip() != CLOUDFLARE), "{a}");
+        }
+    }
+
+    #[tokio::test]
+    async fn only_some_closed_servers_are_worth_a_decoy() {
+        for (host, port, want) in [("104.16.1.1", 443, true), ("104.16.1.1", 8444, false), ("162.159.198.2", 443, false), ("203.0.113.9", 443, false), ("127.0.0.1", 443, false)] {
+            assert_eq!(goes_past(host, port).await, want, "{host}:{port}");
         }
     }
 

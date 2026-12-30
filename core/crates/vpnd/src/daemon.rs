@@ -167,7 +167,8 @@ pub struct Settings {
     pub connect_on_launch: String,
     pub last_server: Option<String>,
     pub vpn_mode: bool,
-    /// Pick VPN mode each time TunRay opens. Off keeps the mode used last.
+    /// Pick VPN mode each time TunRay opens. Off keeps the mode used last, as does an update from before this setting.
+    #[serde(default)]
     pub open_in_vpn: bool,
     /// DNS server the VPN adapter hands out. Xray answers it through the proxy.
     pub vpn_dns: String,
@@ -1303,6 +1304,16 @@ fn add_subs(subs: &mut Vec<Subscription>, report: &mut ImportReport) -> usize {
     new
 }
 
+/// What a second try goes through.
+#[derive(Clone, Copy, PartialEq)]
+enum Tries {
+    AsIsAndSteps,
+    /// They just failed as they are.
+    Steps,
+    /// Their own address doesn't answer.
+    Decoy,
+}
+
 /// How a round of tests runs.
 struct Way<'a> {
     opts: &'a TestOptions,
@@ -1321,6 +1332,7 @@ struct Way<'a> {
 impl Daemon {
     pub fn new(data: PathBuf, cores: CoreStore) -> Arc<Self> {
         let store = crate::store::Store::new(data.clone());
+        let used_before = [SETTINGS, PROFILES, SUBSCRIPTIONS, RESULTS, crate::scout::SALT_FILE].iter().any(|f| data.join(f).exists());
         let mut unreadable = Vec::new();
         let mut profiles: Vec<Profile> = store.load(PROFILES, &mut unreadable).unwrap_or_default();
         // Clean names saved before import did it. The id doesn't depend on the name.
@@ -1333,9 +1345,19 @@ impl Daemon {
             vpn_core::certpin::adopt_hysteria_pin(p);
         }
         let results = store.load(RESULTS, &mut unreadable).unwrap_or_default();
-        let mut settings: Settings = store.load(SETTINGS, &mut unreadable).unwrap_or_default();
+        let saved: Option<Settings> = store.load(SETTINGS, &mut unreadable);
+        let has_settings = saved.is_some();
+        let mut settings = saved.unwrap_or_default();
         settings.routing.refresh_presets();
         settings.upgrade();
+        // Only a new install opens in VPN mode. Saved at once, since the next start isn't the first any more.
+        if used_before {
+            if !has_settings {
+                settings.open_in_vpn = false;
+            }
+        } else {
+            let _ = store.save(SETTINGS, &serde_json::to_vec(&settings).unwrap_or_default());
+        }
         let moved_to_vpn = settings.open_in_vpn && !settings.vpn_mode;
         settings.vpn_mode |= settings.open_in_vpn;
         settings.fit_platform();
@@ -2118,20 +2140,22 @@ impl Daemon {
     }
 
     async fn run_tests(self: &Arc<Self>, mut profiles: Vec<Profile>, mut kind: TestKind, mut concurrency: Option<usize>, mut cancel: CancellationToken) {
-        use futures::StreamExt;
         loop {
             let mut ok = 0usize;
             let mut failed = None;
             self.unsaved_failures.store(0, std::sync::atomic::Ordering::SeqCst);
             let batch = |list: Vec<Profile>, concurrency: Option<usize>| {
                 let (me, kind, cancel) = (self.clone(), kind.clone(), cancel.clone());
-                Box::pin(async move { me.test_batch(&list, &kind, concurrency, &cancel).await })
+                async move { me.test_batch(&list, &kind, concurrency, &cancel).await }
             };
             let joined = self.inner.lock().await.testing.as_ref().map(|t| t.joined.clone()).unwrap_or_default();
-            let mut batches = futures::stream::FuturesUnordered::from_iter([batch(profiles, concurrency)]);
+            // Each on its own task: a batch in line for the lock taken below has to go on by itself.
+            let mut batches = tokio::task::JoinSet::new();
+            batches.spawn(batch(profiles, concurrency));
             let mut inner = loop {
                 tokio::select! {
-                    Some((n, err)) = batches.next() => {
+                    Some(done) = batches.join_next() => {
+                        let (n, err) = done.unwrap_or_else(|e| (0, Some(e.into())));
                         ok += n;
                         failed = failed.or(err);
                     }
@@ -2139,7 +2163,9 @@ impl Daemon {
                 }
                 let mut inner = self.inner.lock().await;
                 if let Some(t) = inner.testing.as_mut().filter(|_| !cancel.is_cancelled() && (kind != TestKind::Speed || batches.is_empty())) {
-                    batches.extend(std::mem::take(&mut t.queue).into_iter().map(|(list, c)| batch(list, c)));
+                    for (list, c) in std::mem::take(&mut t.queue) {
+                        batches.spawn(batch(list, c));
+                    }
                 }
                 // The lock is kept, so nothing can join a run that is about to end.
                 if batches.is_empty() {
@@ -2256,10 +2282,7 @@ impl Daemon {
             eager: false,
             shared: turns,
         };
-        let in_vpn = {
-            let inner = self.inner.lock().await;
-            inner.vpn.is_some() || inner.settings.vpn_mode && inner.phase != ConnPhase::Off
-        };
+        let in_vpn = self.in_vpn().await;
         let knocks = cfg!(target_os = "android") || !around && !in_vpn && !self.blocked.load(std::sync::atomic::Ordering::SeqCst);
         let way = Way { opts: &opts, bin: &bin, cancel, around, fresh, ladder: test_cfg.6, knocks };
         // A background run stays calm, so it doesn't get in the way of what the user does.
@@ -2297,7 +2320,7 @@ impl Daemon {
                 tested.extend(seen);
             }
             if let (false, Ok(bin)) = (laddered.is_empty(), bin) {
-                let (n, seen) = self.ladder_pass(&laddered, &calm, bin, cancel, around, false).await;
+                let (n, seen) = self.ladder_pass(&laddered, &calm, bin, cancel, around, Tries::AsIsAndSteps).await;
                 ok += n;
                 tested.extend(seen);
             }
@@ -2313,9 +2336,8 @@ impl Daemon {
     /// whose port opens get the real test. A port that stays silent gets a longer second try
     /// while the others are tested, so the good servers answer within seconds.
     async fn test_reachable(self: &Arc<Self>, profiles: &[Profile], way: &Way<'_>) -> (usize, Option<anyhow::Error>) {
-        let Way { opts, cancel, around, knocks, .. } = *way;
+        let Way { opts, bin, cancel, around, ladder, knocks, .. } = *way;
         let at_once = (opts.concurrency * 16).min(256);
-        let kind = &TestKind::Real;
         // The ones that worked last time go first, fastest first, so good answers come in at once.
         let entered: Vec<Profile> = {
             let inner = self.inner.lock().await;
@@ -2339,16 +2361,54 @@ impl Daemon {
         };
         let late = async {
             let again = silent.into_iter().map(|(p, _)| p).collect();
-            let (open, closed) = tester::knock(again, std::time::Duration::from_secs(4).min(opts.timeout), at_once, cancel).await;
-            if !cancel.is_cancelled() {
-                for (p, reason) in closed {
-                    self.record_test(tester::TestResult { id: p.id, outcome: Outcome::Failed { reason }, via_vpn: false, country: None }, kind, around).await;
-                }
+            let before = self.conn_gen.load(std::sync::atomic::Ordering::SeqCst);
+            let (mut open, mut closed) = tester::knock(again, std::time::Duration::from_secs(4).min(opts.timeout), at_once, cancel).await;
+            // VPN mode came on meanwhile, so the kill switch may have closed the ports, not the servers.
+            if self.conn_gen.load(std::sync::atomic::Ordering::SeqCst) != before && self.in_vpn().await {
+                open.extend(closed.drain(..).map(|(p, _)| p));
             }
-            real(open).await
+            // A decoy goes to another address for some servers, so a closed port doesn't settle those.
+            let (hidden, closed): (Vec<_>, Vec<_>) = {
+                let past = futures::future::join_all(closed.iter().map(|(p, _)| async { ladder && bin.is_ok() && vpn_core::decoy::goes_past(p).await })).await;
+                let (a, b): (Vec<_>, Vec<_>) = closed.into_iter().zip(past).partition(|(_, past)| *past);
+                (a.into_iter().map(|(c, _)| c).collect(), b.into_iter().map(|(c, _)| c).collect())
+            };
+            if !cancel.is_cancelled() {
+                self.record_closed(closed, around).await;
+            }
+            let decoys = async {
+                let Ok(bin) = bin else { return 0 };
+                if hidden.is_empty() || cancel.is_cancelled() {
+                    return 0;
+                }
+                let list: Vec<Profile> = hidden.iter().map(|(p, _)| p.clone()).collect();
+                let opts = TestOptions { eager: true, shared: None, ..opts.clone() };
+                let (n, seen) = self.ladder_pass(&list, &opts, bin, cancel, around, Tries::Decoy).await;
+                if !cancel.is_cancelled() {
+                    self.record_closed(hidden.into_iter().filter(|(p, _)| !seen.contains(&p.id)).collect(), around).await;
+                }
+                n
+            };
+            let ((ok, failed), n) = tokio::join!(real(open), decoys);
+            (ok + n, failed)
         };
         let ((a, first), (b, second)) = tokio::join!(real(open), late);
         (a + b, first.or(second))
+    }
+
+    /// Servers whose port stayed closed.
+    async fn record_closed(&self, closed: Vec<(Profile, String)>, around: bool) {
+        for (p, reason) in closed {
+            let no_ipv6 = vpn_core::netenv::lacks_ipv6(&vpn_core::chain::dialled(&p).address);
+            let reason = if no_ipv6 { vpn_core::netenv::NO_IPV6.to_string() } else { reason };
+            self.record_test(tester::TestResult { id: p.id, outcome: Outcome::Failed { reason }, via_vpn: false, country: None }, &TestKind::Real, around).await;
+        }
+    }
+
+    /// Whether VPN mode is on or coming on.
+    async fn in_vpn(&self) -> bool {
+        let inner = self.inner.lock().await;
+        inner.vpn.is_some() || inner.settings.vpn_mode && inner.phase != ConnPhase::Off
     }
 
     /// Tests servers whose second try comes on its own, so failures are recorded at once. Only the ones a split could
@@ -2368,7 +2428,7 @@ impl Daemon {
             let again: Vec<Profile> = profiles.iter().filter(|p| held.iter().any(|r| r.id == p.id)).cloned().collect();
             // These run once per split, side by side, and the shared turns would make them queue for each other.
             let opts = TestOptions { shared: None, ..opts };
-            let (n, seen) = self.ladder_pass(&again, &opts, bin, cancel, around, true).await;
+            let (n, seen) = self.ladder_pass(&again, &opts, bin, cancel, around, Tries::Steps).await;
             ok += n;
             tested = seen;
         }
@@ -2380,14 +2440,14 @@ impl Daemon {
 
     /// The second try of servers a split could change: as they are and with each step that changes them, all at once.
     /// The mildest way that works is kept for the server on this network, and none when it works as it is. Returns how
-    /// many worked and the servers it recorded. With `tried`, they just failed as they are, so only the splits are
-    /// tried and only servers one helps are recorded.
-    async fn ladder_pass(self: &Arc<Self>, profiles: &[Profile], opts: &TestOptions, bin: &std::path::Path, cancel: &CancellationToken, around: bool, tried: bool) -> (usize, Vec<String>) {
+    /// many worked and the servers it recorded. Without a try as they are, only servers a step helps are recorded.
+    async fn ladder_pass(self: &Arc<Self>, profiles: &[Profile], opts: &TestOptions, bin: &std::path::Path, cancel: &CancellationToken, around: bool, tries: Tries) -> (usize, Vec<String>) {
         use vpn_core::antifilter::Step;
         let ways: Vec<(Option<Step>, Vec<Profile>)> = {
             let inner = self.inner.lock().await;
-            let mut ways = if tried { vec![] } else { vec![(None, profiles.iter().map(|p| inner.with_entry(p)).collect::<Vec<_>>())] };
-            for step in [Step::Split, Step::Ff, Step::Decoy].into_iter().filter(|s| *s != Step::Decoy || !inner.decoy_barred()) {
+            let mut ways = if tries != Tries::AsIsAndSteps { vec![] } else { vec![(None, profiles.iter().map(|p| inner.with_entry(p)).collect::<Vec<_>>())] };
+            let steps: &[Step] = if tries == Tries::Decoy { &[Step::Decoy] } else { &[Step::Split, Step::Ff, Step::Decoy] };
+            for step in steps.iter().copied().filter(|s| *s != Step::Decoy || !inner.decoy_barred()) {
                 let list: Vec<Profile> = profiles.iter().filter(|p| Step::ladder(&inner.with_entry(p), &opts.shaping).contains(&step)).map(|p| inner.with_entry(&step.apply(p))).collect();
                 if !list.is_empty() {
                     ways.push((Some(step), list));
@@ -4771,11 +4831,13 @@ impl Daemon {
     }
 
     /// VPN mode can't run without the service, so a start that picked it goes back to the mode used last.
-    async fn service_found(&self, ok: bool) {
+    async fn service_found(self: &Arc<Self>, ok: bool) {
         let mut inner = self.inner.lock().await;
         inner.vpn_service = if ok { "ready" } else { "missing" };
         if self.moved_to_vpn.swap(false, std::sync::atomic::Ordering::SeqCst) && !ok {
             inner.settings.vpn_mode = false;
+            // A save meanwhile may have kept VPN mode as the last one.
+            self.persist_later(&inner, &[SETTINGS]);
         }
     }
 
@@ -6810,10 +6872,17 @@ mod kill_switch_tests {
     async fn opening_picks_vpn_mode_unless_told_to_keep_the_last_mode() {
         let (d, first) = daemon("open-mode");
         drop(first);
+        let open = || super::Daemon::new(d.clone(), vpn_core::xray::core::CoreStore::new(d.join("cores")));
+        assert!(open().inner.lock().await.settings.open_in_vpn, "a new install forgot it at its second start");
+        // Someone who used it before but never changed a setting.
+        std::fs::remove_file(d.join(super::SETTINGS)).unwrap();
+        assert!(!open().inner.lock().await.settings.open_in_vpn);
         // The saved mode, whether the service is there, and the mode after opening.
         for (saved, service, vpn) in [
-            (r#"{"vpn_mode":false}"#, true, true),
-            (r#"{"vpn_mode":false}"#, false, false),
+            // Saved by a version before the setting: an update keeps the mode.
+            (r#"{"vpn_mode":false}"#, true, false),
+            (r#"{"vpn_mode":false,"open_in_vpn":true}"#, true, true),
+            (r#"{"vpn_mode":false,"open_in_vpn":true}"#, false, false),
             (r#"{"vpn_mode":true}"#, false, true),
             (r#"{"vpn_mode":false,"open_in_vpn":false}"#, true, false),
             (r#"{"vpn_mode":true,"open_in_vpn":false}"#, true, true),
