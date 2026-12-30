@@ -1188,6 +1188,10 @@ pub struct Daemon {
     direct: std::sync::Mutex<Option<DirectTestView>>,
     /// Failed test results not saved during this test run, because the kill switch blocked the test's traffic.
     unsaved_failures: std::sync::atomic::AtomicUsize,
+    /// When a running test last found no network, in ms.
+    offline_at: std::sync::atomic::AtomicU64,
+    #[cfg(test)]
+    unplugged: std::sync::atomic::AtomicBool,
     /// A speed test of the live connection is running.
     speed_current: std::sync::atomic::AtomicBool,
     /// App connections that asked for `Event::Traffic`. The counters are read only while this is above zero.
@@ -1455,6 +1459,9 @@ impl Daemon {
             live_under_block: Default::default(),
             direct: Default::default(),
             unsaved_failures: Default::default(),
+            offline_at: Default::default(),
+            #[cfg(test)]
+            unplugged: Default::default(),
             speed_current: Default::default(),
             traffic_watchers: Default::default(),
             traffic_busy: Default::default(),
@@ -2153,6 +2160,8 @@ impl Daemon {
                 let (me, kind, cancel) = (self.clone(), kind.clone(), cancel.clone());
                 async move { me.test_batch(&list, &kind, concurrency, &cancel).await }
             };
+            let began = now_ms();
+            let line = self.watch_line();
             let joined = self.inner.lock().await.testing.as_ref().map(|t| t.joined.clone()).unwrap_or_default();
             // Each on its own task: a batch in line for the lock taken below has to go on by itself.
             let mut batches = tokio::task::JoinSet::new();
@@ -2199,6 +2208,7 @@ impl Daemon {
                 (t.total, next, background, t.failed, t.paused)
             };
             drop(inner);
+            drop(line);
             let ran = failed.is_none();
             match failed {
                 // Nobody asked for a background run, so its trouble goes to the log only.
@@ -2209,7 +2219,9 @@ impl Daemon {
             let unsaved = self.unsaved_failures.swap(0, std::sync::atomic::Ordering::SeqCst);
             if unsaved > 0 {
                 let title = "Failed tests weren't saved".to_string();
-                let detail = format!("The kill switch blocked traffic during the test, so {unsaved} failed result(s) may not mean those servers are down.");
+                let offline = !self.blocked.load(std::sync::atomic::Ordering::SeqCst) && self.offline_at.load(std::sync::atomic::Ordering::SeqCst) >= began;
+                let why = if offline { "The internet connection dropped" } else { "The kill switch blocked traffic" };
+                let detail = format!("{why} during the test, so {unsaved} failed result(s) may not mean those servers are down.");
                 self.push_log("warning", "app", format!("{title}: {detail}"));
                 let _ = self.events.send(Event::Notice {
                     level: "warning".into(),
@@ -2218,7 +2230,7 @@ impl Daemon {
                     kind: Some("tests_blocked".into()),
                     server: None,
                     kept: None,
-                    diagnosis: None,
+                    diagnosis: offline.then(|| "offline".into()),
                     amount: Some(unsaved as _),
                     cause: None,
                     other_vpn: None,
@@ -2599,16 +2611,47 @@ impl Daemon {
         (ok, held, seen, failed)
     }
 
+    /// Notes when the network is gone, for as long as the set is kept.
+    fn watch_line(self: &Arc<Self>) -> tokio::task::JoinSet<()> {
+        let mut line = tokio::task::JoinSet::new();
+        let me = self.clone();
+        line.spawn(async move {
+            loop {
+                me.line_is_down();
+                tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            }
+        });
+        line
+    }
+
+    fn line_is_down(&self) -> bool {
+        let down = vpn_core::netenv::offline();
+        #[cfg(test)]
+        let down = down || self.unplugged.load(std::sync::atomic::Ordering::SeqCst);
+        if down {
+            self.offline_at.store(now_ms(), std::sync::atomic::Ordering::SeqCst);
+        }
+        down
+    }
+
+    /// Whether a test that fails now may have failed because the network was gone for a part of it.
+    fn cut_short(&self, timeout_secs: u64) -> bool {
+        // A server gets up to two tries.
+        self.line_is_down() || self.offline_at.load(std::sync::atomic::Ordering::SeqCst) + timeout_secs * 2000 > now_ms()
+    }
+
     async fn record_test(&self, r: tester::TestResult, kind: &TestKind, around: bool) {
         let Some(last) = to_last(&r.outcome) else { return };
         let country = self.learn_tested(&r).await;
         let (done, total) = {
             let mut inner = self.inner.lock().await;
-            // The kill switch blocks the test's name lookups and the engine's own traffic, so a failure says nothing
-            // about the server. Saving it could get the server removed as failed.
+            // The kill switch blocks the test's name lookups and the engine's own traffic, and without a network
+            // nothing answers, so a failure says nothing about the server. Saving it could get the server removed as failed.
             let needs_decoy = inner.results.get(&r.id).is_some_and(|r| r.split == Some(vpn_core::antifilter::Step::Decoy))
                 || inner.profiles.iter().any(|p| p.id == r.id && vpn_core::decoy::needed(&inner.with_entry(p)));
-            if matches!(last, LastResult::Failed { .. }) && (self.blocked.load(std::sync::atomic::Ordering::SeqCst) || needs_decoy && inner.decoy_barred()) {
+            if matches!(last, LastResult::Failed { .. })
+                && (self.blocked.load(std::sync::atomic::Ordering::SeqCst) || needs_decoy && inner.decoy_barred() || self.cut_short(inner.settings.test_timeout_secs))
+            {
                 self.unsaved_failures.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 if let Some(t) = inner.testing.as_mut() {
                     t.done += 1;
@@ -2744,8 +2787,8 @@ impl Daemon {
             } else {
                 None
             };
-            // Under the kill switch's block a failure says nothing about the server, as with delay tests.
-            if matches!(result, SpeedResult::Failed { .. }) && self.blocked.load(std::sync::atomic::Ordering::SeqCst) {
+            // Under the kill switch's block or without a network a failure says nothing about the server, as with delay tests.
+            if matches!(result, SpeedResult::Failed { .. }) && (self.blocked.load(std::sync::atomic::Ordering::SeqCst) || self.cut_short(inner.settings.test_timeout_secs)) {
                 if counted {
                     self.unsaved_failures.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 }

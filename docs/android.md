@@ -80,6 +80,8 @@ transport, address and port you choose, without looking.
 - **Test all** tries each server's port before the full test, so servers that are
   gone don't hold up the rest. **Fastest** asks the servers that did well last
   time first.
+- If the phone loses its network during a test, servers that didn't answer keep
+  their last result, and TunRay says how many it left out.
 - **Speed test:** once connected, the button on Home tests the connection in use.
   Otherwise it tests your fastest servers. A speedometer follows the speed, on a
   scale up to 1000 Mbps.

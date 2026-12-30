@@ -39,6 +39,7 @@ fun explain(n: Notice): Message {
         }, filtered = n.diagnosis == "filtered")
         "rules_unmet" -> Message(t("{name} doesn't fit your switching rules", "name" to name), t("No other server that fits them answered, so TunRay stays on it."))
         "trying_next" -> Message(t("Connecting to {name}", "name" to name), t("{name} didn't answer, so TunRay tested your other servers.", "name" to iso(flagged(n.kept.orEmpty()).second)), error = false)
+        "tests_blocked" -> Message(t("Failed tests weren't saved"), if (n.diagnosis == "offline") t("The internet connection dropped during the test, so a failed result may not mean the server is down. Results left out: {n}.", "n" to (n.amount ?: 0)) else n.detail, error = false)
         "sub_expiring" -> if (n.amount == 0L) Message(t("{name} has expired", "name" to name), t("Renew it with your provider to keep using its servers."))
         else Message(t("{name} expires in {n} days", "name" to name, "n" to (n.amount ?: 0)), t("Renew it with your provider to keep using its servers."))
         "sub_quota" -> Message(t("{name} has used {n}% of its traffic", "name" to name, "n" to (n.amount ?: 0)), t("Renew it with your provider to keep using its servers."))

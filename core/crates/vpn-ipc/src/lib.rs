@@ -838,7 +838,7 @@ pub enum Event {
         detail: Option<String>,
         /// Codes the app explains in the user's language: "connect_failed", "switch_failed", "vpn_failed", "server_down",
         /// "kill_switch_blocking" (VPN mode dropped and the kill switch blocks traffic), "tests_blocked" (failed tests
-        /// weren't saved while the kill switch blocked), "rules_unmet" (the server TunRay picked doesn't fit the switching
+        /// weren't saved, because the kill switch blocked or, with diagnosis "offline", the network was gone), "rules_unmet" (the server TunRay picked doesn't fit the switching
         /// rules, and no other one answered) or "moved_faster" (a background retest moved the connection to
         /// `server`, which answered in `amount` ms, from `kept`).
         #[serde(default, skip_serializing_if = "Option::is_none")]
