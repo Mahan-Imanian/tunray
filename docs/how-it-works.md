@@ -798,7 +798,7 @@ the subscription inside them (`parse::import_link`). Only `http://` and
 
 ## Backups
 
-**Settings › Privacy and backup › Save a backup** writes `tunray-backup-<date>-<time>.json`
+**Settings › Backup › Save a backup** writes `tunray-backup-<date>-<time>.json`
 (UTC) to the Downloads folder. It is JSON with `format: "tunray-backup"`,
 `version: 1`, the servers, the subscriptions with their options, the rules and
 the settings. It leaves out the OpenVPN usernames and passwords, which are

@@ -8,7 +8,8 @@ import { ERROR_MS } from '../notify'
 import { isTauri, openLink, revealReport, setAutostart, setTraySpeed } from '../backend'
 import { UpdateCard } from '../UpdateUI'
 import { useUpdates } from '../updates'
-import { Cable, Check, ChevronDown, Cpu, ExternalLink, EyeOff, FileDown, Gauge, Heart, Info, Keyboard, Lock, Minus, Monitor, Plug, Route, Rss, ShieldCheck, SlidersHorizontal, Waypoints } from 'lucide-react'
+import { hasNews, showNews } from '../WhatsNew'
+import { Archive, Cable, Check, ChevronDown, Cpu, ExternalLink, EyeOff, FileDown, Gauge, Heart, Info, Keyboard, Minus, Monitor, Plug, Route, Rss, ShieldCheck, SlidersHorizontal, Waypoints } from 'lucide-react'
 import { Choice, StateGlyph } from '../controls'
 import { MODE_LABEL, modeOf, type PageCtx } from './common'
 import { Picker } from '../Picker'
@@ -18,7 +19,7 @@ import { Subscriptions } from './Subscriptions'
 import { Switching } from './Switching'
 import { DirectTest } from './DirectTest'
 import { GlobalShortcuts } from './Hotkeys'
-import { BackupRows } from './Backup'
+import { BackupPanel } from './Backup'
 import { Group, Row, Rows, Toggle } from './SettingsParts'
 import { PAGE_NAME, openSettingsAt, useSettingsAt, type At, type SettingsPage } from './settingsIndex'
 import { setPaletteOpen } from '../paletteStore'
@@ -43,7 +44,7 @@ const NAV: [SettingsPage, typeof Cpu][] = [
   ['testing', Gauge],
   ['censorship', EyeOff],
   ['engine', Cpu],
-  ['privacy', Lock],
+  ['privacy', Archive],
   ['keyboard', Keyboard],
   ['about', Info],
 ]
@@ -1023,23 +1024,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
       </>
     ),
 
-    privacy: () => (
-      <>
-        <div className="priv-lead">
-          <i>
-            <Lock size={22} aria-hidden />
-          </i>
-          <span>
-            <b>{t('No analytics and no accounts.')}</b>
-            <small>{t('Your servers, rules and activity stay on this computer.')}</small>
-          </span>
-          <WhatIsSent />
-        </div>
-        <Group title={t('Backup')}>
-          <BackupRows ctx={ctx} onRestored={() => void reload()} />
-        </Group>
-      </>
-    ),
+    privacy: () => <BackupPanel ctx={ctx} rules={settings?.routing.rules.length ?? 0} onRestored={() => void reload()} />,
 
     keyboard: () => (
       <>
@@ -1064,6 +1049,11 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
             <b>TunRay</b>
             <small>{t('Version {v}', { v: upd?.current ?? __APP_VERSION__ })}</small>
           </span>
+          {hasNews(upd?.current ?? __APP_VERSION__) && (
+            <button type="button" className="btn ghost" onClick={() => showNews(upd?.current ?? __APP_VERSION__)}>
+              {t('What’s new')}
+            </button>
+          )}
         </div>
         <div id="set-update">
           <UpdateCard />
@@ -1085,6 +1075,9 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                 Mahan Imanian
                 <ExternalLink size={14} aria-hidden />
               </button>
+            </Row>
+            <Row id="privacy" title={t('Privacy')} desc={t('No analytics and no accounts. Your servers, rules and activity stay on this computer.')}>
+              <WhatIsSent />
             </Row>
             <Row title={t('Licence')}>
               <span className="srow-v" dir="ltr">PolyForm Shield 1.0.0</span>
@@ -1112,7 +1105,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
     testing: settings && t('{n} at once', { n: settings.test_concurrency }),
     censorship: settings && (settings.fragment || settings.ff ? t('For every server') : (settings.try_splits ?? true) ? t('Automatic') : t('Off')),
     engine: core ? `Xray ${core.version}` : t('Engine not reached'),
-    privacy: t('On this PC'),
+    privacy: t('Save or restore'),
     keyboard: hotkeys?.toggle || hotkeys?.show ? t('Global shortcuts on') : t('Global shortcuts off'),
     about: t('Version {v}', { v: upd?.current ?? __APP_VERSION__ }),
   }

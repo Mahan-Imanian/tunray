@@ -74,3 +74,13 @@ export const countryTerms = (code: string) => `${code} ${EN.of(code) ?? ''} ${(M
 
 /** Whether `needle` starts a word of `words`, so "oman" doesn't find Romania. Both in lower case. */
 export const startsWord = (words: string, needle: string) => ` ${words}`.includes(` ${needle}`)
+
+/** The countries these server names tell, with how many servers each has, the most common first. */
+export function countriesIn(names: string[]): [string, number][] {
+  const n = new Map<string, number>()
+  for (const name of names) {
+    const c = countryOf(name) ?? countryNamed(name)
+    if (c) n.set(c, (n.get(c) ?? 0) + 1)
+  }
+  return [...n].sort((a, b) => b[1] - a[1])
+}

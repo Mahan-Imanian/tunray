@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { FileDown, FileUp, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Choice } from '../controls'
+import { countriesIn } from '../country'
+import { FlagIcon } from '../Flag'
 import { revealReport } from '../backend'
 import { base64Of } from '../importing'
-import { isKnown, known, t } from '../i18n'
+import { getLang, isKnown, known, t } from '../i18n'
 import { engineText, notify } from '../notify'
 import type { RestoreMode, RestoreReport } from '../types'
+import { useDark } from '../theme'
 import type { PageCtx } from './common'
-import { Row, Toggle } from './SettingsParts'
+import { Toggle } from './SettingsParts'
 
 // The engine refuses more. Checked here too, so a wrong pick isn't read and sent first.
 const MAX_BYTES = 20 * 1024 * 1024
@@ -51,13 +55,55 @@ function summary(r: RestoreReport) {
   return [...parts, ...r.notes.map((n) => backupText(n) ?? n)].join(' · ')
 }
 
-/** Save everything to one file, or bring a file back by adding to the list or replacing it. */
-export function BackupRows({ ctx, onRestored }: { ctx: PageCtx; onRestored: () => void }) {
+type Holds = { servers: string[]; subs: number; rules: number }
+type Read = Holds & { file: string; base64: string; created: number | null; settings: boolean }
+
+/** What a backup says it holds. The engine checks every entry when it restores. */
+function readBackup(file: string, text: string): Omit<Read, 'base64'> {
+  const none = "This file isn't a TunRay backup"
+  let b: Record<string, unknown>
+  try {
+    b = JSON.parse(text)
+  } catch {
+    throw none
+  }
+  if (b?.format !== 'tunray-backup' || typeof b.version !== 'number') throw none
+  if (b.version > 1) throw 'This backup was saved by a newer TunRay. Update TunRay, then restore it'
+  const list = (v: unknown) => (Array.isArray(v) ? v : [])
+  return {
+    file,
+    created: typeof b.created === 'number' ? b.created : null,
+    servers: list(b.profiles).map((p) => String(p?.name ?? '')),
+    subs: list(b.subs).length,
+    rules: list((b.rules as { rules?: unknown } | undefined)?.rules).length,
+    settings: typeof b.settings === 'object' && b.settings !== null,
+  }
+}
+
+/** The countries of these servers, the most common first. */
+function Flags({ names }: { names: string[] }) {
+  const codes = useMemo(() => countriesIn(names).slice(0, 5).map(([c]) => c), [names])
+  return (
+    <span className="bk-flags" aria-hidden>
+      {codes.map((c) => (
+        <FlagIcon key={c} country={c} />
+      ))}
+    </span>
+  )
+}
+
+/** Save everything to one file, or bring a file back after showing what it holds. */
+export function BackupPanel({ ctx, rules, onRestored }: { ctx: PageCtx; rules: number; onRestored: () => void }) {
+  const dark = useDark()
+  const names = useMemo(() => ctx.servers.map((s) => s.name), [ctx.servers])
+  const now: Holds = { servers: names, subs: ctx.snap?.subs?.length ?? 0, rules }
   const [mode, setMode] = useState<RestoreMode>('merge')
   const [withSettings, setWithSettings] = useState(false)
+  const [over, setOver] = useState(false)
   const [busy, setBusy] = useState<'save' | 'restore' | null>(null)
-  // A Replace waits for a yes, with the file already read.
-  const [pending, setPending] = useState<{ name: string; base64: string } | null>(null)
+  // The file stays here while its window closes, so the window doesn't empty first.
+  const [read, setRead] = useState<Read | null>(null)
+  const [asking, setAsking] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
   const disabled = ctx.engineDown || busy != null
 
@@ -74,11 +120,12 @@ export function BackupRows({ ctx, onRestored }: { ctx: PageCtx; onRestored: () =
     }
   }
 
-  const restore = async (base64: string, how: RestoreMode) => {
-    setPending(null)
+  const restore = async () => {
+    if (!read) return
+    setAsking(false)
     setBusy('restore')
     try {
-      const r = await ctx.call<RestoreReport>({ type: 'restore_backup', base64, mode: how, settings: withSettings }, { quiet: true })
+      const r = await ctx.call<RestoreReport>({ type: 'restore_backup', base64: read.base64, mode, settings: read.settings && withSettings }, { quiet: true })
       onRestored()
       toast.success(t('Backup restored'), { description: summary(r), duration: 8000 })
     } catch (e) {
@@ -91,39 +138,74 @@ export function BackupRows({ ctx, onRestored }: { ctx: PageCtx; onRestored: () =
   const picked = async (file: File | undefined) => {
     if (!file) return
     if (file.size > MAX_BYTES) return failed('This file is too large to be a TunRay backup', t("Couldn't restore the backup"))
-    const base64 = await base64Of(file)
-    if (mode === 'replace') setPending({ name: file.name, base64 })
-    else void restore(base64, 'merge')
+    try {
+      setRead({ ...readBackup(file.name, await file.text()), base64: await base64Of(file) })
+    } catch (e) {
+      return failed(e, t("Couldn't restore the backup"))
+    }
+    setMode('merge')
+    setWithSettings(false)
+    setAsking(true)
   }
 
+  const rows: [string, ReactNode][] = [
+    [
+      t('Servers'),
+      <>
+        <Flags names={names} />
+        {names.length}
+      </>,
+    ],
+    ...(now.subs ? [[t('Subscriptions'), now.subs] as [string, ReactNode]] : []),
+    ...(now.rules ? [[t('Rules'), now.rules] as [string, ReactNode]] : []),
+    [t('Settings'), t('Included')],
+  ]
+  const holdsFiles = (e: DragEvent) => !disabled && e.dataTransfer.types.includes('Files')
+
   return (
-    <div className="srows">
-      <Row id="backup" title={t('Save a backup')} desc={t('One file in your Downloads folder. Keep it private, since it holds your passwords.')} help={t("Your servers, subscriptions, rules and settings in one file in your Downloads folder. It holds your servers' passwords and keys in plain text, like share links, so keep it private. OpenVPN passwords and the local-port password are left out.")}>
-        <button className="btn ghost wrap" disabled={disabled} onClick={() => void save()}>
-          {busy === 'save' ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <FileDown size={14} aria-hidden />}
-          {busy === 'save' ? t('Saving…') : t('Save a backup')}
-        </button>
-      </Row>
-      <Row title={t('When restoring')} desc={mode === 'merge' ? t("Add brings in the servers, subscriptions and rules you don't have yet, and keeps everything else.") : t('Replace swaps your servers, subscriptions and rules for the ones in the file, and disconnects you first.')}>
-        <Choice
-          label={t('When restoring')}
-          value={mode}
-          disabled={disabled}
-          onChange={(v) => {
-            setMode(v)
-            setPending(null)
-          }}
-          items={[
-            { value: 'merge', label: t('Add') },
-            { value: 'replace', label: t('Replace') },
-          ]}
-        />
-      </Row>
-      <Toggle title={t('Also restore settings')} desc={t('Ports, tests, censorship and the other settings come from the file too. The connection mode stays as it is.')} checked={withSettings} disabled={disabled} onChange={setWithSettings} />
-      <Row id="restore" title={t('Restore from a file')} desc={t('A file saved with Save a backup, from this PC or another one.')}>
-        <button className="btn ghost wrap" disabled={disabled} onClick={() => picker.current?.click()}>
-          {busy === 'restore' ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <FileUp size={14} aria-hidden />}
-          {busy === 'restore' ? t('Restoring…') : t('Restore from a file…')}
+    <>
+      <div className="bk" id="set-backup">
+        <div className="bk-stage">
+          <dl className="bk-paper">
+            <div className="bk-name" dir="ltr">
+              tunray-backup
+            </div>
+            {rows.map(([name, value]) => (
+              <div key={name}>
+                <dt>{name}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+        <div className="bk-save">
+          <p>{t("Saved as one file in your Downloads folder. It holds your servers' passwords and keys, so keep it private. OpenVPN passwords and the local-port password are left out.")}</p>
+          <button type="button" className="btn primary" disabled={disabled} onClick={() => void save()}>
+            {busy === 'save' && <Loader2 size={14} className="animate-spin" aria-hidden />}
+            {busy === 'save' ? t('Saving…') : t('Save a backup')}
+          </button>
+        </div>
+      </div>
+      <div
+        className={`bk-drop${over ? ' over' : ''}`}
+        id="set-restore"
+        onDragOver={(e) => {
+          if (!holdsFiles(e)) return
+          e.preventDefault()
+          setOver(true)
+        }}
+        onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setOver(false)}
+        onDrop={(e) => {
+          setOver(false)
+          if (!holdsFiles(e)) return
+          e.preventDefault()
+          void picked(e.dataTransfer.files[0])
+        }}
+      >
+        <span>{t('Have a backup? Drop the file here. You see what it holds before anything changes.')}</span>
+        <button type="button" className="btn ghost" disabled={disabled} onClick={() => picker.current?.click()}>
+          {busy === 'restore' && <Loader2 size={14} className="animate-spin" aria-hidden />}
+          {busy === 'restore' ? t('Restoring…') : t('Choose a file…')}
         </button>
         <input
           ref={picker}
@@ -136,23 +218,64 @@ export function BackupRows({ ctx, onRestored }: { ctx: PageCtx; onRestored: () =
             void picked(f)
           }}
         />
-      </Row>
-      {pending && (
-        <div className="srow col backup-confirm" role="alertdialog" aria-labelledby="backup-confirm-q">
-          <span className="srow-t">
-            <b id="backup-confirm-q">{t('Replace your list with {file}?', { file: pending.name })}</b>
-            <small>{t('Your servers, subscriptions and rules are swapped for the ones in the file. Your current list is saved as a backup in Downloads first, so you can restore it.')}</small>
-          </span>
-          <div className="backup-confirm-btns">
-            <button className="btn ghost" autoFocus onClick={() => setPending(null)}>
-              {t('Cancel')}
-            </button>
-            <button className="btn primary" onClick={() => void restore(pending.base64, 'replace')}>
-              {t('Replace')}
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
+      </div>
+      <Dialog open={asking} onOpenChange={setAsking}>
+        <DialogContent className={`hy-dlg bk-dlg${dark}`}>
+          <DialogTitle>{t('Restore this backup?')}</DialogTitle>
+          {read && (
+            <>
+              <p className="bk-file">
+                <bdi>{read.file}</bdi>
+                {read.created && <span>{t('Saved {when}', { when: new Date(read.created).toLocaleString(getLang() + '-u-nu-latn', { dateStyle: 'long', timeStyle: 'short' }) })}</span>}
+              </p>
+              <table className="bk-table">
+                <thead>
+                  <tr>
+                    <td />
+                    <th scope="col">{t('In the file')}</th>
+                    <th scope="col">{t('You have now')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(
+                    [
+                      [t('Servers'), read.servers.length, now.servers.length],
+                      [t('Subscriptions'), read.subs, now.subs],
+                      [t('Rules'), read.rules, now.rules],
+                    ] as const
+                  ).map(([name, a, b]) => (
+                    <tr key={name}>
+                      <th scope="row">{name}</th>
+                      <td>{a}</td>
+                      <td>{b}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <Choice
+                full
+                label={t('When restoring')}
+                value={mode}
+                onChange={setMode}
+                items={[
+                  { value: 'merge', label: t('Add to my list') },
+                  { value: 'replace', label: t('Replace my list') },
+                ]}
+              />
+              <p className="bk-how">{mode === 'merge' ? t('Brings in what you don\'t have yet and keeps everything else.') : t('Swaps your list for the one in the file and disconnects you. Your current list is saved in Downloads first.')}</p>
+              {read.settings && <Toggle title={t('Also restore settings')} desc={t('Ports, tests, censorship and the other settings come from the file too. The connection mode stays as it is.')} checked={withSettings} onChange={setWithSettings} />}
+              <div className="bk-foot">
+                <button type="button" className="btn ghost" onClick={() => setAsking(false)}>
+                  {t('Cancel')}
+                </button>
+                <button type="button" className="btn primary" onClick={() => void restore()}>
+                  {mode === 'merge' ? t('Add') : t('Replace')}
+                </button>
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }

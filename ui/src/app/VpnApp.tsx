@@ -32,6 +32,7 @@ import { ServerMenu } from './ServerMenu'
 import { FirstRun } from './FirstRun'
 import { AddDialog, type Source } from './AddDialog'
 import { UpdateOutcome, UpdatePill } from './UpdateUI'
+import { WhatsNew } from './WhatsNew'
 import { fileSource, imageOf, importable, sourceFor } from './importing'
 import { AuthDialog } from './AuthDialog'
 import { TrustDialog } from './TrustDialog'
@@ -1745,6 +1746,14 @@ export default function VpnApp() {
         }}
         initialSource={addSource} onImport={runImport} onFiles={importFiles} demo={kind === 'demo'} call={call} servers={servers} hasSubs={subs.length > 0} onConnect={connect} />
       <WarpSetupToast servers={servers} selected={selPick} onConnect={connect} onPick={reveal} onOpen={openWarpSetup} />
+      <WhatsNew
+        home={snap?.home_country ?? null}
+        servers={servers}
+        openSetting={(id) => {
+          openSettingsAt(id)
+          setPage('settings')
+        }}
+      />
       <UpdateOutcome call={call} engineReady={link.connected && snap != null} vpn={modeOf(conn) === 'vpn'} />
     </div>
   )
