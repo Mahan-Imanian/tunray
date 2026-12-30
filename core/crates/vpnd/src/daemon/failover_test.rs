@@ -446,6 +446,50 @@ async fn a_dropped_network_fails_no_server() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_phone_keeps_servers_whose_failure_is_told_late() {
+    let (live, _) = server("live", "g", 20).await;
+    let mute = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = mute.local_addr().unwrap().port();
+    let silent = vpn_core::parse::parse_link(&format!("vless://00000000-0000-4000-8000-000000000001@127.0.0.1:{port}?security=tls&sni=example.com&type=tcp#mute")).unwrap();
+    let (daemon, dir) = connected("late", &[&live, &silent]).await;
+    daemon.disconnect().await.unwrap();
+    // Leaves only what was noted during a try to tell that the network was gone.
+    daemon.inner.lock().await.settings.test_timeout_secs = 0;
+    let limit = Duration::from_secs(4);
+    let list = [silent.clone()];
+    for (unplugged, saved) in [(true, false), (false, true)] {
+        for closed in [true, false] {
+            {
+                let mut inner = daemon.inner.lock().await;
+                inner.results.remove(&silent.id);
+                inner.testing = Some(super::Testing::new(super::TestKind::Real, [silent.id.clone()], 1));
+            }
+            daemon.offline_at.store(0, SeqCst);
+            daemon.unplugged.store(unplugged, SeqCst);
+            let _line = daemon.watch_line();
+            let back = daemon.clone();
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(600)).await;
+                back.unplugged.store(false, SeqCst);
+            });
+            let cancel = Default::default();
+            if closed {
+                let opts = vpn_core::tester::TestOptions { probe_url: "http://probe.test/generate_204".into(), timeout: limit, ..Default::default() };
+                let bin = daemon.cores.active_binary().map(|(_, b)| b);
+                let way = super::Way { opts: &opts, bin: &bin, cancel: &cancel, around: false, fresh: true, ladder: true, knocks: true };
+                assert_eq!(daemon.test_hidden(vec![(silent.clone(), "closed".into())], &opts, &way).await, 0);
+            } else {
+                assert_eq!(test_as_a_phone(&daemon, &list, &cancel, limit, true).await, 0);
+            }
+            let inner = daemon.inner.lock().await;
+            assert_eq!(inner.results.get(&silent.id).is_some_and(|r| r.real.is_some()), saved, "unplugged: {unplugged}, closed port: {closed}");
+        }
+    }
+    drop(daemon);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_stopped_test_ends_at_once() {
     let mut list = Vec::new();
     for i in 0..4 {
