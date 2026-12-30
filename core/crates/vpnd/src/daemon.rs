@@ -66,6 +66,10 @@ struct Testing {
     failed: std::collections::HashSet<String>,
     /// Servers that passed a real test in this run, the latest last.
     passed: Vec<String>,
+    /// Servers tested a second time, since only those may be removed after a test.
+    rechecked: std::collections::HashSet<String>,
+    /// The servers that passed had stopped answering before the second round, so nothing is removed.
+    net_lost: bool,
     /// Servers with a try that failed while the network was gone or traffic was blocked. A second try can end long
     /// after that, so it's noted at once.
     doubtful: std::collections::HashSet<String>,
@@ -92,6 +96,8 @@ impl Testing {
             paused: false,
             failed: Default::default(),
             passed: Vec::new(),
+            rechecked: Default::default(),
+            net_lost: false,
             doubtful: Default::default(),
             background: None,
         }
@@ -1068,6 +1074,37 @@ impl Inner {
         for id in gone {
             self.entry_moved(&id, None);
         }
+    }
+
+    /// The failed servers a removal takes. `after_test` is the same as for `remove_failed_where`.
+    fn removable<'a>(&'a self, after_test: Option<&'a std::collections::HashSet<String>>) -> impl Iterator<Item = &'a Profile> {
+        let live = self.session.as_ref().map(|s| &s.profile.id).or_else(|| self.vpn.as_ref().map(|(p, _)| &p.id));
+        self.profiles.iter().filter(move |p| {
+            Some(&p.id) != live
+                && after_test.is_none_or(|ids| ids.contains(&p.id))
+                // A subscription's entry server stays: removing it would change where those servers go.
+                && !self.is_entry(&p.id)
+                && match self.results.get(&p.id).and_then(|r| r.real.as_ref()) {
+                    Some(LastResult::Failed { reason }) => after_test.is_none() || cause_of(reason) != Some("server_dns"),
+                    _ => false,
+                }
+        })
+    }
+
+    /// The servers to test a second time before they are removed, with the ones that passed. A router that loses its
+    /// internet for a few seconds fails every server tested meanwhile, and this computer can't see that.
+    fn start_recheck(&mut self) -> Option<(Vec<Profile>, Vec<String>)> {
+        let t = self.testing.as_ref().filter(|t| self.settings.remove_failed_after_test && t.background.is_none() && !t.net_lost && !t.passed.is_empty())?;
+        let again: Vec<Profile> = self.removable(Some(&t.failed)).filter(|p| !t.rechecked.contains(&p.id)).cloned().collect();
+        let t = self.testing.as_mut().filter(|_| !again.is_empty())?;
+        for p in &again {
+            // Only a second failure that is saved counts.
+            t.failed.remove(&p.id);
+            t.waiting.insert(p.id.clone());
+            t.rechecked.insert(p.id.clone());
+        }
+        t.total += again.len();
+        Some((again, t.passed.clone()))
     }
 
     fn is_entry(&self, id: &str) -> bool {
@@ -2085,22 +2122,7 @@ impl Daemon {
     async fn remove_failed_where(self: &Arc<Self>, after_test: Option<&std::collections::HashSet<String>>) -> Result<usize> {
         let ids: Vec<String> = {
             let inner = self.inner.lock().await;
-            let live = inner.session.as_ref().map(|s| s.profile.id.clone()).or_else(|| inner.vpn.as_ref().map(|(p, _)| p.id.clone()));
-            inner
-                .profiles
-                .iter()
-                .filter(|p| {
-                    Some(&p.id) != live.as_ref()
-                        && after_test.is_none_or(|ids| ids.contains(&p.id))
-                        // A subscription's entry server stays: removing it would change where those servers go.
-                        && !inner.is_entry(&p.id)
-                        && match inner.results.get(&p.id).and_then(|r| r.real.as_ref()) {
-                            Some(LastResult::Failed { reason }) => after_test.is_none() || cause_of(reason) != Some("server_dns"),
-                            _ => false,
-                        }
-                })
-                .map(|p| p.id.clone())
-                .collect()
+            inner.removable(after_test).map(|p| p.id.clone()).collect()
         };
         let n = ids.len();
         if n > 0 {
@@ -2195,12 +2217,30 @@ impl Daemon {
                         batches.spawn(batch(list, c));
                     }
                 }
-                // The lock is kept, so nothing can join a run that is about to end.
-                if batches.is_empty() {
-                    break inner;
+                if !batches.is_empty() {
+                    continue;
                 }
+                let again = if kind == TestKind::Real && failed.is_none() && !cancel.is_cancelled() { inner.start_recheck() } else { None };
+                // The lock is kept, so nothing can join a run that is about to end.
+                let Some((again, passed)) = again else { break inner };
+                drop(inner);
+                let (me, cancel, again) = (self.clone(), cancel.clone(), batch(again, concurrency));
+                batches.spawn(async move {
+                    me.broadcast_state().await;
+                    let answers = tokio::select! {
+                        a = me.still_answers(&passed) => a,
+                        _ = cancel.cancelled() => return (0, None),
+                    };
+                    if answers {
+                        return again.await;
+                    }
+                    if let Some(t) = me.inner.lock().await.testing.as_mut() {
+                        t.net_lost = true;
+                    }
+                    (0, None)
+                });
             };
-            let (total, next, background, failures, passed, paused) = {
+            let (total, next, background, failures, passed, net_lost, paused) = {
                 let mut t = inner.testing.take().unwrap_or_else(|| Testing::new(kind.clone(), [], 1));
                 if t.paused {
                     add_next(&mut t.next, NextTest { ids: Some(t.waiting.drain().collect()), kind: kind.clone(), concurrency: None });
@@ -2219,7 +2259,8 @@ impl Daemon {
                     ((ps, k, c), token)
                 });
                 self.persist_later(&inner, &[RESULTS]);
-                (t.total, next, background, t.failed, t.passed, t.paused)
+                t.failed.retain(|id| t.rechecked.contains(id));
+                (t.total - t.rechecked.len(), next, background, t.failed, t.passed, t.net_lost, t.paused)
             };
             drop(inner);
             drop(line);
@@ -2252,9 +2293,9 @@ impl Daemon {
             }
             let auto = self.inner.lock().await.settings.remove_failed_after_test;
             // Servers are never removed after a run the user didn't start.
-            let removed = if !auto || !ran || kind != TestKind::Real || ok == 0 || failures.is_empty() || cancel.is_cancelled() || background.is_some() {
+            let removed = if !auto || !ran || cancel.is_cancelled() || background.is_some() || failures.is_empty() && !net_lost {
                 0
-            } else if self.still_answers(&passed).await {
+            } else if !net_lost && self.still_answers(&passed).await {
                 self.remove_failed_where(Some(&failures)).await.unwrap_or(0)
             } else {
                 self.push_log("warning", "app", "Failed servers weren't removed: the servers that passed this test stopped answering too, so the internet may have dropped".to_string());
@@ -2900,7 +2941,10 @@ impl Daemon {
                 t.waiting.remove(&r.id);
                 match last {
                     LastResult::Failed { .. } if *kind == TestKind::Real => drop(t.failed.insert(r.id.clone())),
-                    LastResult::Ok { .. } if *kind == TestKind::Real => t.passed.push(r.id.clone()),
+                    LastResult::Ok { .. } if *kind == TestKind::Real => {
+                        t.failed.remove(&r.id);
+                        t.passed.push(r.id.clone());
+                    }
                     _ => {}
                 }
                 (t.done, t.total)

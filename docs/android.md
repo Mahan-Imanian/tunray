@@ -115,8 +115,9 @@ transport, address and port you choose, without looking.
   virtual device, with the VPN on and off, but not yet with airplane mode or a
   lost mobile signal. When the network stays on without internet, servers that
   work can still show as failed.
-- **Remove failed servers after a test** first checks that a server that just
-  passed still answers. If none does, it removes nothing, and Logs says why.
+- **Remove failed servers after a test** tests the servers that failed once more
+  and removes only those that fail both times. If the servers that passed have
+  stopped answering too, it removes nothing, and Logs says why.
 - **Sort** by delay, speed, name or the provider's own order. Names sort by their
   numbers, so 9 comes before 10. **Highest number in the name first** puts the
   newest servers on top when a provider counts them up.

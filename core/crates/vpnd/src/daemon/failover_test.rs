@@ -544,3 +544,47 @@ async fn no_server_is_removed_when_the_good_ones_stop_answering_too() {
     drop(daemon);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// The internet behind the router can be back before the test ends, so one failure isn't enough to remove a server.
+#[tokio::test(flavor = "multi_thread")]
+async fn only_servers_that_fail_twice_are_removed() {
+    let (good, _) = server("good", "g", 20).await;
+    let (blip, blip_up) = server("blip", "g", 20).await;
+    let (dead, dead_up) = server("dead", "g", 20).await;
+    let (daemon, dir) = connected("twice", &[&good, &blip, &dead]).await;
+    daemon.disconnect().await.unwrap();
+    {
+        let mut inner = daemon.inner.lock().await;
+        inner.settings.test_timeout_secs = 2;
+        inner.settings.remove_failed_after_test = true;
+    }
+    dead_up.store(false, SeqCst);
+    // The first time, the cable is out during the second round, so its failures aren't saved and don't count.
+    for (cable_out, left) in [(true, 3), (false, 2)] {
+        blip_up.store(false, SeqCst);
+        let mut events = daemon.events.subscribe();
+        daemon.test(None, super::TestKind::Real, None).await.unwrap();
+        let mut failed = 0;
+        let (ok, total, removed) = loop {
+            match tokio::time::timeout(Duration::from_secs(60), events.recv()).await.expect("the test hung") {
+                Ok(vpn_ipc::Event::TestResult { result: LastResult::Failed { .. }, .. }) => {
+                    failed += 1;
+                    if failed == 2 {
+                        blip_up.store(true, SeqCst);
+                        daemon.unplugged.store(cable_out, SeqCst);
+                    }
+                }
+                Ok(vpn_ipc::Event::TestFinished { ok, total, removed, .. }) => break (ok, total, removed),
+                _ => {}
+            }
+        };
+        daemon.unplugged.store(false, SeqCst);
+        daemon.offline_at.store(0, SeqCst);
+        assert_eq!((ok, total, removed), (2, 3, 3 - left), "cable out: {cable_out}");
+        let inner = daemon.inner.lock().await;
+        assert_eq!(inner.profiles.len(), left);
+        assert!(matches!(inner.results[&blip.id].real, Some(LastResult::Ok { .. })));
+    }
+    drop(daemon);
+    let _ = std::fs::remove_dir_all(&dir);
+}
