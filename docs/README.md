@@ -4,6 +4,9 @@
 
 - [User guide](user-guide.md): installing, adding and testing servers, modes,
   subscriptions, rules, local ports, shortcuts and where your data lives.
+- [Everything TunRay does](features.md): the full feature list.
+- [Known limitations](limitations.md): what TunRay can't do yet, and what is
+  untested.
 - [Troubleshooting](troubleshooting.md): what to do when a test, connection,
   VPN mode or subscription doesn't work.
 - [TunRay for Android](android.md): what the phone app does, how it differs from
