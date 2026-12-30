@@ -66,7 +66,7 @@ fun planOf(sub: Sub?, now: Long): Plan? {
 
 fun List<Server>.inGroup(group: String) = if (group.isEmpty()) this else filter { it.group == group }
 
-enum class Order { Delay, Speed, Name, Given }
+enum class Order { Delay, Speed, Newest, Name, Given }
 
 enum class Show { All, Working, Untested, Failed }
 
@@ -80,9 +80,21 @@ fun Server.shows(show: Show) = when (show) {
 fun List<Server>.ordered(by: Order) = when (by) {
     Order.Delay -> byDelay()
     Order.Speed -> sortedWith(compareBy({ if (it.speed?.bytesPerSec != null) 0 else 1 }, { -(it.speed?.bytesPerSec ?: 0) })).let { list -> list.filter { it.speed?.bytesPerSec != null } + list.filter { it.speed?.bytesPerSec == null }.byDelay() }
-    Order.Name -> sortedBy { it.name.lowercase() }
+    Order.Newest -> map { Triple(it, counterOf(it.name), nameKey(it.name)) }.sortedWith(compareBy<Triple<Server, String?, String>> { it.second == null }.thenByDescending { it.second?.length ?: 0 }.thenByDescending { it.second.orEmpty() }.thenBy { it.third }).map { it.first }
+    Order.Name -> map { it to nameKey(it.name) }.sortedBy { it.second }.map { it.first }
     Order.Given -> this
 }
+
+private val Digits = Regex("\\p{Nd}+")
+private val Amount = Regex("\\p{Nd}+(?:[.,٫]\\p{Nd}+)?\\s*(?:[kmgt]i?b(?:ps|it)?|ms|%|x)(?![\\p{L}\\p{Nd}])", RegexOption.IGNORE_CASE)
+
+private fun plain(digits: String) = digits.map { '0' + Character.digit(it, 10) }.joinToString("").trimStart('0').ifEmpty { "0" }
+
+/** The number a provider counts its servers with: the last one in the name that isn't an amount such as 5 GB. */
+fun counterOf(name: String): String? = Digits.findAll(Amount.replace(name, " ")).lastOrNull()?.let { plain(it.value) }
+
+/** Sorts names as people do, with server 9 before server 10: each number is led by how long it is. */
+fun nameKey(name: String) = Digits.replace(name.lowercase()) { plain(it.value).let { n -> "0" + n.length.toString().padStart(3, '0') + n } }
 
 fun List<Server>.byDelay() = sortedWith(compareBy({ if (it.real?.ok == true) 0 else if (it.real == null) 1 else 2 }, { it.real?.ms ?: Int.MAX_VALUE }))
 
@@ -255,7 +267,7 @@ fun underTest(s: Snapshot, since: Long, asked: Set<String>): Set<String> {
 
 /** The order of the list while a test runs: results rise to their place, then the servers still [waiting], then the rest. The one in use stays on top. */
 fun List<Server>.ranked(by: Order, waiting: Set<String>, live: String?): List<Server> {
-    if (by == Order.Name || by == Order.Given) return ordered(by)
+    if (by == Order.Newest || by == Order.Name || by == Order.Given) return ordered(by)
     val list = ordered(by)
     fun done(s: Server) = if (by == Order.Speed) s.speed?.bytesPerSec != null else s.real?.ok == true
     val (wait, rest) = list.partition { it.id in waiting }

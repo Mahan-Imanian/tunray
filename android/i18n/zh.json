@@ -398,5 +398,6 @@
   "Keys": "密钥",
   "Check": "检查",
   "Data": "数据",
-  "{n} tried": "已尝试 {n} 个"
+  "{n} tried": "已尝试 {n} 个",
+  "Highest number in the name first": "名称中编号最大的在前"
 }

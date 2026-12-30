@@ -97,6 +97,9 @@ transport, address and port you choose, without looking.
 - **Test all** tries each server's port before the full test, so servers that are
   gone don't hold up the rest. **Fastest** asks the servers that did well last
   time first.
+- **Sort** by delay, speed, name or the provider's own order. Names sort by their
+  numbers, so 9 comes before 10. **Highest number in the name first** puts the
+  newest servers on top when a provider counts them up.
 - **Speed test:** once connected, the button on Home tests the connection in use.
   Otherwise it tests your fastest servers. A speedometer follows the speed, on a
   scale up to 1000 Mbps.

@@ -396,7 +396,7 @@ internal fun AddButton(onClick: () -> Unit) {
 @Composable
 private fun Sort(order: Order, onOrder: (Order) -> Unit) = Box {
     var open by remember { mutableStateOf(false) }
-    val orders = listOf(Order.Delay to t("Delay"), Order.Speed to t("Speed"), Order.Name to t("Name"), Order.Given to t("As the provider lists them"))
+    val orders = listOf(Order.Delay to t("Delay"), Order.Speed to t("Speed"), Order.Newest to t("Highest number in the name first"), Order.Name to t("Name"), Order.Given to t("As the provider lists them"))
     IconAction(R.drawable.ic_arrows_up_down, t("Sort: {by}", "by" to orders.first { it.first == order }.second)) { open = true }
     if (open) PickSheet(t("Sort by"), null, orders, order, { open = false }, onOrder)
 }

@@ -398,5 +398,6 @@
   "Keys": "کلید",
   "Check": "بررسی",
   "Data": "داده",
-  "{n} tried": "{n} امتحان شد"
+  "{n} tried": "{n} امتحان شد",
+  "Highest number in the name first": "اول بزرگترین شماره در نام"
 }

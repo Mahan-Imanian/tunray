@@ -359,4 +359,13 @@ class LogicTest {
         assertEquals(null, WarpPace.round(1_000))
         assertTrue((0L..60_000 step 500).all { WarpPace.part(8_000, it) < 1f })
     }
+
+    @Test fun `servers sort by the numbers in their names`() {
+        fun by(order: Order, vararg names: String) = names.mapIndexed { i, n -> Server("$i", n) }.ordered(order).map { it.name }
+        assertEquals(listOf("DE 1", "DE 9", "DE 10", "DE 100"), by(Order.Name, "DE 100", "DE 9", "DE 10", "DE 1"))
+        assertEquals("the newest leads whatever country it's in", listOf("NL 120", "🇩🇪 DE 101", "FI-99", "DE 007", "Backup"), by(Order.Newest, "FI-99", "Backup", "DE 007", "NL 120", "🇩🇪 DE 101"))
+        assertEquals("an amount isn't a counter", listOf("DE 12 | 5 GB", "DE 11 | 900GB", "DE 3 1.5MB"), by(Order.Newest, "DE 3 1.5MB", "DE 11 | 900GB", "DE 12 | 5 GB"))
+        assertEquals(listOf("سرور ۱۲", "سرور ۹"), by(Order.Newest, "سرور ۹", "سرور ۱۲"))
+        assertEquals("a long number is no trouble", "1".repeat(30), counterOf("x" + "1".repeat(30)))
+    }
 }
