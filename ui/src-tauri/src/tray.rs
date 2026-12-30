@@ -155,6 +155,8 @@ pub struct Conn {
     pub on: bool,
     pub connecting: bool,
     pub blocked: bool,
+    /// VPN mode is off and TunRay keeps trying to turn it back on, so Disconnect ends that.
+    pub retrying: bool,
     pub live: Option<String>,
     pub mode: Mode,
     /// Whole PC is wanted. It stays set under VPN mode, so leaving VPN mode for App ports has to clear it.
@@ -199,6 +201,7 @@ impl Conn {
             on,
             connecting: phase == Some("connecting"),
             blocked: !on && conn["blocked"].as_bool() == Some(true),
+            retrying: !on && conn["retrying"].as_bool() == Some(true),
             live: if on { conn["live_id"].as_str().map(String::from) } else { None },
             mode,
             system_proxy: conn["system_proxy"].as_bool() == Some(true),
@@ -313,7 +316,7 @@ pub fn view(l: &Labels, e: &Conn, recent: &[String], update: Option<&str>, rates
             (s.id.clone(), menu_text(&text), e.live.as_deref() == Some(s.id.as_str()))
         })
         .collect();
-    let active = e.on || e.connecting || e.blocked;
+    let active = e.on || e.connecting || e.blocked || e.retrying;
     let name = e.live_name().map(String::from).unwrap_or_else(|| l.get("the_server").to_string());
     let tip = if e.on {
         let mut tip = l.fill("tip_on", &[("name", &name)]);
@@ -368,7 +371,7 @@ struct Live {
 }
 
 static LIVE: Mutex<Live> = Mutex::new(Live {
-    conn: Conn { servers: Vec::new(), on: false, connecting: false, blocked: false, live: None, mode: Mode::Ports, system_proxy: false, verified_ms: None },
+    conn: Conn { servers: Vec::new(), on: false, connecting: false, blocked: false, retrying: false, live: None, mode: Mode::Ports, system_proxy: false, verified_ms: None },
     shown: None,
     menus: Vec::new(),
     rates: None,
@@ -655,7 +658,7 @@ pub fn toggle(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let engine = app.state::<crate::Engine>();
-        if e.on || e.connecting || e.blocked {
+        if e.on || e.connecting || e.blocked || e.retrying {
             // Disconnect also lifts the kill switch's block.
             let _ = crate::call(&engine, json!({ "type": "disconnect" }), Duration::from_secs(5)).await;
             return;
@@ -856,6 +859,9 @@ mod tests {
         assert_eq!(blocked.toggle, "Disconnect");
         assert!(blocked.can_connect);
         assert_eq!(blocked.modes.iter().map(|m| m.2).collect::<Vec<_>>(), [false, false, true]);
+        // VPN mode is being brought back: Disconnect ends that, and traffic isn't protected.
+        let retrying = view(&l, &Conn { retrying: true, mode: Mode::Vpn, ..engine_with(vec![]) }, &[], None, None);
+        assert_eq!((retrying.toggle.as_str(), retrying.tip.as_str()), ("Disconnect", "TunRay · Not protected"));
         // No server to pick: Connect is greyed out.
         assert!(!view(&l, &engine_with(vec![srv("x", None, false)]), &[], None, None).can_connect);
         // An untested server can still be the one used last, which Connect asks the engine for.

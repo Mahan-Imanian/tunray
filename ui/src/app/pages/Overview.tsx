@@ -3,7 +3,7 @@
 
 import { useMemo } from 'react'
 import { toast } from 'sonner'
-import { ArrowRight, Copy, CircleGauge, Loader2, Play, Power, RefreshCw, ShieldAlert, Zap } from 'lucide-react'
+import { ArrowRight, Copy, CircleGauge, Loader2, Play, Power, RefreshCw, ShieldAlert, X, Zap } from 'lucide-react'
 import { RES, SLOW_MS, fastestOf } from '../rows'
 import { MODE_LABEL, fmtTime, modeOf, stageLine, type PageCtx } from './common'
 import { PageHead, RoutePill } from './ui'
@@ -20,6 +20,7 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
   const unsure = ctx.linkLost || (on && ctx.serviceLost)
   // The kill switch blocks traffic until VPN mode runs again or the user disconnects.
   const blocked = phase === 'off' && !!conn?.blocked
+  const retrying = phase === 'off' && !!conn?.retrying
   const live = servers.find((s) => s.id === conn?.live_id)
   const target = servers.find((s) => s.id === conn?.target_id)
 
@@ -72,6 +73,12 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
                 {t('Disconnect')}
               </button>
             )}
+            {retrying && (
+              <button className="btn ghost" onClick={ctx.disconnect}>
+                <X size={15} aria-hidden />
+                {t('Stop trying')}
+              </button>
+            )}
             {on ? (
               <button className="btn ghost" onClick={ctx.disconnect} disabled={ctx.linkLost}>
                 <Power size={15} aria-hidden />
@@ -93,6 +100,7 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
             )}
           </div>
           {blocked && <p className="hero-block" role="status">{t('The kill switch blocks traffic until VPN mode runs again. Connect to try now, or disconnect to let traffic out directly.')}</p>}
+          {retrying && <p className="hero-block" role="status">{t('TunRay keeps trying to turn VPN mode back on.')}</p>}
           <ol className={`hroute ${ctx.linkLost ? 'off' : phase}`} aria-label={t('Traffic path')}>
             <li>
               <b>{on && modeOf(conn) === 'ports' ? t('Apps you set up') : t('This PC')}</b>

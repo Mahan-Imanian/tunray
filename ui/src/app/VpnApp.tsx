@@ -1080,6 +1080,7 @@ export default function VpnApp() {
           linkLost={ctx.linkLost}
           serviceLost={ctx.serviceLost}
           blocked={conn?.blocked}
+          retrying={conn?.retrying}
           stage={conn?.stage}
           compact={page === 'overview'}
           rail={rail}

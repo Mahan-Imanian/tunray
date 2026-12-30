@@ -22,7 +22,7 @@ export type TrafficState = { now: Traffic | null; history: { at: number; down: n
 const BATCH_MS = 100
 const NO_TRAFFIC: TrafficState = { now: null, history: [] }
 const QUIET = new Set(['Disconnected', 'Settings applied'])
-const SETTLED_BY_CONNECT = ['connect_failed', 'switch_failed', 'vpn_failed', 'vpn_blocked', 'server_down', 'rules_unmet', 'kill_switch_blocking']
+const SETTLED_BY_CONNECT = ['connect_failed', 'switch_failed', 'vpn_failed', 'vpn_blocked', 'server_down', 'rules_unmet', 'kill_switch_blocking', 'vpn_retrying']
 
 export const PROTOCOL_VERSION = 1
 
@@ -65,6 +65,7 @@ export function useEngine() {
           if (e.snapshot.conn?.phase === 'on') for (const kind of SETTLED_BY_CONNECT) dismiss(`notice-${kind}`)
           // The window shows the block itself, so its toast goes once the block ends.
           if (!e.snapshot.conn?.blocked) dismiss('notice-kill_switch_blocking')
+          if (!e.snapshot.conn?.retrying) dismiss('notice-vpn_retrying')
           break
         case 'test_result':
           addResult(batch, e.id, { [e.kind]: e.result, tested_at: Date.now() }, { done: e.done, total: e.total })

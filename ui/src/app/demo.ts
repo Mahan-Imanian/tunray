@@ -81,6 +81,8 @@ const CAUSE = new URLSearchParams(location.search).get('cause') as FailureCause 
 const LOST = new URLSearchParams(location.search).has('lost')
 // ?blocked=1 starts in VPN mode with the kill switch on, after VPN mode dropped, so traffic is blocked.
 const BLOCKED = new URLSearchParams(location.search).has('blocked')
+// ?retrying=1 starts with VPN mode off after an outage, while TunRay keeps trying to turn it back on.
+const RETRYING = new URLSearchParams(location.search).has('retrying')
 /** ?conflict shows another VPN connected beside TunRay. */
 const CONFLICT = new URLSearchParams(location.search).has('conflict')
 // ?nohome leaves the user's own country unknown.
@@ -110,7 +112,7 @@ export function createDemoBackend(): Backend {
     ...(name === 'Helsinki CDN' || name === 'Dubai CDN' ? { cdn: true } : {}),
   }))
   if (want > seed.length) servers.forEach((s, i) => (s.name = `${s.name} ${i + 1}`))
-  const conn: Snapshot['conn'] = { phase: 'off', live_id: null, target_id: null, verified_ms: null, since: null, socks: null, http: null, system_proxy: false, ...(BLOCKED ? { vpn_mode: true, vpn_service: 'ready' as const, blocked: true } : {}) }
+  const conn: Snapshot['conn'] = { phase: 'off', live_id: null, target_id: null, verified_ms: null, since: null, socks: null, http: null, system_proxy: false, ...(BLOCKED ? { vpn_mode: true, vpn_service: 'ready' as const, blocked: true } : RETRYING ? { vpn_mode: true, vpn_service: 'ready' as const, retrying: true } : {}) }
   let testing: Snapshot['testing'] = null
   let running = 0
   let ok = 0
@@ -204,6 +206,7 @@ export function createDemoBackend(): Backend {
   })
   const pushState = () => emit({ type: 'state', snapshot: snap() })
   // The notice the engine sends when VPN mode drops under the kill switch.
+  if (RETRYING) setTimeout(() => emit({ type: 'notice', level: 'error', title: 'VPN mode is off', detail: null, kind: 'vpn_retrying', server: servers[0].name }), 900)
   if (BLOCKED) setTimeout(() => emit({ type: 'notice', level: 'error', title: 'VPN mode dropped, so traffic is blocked', detail: 'VPN mode turned off: Xray stopped 4 times in 60 s', kind: 'kill_switch_blocking', server: servers[0].name, cause: 'core_crashed' }), 1500)
   const outcome = (s: ServerView): LastResult => {
     const h = [...s.id].reduce((a, c) => a + c.charCodeAt(0), 0)
@@ -397,7 +400,7 @@ export function createDemoBackend(): Backend {
       }
     } else {
       s.real = res
-      Object.assign(conn, { blocked: false, phase: 'on', exit: null, live_id: s.id, since: Date.now(), verified_ms: res.ms, socks: '127.0.0.1:10880', http: '127.0.0.1:10881', auth: 'demo:demo' })
+      Object.assign(conn, { blocked: false, retrying: false, phase: 'on', exit: null, live_id: s.id, since: Date.now(), verified_ms: res.ms, socks: '127.0.0.1:10880', http: '127.0.0.1:10881', auth: 'demo:demo' })
       setTimeout(() => {
         if (conn.phase !== 'on' || conn.live_id !== s.id) return
         conn.exit = { ip: `192.0.2.${20 + servers.indexOf(s)}`, country: CITY[s.name.split(' ')[0]] ?? null }
@@ -572,7 +575,7 @@ export function createDemoBackend(): Backend {
         return connect(req)
       case 'disconnect':
         connGen++
-        Object.assign(conn, { phase: 'off', live_id: null, target_id: null, since: null, verified_ms: null, socks: null, http: null, blocked: false, traffic: null, exit: null })
+        Object.assign(conn, { phase: 'off', live_id: null, target_id: null, since: null, verified_ms: null, socks: null, http: null, blocked: false, retrying: false, traffic: null, exit: null })
         totals.up = 0
         totals.down = 0
         pushState()
