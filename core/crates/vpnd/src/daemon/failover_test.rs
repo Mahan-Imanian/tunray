@@ -292,8 +292,10 @@ async fn a_server_tunray_picked_is_left_when_its_country_is_wrong() {
 }
 
 /// A phone's test of these servers, run here.
-async fn test_as_a_phone(daemon: &Arc<Daemon>, list: &[Profile], cancel: &vpn_core::tester::CancellationToken, ladder: bool) -> usize {
-    let opts = vpn_core::tester::TestOptions { probe_url: "http://probe.test/generate_204".into(), ..Default::default() };
+const LIMIT: Duration = Duration::from_secs(8);
+
+async fn test_as_a_phone(daemon: &Arc<Daemon>, list: &[Profile], cancel: &vpn_core::tester::CancellationToken, limit: Duration, ladder: bool) -> usize {
+    let opts = vpn_core::tester::TestOptions { probe_url: "http://probe.test/generate_204".into(), timeout: limit, ..Default::default() };
     let bin = daemon.cores.active_binary().map(|(_, b)| b);
     let way = super::Way { opts: &opts, bin: &bin, cancel, around: false, fresh: true, ladder };
     let (ok, failed) = daemon.test_reachable(list, &way).await;
@@ -323,7 +325,7 @@ async fn silent_servers_dont_hold_up_the_ones_that_answer() {
         t.elapsed()
     });
     let cancel = vpn_core::tester::CancellationToken::new();
-    assert_eq!(test_as_a_phone(&daemon, &list, &cancel, false).await, 1);
+    assert_eq!(test_as_a_phone(&daemon, &list, &cancel, LIMIT, false).await, 1);
     let (first, all) = (first.await.unwrap(), t.elapsed());
     eprintln!("first answer after {first:?}, all after {all:?}");
     assert!(first < all / 2, "the first answer took {first:?} of {all:?}");
@@ -354,12 +356,43 @@ async fn splits_are_tried_beside_the_test() {
     assert!(!vpn_core::antifilter::Step::ladder(&silent, &Default::default()).is_empty());
     let (daemon, dir) = connected("splits", &[&live]).await;
     daemon.disconnect().await.unwrap();
-    let limit = vpn_core::tester::TestOptions::default().timeout;
     let t = std::time::Instant::now();
     let list = [silent, live];
-    assert_eq!(test_as_a_phone(&daemon, &list, &Default::default(), true).await, 1);
-    assert!(t.elapsed() < limit + Duration::from_secs(3), "it took {:?} with a limit of {limit:?}", t.elapsed());
+    assert_eq!(test_as_a_phone(&daemon, &list, &Default::default(), LIMIT, true).await, 1);
+    assert!(t.elapsed() < LIMIT + Duration::from_secs(3), "it took {:?} with a limit of {LIMIT:?}", t.elapsed());
     assert!(matches!(daemon.inner.lock().await.results.get(&list[0].id).and_then(|r| r.real.clone()), Some(LastResult::Failed { .. })));
+    drop(daemon);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_test_goes_on_while_results_pour_in() {
+    let (live, _) = server("live", "g", 20).await;
+    let mute = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let silent = |port: u16, i: usize| vpn_core::parse::parse_link(&format!("vless://00000000-0000-4000-8000-000000000001@127.0.0.1:{port}?security=tls&sni=example.com&type=tcp#mute{i}")).unwrap();
+    let mut list = vec![silent(mute.local_addr().unwrap().port(), 0)];
+    // Ports nobody listens on: they are all told apart in one go.
+    let mut free = Vec::new();
+    for _ in 0..200 {
+        free.push(TcpListener::bind("127.0.0.1:0").await.unwrap());
+    }
+    list.extend(free.iter().enumerate().map(|(i, l)| silent(l.local_addr().unwrap().port(), i + 1)));
+    drop(free);
+    let (daemon, dir) = connected("pour", &[&live]).await;
+    daemon.disconnect().await.unwrap();
+    // Everything else that wants the state while a test runs.
+    let busy = daemon.clone();
+    let others = tokio::spawn(async move {
+        loop {
+            let held = busy.inner.lock().await;
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            drop(held);
+        }
+    });
+    let cancel = Default::default();
+    let over = tokio::time::timeout(Duration::from_secs(40), test_as_a_phone(&daemon, &list, &cancel, Duration::from_secs(4), true)).await;
+    others.abort();
+    assert_eq!(over, Ok(0), "the test hung");
     drop(daemon);
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -382,7 +415,7 @@ async fn a_stopped_test_ends_at_once() {
         stop.cancel();
     });
     let t = std::time::Instant::now();
-    assert_eq!(test_as_a_phone(&daemon, &list, &cancel, false).await, 0);
+    assert_eq!(test_as_a_phone(&daemon, &list, &cancel, LIMIT, false).await, 0);
     assert!(t.elapsed() < Duration::from_millis(2500), "it went on for {:?}", t.elapsed());
     assert!(list.iter().all(|p| !daemon.inner.try_lock().unwrap().results.contains_key(&p.id)), "a stopped test says nothing about a server");
     drop(daemon);

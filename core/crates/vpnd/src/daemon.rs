@@ -2249,9 +2249,20 @@ impl Daemon {
             (entered, Arc::new(laddered))
         };
         let (tx, mut knocked) = mpsc::unbounded_channel();
+        let (shut, mut closed) = mpsc::unbounded_channel();
         let knocking = async move {
-            tester::knock(entered, std::time::Duration::from_millis(700), std::time::Duration::from_secs(4).min(opts.timeout), PORTS, cancel, |p, closed| drop(tx.send((p, closed)))).await;
-            drop(tx);
+            let tell = |p: Profile, reason| match reason {
+                None => drop(tx.send(p)),
+                Some(reason) => drop(shut.send((p.id, reason))),
+            };
+            tester::knock(entered, std::time::Duration::from_millis(700), std::time::Duration::from_secs(4).min(opts.timeout), PORTS, cancel, tell).await;
+            drop((tx, shut));
+        };
+        // On its own: the loop below must never wait for the state, as a wave it isn't running then may be next in line.
+        let recording = async {
+            while let Some((id, reason)) = closed.recv().await {
+                self.record_test(tester::TestResult { id, outcome: Outcome::Failed { reason }, via_vpn: false, country: None }, &TestKind::Real, around).await;
+            }
         };
         let testing = async {
             let mut waves = futures::stream::FuturesUnordered::new();
@@ -2261,15 +2272,11 @@ impl Daemon {
                 let gathered = since + std::time::Duration::from_millis(if all_in { 0 } else { GATHER[sent.min(GATHER.len() - 1)] });
                 tokio::select! {
                     next = knocked.recv(), if !all_in => match next {
-                        Some((p, None)) => {
+                        Some(p) => {
                             if open.is_empty() {
                                 since = tokio::time::Instant::now();
                             }
                             open.push(p);
-                        }
-                        Some((p, Some(reason))) => {
-                            let r = tester::TestResult { id: p.id, outcome: Outcome::Failed { reason }, via_vpn: false, country: None };
-                            self.record_test(r, &TestKind::Real, around).await;
                         }
                         None => all_in = true,
                     },
@@ -2324,7 +2331,7 @@ impl Daemon {
             }
             (ok, failed)
         };
-        tokio::join!(knocking, testing).1
+        tokio::join!(knocking, recording, testing).2
     }
 
     /// The second try of servers a split could change: as they are and with each step that changes them, all at once.
