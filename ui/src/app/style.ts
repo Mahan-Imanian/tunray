@@ -1913,7 +1913,7 @@ export const CSS = `
   .hy .bk-stage { border-start-end-radius:18px; }
   .hy .bk-save { border-start-end-radius:6px; }
   .hy .bk-drop { flex-wrap:wrap; }
-  .hy-dlg.nw-dlg { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); height:min(680px, calc(100dvh - 32px)); }
+  .hy-dlg.nw-dlg { grid-template-columns:minmax(0,1fr); grid-template-rows:max-content minmax(420px,1fr); height:min(680px, calc(100dvh - 32px)); overflow-y:auto; }
   .nw-side { padding:20px 10px 12px; }
   .hy-dlg .nw-side [data-slot=dialog-title] { padding-bottom:12px; }
   .nw-list button { min-height:38px; padding-block:7px; }
