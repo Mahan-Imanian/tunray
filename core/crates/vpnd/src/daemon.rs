@@ -1234,6 +1234,9 @@ fn add_subs(subs: &mut Vec<Subscription>, report: &mut ImportReport) -> usize {
     new
 }
 
+/// What each split did for the servers it was tried on, mildest first. No split means as they are.
+type LadderRuns = Vec<(Option<vpn_core::antifilter::Step>, Vec<tester::TestResult>)>;
+
 /// How a round of tests runs.
 struct Way<'a> {
     opts: &'a TestOptions,
@@ -2205,7 +2208,7 @@ impl Daemon {
                 tested.extend(seen);
             }
             if let (false, Ok(bin)) = (laddered.is_empty(), bin) {
-                let (n, seen) = self.ladder_pass(&laddered, &calm, bin, cancel, around, false).await;
+                let (n, seen) = self.ladder_pass(&laddered, &calm, bin, cancel, around).await;
                 ok += n;
                 tested.extend(seen);
             }
@@ -2218,14 +2221,21 @@ impl Daemon {
     }
 
     /// A real test on a phone, where lists are long and most of their servers may be dead. Ports are tried first, many
-    /// at once, and only servers whose port opens get the real test. A port that stays silent gets a longer second try
-    /// while the others are tested, so the good servers answer within seconds.
+    /// at once, and only servers whose port opens get the real test. They get it in waves, so the quick ones answer
+    /// at once and no server waits for a silent one.
     async fn test_reachable(self: &Arc<Self>, profiles: &[Profile], way: &Way<'_>) -> (usize, Option<anyhow::Error>) {
-        const AT_ONCE: usize = 256;
-        let Way { opts, cancel, around, .. } = *way;
-        let kind = &TestKind::Real;
+        use futures::StreamExt;
+        const PORTS: usize = 256;
+        /// Each wave runs an Xray of its own.
+        const WAVES: usize = 3;
+        /// How long a wave gathers servers, from the first one on. Later ones are bigger and rarer.
+        const GATHER: [u64; 4] = [150, 500, 1000, 2000];
+        /// How long a server can stay without an answer before the splits are tried beside its own try.
+        const LADDER_AFTER: std::time::Duration = std::time::Duration::from_millis(2500);
+        let Way { opts, bin, cancel, around, fresh, ladder } = *way;
+        let opts = &TestOptions { eager: true, ..opts.clone() };
         // The ones that worked last time go first, fastest first, so good answers come in at once.
-        let entered: Vec<Profile> = {
+        let (entered, laddered) = {
             let inner = self.inner.lock().await;
             let mut order: Vec<&Profile> = profiles.iter().collect();
             order.sort_by_key(|p| match inner.results.get(&p.id).and_then(|r| r.real.as_ref()) {
@@ -2233,59 +2243,99 @@ impl Daemon {
                 None => u32::MAX - 1,
                 Some(_) => u32::MAX,
             });
-            order.into_iter().map(|p| inner.with_entry(p)).collect()
+            let entered: Vec<Profile> = order.into_iter().map(|p| inner.with_entry(p)).collect();
+            // Failures of these wait for the tries with each split. The others are recorded at once.
+            let laddered: std::collections::HashSet<String> = entered.iter().filter(|p| ladder && !vpn_core::antifilter::Step::ladder(p, &opts.shaping).is_empty()).map(|p| p.id.clone()).collect();
+            (entered, Arc::new(laddered))
         };
-        let (open, silent) = tester::knock(entered, std::time::Duration::from_millis(700), AT_ONCE, cancel).await;
-        let real = |list: Vec<Profile>| async move {
-            if list.is_empty() {
-                return (0, None);
-            }
-            self.test_eager(&list, way).await
+        let (tx, mut knocked) = mpsc::unbounded_channel();
+        let knocking = async move {
+            tester::knock(entered, std::time::Duration::from_millis(700), std::time::Duration::from_secs(4).min(opts.timeout), PORTS, cancel, |p, closed| drop(tx.send((p, closed)))).await;
+            drop(tx);
         };
-        let late = async {
-            let again = silent.into_iter().map(|(p, _)| p).collect();
-            let (open, closed) = tester::knock(again, std::time::Duration::from_secs(4).min(opts.timeout), AT_ONCE, cancel).await;
-            if !cancel.is_cancelled() {
-                for (p, reason) in closed {
-                    self.record_test(tester::TestResult { id: p.id, outcome: Outcome::Failed { reason }, via_vpn: false, country: None }, kind, around).await;
+        let testing = async {
+            let mut waves = futures::stream::FuturesUnordered::new();
+            let (mut ok, mut failed) = (0, None);
+            let (mut open, mut since, mut sent, mut all_in): (Vec<Profile>, _, usize, bool) = (Vec::new(), tokio::time::Instant::now(), 0, false);
+            loop {
+                let gathered = since + std::time::Duration::from_millis(if all_in { 0 } else { GATHER[sent.min(GATHER.len() - 1)] });
+                tokio::select! {
+                    next = knocked.recv(), if !all_in => match next {
+                        Some((p, None)) => {
+                            if open.is_empty() {
+                                since = tokio::time::Instant::now();
+                            }
+                            open.push(p);
+                        }
+                        Some((p, Some(reason))) => {
+                            let r = tester::TestResult { id: p.id, outcome: Outcome::Failed { reason }, via_vpn: false, country: None };
+                            self.record_test(r, &TestKind::Real, around).await;
+                        }
+                        None => all_in = true,
+                    },
+                    Some((n, err)) = waves.next(), if !waves.is_empty() => {
+                        ok += n;
+                        failed = failed.or(err);
+                    }
+                    _ = tokio::time::sleep_until(gathered), if !open.is_empty() && waves.len() < WAVES => {
+                        let list = std::mem::take(&mut open);
+                        // A stopped test starts nothing more.
+                        if cancel.is_cancelled() {
+                            continue;
+                        }
+                        sent += 1;
+                        let laddered = laddered.clone();
+                        waves.push(async move {
+                            let (began, over) = (now_ms(), tokio::sync::Notify::new());
+                            let hold = laddered.clone();
+                            let plain = async {
+                                let r = self.test_pass(&list, &TestKind::Real, opts, bin, cancel, around, move |id| hold.contains(id), fresh).await;
+                                over.notify_one();
+                                r
+                            };
+                            let splits = async {
+                                tokio::select! { _ = tokio::time::sleep(LADDER_AFTER) => {}, _ = over.notified() => {} }
+                                let late: Vec<Profile> = {
+                                    let inner = self.inner.lock().await;
+                                    let answered = |id: &str| inner.results.get(id).is_some_and(|r| matches!(r.real, Some(LastResult::Ok { .. })) && r.tested_at.is_some_and(|t| t >= began));
+                                    let ids: std::collections::HashSet<&str> = list.iter().map(|p| p.id.as_str()).filter(|id| laddered.contains(*id) && !answered(id)).collect();
+                                    profiles.iter().filter(|p| ids.contains(p.id.as_str())).cloned().collect()
+                                };
+                                match bin {
+                                    Ok(bin) if !late.is_empty() && !cancel.is_cancelled() => {
+                                        let opts = TestOptions { timeout: opts.timeout.saturating_sub(LADDER_AFTER).max(LADDER_AFTER), ..opts.clone() };
+                                        self.ladder_runs(&late, &opts, bin, cancel, true).await
+                                    }
+                                    _ => Vec::new(),
+                                }
+                            };
+                            let ((mut n, held, _, err), runs) = tokio::join!(plain, splits);
+                            let again: Vec<Profile> = profiles.iter().filter(|p| held.iter().any(|r: &tester::TestResult| r.id == p.id)).cloned().collect();
+                            let (more, tested) = self.record_ladder(&again, &runs, around).await;
+                            n += more;
+                            for r in held.into_iter().filter(|r| !tested.contains(&r.id)) {
+                                self.record_test(r, &TestKind::Real, around).await;
+                            }
+                            (n, err)
+                        });
+                    }
+                    else => break,
                 }
             }
-            real(open).await
+            (ok, failed)
         };
-        let ((a, first), (b, second)) = tokio::join!(real(open), late);
-        (a + b, first.or(second))
-    }
-
-    /// Tests servers whose second try comes on its own, so failures are recorded at once. Only the ones a split could
-    /// change wait for the end, to be tried with each split.
-    async fn test_eager(self: &Arc<Self>, profiles: &[Profile], way: &Way<'_>) -> (usize, Option<anyhow::Error>) {
-        let Way { opts, bin, cancel, around, fresh, ladder } = *way;
-        let opts = TestOptions { eager: true, ..opts.clone() };
-        let laddered: std::collections::HashSet<String> = if ladder {
-            let inner = self.inner.lock().await;
-            profiles.iter().filter(|p| !vpn_core::antifilter::Step::ladder(&inner.with_entry(p), &opts.shaping).is_empty()).map(|p| p.id.clone()).collect()
-        } else {
-            Default::default()
-        };
-        let (mut ok, held, _, failed) = self.test_pass(profiles, &TestKind::Real, &opts, bin, cancel, around, move |id| laddered.contains(id), fresh).await;
-        let mut tested = Vec::new();
-        if let (false, false, Ok(bin)) = (held.is_empty(), cancel.is_cancelled(), bin) {
-            let again: Vec<Profile> = profiles.iter().filter(|p| held.iter().any(|r| r.id == p.id)).cloned().collect();
-            let (n, seen) = self.ladder_pass(&again, &opts, bin, cancel, around, true).await;
-            ok += n;
-            tested = seen;
-        }
-        for r in held.into_iter().filter(|r| !tested.contains(&r.id)) {
-            self.record_test(r, &TestKind::Real, around).await;
-        }
-        (ok, failed)
+        tokio::join!(knocking, testing).1
     }
 
     /// The second try of servers a split could change: as they are and with each step that changes them, all at once.
-    /// The mildest way that works is kept for the server on this network, and none when it works as it is. Returns how
-    /// many worked and the servers it recorded. With `tried`, they just failed as they are, so only the splits are
-    /// tried and only servers one helps are recorded.
-    async fn ladder_pass(self: &Arc<Self>, profiles: &[Profile], opts: &TestOptions, bin: &std::path::Path, cancel: &CancellationToken, around: bool, tried: bool) -> (usize, Vec<String>) {
+    /// Returns how many worked and the servers it recorded.
+    async fn ladder_pass(self: &Arc<Self>, profiles: &[Profile], opts: &TestOptions, bin: &std::path::Path, cancel: &CancellationToken, around: bool) -> (usize, Vec<String>) {
+        let runs = self.ladder_runs(profiles, opts, bin, cancel, false).await;
+        self.record_ladder(profiles, &runs, around).await
+    }
+
+    /// Tests servers with each split that changes them, and as they are too unless they were `tried` so.
+    async fn ladder_runs(&self, profiles: &[Profile], opts: &TestOptions, bin: &std::path::Path, cancel: &CancellationToken, tried: bool) -> LadderRuns {
         use vpn_core::antifilter::Step;
         let ways: Vec<(Option<Step>, Vec<Profile>)> = {
             let inner = self.inner.lock().await;
@@ -2298,14 +2348,19 @@ impl Daemon {
             }
             ways
         };
-        let runs = futures::future::join_all(ways.iter().map(|(step, list)| async move {
+        futures::future::join_all(ways.iter().map(|(step, list)| async move {
             let mut got = Vec::new();
             if let Err(e) = tester::real_delay_all(bin, list, opts, cancel, |r| got.push(r.clone())).await {
                 tracing::info!("a second try with {step:?} could not run: {e:#}");
             }
             (*step, got)
         }))
-        .await;
+        .await
+    }
+
+    /// Records what `ladder_runs` found for `profiles`. The mildest way that works is kept for the server on this
+    /// network, and none when it works as it is. Servers no split helped are left out when they weren't tried as they are.
+    async fn record_ladder(&self, profiles: &[Profile], runs: &LadderRuns, around: bool) -> (usize, Vec<String>) {
         let (mut ok, mut seen) = (0usize, Vec::new());
         for p in profiles {
             let worked = runs.iter().find_map(|(step, got)| got.iter().find(|r| r.id == p.id && matches!(r.outcome, Outcome::Ok { .. })).map(|r| (*step, r.clone())));

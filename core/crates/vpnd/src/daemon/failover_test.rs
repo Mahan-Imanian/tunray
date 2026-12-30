@@ -290,3 +290,101 @@ async fn a_server_tunray_picked_is_left_when_its_country_is_wrong() {
     drop(daemon);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A phone's test of these servers, run here.
+async fn test_as_a_phone(daemon: &Arc<Daemon>, list: &[Profile], cancel: &vpn_core::tester::CancellationToken, ladder: bool) -> usize {
+    let opts = vpn_core::tester::TestOptions { probe_url: "http://probe.test/generate_204".into(), ..Default::default() };
+    let bin = daemon.cores.active_binary().map(|(_, b)| b);
+    let way = super::Way { opts: &opts, bin: &bin, cancel, around: false, fresh: true, ladder };
+    let (ok, failed) = daemon.test_reachable(list, &way).await;
+    assert!(failed.is_none(), "{failed:?}");
+    ok
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn silent_servers_dont_hold_up_the_ones_that_answer() {
+    let (live, _) = server("live", "g", 20).await;
+    let (quick, _) = server("quick", "g", 20).await;
+    let (dead, dead_up) = server("dead", "g", 20).await;
+    dead_up.store(false, SeqCst);
+    let mut list = vec![quick.clone(), dead.clone()];
+    // Nothing is ever at these addresses.
+    for i in 1..40 {
+        list.push(vpn_core::parse::parse_link(&format!("socks://192.0.2.{i}:9#silent{i}")).unwrap());
+    }
+    let (daemon, dir) = connected("reach", &[&live]).await;
+    daemon.disconnect().await.unwrap();
+    let t = std::time::Instant::now();
+    let (me, id) = (daemon.clone(), quick.id.clone());
+    let first = tokio::spawn(async move {
+        while !me.inner.lock().await.results.get(&id).is_some_and(|r| matches!(r.real, Some(LastResult::Ok { .. }))) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        t.elapsed()
+    });
+    let cancel = vpn_core::tester::CancellationToken::new();
+    assert_eq!(test_as_a_phone(&daemon, &list, &cancel, false).await, 1);
+    let (first, all) = (first.await.unwrap(), t.elapsed());
+    eprintln!("first answer after {first:?}, all after {all:?}");
+    assert!(first < all / 2, "the first answer took {first:?} of {all:?}");
+    let inner = daemon.inner.lock().await;
+    for p in &list {
+        let real = inner.results.get(&p.id).and_then(|r| r.real.clone());
+        assert_eq!(matches!(real, Some(LastResult::Ok { .. })), p.id == quick.id, "{}: {real:?}", p.name);
+        assert!(real.is_some(), "{} has a result", p.name);
+    }
+    drop(inner);
+    drop(daemon);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn splits_are_tried_beside_the_test() {
+    let (live, _) = server("live", "g", 20).await;
+    // Takes the connection and never says a word, so only the time limit ends a try.
+    let mute = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = mute.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let mut kept = Vec::new();
+        while let Ok((c, _)) = mute.accept().await {
+            kept.push(c);
+        }
+    });
+    let silent = vpn_core::parse::parse_link(&format!("vless://00000000-0000-4000-8000-000000000001@127.0.0.1:{port}?security=tls&sni=example.com&type=tcp#mute")).unwrap();
+    assert!(!vpn_core::antifilter::Step::ladder(&silent, &Default::default()).is_empty());
+    let (daemon, dir) = connected("splits", &[&live]).await;
+    daemon.disconnect().await.unwrap();
+    let limit = vpn_core::tester::TestOptions::default().timeout;
+    let t = std::time::Instant::now();
+    let list = [silent, live];
+    assert_eq!(test_as_a_phone(&daemon, &list, &Default::default(), true).await, 1);
+    assert!(t.elapsed() < limit + Duration::from_secs(3), "it took {:?} with a limit of {limit:?}", t.elapsed());
+    assert!(matches!(daemon.inner.lock().await.results.get(&list[0].id).and_then(|r| r.real.clone()), Some(LastResult::Failed { .. })));
+    drop(daemon);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stopped_test_ends_at_once() {
+    let mut list = Vec::new();
+    for i in 0..4 {
+        let (p, up) = server(&format!("dead{i}"), "g", 20).await;
+        up.store(false, SeqCst);
+        list.push(p);
+    }
+    let (live, _) = server("live", "g", 20).await;
+    let (daemon, dir) = connected("stop", &[&live]).await;
+    daemon.disconnect().await.unwrap();
+    let cancel = vpn_core::tester::CancellationToken::new();
+    let stop = cancel.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(1000)).await;
+        stop.cancel();
+    });
+    let t = std::time::Instant::now();
+    assert_eq!(test_as_a_phone(&daemon, &list, &cancel, false).await, 0);
+    assert!(t.elapsed() < Duration::from_millis(2500), "it went on for {:?}", t.elapsed());
+    assert!(list.iter().all(|p| !daemon.inner.try_lock().unwrap().results.contains_key(&p.id)), "a stopped test says nothing about a server");
+    drop(daemon);
+    let _ = std::fs::remove_dir_all(&dir);
+}

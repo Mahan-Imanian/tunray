@@ -196,32 +196,55 @@ pub fn dials_tcp(p: &Profile) -> bool {
     }
 }
 
-/// Splits servers into those worth a real test and those whose port doesn't open, with the reason. A closed port
-/// settles it in a moment, while a real test of a dead server takes its whole timeout.
-pub async fn knock(profiles: Vec<Profile>, timeout: Duration, concurrency: usize, cancel: &CancellationToken) -> (Vec<Profile>, Vec<(Profile, String)>) {
-    let mut stream = futures::stream::iter(profiles.into_iter().enumerate())
-        .map(|(i, p)| async move {
-            if !dials_tcp(&p) {
-                return (i, p, None);
+/// Tells servers worth a real test from those whose port doesn't open, with the reason, each as soon as it's known. A
+/// closed port settles it in a moment, while a real test of a dead server takes its whole timeout. One that stays
+/// silent for `quick` lets the next start and is waited for on the side. Nothing is told about the ones a cancel ends.
+pub async fn knock<F: FnMut(Profile, Option<String>)>(profiles: Vec<Profile>, quick: Duration, timeout: Duration, at_once: usize, cancel: &CancellationToken, mut tell: F) {
+    let at_once = at_once.max(1);
+    let turns = tokio::sync::Semaphore::new(at_once);
+    let try_port = async |p: &Profile| match tcp_ping(p, timeout).await {
+        // Xray looks names up its own way, so a failed lookup here proves nothing.
+        Outcome::Failed { reason } if reason.starts_with("No answer") => Some(reason),
+        _ => None,
+    };
+    let mut stream = futures::stream::iter(profiles)
+        .map(|p| {
+            let (turns, try_port) = (&turns, &try_port);
+            async move {
+                if !dials_tcp(&p) {
+                    return (p, None);
+                }
+                let turn = turns.acquire().await;
+                let started = Instant::now();
+                let closed = {
+                    let mut first = std::pin::pin!(try_port(&p));
+                    match tokio::time::timeout(quick, &mut first).await {
+                        Ok(closed) => closed,
+                        Err(_) => {
+                            drop(turn);
+                            first.await
+                        }
+                    }
+                };
+                // A refusal can be a hiccup, so it gets a second try. Silence had its whole time.
+                if closed.is_some() && started.elapsed() < timeout / 2 {
+                    tokio::time::sleep(Duration::from_millis(300)).await;
+                    let again = try_port(&p).await;
+                    return (p, again);
+                }
+                (p, closed)
             }
-            let outcome = tokio::select! { o = tcp_ping(&p, timeout) => o, _ = cancel.cancelled() => Outcome::Cancelled };
-            let closed = match outcome {
-                // Xray looks names up its own way, so a failed lookup here proves nothing.
-                Outcome::Failed { reason } if reason.starts_with("No answer") => Some(reason),
-                _ => None,
-            };
-            (i, p, closed)
         })
-        .buffer_unordered(concurrency.max(1));
-    let (mut open, mut closed) = (Vec::new(), Vec::new());
-    while let Some((i, p, reason)) = stream.next().await {
-        match reason {
-            None => open.push((i, p)),
-            Some(why) => closed.push((p, why)),
+        .buffer_unordered(at_once * 2);
+    loop {
+        tokio::select! {
+            _ = cancel.cancelled() => return,
+            next = stream.next() => match next {
+                Some((p, closed)) => tell(p, closed),
+                None => return,
+            },
         }
     }
-    open.sort_by_key(|(i, _)| *i);
-    (open.into_iter().map(|(_, p)| p).collect(), closed)
 }
 
 pub async fn tcp_ping_all<F: FnMut(&TestResult)>(profiles: &[Profile], opts: &TestOptions, cancel: &CancellationToken, mut on_result: F) -> Vec<TestResult> {
@@ -1166,10 +1189,17 @@ mod delay_tests {
         // QUIC says nothing about a TCP port, so it always gets the real test.
         let c = link(&format!("hysteria2://pw@127.0.0.1:{shut}?sni=c.example#c"));
         assert!(dials_tcp(&a) && !dials_tcp(&c));
-        let (go, closed) = knock(vec![b.clone(), a.clone(), c.clone()], Duration::from_secs(5), 8, &CancellationToken::new()).await;
-        assert_eq!(go.iter().map(|p| &p.id).collect::<Vec<_>>(), [&a.id, &c.id]);
-        assert_eq!(closed.len(), 1);
-        assert_eq!(closed[0].0.id, b.id);
+        let mut told = Vec::new();
+        knock(vec![b.clone(), a.clone(), c.clone()], Duration::from_millis(700), Duration::from_secs(5), 8, &CancellationToken::new(), |p, closed| told.push((p.id, closed.is_some()))).await;
+        assert_eq!(told.last(), Some(&(b.id.clone(), true)), "the open ones aren't kept waiting");
+        told.pop();
+        told.sort();
+        let mut open = [(a.id, false), (c.id, false)];
+        open.sort();
+        assert_eq!(told, open);
+        let stopped = CancellationToken::new();
+        stopped.cancel();
+        knock(vec![b], Duration::from_millis(700), Duration::from_secs(5), 8, &stopped, |p, _| panic!("{} was told after a cancel", p.id)).await;
     }
 
     #[tokio::test]
