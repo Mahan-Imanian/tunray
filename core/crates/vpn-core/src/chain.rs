@@ -8,6 +8,62 @@ use crate::model::{Profile, Protocol};
 
 pub const VIA: &str = "via";
 
+/// Where a saved server keeps the id of an entry server of its own, and whether it always goes through it. This PC's own
+/// settings, so never part of a shared link.
+const OWN: &str = "entry-id";
+const OWN_ALWAYS: &str = "entry-always";
+const DEAD_END: &str = "dead-end";
+
+/// The entry server one server was given, as opposed to its whole subscription.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Own {
+    pub id: String,
+    /// Never connect directly. Otherwise the entry is only for when that doesn't work.
+    pub always: bool,
+}
+
+pub fn own(p: &Profile) -> Option<Own> {
+    let id = p.extra.get(OWN).filter(|id| !id.is_empty())?.clone();
+    Some(Own { id, always: p.extra.contains_key(OWN_ALWAYS) })
+}
+
+pub fn set_own(p: &mut Profile, own: Option<&Own>) {
+    p.extra.remove(OWN);
+    p.extra.remove(OWN_ALWAYS);
+    if let Some(o) = own {
+        p.extra.insert(OWN.into(), o.id.clone());
+        if o.always {
+            p.extra.insert(OWN_ALWAYS.into(), "1".into());
+        }
+    }
+}
+
+/// Whether an `extra` key is about entry servers, not about the server itself.
+pub fn is_ours(key: &str) -> bool {
+    matches!(key, VIA | OWN | OWN_ALWAYS)
+}
+
+/// Stands in for an entry server that is gone: nothing listens there, so nothing gets through and nothing goes around.
+pub fn dead_end() -> Profile {
+    let mut p = Profile {
+        id: String::new(),
+        name: "Removed entry server".into(),
+        group: String::new(),
+        address: "127.0.0.1".into(),
+        port: 1,
+        protocol: Protocol::Socks { user: None, pass: None },
+        transport: crate::model::Transport::Tcp { header: None, host: None, path: None },
+        security: crate::model::Security::None,
+        extra: Default::default(),
+    };
+    p.id = DEAD_END.into();
+    p
+}
+
+pub fn is_dead_end(entry: &Profile) -> bool {
+    entry.id == DEAD_END
+}
+
 /// Whether `entry` can carry other servers' connections. OpenVPN isn't Xray, and a server can't be its own entry.
 pub fn can_carry(entry: &Profile, p: &Profile) -> bool {
     entry.id != p.id && !matches!(entry.protocol, Protocol::OpenVpn { .. }) && !matches!(p.protocol, Protocol::OpenVpn { .. })
@@ -45,6 +101,25 @@ mod tests {
 
     fn link(l: &str) -> Profile {
         crate::parse::parse_link(l).unwrap()
+    }
+
+    #[test]
+    fn an_own_entry_is_kept_but_never_shared() {
+        let mut p = link("vless://1f9d2b38-5c44-4a33-9a8e-6d2f2a1c7b10@a.example:443?type=ws&security=tls&sni=a.example#a");
+        let (id, plain) = (p.compute_id(), crate::share::to_link(&p).unwrap());
+        assert_eq!(own(&p), None);
+        for always in [true, false] {
+            let o = Own { id: "abc".into(), always };
+            set_own(&mut p, Some(&o));
+            assert_eq!(own(&p), Some(o));
+            assert_eq!(p.compute_id(), id);
+            assert_eq!(crate::share::to_link(&p).unwrap(), plain);
+        }
+        set_own(&mut p, None);
+        assert_eq!(own(&p), None);
+        // A link can't bring one along.
+        assert_eq!(own(&link("trojan://pw@a.example:443?entry-id=abc&entry-always=1#a")), None);
+        assert!(is_dead_end(&entry_of(&attach(&p, &dead_end())).unwrap()));
     }
 
     #[test]

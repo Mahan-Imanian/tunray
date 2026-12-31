@@ -8,7 +8,6 @@ use std::sync::atomic::Ordering::SeqCst;
 use anyhow::Result;
 use tokio::task::JoinHandle;
 use vpn_core::Profile;
-use vpn_core::antifilter::Step;
 use vpn_core::tester::{self, CancellationToken, Outcome, TestOptions};
 
 use super::{ConnPhase, Daemon, FAILOVER_RACERS, LastResult, RESULTS, Tries, cause_of, last_tests, now_ms, plain_error, shaping, udp};
@@ -78,7 +77,7 @@ impl Daemon {
             }
             let judge = self.judge(&inner, Some(failed));
             let allowed = self.allowed(&inner, &judge, &failed.id).0;
-            let needs = |p: &Profile| udp::needs_udp(&inner.with_entry(p));
+            let needs = |p: &Profile| udp::needs_udp(&inner.ready(p));
             let udp = crate::resilience::Udp { needs: &needs, gone: inner.udp_gone() };
             let mut likely = crate::resilience::failover_candidates(failed, &allowed, &last_tests(&inner.results), usize::MAX);
             if needs(failed) && likely.iter().all(needs) {
@@ -149,10 +148,7 @@ impl Daemon {
     async fn past_filter(self: &Arc<Self>, tests: &[Profile], opts: &TestOptions, bin: &std::path::Path) -> Vec<tester::TestResult> {
         let list: Vec<Profile> = {
             let inner = self.inner.lock().await;
-            if !inner.settings.try_splits {
-                return Vec::new();
-            }
-            let changes = |p: &&Profile| !Step::ladder(&inner.with_entry(p), &opts.shaping).is_empty();
+            let changes = |p: &&Profile| !inner.steps(p, &opts.shaping).is_empty();
             tests.iter().filter_map(|t| inner.profiles.iter().find(|p| p.id == t.id)).filter(changes).take(PAST_FILTER_MAX).cloned().collect()
         };
         if list.is_empty() {

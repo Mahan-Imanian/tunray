@@ -448,10 +448,21 @@ fn proxy_server_check(p: &Profile, service_version: u32) -> Result<(), String> {
     Ok(())
 }
 
-/// What makes a server fail whatever the error says: an IPv6 address on a connection without IPv6, or a link that
+/// Said by a server that always goes through an entry server, once that one is removed.
+const ENTRY_GONE: &str = "Its entry server was removed, and it never connects without one. Pick another entry server, or none.";
+
+/// What makes a server fail whatever the error says: an entry server that is gone, an IPv6 address on a connection without IPv6, or a link that
 /// turns certificate checks off.
 fn known_reason(p: &Profile) -> Option<&'static str> {
-    if vpn_core::netenv::lacks_ipv6(&vpn_core::chain::dialled(p).address) { Some(vpn_core::netenv::NO_IPV6) } else { vpn_core::certpin::insecure_reason(p) }
+    unreachable_reason(p).or_else(|| vpn_core::certpin::insecure_reason(p))
+}
+
+/// The same for a server whose port can't even be reached.
+fn unreachable_reason(p: &Profile) -> Option<&'static str> {
+    if vpn_core::chain::entry_of(p).is_some_and(|e| vpn_core::chain::is_dead_end(&e)) {
+        return Some(ENTRY_GONE);
+    }
+    vpn_core::netenv::lacks_ipv6(&vpn_core::chain::dialled(p).address).then_some(vpn_core::netenv::NO_IPV6)
 }
 
 /// A failure with its likely cause named, when the server itself shows one.
@@ -798,6 +809,7 @@ const CAUSES: &[(&str, &[&str])] = &[
     ("ovpn_config", &["OpenVPN config isn't allowed", "This OpenVPN config can't be used"]),
     ("firewall_blocked", &[vpn_svc::proto::FIREWALL_BLOCKED]),
     ("port_taken", &["address already in use", "only one usage", "local port is already taken", "because another app (process"]),
+    ("entry_gone", &["Its entry server was removed"]),
     ("other_vpn", &["Another VPN ("]),
     ("service_stopped", &[SERVICE_GONE, "VPN-mode service closed the connection"]),
     ("service_missing", &["TunRay service", "needs TunRay installed"]),
@@ -1050,22 +1062,13 @@ fn log_level(line: &str) -> &'static str {
 }
 
 impl Inner {
-    /// `p` with its subscription's entry server in front, ready for a core. Never saved.
-    fn with_entry(&self, p: &Profile) -> Profile {
-        let entry = self.subs.iter().find(|s| s.name == p.group).and_then(|s| s.entry.as_deref()).and_then(|id| self.profiles.iter().find(|x| x.id == id));
-        match entry {
-            Some(e) => vpn_core::chain::attach(p, e),
-            None => p.clone(),
-        }
-    }
-
     /// `p` as a core gets it: dialled the way a test found working on this network, if it needed one, then behind its
     /// entry server.
     fn ready(&self, p: &Profile) -> Profile {
-        let step = self.results.get(&p.id).and_then(|r| r.split).filter(|_| self.settings.try_splits);
+        let step = self.results.get(&p.id).and_then(|r| r.split);
         // A link that changed since, say one that now brings its own splits, no longer takes the kept step.
-        match step.filter(|s| vpn_core::antifilter::Step::ladder(&self.with_entry(p), &shaping(&self.settings)).contains(s)) {
-            Some(step) => self.with_entry(&step.apply(p)),
+        match step.filter(|s| self.steps(p, &shaping(&self.settings)).contains(s)) {
+            Some(step) => self.by(step, p),
             None => self.with_entry(p),
         }
     }
@@ -1076,22 +1079,13 @@ impl Inner {
         cfg!(windows) && self.vpn.is_some() && self.settings.kill_switch
     }
 
-    /// Clears entries whose server is gone, after a subscription update replaced its servers.
-    fn prune_entries(&mut self) {
-        let ids: std::collections::HashSet<&str> = self.profiles.iter().map(|p| p.id.as_str()).collect();
-        let gone: Vec<String> = self.subs.iter().filter_map(|s| s.entry.clone()).filter(|e| !ids.contains(e.as_str())).collect();
-        for id in gone {
-            self.entry_moved(&id, None);
-        }
-    }
-
     /// The failed servers a removal takes. `after_test` is the same as for `remove_failed_where`.
     fn removable<'a>(&'a self, after_test: Option<&'a std::collections::HashSet<String>>) -> impl Iterator<Item = &'a Profile> {
         let live = self.session.as_ref().map(|s| &s.profile.id).or_else(|| self.vpn.as_ref().map(|(p, _)| &p.id));
         self.profiles.iter().filter(move |p| {
             Some(&p.id) != live
                 && after_test.is_none_or(|ids| ids.contains(&p.id))
-                // A subscription's entry server stays: removing it would change where those servers go.
+                // An entry server stays: removing it would change where those servers go.
                 && !self.is_entry(&p.id)
                 && match self.results.get(&p.id).and_then(|r| r.real.as_ref()) {
                     Some(LastResult::Failed { reason }) => after_test.is_none() || cause_of(reason) != Some("server_dns"),
@@ -1115,17 +1109,6 @@ impl Inner {
         t.total += again.len();
         Some((again, t.passed.clone()))
     }
-
-    fn is_entry(&self, id: &str) -> bool {
-        self.subs.iter().any(|s| s.entry.as_deref() == Some(id))
-    }
-
-    /// Points entries at a server's new id, or clears them when it's gone.
-    fn entry_moved(&mut self, old: &str, new: Option<&str>) {
-        for s in self.subs.iter_mut().filter(|s| s.entry.as_deref() == Some(old)) {
-            s.entry = new.map(str::to_string);
-        }
-    }
 }
 
 /// Decoys on macOS need root, so the engine dials through the service's relay. An older service has none to give.
@@ -1141,6 +1124,9 @@ async fn borrow_relay(link: Option<&crate::vpnsvc::SvcLink>) {
 mod app_update;
 mod comeback;
 mod crashes;
+mod entries;
+#[cfg(test)]
+mod entries_test;
 mod exit;
 #[cfg(test)]
 mod failover_test;
@@ -1902,7 +1888,7 @@ impl Daemon {
                     has_auth: matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { auth: Some(_), .. }),
                     speed: r.speed,
                     speed_at: r.speed_at,
-                    split: r.split.filter(|_| inner.settings.try_splits).map(|s| s.code().into()),
+                    split: r.split.filter(|s| inner.settings.try_splits && *s != vpn_core::antifilter::Step::Entry).map(|s| s.code().into()),
                     hops_ports: vpn_core::antifilter::hops_ports(p),
                     can_pin: vpn_core::certpin::can_pin(p),
                     pinned: vpn_core::certpin::user_pinned(p),
@@ -1922,6 +1908,8 @@ impl Daemon {
                     country: judge.read(p),
                     address: vpn_core::warp::Options::of(p).is_none().then(|| p.address.clone()),
                     by_hand: !judge.likely(p),
+                    entry: inner.entry_view(p),
+                    through_entry: inner.through_entry(p),
                 }
             })
             .collect();
@@ -2207,13 +2195,15 @@ impl Daemon {
             self.disconnect().await?;
         }
         let mut inner = self.inner.lock().await;
+        let names: HashMap<String, String> = inner.profiles.iter().filter(|p| ids.contains(&p.id)).map(|p| (p.id.clone(), p.name.clone())).collect();
         inner.profiles.retain(|p| !ids.contains(&p.id));
         inner.results.retain(|k, _| !ids.contains(k));
-        for id in &ids {
-            inner.entry_moved(id, None);
-        }
+        let lost: Vec<_> = ids.iter().map(|id| (names.get(id).cloned(), inner.entry_moved(id, None))).collect();
         self.persist(&inner);
         drop(inner);
+        for (name, l) in lost {
+            self.tell_bereft(name, &l);
+        }
         self.broadcast_state().await;
         Ok(())
     }
@@ -2518,7 +2508,7 @@ impl Daemon {
                     shaping(&inner.settings),
                     inner.settings.vpn_mode,
                     inner.settings.check_flow,
-                    inner.settings.try_splits,
+                    inner.settings.try_splits || profiles.iter().any(|p| vpn_core::chain::own(p).is_some()),
                     self.country_url(&inner),
                 ),
                 fresh,
@@ -2577,7 +2567,7 @@ impl Daemon {
             let (laddered, plain): (Vec<Profile>, Vec<Profile>) = match bin {
                 Ok(_) if ladder && *kind == TestKind::Real => {
                     let inner = self.inner.lock().await;
-                    again.into_iter().partition(|p| !vpn_core::antifilter::Step::ladder(&inner.with_entry(p), &calm.shaping).is_empty())
+                    again.into_iter().partition(|p| !inner.steps(p, &calm.shaping).is_empty())
                 }
                 _ => (Vec::new(), again),
             };
@@ -2634,9 +2624,9 @@ impl Daemon {
             if self.conn_gen.load(std::sync::atomic::Ordering::SeqCst) != before && self.in_vpn().await {
                 open.extend(closed.drain(..).map(|(p, _)| p));
             }
-            // A decoy goes to another address for some servers, so a closed port doesn't settle those.
+            // A decoy or an entry server goes to another address, so a closed port doesn't settle those.
             let (hidden, closed): (Vec<_>, Vec<_>) = {
-                let past = futures::future::join_all(closed.iter().map(|(p, _)| async { ladder && bin.is_ok() && vpn_core::decoy::goes_past(p).await })).await;
+                let past = futures::future::join_all(closed.iter().map(|(p, _)| async { ladder && bin.is_ok() && (vpn_core::chain::own(p).is_some() || vpn_core::decoy::goes_past(p).await) })).await;
                 let (a, b): (Vec<_>, Vec<_>) = closed.into_iter().zip(past).partition(|(_, past)| *past);
                 (a.into_iter().map(|(c, _)| c).collect(), b.into_iter().map(|(c, _)| c).collect())
             };
@@ -2651,7 +2641,7 @@ impl Daemon {
         (a + b, first.or(second))
     }
 
-    /// Tries servers whose port stayed closed with a decoy, and returns how many work so.
+    /// Tries servers whose port stayed closed with a decoy and through their entry server, and returns how many work so.
     async fn test_hidden(self: &Arc<Self>, hidden: Vec<(Profile, String)>, opts: &TestOptions, way: &Way<'_>) -> usize {
         let Way { bin, cancel, around, .. } = *way;
         let Ok(bin) = bin else { return 0 };
@@ -2671,8 +2661,7 @@ impl Daemon {
     /// Servers whose port stayed closed.
     async fn record_closed(&self, closed: Vec<(Profile, String)>, around: bool) {
         for (p, reason) in closed {
-            let no_ipv6 = vpn_core::netenv::lacks_ipv6(&vpn_core::chain::dialled(&p).address);
-            let reason = if no_ipv6 { vpn_core::netenv::NO_IPV6.to_string() } else { reason };
+            let reason = unreachable_reason(&p).map_or(reason, str::to_string);
             self.record_test(tester::TestResult { id: p.id, outcome: Outcome::Failed { reason }, via_vpn: false, country: None }, &TestKind::Real, around).await;
         }
     }
@@ -2694,7 +2683,7 @@ impl Daemon {
         let opts = TestOptions { eager: true, ..opts.clone() };
         let laddered: std::collections::HashSet<String> = if ladder {
             let inner = self.inner.lock().await;
-            profiles.iter().filter(|p| !vpn_core::antifilter::Step::ladder(&inner.with_entry(p), &opts.shaping).is_empty()).map(|p| p.id.clone()).collect()
+            profiles.iter().filter(|p| !inner.steps(p, &opts.shaping).is_empty()).map(|p| p.id.clone()).collect()
         } else {
             Default::default()
         };
@@ -2740,7 +2729,7 @@ impl Daemon {
             });
             let entered: Vec<Profile> = order.into_iter().map(|p| inner.with_entry(p)).collect();
             // Failures of these wait for the tries with each split. The others are recorded at once.
-            let laddered: std::collections::HashSet<String> = entered.iter().filter(|p| ladder && !vpn_core::antifilter::Step::ladder(p, &opts.shaping).is_empty()).map(|p| p.id.clone()).collect();
+            let laddered: std::collections::HashSet<String> = entered.iter().filter(|p| ladder && !inner.steps(p, &opts.shaping).is_empty()).map(|p| p.id.clone()).collect();
             (entered, Arc::new(laddered))
         };
         let (tx, mut knocked) = mpsc::unbounded_channel();
@@ -2756,8 +2745,10 @@ impl Daemon {
         // On its own: the loop below must never wait for the state, as a wave it isn't running then may be next in line.
         let recording = async {
             let told = futures::stream::poll_fn(|cx| closed.poll_recv(cx));
-            // A decoy goes to another address for some servers, so a closed port doesn't settle those.
-            let mut told = std::pin::pin!(told.map(|(p, reason)| async move { (ladder && bin.is_ok() && vpn_core::decoy::goes_past(&p).await, (p, reason)) }).buffer_unordered(PORTS));
+            // A decoy or an entry server goes to another address, so a closed port doesn't settle those.
+            let mut told = std::pin::pin!(
+                told.map(|(p, reason)| async move { (ladder && bin.is_ok() && (vpn_core::chain::own(&p).is_some() || vpn_core::decoy::goes_past(&p).await), (p, reason)) }).buffer_unordered(PORTS)
+            );
             let mut hidden = Vec::new();
             while let Some((past, c)) = told.next().await {
                 if past {
@@ -2853,9 +2844,9 @@ impl Daemon {
         let ways: Vec<(Option<Step>, Vec<Profile>)> = {
             let inner = self.inner.lock().await;
             let mut ways = if tries != Tries::AsIsAndSteps { vec![] } else { vec![(None, profiles.iter().map(|p| inner.with_entry(p)).collect::<Vec<_>>())] };
-            let steps: &[Step] = if tries == Tries::Decoy { &[Step::Decoy] } else { &[Step::Split, Step::Ff, Step::Decoy] };
+            let steps: &[Step] = if tries == Tries::Decoy { &[Step::Decoy, Step::Entry] } else { &[Step::Split, Step::Ff, Step::Decoy, Step::Entry] };
             for step in steps.iter().copied().filter(|s| *s != Step::Decoy || !inner.decoy_barred()) {
-                let list: Vec<Profile> = profiles.iter().filter(|p| Step::ladder(&inner.with_entry(p), &opts.shaping).contains(&step)).map(|p| inner.with_entry(&step.apply(p))).collect();
+                let list: Vec<Profile> = profiles.iter().filter(|p| inner.steps(p, &opts.shaping).contains(&step)).map(|p| inner.by(step, p)).collect();
                 if !list.is_empty() {
                     ways.push((Some(step), list));
                 }
@@ -2922,6 +2913,7 @@ impl Daemon {
                 Some(Step::Split) => "with the TLS split",
                 Some(Step::Ff) => "with F&F",
                 Some(Step::Decoy) => "with a decoy",
+                Some(Step::Entry) => "through its entry server",
                 None => "as it is again",
             };
             self.push_log("info", "app", format!("{} works {how} on this network, so it connects that way here", p.name));
@@ -3562,6 +3554,9 @@ impl Daemon {
                 return Ok(());
             }
             let profile = inner.profiles.iter().find(|p| p.id == id).map(|p| inner.ready(p)).context("That server no longer exists")?;
+            if vpn_core::chain::entry_of(&profile).is_some_and(|e| vpn_core::chain::is_dead_end(&e)) {
+                bail!("{ENTRY_GONE}");
+            }
             if let vpn_core::model::Protocol::OpenVpn { needs_auth, auth, .. } = &profile.protocol {
                 if cfg!(target_os = "android") {
                     bail!("OpenVPN servers work in TunRay for Windows only");
@@ -4262,7 +4257,7 @@ impl Daemon {
             let inner = self.inner.lock().await;
             let judge = self.judge(&inner, Some(&current));
             let (allowed, barred) = self.allowed(&inner, &judge, &current.id);
-            let needs = |p: &Profile| udp::needs_udp(&inner.with_entry(p));
+            let needs = |p: &Profile| udp::needs_udp(&inner.ready(p));
             let udp = crate::resilience::Udp { needs: &needs, gone: inner.udp_gone() };
             let racers = match self.tried.lock() {
                 Ok(mut tried) => crate::resilience::next_racers(&current, &allowed, &last_tests(&inner.results), &mut tried, &udp, FAILOVER_RACERS),
@@ -4304,6 +4299,14 @@ impl Daemon {
             group_ids.insert(current.id.clone());
             by_id.insert(current.id.clone(), current.clone());
         }
+        // Through its entry server too, or directly when it goes through it now.
+        let other_way = if leave { None } else { self.inner.lock().await.other_way(&self.pinned(&current)) };
+        if let Some(p) = &other_way {
+            group_tests.push(p.clone());
+            group_ids.insert(p.id.clone());
+            by_id.insert(p.id.clone(), p.clone());
+        }
+        let mut as_it_goes = false;
         if group_tests.is_empty() && away_tests.is_empty() {
             if leave {
                 return Failover::Down;
@@ -4368,7 +4371,9 @@ impl Daemon {
                             && let Outcome::Ok { ms } = t.outcome
                             && let Some(p) = by_id.get(&t.id)
                         {
-                            if p.id != current.id && !judge.passes(p, t.country.as_deref()) {
+                            let own = p.id == current.id || entries::tested_other_way(&p.id) == Some(&current.id);
+                            as_it_goes |= p.id == current.id;
+                            if !own && !judge.passes(p, t.country.as_deref()) {
                                 if refused.insert(p.id.clone()) {
                                     self.left_out.store(barred + refused.len(), std::sync::atomic::Ordering::SeqCst);
                                     self.push_log("info", "app", format!("{} answered, but the switching rules leave it out ({})", p.name, t.country.as_deref().unwrap_or("its country couldn't be read")));
@@ -4412,6 +4417,10 @@ impl Daemon {
                 crate::resilience::Step::Down => continue,
             };
             // Its own server answering from a fresh connection wins: only the live one got stuck, and the exit stays.
+            if let Some((next, ms)) = answers.iter().find(|(p, _)| other_way.as_ref().is_some_and(|o| o.id == p.id)).filter(|_| !as_it_goes) {
+                self.set_split(&current, entries::way_of(next)).await;
+                return self.move_to(&current, &current, *ms, reason, leave).await;
+            }
             if let Some((next, ms)) = crate::resilience::best_answer(&current, answers) {
                 return self.move_to(&current, next, *ms, reason, leave).await;
             }
@@ -4472,7 +4481,7 @@ impl Daemon {
         let racers = {
             let inner = self.inner.lock().await;
             let allowed = self.allowed(&inner, &self.judge(&inner, Some(&current)), &current.id).0;
-            let needs = |p: &Profile| udp::needs_udp(&inner.with_entry(p));
+            let needs = |p: &Profile| udp::needs_udp(&inner.ready(p));
             let udp = crate::resilience::Udp { needs: &needs, gone: inner.udp_gone() };
             crate::resilience::next_racers(&current, &allowed, &last_tests(&inner.results), &mut Default::default(), &udp, FAILOVER_RACERS)
         };
@@ -4875,6 +4884,7 @@ impl Daemon {
             report.kept = kept;
             inner.profiles = next.profiles;
             inner.subs = next.subs;
+            inner.prune_entries(&Default::default());
             let ids: std::collections::HashSet<String> = inner.profiles.iter().map(|p| p.id.clone()).collect();
             inner.results.retain(|k, _| ids.contains(k));
             if inner.settings.last_server.as_ref().is_some_and(|id| !ids.contains(id)) {
@@ -4971,7 +4981,7 @@ impl Daemon {
             }
             // Ways in found with the old split settings say nothing about the new ones.
             if shape_changed {
-                inner.results.values_mut().for_each(|r| r.split = None);
+                inner.results.values_mut().for_each(|r| r.split = r.split.filter(|s| *s == vpn_core::antifilter::Step::Entry));
                 let mut nr = self.net_results.lock().unwrap_or_else(|e| e.into_inner());
                 nr.forget_splits();
                 self.save_net_results(&nr);
@@ -5320,8 +5330,12 @@ impl Daemon {
             }
             let find = |id: &str| inner.profiles.iter().find(|p| p.id == id).cloned();
             let live = inner.vpn.as_ref().map(|v| v.0.clone()).context("VPN mode isn't on")?;
-            let entry = vpn_core::chain::dialled(&inner.with_entry(&live));
-            (find(&id).context("That server is no longer in your list")?, [live, entry])
+            let entry = vpn_core::chain::dialled(&live);
+            let p = find(&id).context("That server is no longer in your list")?;
+            if vpn_core::chain::entry_of(&inner.with_entry(&p)).is_some() {
+                bail!("This server always goes through an entry server, so it can't be tested directly");
+            }
+            (p, [live, entry])
         };
         const LIVE: &str = "TunRay is connected through that server, so testing it could cut you off. Pick another one.";
         if live.iter().any(|l| l.id == profile.id || l.address.eq_ignore_ascii_case(&profile.address)) {
@@ -5626,6 +5640,7 @@ impl Daemon {
             let inner = self.inner.lock().await;
             let tests: Vec<Profile> =
                 order.iter().filter_map(|id| names.get(id)).filter(|p| !matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. })).map(|p| inner.ready(&self.pinned(p))).collect();
+            let tests: Vec<Profile> = tests.iter().filter_map(|p| inner.other_way(p)).chain(tests.iter().cloned()).collect();
             let opts = TestOptions {
                 concurrency: tests.len().max(1),
                 timeout: crate::resilience::TRY_TIMEOUT,
@@ -5646,8 +5661,16 @@ impl Daemon {
             })
             .await;
         }
-        let online = tests.len() < order.len() && crate::diagnose::run(&probe).await != crate::diagnose::Diagnosis::Offline;
-        order.into_iter().filter(|id| ok.contains(id) || online && !tests.iter().any(|p| p.id == *id)).collect()
+        for p in tests.iter().filter(|p| ok.contains(&p.id)) {
+            if let Some(id) = entries::tested_other_way(&p.id).filter(|id| !ok.contains(*id))
+                && let Some(server) = names.get(id)
+            {
+                self.set_split(server, entries::way_of(p)).await;
+            }
+        }
+        let works = |id: &str| ok.contains(id) || tests.iter().any(|p| ok.contains(&p.id) && entries::tested_other_way(&p.id) == Some(id));
+        let online = order.iter().any(|id| !tests.iter().any(|p| p.id == *id)) && crate::diagnose::run(&probe).await != crate::diagnose::Diagnosis::Offline;
+        order.into_iter().filter(|id| works(id) || online && !tests.iter().any(|p| p.id == *id)).collect()
     }
 
     /// Tries the server that dropped, then with automatic recovery on its group and another group's best, waiting
@@ -5675,7 +5698,7 @@ impl Daemon {
                 let inner = self.inner.lock().await;
                 let dropped = inner.profiles.iter().find(|p| p.id == id)?;
                 let judge = self.judge(&inner, Some(dropped));
-                let needs = |p: &Profile| udp::needs_udp(&inner.with_entry(p));
+                let needs = |p: &Profile| udp::needs_udp(&inner.ready(p));
                 let udp = crate::resilience::Udp { needs: &needs, gone: inner.udp_gone() };
                 // Only the group in the first round: the drop may have been a short one.
                 let near = |p: &Profile| round > 0 || udp.gone || p.group == dropped.group;
@@ -6403,7 +6426,10 @@ impl Daemon {
             }
         };
         let Some((id, fastest)) = target else { return };
-        let _ = if fastest { self.connect_auto(id).await } else { self.connect(id, false).await };
+        let done = if fastest { self.connect_auto(id).await } else { self.connect(id, false).await };
+        if let Err(e) = done {
+            self.notice("error", "TunRay couldn't connect", Some(format!("{e:#}")));
+        }
     }
 
     /// An engine that crashed leaves its VPN-mode session running in the service, with the tunnel and any block it
@@ -6527,10 +6553,12 @@ impl Daemon {
                     if let Some(s) = inner.subs.iter_mut().find(|s| s.id == id) {
                         subs::apply_clean(&mut fresh, &mut s.clean);
                     }
+                    let before: std::collections::HashSet<String> = inner.profiles.iter().map(|p| p.id.clone()).collect();
                     let m = subs::merge(&mut inner.profiles, &sub.name, fresh, live.as_deref());
                     let ids: std::collections::HashSet<String> = inner.profiles.iter().map(|p| p.id.clone()).collect();
                     inner.results.retain(|k, _| ids.contains(k));
-                    inner.prune_entries();
+                    let lost = inner.prune_entries(&before);
+                    self.tell_bereft(None, &lost);
                     Ok(m)
                 }
             }
@@ -6662,7 +6690,7 @@ impl Daemon {
                 if matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }) {
                     bail!("An OpenVPN server can't be an entry for other servers");
                 }
-                if inner.subs.iter().any(|s| s.name == p.group && s.entry.is_some()) {
+                if vpn_core::chain::own(p).is_some() || inner.subs.iter().any(|s| s.name == p.group && s.entry.is_some()) {
                     bail!("That server has an entry server of its own. Pick one without.");
                 }
                 Some(Some(e.to_string()))
@@ -6732,6 +6760,9 @@ impl Daemon {
         }
         if self.blocked.load(std::sync::atomic::Ordering::SeqCst) {
             bail!("The kill switch blocks traffic right now, so the server can't be reached");
+        }
+        if vpn_core::chain::entry_of(&self.inner.lock().await.ready(&p)).is_some() {
+            bail!("This server is reached through an entry server, so its certificate can't be read from here");
         }
         let sha256 = vpn_core::certpin::fetch_sha256(&p, std::time::Duration::from_secs(8)).await?;
         self.push_log("info", "app", format!("Read the certificate of {}", p.name));
@@ -7025,6 +7056,7 @@ impl Daemon {
         let mut next = fresh;
         next.name = old.name.clone();
         next.group = old.group.clone();
+        vpn_core::chain::set_own(&mut next, vpn_core::chain::own(&old).as_ref());
         next.id = next.compute_id();
         if next.id != id && inner.profiles.iter().any(|p| p.id == next.id) {
             bail!("That link is already in your list as another server");

@@ -74,7 +74,7 @@ fn query_map(u: &Url) -> BTreeMap<String, String> {
 }
 
 fn extras(q: &BTreeMap<String, String>) -> BTreeMap<String, String> {
-    q.iter().filter(|(k, _)| !KNOWN_KEYS.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect()
+    q.iter().filter(|(k, _)| !KNOWN_KEYS.contains(&k.as_str()) && !crate::chain::is_ours(k)).map(|(k, v)| (k.clone(), v.clone())).collect()
 }
 
 fn truthy(v: Option<&String>) -> bool {

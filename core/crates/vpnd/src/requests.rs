@@ -85,6 +85,10 @@ pub async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Val
                 daemon.edit_sub(id, name, url, auto, daemon::SubOptions { user_agent, filter, entry, device_id }).await?;
                 serde_json::Value::Null
             }
+            Request::SetEntry { ids, entry, always } => {
+                daemon.set_entry(ids, entry, always).await?;
+                serde_json::Value::Null
+            }
             Request::RemoveSub { id, servers } => {
                 daemon.remove_sub(id, servers).await?;
                 serde_json::Value::Null

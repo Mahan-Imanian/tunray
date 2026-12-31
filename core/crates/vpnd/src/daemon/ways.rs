@@ -22,6 +22,8 @@ const WAY_TIMEOUT: Duration = Duration::from_secs(6);
 const PORT_TIMEOUT: Duration = Duration::from_millis(2500);
 /// A milder way gets this long to answer too after a stronger one did.
 const MILDER: Duration = Duration::from_millis(400);
+/// The same after the entry server answered, as any direct way comes before it.
+const DIRECT: Duration = Duration::from_millis(2500);
 
 /// What a connect's tries of the ways found, for the notice if it fails anyway.
 #[derive(Debug, Default, Clone, Copy)]
@@ -48,26 +50,34 @@ impl Daemon {
     /// per connect, and never while TunRay recovers, which has its own order of tries.
     pub(super) async fn way_past(self: &Arc<Self>, id: &str, generation: u64, why: &str) -> Option<Profile> {
         let current = || self.conn_gen.load(SeqCst) == generation;
-        if !current() || local_failure(why) || self.recovering.load(SeqCst) || self.rescuing.load(SeqCst) || self.line_is_down() {
+        if !current() || local_failure(why) || self.rescuing.load(SeqCst) || self.line_is_down() {
             return None;
         }
         let blocked = self.blocked.load(SeqCst);
         let (p, entered, ways, vpn, mut opts) = {
             let inner = self.inner.lock().await;
-            let p = inner.profiles.iter().find(|p| p.id == id).filter(|p| inner.settings.try_splits && known_reason(p).is_none())?.clone();
+            let p = inner.profiles.iter().find(|p| p.id == id).filter(|p| known_reason(&inner.with_entry(p)).is_none())?.clone();
             let shaping = shaping(&inner.settings);
             let pinned = self.pinned(&p);
             let entered = inner.with_entry(&pinned);
-            // Under the block this process can't look a name up, and on Windows its relay can't get out.
-            if blocked && entered.address.parse::<std::net::IpAddr>().is_err() {
-                return None;
-            }
             let no_decoy = inner.decoy_barred() || cfg!(windows) && blocked;
-            let steps: Vec<Step> = Step::ladder(&entered, &shaping).into_iter().filter(|s| *s != Step::Decoy || !no_decoy).collect();
-            if steps.is_empty() {
+            let steps: Vec<Step> = inner.steps(&pinned, &shaping).into_iter().filter(|s| *s != Step::Decoy || !no_decoy).collect();
+            // A recovery only looks for whether the server needs its entry now.
+            if steps.is_empty() || self.recovering.load(SeqCst) && !steps.contains(&Step::Entry) {
                 return None;
             }
-            let ways: Vec<(Option<Step>, Profile)> = std::iter::once((None, entered.clone())).chain(steps.into_iter().map(|s| (Some(s), inner.with_entry(&s.apply(&pinned))))).collect();
+            let ways: Vec<(Option<Step>, Profile)> = std::iter::once((None, entered.clone()))
+                .chain(steps.into_iter().map(|s| (Some(s), inner.by(s, &pinned))))
+                .map(|(s, p)| match vpn_core::chain::entry_of(&p) {
+                    Some(e) => (s, vpn_core::chain::attach(&p, &self.pinned(&e))),
+                    None => (s, p),
+                })
+                // Under the block this process can't look a name up, and on Windows its relay can't get out.
+                .filter(|(_, p)| !blocked || vpn_core::chain::dialled(p).address.parse::<std::net::IpAddr>().is_ok())
+                .collect();
+            if ways.is_empty() {
+                return None;
+            }
             let opts = TestOptions {
                 concurrency: 1,
                 timeout: WAY_TIMEOUT,
@@ -120,7 +130,7 @@ impl Daemon {
 }
 
 /// The mildest of `ways` that answers, first in the list being mildest. `knock` ends the tries early when the server's
-/// port doesn't open, which no way changes unless a decoy reaches it at another address.
+/// port doesn't open, which no way changes unless a decoy or an entry server reaches it at another address.
 async fn first_way(bin: &std::path::Path, server: &Profile, ways: &[(Option<Step>, Profile)], opts: &TestOptions, knock: bool) -> Option<(Option<Step>, TestResult)> {
     let cancel = CancellationToken::new();
     let _stop = cancel.clone().drop_guard();
@@ -146,14 +156,17 @@ async fn first_way(bin: &std::path::Path, server: &Profile, ways: &[(Option<Step
     let mut knocking = knock;
     let mut best: Option<(usize, TestResult)> = None;
     let mut last_call: Option<tokio::time::Instant> = None;
+    let entry = |n: usize| ways[n].0 == Some(Step::Entry);
+    let mut closed_port = false;
     loop {
         tokio::select! {
             r = tries.next() => match r {
                 None => break,
                 Some((n, Some(r))) if best.as_ref().is_none_or(|(b, _)| n < *b) => {
                     best = Some((n, r));
-                    last_call.get_or_insert_with(|| tokio::time::Instant::now() + MILDER);
-                    if n == 0 {
+                    let until = tokio::time::Instant::now() + if entry(n) { DIRECT } else { MILDER };
+                    last_call = Some(last_call.map_or(until, |t| t.min(until)));
+                    if n == 0 || closed_port && entry(n) {
                         break;
                     }
                 }
@@ -161,7 +174,9 @@ async fn first_way(bin: &std::path::Path, server: &Profile, ways: &[(Option<Step
             },
             closed = &mut shut, if knocking => {
                 knocking = false;
-                if closed && best.is_none() {
+                closed_port = closed;
+                // Only the entry is worth waiting for now.
+                if closed && best.as_ref().map_or(!ways.iter().any(|(s, _)| *s == Some(Step::Entry)), |(n, _)| entry(*n)) {
                     break;
                 }
             }

@@ -122,7 +122,7 @@ impl Daemon {
                 let judge = self.judge(&inner, Some(was));
                 let allowed: Vec<Profile> = inner.profiles.iter().filter(|p| p.id != id && judge.untested(p)).cloned().collect();
                 let names: HashMap<String, Profile> = inner.profiles.iter().map(|p| (p.id.clone(), p.clone())).collect();
-                let needs = |p: &Profile| udp::needs_udp(&inner.with_entry(p));
+                let needs = |p: &Profile| udp::needs_udp(&inner.ready(p));
                 let udp = crate::resilience::Udp { needs: &needs, gone: inner.udp_gone() };
                 (crate::resilience::fallback_order(was, &allowed, &last_tests(&inner.results), &mut tried, &udp, 4), names)
             };

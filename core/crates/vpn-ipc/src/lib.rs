@@ -171,6 +171,14 @@ pub enum Request {
         #[serde(default)]
         device_id: Option<bool>,
     },
+    /// Gives servers that aren't from a subscription an entry server, by its id. An empty `entry` goes back to none.
+    /// Without `always` it's used on networks where a server doesn't connect directly.
+    SetEntry {
+        ids: Vec<String>,
+        entry: String,
+        #[serde(default)]
+        always: bool,
+    },
     /// Gets new Cloudflare WARP keys and adds a WARP server with them. Replies with `{ "id": new id }`.
     AddWarp {
         name: String,
@@ -436,6 +444,21 @@ pub struct ServerView {
     /// The switching rules leave it out, so only the user connects to it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub by_hand: bool,
+    /// The entry server this server was given, apart from its subscription's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<EntryView>,
+    /// It goes through that entry on this network: always, or because it didn't connect directly.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub through_entry: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct EntryView {
+    pub id: String,
+    pub always: bool,
+    /// The entry isn't in the list any more. A server that always uses one doesn't connect until it gets another.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub gone: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -870,7 +893,8 @@ pub enum Event {
         /// weren't saved, because the kill switch blocked or, with diagnosis "offline", the network was gone), "rules_unmet" (the server TunRay picked doesn't fit the switching
         /// rules, and no other one answered), "moved_faster" (a background retest moved the connection to
         /// `server`, which answered in `amount` ms, from `kept`), "other_vpn_off" (TunRay disconnected `other_vpn` for a
-        /// start the user asked for) or "other_vpn_back" (that VPN connected again by itself).
+        /// start the user asked for), "other_vpn_back" (that VPN connected again by itself) or "entry_gone" (`amount`
+        /// servers used `server`, which was removed, as their entry).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         kind: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
