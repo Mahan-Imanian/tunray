@@ -800,6 +800,15 @@ pub(crate) async fn pass(
         on_result(&r);
         results.push(r);
     }
+    // Xray writes its log a moment after it closes a connection.
+    if let Some(heard) = opts.heard.as_ref().filter(|_| results.iter().any(|r| matches!(r.outcome, Outcome::Failed { .. }))) {
+        for _ in 0..10 {
+            if cancel.is_cancelled() || heard.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(30)).await;
+        }
+    }
     // Not awaited: the results are in, and the process is gone a few ms later.
     let _ = child.start_kill();
     if let Some(l) = listening {
