@@ -219,9 +219,9 @@ export function ConnModule(p: {
   /** The engine lost its link to the VPN-mode service and is checking that VPN mode still runs. */
   serviceLost?: boolean
   /** The kill switch blocks traffic until VPN mode runs again. Disconnect lifts the block. */
+  blocked?: boolean
   /** VPN mode went off and TunRay keeps trying to turn it back on. */
   retrying?: boolean
-  blocked?: boolean
   compact?: boolean
   /** The step an OpenVPN start has reached, shown under the server while connecting. */
   stage?: StartStage | null
