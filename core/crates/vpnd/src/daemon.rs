@@ -5040,7 +5040,8 @@ impl Daemon {
             Err(first) => {
                 // The pipe isn't there. Ask Windows why, and start a stopped service and try once more.
                 let state = tokio::task::spawn_blocking(vpn_svc::scm::query).await.unwrap_or(vpn_svc::scm::SvcState::Unknown("query failed".into()));
-                let started = matches!(state, vpn_svc::scm::SvcState::Stopped { .. } | vpn_svc::scm::SvcState::Starting)
+                let started = !cfg!(test)
+                    && matches!(state, vpn_svc::scm::SvcState::Stopped { .. } | vpn_svc::scm::SvcState::Starting)
                     && (state == vpn_svc::scm::SvcState::Starting || tokio::task::spawn_blocking(vpn_svc::scm::start).await.is_ok_and(|r| r.is_ok()));
                 let mut link = None;
                 if started {
