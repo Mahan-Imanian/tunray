@@ -94,7 +94,7 @@
   <tbody>
     <tr><th scope="row">Your proxy or VPN servers</th><td>When you test or connect</td><td>The server sees your IP address and the traffic you send through it, like any proxy or VPN. Choose servers you trust.</td></tr>
     <tr><th scope="row">The test address, through each server</th><td>When servers are tested, and every 30 s while connected</td><td>The test address (by default <code>www.gstatic.com/generate_204</code>, a Google page that returns nothing) sees the server's IP, not yours. You can change it in Settings › Testing.</td></tr>
-    <tr><th scope="row">The test address and 1.1.1.1, directly</th><td>Only when a connection fails</td><td>One request to the test address and one TCP connection to Cloudflare's 1.1.1.1 on port 443, without the server, to tell whether your internet, your network or the server is at fault. These see your own IP.</td></tr>
+    <tr><th scope="row">The test address, Cloudflare, Google and Quad9, directly</th><td>Only when a connection fails</td><td>One request to the test address and a TCP connection to port 443 of 1.1.1.1, 8.8.8.8, 9.9.9.9 and their IPv6 addresses, without the server, to tell whether your internet, your network or the server is at fault. These see your own IP.</td></tr>
     <tr><th scope="row">Subscription addresses</th><td>When you add or update a subscription, by hand or on its schedule</td><td>The provider sees the request and a <code>TunRay/&lt;version&gt;</code> user agent. TunRay tries every route at once (your normal connection, around another VPN, and through its own connection when connected) and takes the first answer, so the provider can see your own IP. A device id is sent only when you turn on <b>Send a device id</b> for that subscription.</td></tr>
     <tr><th scope="row">DNS in VPN mode</th><td>While VPN mode is on</td><td>With an Xray server, lookups go through the server to Google: plain DNS over TCP to 8.8.8.8 and DNS over HTTPS to <code>dns.google</code>. Plain DNS can be read by the server and the networks after it. Behind OpenVPN, Xray asks 8.8.8.8 over TCP and 1.1.1.1 over HTTPS. With OpenVPN, they go through the tunnel to the VPN DNS setting (1.1.1.1 unless changed). Either way the resolver sees the server's IP and the names looked up, not your IP.</td></tr>
     <tr><th scope="row">Cloudflare's speed test, through each server</th><td>In real tests, for each server that answers. Turn it off under Settings › Testing › Check that data flows.</td><td>TunRay downloads 64&nbsp;KB from <code>speed.cloudflare.com</code> and uploads 32&nbsp;KB, to see that data keeps flowing. Cloudflare sees the server's IP, not yours.</td></tr>
@@ -125,7 +125,7 @@
 <p>The places in the source where TunRay makes requests:</p>
 <ul>
   <li>Server tests: <code>core/crates/vpn-core/src/tester.rs</code></li>
-  <li>Failure diagnosis (test address and 1.1.1.1): <code>core/crates/vpnd/src/diagnose.rs</code></li>
+  <li>Failure diagnosis (test address, Cloudflare, Google and Quad9): <code>core/crates/vpnd/src/diagnose.rs</code></li>
   <li>Subscriptions: <code>core/crates/vpn-core/src/parse/mod.rs</code> and the update code in <code>core/crates/vpnd/src/daemon.rs</code></li>
   <li>VPN-mode DNS: <code>TUN_DNS</code> and <code>FRONTED_DNS</code> in <code>core/crates/vpn-core/src/xray/config.rs</code>, and <code>vpn_dns</code> in <code>core/crates/vpnd/src/daemon.rs</code> for OpenVPN</li>
   <li>Speed test: <code>DEFAULT_SPEED_URL</code> in <code>core/crates/vpn-core/src/tester.rs</code></li>

@@ -305,6 +305,7 @@ are the outside services it can contact besides your servers and subscriptions:
 | Cloudflare | After each connect, and in tests | To read the address and country sites see, and check that data flows |
 | Cloudflare | When you set up WARP or run a speed test | Keys, and test data |
 | Google and Cloudflare | In VPN mode, while the kill switch is on, and when a subscription's address can't be found | To look up names |
+| Cloudflare, Google and Quad9 | Directly, when a connection fails | To tell whether your internet, your network or the server is the problem |
 | Telegram, YouTube, Instagram, OpenAI | Only when you click **Check services** | To see whether they open |
 | GitHub | When the app opens and every 6 hours | To look for a new version. You can turn it off. |
 
