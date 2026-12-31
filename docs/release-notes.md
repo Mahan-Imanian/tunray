@@ -58,6 +58,7 @@ The full list is in the [changelog](https://github.com/Mahan-Imanian/tunray/blob
 - On Windows, while the kill switch blocks and the local network is allowed, name lookups can still go to your router, which passes them on to your provider.
 - While connected, some UDP that Xray sends direct can still leave outside the tunnel (Xray issue #7533).
 - Losing the internet during a test can still mark working servers as failed. Test again once you're back online, before you remove any.
+- With the kill switch off, apps go online without the VPN while VPN mode is off. After sleep or a network change, TunRay keeps trying to turn it back on.
 - The translations haven't been reviewed by native speakers yet.
 
 </details>

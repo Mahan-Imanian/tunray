@@ -79,7 +79,10 @@ What TunRay can't do yet, and what hasn't been tried outside a test setup.
   and engine messages stay in English.
 - **Losing the internet during a test can still mark working servers as failed.**
   Test again once you're back online, before you remove any. If you turned on
-  **Remove failed servers after a test**, TunRay removes nothing when the
-  servers that just passed have stopped answering too. If the internet comes
-  back before the test ends, working servers that failed in between can still be
-  removed.
+  **Remove failed servers after a test**, TunRay tests the failed ones
+  again and removes only those that fail both times. A working server can still
+  be removed if the internet drops during both tries.
+- **With the kill switch off, apps go online without the VPN while VPN mode is
+  off.** After sleep or a network change TunRay keeps trying to turn it back on.
+  If VPN mode stops by itself while it's running, TunRay tells you and waits for
+  you to connect again.
