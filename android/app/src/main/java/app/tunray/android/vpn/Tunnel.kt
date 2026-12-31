@@ -32,6 +32,9 @@ object Tunnel {
     /** A connect was asked for and the engine hasn't begun it: the service is starting, waiting or picking a server. */
     val choosing = MutableStateFlow(false)
 
+    /** The user disconnected, from anywhere, and hasn't connected since. */
+    val left = MutableStateFlow(false)
+
     /** Android tells this only to the running service, and only from Android 10. */
     val guard = MutableStateFlow(Guard.Unknown)
     var readGuard: (() -> Unit)? = null

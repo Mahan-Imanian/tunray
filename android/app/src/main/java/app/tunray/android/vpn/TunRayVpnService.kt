@@ -93,6 +93,7 @@ open class TunRayVpnService : VpnService() {
         }
         when (intent?.action) {
             DISCONNECT -> {
+                Tunnel.left.value = true
                 finish()
                 if (Tunnel.guard.value == Guard.Strict) Engine.notices.tryEmit(Notice(level = "warning", title = "Android keeps apps off the internet until TunRay connects"))
                 return START_NOT_STICKY
@@ -105,6 +106,7 @@ open class TunRayVpnService : VpnService() {
         }
         // Anything else is the app's own Connect, or Android starting an always-on VPN.
         Prefs.wanted = true
+        Tunnel.left.value = false
         Notify.clearFailed(this)
         val before = work
         val leaving = ending

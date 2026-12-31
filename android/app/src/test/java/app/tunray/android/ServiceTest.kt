@@ -121,6 +121,7 @@ class ServiceTest {
         Engine.state.value = Snapshot(servers = listOf(server("1"), server("2")))
         Tunnel.held.value = false
         Tunnel.choosing.value = false
+        Tunnel.left.value = false
         Tunnel.watch(context, scope)
         service = Robolectric.buildService(TestVpnService::class.java).create()
         pass(0)
@@ -154,6 +155,18 @@ class ServiceTest {
         assertEquals(Status.Off, Tunnel.status.value)
         assertNull(engine.tun)
         assertFalse(Prefs.wanted)
+    }
+
+    @Test
+    fun `only the user's own disconnect counts as leaving`() {
+        connect()
+        disconnect()
+        assertTrue(Tunnel.left.value)
+        engine.works = false
+        connect()
+        pass(400_000)
+        assertEquals(Status.Off, Tunnel.status.value)
+        assertFalse(Tunnel.left.value)
     }
 
     @Test

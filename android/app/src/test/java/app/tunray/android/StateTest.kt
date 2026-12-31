@@ -15,6 +15,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.tunray.android.engine.Bridge
 import app.tunray.android.engine.Conn
 import app.tunray.android.engine.Engine
+import app.tunray.android.engine.Notice
 import app.tunray.android.engine.Phase
 import app.tunray.android.engine.Server
 import app.tunray.android.engine.Snapshot
@@ -107,6 +108,7 @@ class StateTest {
         App.broken.value = null
         Tunnel.held.value = false
         Tunnel.choosing.value = false
+        Tunnel.left.value = false
         Tunnel.watch(context, scope)
         pass()
     }
@@ -126,6 +128,16 @@ class StateTest {
         pass()
         assertEquals("2", engine.saved.getValue("a").jsonPrimitive.content)
         assertEquals("2", engine.saved.getValue("b").jsonPrimitive.content)
+    }
+
+    @Test fun `a failure that comes after a disconnect is not shown`() {
+        val down = Notice(level = "error", kind = "server_down", server = "one", diagnosis = "offline")
+        model.hear(down)
+        assertEquals("Your server isn't answering", model.problem?.title)
+        model.problem = null
+        Tunnel.left.value = true
+        model.hear(down)
+        assertNull(model.problem)
     }
 
     @Test fun `two rules switched on at once are both kept`() {

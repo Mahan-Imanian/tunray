@@ -83,9 +83,9 @@ import app.tunray.android.Prefs
 import app.tunray.android.R
 import app.tunray.android.Status
 import app.tunray.android.engine.Engine
-import app.tunray.android.explain
 import app.tunray.android.t
 import app.tunray.android.vpn.Tunnel
+import kotlinx.coroutines.flow.drop
 
 val Ease = CubicBezierEasing(.2f, 0f, 0f, 1f)
 
@@ -102,16 +102,9 @@ private fun tabs() = listOf(
 fun Root(model: AppModel) {
     // A connection that came up, from anywhere, answers the last problem, so it doesn't come back after a disconnect.
     LaunchedEffect(model) { Tunnel.status.collect { if (it == Status.On) model.problem = null } }
+    LaunchedEffect(model) { Tunnel.left.drop(1).collect { if (it) model.problem = null } }
     LaunchedEffect(model) { Engine.traffic.collect { model.trace(it) } }
-    LaunchedEffect(model) {
-        Engine.notices.collect { n ->
-            if (n.level in setOf("info", "success") && n.kind == null) return@collect
-            val m = explain(n)
-            val stays = m.error && n.kind != "sub_expiring" && n.kind != "sub_quota"
-            if (stays) model.problem = m
-            if (!stays || model.tab != Tab.Home) model.say(Note(m.title, m.body, if (n.level == "error") Tone.Bad else Tone.Plain))
-        }
-    }
+    LaunchedEffect(model) { Engine.notices.collect(model::hear) }
     TellUpdates(model)
     BackHandler(model.pages.isNotEmpty() || model.tab != Tab.Home) {
         if (model.pages.isNotEmpty()) model.back() else model.open(Tab.Home)

@@ -21,10 +21,12 @@ import app.tunray.android.choose
 import app.tunray.android.engine.Engine
 import app.tunray.android.engine.EngineError
 import app.tunray.android.engine.ImportSummary
+import app.tunray.android.engine.Notice
 import app.tunray.android.engine.Routing
 import app.tunray.android.engine.Speeds
 import app.tunray.android.engine.SubUpdate
 import app.tunray.android.engine.json
+import app.tunray.android.explain
 import app.tunray.android.importFailed
 import app.tunray.android.iso
 import app.tunray.android.joined
@@ -175,6 +177,17 @@ class AppModel : ViewModel() {
     }
 
     var wantsWarp = false
+
+    /** Something the engine has to say: a failure stays on Home, the rest passes by. */
+    fun hear(n: Notice) {
+        if (n.level in setOf("info", "success") && n.kind == null) return
+        // The engine checks the network before it says a server failed, which can end after a disconnect.
+        if (Tunnel.left.value && n.kind in setOf("connect_failed", "switch_failed", "server_down")) return
+        val m = explain(n)
+        val stays = m.error && n.kind != "sub_expiring" && n.kind != "sub_quota"
+        if (stays) problem = m
+        if (!stays || tab != Tab.Home) say(Note(m.title, m.body, if (n.level == "error") Tone.Bad else Tone.Plain))
+    }
 
     fun say(text: String, tone: Tone = Tone.Plain) = say(Note(text, tone = tone))
 
