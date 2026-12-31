@@ -140,7 +140,7 @@ async fn a_dead_server_is_replaced_by_the_fastest_of_its_group() {
 }
 
 /// A connected daemon with automatic recovery on, whose servers all worked in their last test.
-async fn connected(tag: &str, servers: &[&Profile]) -> (Arc<Daemon>, std::path::PathBuf) {
+pub(super) async fn connected(tag: &str, servers: &[&Profile]) -> (Arc<Daemon>, std::path::PathBuf) {
     let dir = std::env::temp_dir().join(format!("tunray-failover-{tag}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let cores = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../cores");
@@ -212,22 +212,33 @@ async fn a_failed_first_connect_moves_on_only_when_tunray_chose_the_server() {
     let failed = async || matches!(daemon.inner.lock().await.results[&dead.id].real, Some(LastResult::Failed { .. }));
     let why = || "It didn't answer in time".to_string();
 
+    let moved = async || {
+        for _ in 0..100 {
+            if on(&daemon).await.is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        on(&daemon).await
+    };
+
+    daemon.unplugged.store(true, SeqCst);
     daemon.settle_failed_connect(&dead, why(), Diagnosis::Offline, true, asked()).await;
     assert!(!failed().await, "without internet the server isn't to blame");
     assert_eq!(on(&daemon).await, None);
+    daemon.unplugged.store(false, SeqCst);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    daemon.settle_failed_connect(&dead, why(), Diagnosis::Offline, true, asked()).await;
+    assert!(!failed().await);
+    assert_eq!(moved().await.as_deref(), Some("fast"), "a filter can stop the check too");
+    daemon.disconnect().await.unwrap();
     daemon.settle_failed_connect(&dead, why(), Diagnosis::Server, false, asked()).await;
     assert!(failed().await);
     assert_eq!(on(&daemon).await, None, "a server the user picked isn't replaced");
     daemon.settle_failed_connect(&dead, why(), Diagnosis::Filtered, true, asked() - 1).await;
     assert_eq!(on(&daemon).await, None, "the user did something else meanwhile");
     daemon.settle_failed_connect(&dead, why(), Diagnosis::Filtered, true, asked()).await;
-    for _ in 0..100 {
-        if on(&daemon).await.is_some() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    assert_eq!(on(&daemon).await.as_deref(), Some("fast"));
+    assert_eq!(moved().await.as_deref(), Some("fast"));
     daemon.disconnect().await.unwrap();
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -273,8 +284,9 @@ async fn a_server_tunray_picked_is_left_when_its_country_is_wrong() {
         inner.settings.switching.countries = "only".into();
         inner.settings.switching.country_list = vec!["DE".into()];
     }
+    // The group alone gets 10 s to answer.
     let settled = async || {
-        for _ in 0..100 {
+        for _ in 0..300 {
             tokio::time::sleep(Duration::from_millis(100)).await;
             if !daemon.recovering.load(SeqCst) {
                 break;
@@ -585,6 +597,577 @@ async fn only_servers_that_fail_twice_are_removed() {
         assert_eq!(inner.profiles.len(), left);
         assert!(matches!(inner.results[&blip.id].real, Some(LastResult::Ok { .. })));
     }
+    drop(daemon);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// The internet behind the router can go twice in one test and be back before it ends.
+#[tokio::test(flavor = "multi_thread")]
+async fn no_server_is_removed_when_the_internet_goes_during_the_second_try() {
+    let (good, good_up) = server("good", "g", 20).await;
+    let (blip, blip_up) = server("blip", "g", 20).await;
+    let (daemon, dir) = connected("again", &[&good, &blip]).await;
+    daemon.disconnect().await.unwrap();
+    {
+        let mut inner = daemon.inner.lock().await;
+        inner.settings.test_timeout_secs = 3;
+        inner.settings.remove_failed_after_test = true;
+    }
+    blip_up.store(false, SeqCst);
+    let mut events = daemon.events.subscribe();
+    daemon.test(None, super::TestKind::Real, None).await.unwrap();
+    let mut outage = None;
+    let removed = loop {
+        match tokio::time::timeout(Duration::from_secs(40), events.recv()).await.expect("the test hung") {
+            Ok(vpn_ipc::Event::TestResult { result: LastResult::Failed { .. }, .. }) if outage.is_none() => {
+                let up = good_up.clone();
+                outage = Some(tokio::spawn(async move {
+                    tokio::time::sleep(Duration::from_millis(700)).await;
+                    up.store(false, SeqCst);
+                    tokio::time::sleep(Duration::from_millis(1800)).await;
+                    up.store(true, SeqCst);
+                }));
+            }
+            Ok(vpn_ipc::Event::TestFinished { removed, .. }) => break removed,
+            _ => {}
+        }
+    };
+    assert!(good_up.load(SeqCst), "the test ended during the outage");
+    assert_eq!((removed, daemon.inner.lock().await.profiles.len()), (0, 2));
+    drop(daemon);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_disconnect_during_a_recovery_is_the_last_word() {
+    let (live, live_up) = server("live", "g", 20).await;
+    let (daemon, dir) = connected("stopped", &[&live]).await;
+    // First while it looks for a server, then while it checks the network after giving up.
+    for late in [false, true] {
+        assert!(daemon.connect_wait(live.id.clone(), true).await);
+        let mut events = daemon.events.subscribe();
+        live_up.store(false, SeqCst);
+        let me = daemon.clone();
+        let recovery = tokio::spawn(async move { me.recover_connection("in the test").await });
+        if late {
+            recovery.await.unwrap();
+            daemon.disconnect().await.unwrap();
+        } else {
+            tokio::time::sleep(Duration::from_millis(1500)).await;
+            daemon.disconnect().await.unwrap();
+            live_up.store(true, SeqCst);
+            recovery.await.unwrap();
+        }
+        // The direct check takes 4 s at most.
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        while let Ok(e) = events.try_recv() {
+            assert!(!matches!(&e, vpn_ipc::Event::Notice { kind: Some(k), .. } if k == "server_down"), "late: {late}, {e:?}");
+        }
+        assert_eq!(on(&daemon).await, None, "late: {late}");
+        assert_eq!(daemon.inner.lock().await.phase, super::ConnPhase::Off);
+        live_up.store(true, SeqCst);
+    }
+    drop(daemon);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_connection_whose_core_keeps_stopping_comes_back_and_waits_longer_each_time() {
+    let (live, _) = server("live", "g", 20).await;
+    let (daemon, dir) = connected("crashes", &[&live]).await;
+    let gave_up = async || {
+        let core = daemon.inner.lock().await.session.as_ref().unwrap().handle();
+        daemon.core_gave_up(&core, "Xray stopped 6 times in 60 s".into()).await;
+        assert_eq!(on(&daemon).await, None);
+    };
+    gave_up().await;
+    assert!(daemon.snapshot().await.conn.retrying && !daemon.is_idle().await);
+    assert!(comes_on(&daemon, 9).await);
+    assert!(!daemon.snapshot().await.conn.retrying);
+    // It stopped again soon after, so the next wait is 10 s.
+    gave_up().await;
+    assert!(!comes_on(&daemon, 8).await);
+    assert!(comes_on(&daemon, 9).await);
+    // A disconnect ends the tries, and the setting turns them off.
+    gave_up().await;
+    daemon.disconnect().await.unwrap();
+    assert!(!daemon.snapshot().await.conn.retrying);
+    assert!(!comes_on(&daemon, 5).await);
+    assert!(daemon.connect_wait(live.id.clone(), false).await);
+    daemon.inner.lock().await.settings.auto_switch = false;
+    gave_up().await;
+    assert!(!daemon.snapshot().await.conn.retrying && !comes_on(&daemon, 5).await);
+    drop(daemon);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_stopped_again_and_again_starts_with_waits() {
+    let (live, up) = server("live", "g", 5).await;
+    let (daemon, dir, ok, _) = lost_vpn("stopped", &live, &up, true).await;
+    ok.store(true, SeqCst);
+    up.store(true, SeqCst);
+    assert!(comes_on(&daemon, 60).await);
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    // Something ends the session in the service, and the block with it. True when it's asked for again at once.
+    let stop = async || {
+        daemon.set_blocked(false);
+        daemon.on_svc_event(vpn_svc::proto::Event::Status { status: Default::default() }).await;
+        let queued = daemon.inner.lock().await.queued.take();
+        // Only the running app works through the queue, so this does its part.
+        if let Some(id) = queued.clone() {
+            daemon.connect(id, false).await.unwrap();
+        }
+        queued.is_some()
+    };
+    for n in 1..=3 {
+        assert!(stop().await, "stop {n}");
+        assert!(on(&daemon).await.is_some());
+    }
+    assert!(!stop().await);
+    let conn = daemon.snapshot().await.conn;
+    assert!(conn.retrying && !conn.blocked);
+    assert!(comes_on(&daemon, 40).await);
+    // The retry watches a new start for 15 s before it ends.
+    tokio::time::sleep(Duration::from_secs(17)).await;
+    daemon.patience().lasted = Some(Duration::from_secs(10));
+    assert!(stop().await, "after a connection that lasted");
+    daemon.disconnect().await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_block_holds_while_a_stopped_session_waits() {
+    use vpn_svc::proto::{HOLD_BLOCK_VERSION, Request};
+    for (tag, version, refuses) in [("holds", HOLD_BLOCK_VERSION, false), ("old-service", HOLD_BLOCK_VERSION - 1, false), ("refused", HOLD_BLOCK_VERSION, true)] {
+        let held = version >= HOLD_BLOCK_VERSION && !refuses;
+        let (live, up) = server("live", "g", 5).await;
+        let (daemon, dir, ok, _) = lost_vpn(tag, &live, &up, true).await;
+        ok.store(true, SeqCst);
+        up.store(true, SeqCst);
+        assert!(comes_on(&daemon, 60).await);
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (list, works) = (asked.clone(), ok.clone());
+        *daemon.svc.lock().await = Some(Arc::new(crate::vpnsvc::SvcLink::fake(move |req| match req {
+            Request::Start { .. } if works.load(SeqCst) => Ok(serde_json::json!({ "verified_ms": 5 })),
+            Request::Start { .. } => Err(anyhow::anyhow!("The server did not answer through Xray")),
+            Request::Hello => Ok(serde_json::json!({ "version": version, "build": "test", "elevated": true })),
+            Request::SetKillSwitch { kill_switch } => {
+                list.lock().unwrap().push(if kill_switch.is_some() { "block" } else { "lift" });
+                if refuses { Err(anyhow::anyhow!("Another VPN is on")) } else { Ok(serde_json::json!({ "blocking": true })) }
+            }
+            Request::Stop => {
+                list.lock().unwrap().push("stop");
+                Ok(serde_json::json!({ "blocking": false }))
+            }
+            _ => Ok(serde_json::json!({})),
+        })));
+        let stop = async || {
+            for _ in 0..3 {
+                daemon.starts_at_once();
+            }
+            ok.store(false, SeqCst);
+            up.store(false, SeqCst);
+            daemon.set_blocked(false);
+            asked.lock().unwrap().clear();
+            daemon.on_svc_event(vpn_svc::proto::Event::Status { status: Default::default() }).await;
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        };
+        stop().await;
+        let conn = daemon.snapshot().await.conn;
+        assert_eq!((conn.blocked, conn.retrying), (held, !held), "{tag}");
+        assert_eq!(asked.lock().unwrap().as_slice(), if version < HOLD_BLOCK_VERSION { &[][..] } else { &["block"] }, "{tag}");
+        ok.store(true, SeqCst);
+        up.store(true, SeqCst);
+        assert!(comes_on(&daemon, 60).await, "{tag}");
+        // The retry watches a new start for 15 s before it ends.
+        tokio::time::sleep(Duration::from_secs(17)).await;
+        stop().await;
+        daemon.disconnect().await.unwrap();
+        assert!(!daemon.snapshot().await.conn.blocked, "{tag}");
+        assert_eq!(asked.lock().unwrap().last(), Some(&"stop"), "{tag}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// Another engine on the same folder, after one that ended without a word. The service answers Status with `status`,
+/// and the requests that change something are listed.
+async fn next_engine(dir: &std::path::Path, server: &Profile, kill: bool, status: vpn_svc::proto::Status) -> (Arc<Daemon>, Arc<std::sync::Mutex<Vec<&'static str>>>) {
+    use vpn_svc::proto::Request;
+    let cores = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../cores");
+    let daemon = Daemon::new(dir.to_path_buf(), vpn_core::xray::core::CoreStore::new(cores));
+    let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let list = asked.clone();
+    *daemon.svc.lock().await = Some(Arc::new(crate::vpnsvc::SvcLink::fake(move |req| match req {
+        Request::Hello => Ok(serde_json::json!({ "version": vpn_svc::proto::PROTOCOL_VERSION, "build": "test", "elevated": true })),
+        Request::Status => Ok(serde_json::to_value(&status).unwrap()),
+        Request::Start { .. } => {
+            list.lock().unwrap().push("start");
+            Ok(serde_json::json!({ "verified_ms": 5 }))
+        }
+        Request::SetKillSwitch { kill_switch: Some(_) } => {
+            list.lock().unwrap().push("block");
+            Ok(serde_json::json!({ "blocking": true }))
+        }
+        Request::Hold => {
+            list.lock().unwrap().push("hold");
+            Ok(serde_json::json!({ "blocking": true }))
+        }
+        Request::Stop => {
+            list.lock().unwrap().push("stop");
+            Ok(serde_json::json!({ "blocking": false }))
+        }
+        _ => Ok(serde_json::json!({})),
+    })));
+    {
+        let mut inner = daemon.inner.lock().await;
+        inner.settings.vpn_mode = true;
+        inner.settings.kill_switch = kill;
+        inner.settings.auto_switch = false;
+        inner.settings.connect_on_launch = "off".into();
+        inner.settings.probe_url = "http://probe.test/generate_204".into();
+        inner.profiles = vec![server.clone()];
+    }
+    daemon.start_up().await;
+    (daemon, asked)
+}
+
+/// Waits for the notes about VPN mode to be on disk, then drops the engine without its cleanup.
+async fn crash(daemon: Arc<Daemon>) {
+    let saves = std::mem::take(&mut *daemon.queued_saves.lock().unwrap());
+    futures::future::join_all(saves).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_engine_brings_vpn_mode_back_after_a_crash() {
+    use vpn_svc::proto::{Phase, Status};
+    let blocking = Status { blocking: true, ..Default::default() };
+    for (tag, kill, status) in [
+        ("crash-open", false, Status::default()),
+        ("crash-switch", true, Status::default()),
+        ("crash-blocked", true, blocking),
+        ("crash-running", true, Status { running: true, phase: Phase::Running, profile: Some("live".into()), ..Default::default() }),
+    ] {
+        let (live, up) = server("live", "g", 5).await;
+        let (daemon, dir, ok, _) = lost_vpn(tag, &live, &up, true).await;
+        ok.store(true, SeqCst);
+        up.store(true, SeqCst);
+        assert!(comes_on(&daemon, 60).await, "{tag}");
+        crash(daemon).await;
+        let (next, asked) = next_engine(&dir, &live, kill, status).await;
+        assert!(comes_on(&next, 30).await, "{tag}");
+        assert!(!next.snapshot().await.conn.gave_up, "{tag}");
+        assert_eq!(asked.lock().unwrap().as_slice(), ["start"], "{tag}");
+        next.disconnect().await.unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_a_crash_in_the_same_sign_in_brings_vpn_mode_back() {
+    for how in ["disconnect", "mode", "quit", "restart"] {
+        let (live, up) = server("live", "g", 5).await;
+        let (daemon, dir, ok, _) = lost_vpn(&format!("no-crash-{how}"), &live, &up, true).await;
+        ok.store(true, SeqCst);
+        up.store(true, SeqCst);
+        assert!(comes_on(&daemon, 60).await, "{how}");
+        match how {
+            "disconnect" => daemon.disconnect().await.unwrap(),
+            "mode" => daemon.set_vpn_mode(false).await.unwrap(),
+            "quit" => daemon.cleanup().await,
+            _ => {}
+        }
+        crash(daemon).await;
+        let note = dir.join("vpn-on.json");
+        let text = std::fs::read_to_string(&note).unwrap();
+        if how == "restart" {
+            let mut v: serde_json::Value = serde_json::from_str(&text).unwrap();
+            v["login"] = "another".into();
+            std::fs::write(&note, v.to_string()).unwrap();
+        } else {
+            assert_eq!(text, "null", "{how}");
+        }
+        let (next, asked) = next_engine(&dir, &live, false, Default::default()).await;
+        assert!(!comes_on(&next, 8).await, "{how}");
+        assert!(asked.lock().unwrap().is_empty() && !next.snapshot().await.conn.gave_up, "{how}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_engine_that_keeps_crashing_stays_off() {
+    use vpn_svc::proto::{Phase, Status};
+    let running = Status { running: true, phase: Phase::Running, profile: Some("live".into()), ..Default::default() };
+    for kill in [true, false] {
+        let (live, up) = server("live", "g", 5).await;
+        let (mut daemon, dir, ok, _) = lost_vpn(if kill { "crashes-blocked" } else { "crashes" }, &live, &up, true).await;
+        ok.store(true, SeqCst);
+        up.store(true, SeqCst);
+        assert!(comes_on(&daemon, 60).await);
+        for _ in 0..3 {
+            crash(daemon).await;
+            daemon = next_engine(&dir, &live, kill, running.clone()).await.0;
+            assert!(comes_on(&daemon, 30).await);
+        }
+        // The fourth one, and two after it, which find the block and then a service that has dropped it.
+        for (left, does) in [(running.clone(), if kill { "hold" } else { "stop" }), (Status { blocking: kill, ..Default::default() }, ""), (Status::default(), if kill { "block" } else { "" })] {
+            crash(daemon).await;
+            let (next, asked) = next_engine(&dir, &live, kill, left).await;
+            assert!(!comes_on(&next, 6).await);
+            let conn = next.snapshot().await.conn;
+            assert_eq!((conn.gave_up, conn.blocked), (true, kill));
+            assert_eq!(asked.lock().unwrap().join(" "), does);
+            daemon = next;
+        }
+        // The user connects, and all is as before.
+        daemon.user_connects().await;
+        assert!(daemon.connect_wait(live.id.clone(), false).await);
+        daemon.disconnect().await.unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[test]
+fn a_dropped_link_is_looked_at_quickly_at_first() {
+    let (mut at, mut looks) = (Duration::ZERO, Vec::new());
+    while at < Duration::from_secs(7) {
+        let (wait, limit) = super::link_look(at);
+        assert!(limit <= if at < Duration::from_secs(2) { Duration::from_secs(1) } else { super::LINK_ASK });
+        at += wait;
+        looks.push(at.as_millis());
+    }
+    assert_eq!(looks, [200, 400, 600, 800, 1000, 1200, 1400, 1600, 1800, 2000, 4000, 6000, 8000]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_service_that_crashed_and_answers_late_gets_one_start() {
+    use vpn_svc::proto::{PROTOCOL_VERSION, Phase, Request, Status};
+    let (live, up) = server("live", "g", 5).await;
+    let (daemon, dir, ok, _) = lost_vpn("svc-crash", &live, &up, true).await;
+    ok.store(true, SeqCst);
+    up.store(true, SeqCst);
+    assert!(comes_on(&daemon, 60).await);
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    daemon.set_blocked(false);
+    let spent = daemon.patience().spent();
+    // Nothing for three looks, then two while it comes up, then it runs without a session.
+    let seen = Arc::new(std::sync::Mutex::new((0, Vec::new())));
+    let (list, t0) = (seen.clone(), std::time::Instant::now());
+    *daemon.svc.lock().await = Some(Arc::new(crate::vpnsvc::SvcLink::fake(move |req| match req {
+        Request::Hello => Ok(serde_json::json!({ "version": PROTOCOL_VERSION, "build": "test", "elevated": true })),
+        Request::Status => {
+            let mut s = list.lock().unwrap();
+            s.0 += 1;
+            match s.0 {
+                1..=3 => Err(anyhow::anyhow!("closed")),
+                4..=5 => Ok(serde_json::to_value(Status { phase: Phase::Starting, ..Default::default() }).unwrap()),
+                _ => Ok(serde_json::to_value(Status::default()).unwrap()),
+            }
+        }
+        Request::Start { .. } => {
+            list.lock().unwrap().1.push(t0.elapsed());
+            Ok(serde_json::json!({ "verified_ms": 5 }))
+        }
+        _ => Ok(serde_json::json!({})),
+    })));
+    daemon.watch_dropped_link().await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert!(on(&daemon).await.is_some());
+    let starts = seen.lock().unwrap().1.clone();
+    assert_eq!(starts.len(), 1, "{starts:?}");
+    assert_eq!(daemon.patience().spent(), spent);
+    // It was one of the three immediate restarts, however often the engine looked.
+    assert!(daemon.starts_at_once() && daemon.starts_at_once() && !daemon.starts_at_once());
+    daemon.disconnect().await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// An engine that crashed long ago or was updated knows nothing of the block it finds.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_block_left_behind_can_always_be_lifted() {
+    for how in ["disconnect", "switch"] {
+        let dir = std::env::temp_dir().join(format!("tunray-failover-left-{how}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (live, _) = server("live", "g", 5).await;
+        let (daemon, asked) = next_engine(&dir, &live, true, vpn_svc::proto::Status { blocking: true, ..Default::default() }).await;
+        let conn = daemon.snapshot().await.conn;
+        assert!(conn.blocked && conn.gave_up, "{how}");
+        if how == "disconnect" {
+            daemon.disconnect().await.unwrap();
+        } else {
+            let mut settings = serde_json::to_value(&daemon.inner.lock().await.settings).unwrap();
+            settings["kill_switch"] = false.into();
+            daemon.set_settings(settings).await.unwrap();
+        }
+        assert_eq!(asked.lock().unwrap().as_slice(), ["stop"], "{how}");
+        assert!(!daemon.snapshot().await.conn.blocked, "{how}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// Waits until TunRay stops trying, and gives the kinds of the notices about it.
+async fn stops_trying(daemon: &Daemon, events: &mut tokio::sync::broadcast::Receiver<vpn_ipc::Event>, within: u64) -> Vec<String> {
+    let end = std::time::Instant::now() + Duration::from_secs(within);
+    while !daemon.snapshot().await.conn.gave_up && std::time::Instant::now() < end {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let mut kinds = Vec::new();
+    while let Ok(e) = events.try_recv() {
+        if let vpn_ipc::Event::Notice { kind: Some(k), .. } = e
+            && k.starts_with("gave_up")
+        {
+            kinds.push(k);
+        }
+    }
+    kinds
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn tries_end_with_the_block_still_on() {
+    let (live, up) = server("live", "g", 5).await;
+    let (daemon, dir, ok, starts) = lost_vpn("gives-up-blocked", &live, &up, true).await;
+    daemon.patience().limit = Some(Duration::from_secs(6));
+    daemon.retry_vpn(true, live.id.clone());
+    let mut events = daemon.events.subscribe();
+    assert_eq!(stops_trying(&daemon, &mut events, 40).await, ["gave_up_blocked"]);
+    let conn = daemon.snapshot().await.conn;
+    assert!(conn.gave_up && conn.blocked && !conn.retrying);
+    assert!(!daemon.is_idle().await, "the block would end with the engine");
+    // Nothing starts by itself any more, though the server is back.
+    ok.store(true, SeqCst);
+    up.store(true, SeqCst);
+    let before = starts.lock().unwrap().len();
+    assert!(!comes_on(&daemon, 12).await);
+    assert_eq!(starts.lock().unwrap().len(), before);
+    daemon.user_connects().await;
+    assert!(daemon.connect_wait(live.id.clone(), false).await);
+    assert!(!daemon.snapshot().await.conn.gave_up);
+    daemon.disconnect().await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn tries_end_without_a_kill_switch() {
+    let (live, up) = server("live", "g", 5).await;
+    let (daemon, dir, _, _) = lost_vpn("gives-up", &live, &up, false).await;
+    daemon.patience().limit = Some(Duration::from_secs(6));
+    let mut events = daemon.events.subscribe();
+    assert_eq!(stops_trying(&daemon, &mut events, 60).await, ["gave_up"]);
+    let conn = daemon.snapshot().await.conn;
+    assert!(conn.gave_up && !conn.blocked && !conn.retrying && daemon.is_idle().await);
+    daemon.disconnect().await.unwrap();
+    assert!(!daemon.snapshot().await.conn.gave_up);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_disconnect_ends_the_tries_without_a_word() {
+    let (live, up) = server("live", "g", 5).await;
+    let (daemon, dir, _, _) = lost_vpn("ends-quietly", &live, &up, false).await;
+    daemon.patience().limit = Some(Duration::from_secs(6));
+    let mut events = daemon.events.subscribe();
+    daemon.disconnect().await.unwrap();
+    assert!(stops_trying(&daemon, &mut events, 10).await.is_empty());
+    assert!(!daemon.snapshot().await.conn.gave_up);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// VPN mode stays on when its server goes silent, so apps have no internet until TunRay gives up.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_silent_server_isnt_waited_for_without_end() {
+    for kill in [true, false] {
+        let dir = std::env::temp_dir().join(format!("tunray-failover-silent-{kill}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (live, up) = server("live", "g", 5).await;
+        let (daemon, asked) = next_engine(&dir, &live, kill, Default::default()).await;
+        assert!(daemon.connect_wait(live.id.clone(), false).await);
+        daemon.inner.lock().await.settings.auto_switch = true;
+        up.store(false, SeqCst);
+        daemon.patience().limit = Some(Duration::from_secs(4));
+        let mut events = daemon.events.subscribe();
+        daemon.after_miss("during a routine check", false).await;
+        assert!(on(&daemon).await.is_some(), "one miss isn't the end");
+        let kind = if kill { "gave_up_blocked" } else { "gave_up" };
+        assert_eq!(stops_trying(&daemon, &mut events, 30).await, [kind]);
+        let conn = daemon.snapshot().await.conn;
+        assert!(conn.gave_up && conn.blocked == kill && !conn.retrying);
+        assert_eq!(on(&daemon).await, None);
+        assert_eq!(asked.lock().unwrap().as_slice(), ["start", if kill { "hold" } else { "stop" }]);
+        daemon.disconnect().await.unwrap();
+        assert!(!daemon.snapshot().await.conn.blocked, "a disconnect lifts it");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_or_a_disconnect_ends_the_wait_for_a_silent_server() {
+    for how in ["answer", "disconnect"] {
+        let dir = std::env::temp_dir().join(format!("tunray-failover-silent-{how}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (live, _) = server("live", "g", 5).await;
+        let (daemon, _) = next_engine(&dir, &live, true, Default::default()).await;
+        assert!(daemon.connect_wait(live.id.clone(), false).await);
+        daemon.patience().limit = Some(Duration::from_secs(4));
+        daemon.server_is_silent().await;
+        daemon.server_is_silent().await;
+        if how == "answer" {
+            daemon.server_answers();
+        } else {
+            daemon.disconnect().await.unwrap();
+        }
+        let mut events = daemon.events.subscribe();
+        assert!(stops_trying(&daemon, &mut events, 12).await.is_empty(), "{how}");
+        assert_eq!(on(&daemon).await.is_some(), how == "answer");
+        daemon.disconnect().await.unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// Whether the tries of one outage run out within `secs`.
+async fn runs_out(daemon: &Arc<Daemon>, secs: u64) -> bool {
+    let out = tokio_util::sync::CancellationToken::new();
+    tokio::select! {
+        () = daemon.count_tries(&out) => {}
+        () = out.cancelled() => {}
+        () = tokio::time::sleep(Duration::from_secs(secs)) => {}
+    }
+    out.is_cancelled()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_a_good_connection_a_new_network_or_the_user_renews_the_tries() {
+    let (live, _) = server("live", "g", 5).await;
+    let (daemon, dir) = connected("patience", &[&live]).await;
+    daemon.patience().limit = Some(Duration::from_secs(6));
+    // The server came on and dropped again in between, which changes nothing.
+    assert!(!runs_out(&daemon, 4).await);
+    assert!(runs_out(&daemon, 5).await);
+    // What the watcher calls after a network change or waking up.
+    daemon.renew_patience();
+    assert!(!runs_out(&daemon, 4).await);
+    daemon.user_connects().await;
+    assert!(!runs_out(&daemon, 4).await);
+    // Without a network no time passes.
+    daemon.unplugged.store(true, SeqCst);
+    assert!(!runs_out(&daemon, 8).await);
+    drop(daemon);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn tries_after_a_stopping_core_end_too() {
+    let (live, live_up) = server("live", "g", 20).await;
+    let (daemon, dir) = connected("crashes-end", &[&live]).await;
+    daemon.patience().limit = Some(Duration::from_secs(6));
+    let mut events = daemon.events.subscribe();
+    live_up.store(false, SeqCst);
+    let core = daemon.inner.lock().await.session.as_ref().unwrap().handle();
+    daemon.core_gave_up(&core, "Xray stopped 6 times in 60 s".into()).await;
+    assert_eq!(stops_trying(&daemon, &mut events, 60).await, ["gave_up"]);
+    live_up.store(true, SeqCst);
+    assert!(!daemon.snapshot().await.conn.retrying && !comes_on(&daemon, 12).await);
     drop(daemon);
     let _ = std::fs::remove_dir_all(&dir);
 }

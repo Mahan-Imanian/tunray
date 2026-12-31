@@ -17,6 +17,7 @@ pub mod decoy;
 pub mod dnscheck;
 pub mod doh;
 pub mod journal;
+pub mod login;
 #[cfg(target_os = "macos")]
 pub mod macproc;
 pub mod model;

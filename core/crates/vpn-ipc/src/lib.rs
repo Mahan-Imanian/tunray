@@ -579,17 +579,21 @@ pub struct ConnView {
     /// internet until VPN mode runs again or the user disconnects.
     #[serde(default)]
     pub blocked: bool,
-    /// VPN mode couldn't start again and is off, so apps go online without it, while TunRay keeps trying until it's
-    /// back, the user disconnects or picks a server.
+    /// The connection dropped and is off, so apps go online without it, while TunRay keeps trying until it's back, the
+    /// user disconnects or picks a server. In VPN mode it couldn't start again, and in the other modes Xray kept stopping.
     #[serde(default)]
     pub retrying: bool,
+    /// TunRay stopped trying to bring the connection back. With `blocked`, the kill switch still blocks traffic.
+    #[serde(default)]
+    pub gave_up: bool,
     /// Bytes since connecting, as last counted. Missing until the first count, and after a disconnect.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub traffic: Option<TrafficTotals>,
     /// What sites see through the live server. Missing until it's read, and when it couldn't be.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit: Option<ExitView>,
-    /// The step an OpenVPN start in VPN mode has reached, while connecting. Missing otherwise.
+    /// The step an OpenVPN start in VPN mode has reached, or that ways past a filter are being tried, while
+    /// connecting. Missing otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stage: Option<StartStage>,
     /// The server a direct test may reach outside VPN mode. Missing while none runs.
@@ -604,7 +608,7 @@ pub struct DirectTestView {
     pub until: u64,
 }
 
-/// A step of an OpenVPN start, shown under the server being connected to.
+/// A step of a connect, shown under the server being connected to. The first three belong to an OpenVPN start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "step", rename_all = "snake_case")]
 pub enum StartStage {
@@ -614,6 +618,8 @@ pub enum StartStage {
     SigningIn,
     /// The server refused the sign-in, and it's tried again: try `n` of `of`.
     Refused { n: u32, of: u32 },
+    /// The server didn't answer as it is, so the ways past a filter are tried on it.
+    PastFilter,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -858,7 +864,7 @@ pub enum Event {
         detail: Option<String>,
         /// Codes the app explains in the user's language: "connect_failed", "switch_failed", "vpn_failed", "server_down",
         /// "kill_switch_blocking" (VPN mode dropped and the kill switch blocks traffic), "vpn_retrying" (VPN mode couldn't
-        /// start again and is off, and TunRay keeps trying), "tests_blocked" (failed tests
+        /// start again and is off, and TunRay keeps trying), "engine_retrying" (the same in the other modes, after Xray kept stopping), "gave_up" and "gave_up_blocked" (TunRay stopped trying, and the kill switch lets traffic out or still blocks it), "tests_blocked" (failed tests
         /// weren't saved, because the kill switch blocked or, with diagnosis "offline", the network was gone), "rules_unmet" (the server TunRay picked doesn't fit the switching
         /// rules, and no other one answered) or "moved_faster" (a background retest moved the connection to
         /// `server`, which answered in `amount` ms, from `kept`).
@@ -882,6 +888,9 @@ pub enum Event {
         /// The other VPN connected on this PC, named with cause "other_vpn" when it is the likely reason.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         other_vpn: Option<String>,
+        /// The ways past a filter were tried on this server too, and none got through.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        tried_ways: bool,
     },
     Log {
         entry: LogLine,

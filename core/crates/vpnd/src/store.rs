@@ -398,13 +398,22 @@ mod tests {
         user: String,
     }
 
+    /// Without a console, so it also starts when the one this test runs in is gone.
+    #[cfg(windows)]
+    fn quiet(program: &str) -> std::process::Command {
+        use std::os::windows::process::CommandExt;
+        let mut c = std::process::Command::new(program);
+        c.creation_flags(0x0000_0008);
+        c
+    }
+
     #[cfg(windows)]
     impl DenyRead {
         fn new(path: &Path) -> Self {
-            let who = std::process::Command::new("whoami").output().unwrap();
+            let who = quiet("whoami").output().unwrap();
             let user = String::from_utf8_lossy(&who.stdout).trim().to_string();
             let me = Self { path: path.to_path_buf(), user };
-            let ok = std::process::Command::new("icacls").arg(&me.path).arg("/deny").arg(format!("{}:(R)", me.user)).output().unwrap();
+            let ok = quiet("icacls").arg(&me.path).arg("/deny").arg(format!("{}:(R)", me.user)).output().unwrap();
             assert!(ok.status.success(), "icacls /deny failed: {}", String::from_utf8_lossy(&ok.stdout));
             me
         }
@@ -413,7 +422,7 @@ mod tests {
     #[cfg(windows)]
     impl Drop for DenyRead {
         fn drop(&mut self) {
-            let _ = std::process::Command::new("icacls").arg(&self.path).arg("/remove:d").arg(&self.user).output();
+            let _ = quiet("icacls").arg(&self.path).arg("/remove:d").arg(&self.user).output();
         }
     }
 

@@ -202,6 +202,7 @@ impl Daemon {
                 country: self.country_url(&inner),
                 eager: false,
                 shared: None,
+                heard: None,
             };
             (group.iter().map(|p| inner.ready(&self.pinned(p))).collect::<Vec<_>>(), opts, judge)
         };

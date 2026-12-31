@@ -8,10 +8,14 @@ use std::sync::atomic::Ordering::SeqCst;
 use anyhow::Result;
 use tokio::task::JoinHandle;
 use vpn_core::Profile;
+use vpn_core::antifilter::Step;
 use vpn_core::tester::{self, CancellationToken, Outcome, TestOptions};
 
-use super::{ConnPhase, Daemon, FAILOVER_RACERS, LastResult, RESULTS, cause_of, last_tests, now_ms, plain_error, shaping};
+use super::{ConnPhase, Daemon, FAILOVER_RACERS, LastResult, RESULTS, Tries, cause_of, last_tests, now_ms, plain_error, shaping};
 use crate::diagnose::Diagnosis;
+
+/// Most servers tried past a filter in one round. Each takes one try per way.
+const PAST_FILTER_MAX: usize = 8;
 
 impl Daemon {
     /// Connects to a server TunRay chose, so another may take its place when it doesn't answer.
@@ -42,7 +46,7 @@ impl Daemon {
     }
 
     pub(super) async fn settle_failed_connect(self: &Arc<Self>, server: &Profile, why: String, network: Diagnosis, auto: bool, asked: u64) {
-        if network == Diagnosis::Server {
+        if matches!(network, Diagnosis::Server | Diagnosis::NameBlocked) {
             let mut inner = self.inner.lock().await;
             if inner.profiles.iter().any(|p| p.id == server.id) {
                 let e = inner.results.entry(server.id.clone()).or_default();
@@ -53,8 +57,9 @@ impl Daemon {
             drop(inner);
             self.broadcast_state().await;
         }
-        // On a filtered network another server may still get through. Without internet none does.
-        if auto && network != Diagnosis::Offline {
+        // On a filtered network another server may still get through, also when the check's own two addresses don't.
+        // Without a network none does.
+        if auto && (network != Diagnosis::Offline || !self.line_is_down()) {
             self.try_next_server(server, asked).await;
         }
     }
@@ -86,6 +91,7 @@ impl Daemon {
                 country: self.country_url(&inner),
                 eager: false,
                 shared: None,
+                heard: None,
             };
             (tests, opts, judge)
         };
@@ -94,7 +100,11 @@ impl Daemon {
             return;
         }
         self.push_log("info", "app", format!("{} didn't answer, so TunRay is testing {} other server(s)", failed.name, tests.len()));
-        let results = tester::real_delay_all(&bin, &tests, &opts, &CancellationToken::new(), |_| {}).await.unwrap_or_default();
+        let mut results = tester::real_delay_all(&bin, &tests, &opts, &CancellationToken::new(), |_| {}).await.unwrap_or_default();
+        // None of them as they are, so the likeliest are tried past a filter too.
+        if !results.iter().any(|r| matches!(r.outcome, Outcome::Ok { .. })) && idle().await {
+            results = self.past_filter(&tests, &opts, &bin).await;
+        }
         for r in &results {
             self.learn_tested(r).await;
         }
@@ -123,8 +133,35 @@ impl Daemon {
             amount: None,
             cause: None,
             other_vpn: None,
+            tried_ways: false,
         });
         self.note_auto(Some(failed), &next.id);
         let _ = self.connect(next.id.clone(), false).await;
+    }
+
+    /// The first few of `tests` that a way past a filter could help, with what each way gave. A way that works is kept.
+    async fn past_filter(self: &Arc<Self>, tests: &[Profile], opts: &TestOptions, bin: &std::path::Path) -> Vec<tester::TestResult> {
+        let list: Vec<Profile> = {
+            let inner = self.inner.lock().await;
+            if !inner.settings.try_splits {
+                return Vec::new();
+            }
+            let changes = |p: &&Profile| !Step::ladder(&inner.with_entry(p), &opts.shaping).is_empty();
+            tests.iter().filter_map(|t| inner.profiles.iter().find(|p| p.id == t.id)).filter(changes).take(PAST_FILTER_MAX).cloned().collect()
+        };
+        if list.is_empty() {
+            return Vec::new();
+        }
+        self.push_log("info", "app", format!("None answered, so TunRay is trying ways past a filter on {} of them", list.len()));
+        let runs = self.ladder_runs(&list, opts, bin, &CancellationToken::new(), Tries::Steps).await;
+        let mut results = Vec::new();
+        for p in &list {
+            let worked = runs.iter().find_map(|(step, got)| got.iter().find(|r| r.id == p.id && matches!(r.outcome, Outcome::Ok { .. })).map(|r| (*step, r.clone())));
+            if let Some((step, r)) = worked {
+                self.set_split(p, step).await;
+                results.push(r);
+            }
+        }
+        results
     }
 }

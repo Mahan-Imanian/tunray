@@ -233,13 +233,13 @@ pub fn grace(recent_ms: &[u32]) -> Duration {
 
 /// Changes when Wi-Fi switches, a cable is pulled, or an address renews. Link-local addresses and
 /// adapters that are down are ignored, so an idle virtual adapter can't trigger a reconnect.
-/// TunRay's own adapter is left out. VPN mode recreating it isn't a network change, and counting it would make every
+/// TunRay's own adapters are left out. VPN mode recreating one isn't a network change, and counting it would make every
 /// reconnect trigger another.
 #[cfg(any(not(target_os = "android"), test))]
 pub fn network_signature(adapters: &[Adapter]) -> String {
     let mut parts: Vec<String> = adapters
         .iter()
-        .filter(|a| a.up && a.if_type != 24 && a.name != vpn_core::netenv::OWN_ADAPTER)
+        .filter(|a| a.up && a.if_type != 24 && !vpn_core::netenv::is_own(&a.name))
         .flat_map(|a| a.ipv4.iter().filter(|(ip, _)| !ip.is_link_local()).map(move |(ip, p)| format!("{}={ip}/{p}", a.name)))
         .collect();
     parts.sort();
