@@ -132,6 +132,7 @@ import app.tunray.android.raceOf
 import app.tunray.android.roughly
 import app.tunray.android.speed
 import app.tunray.android.t
+import app.tunray.android.triedAll
 import app.tunray.android.unbroken
 import app.tunray.android.usable
 import app.tunray.android.vpn.Link
@@ -626,6 +627,7 @@ private fun waiting(h: HomeState, focus: Focus, seconds: Long): Pair<String, Str
     val hold = t("Apps using the VPN wait until it's back.")
     return when {
         h.link == Link.None -> t("Waiting for the internet to come back") to if (h.status == Status.Reconnecting) hold else t("TunRay goes on by itself when it does.")
+        h.s.conn.stage?.step == "past_filter" -> t("Trying ways past a filter…") to if (h.status == Status.Reconnecting) hold else t("Some networks block servers by name. This takes a little longer.")
         h.status == Status.Reconnecting -> (focus.shown?.group?.takeIf { it.isNotEmpty() }?.let { t("Trying every server in {name}", "name" to iso(groupName(it))) } ?: t("Trying your other servers")) to hold
         testing != null -> t("Testing {done} of {total}", "done" to testing.done, "total" to testing.total) to t("Then the fastest one connects")
         focus.shown == null -> t("Finding the fastest server") to t("Then the fastest one connects")
@@ -643,7 +645,7 @@ private fun Trouble(model: AppModel, problem: Message) {
     var open by remember { mutableStateOf(false) }
     val press = remember { MutableInteractionSource() }
     val scheme = MaterialTheme.colorScheme
-    val body = firstSentence(problem.body).orEmpty().let { if (canPass(model)) joined(it, t("The button below turns on “Get past site filters”.")) else it }
+    val body = firstSentence(problem.body).orEmpty().let { if (canPass(model)) joined(it, t("The button below lets TunRay try ways past it.")) else if (problem.tried) joined(it, triedAll()) else it }
     Row(
         Modifier.fillMaxWidth().squish(press).clip(RoundedCornerShape(20.dp)).background(scheme.errorContainer).clickable(press, null, onClickLabel = t("Details"), role = Role.Button) { open = true }
             .heightIn(min = SLOT).padding(start = 16.dp, top = 12.dp, end = 12.dp, bottom = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
@@ -659,7 +661,7 @@ private fun Trouble(model: AppModel, problem: Message) {
         }
     }
     if (open) Sheet({ open = false }, problem.title) {
-        for (text in listOfNotNull(problem.body, if (canPass(model)) t("TunRay can turn on “Get past site filters” and try again. If that fails, use another server or network.") else null, problem.detail))
+        for (text in listOfNotNull(problem.body, if (canPass(model)) t("TunRay can try ways past the filter on this server. It turns on “{name}” for that.", "name" to t("Find a split that works on its own")) else null, problem.detail))
             Text(text, Modifier.padding(16.dp, 4.dp), scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
     }
 }
@@ -867,7 +869,7 @@ private fun Capped(most: Float, content: @Composable () -> Unit) {
 @Composable
 private fun canPass(model: AppModel): Boolean {
     val settings by Engine.settings.collectAsState()
-    return model.problem?.filtered == true && (settings["fragment"] as? kotlinx.serialization.json.JsonPrimitive)?.content != "true"
+    return model.problem?.filtered == true && (settings["try_splits"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "false"
 }
 
 private fun canUpdate(s: Snapshot, pick: Pick) = s.subs.any { it.name == pick.group } || s.subs.isNotEmpty() && pick.group.isEmpty()

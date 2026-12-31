@@ -238,6 +238,17 @@ class LogicTest {
         assertEquals("Couldn't connect to Frankfurt", said.title.filter { it.code !in 0x2066..0x2069 })
     }
 
+    @Test fun `the engine's filter fields are read`() {
+        val conn = app.tunray.android.engine.json.decodeFromString<Conn>("""{"phase":"connecting","target_id":"1","stage":{"step":"past_filter"}}""")
+        assertEquals("past_filter", conn.stage?.step)
+        assertEquals("address", app.tunray.android.engine.json.decodeFromString<Conn>("""{"phase":"connecting","stage":{"step":"address","n":1,"of":2}}""").stage?.step)
+        val n = app.tunray.android.engine.json.decodeFromString<app.tunray.android.engine.Notice>("""{"kind":"connect_failed","server":"a","diagnosis":"name_blocked","tried_ways":true}""")
+        val said = explain(n)
+        assertEquals(false to true, said.filtered to said.tried)
+        assertEquals(true, explain(n.copy(triedWays = false)).filtered)
+        assertEquals(false, explain(n.copy(diagnosis = "offline")).tried)
+    }
+
     @Test fun `an old result that was quicker is tested again`() {
         val list = listOf(server("1", ms = 94), server("2", ms = 68, age = FRESH_MS + 1))
         assertEquals(Choice.Test(listOf("1", "2")), choose(list, Pick(), NOW))

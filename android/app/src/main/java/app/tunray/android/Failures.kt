@@ -5,7 +5,7 @@ package app.tunray.android
 
 import app.tunray.android.engine.Notice
 
-data class Message(val title: String, val body: String? = null, val detail: String? = null, val error: Boolean = true, val filtered: Boolean = false)
+data class Message(val title: String, val body: String? = null, val detail: String? = null, val error: Boolean = true, val filtered: Boolean = false, val tried: Boolean = false)
 
 /** What happened and what to do next, in the app's language. The codes are the engine's (`cause_of` in vpnd). */
 fun explain(n: Notice): Message {
@@ -22,21 +22,24 @@ fun explain(n: Notice): Message {
     val network = when (n.diagnosis) {
         "offline" -> t("Your internet is down. Check Wi-Fi or mobile data, then try again.")
         "filtered" -> joined(t("This network only lets some sites through."), t("Use another server or network."))
+        "name_blocked" -> t("This network probably blocks this server by its name. Try another server, or another network.")
         "server" -> t("Your internet works, so this server is blocked or offline. Try another server.")
         else -> null
     }
+    val tried = n.triedWays && n.diagnosis != "offline"
+    val filtered = n.diagnosis in setOf("filtered", "name_blocked") && !n.triedWays
     val kept = n.kept?.takeIf { it.isNotEmpty() }?.let { t("Still connected through {name}", "name" to iso(flagged(it).second)) + "." }
-    val body = listOfNotNull(kept, why, network).joinToString("\n").ifEmpty { null }
+    val body = listOfNotNull(kept, why, network, if (tried) triedAll() else null).joinToString("\n").ifEmpty { null }
     return when (n.kind) {
         "vpn_permission" -> Message(t("Android didn't allow the VPN"), t("Another app may be set as the always-on VPN. Check Android's VPN settings, then connect again."))
         "no_servers" -> Message(t("No servers yet"), t("Add a subscription or a link first."))
         "none_answered" -> Message(t("No server answered"), n.amount?.takeIf { it > 0 }?.let(::leftOut) ?: t("Your servers may be blocked on this network. Update the subscription, or try another group or network."))
-        "connect_failed" -> Message(t("Couldn't connect to {name}", "name" to name), body, n.detail.takeIf { body == null }, filtered = n.diagnosis == "filtered")
-        "switch_failed" -> Message(t("{name} didn't answer", "name" to name), body, filtered = n.diagnosis == "filtered")
+        "connect_failed" -> Message(t("Couldn't connect to {name}", "name" to name), body, n.detail.takeIf { body == null }, filtered = filtered, tried = tried)
+        "switch_failed" -> Message(t("{name} didn't answer", "name" to name), body, filtered = filtered, tried = tried)
         "server_down" -> Message(t("Your server isn't answering"), when {
             n.amount == null || n.diagnosis != "server" -> network ?: t("TunRay is looking for another one.")
             else -> leftOut(n.amount)
-        }, filtered = n.diagnosis == "filtered")
+        }, filtered = filtered)
         "rules_unmet" -> Message(t("{name} doesn't fit your switching rules", "name" to name), t("No other server that fits them answered, so TunRay stays on it."))
         "trying_next" -> Message(t("Connecting to {name}", "name" to name), t("{name} didn't answer, so TunRay tested your other servers.", "name" to iso(flagged(n.kept.orEmpty()).second)), error = false)
         "tests_blocked" -> Message(t("Failed tests weren't saved"), if (n.diagnosis == "offline") t("The internet connection dropped during the test, so a failed result may not mean the server is down. Results left out: {n}.", "n" to (n.amount ?: 0)) else n.detail, error = false)
@@ -47,6 +50,8 @@ fun explain(n: Notice): Message {
         else -> Message(t(n.title.ifEmpty { "Something went wrong" }), body ?: n.detail?.let { t(it) }, error = n.level == "error")
     }
 }
+
+fun triedAll() = t("TunRay also tried the ways past a filter, and none got through.")
 
 private fun leftOut(n: Long) = if (n == 1L) t("1 server that worked is left out by your switching rules.") else t("{n} servers that worked are left out by your switching rules.", "n" to n)
 

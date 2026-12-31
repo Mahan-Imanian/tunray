@@ -193,9 +193,22 @@ class ScreensTest(private val name: String, private val size: String, private va
         HomeContent(model, it, HomeState(demo, Status.Blocked, Link.Wifi, home = "IR"))
     }
 
-    @Test fun homeFiltered() = shot("home-filtered") {
-        model.problem = explain(app.tunray.android.engine.Notice(kind = "connect_failed", server = "Frankfurt 1", diagnosis = "filtered"))
+    @Test fun homePastFilter() = shot("home-past-filter") {
+        HomeContent(model, it, HomeState(demo.copy(conn = Conn(Phase.Connecting, targetId = "2", stage = app.tunray.android.engine.Stage("past_filter"))), Status.Connecting, Link.Wifi, home = "IR"))
+    }
+
+    @Test fun homeFilterTried() = shot("home-filter-tried") {
+        model.problem = explain(app.tunray.android.engine.Notice(kind = "connect_failed", server = "Frankfurt 1", diagnosis = "name_blocked", triedWays = true))
         HomeContent(model, it, HomeState(demo, Status.Off, Link.Wifi, home = "IR"))
+    }
+
+    @Test fun homeFiltered() {
+        Engine.settings.value = JsonObject(mapOf("try_splits" to JsonPrimitive(false)))
+        shot("home-filtered") {
+            model.problem = explain(app.tunray.android.engine.Notice(kind = "connect_failed", server = "Frankfurt 1", diagnosis = "filtered"))
+            HomeContent(model, it, HomeState(demo, Status.Off, Link.Wifi, home = "IR"))
+        }
+        Engine.settings.value = JsonObject(emptyMap())
     }
 
     @Test fun advanced() {

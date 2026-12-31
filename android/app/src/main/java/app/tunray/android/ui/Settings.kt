@@ -185,7 +185,7 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
                 Pick(t("When the app opens"), t("Connects by itself as soon as TunRay is opened"), own.onOpen, listOf(OnOpen.Nothing to t("Off"), OnOpen.Last to t("Last used"), OnOpen.Fastest to t("Fastest"))) { Prefs.set(it) }
                 SwitchRow(t("Connect when the device starts"), own.onBoot, t("Uses the server or group you picked last")) { Prefs.setOnBoot(it) }
                 SwitchRow(t("Block traffic if the connection ends"), own.hold, t("Apps get no internet while TunRay tries again, until you disconnect")) { Prefs.setHoldTraffic(it) }
-                SwitchRow(t("Get past site filters"), s.flag("fragment"), t("Helps when a network blocks servers by name. Turn it on if servers won't connect.")) { on -> model.setting { put("fragment", on) } }
+                SwitchRow(t("Get past site filters"), s.flag("fragment"), t("TunRay does this by itself for servers that need it. When on, every server that supports the split uses it.")) { on -> model.setting { put("fragment", on) } }
             }
             Spacer(Modifier.height(12.dp))
             Panel {
@@ -544,7 +544,7 @@ fun AdvancedContent(model: AppModel, s: JsonObject) {
             Panel {
                 val split = splitOf(s)
                 SettingRow(t("How to split"), note = t("Used while Get past site filters is on") + " · " + iso("${split.first}, ${split.second}, ${split.third}")) { asking = "split" }
-                SwitchRow(t("Find a split that works on its own"), s.flag("try_splits", true), t("When a TLS server fails a test, it is tried again with the split, with F&F and with a decoy that shows the network an allowed site first. What works is kept for that server on this network and used when it connects. Servers whose link sets its own split are left as they are.")) { on -> model.setting { put("try_splits", on) } }
+                SwitchRow(t("Find a split that works on its own"), s.flag("try_splits", true), t("When a TLS server fails a test or doesn't answer when you connect, it is tried again with the split, with F&F and with a decoy that shows the network an allowed site first. What works is kept for that server on this network and used when it connects. Servers whose link sets its own split are left as they are.")) { on -> model.setting { put("try_splits", on) } }
                 SwitchRow(t("Stronger split for Cloudflare servers"), s.flag("ff"), t("Leave it off unless servers fail only on this network")) { on -> model.setting { put("ff", on) } }
                 val print = s.text("default_fingerprint")
                 SettingRow(t("Default TLS fingerprint"), note = fingerprints().firstOrNull { it.first == print }?.second ?: print, icon = R.drawable.ic_finger_print) { prints = true }

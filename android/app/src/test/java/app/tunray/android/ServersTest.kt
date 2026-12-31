@@ -214,12 +214,32 @@ class ServersTest {
     }
 
     @Test fun `a filtered network offers the way past it`() {
-        Engine.settings.value = kotlinx.serialization.json.JsonObject(emptyMap())
+        Engine.settings.value = kotlinx.serialization.json.JsonObject(mapOf("try_splits" to kotlinx.serialization.json.JsonPrimitive(false)))
         model.problem = explain(app.tunray.android.engine.Notice(kind = "connect_failed", server = "one", diagnosis = "filtered"))
         val s = Snapshot(listOf(server("one", 100)))
         compose.setContent { TunRayTheme(false) { app.tunray.android.ui.HomeContent(model, false, app.tunray.android.ui.HomeState(s, Status.Off, app.tunray.android.vpn.Link.Wifi)) } }
         compose.onNodeWithText(t("Get past the filter")).assertExists()
         compose.onNode(androidx.compose.ui.test.hasText(t("Connect again")) or androidx.compose.ui.test.hasContentDescription(t("Connect again"))).assertExists()
+    }
+
+    @Test fun `ways past the filter that failed are not offered again`() {
+        Engine.settings.value = kotlinx.serialization.json.JsonObject(mapOf("try_splits" to kotlinx.serialization.json.JsonPrimitive(false)))
+        model.problem = explain(app.tunray.android.engine.Notice(kind = "connect_failed", server = "one", diagnosis = "name_blocked", triedWays = true))
+        val s = Snapshot(listOf(server("one", 100)))
+        compose.setContent { TunRayTheme(false) { app.tunray.android.ui.HomeContent(model, false, app.tunray.android.ui.HomeState(s, Status.Off, app.tunray.android.vpn.Link.Wifi)) } }
+        compose.onNodeWithText(t("Get past the filter")).assertDoesNotExist()
+        compose.onNodeWithText(triedAll(), substring = true).assertExists()
+        compose.onNodeWithContentDescription(t("Choose another server")).assertExists()
+    }
+
+    @Test fun `trying ways past a filter is said and can be cancelled`() {
+        var ended = 0
+        model.onDisconnect = { ended++ }
+        val s = Snapshot(listOf(server("one", 100)), conn = Conn(Phase.Connecting, targetId = "one", stage = app.tunray.android.engine.Stage("past_filter")))
+        compose.setContent { TunRayTheme(false) { app.tunray.android.ui.HomeContent(model, false, app.tunray.android.ui.HomeState(s, Status.Connecting, app.tunray.android.vpn.Link.Wifi)) } }
+        compose.onNodeWithText(t("Trying ways past a filter…"), substring = true).assertExists()
+        compose.onNodeWithText(t("Cancel")).performClick()
+        assertEquals(1, ended)
     }
 
     @Test fun `the fastest is looked for in every group once a server is picked`() {

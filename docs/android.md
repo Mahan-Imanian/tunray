@@ -170,10 +170,12 @@ transport, address and port you choose, without looking.
   long it may take and from where, the test address, whether a test also checks
   that data flows (about 100 KB per working server), how **Get past site
   filters** splits a message, multiplexing, and how much the engine logs.
-- **Settings › Get past site filters** splits the first TLS message, which can
-  help where a network filters by site name. When a connection fails on such a
-  network, the main button on Home becomes **Get past the filter**, which turns
-  it on and connects.
+- **Settings › Get past site filters** splits the first TLS message for every
+  server that supports it, which can help where a network filters by site name.
+  You rarely need it: when a server doesn't answer, a connect tries the split, F&F
+  and the decoy on it by itself, and Home says so while it does. Cancel ends it. If
+  you turned **Find a split that works on its own** off and the network filters, the
+  main button on Home becomes **Get past the filter**, which turns it on and connects.
 - **Default TLS fingerprint**, also there, sets which browser your TLS servers see,
   for links that name none.
 - **Settings › Your subscriptions** lists them with what is left of each, and

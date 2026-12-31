@@ -332,8 +332,9 @@ class AppModel : ViewModel() {
         }
     }
 
+    /** A connect tries the ways past a filter by itself, unless that was turned off. */
     fun passFilters() = run {
-        Engine.setSettings { put("fragment", true) }
+        Engine.setSettings { put("try_splits", true) }
         connect()
     }
 

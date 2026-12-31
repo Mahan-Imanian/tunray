@@ -91,7 +91,13 @@ data class Conn(
     val socks: String? = null,
     val http: String? = null,
     val auth: String? = null,
+    val stage: Stage? = null,
 )
+
+/** What a connect is busy with, such as "past_filter" while it tries ways past a filter. */
+@Immutable
+@Serializable
+data class Stage(val step: String = "")
 
 @Immutable
 @Serializable
@@ -241,6 +247,8 @@ data class Notice(
     val diagnosis: String? = null,
     val amount: Long? = null,
     val cause: String? = null,
+    /** The ways past a filter were tried for this connect, and none worked. */
+    @SerialName("tried_ways") val triedWays: Boolean = false,
 )
 
 data class Speeds(val up: Long = 0, val down: Long = 0)
