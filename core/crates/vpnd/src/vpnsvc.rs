@@ -23,6 +23,10 @@ pub struct SvcLink {
 
 impl SvcLink {
     pub async fn connect(on_event: impl Fn(LinkEvent) + Send + 'static) -> Result<Self> {
+        // A test's Disconnect would stop the VPN mode of the TunRay installed on this computer.
+        if cfg!(test) {
+            return Err(anyhow!("Tests don't use the installed service"));
+        }
         let mut client = vpn_svc::client::Client::connect(true).await?;
         let (tx, mut rx) = mpsc::unbounded_channel::<Ask>();
         tokio::spawn(async move {
