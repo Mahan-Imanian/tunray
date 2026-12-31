@@ -61,6 +61,8 @@ export type ConnView = {
   blocked?: boolean
   /** VPN mode couldn't start again and is off, and TunRay keeps trying. Apps go online without it meanwhile. */
   retrying?: boolean
+  /** TunRay stopped trying to bring the connection back. With blocked, the kill switch still blocks traffic. */
+  gave_up?: boolean
   /** The server a direct test may reach outside VPN mode, and when it ends in Unix ms. */
   direct_test?: { id: string; until: number }
   /** Bytes since connecting, as last counted. */
@@ -71,8 +73,9 @@ export type ConnView = {
   stage?: StartStage | null
 }
 
-/** A step of an OpenVPN start: trying address `n` of `of`, signing in, or trying again after a refusal. */
-export type StartStage = { step: 'address' | 'refused'; n: number; of: number } | { step: 'signing_in' }
+/** A step of a connect: for OpenVPN, trying address `n` of `of`, signing in, or trying again after a refusal. For the
+ *  others, trying ways past a filter. */
+export type StartStage = { step: 'address' | 'refused'; n: number; of: number } | { step: 'signing_in' } | { step: 'past_filter' }
 
 /** Live speeds in bytes a second and the bytes since connecting, once a second while the window watches. */
 export type Traffic = { up_per_sec: number; down_per_sec: number; up_total: number; down_total: number }
@@ -258,7 +261,7 @@ export type EngineEvent =
   | { type: 'server_moved'; from: string; to: string }
   | { type: 'speed_result'; id: string; result: SpeedResult; done: number; total: number }
   | { type: 'test_finished'; kind: TestKind; ok: number; total: number; cancelled: boolean; removed?: number; background?: boolean }
-  | { type: 'notice'; level: string; title: string; detail: string | null; kind?: 'connect_failed' | 'switch_failed' | 'vpn_failed' | 'vpn_blocked' | 'server_down' | 'rules_unmet' | 'sub_expiring' | 'sub_quota' | 'kill_switch_blocking' | 'vpn_retrying' | 'tests_blocked' | 'moved_faster' | 'trying_next'; server?: string; kept?: string; diagnosis?: 'offline' | 'filtered' | 'server'; amount?: number; cause?: FailureCause; other_vpn?: string }
+  | { type: 'notice'; level: string; title: string; detail: string | null; kind?: 'connect_failed' | 'switch_failed' | 'vpn_failed' | 'vpn_blocked' | 'server_down' | 'rules_unmet' | 'sub_expiring' | 'sub_quota' | 'kill_switch_blocking' | 'vpn_retrying' | 'engine_retrying' | 'gave_up' | 'gave_up_blocked' | 'tests_blocked' | 'moved_faster' | 'trying_next'; server?: string; kept?: string; diagnosis?: 'offline' | 'filtered' | 'server' | 'name_blocked'; tried_ways?: boolean; amount?: number; cause?: FailureCause; other_vpn?: string }
   | { type: 'log'; entry: LogLine }
   | { type: 'activity'; entries: ActivityEntry[] }
   | { type: 'health'; point: HealthPoint }

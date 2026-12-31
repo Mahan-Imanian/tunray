@@ -31,6 +31,8 @@ struct Shown {
     server: Option<String>,
     /// The kill switch blocks traffic until VPN mode runs again.
     blocked: bool,
+    /// TunRay stopped trying to reconnect.
+    gave_up: bool,
 }
 
 static SHOWN: std::sync::Mutex<Option<Shown>> = std::sync::Mutex::new(None);
@@ -57,7 +59,7 @@ fn on_state(app: &AppHandle, snap: &Value) {
         return;
     }
     let server = c.live_name().map(String::from);
-    let now = Shown { on, server: server.clone(), blocked };
+    let now = Shown { on, server: server.clone(), blocked, gave_up: c.gave_up };
     let before = {
         let mut g = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
         if g.as_ref() == Some(&now) {
@@ -78,6 +80,12 @@ fn on_state(app: &AppHandle, snap: &Value) {
         tray::Mode::Ports => "app_ports",
     });
     let ms = l.ms(c.verified_ms);
+    if c.gave_up {
+        if !before.gave_up {
+            notify(app, l.get("gave_up"), l.get(if blocked { "gave_up_blocked_body" } else { "gave_up_body" }));
+        }
+        return;
+    }
     if blocked {
         if !before.blocked {
             notify(app, l.get("blocking"), l.get("blocking_body"));

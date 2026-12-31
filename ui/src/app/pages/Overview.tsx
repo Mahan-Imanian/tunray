@@ -99,8 +99,8 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
               </button>
             )}
           </div>
-          {blocked && <p className="hero-block" role="status">{t('The kill switch blocks traffic until VPN mode runs again. Connect to try now, or disconnect to let traffic out directly.')}</p>}
-          {retrying && <p className="hero-block" role="status">{t('TunRay keeps trying to turn VPN mode back on.')}</p>}
+          {blocked && <p className="hero-block" role="status">{conn?.gave_up ? t('TunRay stopped trying to reconnect. The internet stays blocked until you connect, disconnect or turn off the kill switch.') : t('The kill switch blocks traffic until VPN mode runs again. Connect to try now, or disconnect to let traffic out directly.')}</p>}
+          {retrying && <p className="hero-block" role="status">{modeOf(conn) === 'vpn' ? t('TunRay keeps trying to turn VPN mode back on.') : t('TunRay keeps trying to connect again.')}</p>}
           <ol className={`hroute ${ctx.linkLost ? 'off' : phase}`} aria-label={t('Traffic path')}>
             <li>
               <b>{on && modeOf(conn) === 'ports' ? t('Apps you set up') : t('This PC')}</b>

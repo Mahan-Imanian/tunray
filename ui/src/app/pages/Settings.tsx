@@ -907,7 +907,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
               id="splits"
               title={t('Find a split that works on its own')}
               desc={t('Tries a failed server again with each way past a filter, and keeps what works.')}
-              help={t('When a TLS server fails a test, it is tried again with the split, with F&F and, on Windows 10 and 11, with a decoy that shows the network an allowed site first. What works is kept for that server on this network and used when it connects. Servers whose link sets its own split are left as they are.')}
+              help={t("When a TLS server fails a test or doesn't answer when you connect, it is tried again with the split, with F&F and, on Windows 10 and 11, with a decoy that shows the network an allowed site first. What works is kept for that server on this network and used when it connects. Servers whose link sets its own split are left as they are.")}
               checked={settings?.try_splits ?? true}
               disabled={disabled}
               onChange={(v) => put({ try_splits: v })}

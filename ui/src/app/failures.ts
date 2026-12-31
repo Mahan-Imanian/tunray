@@ -17,6 +17,9 @@ const TITLES = {
   sub_quota: () => '{name} has used {n}% of its traffic',
   kill_switch_blocking: () => 'VPN mode dropped, so traffic is blocked',
   vpn_retrying: () => 'VPN mode is off',
+  engine_retrying: () => 'Disconnected: the engine kept stopping',
+  gave_up: () => 'TunRay stopped trying to reconnect',
+  gave_up_blocked: () => 'TunRay stopped trying to reconnect',
   tests_blocked: () => "Failed tests weren't saved",
   moved_faster: () => 'Moved to {name}',
   trying_next: () => 'Connecting to {name}',
@@ -25,6 +28,7 @@ const TITLES = {
 const WHY = {
   offline: () => t('Your internet is down. Check Wi-Fi or mobile data, then try again.'),
   filtered: () => t('Your network only lets some sites through, which usually means whitelisting. Try a server behind a CDN, or another network.'),
+  name_blocked: () => t('This network probably blocks this server by its name. Try another server, or another network.'),
   server: () => t('Your internet works, so this server is blocked or offline. Try another server.'),
 } as const
 
@@ -145,6 +149,9 @@ export function explainFailure(e: Notice): Failure {
   if (e.kind === 'tests_blocked' && e.diagnosis === 'offline') return { title, lead: t('The internet connection dropped during the test, so a failed result may not mean the server is down. Results left out: {n}.', { n: e.amount ?? 0 }) }
   if (e.kind === 'tests_blocked') return { title, lead: t('The kill switch blocked traffic during the test, so a failed result may not mean the server is down. Results left out: {n}.', { n: e.amount ?? 0 }) }
   if (e.kind === 'vpn_retrying') return { title, lead: t("It couldn't start again, so apps go online without the VPN. TunRay keeps trying to turn it back on.") }
+  if (e.kind === 'gave_up') return { title, lead: t('Traffic goes out directly, without the VPN. Connect to try again.') }
+  if (e.kind === 'gave_up_blocked') return { title, lead: t('The internet stays blocked until you connect, disconnect or turn off the kill switch.') }
+  if (e.kind === 'engine_retrying') return { title, lead: t('TunRay keeps trying to connect again. Until then, apps go online without it.'), detail: e.detail?.trim() || undefined }
   if (e.kind === 'kill_switch_blocking') {
     // Why VPN mode dropped, then what happens now. The usual next step would be to connect again, which TunRay already does.
     const why = e.cause && Object.hasOwn(CAUSES, e.cause) ? [CAUSES[e.cause].why(e.other_vpn)] : []
@@ -163,7 +170,10 @@ export function explainFailure(e: Notice): Failure {
   const action = fix ?? (find ? { label: t('Find what works'), run: find } : other && { label: t('Connect to the fastest'), run: other })
   lines.push(...why)
   if (find && (!e.diagnosis || e.diagnosis === 'server')) lines.push(t('What gets through to WARP changes with the network. TunRay can look for a way that works now.'))
-  else if (e.diagnosis && !over) lines.push(WHY[e.diagnosis]())
+  else if (e.diagnosis && !over) {
+    lines.push((WHY[e.diagnosis] ?? WHY.server)())
+    if (e.tried_ways && e.diagnosis !== 'offline') lines.push(t('TunRay also tried the ways past a filter, and none got through.'))
+  }
   else if (!cause && LOCAL.has(e.kind)) lines.push(t('The problem is on this PC, not the server.'), t('Try again, or restart TunRay if it keeps failing.'))
   let detail = e.detail?.trim() || undefined
   // The engine repeats the kept server at the start of the detail. The line above already says it.
