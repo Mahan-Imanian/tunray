@@ -589,15 +589,15 @@ async fn only_servers_that_fail_twice_are_removed() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A daemon in VPN mode without the kill switch, whose service starts only while `ok`, after the network changed and
-/// the restart failed. Also counts the starts.
-async fn lost_vpn(tag: &str, server: &Profile, up: &AtomicBool) -> (Arc<Daemon>, std::path::PathBuf, Arc<AtomicBool>, Arc<std::sync::atomic::AtomicUsize>) {
+/// A daemon in VPN mode, whose service starts only while `ok`, after the network changed and the restart failed. Also
+/// lists the servers started.
+async fn lost_vpn(tag: &str, server: &Profile, up: &AtomicBool, kill: bool) -> (Arc<Daemon>, std::path::PathBuf, Arc<AtomicBool>, Arc<std::sync::Mutex<Vec<String>>>) {
     let (daemon, dir) = connected(tag, &[server]).await;
-    let (ok, starts) = (Arc::new(AtomicBool::new(true)), Arc::new(std::sync::atomic::AtomicUsize::new(0)));
-    let (works, count) = (ok.clone(), starts.clone());
+    let (ok, starts) = (Arc::new(AtomicBool::new(true)), Arc::new(std::sync::Mutex::new(Vec::new())));
+    let (works, list) = (ok.clone(), starts.clone());
     *daemon.svc.lock().await = Some(Arc::new(crate::vpnsvc::SvcLink::fake(move |req| match req {
-        vpn_svc::proto::Request::Start { .. } => {
-            count.fetch_add(1, SeqCst);
+        vpn_svc::proto::Request::Start { profile, .. } => {
+            list.lock().unwrap().push(profile.id.clone());
             if works.load(SeqCst) { Ok(serde_json::json!({ "verified_ms": 5 })) } else { Err(anyhow::anyhow!("The server did not answer through Xray")) }
         }
         vpn_svc::proto::Request::Hello => Ok(serde_json::json!({ "version": vpn_svc::proto::PROTOCOL_VERSION, "build": "test", "elevated": true })),
@@ -607,7 +607,7 @@ async fn lost_vpn(tag: &str, server: &Profile, up: &AtomicBool) -> (Arc<Daemon>,
     {
         let mut inner = daemon.inner.lock().await;
         inner.settings.vpn_mode = true;
-        inner.settings.kill_switch = false;
+        inner.settings.kill_switch = kill;
         inner.settings.auto_switch = false;
         inner.vpn_service = "ready";
     }
@@ -615,6 +615,7 @@ async fn lost_vpn(tag: &str, server: &Profile, up: &AtomicBool) -> (Arc<Daemon>,
     assert!(daemon.inner.lock().await.vpn.is_some());
     ok.store(false, SeqCst);
     up.store(false, SeqCst);
+    daemon.set_blocked(kill);
     daemon.recover_connection("after the network changed").await;
     assert_eq!(on(&daemon).await, None);
     (daemon, dir, ok, starts)
@@ -634,12 +635,12 @@ async fn comes_on(daemon: &Daemon, within: u64) -> bool {
 #[tokio::test(flavor = "multi_thread")]
 async fn vpn_mode_comes_back_when_the_internet_returns_late() {
     let (live, up) = server("live", "g", 5).await;
-    let (daemon, dir, ok, starts) = lost_vpn("late", &live, &up).await;
+    let (daemon, dir, ok, starts) = lost_vpn("late", &live, &up, false).await;
     assert!(!daemon.is_idle().await, "the engine still has to reconnect");
-    let before = starts.load(SeqCst);
+    let before = starts.lock().unwrap().len();
     // A start takes apps offline for a moment, so none runs while the server doesn't answer.
     assert!(!comes_on(&daemon, 5).await);
-    assert_eq!(starts.load(SeqCst), before);
+    assert_eq!(starts.lock().unwrap().len(), before);
     ok.store(true, SeqCst);
     up.store(true, SeqCst);
     assert!(comes_on(&daemon, 40).await, "VPN mode stayed off");
@@ -650,30 +651,32 @@ async fn vpn_mode_comes_back_when_the_internet_returns_late() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_disconnect_ends_the_vpn_retries() {
     let (live, up) = server("live", "g", 5).await;
-    let (daemon, dir, ok, starts) = lost_vpn("ends", &live, &up).await;
-    let before = starts.load(SeqCst);
+    let (daemon, dir, ok, starts) = lost_vpn("ends", &live, &up, false).await;
+    let before = starts.lock().unwrap().len();
     assert!(daemon.snapshot().await.conn.retrying && !daemon.is_idle().await);
     daemon.disconnect().await.unwrap();
     assert!(!daemon.snapshot().await.conn.retrying && daemon.is_idle().await);
     ok.store(true, SeqCst);
     up.store(true, SeqCst);
     assert!(!comes_on(&daemon, 16).await);
-    assert_eq!(starts.load(SeqCst), before);
+    assert_eq!(starts.lock().unwrap().len(), before);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 // Connecting to another server, with or without a Disconnect first, leaves no old retry loop in the way of new ones.
 #[tokio::test(flavor = "multi_thread")]
 async fn new_vpn_retries_start_while_old_ones_still_wait() {
-    for (tag, removed, stop) in [("again1", true, true), ("again2", false, true), ("again3", false, false)] {
+    for (tag, removed, stop, kill) in [("again1", true, true, false), ("again2", false, true, false), ("again3", false, false, false), ("again4", false, true, true)] {
         let (old, old_up) = server("old", "g", 5).await;
         let (new, new_up) = server("new", "g", 5).await;
-        let (daemon, dir, ok, _) = lost_vpn(tag, &old, &old_up).await;
+        let (daemon, dir, ok, starts) = lost_vpn(tag, &old, &old_up, kill).await;
         // Long enough for the old retries to be in one of their longer waits.
         tokio::time::sleep(Duration::from_secs(16)).await;
         if stop {
             daemon.disconnect().await.unwrap();
         }
+        daemon.set_blocked(false);
+        starts.lock().unwrap().clear();
         ok.store(true, SeqCst);
         daemon.inner.lock().await.profiles.push(new.clone());
         daemon.user_connects().await;
@@ -683,6 +686,7 @@ async fn new_vpn_retries_start_while_old_ones_still_wait() {
         }
         ok.store(false, SeqCst);
         new_up.store(false, SeqCst);
+        daemon.set_blocked(kill);
         daemon.recover_connection("after the network changed").await;
         assert_eq!(on(&daemon).await, None);
         ok.store(true, SeqCst);
@@ -691,6 +695,7 @@ async fn new_vpn_retries_start_while_old_ones_still_wait() {
         let back = comes_on(&daemon, 60).await;
         assert!(back, "VPN mode stayed off, {tag}");
         assert_eq!(daemon.inner.lock().await.vpn.as_ref().map(|(p, _)| p.id.clone()), Some(new.id.clone()), "{tag}");
+        assert!(starts.lock().unwrap().iter().all(|id| *id == new.id), "the old server was started again, {tag}");
         daemon.disconnect().await.unwrap();
         let _ = std::fs::remove_dir_all(&dir);
     }
