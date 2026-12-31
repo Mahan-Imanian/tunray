@@ -60,9 +60,13 @@ impl Ownership {
         match req {
             Request::Stop | Request::Hold => Some("Another TunRay started VPN mode, so only that one can stop it"),
             // The relay connects as the service, which the block may let through.
-            Request::Start { .. } | Request::SwapServer { .. } | Request::SetRouting { .. } | Request::SetKillSwitch { .. } | Request::DirectTest { .. } | Request::DecoyRelay => {
-                Some("Another TunRay started VPN mode, so only that one can change it")
-            }
+            Request::Start { .. }
+            | Request::SwapServer { .. }
+            | Request::SetRouting { .. }
+            | Request::SetKillSwitch { .. }
+            | Request::DirectTest { .. }
+            | Request::DecoyRelay
+            | Request::TakeOver { .. } => Some("Another TunRay started VPN mode, so only that one can change it"),
             Request::Hello | Request::Status | Request::Traffic | Request::Lookup { .. } | Request::ResetConnections { .. } => None,
         }
     }
@@ -70,7 +74,7 @@ impl Ownership {
     /// A block that stands without a session belongs to the client that asked for it, like a start. Only for a request
     /// that wasn't refused.
     fn take_block(&mut self, me: u64, req: &Request) {
-        if matches!(req, Request::Hold | Request::SetKillSwitch { kill_switch: Some(_) }) {
+        if matches!(req, Request::Hold | Request::SetKillSwitch { kill_switch: Some(_) } | Request::TakeOver { kill_switch: Some(_) }) {
             self.owner = me;
         }
     }
@@ -123,13 +127,14 @@ async fn lookup(names: Vec<String>) -> Value {
     json!({ "found": found, "failed": failed })
 }
 
-async fn handle(ctrl: Arc<Controller>, req: Request, stops_seen: u64) -> (bool, Value) {
+async fn handle(ctrl: Arc<Controller>, req: Request, stops_seen: u64, admin: bool) -> (bool, Value) {
     let r: Result<Value> = async {
         Ok(match req {
             Request::Hello => serde_json::to_value(Hello { version: PROTOCOL_VERSION, build: env!("CARGO_PKG_VERSION").into(), elevated: ctrl.elevated })?,
             Request::Status => serde_json::to_value(ctrl.status())?,
             Request::Stop => serde_json::to_value(ctrl.stop().await)?,
             Request::Hold => serde_json::to_value(ctrl.hold().await)?,
+            Request::TakeOver { kill_switch } => serde_json::to_value(ctrl.take_over(kill_switch, admin, move || STOPS.load(Ordering::SeqCst) != stops_seen).await?)?,
             Request::SetRouting { routing } => {
                 let routing = vpn_svc::proto::validate_routing(&routing).map_err(anyhow::Error::msg)?;
                 ctrl.set_routing(&routing).await?;
@@ -191,7 +196,7 @@ impl Drop for Counted {
     }
 }
 
-async fn serve_client(ctrl: Arc<Controller>, pipe: Pipe, _permit: tokio::sync::OwnedSemaphorePermit) {
+async fn serve_client(ctrl: Arc<Controller>, pipe: Pipe, admin: bool, _permit: tokio::sync::OwnedSemaphorePermit) {
     let me = NEXT_CLIENT.fetch_add(1, Ordering::Relaxed);
     let _counted = Counted::new(ctrl.clone(), me);
     let (read, mut write) = tokio::io::split(pipe);
@@ -278,7 +283,7 @@ async fn serve_client(ctrl: Arc<Controller>, pipe: Pipe, _permit: tokio::sync::O
         }
         tokio::spawn(async move {
             let _starting = starting;
-            let (ok, data) = handle(c, msg.req, stops_seen).await;
+            let (ok, data) = handle(c, msg.req, stops_seen, admin).await;
             if let Ok(s) = serde_json::to_string(&ServerMessage::Reply { id: msg.id, ok, data }) {
                 let _ = tx.send(s).await;
             }
@@ -329,7 +334,11 @@ pub async fn run(ctrl: Arc<Controller>, cancel: CancellationToken, idle_exit: bo
                     continue;
                 }
                 if let Ok(permit) = slots.clone().try_acquire_owned() {
-                    tokio::spawn(serve_client(ctrl.clone(), pipe, permit));
+                    #[cfg(target_os = "linux")]
+                    let admin = uid.is_ok_and(crate::takeover::is_admin);
+                    #[cfg(not(target_os = "linux"))]
+                    let admin = false;
+                    tokio::spawn(serve_client(ctrl.clone(), pipe, admin, permit));
                 }
             }
         }
@@ -361,7 +370,7 @@ pub async fn run(ctrl: Arc<Controller>, cancel: CancellationToken, idle_exit: bo
                     continue;
                 }
                 match slots.clone().try_acquire_owned() {
-                    Ok(permit) => { tokio::spawn(serve_client(ctrl.clone(), connected, permit)); }
+                    Ok(permit) => { tokio::spawn(serve_client(ctrl.clone(), connected, false, permit)); }
                     Err(_) => drop(connected),
                 }
             }

@@ -651,6 +651,34 @@ impl Controller {
         Ok(self.status())
     }
 
+    /// Disconnects the other VPNs that take all traffic, with the block up first when there's one to keep. If one of
+    /// them can't go, all stay on.
+    pub async fn take_over(&self, opts: Option<vpn_svc::proto::KillOptions>, admin: bool, stopped: impl Fn() -> bool) -> Result<vpn_svc::proto::TakenOver> {
+        use crate::takeover;
+        let slot = self.session.lock().await;
+        if slot.is_some() {
+            bail!("VPN mode is on already");
+        }
+        let found = tokio::task::spawn_blocking(takeover::find).await?;
+        let names: Vec<String> = found.iter().map(|o| o.label.clone()).collect();
+        if !admin || !found.iter().all(takeover::Other::can_end) {
+            return Ok(vpn_svc::proto::TakenOver { off: Vec::new(), left: names });
+        }
+        if found.is_empty() || stopped() {
+            return Ok(Default::default());
+        }
+        let was = self.kill().engaged();
+        if opts.is_some() {
+            self.engage_beside(opts).await?;
+        }
+        let left = tokio::task::spawn_blocking(move || takeover::end(&found)).await?;
+        // The VPN that stayed would have no internet behind the block.
+        if !left.is_empty() && opts.is_some() && !was {
+            let _ = self.kill_event(SessionEvent::Stop);
+        }
+        Ok(vpn_svc::proto::TakenOver { off: names.into_iter().filter(|n| !left.contains(n)).collect(), left })
+    }
+
     /// Opens the kill switch for one server's addresses for a while, or closes it again.
     pub fn direct_test(&self, test: Option<(Vec<std::net::IpAddr>, u32)>) -> Result<()> {
         let now = std::time::Instant::now();
@@ -916,18 +944,21 @@ impl Controller {
     }
 
     async fn engage(&self, opts: Option<vpn_svc::proto::KillOptions>, chained: bool) -> Result<()> {
+        if opts.is_some() {
+            let other = tokio::task::spawn_blocking(|| netenv::adapters().ok().as_deref().and_then(netenv::other_vpn)).await.unwrap_or_default();
+            if let Some(why) = crate::killswitch::refusal(chained, other.as_deref()) {
+                bail!("{why}");
+            }
+        }
+        self.engage_beside(opts).await
+    }
+
+    /// `engage`, also while another VPN is connected. Only for one that is about to go.
+    async fn engage_beside(&self, opts: Option<vpn_svc::proto::KillOptions>) -> Result<()> {
         let Some(opts) = opts else {
             return self.kill_event(SessionEvent::Start(None));
         };
-        let (other, luids) = tokio::task::spawn_blocking(|| {
-            let list = netenv::adapters().ok();
-            (list.as_deref().and_then(netenv::other_vpn), own_luids())
-        })
-        .await
-        .unwrap_or_default();
-        if let Some(why) = crate::killswitch::refusal(chained, other.as_deref()) {
-            bail!("{why}");
-        }
+        let luids = tokio::task::spawn_blocking(own_luids).await.unwrap_or_default();
         // A running session's adapter is let through from the first filter on.
         if let Some(l) = luids {
             let r = self.kill().set_tunnels(l);
