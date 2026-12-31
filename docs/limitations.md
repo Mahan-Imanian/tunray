@@ -84,5 +84,5 @@ What TunRay can't do yet, and what hasn't been tried outside a test setup.
   be removed if the internet drops during both tries.
 - **With the kill switch off, apps go online without the VPN while VPN mode is
   off.** After sleep or a network change TunRay keeps trying to turn it back on.
-  If VPN mode stops by itself while it's running, TunRay tells you and waits for
+  They can also go outside it for a moment while it restarts. If VPN mode stops by itself while it's running, TunRay tells you and waits for
   you to connect again.
