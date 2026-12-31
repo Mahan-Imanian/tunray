@@ -38,6 +38,8 @@ const TEXT: &[(&str, &str)] = &[
     ("switched_body", "Still connected · {mode}{ms}"),
     ("disconnected", "TunRay disconnected"),
     ("disconnected_body", "Traffic now goes out directly, without the VPN."),
+    ("retrying", "TunRay is reconnecting"),
+    ("retrying_body", "VPN mode stopped, and traffic goes out directly until it's back."),
     ("blocking", "TunRay is blocking traffic"),
     ("blocking_body", "The kill switch blocks traffic until VPN mode runs again or you disconnect."),
     ("failed", "{name} didn't connect"),

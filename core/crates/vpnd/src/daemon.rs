@@ -5632,7 +5632,16 @@ impl Daemon {
                             });
                             self.retry_vpn(true, p.id.clone());
                         } else {
+                            // The user didn't end it: a disconnect takes the session away before the service stops it.
+                            self.keep_vpn.store(true, std::sync::atomic::Ordering::SeqCst);
+                            self.push_log("error", "app", format!("VPN mode stopped: {error}"));
                             self.notice_full("error", "VPN mode stopped", Some(error.clone()), None, None, cause_of(&error));
+                            if self.inner.lock().await.settings.kill_switch {
+                                // The block went with the session. A start puts it back before anything else, so it runs at once.
+                                self.queue(p.id.clone()).await;
+                                return;
+                            }
+                            self.retry_vpn(false, p.id.clone());
                         }
                         self.broadcast_state().await;
                     }

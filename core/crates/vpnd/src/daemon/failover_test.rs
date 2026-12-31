@@ -700,3 +700,35 @@ async fn new_vpn_retries_start_while_old_ones_still_wait() {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+// Another program can end the session in the service, which lifts the kill switch's block too.
+#[tokio::test(flavor = "multi_thread")]
+async fn vpn_mode_comes_back_after_it_ends_by_itself() {
+    for (tag, kill) in [("ended1", true), ("ended2", false)] {
+        let (live, up) = server("live", "g", 5).await;
+        let (daemon, dir, ok, starts) = lost_vpn(tag, &live, &up, kill).await;
+        ok.store(true, SeqCst);
+        up.store(true, SeqCst);
+        assert!(comes_on(&daemon, 60).await);
+        daemon.set_blocked(false);
+        // The retries that brought it back have to be over.
+        tokio::time::sleep(Duration::from_secs(17)).await;
+        starts.lock().unwrap().clear();
+        daemon.on_svc_event(vpn_svc::proto::Event::Status { status: Default::default() }).await;
+        if kill {
+            // Asked for at once. Only the running app works through the queue, so this does its part.
+            let queued = daemon.inner.lock().await.queued.take();
+            assert_eq!(queued.as_ref(), Some(&live.id));
+            assert!(!daemon.snapshot().await.conn.retrying);
+            daemon.connect(live.id.clone(), false).await.unwrap();
+        }
+        let end = std::time::Instant::now() + Duration::from_secs(30);
+        while starts.lock().unwrap().is_empty() && std::time::Instant::now() < end {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert_eq!(starts.lock().unwrap().first(), Some(&live.id), "kill switch: {kill}");
+        assert!(comes_on(&daemon, 30).await, "kill switch: {kill}");
+        daemon.disconnect().await.unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

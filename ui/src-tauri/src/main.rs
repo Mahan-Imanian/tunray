@@ -52,6 +52,10 @@ fn on_state(app: &AppHandle, snap: &Value) {
     tray::on_snapshot(app, snap);
     let c = tray::Conn::from_snapshot(snap);
     let (on, blocked) = (c.on, c.blocked);
+    // What it ends in is the news.
+    if c.connecting {
+        return;
+    }
     let server = c.live_name().map(String::from);
     let now = Shown { on, server: server.clone(), blocked };
     let before = {
@@ -84,6 +88,7 @@ fn on_state(app: &AppHandle, snap: &Value) {
     match (before.on, on) {
         (false, true) => notify(app, &l.fill("connected", &[("name", &name)]), &body("connected_body")),
         (true, true) => notify(app, &l.fill("switched", &[("name", &name)]), &body("switched_body")),
+        (true, false) if c.retrying => notify(app, l.get("retrying"), l.get("retrying_body")),
         (true, false) => notify(app, l.get("disconnected"), l.get("disconnected_body")),
         (false, false) => {}
     }

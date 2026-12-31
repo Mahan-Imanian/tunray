@@ -809,6 +809,8 @@ const dict: Record<string, string> = {
   "Switched to {name}": "Переключено на {name}",
   "Still protected · {mode}{ms}": "Защита сохраняется · {mode}{ms}",
   "TunRay disconnected": "TunRay отключён",
+  "TunRay is reconnecting": "TunRay переподключается",
+  "VPN mode stopped, and traffic goes out directly until it's back.": "Режим VPN остановился, и до его возвращения трафик идёт напрямую.",
   "Traffic now goes out directly, without the VPN.": "Теперь трафик идёт напрямую, без VPN.",
   "TunRay is blocking traffic": "TunRay блокирует трафик",
   "The kill switch blocks traffic until VPN mode runs again or you disconnect.": "Kill switch блокирует трафик, пока режим VPN снова не заработает или вы не отключитесь.",
