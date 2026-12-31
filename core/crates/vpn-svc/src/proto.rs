@@ -14,7 +14,7 @@ use vpn_core::model::{Protocol, Security, Transport};
 use vpn_core::routing::Routing;
 
 /// Raised with each change an older service would refuse. The engine reads it from Hello before it sends new fields.
-pub const PROTOCOL_VERSION: u32 = 11;
+pub const PROTOCOL_VERSION: u32 = 12;
 /// The first version that takes `kill_switch` in Start and answers Lookup.
 pub const KILL_SWITCH_VERSION: u32 = 2;
 /// The first version that takes `fragment` in Start.
@@ -35,6 +35,8 @@ pub const DIRECT_TEST_VERSION: u32 = 9;
 pub const DECOY_VERSION: u32 = 10;
 /// The first version that answers DecoyRelay.
 pub const DECOY_RELAY_VERSION: u32 = 11;
+/// The first version that turns the kill switch on with no session running, and that takes Hold.
+pub const HOLD_BLOCK_VERSION: u32 = 12;
 
 /// Longest request line accepted. A profile with every field filled is a few KB.
 pub const MAX_LINE: usize = 256 * 1024;
@@ -151,7 +153,8 @@ pub enum Request {
         #[serde(default)]
         reset: bool,
     },
-    /// Turns the kill switch on, changes it or turns it off for the running session. Needs SWAP_VERSION.
+    /// Turns the kill switch on, changes it or turns it off for the running session. Needs SWAP_VERSION. From
+    /// HOLD_BLOCK_VERSION on it also turns it on without a session, which blocks traffic until a Start or a Stop.
     SetKillSwitch {
         #[serde(default)]
         kill_switch: Option<KillOptions>,
@@ -172,6 +175,8 @@ pub enum Request {
         #[serde(default)]
         keep: Vec<u16>,
     },
+    /// Ends VPN mode like Stop, but leaves the kill switch's block on. Needs HOLD_BLOCK_VERSION.
+    Hold,
     /// Looks server names up from the service. While the kill switch blocks traffic, Windows' own resolver can't
     /// reach the network, and the service still can. Needs KILL_SWITCH_VERSION.
     Lookup {

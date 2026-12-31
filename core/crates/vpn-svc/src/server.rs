@@ -44,7 +44,8 @@ fn ownership() -> std::sync::MutexGuard<'static, Ownership> {
 struct Ownership {
     /// The clients with the pipe open.
     clients: BTreeSet<u64>,
-    /// The client whose Start was accepted last. It counts for as long as it has the pipe open.
+    /// The client whose Start, or block without a session, was accepted last. It counts for as long as it has the pipe
+    /// open.
     owner: u64,
     /// Accepted starts still under way. The status may not show them yet.
     starts: usize,
@@ -57,12 +58,20 @@ impl Ownership {
             return None;
         }
         match req {
-            Request::Stop => Some("Another TunRay started VPN mode, so only that one can stop it"),
+            Request::Stop | Request::Hold => Some("Another TunRay started VPN mode, so only that one can stop it"),
             // The relay connects as the service, which the block may let through.
             Request::Start { .. } | Request::SwapServer { .. } | Request::SetRouting { .. } | Request::SetKillSwitch { .. } | Request::DirectTest { .. } | Request::DecoyRelay => {
                 Some("Another TunRay started VPN mode, so only that one can change it")
             }
             Request::Hello | Request::Status | Request::Traffic | Request::Lookup { .. } | Request::ResetConnections { .. } => None,
+        }
+    }
+
+    /// A block that stands without a session belongs to the client that asked for it, like a start. Only for a request
+    /// that wasn't refused.
+    fn take_block(&mut self, me: u64, req: &Request) {
+        if matches!(req, Request::Hold | Request::SetKillSwitch { kill_switch: Some(_) }) {
+            self.owner = me;
         }
     }
 }
@@ -120,6 +129,7 @@ async fn handle(ctrl: Arc<Controller>, req: Request, stops_seen: u64) -> (bool, 
             Request::Hello => serde_json::to_value(Hello { version: PROTOCOL_VERSION, build: env!("CARGO_PKG_VERSION").into(), elevated: ctrl.elevated })?,
             Request::Status => serde_json::to_value(ctrl.status())?,
             Request::Stop => serde_json::to_value(ctrl.stop().await)?,
+            Request::Hold => serde_json::to_value(ctrl.hold().await)?,
             Request::SetRouting { routing } => {
                 let routing = vpn_svc::proto::validate_routing(&routing).map_err(anyhow::Error::msg)?;
                 ctrl.set_routing(&routing).await?;
@@ -244,7 +254,10 @@ async fn serve_client(ctrl: Arc<Controller>, pipe: Pipe, _permit: tokio::sync::O
             let mut own = ownership();
             match own.refuse(me, &msg.req, busy) {
                 Some(why) => (Some(why), None),
-                None => (None, Starting::accept(&mut own, me, &msg.req)),
+                None => {
+                    own.take_block(me, &msg.req);
+                    (None, Starting::accept(&mut own, me, &msg.req))
+                }
             }
         };
         if let Some(why) = refused {
@@ -381,6 +394,7 @@ mod tests {
     fn only_the_app_that_started_vpn_mode_changes_it() {
         let changes = [
             request(json!({ "type": "stop" })),
+            request(json!({ "type": "hold" })),
             start(443),
             start(0),
             request(json!({ "type": "set_kill_switch", "kill_switch": null })),
@@ -400,6 +414,29 @@ mod tests {
         for r in &reads {
             assert!(owned(1, &[1, 2]).refuse(2, r, true).is_none());
         }
+    }
+
+    #[test]
+    fn a_block_without_a_session_belongs_to_the_client_that_asked() {
+        let on = request(json!({ "type": "set_kill_switch", "kill_switch": { "allow_lan": true } }));
+        let off = request(json!({ "type": "set_kill_switch", "kill_switch": null }));
+        for ask in [&on, &Request::Hold] {
+            // The engine that owned the session crashed, and this is the next one.
+            let mut own = owned(1, &[2, 3]);
+            assert!(own.refuse(2, ask, true).is_none());
+            own.take_block(2, ask);
+            for r in [&Request::Stop, &off, &on, &start(443)] {
+                assert!(own.refuse(3, r, true).is_some(), "another program");
+                assert!(own.refuse(2, r, true).is_none(), "its own Disconnect");
+            }
+            own.clients.remove(&2);
+            for r in [&Request::Stop, &off, &on, &start(443)] {
+                assert!(own.refuse(3, r, true).is_none(), "a new engine after a crash or an update");
+            }
+        }
+        let mut own = owned(1, &[1, 2]);
+        own.take_block(2, &off);
+        assert_eq!(own.owner, 1);
     }
 
     #[test]

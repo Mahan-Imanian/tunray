@@ -633,14 +633,19 @@ impl Controller {
         Ok(st)
     }
 
-    /// Turns the kill switch on, changes it or turns it off while a session runs.
+    /// Turns the kill switch on, changes it or turns it off while a session runs. Without one it can only be turned
+    /// on, so a block isn't lifted by anything but a Stop.
     pub async fn set_kill_switch(&self, opts: Option<vpn_svc::proto::KillOptions>) -> Result<Status> {
         let slot = self.session.lock().await;
-        let Some(s) = slot.as_ref() else { bail!("VPN mode isn't on") };
-        let chained = s.engine.xray().is_some_and(|x| {
-            let cfg = x.handle().config();
-            cfg["inbounds"].as_array().into_iter().flatten().any(|i| i["tag"] == "in-tun" && i["settings"]["autoOutboundsInterface"].as_str().is_some_and(|n| n != "auto"))
-        }) && !matches!(s.engine, Engine::Fronted(..));
+        if slot.is_none() && opts.is_none() {
+            bail!("VPN mode isn't on");
+        }
+        let chained = slot.as_ref().is_some_and(|s| {
+            s.engine.xray().is_some_and(|x| {
+                let cfg = x.handle().config();
+                cfg["inbounds"].as_array().into_iter().flatten().any(|i| i["tag"] == "in-tun" && i["settings"]["autoOutboundsInterface"].as_str().is_some_and(|n| n != "auto"))
+            }) && !matches!(s.engine, Engine::Fronted(..))
+        });
         self.engage(opts, chained).await?;
         self.refresh_tunnels();
         Ok(self.status())
@@ -659,6 +664,15 @@ impl Controller {
     }
 
     pub async fn stop(&self) -> Status {
+        self.end(SessionEvent::Stop).await
+    }
+
+    /// `stop`, with the kill switch's block left on.
+    pub async fn hold(&self) -> Status {
+        self.end(SessionEvent::GaveUp).await
+    }
+
+    async fn end(&self, ev: SessionEvent) -> Status {
         self.stopping.fetch_add(1, Ordering::SeqCst);
         self.starting.lock().unwrap_or_else(|e| e.into_inner()).cancel();
         let mut slot = self.session.lock().await;
@@ -669,7 +683,7 @@ impl Controller {
             self.set_status(Status::default());
         }
         // After the session's adapter is gone, so its traffic never leaves another way in between.
-        let _ = self.kill_event(SessionEvent::Stop);
+        let _ = self.kill_event(ev);
         self.stopping.fetch_sub(1, Ordering::SeqCst);
         if stopped && !cfg!(test) {
             // The next connect then doesn't wait for it.
@@ -2366,6 +2380,26 @@ mod tests {
         assert!(!c.stop().await.blocking);
         while let Ok(super::Event::Status { status }) = events.try_recv() {
             assert!(!status.blocking);
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn the_block_holds_without_a_session_until_a_stop() {
+        use crate::killswitch::{Accept, KillSwitch};
+        let dir = std::env::temp_dir().join(format!("tunray-svc-hold-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let c = super::Controller::new(Ok(dir.clone()));
+        *c.kill() = KillSwitch::new(Box::new(Accept));
+        match c.set_kill_switch(Some(vpn_svc::proto::KillOptions { allow_lan: true })).await {
+            Ok(st) => {
+                assert!(st.blocking && !st.running);
+                assert!(c.set_kill_switch(None).await.is_err(), "only a Stop lifts it");
+                assert!(c.hold().await.blocking && c.status().blocking);
+                assert!(!c.stop().await.blocking);
+            }
+            // Another VPN on the computer that runs the test.
+            Err(e) => assert!(e.to_string().contains(vpn_svc::proto::KILL_SWITCH_OTHER_VPN), "{e:#}"),
         }
         let _ = std::fs::remove_dir_all(dir);
     }
