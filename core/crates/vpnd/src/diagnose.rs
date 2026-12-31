@@ -14,14 +14,22 @@ pub enum Diagnosis {
     Filtered,
     /// The internet works directly, so the server itself is blocked or offline.
     Server,
+    /// The internet works, and something else answered the server's TLS hello. Most likely the network blocks its name.
+    NameBlocked,
 }
 
 impl Diagnosis {
+    /// With what the server's own test heard in place of its TLS hello. Without internet that can't be the reason.
+    pub fn with_heard(self, heard: bool) -> Self {
+        if heard && self != Diagnosis::Offline { Diagnosis::NameBlocked } else { self }
+    }
+
     pub fn code(self) -> &'static str {
         match self {
             Diagnosis::Offline => "offline",
             Diagnosis::Filtered => "filtered",
             Diagnosis::Server => "server",
+            Diagnosis::NameBlocked => "name_blocked",
         }
     }
 }
