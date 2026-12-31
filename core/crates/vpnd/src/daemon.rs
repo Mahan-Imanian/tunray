@@ -1151,6 +1151,7 @@ mod patience;
 #[cfg(test)]
 mod speed_of_tests;
 mod switching;
+mod udp;
 mod warp_ip;
 mod warp_scout;
 mod warp_setup;
@@ -4255,8 +4256,10 @@ impl Daemon {
             let inner = self.inner.lock().await;
             let judge = self.judge(&inner, Some(&current));
             let (allowed, barred) = self.allowed(&inner, &judge, &current.id);
+            let needs = |p: &Profile| udp::needs_udp(&inner.with_entry(p));
+            let udp = crate::resilience::Udp { needs: &needs, gone: inner.udp_gone() };
             let racers = match self.tried.lock() {
-                Ok(mut tried) => crate::resilience::next_racers(&current, &allowed, &last_tests(&inner.results), &mut tried, FAILOVER_RACERS),
+                Ok(mut tried) => crate::resilience::next_racers(&current, &allowed, &last_tests(&inner.results), &mut tried, &udp, FAILOVER_RACERS),
                 Err(_) => Default::default(),
             };
             (racers, inner.vpn.is_some(), inner.settings.probe_url.clone(), shaping(&inner.settings), judge, barred, self.country_url(&inner))
@@ -4463,7 +4466,9 @@ impl Daemon {
         let racers = {
             let inner = self.inner.lock().await;
             let allowed = self.allowed(&inner, &self.judge(&inner, Some(&current)), &current.id).0;
-            crate::resilience::next_racers(&current, &allowed, &last_tests(&inner.results), &mut Default::default(), FAILOVER_RACERS)
+            let needs = |p: &Profile| udp::needs_udp(&inner.with_entry(p));
+            let udp = crate::resilience::Udp { needs: &needs, gone: inner.udp_gone() };
+            crate::resilience::next_racers(&current, &allowed, &last_tests(&inner.results), &mut Default::default(), &udp, FAILOVER_RACERS)
         };
         // Half the names at most go to the group, so other groups' servers can still be reached when it's down as a whole.
         let max = vpn_svc::proto::MAX_LOOKUP_NAMES;
@@ -5650,6 +5655,7 @@ impl Daemon {
             let detail = "It couldn't start again, so apps go online without the VPN. TunRay keeps trying to turn it back on.";
             self.notice_full("error", "VPN mode is off", Some(detail.into()), Some("vpn_retrying"), name, None);
         }
+        let mut tried = Default::default();
         for round in 0u32.. {
             tokio::select! {
                 biased;
@@ -5663,13 +5669,13 @@ impl Daemon {
                 let inner = self.inner.lock().await;
                 let dropped = inner.profiles.iter().find(|p| p.id == id)?;
                 let judge = self.judge(&inner, Some(dropped));
-                let allowed: Vec<Profile> = inner.profiles.iter().filter(|p| p.id != id && judge.untested(p)).cloned().collect();
-                let mut order = if inner.settings.auto_switch { crate::resilience::fallback_order(dropped, &allowed, &last_tests(&inner.results), 4) } else { vec![id.clone()] };
-                let names: HashMap<String, Profile> = inner.profiles.iter().map(|p| (p.id.clone(), p.clone())).collect();
+                let needs = |p: &Profile| udp::needs_udp(&inner.with_entry(p));
+                let udp = crate::resilience::Udp { needs: &needs, gone: inner.udp_gone() };
                 // Only the group in the first round: the drop may have been a short one.
-                if round == 0 {
-                    order.retain(|c| names.get(c).is_some_and(|p| p.group == dropped.group));
-                }
+                let near = |p: &Profile| round > 0 || udp.gone || p.group == dropped.group;
+                let allowed: Vec<Profile> = inner.profiles.iter().filter(|p| p.id != id && near(p) && judge.untested(p)).cloned().collect();
+                let order = if inner.settings.auto_switch { crate::resilience::fallback_order(dropped, &allowed, &last_tests(&inner.results), &mut tried, &udp, 4) } else { vec![id.clone()] };
+                let names: HashMap<String, Profile> = inner.profiles.iter().map(|p| (p.id.clone(), p.clone())).collect();
                 (order, names)
             };
             let order = if blocked { order } else { self.answering(order, &names).await };

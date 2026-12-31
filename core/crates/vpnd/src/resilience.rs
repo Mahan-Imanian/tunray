@@ -3,7 +3,7 @@
 //! Decisions for keeping a connection alive without the user: what to try when the server stops
 //! answering, and how to notice that the PC slept or the network changed.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use vpn_core::model::{Profile, Protocol, Security};
@@ -11,18 +11,72 @@ use vpn_core::model::{Profile, Protocol, Security};
 use vpn_core::netenv::Adapter;
 use vpn_core::xray::stats::Counters;
 
-/// Servers to try one after another: the same one first (after sleep or a network change a fresh connection usually
-/// fixes it), then its group. The last place goes to the best server of another group, so a group that is down as a
-/// whole doesn't hold the connection back.
-pub fn fallback_order(current: &Profile, all: &[Profile], last: &HashMap<String, Option<u32>>, max: usize) -> Vec<String> {
-    let (group, other): (Vec<Profile>, Vec<Profile>) = failover_candidates(current, all, last, usize::MAX).into_iter().partition(|p| p.group == current.group);
-    let rest = max.saturating_sub(1);
-    let from_group = if other.is_empty() { rest } else { rest.saturating_sub(1) };
-    let mut order = vec![current.id.clone()];
-    order.extend(group.into_iter().take(from_group).map(|p| p.id));
-    let left = max.saturating_sub(order.len());
-    order.extend(other.into_iter().take(left).map(|p| p.id));
+/// What a retry knows about UDP on this network.
+pub struct Udp<'a> {
+    /// Whether a server can't be reached without it.
+    pub needs: &'a dyn Fn(&Profile) -> bool,
+    /// All of it seems to disappear here, while TCP works.
+    pub gone: bool,
+}
+
+/// Servers to try one after another in one round: the same one first (after sleep or a network change a fresh connection
+/// usually fixes it), then its group. The last place goes to the best server of another group, so a group that is down
+/// as a whole doesn't hold the connection back. After a server over UDP, one over TCP comes next, as the network may have
+/// stopped passing UDP. Each round goes on with servers not in `tried`, until all of them had a turn.
+pub fn fallback_order(current: &Profile, all: &[Profile], last: &HashMap<String, Option<u32>>, tried: &mut HashSet<String>, udp: &Udp, max: usize) -> Vec<String> {
+    let by_udp = (udp.needs)(current);
+    let mut list = failover_candidates(current, all, last, usize::MAX);
+    if by_udp && list.iter().all(|p| (udp.needs)(p)) {
+        list.extend(over_tcp_elsewhere(current, all, udp));
+    }
+    if list.iter().all(|p| tried.contains(&p.id)) {
+        tried.clear();
+    }
+    list.retain(|p| !tried.contains(&p.id));
+    if udp.gone {
+        list.sort_by_key(|p| (udp.needs)(p));
+    }
+    let places = max.saturating_sub(1);
+    let mut next: Vec<Profile> = Vec::new();
+    if places > 0
+        && by_udp
+        && let Some(n) = list.iter().position(|p| !(udp.needs)(p))
+    {
+        next.push(list.remove(n));
+    }
+    let away = (places > next.len()).then(|| list.iter().position(|p| p.group != current.group)).flatten().map(|n| list.remove(n));
+    let left = places - next.len() - usize::from(away.is_some());
+    next.extend(list.into_iter().take(left));
+    next.extend(away);
+    if udp.gone {
+        next.sort_by_key(|p| (udp.needs)(p));
+    }
+    tried.extend(next.iter().map(|p| p.id.clone()));
+    let mut order: Vec<String> = next.into_iter().map(|p| p.id).collect();
+    order.insert(if by_udp && udp.gone { order.len() } else { 0 }, current.id.clone());
     order
+}
+
+/// Servers over TCP in other groups that failed or were never tested. Too unsure for any other recovery, but better than
+/// nothing when every likelier server needs UDP.
+pub fn over_tcp_elsewhere(current: &Profile, all: &[Profile], udp: &Udp) -> Vec<Profile> {
+    all.iter().filter(|p| p.group != current.group && !matches!(p.protocol, Protocol::OpenVpn { .. }) && !(udp.needs)(p)).cloned().collect()
+}
+
+/// The first `max` of `list`, with up to half the places kept for servers over TCP, so a long list of UDP servers can't
+/// push them all out. The order stays.
+pub fn first_of(list: Vec<Profile>, udp: &Udp, max: usize) -> Vec<Profile> {
+    let tcp = list.iter().filter(|p| !(udp.needs)(p)).count();
+    let mut for_tcp = tcp.min(max / 2);
+    let mut open = max - for_tcp;
+    list.into_iter()
+        .filter(|p| {
+            let place = if !(udp.needs)(p) && for_tcp > 0 { &mut for_tcp } else { &mut open };
+            let free = *place > 0;
+            *place = place.saturating_sub(1);
+            free
+        })
+        .collect()
 }
 
 /// The same account and the same TLS name or REALITY key: most likely the same provider's server at another address,
@@ -147,14 +201,14 @@ pub struct Racers {
 /// The servers one round tests: every server of the live one's group and every working server of other groups, at
 /// most `max` of each. A longer list takes turns: `tried` had theirs in earlier rounds and wait until the rest of their
 /// kind had theirs too.
-pub fn next_racers(current: &Profile, all: &[Profile], last: &HashMap<String, Option<u32>>, tried: &mut std::collections::HashSet<String>, max: usize) -> Racers {
+pub fn next_racers(current: &Profile, all: &[Profile], last: &HashMap<String, Option<u32>>, tried: &mut HashSet<String>, udp: &Udp, max: usize) -> Racers {
     let (group, away): (Vec<Profile>, Vec<Profile>) = failover_candidates(current, all, last, usize::MAX).into_iter().partition(|p| p.group == current.group);
     let left_out = group.len().saturating_sub(max);
     let mut turn = |list: Vec<Profile>| {
         if list.len() <= max || list.iter().all(|p| tried.contains(&p.id)) {
             tried.retain(|id| !list.iter().any(|p| p.id == *id));
         }
-        let next: Vec<Profile> = list.into_iter().filter(|p| !tried.contains(&p.id)).take(max).collect();
+        let next = first_of(list.into_iter().filter(|p| !tried.contains(&p.id)).collect(), udp, max);
         tried.extend(next.iter().map(|p| p.id.clone()));
         next
     };
@@ -310,6 +364,10 @@ mod tests {
     use super::*;
     use std::net::Ipv4Addr;
 
+    const NO_UDP: Udp = Udp { needs: &|_| false, gone: false };
+    /// Servers whose id starts with "u" need UDP.
+    const U: &dyn Fn(&Profile) -> bool = &|p| p.id.starts_with('u');
+
     fn adapter(name: &str, up: bool, ip: [u8; 4], if_type: u32) -> Adapter {
         Adapter { luid: 0, name: name.into(), description: String::new(), if_type, up, ipv4: vec![(Ipv4Addr::from(ip), 24)], ipv6: Vec::new(), dialup_vpn: false }
     }
@@ -326,12 +384,12 @@ mod tests {
             link("dead", "d.example.com", "g"),
         ];
         let last: HashMap<String, Option<u32>> = [("away", Some(50)), ("slow", Some(900)), ("fast", Some(300)), ("dead", None)].into_iter().map(|(k, v)| (k.to_string(), v)).collect();
-        assert_eq!(fallback_order(&live, &all, &last, 4), ["live", "fast", "slow", "away"], "the group first, and one place for another group");
-        assert_eq!(fallback_order(&live, &all, &last, 3), ["live", "fast", "away"]);
-        assert_eq!(fallback_order(&live, &all, &last, 10), ["live", "fast", "slow", "untested", "dead", "away"]);
-        assert_eq!(fallback_order(&live, &all[..2], &last, 4), ["live", "away"], "nothing else in the group");
-        assert_eq!(fallback_order(&live, &all[2..], &last, 3), ["live", "fast", "slow"], "no other group");
-        assert_eq!(fallback_order(&live, &[], &HashMap::new(), 4), ["live"]);
+        assert_eq!(fallback_order(&live, &all, &last, &mut Default::default(), &NO_UDP, 4), ["live", "fast", "slow", "away"], "the group first, and one place for another group");
+        assert_eq!(fallback_order(&live, &all, &last, &mut Default::default(), &NO_UDP, 3), ["live", "fast", "away"]);
+        assert_eq!(fallback_order(&live, &all, &last, &mut Default::default(), &NO_UDP, 10), ["live", "fast", "slow", "untested", "dead", "away"]);
+        assert_eq!(fallback_order(&live, &all[..2], &last, &mut Default::default(), &NO_UDP, 4), ["live", "away"], "nothing else in the group");
+        assert_eq!(fallback_order(&live, &all[2..], &last, &mut Default::default(), &NO_UDP, 3), ["live", "fast", "slow"], "no other group");
+        assert_eq!(fallback_order(&live, &[], &HashMap::new(), &mut Default::default(), &NO_UDP, 4), ["live"]);
     }
 
     #[test]
@@ -340,12 +398,46 @@ mod tests {
         let live = link("live", "cdn.example.com", "g");
         let all = vec![live.clone(), link("warp", "w.example.com", "warp"), link("b", "b.example.com", "g"), link("c", "c.example.com", "g")];
         let last: HashMap<String, Option<u32>> = [("live", None), ("b", None), ("c", None), ("warp", Some(70))].into_iter().map(|(k, v)| (k.to_string(), v)).collect();
-        assert_eq!(fallback_order(&live, &all, &last, 4), ["live", "b", "c", "warp"]);
+        assert_eq!(fallback_order(&live, &all, &last, &mut Default::default(), &NO_UDP, 4), ["live", "b", "c", "warp"]);
         let mut tried = Default::default();
         for _ in 0..3 {
-            let r = next_racers(&live, &all, &last, &mut tried, 5);
+            let r = next_racers(&live, &all, &last, &mut tried, &NO_UDP, 5);
             assert_eq!((ids(&r.group), ids(&r.away), r.left_out), (vec!["b", "c"], vec!["warp"], 0), "a small group is tested in full every round");
         }
+    }
+
+    #[test]
+    fn a_dropped_udp_server_is_followed_by_one_over_tcp() {
+        let live = link("u-live", "cdn.example.com", "g");
+        let mut all = vec![live.clone()];
+        all.extend((0..6).map(|i| link(&format!("u{i}"), &format!("u{i}.example.com"), "g")));
+        all.extend([link("t", "t.example.com", "g"), link("w", "w.example.com", "warp"), link("x", "x.example.com", "h")]);
+        let last: HashMap<String, Option<u32>> = (0..6).map(|i| (format!("u{i}"), Some(100 + i))).chain([("t".to_string(), Some(900)), ("w".to_string(), Some(80))]).collect();
+        let mut tried = Default::default();
+        let mut round = |gone| fallback_order(&live, &all, &last, &mut tried, &Udp { needs: U, gone }, 4);
+        assert_eq!(round(false), ["u-live", "t", "u0", "w"]);
+        assert_eq!(round(false), ["u-live", "u1", "u2", "u3"], "the next round goes on with the others");
+        assert_eq!(round(false), ["u-live", "u4", "u5"]);
+        assert_eq!(round(true), ["t", "w", "u0", "u-live"], "all had a turn, and the dropped one can't answer without UDP");
+
+        let only = [live.clone(), link("u0", "u0.example.com", "g"), link("x", "x.example.com", "h")];
+        let order = |all: &[Profile]| fallback_order(&live, all, &HashMap::new(), &mut Default::default(), &Udp { needs: U, gone: false }, 4);
+        assert_eq!(order(&only), ["u-live", "x", "u0"], "an untested one elsewhere is all there is over TCP");
+        assert_eq!(order(&only[..2]), ["u-live", "u0"]);
+    }
+
+    #[test]
+    fn many_udp_servers_leave_places_for_tcp() {
+        let list = |udp: usize, tcp: usize| -> Vec<Profile> {
+            (0..udp).map(|i| link(&format!("u{i}"), &format!("u{i}.example.com"), "g")).chain((0..tcp).map(|i| link(&format!("t{i}"), &format!("t{i}.example.com"), "g"))).collect()
+        };
+        let count = |l: &[Profile]| (l.iter().filter(|p| U(p)).count(), l.iter().filter(|p| !U(p)).count());
+        let udp = Udp { needs: U, gone: false };
+        assert_eq!(count(&first_of(list(100, 3), &udp, 64)), (61, 3));
+        assert_eq!(count(&first_of(list(100, 100), &udp, 64)), (32, 32));
+        assert_eq!(count(&first_of(list(2, 100), &udp, 64)), (2, 62));
+        assert_eq!(count(&first_of(list(5, 5), &udp, 64)), (5, 5));
+        assert_eq!(first_of(list(0, 100), &udp, 2).iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["t0", "t1"]);
     }
 
     fn ids(list: &[Profile]) -> Vec<&str> {
@@ -368,7 +460,7 @@ mod tests {
         ];
         let last: HashMap<String, Option<u32>> =
             [("slow", Some(900)), ("fast", Some(300)), ("dead", None), ("w1", Some(80)), ("w-dead", None), ("h1", Some(40))].into_iter().map(|(k, v)| (k.to_string(), v)).collect();
-        let r = next_racers(&live, &all, &last, &mut Default::default(), 64);
+        let r = next_racers(&live, &all, &last, &mut Default::default(), &NO_UDP, 64);
         assert_eq!(ids(&r.group), ["fast", "slow", "untested", "dead"], "a failed last test doesn't leave a server of the group out");
         assert_eq!(ids(&r.away), ["h1", "w1"]);
         assert_eq!(r.left_out, 0);
@@ -382,7 +474,7 @@ mod tests {
         let last: HashMap<String, Option<u32>> = (0..7).map(|i| (format!("s{i}"), Some(100 + i))).chain([("w1".to_string(), Some(50)), ("w2".to_string(), Some(60))]).collect();
         let mut tried = Default::default();
         let mut round = || {
-            let r = next_racers(&live, &all, &last, &mut tried, 5);
+            let r = next_racers(&live, &all, &last, &mut tried, &NO_UDP, 5);
             (ids(&r.group).join(" "), ids(&r.away).join(" "), r.left_out)
         };
         assert_eq!(round(), ("s0 s1 s2 s3 s4".into(), "w1 w2".into(), 2));

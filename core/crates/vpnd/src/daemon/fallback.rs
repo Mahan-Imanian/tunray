@@ -11,7 +11,7 @@ use vpn_core::Profile;
 use vpn_core::antifilter::Step;
 use vpn_core::tester::{self, CancellationToken, Outcome, TestOptions};
 
-use super::{ConnPhase, Daemon, FAILOVER_RACERS, LastResult, RESULTS, Tries, cause_of, last_tests, now_ms, plain_error, shaping};
+use super::{ConnPhase, Daemon, FAILOVER_RACERS, LastResult, RESULTS, Tries, cause_of, last_tests, now_ms, plain_error, shaping, udp};
 use crate::diagnose::Diagnosis;
 
 /// Most servers tried past a filter in one round. Each takes one try per way.
@@ -78,7 +78,13 @@ impl Daemon {
             }
             let judge = self.judge(&inner, Some(failed));
             let allowed = self.allowed(&inner, &judge, &failed.id).0;
-            let tests: Vec<Profile> = crate::resilience::failover_candidates(failed, &allowed, &last_tests(&inner.results), FAILOVER_RACERS).iter().map(|p| inner.ready(p)).collect();
+            let needs = |p: &Profile| udp::needs_udp(&inner.with_entry(p));
+            let udp = crate::resilience::Udp { needs: &needs, gone: inner.udp_gone() };
+            let mut likely = crate::resilience::failover_candidates(failed, &allowed, &last_tests(&inner.results), usize::MAX);
+            if needs(failed) && likely.iter().all(needs) {
+                likely.extend(crate::resilience::over_tcp_elsewhere(failed, &allowed, &udp));
+            }
+            let tests: Vec<Profile> = crate::resilience::first_of(likely, &udp, FAILOVER_RACERS).iter().map(|p| inner.ready(p)).collect();
             let opts = TestOptions {
                 concurrency: 16,
                 timeout: crate::resilience::TRY_TIMEOUT,

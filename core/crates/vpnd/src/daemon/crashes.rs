@@ -11,7 +11,7 @@ use vpn_core::Profile;
 use vpn_core::xray::process::LiveHandle;
 
 use super::patience::LASTED;
-use super::{ConnPhase, Daemon, Inner, blocked_retry_wait, last_tests, now_ms};
+use super::{ConnPhase, Daemon, Inner, blocked_retry_wait, last_tests, now_ms, udp};
 
 #[derive(Default)]
 pub(super) struct Crashes {
@@ -93,6 +93,7 @@ impl Daemon {
     /// Tries the server that was on, then its group and another group's best, waiting longer before each round.
     /// Once `out` ends the tries, it gives the connect generation they belong to.
     async fn connect_after_crashes(self: &Arc<Self>, id: String, end: &CancellationToken, out: &CancellationToken) -> Option<u64> {
+        let mut tried = Default::default();
         loop {
             let round = {
                 let mut c = self.crashes();
@@ -121,7 +122,9 @@ impl Daemon {
                 let judge = self.judge(&inner, Some(was));
                 let allowed: Vec<Profile> = inner.profiles.iter().filter(|p| p.id != id && judge.untested(p)).cloned().collect();
                 let names: HashMap<String, Profile> = inner.profiles.iter().map(|p| (p.id.clone(), p.clone())).collect();
-                (crate::resilience::fallback_order(was, &allowed, &last_tests(&inner.results), 4), names)
+                let needs = |p: &Profile| udp::needs_udp(&inner.with_entry(p));
+                let udp = crate::resilience::Udp { needs: &needs, gone: inner.udp_gone() };
+                (crate::resilience::fallback_order(was, &allowed, &last_tests(&inner.results), &mut tried, &udp, 4), names)
             };
             // An Xray that can't run answers for no server, so nothing is started then.
             let order = self.answering(order, &names).await;
