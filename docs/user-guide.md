@@ -439,6 +439,13 @@ and Whole PC still work. VPN mode works too unless that VPN's firewall or kill
 switch only lets traffic out through its own adapter, as Windscribe's does;
 TunRay then names it, and you can turn that firewall off or disconnect it.
 
+On Linux, connecting in VPN mode first turns off another VPN that takes all your
+traffic, and TunRay tells you which one. This works for WireGuard connections and
+for OpenVPN running as a system service, if your account may administer the
+computer. TunRay doesn't turn that VPN back on. VPNs from other apps stay on, and
+so do VPNs that only lead to some networks, and one your server was only
+reachable through.
+
 ## Kill switch
 
 **Settings › Connection › Block traffic if VPN mode drops** keeps your apps
@@ -487,7 +494,7 @@ The block can't outlive TunRay. Windows removes it as soon as the TunRay
 service stops, and the service ends it 30 seconds after no TunRay app is
 connected to it, for example after a crash or when you sign out of Windows.
 
-The kill switch can't be used while another VPN is connected, because it
+The kill switch can't be used while another VPN stays connected, because it
 would cut that VPN off. TunRay says so when you connect. If the TunRay service
 is older than the app, VPN mode doesn't start with the kill switch on, and
 reinstalling TunRay updates the service.

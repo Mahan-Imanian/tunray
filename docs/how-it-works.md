@@ -342,6 +342,18 @@ unprotects one only to hand it to the service over its admin-only pipe.
 
 ## Other VPNs
 
+On Linux, when you turn VPN mode on while another VPN takes all traffic, the
+service disconnects that VPN first (`vpn-svc/src/takeover.rs`). It finds it
+itself: the engine only asks, and names no program or connection. It takes down
+a NetworkManager connection, stops a running `wg-quick@` or OpenVPN service, or
+runs `wg-quick down` when only root can change the config. It never kills the
+other VPN's program or changes its settings, and only for a user who may
+administer the computer (in `sudo`, `wheel` or `admin`). With the kill switch
+on, the block goes up before the other VPN goes down. A VPN that leads only to
+some networks stays on. So does any other VPN, and one a server needs, because
+its last test passed only through that VPN. TunRay then works beside it, as
+described below. A reconnect TunRay makes by itself turns nothing off.
+
 Every 3 seconds the engine checks the network adapters and the Windows proxy
 (read-only, about 15 ms). Another VPN counts only while its adapter is up with
 an IPv4 or IPv6 address that isn't link-local, and another app's proxy only

@@ -18,6 +18,7 @@ versions may change behaviour and settings.
 - **Ctrl+K** finds settings by name and opens Settings at the one you pick, next to servers and commands.
 - The server list sorts by name with a click on the **Server** header, A to Z or Z to A. Numbers count as numbers, so Z to A puts "Server 100" above "Server 20". The order stays while you test and works in every tab.
 - **Settings › About** has a **Buy me a coffee** button for anyone who wants to support TunRay. It opens the page in your browser, and TunRay itself loads nothing from there.
+- On Linux, turning on VPN mode turns off another VPN that takes all traffic first, if it is a WireGuard connection or OpenVPN running as a system service. With the kill switch on, the block is up before the other VPN goes down. TunRay tells you which one it turned off, and leaves VPNs for single networks alone.
 
 ### Changed
 
