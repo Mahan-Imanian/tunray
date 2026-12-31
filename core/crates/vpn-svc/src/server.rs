@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -31,6 +32,15 @@ static NEXT_CLIENT: AtomicU64 = AtomicU64::new(1);
 /// Counts Stop requests as they are read, before their handlers run. Requests are handled concurrently, so a Stop sent
 /// right after a Start could otherwise run first and miss the start it was meant to end.
 static STOPS: AtomicU64 = AtomicU64::new(0);
+
+/// The clients with the pipe open.
+static CLIENTS: std::sync::Mutex<BTreeSet<u64>> = std::sync::Mutex::new(BTreeSet::new());
+
+/// Whether a Stop comes from another program while the app that started VPN mode is still there. Any program of the
+/// user can open the pipe, and a Stop also ends the kill switch.
+fn foreign_stop(me: u64, owner: u64, clients: &BTreeSet<u64>) -> bool {
+    owner != me && clients.contains(&owner)
+}
 
 /// Looks names up together, a few seconds at most, with what was found in the last half hour first.
 async fn lookup(names: Vec<String>) -> Value {
@@ -108,24 +118,26 @@ async fn handle(ctrl: Arc<Controller>, req: Request, stops_seen: u64) -> (bool, 
 
 /// Counts a pipe client for the kill switch from creation to drop, so a client is counted gone however its task
 /// ends, a panic included. A count stuck above zero would keep the block after the engine is gone.
-struct Counted(Arc<Controller>);
+struct Counted(Arc<Controller>, u64);
 
 impl Counted {
-    fn new(ctrl: Arc<Controller>) -> Self {
+    fn new(ctrl: Arc<Controller>, id: u64) -> Self {
         ctrl.client_joined();
-        Self(ctrl)
+        CLIENTS.lock().unwrap_or_else(|e| e.into_inner()).insert(id);
+        Self(ctrl, id)
     }
 }
 
 impl Drop for Counted {
     fn drop(&mut self) {
+        CLIENTS.lock().unwrap_or_else(|e| e.into_inner()).remove(&self.1);
         self.0.client_left();
     }
 }
 
 async fn serve_client(ctrl: Arc<Controller>, pipe: Pipe, _permit: tokio::sync::OwnedSemaphorePermit) {
     let me = NEXT_CLIENT.fetch_add(1, Ordering::Relaxed);
-    let _counted = Counted::new(ctrl.clone());
+    let _counted = Counted::new(ctrl.clone(), me);
     let (read, mut write) = tokio::io::split(pipe);
     let (tx, mut rx) = mpsc::channel::<String>(256);
     let writer = tokio::spawn(async move {
@@ -180,6 +192,15 @@ async fn serve_client(ctrl: Arc<Controller>, pipe: Pipe, _permit: tokio::sync::O
         let c = ctrl.clone();
         let tx = tx.clone();
         if matches!(msg.req, Request::Stop) {
+            let foreign = foreign_stop(me, LOG_OWNER.load(Ordering::SeqCst), &CLIENTS.lock().unwrap_or_else(|e| e.into_inner()));
+            if foreign {
+                tracing::warn!("refused a Stop from a program that didn't start VPN mode");
+                let reply = ServerMessage::Reply { id: msg.id, ok: false, data: json!({ "message": "Another TunRay started VPN mode, so only that one can stop it" }) };
+                if let Ok(s) = serde_json::to_string(&reply) {
+                    let _ = tx.send(s).await;
+                }
+                continue;
+            }
             STOPS.fetch_add(1, Ordering::SeqCst);
         }
         let stops_seen = STOPS.load(Ordering::SeqCst);
@@ -276,4 +297,18 @@ pub async fn run(ctrl: Arc<Controller>, cancel: CancellationToken, idle_exit: bo
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_app_that_started_vpn_mode_stops_it() {
+        let both = BTreeSet::from([1, 2]);
+        assert!(!foreign_stop(1, 1, &both));
+        assert!(foreign_stop(2, 1, &both));
+        assert!(!foreign_stop(2, 1, &BTreeSet::from([2])), "an engine that crashed leaves its session to the next one");
+        assert!(!foreign_stop(1, 0, &both), "nothing was started yet");
+    }
 }
