@@ -33,13 +33,59 @@ static NEXT_CLIENT: AtomicU64 = AtomicU64::new(1);
 /// right after a Start could otherwise run first and miss the start it was meant to end.
 static STOPS: AtomicU64 = AtomicU64::new(0);
 
-/// The clients with the pipe open.
-static CLIENTS: std::sync::Mutex<BTreeSet<u64>> = std::sync::Mutex::new(BTreeSet::new());
+static OWNERSHIP: std::sync::Mutex<Ownership> = std::sync::Mutex::new(Ownership { clients: BTreeSet::new(), owner: 0, starts: 0 });
 
-/// Whether a Stop comes from another program while the app that started VPN mode is still there. Any program of the
-/// user can open the pipe, and a Stop also ends the kill switch.
-fn foreign_stop(me: u64, owner: u64, clients: &BTreeSet<u64>) -> bool {
-    owner != me && clients.contains(&owner)
+fn ownership() -> std::sync::MutexGuard<'static, Ownership> {
+    OWNERSHIP.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Which client VPN mode belongs to. Any program of the user can open the pipe, and most requests could end the session
+/// or lift the kill switch's block.
+struct Ownership {
+    /// The clients with the pipe open.
+    clients: BTreeSet<u64>,
+    /// The client whose Start was accepted last. It counts for as long as it has the pipe open.
+    owner: u64,
+    /// Accepted starts still under way. The status may not show them yet.
+    starts: usize,
+}
+
+impl Ownership {
+    /// Why `me` may not send `req`, if it may not. `busy` tells whether a session or a block is there.
+    fn refuse(&self, me: u64, req: &Request, busy: bool) -> Option<&'static str> {
+        if me == self.owner || !self.clients.contains(&self.owner) || !(busy || self.starts > 0) {
+            return None;
+        }
+        match req {
+            Request::Stop => Some("Another TunRay started VPN mode, so only that one can stop it"),
+            // The relay connects as the service, which the block may let through.
+            Request::Start { .. } | Request::SwapServer { .. } | Request::SetRouting { .. } | Request::SetKillSwitch { .. } | Request::DirectTest { .. } | Request::DecoyRelay => {
+                Some("Another TunRay started VPN mode, so only that one can change it")
+            }
+            Request::Hello | Request::Status | Request::Traffic | Request::Lookup { .. } | Request::ResetConnections { .. } => None,
+        }
+    }
+}
+
+/// An accepted start, until it has an outcome.
+struct Starting;
+
+impl Starting {
+    /// `None` for a request that starts nothing or can't be valid, so neither makes its sender the owner.
+    fn accept(own: &mut Ownership, me: u64, req: &Request) -> Option<Self> {
+        let Request::Start { profile, routing, dns, mtu, probe, interface, fragment, .. } = req else { return None };
+        validate_start(profile, routing, dns.as_deref(), *mtu, probe.as_deref(), interface.as_deref()).ok()?;
+        vpn_svc::proto::validate_fragment(fragment.clone()).ok()?;
+        own.owner = me;
+        own.starts += 1;
+        Some(Self)
+    }
+}
+
+impl Drop for Starting {
+    fn drop(&mut self) {
+        ownership().starts -= 1;
+    }
 }
 
 /// Looks names up together, a few seconds at most, with what was found in the last half hour first.
@@ -123,14 +169,14 @@ struct Counted(Arc<Controller>, u64);
 impl Counted {
     fn new(ctrl: Arc<Controller>, id: u64) -> Self {
         ctrl.client_joined();
-        CLIENTS.lock().unwrap_or_else(|e| e.into_inner()).insert(id);
+        ownership().clients.insert(id);
         Self(ctrl, id)
     }
 }
 
 impl Drop for Counted {
     fn drop(&mut self) {
-        CLIENTS.lock().unwrap_or_else(|e| e.into_inner()).remove(&self.1);
+        ownership().clients.remove(&self.1);
         self.0.client_left();
     }
 }
@@ -191,30 +237,42 @@ async fn serve_client(ctrl: Arc<Controller>, pipe: Pipe, _permit: tokio::sync::O
         };
         let c = ctrl.clone();
         let tx = tx.clone();
-        if matches!(msg.req, Request::Stop) {
-            let foreign = foreign_stop(me, LOG_OWNER.load(Ordering::SeqCst), &CLIENTS.lock().unwrap_or_else(|e| e.into_inner()));
-            if foreign {
-                tracing::warn!("refused a Stop from a program that didn't start VPN mode");
-                let reply = ServerMessage::Reply { id: msg.id, ok: false, data: json!({ "message": "Another TunRay started VPN mode, so only that one can stop it" }) };
-                if let Ok(s) = serde_json::to_string(&reply) {
-                    let _ = tx.send(s).await;
-                }
-                continue;
+        let status = ctrl.status();
+        let busy = status.running || status.blocking || status.phase != vpn_svc::proto::Phase::Idle;
+        // Decided as the request is read, so a Stop sent right after a Start finds its own client as the owner.
+        let (refused, starting) = {
+            let mut own = ownership();
+            match own.refuse(me, &msg.req, busy) {
+                Some(why) => (Some(why), None),
+                None => (None, Starting::accept(&mut own, me, &msg.req)),
             }
+        };
+        if let Some(why) = refused {
+            tracing::warn!("refused a request from a program that didn't start VPN mode");
+            let reply = ServerMessage::Reply { id: msg.id, ok: false, data: json!({ "message": why }) };
+            if let Ok(s) = serde_json::to_string(&reply) {
+                let _ = tx.send(s).await;
+            }
+            continue;
+        }
+        if matches!(msg.req, Request::Stop) {
             STOPS.fetch_add(1, Ordering::SeqCst);
         }
         let stops_seen = STOPS.load(Ordering::SeqCst);
+        // Set before starting, since Xray logs while the session comes up.
+        if starting.is_some() {
+            LOG_OWNER.store(me, Ordering::Relaxed);
+        }
         tokio::spawn(async move {
-            // Set before starting, since Xray logs while the session comes up.
-            if matches!(msg.req, Request::Start { .. }) {
-                LOG_OWNER.store(me, Ordering::Relaxed);
-            }
+            let _starting = starting;
             let (ok, data) = handle(c, msg.req, stops_seen).await;
             if let Ok(s) = serde_json::to_string(&ServerMessage::Reply { id: msg.id, ok, data }) {
                 let _ = tx.send(s).await;
             }
         });
     }
+    // At once: a request still under way would keep the rest of this client here, and with it the ownership.
+    ownership().clients.remove(&me);
     forward.abort();
     drop(tx);
     let _ = writer.await;
@@ -303,12 +361,55 @@ pub async fn run(ctrl: Arc<Controller>, cancel: CancellationToken, idle_exit: bo
 mod tests {
     use super::*;
 
+    fn request(v: Value) -> Request {
+        serde_json::from_value(v).unwrap()
+    }
+
+    fn start(port: u16) -> Request {
+        request(json!({ "type": "start", "profile": {
+            "id": "x", "name": "x", "address": "203.0.113.5", "port": port,
+            "protocol": { "kind": "vless", "id": "11111111-2222-4333-8444-555555555555", "flow": null, "encryption": "none" },
+            "transport": { "kind": "tcp", "header": null, "host": null, "path": null },
+            "security": { "kind": "none" }, "extra": {}, "group": "" } }))
+    }
+
+    fn owned(owner: u64, clients: &[u64]) -> Ownership {
+        Ownership { clients: clients.iter().copied().collect(), owner, starts: 0 }
+    }
+
     #[test]
-    fn only_the_app_that_started_vpn_mode_stops_it() {
-        let both = BTreeSet::from([1, 2]);
-        assert!(!foreign_stop(1, 1, &both));
-        assert!(foreign_stop(2, 1, &both));
-        assert!(!foreign_stop(2, 1, &BTreeSet::from([2])), "an engine that crashed leaves its session to the next one");
-        assert!(!foreign_stop(1, 0, &both), "nothing was started yet");
+    fn only_the_app_that_started_vpn_mode_changes_it() {
+        let changes = [
+            request(json!({ "type": "stop" })),
+            start(443),
+            start(0),
+            request(json!({ "type": "set_kill_switch", "kill_switch": null })),
+            request(json!({ "type": "set_routing", "routing": {} })),
+            request(json!({ "type": "direct_test", "addresses": [], "secs": 0 })),
+            Request::DecoyRelay,
+        ];
+        let reads = [json!({ "type": "hello" }), json!({ "type": "status" }), json!({ "type": "traffic" }), json!({ "type": "lookup", "names": [] })].map(request);
+        for r in &changes {
+            assert!(owned(1, &[1, 2]).refuse(2, r, true).is_some());
+            assert!(owned(1, &[1, 2]).refuse(1, r, true).is_none(), "the owner itself");
+            assert!(owned(1, &[2]).refuse(2, r, true).is_none(), "an engine that crashed leaves its session and its block to the next one");
+            assert!(owned(1, &[1, 2]).refuse(2, r, false).is_none(), "nothing is running or blocked any more");
+            assert!(owned(0, &[1, 2]).refuse(2, r, true).is_none(), "nothing was started yet");
+            assert!(Ownership { starts: 1, ..owned(1, &[1, 2]) }.refuse(2, r, false).is_some(), "a start under way");
+        }
+        for r in &reads {
+            assert!(owned(1, &[1, 2]).refuse(2, r, true).is_none());
+        }
+    }
+
+    #[test]
+    fn a_start_that_cannot_be_valid_takes_nothing_over() {
+        let mut own = owned(1, &[1, 2]);
+        assert!(Starting::accept(&mut own, 2, &start(0)).is_none());
+        assert!(Starting::accept(&mut own, 2, &Request::Stop).is_none());
+        assert_eq!((own.owner, own.starts), (1, 0));
+        // Its end is counted in the static one, which this test leaves alone.
+        std::mem::forget(Starting::accept(&mut own, 2, &start(443)).unwrap());
+        assert_eq!((own.owner, own.starts), (2, 1));
     }
 }
