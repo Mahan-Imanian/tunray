@@ -661,3 +661,37 @@ async fn a_disconnect_ends_the_vpn_retries() {
     assert_eq!(starts.load(SeqCst), before);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// Connecting to another server, with or without a Disconnect first, leaves no old retry loop in the way of new ones.
+#[tokio::test(flavor = "multi_thread")]
+async fn new_vpn_retries_start_while_old_ones_still_wait() {
+    for (tag, removed, stop) in [("again1", true, true), ("again2", false, true), ("again3", false, false)] {
+        let (old, old_up) = server("old", "g", 5).await;
+        let (new, new_up) = server("new", "g", 5).await;
+        let (daemon, dir, ok, _) = lost_vpn(tag, &old, &old_up).await;
+        // Long enough for the old retries to be in one of their longer waits.
+        tokio::time::sleep(Duration::from_secs(16)).await;
+        if stop {
+            daemon.disconnect().await.unwrap();
+        }
+        ok.store(true, SeqCst);
+        daemon.inner.lock().await.profiles.push(new.clone());
+        daemon.user_connects().await;
+        assert!(daemon.connect_wait(new.id.clone(), true).await);
+        if removed {
+            daemon.inner.lock().await.profiles.retain(|p| p.id != old.id);
+        }
+        ok.store(false, SeqCst);
+        new_up.store(false, SeqCst);
+        daemon.recover_connection("after the network changed").await;
+        assert_eq!(on(&daemon).await, None);
+        ok.store(true, SeqCst);
+        old_up.store(true, SeqCst);
+        new_up.store(true, SeqCst);
+        let back = comes_on(&daemon, 60).await;
+        assert!(back, "VPN mode stayed off, {tag}");
+        assert_eq!(daemon.inner.lock().await.vpn.as_ref().map(|(p, _)| p.id.clone()), Some(new.id.clone()), "{tag}");
+        daemon.disconnect().await.unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
