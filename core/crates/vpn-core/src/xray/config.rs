@@ -433,10 +433,15 @@ pub fn swappable(p: &Profile) -> bool {
 /// The server dialled by address instead of by name, with the name kept wherever the server sees it. For when a
 /// lookup would have to go through a tunnel that may be dead.
 pub fn pin_address(p: &Profile, ip: std::net::IpAddr) -> Profile {
-    let mut out = p.clone();
     if !swappable(p) || p.address.parse::<std::net::IpAddr>().is_ok() {
-        return out;
+        return p.clone();
     }
+    with_address(p, ip)
+}
+
+/// `pin_address` for any server, also one that needs a fresh start.
+pub fn with_address(p: &Profile, ip: std::net::IpAddr) -> Profile {
+    let mut out = p.clone();
     let name = p.address.clone();
     let fill = |h: &mut Option<String>| {
         if h.as_deref().is_none_or(str::is_empty) {

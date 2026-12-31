@@ -3,18 +3,20 @@
 """A filter and the servers behind it, for ../decoy.rs. Run by up.sh as root on Linux.
 
 A connection is judged by the first ClientHello seen on it, before packets with a low TTL are dropped. If that hello
-names the blocked site, or isn't whole, nothing on the connection is answered. The servers speak VLESS and answer
-every request themselves with HTTP 204. The one on port 4444 asks for a second hello each time, and 4445 is nearer than
-its distance says (see up.sh).
+names the blocked site, or isn't whole, nothing on the connection is answered, or with the argument `page` a plain web
+page and a reset are. The servers speak VLESS and answer every request themselves with HTTP 204. The one on port 4444
+asks for a second hello each time, and 4445 is nearer than its distance says (see up.sh).
 """
 import socket
 import ssl
 import struct
+import sys
 import threading
 import time
 
 BLOCKED = b"blocked.test"
 PORTS = (4443, 4444, 4445)
+PAGE = sys.argv[1:] == ["page"]
 blocked = {}
 
 
@@ -70,6 +72,11 @@ def serve(c, source, port):
         c.recv(1, socket.MSG_PEEK)
         time.sleep(0.01)
         if blocked.get(source, True):
+            if PAGE:
+                c.sendall(b"HTTP/1.1 302 Found\r\nLocation: http://blocked.test/\r\nContent-Length: 0\r\n\r\n")
+                time.sleep(0.05)
+                c.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+                return
             time.sleep(20)
             return
         with (again if port == 4444 else context).wrap_socket(c, server_side=True) as s:

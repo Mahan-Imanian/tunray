@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
 
+use crate::doh::dialable;
 use crate::model::Profile;
 use crate::routing::Routing;
 use crate::xray::config::{Credentials, Ctl, LocalInbound, Tuning, connect_config_tuned, local_inbounds, proxy_outbound, swappable};
@@ -140,7 +141,7 @@ pub async fn open_on(bin: &std::path::Path, profile: &Profile, probe_url: &str, 
 async fn open_once(bin: &std::path::Path, profile: &Profile, probe_url: &str, local: LocalInbound, routing: &Routing, tuning: &Tuning, timeout: Duration) -> Result<Session> {
     let t0 = Instant::now();
     let tuning = with_api(tuning, &local);
-    let config = connect_config_tuned(profile, &local, routing, &tuning)?;
+    let config = connect_config_tuned(&dialable(profile).await, &local, routing, &tuning)?;
     // Starting straight away saves a separate `xray -test` run. Only a failed start is checked, to say why.
     let supervisor = match Supervisor::start(bin.to_path_buf(), config.clone(), SupervisorOptions { ready_port: Some(local.socks_port), ..Default::default() }).await {
         Ok(s) => s,
@@ -161,7 +162,7 @@ async fn open_once(bin: &std::path::Path, profile: &Profile, probe_url: &str, lo
 /// Starts a core without the reachability check, for a server that just passed one with the same config.
 pub async fn start_on(bin: &std::path::Path, profile: &Profile, local: LocalInbound, routing: &Routing, tuning: &Tuning, verified_ms: u32) -> Result<Session> {
     let tuning = with_api(tuning, &local);
-    let config = connect_config_tuned(profile, &local, routing, &tuning)?;
+    let config = connect_config_tuned(&dialable(profile).await, &local, routing, &tuning)?;
     let supervisor = Supervisor::start(bin.to_path_buf(), config, SupervisorOptions { ready_port: Some(local.socks_port), ..Default::default() }).await?;
     Ok(Session { profile: profile.clone(), local, verified_ms, supervisor, metrics_port: tuning.metrics_port, tun: tuning.tun.is_some() })
 }
@@ -183,7 +184,7 @@ pub async fn swap(core: &LiveHandle, from: &Profile, next: &Profile, local: &Loc
         bail!("this server needs a fresh start");
     }
     core.set_local(&local_inbounds(local)).await?;
-    core.swap_server(proxy_outbound(next, tuning)?).await
+    core.swap_server(proxy_outbound(&dialable(next).await, tuning)?).await
 }
 
 pub enum SwitchOutcome {
