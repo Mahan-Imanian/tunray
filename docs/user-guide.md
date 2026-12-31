@@ -666,6 +666,22 @@ subscription's **Entry server** so the subscription's servers are reached
 through WARP (see
 [Subscriptions](#subscriptions)).
 
+### Entry server
+
+A server you added yourself can go through another server when it doesn't work on
+your network. Pick **Entry server** in its menu, then a WARP server or any other
+that isn't OpenVPN and has no entry server of its own. There are two ways to use it:
+
+- **When it doesn't connect directly:** TunRay tries the server directly first,
+  with its other ways past filters. If only the entry gets through, TunRay uses it
+  on that network. A test or another network tries a direct connection again.
+- **Always:** TunRay never connects to the server directly, also not in tests. If
+  you remove the entry server, the server doesn't connect until you pick another
+  one or none.
+
+The choice stays on this device and isn't part of a shared link. For servers from a
+subscription, set it in the subscription's **Options…**.
+
 ### Clean Cloudflare address
 
 Many servers sit behind Cloudflare and are reached by their domain: TLS over

@@ -648,6 +648,15 @@ and routes the entry server's address, not the server's, and it gets the pair
 from version 8 of its pipe protocol on. A chained
 session starts afresh on a server change instead of changing in place.
 
+A server that isn't from a subscription can have an entry of its own
+(`vpnd/src/daemon/entries.rs`), saved with it and left out of shared links. By
+default it's one more way to try, after a direct connection and the ways past a
+filter. What works is kept for that server on that network, so another network
+starts with a direct connection again. With **Always**, no test, speed test,
+switch or reconnect dials the server itself. If its entry is removed, the engine
+puts a dead end in the entry's place, so nothing can go around it, and says that
+the server needs another entry.
+
 ## Staying connected
 
 If Xray stops, it is started again, up to 3 times a minute in VPN mode and 5 in
