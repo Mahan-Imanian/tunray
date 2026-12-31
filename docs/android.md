@@ -226,9 +226,14 @@ Unplug the cable and plug it in again; it can take two tries.
 
 ## If the connection ends
 
-TunRay tries again a few times, and at once when the phone changes networks. If
-that doesn't work, traffic goes out directly again, as it does after you
-disconnect.
+When a connection that worked ends by itself, TunRay tries three more times, and
+starts counting again when the phone changes networks or once a connection has
+lasted 2 minutes. Each try tests the server's group first and then the other
+groups, as far as **Automatic switching** allows. With that off, only the same
+server is tried. If nothing connects, TunRay stays disconnected and says so, and
+traffic goes out directly again.
+
+TunRay doesn't reconnect when another VPN app takes over.
 
 - **Block traffic if the connection ends** keeps the VPN open without a server.
   TunRay goes on trying, and apps get no internet until it's back or you

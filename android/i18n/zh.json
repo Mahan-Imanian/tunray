@@ -313,6 +313,7 @@
   "Move down": "下移",
   "As the provider lists them": "按提供商的顺序",
   "You're connected to it, so this also disconnects you.": "你正连接着它，所以这也会断开连接。",
+  "You're connected to it, so TunRay will move to another server.": "你正连接着它，所以 TunRay 会切换到另一台服务器。",
   "WARP options": "WARP 选项",
   "Transport, address, port and site name": "传输方式、地址、端口和网站名",
   "Copy the name": "复制名称",

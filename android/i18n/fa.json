@@ -313,6 +313,7 @@
   "Move down": "پایین بردن",
   "As the provider lists them": "به ترتیب ارائه دهنده",
   "You're connected to it, so this also disconnects you.": "الان به آن وصل هستید، پس اتصال هم قطع میشود.",
+  "You're connected to it, so TunRay will move to another server.": "به این سرور وصل هستید، پس TunRay به سرور دیگری میرود.",
   "WARP options": "گزینه‌های WARP",
   "Transport, address, port and site name": "روش انتقال، آدرس، پورت و نام سایت",
   "Copy the name": "کپی نام",

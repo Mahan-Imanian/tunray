@@ -133,10 +133,10 @@ fun choose(servers: List<Server>, pick: Pick, now: Long, since: Long = 0): Choic
 fun fastest(servers: List<Server>, ids: Collection<String>): Server? =
     servers.filter { it.id in ids && it.real?.ok == true }.minByOrNull { it.real?.ms ?: Int.MAX_VALUE }
 
-/** What a test asked for at [since] has found among [ids] so far: the fastest that answered, and whether all of them are through. */
-fun foundSo(servers: List<Server>, ids: Set<String>, since: Long): Pair<Server?, Boolean> {
+/** What a test asked for at [since] has found among [ids] so far: the fastest that answered and [fits], and whether all of them are through. */
+fun foundSo(servers: List<Server>, ids: Set<String>, since: Long, fits: (Server) -> Boolean = { true }): Pair<Server?, Boolean> {
     val through = servers.filter { it.id in ids && (it.testedAt ?: 0) >= since }
-    return fastest(through, ids) to (through.size >= ids.size)
+    return fastest(through.filter(fits), ids) to (through.size >= ids.size)
 }
 
 /** The order to try servers in: the quickest known ones, then those never tested, then those that failed. */

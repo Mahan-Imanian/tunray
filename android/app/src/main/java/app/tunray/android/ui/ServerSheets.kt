@@ -126,13 +126,15 @@ private fun StepDialog(model: AppModel, server: Server, step: Step, onClose: () 
             follow(server, Engine.request("replace_server") { put("id", server.id); put("link", new.trim()) }.idOrNull())
         }
     }
-    Step.Remove -> Confirm(t("Remove {name}?", "name" to iso(server.name)), if (inUse(server)) t("You're connected to it, so this also disconnects you.") else null, t("Remove"), onClose) { model.run { Engine.request("remove") { put("ids", JsonArray(listOf(JsonPrimitive(server.id)))) } } }
+    Step.Remove -> Confirm(t("Remove {name}?", "name" to iso(server.name)), afterRemoving(server), t("Remove"), onClose) { model.run { Engine.request("remove") { put("ids", JsonArray(listOf(JsonPrimitive(server.id)))) } } }
     is Step.Code -> QrDialog(server.name, step.link, onClose)
     Step.Trust -> TrustDialog(model, server, onClose)
     Step.Warp -> WarpByHand(model, server, onClose)
     Step.Services -> ServicesSheet(server, onClose)
     Step.CleanIp -> CleanIpSheet(server, { id -> follow(server, id); onClose(); model.say(t("Moved to a clean address"), Tone.Good) }, onClose)
 }
+
+private fun afterRemoving(server: Server) = if (!inUse(server)) null else if ((Engine.settings.value["auto_switch"] as? JsonPrimitive)?.content == "false") t("You're connected to it, so this also disconnects you.") else t("You're connected to it, so TunRay will move to another server.")
 
 private fun follow(server: Server, id: String?) {
     val pick = Prefs.pick.value

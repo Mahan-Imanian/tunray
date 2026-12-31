@@ -317,6 +317,7 @@
   "Move down": "Ниже",
   "As the provider lists them": "Как у провайдера",
   "You're connected to it, so this also disconnects you.": "Вы подключены к нему, поэтому соединение тоже прервётся.",
+  "You're connected to it, so TunRay will move to another server.": "Вы подключены к нему, поэтому TunRay перейдёт на другой сервер.",
   "WARP options": "Параметры WARP",
   "Transport, address, port and site name": "Транспорт, адрес, порт и имя сайта",
   "Copy the name": "Скопировать имя",

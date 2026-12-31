@@ -28,6 +28,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
@@ -54,6 +56,9 @@ class TestVpnService : TunRayVpnService() {
 private class FakeEngine : Bridge {
     val asked = mutableListOf<String>()
     var works = true
+    /** The servers a test finds working. Without any, a test doesn't end. */
+    var answers = setOf<String>()
+    val tested = mutableListOf<Set<String>>()
     /** Keeps the answers to these back until [release]. */
     val slow = mutableSetOf<String>()
     var tun: Int? = null
@@ -67,11 +72,18 @@ private class FakeEngine : Bridge {
         when (type) {
             "connect" -> connect(req)
             "disconnect" -> phase(Conn())
-            "test" -> Engine.state.value = Engine.state.value.copy(testing = Testing("real", 0, 2))
+            "test" -> test(req.getValue("ids").jsonArray.map { it.jsonPrimitive.content }.toSet())
             "cancel_test" -> Engine.state.value = Engine.state.value.copy(testing = null)
         }
         val id = message.getValue("id").jsonPrimitive.content.toLong()
         if (type in slow) kept += id else reply(id)
+    }
+
+    private fun test(ids: Set<String>) {
+        tested += ids
+        val s = Engine.state.value
+        val now = System.currentTimeMillis()
+        Engine.state.value = s.copy(testing = Testing("real", 0, 2), servers = s.servers.map { if (it.id in ids && it.id in answers) it.copy(real = Outcome("ok", ms = 80), testedAt = now) else it })
     }
 
     private fun connect(req: JsonObject) {
@@ -114,6 +126,7 @@ class ServiceTest {
         I18n.use(context, Lang.En)
         Prefs.setHoldTraffic(false)
         Prefs.set(Pick("a", "1"))
+        Engine.settings.value = JsonObject(emptyMap())
         Engine.bridge = engine
         Engine.ready.value = true
         App.broken.value = null
@@ -269,6 +282,167 @@ class ServiceTest {
         assertEquals(Status.Connecting, Tunnel.status.value)
         pass(20_000)
         assertEquals(4, engine.asked.count { it == "connect" })
+        assertEquals(Status.Off, Tunnel.status.value)
+        assertNull(engine.tun)
+    }
+
+    /** Ends a connection to server 1 the way a crashed core does. */
+    private fun drop(vararg servers: Server) {
+        Engine.state.value = Snapshot(servers = servers.toList())
+        connect()
+        assertEquals(Status.On, Tunnel.status.value)
+        engine.works = false
+        Engine.state.value = Engine.state.value.copy(conn = Conn())
+    }
+
+    @Test
+    fun `a connection that ended is given up after a few tries`() {
+        drop(server("1"))
+        pass(400_000)
+        assertEquals("the first connect and three more", 4, engine.asked.count { it == "connect" })
+        assertEquals(Status.Off, Tunnel.status.value)
+        assertNull(engine.tun)
+    }
+
+    @Test
+    fun `a connection that ended is brought back`() {
+        drop(server("1"))
+        pass(1_000)
+        engine.works = true
+        pass(5_000)
+        assertEquals(Status.On, Tunnel.status.value)
+    }
+
+    @Test
+    fun `a connection that keeps ending at once is given up too`() {
+        drop(server("1"))
+        engine.works = true
+        repeat(3) {
+            pass(10_000)
+            assertEquals(Status.On, Tunnel.status.value)
+            Engine.state.value = Engine.state.value.copy(conn = Conn())
+        }
+        pass(400_000)
+        assertEquals(4, engine.asked.count { it == "connect" })
+        assertEquals(Status.Off, Tunnel.status.value)
+    }
+
+    @Test
+    fun `one that lasted gets all its tries again`() {
+        drop(server("1"))
+        engine.works = true
+        repeat(5) {
+            pass(130_000)
+            assertEquals(Status.On, Tunnel.status.value)
+            Engine.state.value = Engine.state.value.copy(conn = Conn())
+        }
+        pass(10_000)
+        assertEquals(Status.On, Tunnel.status.value)
+    }
+
+    @Test
+    fun `the tries end after the other groups were tested too`() {
+        drop(server("1"), server("2"), server("3").copy(group = "b"), server("4").copy(group = "b"))
+        pass(400_000)
+        assertTrue(setOf("3", "4") in engine.tested)
+        assertEquals(1, engine.asked.count { it == "connect" })
+        assertEquals(Status.Off, Tunnel.status.value)
+    }
+
+    @Test
+    fun `its own group is tried before the others`() {
+        drop(server("1"), server("2"), server("3").copy(group = "b"), server("4").copy(group = "b", byHand = true))
+        engine.answers = setOf("3", "4")
+        engine.works = true
+        pass(40_000)
+        assertEquals(setOf("1", "2"), engine.tested.first())
+        assertEquals(setOf("3"), engine.tested.last())
+        assertEquals("3", Engine.state.value.conn.liveId)
+    }
+
+    @Test
+    fun `the rules can keep it in its own group`() {
+        Engine.settings.value = json.parseToJsonElement("""{"switching":{"groups":"own"}}""").jsonObject
+        drop(server("1"), server("2"), server("3").copy(group = "b"))
+        engine.answers = setOf("3")
+        engine.works = true
+        pass(60_000)
+        assertTrue(engine.tested.isNotEmpty() && engine.tested.none { "3" in it })
+    }
+
+    @Test
+    fun `without automatic switching only the same server is tried`() {
+        Engine.settings.value = JsonObject(mapOf("auto_switch" to JsonPrimitive(false)))
+        drop(server("1"), server("2"))
+        pass(1_000)
+        engine.works = true
+        pass(5_000)
+        assertTrue(engine.tested.isEmpty())
+        assertEquals("1", Engine.state.value.conn.liveId)
+    }
+
+    @Test
+    fun `without automatic switching the tries end too`() {
+        Engine.settings.value = JsonObject(mapOf("auto_switch" to JsonPrimitive(false)))
+        drop(server("1"), server("2"))
+        pass(400_000)
+        assertTrue(engine.tested.isEmpty())
+        assertEquals(4, connects())
+        assertEquals(Status.Off, Tunnel.status.value)
+    }
+
+    private fun connects() = engine.asked.count { it == "connect" }
+
+    private fun passUntilConnect(n: Int) {
+        repeat(300) { if (connects() < n) pass(100) }
+        assertEquals(n, connects())
+    }
+
+    @Test
+    fun `another network gives a dropped connection all its tries again`() {
+        drop(server("1"))
+        passUntilConnect(3)
+        NetworkWatch.changes.value++
+        pass(400_000)
+        assertEquals(7, connects())
+        assertEquals(Status.Off, Tunnel.status.value)
+    }
+
+    @Test
+    fun `another network during the last try counts as well`() {
+        drop(server("1"))
+        passUntilConnect(4)
+        NetworkWatch.changes.value++
+        engine.works = true
+        pass(5_000)
+        assertEquals(5, connects())
+        assertEquals(Status.On, Tunnel.status.value)
+    }
+
+    @Test
+    fun `disconnecting between two tries ends them`() {
+        drop(server("1"))
+        pass(100)
+        assertEquals(1, connects())
+        disconnect()
+        engine.works = true
+        pass(400_000)
+        assertEquals(1, connects())
+        assertEquals(Status.Off, Tunnel.status.value)
+        assertNull(engine.tun)
+        assertFalse(Prefs.wanted)
+    }
+
+    @Test
+    fun `removing the server in use moves on, or ends it without automatic switching`() {
+        drop(server("1"), server("2"))
+        Engine.state.value = Snapshot(servers = listOf(server("2")))
+        engine.works = true
+        pass(2_000)
+        assertEquals("2", Engine.state.value.conn.liveId)
+        Engine.settings.value = JsonObject(mapOf("auto_switch" to JsonPrimitive(false)))
+        Engine.state.value = Snapshot(servers = listOf(server("5")))
+        pass(2_000)
         assertEquals(Status.Off, Tunnel.status.value)
         assertNull(engine.tun)
     }

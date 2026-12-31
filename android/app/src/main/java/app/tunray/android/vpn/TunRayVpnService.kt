@@ -10,6 +10,7 @@ import android.content.pm.ServiceInfo
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.snapshotFlow
 import androidx.core.app.ServiceCompat
@@ -25,6 +26,7 @@ import app.tunray.android.engine.Engine
 import app.tunray.android.engine.EngineError
 import app.tunray.android.engine.Notice
 import app.tunray.android.engine.Phase
+import app.tunray.android.engine.Server
 import app.tunray.android.foundSo
 import app.tunray.android.inGroup
 import app.tunray.android.likelyFirst
@@ -48,7 +50,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 
@@ -156,26 +161,39 @@ open class TunRayVpnService : VpnService() {
         val wait = Backoff()
         // The engine can find a way in by itself, such as a new WARP connection, and that one is kept.
         var byItself = false
+        // The server of a connection that worked and then ended.
+        var last: Server? = null
         while (true) {
             waitForNetwork()
             val network = NetworkWatch.changes.value
-            val started = if (byItself) settled() else connectOnce(retry = wait.tries > 0)
+            val started = if (byItself) settled() else last?.let { connectAgain(it) } ?: connectOnce(retry = wait.tries > 0)
             if (started == null) {
                 unseen(t("Add your servers to start"))
                 finish()
                 return
             }
             if (started) {
-                wait.reset()
-                Engine.state.first { it.conn.phase == Phase.Off }
+                val since = SystemClock.elapsedRealtime()
+                Engine.state.first { s ->
+                    s.servers.firstOrNull { it.id == s.conn.liveId }?.let { last = it }
+                    s.conn.phase == Phase.Off
+                }
+                // One that keeps ending right after it connects would otherwise go round forever.
+                if (SystemClock.elapsedRealtime() - since >= STEADY_MS) wait.reset()
+                // Without automatic switching nothing takes the place of a server the user removed.
+                if (!switches() && Engine.state.value.servers.none { it.id == last?.id }) {
+                    finish()
+                    return
+                }
             }
             // Off without a disconnect: the connect failed, or the connection broke in a way the engine gave up on.
+            // A new network is a new chance, so the tries start again and none is kept waiting.
+            if (NetworkWatch.changes.value != network) wait.reset()
             if (wait.tries >= QUICK_RETRIES) {
                 if (!Prefs.holdTraffic.value) break
                 Tunnel.held.value = true
             }
             Tunnel.choosing.value = true
-            // A new network is a new chance, so it isn't kept waiting.
             withTimeoutOrNull(wait.next()) {
                 combine(NetworkWatch.changes, Engine.state) { now, s -> now != network || s.conn.phase != Phase.Off }.first { it }
             }
@@ -210,8 +228,35 @@ open class TunRayVpnService : VpnService() {
                 return false
             }
         }
+        return connectTo(id)
+    }
+
+    private fun switches() = (Engine.settings.value["auto_switch"] as? JsonPrimitive)?.contentOrNull != "false"
+
+    /**
+     * One try to bring back a connection that worked: from the group of the [last] server first, then from the other
+     * groups, as far as the switching rules allow.
+     */
+    private suspend fun connectAgain(last: Server): Boolean? {
+        val servers = Engine.state.value.servers.usable()
+        // The caller then goes on to [connectOnce], which says so.
+        if (servers.isEmpty()) return null
+        if (!switches()) return servers.any { it.id == last.id } && connectTo(last.id)
+        val fits = { s: Server -> !s.byHand || s.id == last.id }
+        val (near, away) = servers.filter(fits).partition { it.group == last.group }
+        val stay = ((Engine.settings.value["switching"] as? JsonObject)?.get("groups") as? JsonPrimitive)?.contentOrNull == "own"
+        val others = if (stay) emptyList() else away
+        val next = (near + others).singleOrNull()?.id
+            ?: firstToAnswer(near.map { it.id }, retry = true, fits)
+            ?: firstToAnswer(others.map { it.id }, retry = true, fits)
+        if (next != null) return connectTo(next)
+        if (!Tunnel.held.value) Engine.notices.tryEmit(Notice(level = "error", kind = "none_answered", amount = Engine.state.value.servers.usable().count { it.byHand && it.real?.ok == true }.toLong()))
+        return false
+    }
+
+    private suspend fun connectTo(id: String): Boolean {
         return try {
-            Engine.request("connect") { put("id", id); if (id != pick.server) put("auto", true) }
+            Engine.request("connect") { put("id", id); if (id != Prefs.pick.value.server) put("auto", true) }
             // The reply can overtake the state that shows the connect has begun.
             withTimeoutOrNull(2_000) { Engine.state.first { it.conn.phase == Phase.Connecting || it.conn.liveId == id } }
             settled()
@@ -231,7 +276,8 @@ open class TunRayVpnService : VpnService() {
     }
 
     /** Tests [ids], the likely ones first and soon the rest beside them, until one answers. */
-    private suspend fun firstToAnswer(ids: List<String>, retry: Boolean): String? {
+    private suspend fun firstToAnswer(ids: List<String>, retry: Boolean, fits: (Server) -> Boolean = { true }): String? {
+        if (ids.isEmpty()) return null
         Tunnel.choosing.value = true
         val order = likelyFirst(Engine.state.value.servers, ids)
         val running = Engine.state.value.testing?.takeIf { it.kind == "real" }
@@ -254,11 +300,11 @@ open class TunRayVpnService : VpnService() {
                 val (first, all) = Engine.state.map { s ->
                     val ended = began && s.testing == null
                     if (s.testing != null) began = true
-                    foundSo(s.servers, wanted, since).let { (best, all) -> best to (all || ended) }
+                    foundSo(s.servers, wanted, since, fits).let { (best, all) -> best to (all || ended) }
                 }.first { (best, done) -> best != null || done }
                 if (first != null && !all) delay(SETTLE_MS)
             }
-            return foundSo(Engine.state.value.servers, wanted, since).first?.id
+            return foundSo(Engine.state.value.servers, wanted, since, fits).first?.id
         }
         try {
             if (running != null && joined == null) runCatching { Engine.request("cancel_test") }
@@ -398,6 +444,8 @@ open class TunRayVpnService : VpnService() {
         private const val STOP_LIMIT_MS = 5_000L
         /** Tries after the first before TunRay says it failed. With "Block traffic" on it goes on after that. */
         private const val QUICK_RETRIES = 3
+        /** A connection that lasted this long worked, so the tries are counted afresh when it ends. */
+        private const val STEADY_MS = 120_000L
         /** A service is connecting or connected, whatever the engine says so far. */
         @Volatile var busy = false
             private set
