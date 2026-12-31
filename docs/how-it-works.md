@@ -678,7 +678,13 @@ fresh core, its connections are reset and it stays. While nothing answers, the
 check comes back every 10 s for 6 rounds, then every 30 s, and in a big group
 each round takes servers that haven't had a turn yet. After sleep or a network
 change the same round runs, and when nothing answers, the live server is
-connected again from a fresh core.
+connected again from a fresh core. App ports and Whole PC keep that core running
+and keep checking. VPN mode that fails to start is off, so the engine tries
+again after 3, 10 and 30 s, then every minute, the same loop the kill switch
+uses. Without the kill switch it tests the servers outside VPN mode first, since
+a start takes apps offline until the server answers. It does this only if VPN
+mode was on or had passed its checks since the user connected, and the engine doesn't
+close for being idle meanwhile.
 
 A recovery that left the group looks back at it (`daemon/home.rs`): first
 after 5 s, then less often, up to once a minute, until it answers twice in a

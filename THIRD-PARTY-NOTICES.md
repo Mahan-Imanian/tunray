@@ -12,9 +12,11 @@ sections for the other systems say what their packages carry.
 ### OpenVPN 2.6.23
 
 - What: `openvpn.exe` with `libcrypto-3-x64.dll`, `libssl-3-x64.dll`, `libpkcs11-helper-1.dll`, `legacy.dll` and
-  `vcruntime140.dll`, in `cores/openvpn-2.6.23`. Used only for OpenVPN servers in VPN mode.
-- Taken from: the official Windows installer `OpenVPN-2.6.23-I002-amd64.msi`, signed by OpenVPN Inc.
-  `scripts/fetch-cores.ps1` checks the installer and every file against pinned SHA-256 hashes.
+  `vcruntime140.dll`, in `cores/openvpn-2.6.23`. Used only for OpenVPN servers in VPN mode. For 32-bit Windows the first
+  two DLLs are `libcrypto-3.dll` and `libssl-3.dll`, for ARM64 `libcrypto-3-arm64.dll` and `libssl-3-arm64.dll`.
+- Taken from: the official Windows installers `OpenVPN-2.6.23-I002-amd64.msi`, `OpenVPN-2.6.23-I002-x86.msi` and
+  `OpenVPN-2.6.23-I002-arm64.msi`, signed by OpenVPN Inc. `scripts/fetch-cores.ps1` checks the installer and every file
+  against pinned SHA-256 hashes.
 - Licence: GNU General Public License version 2, with OpenVPN Inc.'s exceptions for linking with OpenSSL and with
   Apache-2.0 libraries. The bundled components (OpenSSL, LZO, pkcs11-helper) have their own terms. The full text
   ships as `cores/openvpn-2.6.23/LICENSE.txt`.

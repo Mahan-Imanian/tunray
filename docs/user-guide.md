@@ -30,6 +30,7 @@ Download from [Releases](https://github.com/Mahan-Imanian/tunray/releases/latest
 |---|---|
 | `TunRay_<version>_x64-setup.exe` | You want everything, including VPN mode. Installs for all users and asks for administrator rights once. |
 | `TunRay_<version>_x64-portable.zip` | You can't install software. App ports and Whole PC work, but VPN mode and OpenVPN need the installer. |
+| The same two names with `_arm64` or `_x86` | Your PC has an ARM processor (`_arm64`), or 32-bit Windows (`_x86`). **Settings › System › About** in Windows names yours under **System type**. The installer stops before it changes anything when the file is for another kind. |
 | `TunRay_<version>_amd64.deb`, `TunRay-<version>-1.x86_64.rpm` | You use Linux on an Intel or AMD PC. Everything works, including VPN mode. For arm64, take `_arm64.deb` or `.aarch64.rpm`. See [TunRay for Linux](linux.md). |
 | `TunRay_<version>_amd64.AppImage` | You use Linux and don't want to install a package. VPN mode and OpenVPN need the deb or rpm. |
 | `TunRay_<version>_universal.dmg` | You use a Mac with macOS 13.3 or later. See [TunRay for macOS](macos.md). |
@@ -213,8 +214,9 @@ default, every 15 minutes.
 - It never runs while another test, a speed test or a recovery is running,
   or while the kill switch blocks traffic. Servers are never removed after a
   background run, even with **Remove failed servers after a test** on.
-  With it on, a test you start removes failed servers only while one that
-  just passed still answers.
+  With it on, a test you start tries the servers that failed once more and
+  removes only those that fail both times. It removes nothing if the ones
+  that passed have stopped answering too.
 - It doesn't check whether your network is metered, such as a mobile
   hotspot. Each run uses a little data.
 
@@ -339,6 +341,12 @@ the fastest, since sites are more likely to see the same exit. It notices within
 nothing comes back, and also from the check every 30 seconds. While nothing
 answers it keeps trying every 10 seconds, then every 30, with servers that
 haven't had a turn yet in a big group. After sleep or a network change it starts the connection afresh.
+If VPN mode can't start again then and the kill switch is off, VPN mode goes off
+and apps go online without it. TunRay says so and keeps trying to turn it back
+on: after 3 seconds, then waiting longer each time, up to a minute. It tests the
+server first and starts VPN mode only once one answers. **Stop trying**, picking
+a server or changing the mode ends that. To keep apps off the internet
+meanwhile, turn on the [kill switch](#kill-switch).
 Turn the moving off with **Settings › Automatic switching › Recover on its own**.
 
 ### Choosing where TunRay may switch

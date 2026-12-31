@@ -13,6 +13,8 @@ if (tag && tag !== `v${version}`) throw new Error(`Tag ${tag} does not match ver
 const mac = `TunRay_${version}_universal.app.tar.gz`
 const files = {
   'windows-x86_64': `TunRay_${version}_x64-setup.exe`,
+  'windows-i686': `TunRay_${version}_x86-setup.exe`,
+  'windows-aarch64': `TunRay_${version}_arm64-setup.exe`,
   'darwin-aarch64': mac,
   'darwin-x86_64': mac,
   'linux-x86_64-deb': `TunRay_${version}_amd64.deb`,

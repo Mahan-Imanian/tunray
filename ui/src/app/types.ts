@@ -59,6 +59,8 @@ export type ConnView = {
   vpn_service?: 'ready' | 'missing' | 'lost' | 'unknown' | ''
   /** The kill switch blocks traffic outside VPN mode's tunnel, and no session carries it. */
   blocked?: boolean
+  /** VPN mode couldn't start again and is off, and TunRay keeps trying. Apps go online without it meanwhile. */
+  retrying?: boolean
   /** The server a direct test may reach outside VPN mode, and when it ends in Unix ms. */
   direct_test?: { id: string; until: number }
   /** Bytes since connecting, as last counted. */
@@ -256,7 +258,7 @@ export type EngineEvent =
   | { type: 'server_moved'; from: string; to: string }
   | { type: 'speed_result'; id: string; result: SpeedResult; done: number; total: number }
   | { type: 'test_finished'; kind: TestKind; ok: number; total: number; cancelled: boolean; removed?: number; background?: boolean }
-  | { type: 'notice'; level: string; title: string; detail: string | null; kind?: 'connect_failed' | 'switch_failed' | 'vpn_failed' | 'vpn_blocked' | 'server_down' | 'rules_unmet' | 'sub_expiring' | 'sub_quota' | 'kill_switch_blocking' | 'tests_blocked' | 'moved_faster' | 'trying_next'; server?: string; kept?: string; diagnosis?: 'offline' | 'filtered' | 'server'; amount?: number; cause?: FailureCause; other_vpn?: string }
+  | { type: 'notice'; level: string; title: string; detail: string | null; kind?: 'connect_failed' | 'switch_failed' | 'vpn_failed' | 'vpn_blocked' | 'server_down' | 'rules_unmet' | 'sub_expiring' | 'sub_quota' | 'kill_switch_blocking' | 'vpn_retrying' | 'tests_blocked' | 'moved_faster' | 'trying_next'; server?: string; kept?: string; diagnosis?: 'offline' | 'filtered' | 'server'; amount?: number; cause?: FailureCause; other_vpn?: string }
   | { type: 'log'; entry: LogLine }
   | { type: 'activity'; entries: ActivityEntry[] }
   | { type: 'health'; point: HealthPoint }

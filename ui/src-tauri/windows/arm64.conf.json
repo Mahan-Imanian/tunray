@@ -1,0 +1,15 @@
+{
+  "bundle": {
+    "resources": {
+      "../../core/cores/openvpn-2.6.23/libcrypto-3-x64.dll": null,
+      "../../core/cores/openvpn-2.6.23/libssl-3-x64.dll": null,
+      "../../core/cores/openvpn-2.6.23/libcrypto-3-arm64.dll": "cores/openvpn-2.6.23/libcrypto-3-arm64.dll",
+      "../../core/cores/openvpn-2.6.23/libssl-3-arm64.dll": "cores/openvpn-2.6.23/libssl-3-arm64.dll"
+    },
+    "windows": {
+      "nsis": {
+        "installerHooks": "./windows/hooks-arm64.nsh"
+      }
+    }
+  }
+}

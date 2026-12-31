@@ -579,6 +579,10 @@ pub struct ConnView {
     /// internet until VPN mode runs again or the user disconnects.
     #[serde(default)]
     pub blocked: bool,
+    /// VPN mode couldn't start again and is off, so apps go online without it, while TunRay keeps trying until it's
+    /// back, the user disconnects or picks a server.
+    #[serde(default)]
+    pub retrying: bool,
     /// Bytes since connecting, as last counted. Missing until the first count, and after a disconnect.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub traffic: Option<TrafficTotals>,
@@ -853,7 +857,8 @@ pub enum Event {
         title: String,
         detail: Option<String>,
         /// Codes the app explains in the user's language: "connect_failed", "switch_failed", "vpn_failed", "server_down",
-        /// "kill_switch_blocking" (VPN mode dropped and the kill switch blocks traffic), "tests_blocked" (failed tests
+        /// "kill_switch_blocking" (VPN mode dropped and the kill switch blocks traffic), "vpn_retrying" (VPN mode couldn't
+        /// start again and is off, and TunRay keeps trying), "tests_blocked" (failed tests
         /// weren't saved, because the kill switch blocked or, with diagnosis "offline", the network was gone), "rules_unmet" (the server TunRay picked doesn't fit the switching
         /// rules, and no other one answered) or "moved_faster" (a background retest moved the connection to
         /// `server`, which answered in `amount` ms, from `kept`).
@@ -1000,7 +1005,7 @@ mod tests {
     #[test]
     fn conn_view_from_an_older_engine_is_not_blocked() {
         let v: ConnView = serde_json::from_str(r#"{"phase":"off","live_id":null,"target_id":null,"verified_ms":null,"since":null,"socks":null,"http":null,"system_proxy":false}"#).unwrap();
-        assert!(!v.blocked && v.traffic.is_none() && v.stage.is_none());
+        assert!(!v.blocked && !v.retrying && v.traffic.is_none() && v.stage.is_none());
         assert!(serde_json::to_value(&v).unwrap().get("traffic").is_none());
         let counted = ConnView { blocked: true, traffic: Some(TrafficTotals { up_total: 5, down_total: 9 }), stage: Some(StartStage::Refused { n: 2, of: 3 }), ..v };
         let j = serde_json::to_value(counted).unwrap();
