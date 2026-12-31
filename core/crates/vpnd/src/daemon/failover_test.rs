@@ -722,7 +722,7 @@ async fn a_session_stopped_again_and_again_starts_with_waits() {
     };
     for n in 1..=3 {
         assert!(stop().await, "stop {n}");
-        assert!(on(&daemon).await.is_some());
+        assert!(comes_on(&daemon, 10).await, "stop {n}");
     }
     assert!(!stop().await);
     let conn = daemon.snapshot().await.conn;
@@ -972,6 +972,10 @@ async fn a_service_that_crashed_and_answers_late_gets_one_start() {
         _ => Ok(serde_json::json!({})),
     })));
     daemon.watch_dropped_link().await;
+    // Only the running app works through the queue, so this does its part.
+    let queued = daemon.inner.lock().await.queued.take();
+    daemon.connect(queued.expect("asked for again at once"), false).await.unwrap();
+    assert!(comes_on(&daemon, 10).await);
     tokio::time::sleep(Duration::from_secs(3)).await;
     assert!(on(&daemon).await.is_some());
     let starts = seen.lock().unwrap().1.clone();

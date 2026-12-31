@@ -84,8 +84,9 @@ impl Daemon {
 
     /// Runs beside the tries and cancels `out` once their time is up.
     pub(super) async fn count_tries(self: &Arc<Self>, out: &CancellationToken) {
-        let limit = self.patience().limit();
-        let Some(limit) = limit else { return std::future::pending().await };
+        if self.patience().limit().is_none() {
+            return std::future::pending().await;
+        }
         self.patience().look();
         let mut noted = tokio::time::Instant::now();
         loop {
@@ -102,7 +103,7 @@ impl Daemon {
             if !offline && !slept(gap) {
                 p.spent += gap;
             }
-            if p.spent >= limit {
+            if p.limit().is_some_and(|l| p.spent >= l) {
                 out.cancel();
                 break;
             }
