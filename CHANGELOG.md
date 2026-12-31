@@ -38,6 +38,9 @@ versions may change behaviour and settings.
 
 ### Fixed
 
+- When VPN mode ends by itself, TunRay connects again. Before, it stayed off, and with the kill switch on, the block ended too.
+- While TunRay is open, another program on the PC can no longer stop its VPN mode. The service only takes that from the TunRay that started it.
+- Automatic WARP setup now searches near what already answered and tries fewer ports that don't.
 - When the cable is pulled or the network adapter goes off during a test, servers that work keep their last result instead of showing as failed, and TunRay says how many results it left out. With a router that is on but has no internet, they can still show as failed.
 - **Remove failed servers after a test** tests the servers that failed once more, and removes only those that fail both times. If the servers that passed have stopped answering too, it removes nothing. One short internet outage no longer costs you working servers, but a server can still be removed if the internet drops during both tries.
 - VPN mode comes back by itself when it can't start again after sleep or a network change, for example when the cable is back before the internet is. Before, it stayed off until you connected again, unless the kill switch was on. While it's off, apps go online without the VPN. TunRay now says so, and **Stop trying** ends the tries.
