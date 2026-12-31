@@ -27,8 +27,6 @@
 [中文](README.zh-CN.md) ·
 [Русский](README.ru.md)
 
-<img src="docs/assets/demo.gif" alt="TunRay testing 20 local servers while the list ranks them by delay, then connecting to the fastest and switching to another while the list keeps its order" width="900">
-
 </div>
 
 > [!NOTE]
@@ -201,23 +199,17 @@ Every server is tested with a real request and a little data each way, so one
 that answers and then stalls is marked failed. The list sorts itself fastest
 first while the test runs.
 
-<p align="center"><img src="docs/screenshots/servers.png" alt="The server list after a test, sorted by delay, connected to the fastest server" width="820"></p>
-
 ### See where your traffic goes
 
 The overview shows the route from your PC through the server, the sites your
 apps reached and the local ports. When a connection fails, TunRay says whether
 your internet, your network or the server is the problem.
 
-<p align="center"><img src="docs/screenshots/overview.png" alt="The overview page with the route, server counts, top sites and local ports" width="820"></p>
-
 ### Choose what goes through the server
 
 Send a site or a whole app direct, through the server, or block it. The change
 applies while you're connected. Ready-made presets cover Iranian, Chinese and
 Russian sites.
-
-<p align="center"><img src="docs/screenshots/rules.png" alt="The rules page with a site rule, a Telegram app rule and the Iranian sites preset, with the app picker open" width="820"></p>
 
 ### Get through on filtered networks
 
@@ -239,8 +231,6 @@ Paste links, a subscription, a QR code, an OpenVPN file or a whole Clash,
 sing-box or Xray config. TunRay also imports from v2rayN, NekoRay and Throne on
 the same PC and leaves those apps as they were.
 
-<p align="center"><img src="docs/screenshots/add.png" alt="The Add servers window, recognising three pasted example links" width="820"></p>
-
 ### What works on each system
 
 | | Windows | Linux (beta) | macOS (beta) | Android (beta) |
@@ -257,8 +247,7 @@ the same PC and leaves those apps as they were.
 
 <sub>¹ With the deb or rpm. The AppImage has no VPN mode.<br>² Needs the service that VPN mode sets up.</sub>
 
-[Everything TunRay does](docs/features.md) has the full list. The pictures are
-from the real app with test servers.
+[Everything TunRay does](docs/features.md) has the full list.
 
 ## Supported Protocols
 

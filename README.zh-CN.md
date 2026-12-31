@@ -26,8 +26,6 @@
 [فارسی](README.fa.md) ·
 [Русский](README.ru.md)
 
-<img src="docs/assets/demo.gif" alt="TunRay 测试 20 个本地服务器，列表按延迟排序，然后连接最快的那个并切换到另一个，列表顺序保持不变" width="900">
-
 </div>
 
 > [!NOTE]
