@@ -9,13 +9,13 @@
 
 <h1>TunRay: an extremely fast Xray and OpenVPN client</h1>
 
-<p>Popular clients like v2rayN take over a second to test your servers and cut your connection when you switch. TunRay is a lightweight client for Windows, Linux and macOS, written in Rust. It tests 20 servers in about a tenth of a second, switches in around 15&nbsp;ms, even mid-test, and works with VLESS, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, OpenVPN, SOCKS5 and HTTP proxies.</p>
+<p>Popular clients like v2rayN take over a second to test your servers and cut your connection when you switch. TunRay is a lightweight client for Windows, Linux, macOS and Android, written in Rust. It tests 20 servers in about a tenth of a second, switches in around 15&nbsp;ms, even mid-test, and works with VLESS, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, OpenVPN, SOCKS5 and HTTP proxies.</p>
 
 [![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Mahan-Imanian/tunray/total?label=downloads&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases)
 [![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-3ec9be)](LICENSE)
-![Windows, Linux and macOS](https://img.shields.io/badge/Windows%20%7C%20Linux%20%7C%20macOS-1c1c1e)
+![Windows, Linux, macOS and Android](https://img.shields.io/badge/Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-1c1c1e)
 
 [**Download**](https://github.com/Mahan-Imanian/tunray/releases/latest) ·
 [Website](https://mahan-imanian.github.io/tunray/) ·
@@ -56,35 +56,20 @@
 - **Finds your fastest server in a blink.** Twenty servers tested in about a
   tenth of a second, up to 28 times faster than v2rayN.
 - **Switches before you notice.** Changing servers drops the connection for
-  around 15 milliseconds. In v2rayN it's about three quarters of a second.
-- **Does several things at once.** Keep browsing while every server is tested,
-  test another group beside it, switch in the middle of a test and change
-  rules without reconnecting.
-  Switching during a full test still drops the connection for only about 15 ms.
-- **Bring your servers along.** Import everything from v2rayN, NekoRay or
-  Throne in a few clicks. Those apps stay exactly as they were.
-- **Easy from the first minute.** Tests show live progress and stop whenever you
-  like. The list ranks itself fastest first, and Ctrl K finds any server or
-  command. The app comes in English, Persian, Chinese and Russian.
-- **Shows which servers really work.** Each one is checked with a real
-  request and a little data each way, so a server that's blocked or stalled
-  where you are shows up as failed before you pick it. Results are kept for
-  each network you use.
+  around 15 milliseconds, even in the middle of a full test. In v2rayN it's
+  about three quarters of a second.
+- **Shows which servers really work.** Each one is checked with a real request
+  and a little data each way, so a blocked or stalled server shows up as failed
+  before you pick it.
+- **Finds another server for you.** When yours stops answering, TunRay tests its
+  whole group at once and moves to the fastest that answers. Other groups come
+  next.
 - **Rules that apply right away.** Send a site or a whole app direct, through
-  the server, or block it. The change takes effect while you're connected,
-  even in tabs you already have open.
-- **Banking just works.** One click lets your bank, tax and government sites
-  see your real connection. Iranian sites have a ready-made preset.
-- **Xray and OpenVPN together.** Add your `.ovpn` files next to your other
-  links and use the same rules on both.
-- **Stays connected.** When a server stops answering, it tests its whole
-  group at once and moves to the fastest that answers, and only to another
-  group when none of them does, without
-  closing the local ports or VPN adapter your apps use. If it had to leave
-  the group, it goes back once the group answers again. After sleep or a Wi-Fi change it
-  reconnects on its own.
-- **Private by default.** No account and no tracking, and every update is
-  signed.
+  the server, or block it. Your bank can see your real connection while
+  everything else uses the server.
+- **Bring your servers along.** Import everything from v2rayN, NekoRay or Throne
+  in a few clicks, and add your OpenVPN files next to them.
+- **Private by default.** No account, no tracking and no ads.
 
 ## Benchmarks
 
@@ -240,6 +225,13 @@ TunRay can set up free Cloudflare WARP with one button, so you can start without
 a server of your own. WARP changes your IP address but not the country sites
 see. When a server fails a test, TunRay tries splitting the first message or
 showing the network a site it allows, and keeps what works.
+
+### Stay connected
+
+When your server stops answering, TunRay moves to another one without closing
+the local ports or VPN adapter your apps use. You choose which countries and
+groups it may use, and it goes back to your group once that answers again. An
+optional kill switch keeps apps offline while VPN mode reconnects.
 
 ### Bring everything with you
 
