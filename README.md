@@ -9,7 +9,7 @@
 
 <h1>TunRay: an extremely fast Xray and OpenVPN client</h1>
 
-<p>Popular clients like v2rayN take over a second to test your servers and cut your connection when you switch. TunRay is a lightweight client for Windows, Linux, macOS and Android, written in Rust. It tests 20 servers in about a tenth of a second, switches in around 15&nbsp;ms, even mid-test, and works with VLESS, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, OpenVPN, SOCKS5 and HTTP proxies.</p>
+<p>Popular clients like v2rayN take over a second to test your servers and cut your connection when you switch. TunRay is written in Rust and runs on Windows, Linux, macOS and Android. It tests 20 servers in about a tenth of a second, switches in around 15&nbsp;ms, even mid-test, and works with VLESS, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard and OpenVPN.</p>
 
 [![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)
