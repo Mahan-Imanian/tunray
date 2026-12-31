@@ -80,6 +80,14 @@ to the split settings.
 Servers whose link carries its own splits, and servers behind an entry server,
 whose connection the network never sees, get the usual second try.
 
+A connect that fails does the same (`daemon/ways.rs`), once, before it counts as
+failed. The server is tried as it is and every way at once, each for up to 6
+seconds, and the connect goes on with the mildest that works. The tries end
+after 2.5 seconds when the server's port doesn't open and a decoy can't go
+around that. They don't run when the failure came from this PC, or while
+TunRay recovers on its own. When TunRay then looks for another server and none
+answers as it is, the first 8 it can change are tried the same way.
+
 Results are kept per network (`daemon/net_results.rs`). Each minute the engine
 works out a salted hash of the network, the same key the WARP search uses.
 When it changes, the results in use are put away under the network that was
@@ -634,18 +642,51 @@ If Xray stops, it is started again, up to 3 times a minute in VPN mode and 5 in
 the other modes. A restart counts as running only once Xray itself listens on
 its port, checked the same way as the first start. A restart that fails that
 check counts as another stop, so a core that can't come back ends the
-connection with a message instead of showing as connected.
+connection with a message instead of showing as connected. In App ports and
+Whole PC with Recover on its own on, the engine then tries to connect again
+(`daemon/crashes.rs`): the same server first, then its group and another
+group's best. It waits 3, 10 and 30 seconds and then a minute between rounds,
+and the waits start short again only after a connection that lasted 5 minutes,
+a disconnect or a pick of yours. Until it's back, apps go online without TunRay.
+
+These tries, and the ones that bring VPN mode back, end after 30 minutes
+(`daemon/patience.rs`). So does VPN mode itself when it's on and no server
+answers: the engine ends the session with `Hold` when the kill switch is on,
+which leaves the block, and with `Stop` when it's off. A service older than
+version 12 can't keep the block, so VPN mode stays on there. The time adds up over connections that drop again
+within 5 minutes, so a server that comes and goes can't keep them running. If
+something else ends the session in the service, the kill switch's block goes
+with it, so the engine starts VPN mode again at once to bring the block back.
+After three of those in a row it waits like above and has the service block
+traffic meanwhile (`SetKillSwitch` without a session, from version 12 of the
+pipe protocol on). With an older service, or if the service refuses, traffic
+goes out directly until VPN mode is back. The time starts again after a longer connection, a network
+change, waking up, a connect or a disconnect, and stands still while the PC
+sleeps or has no network. Giving up leaves the kill switch's block as it is: the
+engine then stays up without the app, since the service ends the block once no
+engine is connected to it.
+
+`vpn-on.json` in the data folder says that VPN mode is on and through which
+server (`daemon/comeback.rs`). A disconnect, leaving VPN mode and a normal quit
+empty it. An engine that finds it filled follows one that crashed. If the
+service still runs the session, the engine takes it over. Otherwise it connects
+again with the tries above, in what is left of their 30 minutes. The file also holds the
+sign-in it was written in, so a restart of the computer doesn't count as a
+crash, and **When the app opens** decides then. After a fourth crash within 10
+minutes the engine stays off and says so. It ends a session that still runs with
+`Hold` (version 12 of the pipe protocol), which leaves the kill switch's block
+on. If the service has ended the block meanwhile, the engine asks for it again.
 
 When a connect fails and the network check blames the server, the server is
 marked as failed. If TunRay had picked it (`connect_auto`) and Recover on its
 own is on, the engine tests the likely stand-ins once
 (`daemon/fallback.rs`), the same ones a recovery would race, and connects to
-the best. It stops if you do anything else meanwhile, when there is no internet,
+the best. It stops if you do anything else meanwhile, when this computer has no network,
 and while the kill switch blocks. A failed WARP server starts the WARP search
 instead when **Keep WARP working on every network** is on.
 
 The engine's link to the VPN-mode service can drop while the service keeps
-VPN mode running. The engine then asks the service again every 2 seconds and
+VPN mode running. The engine then asks the service again, every 200 ms for 2 seconds and then every 2 seconds, and
 shows "Checking VPN mode…". VPN mode stays on if the service still runs it, and
 turns off with a message once the service says it stopped, Windows reports the
 service as stopped, or 30 seconds pass without an answer. Each question waits
@@ -912,7 +953,13 @@ the service looks up server names over HTTPS from Cloudflare (`1.1.1.1`) and
 Google (`8.8.8.8`), outside the tunnel. When Windows can't find a
 subscription's address, or takes longer than 4 seconds, the engine looks that
 name up at the same two (`vpn-core/src/doh.rs`), over HTTPS first and with
-plain DNS when that gets no answer. Real tests download 64 KB from and
+plain DNS when that gets no answer. It asks them for a server's name too when
+Windows gives a public name only addresses of a private network, such as
+`10.0.0.1`, as some filters do. The address they give is then used first. A
+private address on the network this PC is on is left alone, and so are names
+such as `nas.local` and names the public resolvers don't know. So a server
+name that only a company's own DNS knows, given a private address elsewhere in
+that company's network, is seen by Cloudflare and maybe Google. Real tests download 64 KB from and
 upload 32 KB to Cloudflare's speed test through each server that answers,
 unless Settings › Testing › Check that data flows is off. When you run a speed test, it
 downloads from Cloudflare's speed test (`speed.cloudflare.com`) or the address
@@ -952,6 +999,14 @@ The failure message names the likely cause, in your language:
 | answers | either | Your internet works, so this server is blocked or offline. |
 | no answer | answers | Your network only lets some sites through (whitelisting). |
 | no answer | no answer | Your internet is down. |
+
+When the ways past a filter were tried and none worked, the engine also knows
+what happened to the server's own connection. If its port opened and something
+other than TLS, such as a plain HTTP page, or a reset came back in place of the
+server's TLS answer, the message says that the network probably blocks the
+server by its name, unless the internet is down. It reads this from the log of
+the test's Xray and sends nothing extra for it. A broken server can send a reset
+too, so the message only says probably.
 
 When the failure comes from this PC instead, such as a taken local port, a
 firewall rule, another VPN's routes, the VPN-mode service or an OpenVPN sign-in

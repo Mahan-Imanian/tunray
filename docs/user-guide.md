@@ -347,6 +347,18 @@ on: after 3 seconds, then waiting longer each time, up to a minute. It tests the
 server first and starts VPN mode only once one answers. **Stop trying**, picking
 a server or changing the mode ends that. To keep apps off the internet
 meanwhile, turn on the [kill switch](#kill-switch).
+After 30 minutes without a connection TunRay stops trying and says so. That
+includes VPN mode that is on while no server answers: it goes off then. With the
+kill switch on, the internet stays blocked. With it off, apps go online without
+the VPN, so sites see your real address. Time
+asleep or without any network doesn't count, and a network change, waking the
+PC or a connection that held for 5 minutes starts the 30 minutes again. Press
+**Connect** to go on.
+If TunRay's engine crashes while VPN mode is on, the app starts it again and it
+reconnects by itself, with the kill switch on or off. After a fourth crash
+within 10 minutes it stays off and tells you, and with the kill switch on the
+internet stays blocked. Restarting the computer isn't a crash: **When the app
+opens** in Settings decides what happens then.
 Turn the moving off with **Settings › Automatic switching › Recover on its own**.
 
 ### Choosing where TunRay may switch
@@ -443,7 +455,9 @@ With it on:
   reconnects". TunRay starts the last working server again after 3 seconds,
   then keeps trying, waiting longer each time, up to a minute. With **Recover
   on its own** on, each round also tries the server's group and the best
-  server of your other groups. If the very first connect fails, TunRay doesn't retry on its own: traffic stays
+  server of your other groups. After 30 minutes without a connection it stops
+  trying, and traffic stays blocked until you connect, disconnect or turn the
+  kill switch off. If the very first connect fails, TunRay doesn't retry on its own: traffic stays
   blocked until you connect again or disconnect.
 - **Disconnect** ends the block, and traffic goes out directly. Quitting
   TunRay or leaving VPN mode ends it too. While traffic is blocked, the mode
@@ -514,7 +528,10 @@ filter them. Leave them off unless servers fail only on such a network.
   first of those that works, in that order, is kept for that server on this
   network and used whenever it connects there, and the server shows a
   **split**, **F&F** or **decoy** tag.
-  A later test that finds it working as it is clears it. Servers whose link
+  A later test that finds it working as it is clears it. A server that
+  doesn't answer when you connect is tried the same way before TunRay gives up
+  on it, so it needs no test first. The line under its name then says
+  **Trying ways past a filter…**. Servers whose link
   brings its own splits, and servers behind an entry server, are left as they
   are.
 

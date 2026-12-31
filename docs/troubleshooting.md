@@ -220,8 +220,8 @@ takes you there.
 
 **The sidebar says "Checking VPN mode…".**
 The engine lost its link to the TunRay service while VPN mode was on. The
-service keeps VPN mode running on its own, so the engine asks it again every 2
-seconds. VPN mode stays on if the service still runs it. It turns off with a
+service keeps VPN mode running on its own, so the engine asks it again, often at
+first and then every 2 seconds. VPN mode stays on if the service still runs it. It turns off with a
 message when the service says it stopped, when Windows reports the service as
 stopped, or after 30 seconds without an answer. If VPN mode stays on, the
 service still sends its site list only to the link that started it, so
@@ -230,7 +230,8 @@ service still sends its site list only to the link that started it, so
 **No internet after VPN mode dropped: "Traffic blocked".**
 The kill switch is on (**Settings › Connection › Block traffic if VPN mode
 drops**), so nothing leaves the PC outside the tunnel until VPN mode runs
-again. TunRay keeps trying to reconnect on its own. To get online straight
+again. TunRay keeps trying to reconnect on its own for 30 minutes, and the
+block stays after that. To get online straight
 away without the tunnel, press **Disconnect**. If TunRay itself doesn't
 respond, quit it from the tray, or restart the TunRay service in Windows
 Services. The block always ends when that service stops, and 30 seconds after

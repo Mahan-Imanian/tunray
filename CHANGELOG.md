@@ -41,8 +41,17 @@ versions may change behaviour and settings.
 - When VPN mode ends by itself, TunRay connects again. Before, it stayed off, and with the kill switch on, the block ended too.
 - While TunRay is open, another program on the PC can no longer stop its VPN mode. The service only takes that from the TunRay that started it.
 - Automatic WARP setup now searches near what already answered and tries fewer ports that don't.
+- A server your network blocks by its name can connect at the first try. When it doesn't answer, TunRay tries it with the split, with F&F and with a decoy before it gives up, and keeps what works. Before, that only happened in a test. If no other server answers either, the likeliest ones are tried the same way. **Settings › Censorship › Find a split that works on its own** turns it off.
+- When a network answers in a server's place or resets the connection, the message says the network probably blocks the server by its name. Before, it said the server was blocked or offline.
+- When a filter gives a server's name a made-up private address, TunRay looks the name up over HTTPS and uses the real one. Servers on your own network keep working.
 - When the cable is pulled or the network adapter goes off during a test, servers that work keep their last result instead of showing as failed, and TunRay says how many results it left out. With a router that is on but has no internet, they can still show as failed.
 - **Remove failed servers after a test** tests the servers that failed once more, and removes only those that fail both times. If the servers that passed have stopped answering too, it removes nothing. One short internet outage no longer costs you working servers, but a server can still be removed if the internet drops during both tries.
+- After a crash of the TunRay service, the app looks at once instead of after 2 seconds, so VPN mode and the kill switch's block come back sooner. Traffic can still get out in between.
+- VPN mode comes back by itself after TunRay's engine crashes, also with the kill switch off. Before, it stayed off until you connected by hand if the session had ended too. After a fourth crash within 10 minutes it stays off and tells you.
+- TunRay stops trying to reconnect after 30 minutes without a connection and tells you. With the kill switch on, traffic stays blocked. With it off, VPN mode goes off and apps go online directly. Before, it tried without an end.
+- In App ports and Whole PC, TunRay connects again by itself when Xray keeps stopping. Before, it stayed disconnected.
+- A server TunRay picks that doesn't answer gives way to another one also when a filter blocks TunRay's own internet check.
+- Disconnecting while TunRay looks for a server that answers ends the search. Before, TunRay could connect again, or say that your server isn't answering after you had disconnected.
 - VPN mode comes back by itself when it can't start again after sleep or a network change, for example when the cable is back before the internet is. Before, it stayed off until you connected again, unless the kill switch was on. While it's off, apps go online without the VPN. TunRay now says so, and **Stop trying** ends the tries.
 - Overview, Rules, Activity, Logs and Settings open without an empty moment the first time.
 - The search window, menus and the country list open faster. They no longer blur or redraw the rest of the app, and long lists draw their rows as you scroll.
