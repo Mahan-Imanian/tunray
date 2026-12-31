@@ -868,8 +868,9 @@ pub enum Event {
         /// "kill_switch_blocking" (VPN mode dropped and the kill switch blocks traffic), "vpn_retrying" (VPN mode couldn't
         /// start again and is off, and TunRay keeps trying), "engine_retrying" (the same in the other modes, after Xray kept stopping), "gave_up" and "gave_up_blocked" (TunRay stopped trying, and the kill switch lets traffic out or still blocks it), "tests_blocked" (failed tests
         /// weren't saved, because the kill switch blocked or, with diagnosis "offline", the network was gone), "rules_unmet" (the server TunRay picked doesn't fit the switching
-        /// rules, and no other one answered) or "moved_faster" (a background retest moved the connection to
-        /// `server`, which answered in `amount` ms, from `kept`).
+        /// rules, and no other one answered), "moved_faster" (a background retest moved the connection to
+        /// `server`, which answered in `amount` ms, from `kept`), "other_vpn_off" (TunRay disconnected `other_vpn` for a
+        /// start the user asked for) or "other_vpn_back" (that VPN connected again by itself).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         kind: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]

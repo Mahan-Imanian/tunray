@@ -1151,6 +1151,7 @@ mod patience;
 #[cfg(test)]
 mod speed_of_tests;
 mod switching;
+mod takeover;
 mod udp;
 mod warp_ip;
 mod warp_scout;
@@ -1205,6 +1206,8 @@ pub struct Daemon {
     device_secret: std::sync::OnceLock<String>,
     /// Saves still on their way to the disk, for the engine to wait for before it ends.
     queued_saves: std::sync::Mutex<Vec<tokio::task::JoinHandle<()>>>,
+    /// When the user turned VPN mode on, until a start has used it.
+    takeover: std::sync::Mutex<Option<std::time::Instant>>,
     /// Woken on every state change, so a queued pick starts as soon as the current connect ends.
     queue_kick: tokio::sync::Notify,
     /// Rules changed while a connect ran, so they go into the new connection once it's up.
@@ -1519,6 +1522,7 @@ impl Daemon {
         let daemon = Arc::new(Self {
             device_secret: Default::default(),
             queued_saves: Default::default(),
+            takeover: Default::default(),
             warp_scan: Default::default(),
             warp_ips: Default::default(),
             exit: Default::default(),
@@ -3532,6 +3536,7 @@ impl Daemon {
         self.renew_patience();
         let inner = self.inner.lock().await;
         if inner.vpn.is_none() {
+            self.may_take_over();
             self.note_off();
             self.keep_vpn.store(false, std::sync::atomic::Ordering::SeqCst);
             if !self.blocked.load(std::sync::atomic::Ordering::SeqCst) {
@@ -3972,6 +3977,7 @@ impl Daemon {
         self.stops.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         self.end_crash_tries();
         self.renew_patience();
+        self.no_take_over();
         self.end_connection(false).await;
         Ok(())
     }
@@ -5873,6 +5879,9 @@ impl Daemon {
             inner.settings.vpn_mode = enabled;
             if enabled {
                 inner.vpn_service = "ready";
+                if inner.session.is_some() {
+                    self.may_take_over();
+                }
             } else {
                 self.keep_vpn.store(false, std::sync::atomic::Ordering::SeqCst);
                 self.note_off();
@@ -5947,6 +5956,16 @@ impl Daemon {
             (Ok(k), Ok(f)) => (Ok(k), f),
             (Err(e), _) | (_, Err(e)) => (Err(e), None),
         };
+        if let Ok(k) = &kill {
+            self.take_over(&profile, *k).await;
+            // A disconnect or another pick came in meanwhile. The disconnect lifts the block itself.
+            if self.conn_gen.load(std::sync::atomic::Ordering::SeqCst) != generation {
+                if let Some(s) = current {
+                    s.stop().await;
+                }
+                return;
+            }
+        }
         // The other VPN's adapter name, which a start binds to, and the name the user knows it by.
         let (other, other_label) = tokio::task::spawn_blocking(|| {
             let adapters = vpn_core::netenv::adapters().ok()?;
