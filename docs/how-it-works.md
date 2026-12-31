@@ -940,8 +940,9 @@ reinstall TunRay or use App ports or Whole PC.
 
 TunRay connects to your servers, downloads your subscription addresses, and
 fetches the test address. When a connection fails, it also makes one direct
-request to the test address and opens one TCP connection to `1.1.1.1:443`,
-outside the proxy, to tell whether your internet, your network's filtering or
+request to the test address and opens a TCP connection to port 443 of
+Cloudflare, Google and Quad9 (`1.1.1.1`, `8.8.8.8`, `9.9.9.9` and their IPv6
+addresses), outside the proxy, to tell whether your internet, your network's filtering or
 the server is the problem. A few seconds after it starts, when its window is
 opened after more than an hour, and every 6 hours, it asks GitHub for
 `releases/latest/download/latest.json` to see whether a newer version is out
@@ -994,11 +995,14 @@ carries a device id only when **Send a device id** is on for it.
 
 The failure message names the likely cause, in your language:
 
-| Direct test address | 1.1.1.1:443 | Message |
+| Direct test address | Known addresses | Message |
 |---|---|---|
 | answers | either | Your internet works, so this server is blocked or offline. |
 | no answer | answers | Your network only lets some sites through (whitelisting). |
-| no answer | no answer | Your internet is down. |
+| no answer | no answer | Nothing on the internet answers. |
+
+The known addresses are port 443 at Cloudflare, Google and Quad9, over IPv4 and
+IPv6 at once. One that answers is enough.
 
 When the ways past a filter were tried and none worked, the engine also knows
 what happened to the server's own connection. If its port opened and something

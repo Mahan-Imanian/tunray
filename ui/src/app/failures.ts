@@ -26,7 +26,7 @@ const TITLES = {
 } as const
 
 const WHY = {
-  offline: () => t('Your internet is down. Check Wi-Fi or mobile data, then try again.'),
+  offline: () => t("Nothing on the internet answers. Check Wi-Fi or mobile data. If they're on, the internet may be down where you are."),
   filtered: () => t('Your network only lets some sites through, which usually means whitelisting. Try a server behind a CDN, or another network.'),
   name_blocked: () => t('This network probably blocks this server by its name. Try another server, or another network.'),
   server: () => t('Your internet works, so this server is blocked or offline. Try another server.'),

@@ -522,7 +522,7 @@ const dict: Record<string, string> = {
   "{name} didn't answer": "{name} не ответил",
   "Couldn't start VPN mode through {name}": "Не удалось включить режим VPN через {name}",
   "Your server isn't answering": "Ваш сервер не отвечает",
-  "Your internet is down. Check Wi-Fi or mobile data, then try again.": "Интернет не работает. Проверьте Wi-Fi или мобильные данные и попробуйте снова.",
+  "Nothing on the internet answers. Check Wi-Fi or mobile data. If they're on, the internet may be down where you are.": "В интернете ничего не отвечает. Проверьте Wi-Fi или мобильные данные. Если они включены, интернет может не работать там, где вы находитесь.",
   "Your network only lets some sites through, which usually means whitelisting. Try a server behind a CDN, or another network.": "Ваша сеть пропускает только некоторые сайты — скорее всего, это белые списки. Попробуйте сервер за CDN или другую сеть.",
   "This network probably blocks this server by its name. Try another server, or another network.": "Похоже, эта сеть блокирует сервер по имени. Попробуйте другой сервер или другую сеть.",
   "TunRay also tried the ways past a filter, and none got through.": "TunRay попробовал и способы обойти фильтр, но ни один не сработал.",

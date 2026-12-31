@@ -106,6 +106,8 @@ pub enum Request {
     CancelTest,
     /// Download speed through the live connection. Replies with a SpeedResult.
     SpeedTestCurrent,
+    /// Whether anything on the internet answers, asked without a server. Replies with `{"answers": bool}`.
+    CheckInternet,
     /// Removes every server whose last real test failed, except the one in use. Replies with the count.
     RemoveFailed,
     Connect {

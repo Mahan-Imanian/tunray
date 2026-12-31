@@ -3274,6 +3274,10 @@ impl Daemon {
         Ok(saved.or_else(|| to_speed(outcome)).unwrap_or(SpeedResult::Failed { reason: "The test did not finish".into() }))
     }
 
+    pub async fn probe_url(&self) -> String {
+        self.inner.lock().await.settings.probe_url.clone()
+    }
+
     pub async fn cancel_test(&self) {
         if let Some(t) = self.inner.lock().await.testing.as_mut() {
             t.next.clear();

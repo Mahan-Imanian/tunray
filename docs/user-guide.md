@@ -905,9 +905,10 @@ see, and shows them in the server's panel. While a
 same through each server that answers, and TunRay asks once over your own
 internet, while no VPN is on, to learn your country. That is repeated when
 the network changes and every 6 hours. When a connection fails it
-also makes one direct request to the test address and one TCP connection to
-`1.1.1.1:443`, to tell whether your internet, your network or the server is
-the problem. In VPN mode, name lookups go through your server to Google: as
+also makes one direct request to the test address and opens a TCP connection to
+Cloudflare, Google and Quad9 (`1.1.1.1`, `8.8.8.8`, `9.9.9.9` and their IPv6
+addresses, port 443), to tell whether your internet, your network or the server
+is the problem. In VPN mode, name lookups go through your server to Google: as
 plain DNS over TCP to `8.8.8.8` and over HTTPS to `dns.google`, both at once.
 With an OpenVPN server they go through its tunnel to `8.8.8.8` over TCP and to
 `1.1.1.1` (Cloudflare) over HTTPS, or to the VPN DNS setting (1.1.1.1 unless

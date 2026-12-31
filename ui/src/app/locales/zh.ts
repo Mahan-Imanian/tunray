@@ -522,7 +522,7 @@ const dict: Record<string, string> = {
   "{name} didn't answer": "{name} 没有响应",
   "Couldn't start VPN mode through {name}": "无法通过 {name} 启动 VPN 模式",
   "Your server isn't answering": "你的服务器没有响应",
-  "Your internet is down. Check Wi-Fi or mobile data, then try again.": "你的网络已断开。请检查 Wi-Fi 或移动数据，然后重试。",
+  "Nothing on the internet answers. Check Wi-Fi or mobile data. If they're on, the internet may be down where you are.": "互联网上没有任何响应。请检查 Wi-Fi 或移动数据。如果它们已开启，你所在的地方可能断网了。",
   "Your network only lets some sites through, which usually means whitelisting. Try a server behind a CDN, or another network.": "你的网络只放行部分网站，通常是白名单限制。请换用 CDN 后面的服务器，或换个网络。",
   "This network probably blocks this server by its name. Try another server, or another network.": "这个网络很可能按名称封锁了这台服务器。请换一台服务器，或换个网络。",
   "TunRay also tried the ways past a filter, and none got through.": "TunRay 也试过绕过过滤的方法，都没有成功。",

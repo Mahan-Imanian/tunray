@@ -522,7 +522,7 @@ const dict: Record<string, string> = {
   "{name} didn't answer": "{name} پاسخ نداد",
   "Couldn't start VPN mode through {name}": "حالت VPN از طریق {name} راه‌اندازی نشد",
   "Your server isn't answering": "سرور شما پاسخ نمی‌دهد",
-  "Your internet is down. Check Wi-Fi or mobile data, then try again.": "اینترنت شما قطع است. وای‌فای یا دادهٔ موبایل را بررسی کنید و دوباره امتحان کنید.",
+  "Nothing on the internet answers. Check Wi-Fi or mobile data. If they're on, the internet may be down where you are.": "هیچ جای اینترنت پاسخ نمی‌دهد. وای‌فای یا دادهٔ موبایل را بررسی کنید. اگر روشن هستند، شاید اینترنت در جایی که هستید قطع باشد.",
   "Your network only lets some sites through, which usually means whitelisting. Try a server behind a CDN, or another network.": "شبکهٔ شما فقط به برخی سایت‌ها اجازهٔ عبور می‌دهد که معمولاً یعنی فهرست سفید. سروری پشت CDN یا شبکهٔ دیگری را امتحان کنید.",
   "This network probably blocks this server by its name. Try another server, or another network.": "احتمالاً این شبکه این سرور را از روی نامش مسدود می‌کند. سرور دیگری یا شبکهٔ دیگری را امتحان کنید.",
   "TunRay also tried the ways past a filter, and none got through.": "TunRay راه‌های عبور از فیلتر را هم امتحان کرد و هیچ‌کدام رد نشد.",

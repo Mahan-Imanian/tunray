@@ -38,6 +38,10 @@ pub async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Val
                 serde_json::Value::Null
             }
             Request::SpeedTestCurrent => serde_json::to_value(daemon.speed_test_current().await?)?,
+            Request::CheckInternet => {
+                let probe = daemon.probe_url().await;
+                serde_json::json!({ "answers": crate::diagnose::answers(&probe).await })
+            }
             Request::RemoveFailed => serde_json::to_value(daemon.remove_failed().await?)?,
             Request::Connect { id, auto } => {
                 daemon.forget_home();
