@@ -23,6 +23,8 @@ const TITLES = {
   tests_blocked: () => "Failed tests weren't saved",
   moved_faster: () => 'Moved to {name}',
   trying_next: () => 'Connecting to {name}',
+  other_vpn_off: () => 'TunRay turned off {name}',
+  other_vpn_back: () => '{name} turned itself back on',
 } as const
 
 const WHY = {
@@ -135,7 +137,7 @@ export function explainFailure(e: Notice): Failure {
     if (!e.server) return { title: t('A firewall blocks VPN mode'), lead: t("A firewall or security app on this PC refused traffic through TunRay's adapter. Whole PC and App ports still work.") }
     return { title: t(TITLES.vpn_blocked(), { name: e.server }), lead: t("{name}'s firewall only lets traffic out through its own adapter. To use VPN mode, turn off its firewall or kill switch, or disconnect it. Whole PC and App ports work alongside it.", { name: e.server }) }
   }
-  const title = e.kind ? t(TITLES[e.kind](), { name: e.server ?? '', n: e.amount ?? 0 }) : known(e.title)
+  const title = e.kind ? t(TITLES[e.kind](), { name: e.server ?? e.other_vpn ?? '', n: e.amount ?? 0 }) : known(e.title)
   if (e.kind === 'sub_expiring' || e.kind === 'sub_quota') return { title, lead: t('Renew it with your provider to keep using its servers.') }
   if (e.kind === 'moved_faster') return { title, lead: t('A background retest found it answers in {ms} ms, much faster than {name}.', { ms: e.amount ?? 0, name: e.kept ?? '' }) }
   if (e.kind === 'trying_next') return { title, lead: t("{name} didn't answer, so TunRay tested your other servers.", { name: e.kept ?? '' }) }
@@ -149,6 +151,8 @@ export function explainFailure(e: Notice): Failure {
   if (e.kind === 'tests_blocked' && e.diagnosis === 'offline') return { title, lead: t('The internet connection dropped during the test, so a failed result may not mean the server is down. Results left out: {n}.', { n: e.amount ?? 0 }) }
   if (e.kind === 'tests_blocked') return { title, lead: t('The kill switch blocked traffic during the test, so a failed result may not mean the server is down. Results left out: {n}.', { n: e.amount ?? 0 }) }
   if (e.kind === 'vpn_retrying') return { title, lead: t("It couldn't start again, so apps go online without the VPN. TunRay keeps trying to turn it back on.") }
+  if (e.kind === 'other_vpn_off') return { title, lead: t("Only one VPN can carry all traffic. TunRay doesn't turn it back on when you disconnect.") }
+  if (e.kind === 'other_vpn_back') return { title, lead: t("Turn it off in its own app, or it can get in the way of TunRay's VPN mode.") }
   if (e.kind === 'gave_up') return { title, lead: t('Traffic goes out directly, without the VPN. Connect to try again.') }
   if (e.kind === 'gave_up_blocked') return { title, lead: t('The internet stays blocked until you connect, disconnect or turn off the kill switch.') }
   if (e.kind === 'engine_retrying') return { title, lead: t('TunRay keeps trying to connect again. Until then, apps go online without it.'), detail: e.detail?.trim() || undefined }
