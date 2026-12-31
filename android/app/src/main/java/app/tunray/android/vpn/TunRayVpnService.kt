@@ -88,6 +88,10 @@ open class TunRayVpnService : VpnService() {
         lastStart = startId
         readGuard()
         if (!showNotification()) {
+            if (intent?.action != DISCONNECT && (intent != null || Prefs.wanted)) {
+                Engine.notices.tryEmit(Notice(level = "error", kind = "vpn_permission"))
+                unseen(t("Android didn't let TunRay start the VPN. Open TunRay and connect there."))
+            }
             finish()
             return START_NOT_STICKY
         }
