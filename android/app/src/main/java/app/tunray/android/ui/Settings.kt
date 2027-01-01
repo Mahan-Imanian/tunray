@@ -551,7 +551,7 @@ fun AdvancedContent(model: AppModel, s: JsonObject) {
             }
             SectionTitle(t("Engine"))
             Panel {
-                SwitchRow(t("Multiplexing"), s.flag("mux"), t("Carries many connections over one, which can help on slow links. Skipped for servers that don't allow it.")) { on -> model.setting { put("mux", on) } }
+                SwitchRow(t("Multiplexing"), s.flag("mux"), t("Carries many connections over one, which can help on slow links. Works with VLESS and VMess servers that allow it.")) { on -> model.setting { put("mux", on) } }
                 Pick(t("Log detail"), t("How much the engine writes to Logs."), s.text("log_level").ifEmpty { "warning" }, listOf("error" to t("Errors"), "warning" to t("Warnings"), "info" to t("Everything"), "debug" to t("Debug"))) { model.setting { put("log_level", it) } }
             }
             }
