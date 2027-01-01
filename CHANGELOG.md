@@ -24,7 +24,7 @@ versions may change behaviour and settings.
 - When a network stops letting UDP through, TunRay notices that several UDP servers failed together, tries TCP servers first for up to an hour, and says so above the server list. What it learned about the UDP servers is kept for when UDP works again.
 - **Settings › About** has a **Buy me a coffee** button for anyone who wants to support TunRay. It opens the page in your browser, and TunRay itself loads nothing from there.
 - **Entry server** in the menu of a server you added yourself sends its connections through another server, such as WARP. Use it only when the server does not connect directly, or always. With **Always**, TunRay never connects to that server directly, also not in tests.
-- Turning on VPN mode turns off another VPN that takes all traffic first. On Windows that works for WireGuard tunnels and connections from Windows' own VPN settings, on Linux for WireGuard connections and OpenVPN running as a system service. With the kill switch on, the block is up before the other VPN goes down. TunRay tells you which one it turned off, and leaves VPNs for single networks alone.
+- Turning on VPN mode turns off another VPN that takes all traffic first. On Windows that works for WireGuard tunnels, on Linux for WireGuard connections and OpenVPN running as a system service. With the kill switch on, the block is up before the other VPN goes down. TunRay tells you which one it turned off, and leaves VPNs for single networks alone.
 
 ### Changed
 
