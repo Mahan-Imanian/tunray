@@ -23,6 +23,7 @@ import app.tunray.android.engine.Snapshot
 import app.tunray.android.iso
 import app.tunray.android.t
 import app.tunray.android.ui.MainActivity
+import app.tunray.android.ui.groupName
 import java.util.Locale
 
 object Notify {
@@ -121,7 +122,7 @@ object Notify {
             Status.Waiting -> t("Nothing on the internet answers")
             Status.Connecting, Status.Off -> t("Connecting")
         }
-        val where = server?.let { listOf(it.name, it.group).filter(String::isNotBlank).joinToString(" · ") }
+        val where = server?.let { listOf(it.name, groupName(it.group)).filter(String::isNotBlank).joinToString(" · ") }
         val exit = s.conn.exit?.takeIf { status == Status.On }?.let { e ->
             listOfNotNull(e.country?.let { Locale.Builder().setRegion(it).build().getDisplayCountry(I18n.locale) }, iso(e.ip)).joinToString(" · ")
         }
