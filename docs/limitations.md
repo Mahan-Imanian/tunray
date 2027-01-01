@@ -26,7 +26,9 @@ What TunRay can't do yet, and what hasn't been tried outside a test setup.
 - The kill switch has been run live on Windows only in a virtual machine. On Windows, while it
   blocks and the local network is allowed, name lookups can still go to your
   router, which passes them on to your provider. It works in VPN mode only,
-  and not while another VPN is connected. It lets TunRay's own Xray and
+  and not while another VPN stays connected. While an update installs, the
+  block is off and apps go online directly. If the TunRay service crashes,
+  traffic can get out for a few seconds before the block is back. It lets TunRay's own Xray and
   OpenVPN through, so tests and reconnects work while it blocks. That also
   means some UDP that Xray sends direct while connected can still leave
   outside the tunnel (Xray issue #7533).
@@ -84,5 +86,10 @@ What TunRay can't do yet, and what hasn't been tried outside a test setup.
   be removed if the internet drops during both tries.
 - **With the kill switch off, apps go online without the VPN while VPN mode is
   off.** After sleep or a network change TunRay keeps trying to turn it back on.
-  They can also go outside it for a moment while it restarts. If VPN mode stops by itself while it's running, TunRay tells you and waits for
-  you to connect again.
+  They can also go outside it for a moment while it restarts. If VPN mode stops by itself, TunRay reconnects. After 30 minutes without a
+  connection it gives up, turns VPN mode off and tells you. With the kill
+  switch on, traffic stays blocked instead.
+- **Turning off another VPN** works for WireGuard tunnels on Windows, and for
+  WireGuard and OpenVPN running as a service on Linux. On Windows it was tested
+  with a stand-in service, not with the WireGuard app. Turn off any other VPN
+  yourself, and every VPN on a Mac.

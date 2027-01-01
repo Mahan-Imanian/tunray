@@ -23,11 +23,15 @@ x64 is the usual 64-bit Intel or AMD PC. Install help: [English](https://github.
 
 - **A new way past name blocks.** When a TLS server fails a test, TunRay tries it again with a decoy: the network first sees a site it allows, then your real connection goes through. Servers that work this way get a **decoy** tag. The method comes from patterniha and parsa222 (Decoy222 in PattN).
 - **Tests that catch throttled servers.** Each server that answers downloads 64 KB and uploads 32 KB, so one whose data stops after the first few packets fails.
+- **Your connection comes back by itself.** When a server drops or TunRay crashes, it reconnects or moves to another server. With the kill switch on, traffic stays blocked while it tries. It gives up after 30 minutes without a connection.
 - **A working server sooner.** When yours stops answering, TunRay tests its whole group at once and moves to the fastest that answers. You choose which countries and groups it may use in **Settings › Automatic switching**.
+- **A way around for a single server.** When a server you added doesn't connect, send it through WARP or another server. Pick **Entry server** in its menu.
+- **Ready when UDP stops working.** TunRay notices when a network stops letting UDP through and tries your TCP servers first.
 - **Shorter waits for tests.** Servers that don't answer no longer hold up the ones that do, and several groups can be tested at the same time.
 - **Android app (beta).** A map shows your servers by country, with the delay of the fastest one in each. It has WARP, delay and speed tests, decoys and rules for each app.
 - **Linux and Mac apps (beta).** The same window and engine as on Windows, with VPN mode, the kill switch, WARP and OpenVPN.
 - **WARP looks after itself.** TunRay remembers what got through on each network, and looks for another way when WARP stops working.
+- **A new look.** Settings is on one page, servers you added can go into groups of your own, and you can select several at once.
 - **See what a server is good for.** **Check services** opens Telegram, YouTube, Instagram and ChatGPT through it, and **Test speed of working** measures every working server in a group.
 
 The full list is in the [changelog](https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md).
@@ -55,6 +59,10 @@ The full list is in the [changelog](https://github.com/Mahan-Imanian/tunray/blob
 - On Linux and macOS, TunRay asks for your password to set up or update what VPN mode needs.
 - On Windows, Linux and macOS, OpenVPN servers work in VPN mode only, with `dev tun` configs.
 - On Windows, VPN mode is unavailable if TunRay is installed outside Program Files, or next to a VPN whose firewall blocks other adapters.
+- While an update installs on Windows, the VPN is off and apps go online directly, also with the kill switch on.
+- If TunRay's Windows service crashes, traffic can get out for a few seconds before the kill switch blocks again.
+- When you turn on VPN mode, TunRay first turns off another VPN that takes all traffic: WireGuard tunnels on Windows, WireGuard and OpenVPN running as a service on Linux. On Windows this was tested with a stand-in service, not with the WireGuard app. Turn off any other VPN yourself, and every VPN on a Mac.
+- On Android, **Block traffic** ends when another VPN app takes over, because Android allows one VPN at a time.
 - On Windows, while the kill switch blocks and the local network is allowed, name lookups can still go to your router, which passes them on to your provider.
 - While connected, some UDP that Xray sends direct can still leave outside the tunnel (Xray issue #7533).
 - Losing the internet during a test can still mark working servers as failed. Test again once you're back online, before you remove any.

@@ -134,7 +134,7 @@ This list describes the Windows app. The pages for [Linux](linux.md),
   configs, JSON subscriptions, subscription addresses, and QR codes in a
   screenshot or photo.
 - OpenVPN `.ovpn` files, dropped on the window or opened (several at once),
-  or pasted. They run in VPN mode through a bundled OpenVPN 2.6.23 and connect
+  or pasted. They run in VPN mode through a bundled OpenVPN and connect
   in about the time of OpenVPN's own handshake. When a server has several
   addresses, all are checked at once and the first to answer is used. The
   connecting line shows each step, and a server that never answers fails
