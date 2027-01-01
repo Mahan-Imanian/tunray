@@ -351,9 +351,10 @@ picked over one that keeps working. On a network it hasn't tested yet, it starts
 with a server that worked on your other networks, then with one that connects the
 way servers that work there do. All of this stays on your PC.
 
-Some networks stop letting UDP through for a while. When two UDP servers that
-worked before fail within 10 minutes, TunRay takes that as the reason, tries TCP
-servers first for up to an hour, and says so above the server list. What it
+Some networks stop letting UDP through for a while. When two UDP servers at
+different addresses that worked before fail within 10 minutes, and a server over
+TCP works, TunRay takes that as the reason, tries TCP servers first for up to an
+hour, and says so above the server list. What it
 learned about the UDP servers is kept. It ends sooner when a UDP server works
 again or you change networks.
 
@@ -936,8 +937,10 @@ with TunRay's key. Nothing interrupts you: an **Update** button appears next to
 the TunRay name at the top of the sidebar, and **Restart to update** appears in
 the tray menu.
 
-Click either one when it suits you. TunRay closes, installs the update and
-opens again in a few seconds, then reconnects to the server you were on.
+Click either one when it suits you. TunRay closes, installs the update, opens
+again and reconnects to the server you were on. In tests on Windows that took
+from one to several minutes. Until it reconnects, the VPN and the kill switch
+are off and apps go online directly.
 Windows asks for permission because TunRay installs for all users, and Linux
 asks for your password for the deb and rpm packages. If you say no, nothing
 changes and the update stays ready.
