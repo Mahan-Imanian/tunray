@@ -79,14 +79,24 @@ function Set-KillSwitch([bool]$on) {
 function Connect-TunRay([bool]$killSwitch, [bool]$before = $false) {
   $first = $killSwitch -and $before
   Confirm-That (Set-KillSwitch $first) "the kill switch is $(if ($first) { 'on' } else { 'off' }) before connecting"
+  $script:showLog = $true
+  $from = Get-Date
   Confirm-That (Send-Request @{ type = 'connect'; id = $script:target } 60).ok 'connecting starts'
-  Confirm-That (Wait-Phase 'on' 60) 'VPN mode connects'
+  $on = Wait-Phase 'on' 60
+  Write-Host "VPN mode is $(Get-Phase) $([int]((Get-Date) - $from).TotalSeconds) s after connecting started"
+  if (-not $on) {
+    foreach ($n in $script:notices) { Write-Host "  notice: $($n.kind) | $($n.title) | $($n.detail)" }
+    Write-Host 'The test server says:'
+    Get-Content "$work\server.log" -Tail 60 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $_" }
+  }
+  Confirm-That $on 'VPN mode connects'
   if ($killSwitch -and -not $before) {
     Confirm-That (Set-KillSwitch $true) 'the kill switch turns on'
     Confirm-That (Wait-Phase 'on' 60) 'VPN mode is on with the kill switch'
   }
   Start-Sleep 3
   Confirm-That (Test-Web) 'the internet works in VPN mode'
+  $script:showLog = $false
 }
 function Start-WireGuard([string]$networks) {
   # Nothing answers at this address. The adapter and its routes come up all the same.
@@ -292,15 +302,24 @@ try {
   $own = (Get-NetIPAddress -InterfaceIndex $route.InterfaceIndex -AddressFamily IPv4)[0].IPAddress
   $uuid = [guid]::NewGuid().ToString()
   @{
-    log = @{ loglevel = 'warning' }
+    log = @{ loglevel = 'info'; dnsLog = $true; access = "$work\server.log"; error = "$work\server.log" }
     dns = @{ servers = @('1.1.1.1', '8.8.8.8'); queryStrategy = 'UseIPv4' }
-    inbounds = @(@{ listen = $own; port = 24443; protocol = 'vless'; settings = @{ clients = @(@{ id = $uuid }); decryption = 'none' } })
+    inbounds = @(@{ listen = $own; port = 24443; protocol = 'vless'; settings = @{ clients = @(@{ id = $uuid }); decryption = 'none' } }, @{ listen = '127.0.0.1'; port = 24444; protocol = 'http' })
     outbounds = @(@{ protocol = 'freedom'; streamSettings = @{ sockopt = @{ interface = $route.InterfaceAlias; domainStrategy = 'UseIPv4' } } })
   } | ConvertTo-Json -Depth 10 | Set-Content "$work\server.json"
   $xray = (Get-ChildItem "$app\cores\*\xray.exe")[0].FullName
   $server = Start-Process $xray "run -c `"$work\server.json`"" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$work\server.out"
   Start-Sleep 3
   Confirm-That (-not $server.HasExited) 'the test server runs'
+  # Asked without TunRay first, so a slow lookup of the server's own doesn't count against TunRay. Each time is shown.
+  $answers = $false
+  foreach ($try in 1..5) {
+    $took = & "$env:SystemRoot\System32\curl.exe" -s -m 15 -x http://127.0.0.1:24444 -o NUL -w '%{time_total}' https://www.gstatic.com/generate_204
+    $answers = $LASTEXITCODE -eq 0
+    Write-Host "the test server's answer without TunRay, try ${try}: $(if ($answers) { 'yes' } else { 'no' }), $took s"
+    if ($answers) { break }
+  }
+  Confirm-That $answers 'the test server reaches the internet without TunRay'
   $added = Send-Request @{ type = 'import'; source = @{ from = 'text'; text = "vless://$uuid@${own}:24443?encryption=none&type=tcp#check" } }
   Confirm-That ($added.ok -and $added.data.ids) 'the test server can be added'
   $target = $added.data.ids[0]
