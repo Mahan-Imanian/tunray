@@ -27,6 +27,13 @@
 [中文](README.zh-CN.md) ·
 [Русский](README.ru.md)
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/servers-dark.png">
+    <img src="docs/assets/servers-light.png" alt="The Servers page in TunRay. Twelve servers with their delays from 47 to 241 ms, connected to Frankfurt 1 in VPN mode." width="820">
+  </picture>
+</p>
+
 </div>
 
 > [!NOTE]

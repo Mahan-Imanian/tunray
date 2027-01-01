@@ -9,13 +9,13 @@
 
 <h1>TunRay：极速的 Xray 与 OpenVPN 客户端</h1>
 
-<p>v2rayN 等常用客户端测试服务器要花一秒以上，切换服务器时还会断开连接。TunRay 是用 Rust 编写的轻量客户端，支持 Windows、Linux 和 macOS。它约十分之一秒就能测完 20 台服务器，切换只需约 15&nbsp;毫秒（测试中途也一样），支持 VLESS、VMess、Trojan、Shadowsocks、Hysteria2、WireGuard、OpenVPN 以及 SOCKS5 和 HTTP 代理。</p>
+<p>v2rayN 等常用客户端测试服务器要花一秒以上，切换服务器时还会断开连接。TunRay 是用 Rust 编写的轻量客户端，支持 Windows、Linux、macOS 和 Android。它约十分之一秒就能测完 20 台服务器，切换只需约 15&nbsp;毫秒（测试中途也一样），支持 VLESS、VMess、Trojan、Shadowsocks、Hysteria2、WireGuard、OpenVPN 以及 SOCKS5 和 HTTP 代理。</p>
 
 [![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Mahan-Imanian/tunray/total?label=downloads&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases)
 [![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-3ec9be)](LICENSE)
-![Windows, Linux and macOS](https://img.shields.io/badge/Windows%20%7C%20Linux%20%7C%20macOS-1c1c1e)
+![Windows, Linux, macOS and Android](https://img.shields.io/badge/Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-1c1c1e)
 
 [**下载**](https://github.com/Mahan-Imanian/tunray/releases/latest) ·
 [网站](https://mahan-imanian.github.io/tunray/) ·
@@ -25,6 +25,13 @@
 [English](README.md) ·
 [فارسی](README.fa.md) ·
 [Русский](README.ru.md)
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/servers-dark.png">
+    <img src="docs/assets/servers-light.png" alt="TunRay 的“服务器”页面：十二台服务器，延迟 47 至 241 毫秒，已在 VPN 模式下连接 Frankfurt 1。" width="820">
+  </picture>
+</p>
 
 </div>
 

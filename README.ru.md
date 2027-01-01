@@ -9,13 +9,13 @@
 
 <h1>TunRay: невероятно быстрый клиент Xray и OpenVPN</h1>
 
-<p>Популярным клиентам вроде v2rayN нужно больше секунды, чтобы проверить серверы, а при смене сервера они обрывают соединение. TunRay: лёгкий клиент для Windows, Linux и macOS, написанный на Rust. Он проверяет 20 серверов примерно за десятую долю секунды, переключается примерно за 15&nbsp;мс, даже посреди проверки, и работает с VLESS, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, OpenVPN, а также с прокси SOCKS5 и HTTP.</p>
+<p>Популярным клиентам вроде v2rayN нужно больше секунды, чтобы проверить серверы, а при смене сервера они обрывают соединение. TunRay: лёгкий клиент для Windows, Linux, macOS и Android, написанный на Rust. Он проверяет 20 серверов примерно за десятую долю секунды, переключается примерно за 15&nbsp;мс, даже посреди проверки, и работает с VLESS, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, OpenVPN, а также с прокси SOCKS5 и HTTP.</p>
 
 [![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Mahan-Imanian/tunray/total?label=downloads&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases)
 [![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-3ec9be)](LICENSE)
-![Windows, Linux and macOS](https://img.shields.io/badge/Windows%20%7C%20Linux%20%7C%20macOS-1c1c1e)
+![Windows, Linux, macOS and Android](https://img.shields.io/badge/Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-1c1c1e)
 
 [**Скачать**](https://github.com/Mahan-Imanian/tunray/releases/latest) ·
 [Сайт](https://mahan-imanian.github.io/tunray/) ·
@@ -25,6 +25,13 @@
 [English](README.md) ·
 [فارسی](README.fa.md) ·
 [中文](README.zh-CN.md)
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/servers-dark.png">
+    <img src="docs/assets/servers-light.png" alt="Страница «Серверы» в TunRay: двенадцать серверов с задержкой от 47 до 241 мс, подключён Frankfurt 1 в режиме VPN." width="820">
+  </picture>
+</p>
 
 </div>
 

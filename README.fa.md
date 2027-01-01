@@ -11,13 +11,13 @@
 
 <h1>TunRay: کلاینت فوق‌العاده سریع Xray و OpenVPN</h1>
 
-<p>کلاینت‌های محبوبی مثل v2rayN برای تست سرورها بیش از یک ثانیه وقت می‌گیرند و وقتی سرور را عوض می‌کنید اتصال را قطع می‌کنند. TunRay یک کلاینت سبک برای ویندوز، لینوکس و مک است که با Rust نوشته شده. ۲۰ سرور را در حدود یک‌دهم ثانیه تست می‌کند، در حدود ۱۵&nbsp;میلی‌ثانیه سرور را عوض می‌کند، حتی وسط تست، و با VLESS، VMess، Trojan، Shadowsocks، Hysteria2، WireGuard، OpenVPN و پراکسی‌های SOCKS5 و HTTP کار می‌کند.</p>
+<p>کلاینت‌های محبوبی مثل v2rayN برای تست سرورها بیش از یک ثانیه وقت می‌گیرند و وقتی سرور را عوض می‌کنید اتصال را قطع می‌کنند. TunRay یک کلاینت سبک برای ویندوز، لینوکس، مک و اندروید است که با Rust نوشته شده. ۲۰ سرور را در حدود یک‌دهم ثانیه تست می‌کند، در حدود ۱۵&nbsp;میلی‌ثانیه سرور را عوض می‌کند، حتی وسط تست، و با VLESS، VMess، Trojan، Shadowsocks، Hysteria2، WireGuard، OpenVPN و پراکسی‌های SOCKS5 و HTTP کار می‌کند.</p>
 
 [![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Mahan-Imanian/tunray/total?label=downloads&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases)
 [![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-3ec9be)](LICENSE)
-![Windows, Linux and macOS](https://img.shields.io/badge/Windows%20%7C%20Linux%20%7C%20macOS-1c1c1e)
+![Windows, Linux, macOS and Android](https://img.shields.io/badge/Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-1c1c1e)
 
 [**دانلود**](https://github.com/Mahan-Imanian/tunray/releases/latest) ·
 [وب‌سایت](https://mahan-imanian.github.io/tunray/) ·
@@ -27,6 +27,10 @@
 [English](README.md) ·
 [中文](README.zh-CN.md) ·
 [Русский](README.ru.md)
+
+<p align="center">
+  <img src="docs/assets/servers-fa.png" alt="صفحه سرورها در TunRay: دوازده سرور با تأخیر 47 تا 241 میلی ثانیه، متصل به Frankfurt 1 در حالت VPN." width="820">
+</p>
 
 </div>
 
