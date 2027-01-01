@@ -393,3 +393,5 @@ try {
   Write-Result (-not (Get-Service TunRaySvc -ErrorAction SilentlyContinue) -and -not (Test-Path "$app\tunrayd.exe")) 'TunRay uninstalls'
 }
 if ($failed) { throw "$failed checks failed" }
+# The clean-up above ends with an error code when the tunnel is already gone.
+exit 0
