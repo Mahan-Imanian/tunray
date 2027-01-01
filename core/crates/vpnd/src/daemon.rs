@@ -1298,6 +1298,9 @@ pub struct Daemon {
     link_watch: std::sync::atomic::AtomicBool,
     /// The service's kill switch blocks traffic outside the tunnel and no session carries it, as its last status said.
     blocked: std::sync::atomic::AtomicBool,
+    /// Another VPN wants all traffic while the kill switch is on. The service starts nothing beside it, so a server that
+    /// doesn't answer is left alone until that VPN is off.
+    held_up: std::sync::atomic::AtomicBool,
     /// The step the service's start has reached, as its last status said.
     start_stage: std::sync::Mutex<Option<StartStage>>,
     /// What trying the ways past filters found for the last connect that needed them.
@@ -1644,6 +1647,7 @@ impl Daemon {
             svc: Mutex::new(None),
             link_watch: Default::default(),
             blocked: Default::default(),
+            held_up: Default::default(),
             start_stage: Default::default(),
             stops: Default::default(),
             crashes: Default::default(),
@@ -3507,7 +3511,7 @@ impl Daemon {
         use std::sync::atomic::Ordering::SeqCst;
         let (every, since, busy) = {
             let inner = self.inner.lock().await;
-            let busy = inner.testing.is_some() || self.speed_current.load(SeqCst) || self.recovering.load(SeqCst) || self.blocked.load(SeqCst) || inner.on_dns();
+            let busy = inner.testing.is_some() || self.speed_current.load(SeqCst) || self.recovering.load(SeqCst) || self.blocked.load(SeqCst) || self.held_up.load(SeqCst) || inner.on_dns();
             (inner.settings.retest_minutes, inner.since.filter(|_| inner.phase == ConnPhase::On), busy)
         };
         if crate::resilience::retest_due(every, since, self.retest_last.load(SeqCst), now_ms(), busy) {
@@ -4314,7 +4318,7 @@ impl Daemon {
     /// a pass then holds off for a while.
     async fn after_miss(self: &Arc<Self>, reason: &'static str, stall: bool) {
         use std::sync::atomic::Ordering::SeqCst;
-        if !self.inner.lock().await.settings.auto_switch {
+        if self.held_up.load(SeqCst) || !self.inner.lock().await.settings.auto_switch {
             return;
         }
         let stops = self.stops();
@@ -4650,6 +4654,9 @@ impl Daemon {
     /// over when none of it answers. When nothing does, or with switching off, the live server is connected again.
     /// The current session stays up until a replacement passes its check.
     async fn recover_connection(self: &Arc<Self>, reason: &'static str) {
+        if self.held_up.load(std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
         // A scan for a WARP connection that works runs because nothing answered. Its servers are tried after it.
         if self.rescuing.load(std::sync::atomic::Ordering::SeqCst) || self.recovering.swap(true, std::sync::atomic::Ordering::SeqCst) {
             return;
@@ -4685,8 +4692,10 @@ impl Daemon {
                 recovered = true;
             }
             let stopped = self.stops() != stops;
+            // A session the service kept stays dead for a while, and one message about that is enough.
+            let told = !recovered && self.inner.lock().await.vpn.is_some() && self.misses.fetch_add(1, std::sync::atomic::Ordering::SeqCst) > 0;
             // VPN mode that went off has its own message.
-            if !recovered && !stopped && !self.retrying() {
+            if !recovered && !stopped && !told && !self.retrying() {
                 self.failure("server_down", name, None, "Your server isn't answering".into(), "The app keeps checking every 30 seconds. Check your network, or pick another server.".into(), true);
             }
             if recovered {
@@ -4784,6 +4793,10 @@ impl Daemon {
                     next_net = now + Duration::from_secs(if cfg!(target_os = "android") { 1 } else { 3 });
                     let NetworkLook { conflicts_changed, signature: sig, full_vpns } = me.look_at_network().await;
                     me.watch_newcomers(&mut newcomers, full_vpns.as_deref()).await;
+                    if me.note_held_up(full_vpns.as_deref()).await {
+                        trigger = Some("after the network changed");
+                        next_health = now + Duration::from_secs(3);
+                    }
                     if newcomers.waiting() {
                         next_net = now + Duration::from_secs(1);
                     }
@@ -6349,16 +6362,24 @@ impl Daemon {
                 );
             }
             Err(e) => {
-                // Asked only when no Start went out: the service's own word on whether that session still runs.
-                let still_on = wire.is_err()
-                    && current.is_none()
-                    && self.svc_call(vpn_svc::proto::Request::Status).await.ok().and_then(|v| v.get("running").and_then(serde_json::Value::as_bool)).unwrap_or(false);
-                let (kept, back, was_live) = {
+                // The service's own word on whether the session before this start still runs. It refuses some starts
+                // before it touches that one, say next to another VPN with the kill switch on.
+                let still_on = current.is_none() && self.svc_call(vpn_svc::proto::Request::Status).await.ok().and_then(|v| v.get("running").and_then(serde_json::Value::as_bool)).unwrap_or(false);
+                // A Disconnect or a newer connect came while the service was asked. It has the last word.
+                if current.is_none() && self.conn_gen.load(std::sync::atomic::Ordering::SeqCst) != generation {
+                    return;
+                }
+                // One this engine knows nothing about would block traffic without a word in the window.
+                if still_on && self.inner.lock().await.vpn.is_none() {
+                    let _ = self.end_left_session().await;
+                }
+                let (kept, back, was_live, stays) = {
                     let mut inner = self.inner.lock().await;
                     // The service ended the previous VPN-mode server before starting this one, so that one is started
                     // again. A proxy session never stopped and simply carries on. When the sign-in couldn't even be
-                    // prepared, no Start went out and the previous VPN-mode server is still running as it was.
+                    // prepared or the service refused the start, the previous VPN-mode server still runs as it was.
                     let untouched = still_on && inner.vpn.is_some();
+                    let stays = inner.vpn.as_ref().filter(|_| untouched).map(|(p, _)| p.name.clone());
                     let before = if untouched { None } else { inner.vpn.take() };
                     let was_live = before.as_ref().map(|(p, _)| p.id.clone());
                     inner.target = None;
@@ -6366,6 +6387,7 @@ impl Daemon {
                     let (kept, back) = match current.take() {
                         None if untouched => {
                             inner.phase = ConnPhase::On;
+                            inner.recover_failed_open = true;
                             (None, None)
                         }
                         Some(s) => {
@@ -6381,7 +6403,7 @@ impl Daemon {
                             (None, back_to(before.as_ref().map(|(p, _)| p), &profile))
                         }
                     };
-                    (kept, back, was_live)
+                    (kept, back, was_live, stays)
                 };
                 if let Some(name) = &kept {
                     self.notice("info", format!("Still connected through {name}"), Some("VPN mode didn't start, so the App ports connection stays on".into()));
@@ -6392,7 +6414,7 @@ impl Daemon {
                 // another VPN only say that VPN may be the reason, since a slow or failing resolver looks the same.
                 let other = !text.contains(vpn_svc::proto::FIREWALL_BLOCKED) && other_label.is_some() && other_vpn_may_block(&text);
                 let mut check = if other && let Some(vpn) = other_label.as_ref() {
-                    self.other_vpn_failure("vpn_failed", profile.name.clone(), None, format!("Couldn't start VPN mode through {}", profile.name), plain_error(&text), vpn);
+                    self.other_vpn_failure("vpn_failed", profile.name.clone(), stays.clone(), format!("Couldn't start VPN mode through {}", profile.name), plain_error(&text), vpn);
                     None
                 } else if text.contains(vpn_svc::proto::FIREWALL_BLOCKED) {
                     // Not the server's fault, so no server diagnosis: the way out is on this PC.
@@ -6445,7 +6467,7 @@ impl Daemon {
                         _ => self.failure(
                             "vpn_failed",
                             profile.name.clone(),
-                            None,
+                            stays.clone(),
                             format!("Couldn't start VPN mode through {}", profile.name),
                             with_known_reason(&profile, plain_error(&format!("{e:#}"))),
                             false,
@@ -6454,7 +6476,7 @@ impl Daemon {
                 };
                 // Looks for a way in only when the connection gave up, so not with a server kept or going back, and not
                 // when another VPN is the likely reason.
-                if kept.is_none() && back.is_none() && !other && !text.contains(vpn_svc::proto::FIREWALL_BLOCKED) {
+                if kept.is_none() && back.is_none() && stays.is_none() && !other && !text.contains(vpn_svc::proto::FIREWALL_BLOCKED) {
                     self.scout_after_failed_connect(&profile, &text);
                     if let Some(check) = check.take() {
                         self.after_failed_connect(&profile, &text, Some(check), self.picked_itself(generation));
@@ -6469,7 +6491,9 @@ impl Daemon {
                 }
                 // The service keeps the kill switch's block after a failed start. A switch or recovery that failed
                 // after VPN mode ran under it is retried in the background, like a drop. A first connect isn't.
-                if kill.is_some() {
+                if stays.is_some() {
+                    // Nothing dropped, so there's nothing to bring back.
+                } else if kill.is_some() {
                     let (kill_now, idle) = {
                         let inner = self.inner.lock().await;
                         (inner.settings.kill_switch, inner.phase == ConnPhase::Off)

@@ -75,6 +75,17 @@ impl Newcomers {
 }
 
 impl Daemon {
+    /// Notes whether a VPN that wants all traffic holds VPN mode up under the kill switch. True once that is over.
+    pub(super) async fn note_held_up(&self, full: Option<&[FullVpn]>) -> bool {
+        let Some(full) = full else { return false };
+        let held = {
+            let inner = self.inner.lock().await;
+            // Android runs one VPN at a time.
+            !cfg!(target_os = "android") && !full.is_empty() && inner.vpn.is_some() && inner.settings.kill_switch
+        };
+        self.held_up.swap(held, std::sync::atomic::Ordering::SeqCst) && !held
+    }
+
     /// Gives way to a VPN that connected after VPN mode did.
     pub(super) async fn watch_newcomers(self: &Arc<Self>, newcomers: &mut Newcomers, full: Option<&[FullVpn]>) {
         let (on, kill_switch) = {

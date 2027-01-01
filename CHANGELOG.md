@@ -50,6 +50,7 @@ versions may change behaviour and settings.
 
 ### Fixed
 
+- When another VPN cuts TunRay off while VPN mode and the kill switch are on, the window keeps showing the connection with its Disconnect button, and TunRay checks the connection again once that VPN is off. Before, it said **Not protected** while the block stayed on, and didn't come back by itself.
 - With VPN mode and the kill switch on, TunRay no longer says that the kill switch blocked a test when the servers it left out only needed a decoy, and background retests no longer show that message.
 - When VPN mode ends by itself, TunRay connects again. Before, it stayed off, and with the kill switch on, the block ended too.
 - While TunRay is open, another program on the PC can no longer stop its VPN mode. The service only takes that from the TunRay that started it.

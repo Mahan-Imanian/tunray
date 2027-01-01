@@ -896,6 +896,93 @@ async fn next_engine(dir: &std::path::Path, server: &Profile, kill: bool, status
     (daemon, asked)
 }
 
+/// Next to another VPN the service refuses a start with the kill switch on, and leaves the session it has alone.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_start_keeps_the_session_the_service_still_runs() {
+    use vpn_svc::proto::{KILL_SWITCH_OTHER_VPN, PROTOCOL_VERSION, Request};
+    let (live, up) = server("live", "g", 5).await;
+    let (other, _) = server("other", "h", 5).await;
+    let (daemon, dir) = connected("refused", &[&live, &other]).await;
+    daemon.disconnect().await.unwrap();
+    let (refuses, runs, asked) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)), Arc::new(std::sync::Mutex::new(Vec::new())));
+    let (no, on_now, list) = (refuses.clone(), runs.clone(), asked.clone());
+    *daemon.svc.lock().await = Some(Arc::new(crate::vpnsvc::SvcLink::fake(move |req| match req {
+        Request::Hello => Ok(serde_json::json!({ "version": PROTOCOL_VERSION, "build": "test", "elevated": true })),
+        Request::Status => Ok(serde_json::json!({ "phase": "running", "running": on_now.load(SeqCst) })),
+        Request::Start { .. } if no.load(SeqCst) => Err(anyhow::anyhow!("{KILL_SWITCH_OTHER_VPN} (WireGuard)")),
+        Request::Start { .. } => {
+            on_now.store(true, SeqCst);
+            Ok(serde_json::json!({ "verified_ms": 5 }))
+        }
+        Request::SwapServer { .. } => Err(anyhow::anyhow!("not here")),
+        Request::SetKillSwitch { kill_switch: None } => {
+            list.lock().unwrap().push("unblock");
+            Ok(serde_json::json!({}))
+        }
+        Request::Hold => {
+            on_now.store(false, SeqCst);
+            Ok(serde_json::json!({ "blocking": true }))
+        }
+        Request::Stop => {
+            on_now.store(false, SeqCst);
+            list.lock().unwrap().push("stop");
+            Ok(serde_json::json!({}))
+        }
+        _ => Ok(serde_json::json!({})),
+    })));
+    {
+        let mut inner = daemon.inner.lock().await;
+        (inner.settings.vpn_mode, inner.settings.kill_switch, inner.settings.auto_switch) = (true, true, false);
+        inner.vpn_service = "ready";
+    }
+    assert!(daemon.connect_wait(live.id.clone(), true).await);
+    refuses.store(true, SeqCst);
+    up.store(false, SeqCst);
+    let mut events = daemon.events.subscribe();
+    for _ in 0..3 {
+        daemon.recover_connection("after the network changed").await;
+        assert_eq!(on(&daemon).await.as_deref(), Some("live"), "the window would say off while the service blocks");
+    }
+    // The pick of another server is refused too, and the old one stays.
+    assert!(!daemon.connect_wait(other.id.clone(), false).await);
+    assert_eq!(on(&daemon).await.as_deref(), Some("live"));
+    assert!(daemon.vpn_retry().is_none());
+    // A silent server is told after a look at the network, which takes a moment.
+    let (mut told, end) = (Vec::new(), std::time::Instant::now() + Duration::from_secs(30));
+    while !told.iter().any(|(k, _)| k == "server_down") && std::time::Instant::now() < end {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        while let Ok(e) = events.try_recv() {
+            if let vpn_ipc::Event::Notice { kind: Some(k), kept, .. } = e {
+                told.push((k, kept));
+            }
+        }
+    }
+    assert_eq!(told.iter().filter(|(k, _)| k == "server_down").count(), 1, "{told:?}");
+    assert!(told.contains(&("vpn_failed".into(), Some("live".into()))), "{told:?}");
+    // While the other VPN is there, nothing is tried at all. Once it's gone, the connection is checked again.
+    let full = [vpn_core::full_vpn::FullVpn { adapter: "wg0".into(), label: None }];
+    assert!(!daemon.note_held_up(Some(&full)).await);
+    daemon.inner.lock().await.settings.auto_switch = true;
+    daemon.recover_connection("after the network changed").await;
+    daemon.after_miss("during a routine check", false).await;
+    assert!(!std::iter::from_fn(|| events.try_recv().ok()).any(|e| matches!(e, vpn_ipc::Event::Notice { .. })));
+    assert!(daemon.note_held_up(Some(&[])).await);
+    // Both ways out lift the block.
+    let mut settings = serde_json::to_value(daemon.inner.lock().await.settings.clone()).unwrap();
+    settings["kill_switch"] = false.into();
+    daemon.set_settings(settings).await.unwrap();
+    daemon.disconnect().await.unwrap();
+    assert_eq!(asked.lock().unwrap().iter().rev().take(2).rev().copied().collect::<Vec<_>>(), ["unblock", "stop"]);
+    // A session this engine knows nothing about ends, and the window says that traffic is blocked.
+    daemon.inner.lock().await.settings.kill_switch = true;
+    runs.store(true, SeqCst);
+    assert!(!daemon.connect_wait(live.id.clone(), false).await);
+    let conn = daemon.snapshot().await.conn;
+    assert!(conn.phase == vpn_ipc::ConnPhase::Off && conn.blocked && !runs.load(SeqCst));
+    daemon.disconnect().await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Waits for the notes about VPN mode to be on disk, then drops the engine without its cleanup.
 async fn crash(daemon: Arc<Daemon>) {
     let saves = std::mem::take(&mut *daemon.queued_saves.lock().unwrap());
